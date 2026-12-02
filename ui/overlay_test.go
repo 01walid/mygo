@@ -342,3 +342,28 @@ func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
 		t.Error("Escape left the dialog open")
 	}
 }
+
+// TestListInDialogFollowsItems changes the items of a list of a fixed
+// height in a dialog, from an effect: the rows of the new items show.
+func TestListInDialogFollowsItems(t *testing.T) {
+	q := NewSignal("")
+	open := NewSignal(true)
+	tt := NewTester(func(c *Context) {
+		Dialog(c, open, func(panel Element) {
+			shown := NewSignalFunc([]string{"a", "b", "c"}, nil)
+			List(c, shown, func(s string) string { return s }, func(c *Context, s string, r ListRow) {
+				Text(c, "row "+s)
+			}).Style(Style{Height: Px(200)})
+			Effect(func() {
+				if x := q.Get(); x != "" {
+					Untrack(func() struct{} { shown.Set([]string{"x", "y"}); return struct{}{} })
+				}
+			})
+		})
+	}, 400, 400)
+	q.Set("z")
+	tt.Frame()
+	if !tt.HasText("row x") || tt.HasText("row a") {
+		t.Errorf("the list shows %v", tt.Texts())
+	}
+}

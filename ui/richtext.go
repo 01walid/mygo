@@ -142,28 +142,50 @@ func (tn *textNode) setSpans(s []Span) {
 		end += utf8.RuneCountInString(sp.Text)
 		tn.ends = append(tn.ends, end)
 		st := sp.Style
-		runs = append(runs, text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-			Italic: st.Italic, LetterSpacing: st.LetterSpacing})
+		run := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
+			Italic: st.Italic, LetterSpacing: st.LetterSpacing}
+		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
+			// One run of a font, however many colors: spans that differ in
+			// color alone, as text fading in, shape as one.
+			runs[k].End = end
+		} else {
+			runs = append(runs, run)
+		}
 		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0
 		links = links || sp.Link != "" || sp.OnClick != nil
 	}
-	tn.enc = ""
+	enc := ""
 	if fonts {
-		tn.enc = text.EncodeSpans(runs)
+		enc = text.EncodeSpans(runs)
 	}
 	tn.links = links
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
 	}
+	str := b.String()
+	if str == e.texts[tn.id] && enc == tn.enc && e.tcache[tn.id].ok {
+		// The same text in the same fonts, as spans fading in: it paints
+		// in its new colors, keeping its shape, its selection and the
+		// link the pointer is on.
+		e.mark(tn.id, dirtyPaint)
+		return
+	}
+	tn.enc = enc
 	tn.hover, tn.press = -1, -1
 	tn.b = nil
-	e.texts[tn.id] = b.String()
+	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
 	tn.caret, tn.anchor = 0, 0
 	e.mark(tn.id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }
+
+// sameFont reports whether two runs are in the same font.
+func sameFont(a, b text.Span) bool {
+	a.End = b.End
+	return a == b
+}
 
 // spanAt returns the run holding rune i, -1 for none.
 func (tn *textNode) spanAt(i int) int {

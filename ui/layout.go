@@ -36,10 +36,23 @@ rounds:
 		}
 		e.pass++
 	}
-	// The layers after the view, which they may be placed by.
+	// The layers after the view, which they may be placed by, settled as
+	// the view is: a virtual container in one places its rows again.
 	for _, l := range e.layers {
-		if !l.ghost {
-			e.layoutLayer(l)
+		if l.ghost {
+			continue
+		}
+		e.layoutLayer(l)
+		for range 4 {
+			r := e.n(l.root)
+			if layoutDirty(r) {
+				e.layoutLayer(l)
+			} else if r.dirty&(dirtyWindow|dirtyWindow<<16) != 0 {
+				e.window(l.root)
+			} else {
+				break
+			}
+			e.pass++
 		}
 	}
 }

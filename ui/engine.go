@@ -42,6 +42,8 @@ type engine struct {
 	painter   Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image
+	// paths is what painting paths reuses, once one is (path.go).
+	paths *pathState
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
@@ -338,12 +340,14 @@ func (c *Context) SetTheme(t *Theme) {
 // another goroutine. It is safe from any goroutine.
 func (c *Context) Post(fn func()) { c.e.host.post(fn) }
 
-// Now returns the time of the frame being made.
+// Now returns the time: the frame's while one is being made, else the
+// window's clock, as in handlers and in what After runs (a Tester's clock
+// moves only as the test advances it).
 func (c *Context) Now() time.Time {
-	if c.e.now.IsZero() {
-		return time.Now()
+	if c.e.inFrame && !c.e.now.IsZero() {
+		return c.e.now
 	}
-	return c.e.now
+	return c.e.clock()
 }
 
 // add makes a node of kind k into the element being made.
@@ -420,6 +424,12 @@ func (el Element) baseStyle(s Style) Element {
 	}
 	return el
 }
+
+// BaseStyle sets the element's own style, which Style merges over, as a
+// widget's: for a component outside package ui that makes an element its
+// caller styles, as a chart's plot and its area. Set it first: it
+// replaces what Style set before it.
+func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
 // the elements it makes going into this one.
@@ -537,6 +547,18 @@ func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).onPointer = fn
 		el.c.e.n(id).flags |= flagClickable
+	}
+	return el
+}
+
+// OnPointerMove runs fn as the pointer moves over the element, or over
+// what is inside it, without a press, with where it is in the element's
+// box: a chart choosing the point nearest the pointer. OnHover tells when
+// it leaves.
+func (el Element) OnPointerMove(fn func(x, y float32)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onMove = fn
+		el.c.e.n(id).flags |= flagHovers
 	}
 	return el
 }

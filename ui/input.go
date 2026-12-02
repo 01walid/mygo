@@ -224,6 +224,15 @@ type pointerTracker interface {
 // track tells the hovered node's widget where the pointer is, if it
 // follows it.
 func (e *engine) track(p Point) {
+	// The innermost element following the pointer's moves hears them.
+	for id := e.hovered; id != 0; id = e.n(id).parent {
+		if xe := e.ext[id]; xe != nil && xe.onMove != nil {
+			r := e.absRect(id)
+			fn := xe.onMove
+			handle(func() { fn(p.X-r.X, p.Y-r.Y) })
+			break
+		}
+	}
 	x := e.ext[e.hovered]
 	if x == nil {
 		return

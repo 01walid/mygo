@@ -38,6 +38,18 @@ machine).
   `Bounds`, `Focus`, `Ref`. `ui.Shortcut(c, mods, key, fn)`.
 - Handlers run between frames, batched and untracked. No `Clicked()`
   answered during a build, no bound `*string`: widgets take signals.
+  `Context.After` runs one later (a Tester runs it as `Advance` passes
+  its time), `Context.Post` from another goroutine.
+- A component outside package ui that makes an element its caller styles
+  gives it a base style with `Element.BaseStyle`, which the caller's
+  `Style` merges over (a chart's plot and its area).
+- Colors that differ by appearance but are not the theme's are
+  `ui.LightDark(light, dark)`, resolved at paint as `Palette`'s are: a
+  theme change repaints and makes nothing (markdown's code and alerts).
+- Drawing: `Painter.FillPath`, `StrokePath` (`ui.Path` with caps, joins,
+  dashes, trim and fill rules) and `StrokePolyline`, as masks in the
+  glyph atlas; a `Draw` function reads no signal, so what it draws
+  repaints with `Element.Repaint`, as from an `Effect`.
 
 ## How a port is done
 
@@ -139,6 +151,33 @@ and ui/mobile; keeping what windows show across `mygo dev` restarts
 plugins/automation itself, plugins/glass and the internal/e2e tests of
 these, whose harness is still to come back.
 
+The subpackages, first wave: `ui/markdown` and its parser (blocks keyed
+by where they start, so a streamed token changes the last block alone,
+checked by a count budget; reveal and fade; tables, code blocks
+highlighted by `ui/syntax` with copy, tasks, alerts, footnotes, images,
+mentions and references, the hooks), `ui/syntax` (the code editor's
+languages and tokenizers, without ui, for markdown now and the editor's
+port later), `ui/chart` (scales, ticks, curves, stacking, pies,
+downsampling, the min-max index, `Plot` with axes in rows and columns,
+marks, `Select`), `ui/command` (the palette in a dialog over a virtual
+list), `ui/netimage`, `ui/golden`; `examples/markdown-chat`,
+`examples/chart-streaming`. The drawing they needed: paths and
+polylines (above).
+
+Left of them: markdown's copying across blocks and as Markdown or HTML
+(it waits for a selection shared by a container's texts), inline
+objects (`InlineMath`, `LinkIcon`), link menus, previews and tooltips,
+anchors and scrolling to a heading (`Anchor`, `AnchorBlock`, footnote
+references), front matter's collapsible block, nested views sharing a
+selection, `ShareSelection`, code's tab size, images' aspect ratio as
+they shrink, and Reduce Motion for the fade; a chart's grid lines and
+marks animating between values (with Motion), its axes as a grid, and
+announcing the point chosen; the palette's active descendant and the
+combobox's states for assistive technology; netimage's EXIF
+orientation; the paths' gradients, transforms, clip paths and the CPU
+layers the old atlas spilled into; a frame clock for animations (the
+examples tick with `After`).
+
 Left of the collections, from the old `ListState`: following the end
 (`FollowEnd`, its animation), rows that glide as they move
 (`MoveAnimation`), sticky section headers, reordering and dragging rows
@@ -190,14 +229,14 @@ To port, in waves:
    chosen as assistive technology focuses it, collapsibles opening and
    closing with motion, a stepper repeating while held, the bases
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
-   `AccordionBase`), and right to left. **Drawing**: paths, gradients, per-corner radii,
-   shadows, materials.
-3. The subpackages (`ui/editor`, `ui/richtext`, `ui/markdown`,
-   `ui/chart`, `ui/command`, `ui/mobile`, `ui/netimage`, `ui/video`,
-   `ui/shader`, `ui/golden`), the plugins (`game`, `glass`, `loading`,
-   `render`, `sfsymbols`, `terminal`, `updater/native`), the examples,
-   `benchmarks/mygo`, `internal/inputlatency`, `website/docs-demo`, the
-   tests of package `mygo` that show native UI, `internal/e2e`'s native
-   UI tests and its harness (`e2e_test.go`), `mygo vet`'s and `mygo
-   migrate-ui`'s checks for the new API, and the docs (`docs/ui`, the
-   Native UI section of docs/architecture.md).
+   `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
+   radii, shadows, materials.
+3. The subpackages (`ui/editor`, building its highlighters on
+   `ui/syntax`, `ui/richtext`, `ui/mobile`, `ui/video`, `ui/shader`),
+   the plugins (`game`, `glass`, `loading`, `render`, `sfsymbols`,
+   `terminal`, `updater/native`), the other examples, `benchmarks/mygo`,
+   `internal/inputlatency`, `website/docs-demo`, the tests of package
+   `mygo` that show native UI, `internal/e2e`'s native UI tests and its
+   harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks
+   for the new API, and the docs (`docs/ui`, among them chart.md and
+   markdown.md, and the Native UI section of docs/architecture.md).
