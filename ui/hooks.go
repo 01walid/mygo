@@ -128,12 +128,20 @@ func (el Element) TextClient(tc TextClient) Element {
 		if _, ok := tc.(keyReleaser); ok {
 			e.hearReleases()
 		}
-		if _, ok := tc.(commander); ok && e.events[platform.SurfaceCommand] == nil {
-			e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
-			e.on(platform.SurfaceCommandEnabled, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, false) })
+		if _, ok := tc.(commander); ok {
+			e.takeCommands()
 		}
 	}
 	return el
+}
+
+// takeCommands has the focused editor take the menus' commands
+// (commander).
+func (e *engine) takeCommands() {
+	if e.events[platform.SurfaceCommand] == nil {
+		e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
+		e.on(platform.SurfaceCommandEnabled, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, false) })
+	}
 }
 
 // commander is a TextClient that takes the menus' commands.
@@ -143,13 +151,16 @@ type commander interface {
 
 // command has the focused TextClient take a menu's command.
 func (e *engine) command(name string, run bool) bool {
-	ed := e.editor()
-	c, ok := ed.(textClient)
-	if !ok {
-		return false
+	var cm commander
+	switch ed := e.editor().(type) {
+	case textClient:
+		cm, _ = ed.tc.(commander)
+	case *clientEditor:
+		if ed.client() != nil {
+			cm, _ = ed.c.(commander)
+		}
 	}
-	cm, ok := c.tc.(commander)
-	if !ok {
+	if cm == nil {
 		return false
 	}
 	took := false

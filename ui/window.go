@@ -73,7 +73,11 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		h.preferences()
 		e.systemTheme()
 	}
-	conn.Changed = e.wake
+	conn.Changed = func() {
+		// mygo.Window.SetVibrancy invalidates the window.
+		e.materialChanged()
+		e.wake()
+	}
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
 		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
