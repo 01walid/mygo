@@ -503,8 +503,13 @@ func (e *engine) key(k KeyEvent) bool {
 		if e.n(e.focused).flags&flagTextInput == 0 {
 			return e.activate(e.focused)
 		}
-	case k.Key == KeyEscape && e.focused != 0:
+	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):
 		e.setFocus(0, false)
+		// An Escape nothing took is the window's too: a flyout closes on
+		// it (surface.Conn.Escape).
+		if k.Mods == 0 && e.escape != nil {
+			e.escape()
+		}
 		return true
 	}
 	return false

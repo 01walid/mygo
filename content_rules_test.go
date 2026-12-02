@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 )
 
 const blockAds = `[{"trigger":{"url-filter":"ads"},"action":{"type":"block"}}]`
@@ -105,5 +106,25 @@ func TestStaleContentRules(t *testing.T) {
 		if got := platform.StaleContentRules("ads", current, name); got != want {
 			t.Errorf("StaleContentRules(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestContentRulesWebView(t *testing.T) {
+	ads := compileRules(t, "ads", blockAds)
+	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	v, err := w.NewWebView(WebViewOptions{Page: PageOptions{ContentRules: []*ContentRules{ads}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fv := s.WebViews()[0]
+	if got := lists(fv.Window); len(got) != 1 {
+		t.Fatalf("a web view's lists = %v, want PageOptions.ContentRules", got)
+	}
+	v.Page().SetContentRules()
+	if got := lists(fv.Window); len(got) != 0 {
+		t.Errorf("the web view kept %v", got)
+	}
+	if w.Page() != nil {
+		t.Fatal("a window of native UI has a page")
 	}
 }

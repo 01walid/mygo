@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/ui"
 )
 
 type pluginViewSpy struct {
@@ -85,5 +86,24 @@ func TestPluginViewSurfaceAndDestroy(t *testing.T) {
 	pv.Destroy()
 	if spy.closed != 1 || !spy.closedMain {
 		t.Errorf("Destroy closed %d times (on main: %v), want once on the main thread", spy.closed, spy.closedMain)
+	}
+}
+
+// TestNewPluginView checks making a plugin's native view: bad arguments
+// fail before touching the window, a window without native UI has no
+// content to place it in, and a desktop's surface does not support one.
+func TestNewPluginView(t *testing.T) {
+	pageWin, _ := testWindow(t, WindowOptions{Hidden: true})
+	if _, err := NewPluginView(pageWin, "map", make(chan int)); err == nil || errors.Is(err, errNoContent) || errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("NewPluginView with unmarshalable args = %v, want a JSON error", err)
+	}
+	if _, err := NewPluginView(pageWin, "map", nil); !errors.Is(err, errNoContent) {
+		t.Errorf("NewPluginView on a page window = %v, want %v", err, errNoContent)
+	}
+
+	uiWin := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func(*ui.Context) {})})
+	t.Cleanup(uiWin.Destroy)
+	if _, err := NewPluginView(uiWin, "map", map[string]int{"zoom": 10}); !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("NewPluginView on a desktop surface = %v, want %v", err, errors.ErrUnsupported)
 	}
 }

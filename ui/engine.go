@@ -92,6 +92,9 @@ type engine struct {
 	// (surface.Conn.ContentCorners), cornerR the one the last frame was.
 	corners func() float64
 	cornerR float32
+	// escape does what an Escape nothing took does to the window
+	// (surface.Conn.Escape): a flyout closes.
+	escape func()
 	// web is the window's web views and views of the platform, a
 	// *webViews (webview.go); drop its drop targets, a *drops (drop.go);
 	// touches its fingers, a *touches (touches.go); glass its system's

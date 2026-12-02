@@ -287,7 +287,17 @@ func (w *webViews) place() {
 		w.views = slices.DeleteFunc(w.views, func(p *platformView) bool { return p.gone })
 	}
 	if !w.dirty && w.moved == e.moved {
-		return
+		// Nothing moved; a web view destroyed or given to another window
+		// since leaves all the same.
+		for _, we := range w.shown {
+			if w.native(we) != we.native {
+				w.dirty = true
+				break
+			}
+		}
+		if !w.dirty {
+			return
+		}
 	}
 	w.dirty, w.moved = false, e.moved
 	h, ok := e.host.(webHost)
@@ -391,7 +401,7 @@ func (e *engine) covers(id nodeID, clip Rect) []platform.RectF {
 // as the last placement found it.
 func (w *webViews) elemOf(n platform.WebView) *webElem {
 	for _, we := range w.shown {
-		if we.native == n && w.e.alive(we.id, we.gen) {
+		if we.native == n && w.e.alive(we.id, we.gen) && w.native(we) == n {
 			return we
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 )
 
 func webViewMenu() []*platform.MenuItem {
@@ -289,5 +290,28 @@ func TestTidySeparators(t *testing.T) {
 	want := []string{"Back", "Copy", "-", "Hidden", "Paste", "More", "More/Speak", "Gone"}
 	if !slices.Equal(got, want) {
 		t.Errorf("tidied menu %v, want %v", got, want)
+	}
+}
+
+// The app's items of a web view's page in native UI tell its window.
+func TestWebViewContextMenu(t *testing.T) {
+	show := ui.NewSignal(true)
+	w, v, _, fv := webViewWindow(t, show)
+	clicked := make(chan *Window, 1)
+	v.Page().OnContextMenu(func(e *ContextMenuEvent) {
+		e.Menu.Append(&MenuItem{Label: "Mine", Click: func(_ *MenuItem, w *Window) { clicked <- w }})
+	})
+	r := askContextMenu(fv.Window, &platform.ContextMenu{Items: webViewMenu()})
+	if r.Menu == nil {
+		t.Fatalf("answer = %+v", r)
+	}
+	onMain(func() { fv.H.MenuItemClicked(r.Menu.Items[len(r.Menu.Items)-1].ID) })
+	select {
+	case cw := <-clicked:
+		if cw != w {
+			t.Errorf("Click got %v, want the web view's window", cw)
+		}
+	default:
+		t.Error("the app's item chosen ran no Click")
 	}
 }
