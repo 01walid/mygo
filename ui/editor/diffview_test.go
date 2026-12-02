@@ -1707,10 +1707,10 @@ func TestDiffViewDeletedRunInView(t *testing.T) {
 		lines = append(lines, "fn line"+strconv.Itoa(i))
 	}
 	var hl *parserHighlighter
-	lang := &Language{Name: "Parsed", Highlighter: func(text Snapshot, invalidate func()) Highlighter {
+	lang := &Language{Name: "Parsed", Tokenizer: HighlighterFunc(func(text Snapshot, invalidate func()) Highlighter {
 		hl = &parserHighlighter{text: text, invalidate: invalidate, pending: 10}
 		return hl
-	}}
+	})}
 	d := &DiffState{Old: NewBuffer(strings.Join(lines, "\n")), New: NewBuffer(""), Layout: DiffUnified}
 	d.Old.SetLanguage(lang)
 	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)

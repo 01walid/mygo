@@ -87,10 +87,10 @@ func (h *parserHighlighter) IndentAfter(offset int) (int, bool) { return 2, true
 
 func TestHighlighterAPI(t *testing.T) {
 	var made *parserHighlighter
-	lang := &Language{Name: "Parsed", Highlighter: func(text Snapshot, invalidate func()) Highlighter {
+	lang := &Language{Name: "Parsed", Tokenizer: HighlighterFunc(func(text Snapshot, invalidate func()) Highlighter {
 		made = &parserHighlighter{text: text, invalidate: invalidate}
 		return made
-	}}
+	})}
 	st := &State{Buffer: NewBuffer("fn a() do\n  body\nend"), Indent: IndentSpaces, TabSize: 2}
 	st.Buffer.SetLanguage(lang)
 	tt := newTester(func(c *ui.Context) {
@@ -202,10 +202,10 @@ func (h *snapshotHighlighter) Tokens(i int, text string, dst []Token) ([]Token, 
 // as when the selection is set before the next frame.
 func TestHighlighterHearsEditsBeforeLayout(t *testing.T) {
 	h := &snapshotHighlighter{}
-	lang := &Language{Name: "Snapshot", Highlighter: func(text Snapshot, _ func()) Highlighter {
+	lang := &Language{Name: "Snapshot", Tokenizer: HighlighterFunc(func(text Snapshot, _ func()) Highlighter {
 		h.text = text
 		return h
-	}}
+	})}
 	st := &State{Buffer: NewBuffer("")}
 	st.Buffer.SetLanguage(lang)
 	tt := newTester(func(c *ui.Context) {

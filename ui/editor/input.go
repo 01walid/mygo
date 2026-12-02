@@ -3,6 +3,7 @@ package editor
 import (
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -990,4 +991,10 @@ func abs(f float32) float32 {
 		return -f
 	}
 	return f
+}
+
+// firstRune returns the first rune of s.
+func firstRune(s string) rune {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r
 }

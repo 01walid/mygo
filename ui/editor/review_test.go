@@ -752,9 +752,9 @@ func TestReviewMarkedRangeCarets(t *testing.T) {
 // edit's own texts, as an incremental parser needs.
 func TestReviewUndoHighlighterTexts(t *testing.T) {
 	var bad []string
-	lang := &Language{Name: "Check", Highlighter: func(text Snapshot, invalidate func()) Highlighter {
+	lang := &Language{Name: "Check", Tokenizer: HighlighterFunc(func(text Snapshot, invalidate func()) Highlighter {
 		return &checkingHighlighter{bad: &bad}
-	}}
+	})}
 	ct := newEditorTest(t, "", "|")
 	ct.st.Buffer.SetLanguage(lang)
 	ct.tt.Frame()

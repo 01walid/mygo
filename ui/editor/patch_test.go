@@ -303,10 +303,10 @@ func TestPatchHunksHighlightApartStrings(t *testing.T) {
 	// A Language.Highlighter of the app's sees the patch's text whole,
 	// with its hunks' starts, which NewTokenHighlighter restarts at.
 	var seen Snapshot
-	d.New.SetLanguage(&Language{Name: "Own", Highlighter: func(text Snapshot, _ func()) Highlighter {
+	d.New.SetLanguage(&Language{Name: "Own", Tokenizer: HighlighterFunc(func(text Snapshot, _ func()) Highlighter {
 		seen = text
 		return NewTokenHighlighter(LanguageFor("app.py").Tokenizer, text)
-	}})
+	})})
 	if k := firstKind(t, d.New, "def g"); k != TokenKeyword || seen.String() != d.New.String() {
 		t.Fatalf("def is %v with the app's highlighter of %q", k, seen.String())
 	}
@@ -382,10 +382,10 @@ func TestPatchRestartsOnSnapshot(t *testing.T) {
 		t.Fatalf("snapshot's restarts %v, want [0 3]", got)
 	}
 	h := &recordingHighlighter{}
-	d.New.SetLanguage(&Language{Name: "Own", Highlighter: func(text Snapshot, _ func()) Highlighter {
+	d.New.SetLanguage(&Language{Name: "Own", Tokenizer: HighlighterFunc(func(text Snapshot, _ func()) Highlighter {
 		h.texts = append(h.texts, text)
 		return h
-	}})
+	})})
 	d.New.highlighter()
 	d.New.Edit(Edit{Start: 0, Text: "# top\n"})
 	d.New.highlighter()
