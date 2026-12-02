@@ -206,9 +206,9 @@ after it shows take `Refresh`; `Language` is `syntax.Language`, its
 popup's keys go through the panel's `OnKey`; the find bar is a group
 labeled Find.
 
-Left of it: the scroll bar's width from the window's theme; the
-editor's text read by assistive technology a line at a time beyond the
-view (it reads the lines in view); examples/text-buffer, which used
+Left of it: the scroll bar's width from the window's theme;
+internal/e2e's code editor tests and website/docs-demo's code page
+(with their harnesses); examples/text-buffer, which used
 `ui.TextBuffer` and `TextAreaBuffer`, not the editor (left with the
 text area that lays out only the paragraphs in view).
 
