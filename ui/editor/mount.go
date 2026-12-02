@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	"hash/maphash"
 	"math"
 	"slices"
@@ -133,6 +134,37 @@ func (ed *editor) update() {
 	}
 	ed.root.Relayout()
 	ed.updateParts()
+	ed.notifyChanges()
+}
+
+// track has a binding reading the editor's text or selections follow
+// them (State.Version, CursorPos, Selections).
+func (ed *editor) track() {
+	if ed.changes == nil {
+		ed.changes = reactive.NewSignal(uint64(0))
+	}
+	ed.changes.Get()
+}
+
+// notifyChanges runs the bindings following the editor when its text or
+// selections changed: none until one reads them.
+func (ed *editor) notifyChanges() {
+	if ds, ok := ed.o.decor.(*diffSide); ok {
+		// A diff's side: the changes follow its edits.
+		ds.d.notifyChanges()
+	}
+	if ed.changes == nil || ed.view.buf == nil {
+		return
+	}
+	h := ed.view.buf.Version()
+	for _, s := range ed.sels {
+		h = h*31 + uint64(s.anchor)
+		h = h*31 + uint64(s.head)
+	}
+	if h != ed.changedKey {
+		ed.changedKey = h
+		ed.changes.Set(ed.changes.Peek() + 1)
+	}
 }
 
 // ContentSize is the editor's as a Placer: as high as its lines for an

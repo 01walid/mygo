@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	"math"
 	"slices"
 	"strconv"
@@ -236,8 +237,13 @@ type editor struct {
 	// that its highlighter has yet to finish.
 	paintingLine int
 	repaintLines []int
-	focused      bool // the editor and its window have the keyboard
-	blinkStart   time.Time
+	// changes is bumped as the text or the selections change, for the
+	// bindings reading them (track), made as one does; changedKey is what
+	// it was bumped for.
+	changes    *reactive.Signal[uint64]
+	changedKey uint64
+	focused    bool // the editor and its window have the keyboard
+	blinkStart time.Time
 	// The retained view (mount.go): the window's context, the State, the
 	// editor's element, its overlay of carets and scroll bars, the rows of
 	// the lines in view and the layout that placed them last, what the

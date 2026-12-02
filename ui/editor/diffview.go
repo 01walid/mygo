@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	"sort"
 	"strconv"
 	"time"
@@ -114,10 +115,15 @@ type DiffState struct {
 	RenderFindBar  func(c *ui.Context, bar ui.Element, f *FindBar)
 	RenderGoToLine func(c *ui.Context, bar ui.Element, g *GoToLineBar)
 
-	model   diffModel
-	eds     [2]editor // the old side's and the new side's
-	sides   [2]diffSide
-	oldView view // the old text, for its lines in a unified view
+	model diffModel
+	// changes is bumped as the changes found change, for the bindings
+	// reading them (Hunks, Stats, Comparing); changedKey is what it was
+	// bumped for.
+	changes    *reactive.Signal[uint64]
+	changedKey uint64
+	eds        [2]editor // the old side's and the new side's
+	sides      [2]diffSide
+	oldView    view // the old text, for its lines in a unified view
 	// deletedTops are, for each hunk, the tops of its deleted lines in a
 	// unified view from the top of their block, and the block's bottom
 	// last, as prepare placed them.
@@ -295,6 +301,7 @@ func (d *DiffState) ensure() {
 // Hunks returns the changes between the texts.
 func (d *DiffState) Hunks() []DiffHunk {
 	d.ensure()
+	d.track()
 	out := make([]DiffHunk, len(d.model.hunks))
 	for i, h := range d.model.hunks {
 		out[i] = DiffHunk{h.A0, h.A1, h.B0, h.B1}
@@ -302,9 +309,12 @@ func (d *DiffState) Hunks() []DiffHunk {
 	return out
 }
 
-// Stats returns how many lines the changes add and delete.
+// Stats returns how many lines the changes add and delete. Like Hunks
+// and Comparing, a binding reading it follows the changes as the viewer
+// finds them, and as the editors of its buffers edit them.
 func (d *DiffState) Stats() (added, deleted int) {
 	d.ensure()
+	d.track()
 	return d.model.stats()
 }
 
@@ -314,6 +324,7 @@ func (d *DiffState) Stats() (added, deleted int) {
 // draws again when the comparison is done.
 func (d *DiffState) Comparing() bool {
 	d.ensure()
+	d.track()
 	return d.model.comparing()
 }
 
@@ -869,5 +880,36 @@ func (d *DiffState) geom() diffGeom {
 func (d *DiffState) rebuildIfMoved() {
 	if d.geom() != d.built {
 		d.eds[1].update()
+	}
+}
+
+// track has a binding reading the changes follow them.
+func (d *DiffState) track() {
+	if d.changes == nil {
+		d.changes = reactive.NewSignal(uint64(0))
+	}
+	d.changes.Get()
+}
+
+// notifyChanges runs the bindings following the changes when they
+// changed: none until one reads them.
+func (d *DiffState) notifyChanges() {
+	if d.changes == nil {
+		return
+	}
+	var h uint64
+	if d.Old != nil {
+		h = d.Old.Version()
+	}
+	if d.New != nil {
+		h = h*31 + d.New.Version()
+	}
+	h = h*31 + uint64(len(d.model.hunks))
+	if d.model.comparing() {
+		h++
+	}
+	if h != d.changedKey {
+		d.changedKey = h
+		d.changes.Set(d.changes.Peek() + 1)
 	}
 }

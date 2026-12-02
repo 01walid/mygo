@@ -299,6 +299,7 @@ func (st *State) options() options {
 // Selections returns the editor's selections, in order.
 func (st *State) Selections() []Selection {
 	st.ensure()
+	st.ed.track()
 	out := make([]Selection, len(st.ed.sels))
 	for i, s := range st.ed.sels {
 		out[i] = Selection{Anchor: s.anchor, Head: s.head}
@@ -307,9 +308,11 @@ func (st *State) Selections() []Selection {
 }
 
 // Selection returns the newest selection, the one input methods and
-// scrolling follow.
+// scrolling follow. Like Selections, CursorPos and SelectedText, a
+// binding reading it follows the selections.
 func (st *State) Selection() Selection {
 	st.ensure()
+	st.ed.track()
 	p := st.ed.primary()
 	return Selection{Anchor: p.anchor, Head: p.head}
 }
@@ -339,12 +342,14 @@ func (st *State) Cursor() int { return st.Selection().Head }
 // CursorPos returns the line and column of the newest caret.
 func (st *State) CursorPos() Pos {
 	st.ensure()
+	st.ed.track()
 	return posOf(st.ed.view.text, st.ed.primary().head)
 }
 
 // SelectedText returns the text of the selections, joined by newlines.
 func (st *State) SelectedText() string {
 	st.ensure()
+	st.ed.track()
 	return st.ed.selectedText()
 }
 
@@ -818,6 +823,15 @@ func gutterDigits(n int) int {
 		return 3
 	}
 	return n
+}
+
+// Version returns the version of the buffer's text: a binding reading it
+// follows the edits, as a status bar of the line count or a file's mark
+// of unsaved changes (Buffer.Modified).
+func (st *State) Version() uint64 {
+	st.ensure()
+	st.ed.track()
+	return st.Buffer.Version()
 }
 
 // Refresh shows the State's options as they are now: an editor reads its

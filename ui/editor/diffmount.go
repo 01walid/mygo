@@ -614,6 +614,7 @@ func (d *DiffState) update() {
 	if d.c != nil && d.root.Valid() {
 		d.root.Relayout()
 	}
+	d.notifyChanges()
 }
 
 // Refresh shows the DiffState's options as they are now, after fields
