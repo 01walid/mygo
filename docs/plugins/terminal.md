@@ -15,6 +15,7 @@ Make a terminal, which starts its program, and show it in a window:
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,8 +27,8 @@ func main() {
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title: "Terminal",
-			Content: ui.View(func(c *ui.Context) {
-				terminal.View(c, term).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Focus()
+			Content: ui.View(func() {
+				terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
 			}),
 		})
 		win.OnClosed(func() { term.Close() })
@@ -41,8 +42,9 @@ func main() {
 The [terminal example](../../examples/terminal) shows this app. Its window
 uses the shell's title and closes when the shell exits.
 
-`terminal.View` is an element like any other: size it with `Fill` or
-`Grow`, and put it next to other elements, as in a pane of an editor. Its
+`terminal.View` is an element like any other: size it with `Style`
+(`Width: s.Fill`, `Height: s.Fill`, or `Grow`), and put it next to other
+elements, as in a pane of an editor. Its
 size sets the terminal's, in cells of its font, and a click gives it the
 keyboard focus. A terminal shows in one view at a time. Its program starts
 once a view first shows it, so that it draws its first screen at the
@@ -122,7 +124,7 @@ The terminal does what terminal apps do:
   and is refused by default, with an empty clipboard for OSC 52 and an
   EPERM status for OSC 5522; `ClipboardRead` allows it or asks the app
   first (see [Options](#options)). The clipboard is read, and the answer
-  written, on the main thread as the view builds a frame, so what the
+  written, on the main thread when the view refreshes, so what the
   program reads is what the clipboard held then, not when it asked.
 - **Scrolling**: the wheel and the touchpad scroll the scrollback, as do
   Shift+Page Up and Shift+Page Down. Full-screen programs get the wheel as
@@ -243,8 +245,8 @@ term, err := terminal.New(terminal.Options{
   (Ghostty asks by default, but a terminal that asks needs a view), or
   `ClipboardAllow` to answer with what the clipboard holds, or
   `ClipboardAsk` to ask the app first. The clipboard is read and the
-  answer written on the main thread, as the view builds its next frame,
-  which is also the frame the terminal's own prompt shows in: a read of a
+  answer written on the main thread when the view refreshes,
+  which is also when the terminal's own prompt shows: a read of a
   terminal no view shows waits, and one of a closed terminal is never
   answered.
 - `OnClipboardRequest` asks the app before a program reads the clipboard,
@@ -442,7 +444,7 @@ term, err := terminal.New(terminal.Options{Font: terminal.Font{
 }})
 ```
 
-- `Family` is a list of families, as `ui.Element.Font` takes it: the
+- `Family` is a list of families, as `ui.Style.Font` takes it: the
   system's monospaced font when empty. Characters the fonts lack come
   from the system's fallback fonts. A font the app carries, rather than
   one the user installed, is added with `ui.RegisterFont`, its styles
@@ -732,8 +734,8 @@ func TestShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := ui.NewTester(func(c *ui.Context) {
-		terminal.View(c, term).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Focus()
+	tt := ui.NewTester(func() {
+		terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
 	}, 640, 400)
 	tt.Frame() // the view refreshes from what it laid out
 	tt.Type("echo hello")

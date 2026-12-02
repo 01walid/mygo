@@ -3071,50 +3071,6 @@ Recent (about 290 KB).
 
 ## Native UI (`ui`)
 
-The public API keeps one stable `*Context` per window. Child builders share
-it and temporarily change its parent. `Element` is a 16-byte checked value:
-a direct owner record, the pool's place of the node and the frame's
-generation. The owner detaches from the engine on close and retires
-before generation wrap. Old elements cannot alias recycled nodes.
-A closed window keeps nothing of what it
-showed (#1281): `mygo.Window` keeps only that it shows Content, handing the
-Content to its surface as it attaches, and the closed engine drops its view,
-the last frame's elements, states and scene, and the host its last scene,
-renderers and placements, in case anything still holds them. Development builds and `Tester` diagnose stale
-use; production methods return empty results or ignore it. `Handle` stores
-persistent control identity separately for each window. Focus queries read
-identity without depending on construction order; focus requests wait for a
-hidden control. `Services` offers persistent clipboard, URL and redraw access.
-
-Constructors build and style controls eagerly. `Context.Key` supplies an ID
-before state initialization. A control takes its input as the public
-constructor that built it returns, as Dear ImGui's widgets do, so what it
-binds, a local copy too, holds the edit when the next statement reads it
-(`value_input.go`). The generated facade brackets each constructor with
-`beginBuild` and `endBuild`; a control's queued input records how many
-constructors were under way, and `endBuild` finalizes the input queued
-deeper than the constructors still under way: a container's (a radio
-group's arrow keys) waits aside until the call that built its children
-returns, and each entry is visited once. Input queued outside public
-constructors, by the engine's own controls, is finished at once, and what
-remains applies after construction. Input follows the options of the build
-the user acted on: a constructor resets its fluent options (`ReadOnly`,
-`OnPaste`, a slider's `Step`) for this build after keeping the last build's,
-which edits apply by (`editor.withShown`, `sliderSettings.shown`), and the
-retained `flagDisabled` is last build's. `Changed`, `Submitted`, click and
-shortcut queries apply finished input before answering.
-`ComboboxParts.Chosen` applies input and reports a choice in the same
-pass; it is not carried into a later rebuild. `OnChange` and `OnSubmit` run after construction and bound
-input, before rebuilding. Notices are cleared before another pass so an
-edit cannot be reported again on a fresh local binding. Callback actions
-consume input once and rebuild before paint.
-The private render tree uses `node` and `context`; `internal/uigen` generates
-the checked public facade. `FocusBind` binds desired focus to app data; `FocusedValue` reads actual focus independently of a hidden
-control's pending request.
-
-See the [migration guide](ui/migration.md) for the breaking element API,
-`mygo migrate-ui`, and the Go type-aware lifetime checks in `mygo vet`.
-
 A window with `WindowOptions.Content` shows a user interface MyGo draws
 itself instead of a web page. The layers stay as everywhere else: the
 toolkit (`ui`) is plain Go above the platform contract, a backend only
@@ -3122,11 +3078,27 @@ provides a surface to draw on and its input, and renderers know nothing of
 either.
 
 ```
- view (Go) ──► ui: build, layout, paint ──► internal/scene ──► internal/gpu: d3d11 | metal | gl, or internal/raster
+ view (Go) ──► ui: signals, layout, paint ──► internal/scene ──► internal/gpu: d3d11 | metal | gl, or internal/raster
                  ▲       └─ internal/text: DirectWrite | Core Text | Pango | canvas, glyph and mask atlases
                  │
  internal/surface.Conn ◄── content.go (package mygo) ◄── platform.Surface: darwin | linux | windows | web | fake
 ```
+
+MyGo 1.0's `ui` is a retained, fine-grained reactive toolkit: the view
+function (`ui.View(fn)`) runs **once** per window to build a retained tree
+of elements, and updates run only the signal bindings, layout passes, and
+paint subtrees affected by what changed. Components are plain `func()`
+functions; constructors append elements to an implicit parent stack
+(`current`, `top` in `ui/engine.go`), and `ui.Current()` returns the
+window's `*ui.Context` for window services (`Theme`, `SetTheme`,
+`SetThemes`, `Post`, `Now`, `After`, `Clipboard`, `OpenURL`, `Toast`,
+`ShapeText`). `Element` is a checked handle (`*Context`, `nodeID`, `gen
+uint32`) that stays valid for the element's lifetime and silently ignores
+calls once the node is retired and recycled (`Valid()`). When a window
+closes, `windowHost.detach` and `engine.close` (`ui/window.go`) dispose the
+root and layer reactive owners, drop `nodes`, `texts`, `tcache`, `ext`, and
+the scenes, and release the GPU and software renderers so nothing of a
+closed window is retained.
 
 - **The surface.** With `platform.WindowOptions.Surface`, a backend creates
   a view MyGo draws in place of the webview: a layer-backed NSView on
@@ -3520,338 +3492,155 @@ either.
   opening URLs, context menus), so `ui` imports neither
   `mygo` nor a backend, and an app without native UI links none of it.
   `Window.Update` and `Invalidate` coalesce redraws asked from any goroutine
-  into one frame on the main thread, which `Conn.Changed` asks the content
-  for, so that it builds anew. Page methods return `errNoPage` or do
-  nothing.
-- **Frames.** The engine (`ui/runtime.go`) calls the view to build a frame,
-  again (up to three times) when a handler changed the state while it built,
-  so the frame shows the outcome. A window that closes during a frame (a
-  close button's click; backends report `Closed` at once) keeps its engine
-  until the frame ends: the rest of the view builds with a working
-  `Context`, no further callback runs, nothing is laid out or painted, and
-  the engine closes as the frame ends. Observing `Pressed` when a pointer press
-  begins also rebuilds before painting, so selection made on press and its
-  focus colors appear together; holding the pointer asks for no further
-  build passes. The engine lays it out with flexbox (`layout.go`) or
-  as a grid (`grid.go`, CSS grid's placement and track sizing for fixed,
-  fractional and content-sized tracks, with the items' percentages of
-  their grid areas, as auto while the tracks are sized), laying out again
-  only what changed since the last frame (see below); commits the boxes to the elements'
-  states with the hit list in paint order, the focus order and the labels,
-  and whether their text was cut, or text inside them (`state.truncated`,
-  which `Truncated` reads as `Bounds` reads the box);
-  paints a `scene.Scene`; and presents it. The pointer finds what it is
-  over in the hit list, last first (`appendHitChain`, `contains`): an
-  element whose visible part, clipped as commit found it (`state.vx`..),
-  does not hold the point is passed by before its transform is inverted,
-  unless its scroll containers moved or a pose moved it since
-  (`state.reposed`), so that a move over a large tree costs little;
-  `TestHitFilterMatches` compares with every box tested
-  (`engine.noHitFilter`). Input between frames goes to the
-  states of the last frame's elements. A release that comes with moves no
-  pass read waits in the element's state (`releaseLater`) for the pass
-  that reads them, which applies it as it ends (`forgetInput`): the view
-  sees the element still pressed where the pointer let go, and released
-  in the pass after. An element's identity hashes its
-  parent's with its position or `Key`, so focus, scroll offsets, editors and
-  animations survive rebuilding. Each pass lists the states it looks up
-  (`engine.built`, `nbuilt` of them, `lookState`, less those `unlook`
-  gives back): `forgetInput` visits those alone, `prune` looks for states
-  to drop only when the pass built fewer than there are, and the formats
-  of native drop targets are gathered only in a pass that made one
-  (`noteTarget`), so that what a frame costs past building follows what
-  it built rather than every state of a map; ui's tests check the lists
-  each frame (`checkFrames`, `checkBuilt`), its benchmarks do not.
-  `prune` drops the states the frame did
-  not build (but those of pages Routers keep) and recycles them; a state
-  with `Local` values that are `io.Closer`s (`state.closes`, which
-  `Local` fills as it makes one, so that other states cost nothing) hands
-  them to `engine.dropped`, which `endFrame` closes on the main thread
-  once the frame ended, last made first. Those of an element whose copy,
-  or an ancestor's, leaves with an `Exit` wait in `engine.exits` until
-  the transition's record is gone or no longer holds that copy (the
-  exit ended, or the element came back), and the engine's `close` closes
-  every state's as the window closes. An element's `OnUnmount` keeps its
-  function in such a `Local`, under a key of its own (`unmount`,
-  `ui/local_close.go`), whose `Close` runs the function given last.
-  `Context` is stable for the window; `Element` values expire between build
-  passes and validate their owner, slot and generation before accessing storage. `ListState` resolves
-  its focus owner only for the current context, frame and pass, exposing
-  focus and shortcuts without retaining an element in app state. Scroll
-  offsets move in the layout too
-  (`ui/scroll.go`): elements that asked to `ScrollIntoView`, and the focus
-  as the keyboard or the app moved it (`node.focus`; a click does not,
-  nor the app while a pointer button is held or with
-  `FocusOptions.PreventScroll`),
-  come into view before the boxes are placed, lined up as its options say
-  (or glide there as a wheel's notches do, by what they went each frame,
-  `glideScroll`), and placing keeps each offset within its content; a
-  `ScrollState` mirrors an offset both ways, and a frame that moved one
-  builds another for what read the old one. A container that snaps
-  (`ScrollSnap`, `ui/snap.go`) finds the places its elements mark as it
-  is placed, from their boxes relative to it, and
-  keeps the offset at the one it rests at; a notch or a key heads for the
-  next place at once, a touchpad's scrolling once it has been still for a
-  moment (not every platform tells when the fingers lift or a fling's
-  momentum ends), along a spring that the frames advance (`glideSnaps`).
-  Only `ScrollSnap` installs what snapping takes (`placeSnapper`, the
-  `snapper` interface of the container's state), so apps that do not snap
-  leave it out. Frames
-  happen only when asked: input, `Invalidate`, `After`, or `AnimationFrame`
-  while something moves.
-  The view builds the whole tree each frame, but layout reuses what did not
-  change (`ui/layoutcache.go`), as Blink reuses the layout result of a box
-  not marked as needing layout in the same constraint space and Flutter
-  skips a render object whose constraints are those of its last layout.
-  Nothing marks a rebuilt tree, so before laying out `sameLayout` compares
-  each element with what its state kept of it from the last frame: its
-  `layoutStyle` (the fields of `node` that lay it out, embedded in it), the
-  flags and inherited text styles the layout reads, its grid's tracks, its
-  spans, its image's size, and its children, the same elements in the same
-  order, each the same in turn. `layoutBox` then reuses the last layout of
-  an element that is the same when it gets a box of the same size: its
-  text's layout and its children's boxes, laying out again any child laid
-  out at another size since; what was measured of it (its content widths
-  and heights) is reused too, so that a container laid out again measures
-  its unchanged children at once. The state of a text element also keeps
-  the widths of its text and its last two layouts (`heldText`), found
-  again by their parameters, as Taffy keeps a node's measurements: an
-  element laid out anew whose text is the same, as the rows of a List
-  each frame, asks nothing of the text system's cache, whose key costs
-  more to hash than to compare, and one laid out at another width asks
-  for it from the last (`text.System.LayoutFrom`). A grid measures the
-  widths of only the items its columns read (`contributes`): none for Fr
-  columns with room known, as CSS's minmax(0, 1fr), unless they are
-  `MinContent`; a minimum (`Track.Min`) measures nothing. Transforms and scroll
-  offsets of other containers apply after layout and change nothing
-  there. Elements that lay
-  out by more than they are built with are never reused, nor anything
-  around them: a List (rows built as it lays out), a Form, a Table's
-  fitted columns and a toolbar (which change elements inside them as they
-  lay out, so neither is anything inside those), an input, an element
-  attached to another. A field added to `node` must say whether layout
-  reads it (`TestLayoutInputs`); `TestLayoutCacheMatches` lays random trees
-  out with and without the cache (`engine.noLayoutCache`) as they change
-  at random, frame after frame.
-  A frame asked for only by drawings that move (`Painter.AnimationFrame`,
-  `Painter.After`, as spinners and progress bars of unknown length do)
-  paints the elements of the last frame again at its own time
-  (`repaintFrame`), without building or laying out; elements out of view
-  are not painted, so they ask for none. Nor are the others, mostly
-  (`ui/repaint.go`): the frame painting the window keeps, for each Draw or
-  DrawOver callback that asked for frames, the operations it painted and
-  the painter as it was (`paintPart`), and a frame that only paints again
-  runs those callbacks alone and splices what they paint into the last
-  frame's scene in place of what they painted (`repaintParts`). It paints
-  the window whole when anything else asked (a pose moving, a drawing
-  painting into a layer or a canvas, as `engine.untracked` notes), while
-  the inspector shows or a drag moves, and once the parts have added more
-  glyphs, stops and words than `partsGrowth` past what the whole frame
-  held. `TestRepaintPartsMatchWhole` compares the frames with those
-  painted whole (`engine.noParts`). Such a frame is asked for with
-  `redraw` set, which every event of the surface clears (`buildNext`), so
-  that the frame builds anew in case the event changed what the view
-  shows; anything asking for a frame built anew clears it too (`askBuild`),
-  and the frame `Painter.After` has due with it, which the frame asked
-  for replaces: `requestFrame`, `Conn.Changed` (`Window.Update`,
-  `Invalidate`, and `After`'s timer through them) and a change of the
-  appearance. An event that asks for no frame, as the pointer moving over
-  elements that do not look at it, leaves that frame due.
-  A hover that only changes looks paints the last frame's elements again,
-  whole, rather than building the view (`lookDue`, `askLook`), as browsers
-  restyle and repaint for `:hover` without running a page's scripts: a
-  button the pointer comes over in a window of thousands of elements costs
-  a paint, not the whole view. `Hovered` notes who reads it: the view, as
-  it builds (`state.hoverBuilt`, reset as the pass looks the state up), or
-  painting (`hoverLook`, reset as `Painter.element` paints it), as the
-  controls' styleFns pick hovered backgrounds and borders and scroll
-  containers show their bars. `hoverNeeds` looks at the elements that
-  came under the pointer or left it alone (those hovered still see no
-  change): one read as built, showing a tip, with a `Transition` (whose
-  colors move in frames built anew), or looking at its hover
-  (`flagHover`) without having told how, builds anew, as do elements
-  following the pointer (`flagTrackPointer`) anywhere in either chain and
-  a window the inspector shows; one read only as painted paints. A frame
-  built anew asked for since (`buildAsked`) shows the hover, so none is
-  asked then, and asking for one clears `lookDue`; a move bringing other
-  modifier keys builds anew, as views may show what they do. The frame
-  that builds a scroll's rows under a still pointer paints their looks
-  already (`rehover(false)`); after it presents, a hover moved by `prune`
-  asks for a frame painting (`rehover(true)`). A styleFn, and a
-  `Transition` moving colors or shadows, change the element's colors,
-  opacity and shadows as it paints; `Painter.element` puts back those it
-  was built with once it painted (`builtStyle`), so that painting it again
-  starts from them, not from what the last painting chose (a moving
-  shadow points to the transition's own array, never into the built one).
-  `TestHoverLookPaintsAsBuilt` compares each frame painted for a hover
-  with the frame built anew, over many controls.
-  What the frame writes after the build into fields the view builds goes
-  in the journal (`ui/journal.go`): a table's, a form's and a toolbar's
-  fits, a List's offset, an attached element's origin and hiding, the
-  spans a paragraph merges from the texts inside it, the parent of exit
-  copies, and whole elements before a transition, a magic move or the
-  inspector's edits change them (`journalKeepNode`). The journal goes
-  as the next build begins, its elements built anew; it is what lets an
-  element kept to a later frame without being built again go back to
-  what it was built with (`rollback`) before that frame lays it out
-  (#1599). What the frame computes in fields of its own needs none: the
-  boxes, `world`, `ink`, the measures and layout records, the inline
-  fragments and the tree's links. ui's tests (`TestMain`) check after each
-  frame that the other fields, the journal rolled back, are what the view
-  built (`checkBuilt`, `builtcheck_test.go`, comparing their bytes and the
-  elements of their slices); `MYGO_BUILT_COLLECT=1` checks after each
-  phase and lists what changed rather than failing, to find the writer. A frame of another size, or after the text
-  system forgot its layouts (`text.System.Generation`, as it lets go of
-  fonts the elements' layouts hold), builds anew all the same. The timers
-  the last frame built armed stay; the host arms them (`afterTimer`,
-  `repaintTimer`), and `Painter.After`'s posts to the main thread.
-  A drawing asking for fewer frames (`Painter.AnimationFrameRate`) has
-  those frames come every so many of the display's refreshes, the fewest
-  that give it as many frames a second at least (`engine.pace`), unless
-  anything else in the window asks for each: `Painter.AnimationFrame`, a
-  pose moving, the view animating. The refreshes between draw nothing
-  (`paceSkips`) unless something else asked for a frame since, and the
-  surface is told of the rate (`platform.FrameRateSurface`): macOS and
-  iOS (`SetFrameRate` of `internal/mobile`) set their display link's
-  `preferredFrameRateRange`, which has a ProMotion display refresh as
-  often while nothing else on it asks for more; Android's Choreographer
-  ticks at the display's rate whatever it is told. A surface whose frames asked for come at once rather than at the
-  next refresh (`platform.ImmediateFrameSurface`: Windows, where presenting
-  paces frames) would ask again and again until the frame is due: the
-  repaint timer asks for it then instead, and the frame it brings keeps
-  the pace's times, as the timer fires a little late. With the display's
-  rate unknown (browsers), frames come at each refresh.
-  While nothing of the window shows (`platform.OccludableSurface`: a macOS
-  window hidden, minimized or covered by other windows, whose display link
-  still ticks while it is covered, at the display's rate for half a
-  minute, then at about 40 Hz, but not while it is hidden or minimized,
-  where a timer draws the frames `RequestFrame` asks for instead, a
-  refresh after the last, and the backend's queue (`drawSoon`) the one
-  after a pause; a minimized window on Linux, as GDK's `window-state-event` tells
-  on X11, and on Windows, as `WM_SIZE` does, where no `WM_PAINT` comes
-  and `RequestFrame` draws the frame from the queue as well), what moves asks for no frame, and a frame asked for by a change of
-  the state waits (`holdFrame`; both `held`), as browsers draw nothing for
-  windows out of sight and as Apple asks of Mac apps: the view function,
-  `Draw` and the work `After` drives wait until some of the window shows.
-  `SurfaceShown`, sent as some of the window shows again
-  (`windowDidChangeOcclusionState:`), draws what changed, and has a held
-  animation go on from where the time puts it; a video (`VideoPlayer`)
-  goes on from where it stood instead, counting its time from then
-  (`engine.shown`), as one the view stopped building does. Its frames
-  decode on a goroutine, two ahead, into frames handed back for it to
-  decode into again; the view takes the last frame due, passing over the
-  others, has the bitmap show it (`Bitmap.Update`), and asks for the next
-  with `After`, or waits for the goroutine to wake the window (`waiting`)
-  when it has no frame due yet. A video of the system's media framework
-  (`ui/video`, below) moves on by the framework's clock instead; a muted
-  one holds still out of sight, as a decoder's does. Either asks for its
-  next frame from a frame built out of sight too, which waits for the
-  window to show: asking for none, nothing would build it once it
-  shows. The window shows its last frame until then, about a refresh:
-  captures of it meanwhile, as sharing its window in a video call, see
-  that frame. A frame still builds after
-  input (`input`, as keys typed into a key window another app's covers),
-  as assistive technology turns on, and for `CapturePage`, which builds
-  the frame waiting, held or asked for and not come
-  (`windowHost.waitsOutOfSight`), as the surfaces of macOS draw none for
-  a hidden window, nor for any behind the locked screen, whose display
-  link does not tick (a frame built outside the surface's asks for one
-  to show it, `unshown`, which builds nothing more); and none waits
-  before the window's first frame
-  reached its surface (`windowHost.occluded`), which a window made hidden
-  waits for to become ready to show. `Context.WindowHidden` reads
-  `occluded`; once a view asked (`hiddenAsked`), `SurfaceHidden`, which
-  the surfaces send as none of the window shows any more, builds one
-  frame out of sight, as input does, for the view to stop its work, and
-  `SurfaceShown` one whether a frame was held or not.
-  The window gaining or losing the keyboard focus draws a frame only when
-  the last frame read it (`windowFocus`, as a focus ring, a caret, a
-  selection's color or a focused text input's IME state do): a window
-  hiding or showing again draws nothing it would draw the same. So does
-  the window becoming active or inactive (`windowActive`, which the
-  widgets read through `context.emphasized` and `context.accent` where
-  they would fill with the accent, and `Context.WindowActive`), told by
-  `surface.Conn.ActiveChanged`. Each
-  frame matters on macOS, where the Metal driver takes 30 to 45 MB of the
-  process's footprint ("owned unmapped (graphics)") for the first command
-  buffer encoding anything after a pause, and gives them back a second or
-  two after the last, as a bare Metal app does.
-  A frame allocates next to nothing once the view builds what it built
-  before: elements come from the context's pool, which keeps a node per
-  identity: an element takes the node its state kept, or a free one, so
-  that the frames build into the same nodes. The default theme is
-  copied for each pass, the states that pruning frees go to new elements
-  (as rows coming into a list's view take those of rows that went out of
-  it), without keeping their local resources, editors or callbacks.
-  The pool uses chunks of 32 nodes and takes the lowest free place, so
-  that the nodes in use stay at its front; the chunks at the end whose
-  places are all free go when the view needs much less of the pool, so
-  that a view which shrank does not keep the room of the large one, and
-  one spare chunk stays for growth. The copies going with an `Exit` give
-  up their references after the frame copied what it needs. A text keeps
-  in its state what it made of its spans
-  (`spanCache`: their text, the styles of their layout, encoded, and
-  where
-  each ends), which a frame compares rather than makes again. With
-  `MYGO_FRAME_STATS` set, frames slower than its threshold log how long
-  each part took, which path drew them, what the process allocated and
-  whether the collector ran (`ui/framestats.go`).
-  With `MYGO_UNCAPPED=1`, which `internal/pacing` reads once (`Uncapped`),
-  frames wait for no refresh, for benchmarks, profiling and the least
-  latency (#1496): the next frame asked for starts once the last was
-  presented. Only the frames asked for come sooner, so an idle window
-  still draws nothing. The host holds no frame drawn in memory to the
-  refreshes (`refreshPresented`) and counts every surface's frames as
-  coming at once (`framesAtOnce`), so `Painter.AnimationFrameRate` keeps
-  its pace with the repaint timer; the backends and renderers each skip
-  their own wait: Direct3D's swap chain has no frame latency object, three
-  buffers and, where DXGI allows it, tearing, and presents every frame
-  with sync interval 0, without `waitComposed` or `waitRefresh`
-  (`internal/gpu/d3d11/uncapped.go`); macOS draws each frame from a
-  timer firing at once (`surface.frameSoon`), not the display link, into
-  a CAMetalLayer whose `displaySyncEnabled` is off; Linux tells GTK's frame
-  clock a refresh interval of a microsecond (`paceFrameClock`) and, on X11,
-  sets the GLX swap interval of the window GDK paints to 0
-  (`gl.UnsyncGLXSwaps`); browsers keep requestAnimationFrame's pace. On
-  Windows a live resize presents paced, from the window's first change of
-  size until the swap chain settles (`presentsUncapped`): no tearing, a
-  frame of a new size waiting for DWM to show it and the others for the
-  composition that shows each, as uncapped frames queued for DWM while it
-  resized the window, and one present took 2 s. Each of those waits is
-  bounded, the frame of a new size's at two refreshes, with DwmFlush called
-  on another thread (`waitShown`): called on the main thread within
-  `SetWindowPos`, it was the one wait with no bound when a present took
-  2 s at the start or end of a resize the app made. Nor does Present wait
-  long then: with no frame latency object to tell when the swap chain has
-  room, Present waited for it on the main thread, and a frame redrawn in
-  part still took 2 s in 2 resizes of 12, most likely queued behind
-  buffers DWM held. While resizing, frames present with
-  `DXGI_PRESENT_DO_NOT_WAIT`, tried for a refresh at most (`showSoon`);
-  one Present still refuses waits, unpresented, for the next composition
-  while the main thread takes its messages, or gives way to the next frame
-  drawn (`holdFrame`, `presentHeld`). One still not taken after `maxHeld`
-  (100 ms) presents without the flag, waiting as long as DXGI has it, on
-  another goroutine (`presentAside`, `goAside`), and until DXGI takes a
-  frame at once with the swap chain settled (`gaveUp`), frames stay paced
-  with the flag and the buffers resize, to settle or to grow, on another
-  goroutine too (`resizeAside`). Meanwhile the main thread makes no call
-  to the context nor the swap chain: a frame drawn then is put off, the
-  frame after waits (`Ready`), `Release` waits for the call (2 s at
-  most), and once it returned the frame after draws, or the window is
-  asked for one (`askFrame`). A resize's last frame held for good otherwise left nothing
-  drawing; dropping it and drawing on had the settle frame take 994 ms on
-  the main thread, in `ResizeBuffers` or a plain Present; and putting such
-  frames off until DXGI took one with the flag and an event query said the
-  GPU was done, waiting on nothing (0338404), put every frame off for good
-  in 4 resizes of 70: nothing the app did without waiting ended DXGI's
-  refusal, while the call that waited did, so such a call is now made, off
-  the main thread. Uncapped, the refresh period is read from DWM on
-  another goroutine (`readPeriodAside`).
-  With `MYGO_FRAME_STATS` too, the engine logs how many frames came each
-  second (`frameStats.rate`), counted anew after a pause or a frame as long
-  (250 ms), and each frame's path says uncapped.
+  into one frame on the main thread, which `Conn.Changed` wakes the engine
+  for. Page methods return `errNoPage` or do nothing.
+- **Reactive core** (`internal/reactive`, `ui/reactive.go`, `ui/boundary.go`,
+  `ui/resource.go`, `ui/flow.go`). State lives in a fine-grained push-pull
+  signal graph used exclusively on the UI thread (off-thread callers write
+  through `Context.Post`):
+  - *Primitives.* `Signal[T]` (`NewSignal`, `NewSignalFunc`) holds mutable
+    state and skips notification when equal (`==` or a custom comparator).
+    `Memo[T]` (`NewMemo`, `NewMemoFunc`) caches derived values lazily, checks
+    an epoch/version on reads, cuts off downstream propagation when its new
+    value equals the old one, and is writable via `Memo.Set` (overriding the
+    value until an upstream dependency changes). `Effect` runs side effects;
+    `Binding[T]` (`reactive.Bind`) is a specialized effect that reads tracked
+    and writes untracked only when the value changes, backing reactive element
+    properties (`StringValue`, `BoolValue`, `FloatValue`, `StyleValue` —
+    plain values create no binding). `Watch[T]` (`ui.Watch`, `ui.WatchFunc`)
+    splits tracking into two phases: a tracked `compute` phase with equality
+    cutoff and an untracked `apply(v, prev)` phase whose owned children and
+    cleanups are disposed before `apply` runs again. `Selector[K]` maintains
+    per-key boolean signals updated in a depth `-1` pre-effect (so selection
+    moves wake two readers instead of N, and unread keys self-delete via
+    `node.unwatched`); `Set[K]` provides the same per-key tracking for
+    multi-selection alongside an `all` signal for `Len` and `Keys`.
+  - *Flush queue and owners.* Every memo, effect, binding, watch, and child
+    scope belongs to an `Owner` (`NewOwner`, `NewRoot`). Writes mark direct
+    subscribers dirty and enqueue them into a bucketed queue indexed by
+    owner depth (`heads`/`tails` at `depth+1` with a `low` cursor). `Batch`
+    defers flushing until the outermost batch or computation completes, then
+    drains buckets shallowest-first so parent scopes run before (and can
+    dispose of) their children, and memos recompute in turn and notify
+    downstream only if their version changed. Re-runs reuse dependency
+    `link`s in order from a free list with zero allocations in steady state,
+    and `maxReruns` (10,000) halts infinite effect cycles. `Owner.Dispose`
+    tears down owned nodes and runs `OnCleanup` callbacks in LIFO order
+    (compacting dead entries in `Owner.own`). `Owner.OnError` and
+    `Owner.Throw` route panics from memos, effects, bindings, and watches to
+    the nearest enclosing error handler; `ui.ErrorBoundary` (`ui/boundary.go`)
+    wraps that into a fallback UI with a `*ui.PanicError` and `reset`.
+    Reading a signal with an active owner but no observer (e.g., directly in
+    a component body) invokes `reactive.UntrackedRead`, which development
+    builds and `Tester` report with the caller's file and line.
+  - *Control flow, resources, and implicit parent stack.* Structural updates
+    use `kindGroup` nodes (`ui/flow.go`, invisible layout-transparent groups
+    flattened by `firstKid`/`nextKid`, like CSS `display: contents`): `Show`
+    (driven by `Watch`), `For` (keyed rows, each with its own `Owner` and
+    group, reconciled from the end so unchanged suffixes never move), and
+    `Dynamic` (re-running `Effect` scope). `ui.Resource[T]` (`ui/resource.go`,
+    `NewResource`, `NewResourceFunc`) runs an async `fetch` goroutine driven
+    by a `Watch`, cancels superseded or unmounted fetches via
+    `context.Context`, guards against races with a sequence counter, and posts
+    results back in a `Batch`. While views mount or `Children`, `Show`, `For`,
+    `Dynamic`, layers, and virtual rows build, `Context.in` pushes the active
+    `*Context` and target parent onto `current`/`top` (`ui/engine.go`), and
+    `Context.enter` pushes it during handlers, effects, watches, timers,
+    posted closures, and frames. Element constructors load `top` inline via
+    `here()` and panic with the caller's name (`madeOutside`) if called
+    outside a view.
+- **Node store** (`ui/node.go`, `ui/engine.go`). All elements of a window live
+  in a flat slice `engine.nodes []node` indexed by `nodeID` (`uint32`, `0` =
+  none), linked intrusively by `parent`, `first`, `last`, `prev`, `next`
+  indices with a per-slot `gen uint32`. `node` contains **no Go pointers**,
+  keeping the element tree out of Go's GC scan. Data only some nodes need
+  lives in parallel side tables indexed by `nodeID`: `texts []string`,
+  `tcache []textCache` (cached `*text.Layout`, wrap width, `text.Style`, and
+  color; `engine.shape` in `ui/text.go` calls `text.System.LayoutFrom` to
+  re-break lines without reshaping when only width changes), and sparse
+  `ext []*nodeExt` allocated on first use (`engine.x`) for event handlers,
+  accessibility labels/roles/values, scroll and overscroll offsets, `virt`,
+  `motion`, `content`, `material`, `fx`, `owner`, and widget state. Removing a
+  node (`remove`/`retire`) marks `flagRemoved`, disposes any `x.owner`, runs
+  `x.gone`, clears hover/focus/press, and appends it to `retired`;
+  `engine.recycle` frees retired slots after the frame presents, bumping `gen`
+  so stale `Element` handles cannot alias recycled nodes.
+- **Interned styles** (`style`, `ui/style.go`). Visual and layout properties
+  are a single comparable struct `ui.Style`, whose field values and theme
+  tokens (`s.Palette.*`, `s.LightDark`) live in package `style` (imported as
+  `s`). Zero values mean unset and `Style.With` merges styles field by field.
+  Each window's `styleTable` interns every distinct `Style` to a `uint32` ID:
+  `node.base` holds a widget's base style, `node.style` merges the app's
+  `Style` over it, and `node.rstyle` caches the resolved style with active
+  interaction states (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`)
+  merged in `styleTable.resolved`. When a style or state changes, `restyle`
+  diffs the old and new resolved styles (`styleDiff`) and marks only the
+  required dirty bits: color/background/radius/shadow/opacity/pose changes
+  mark `dirtyPaint` (updating cached text colors in place via `recolor`
+  without reshaping), layout fields mark `dirtyLayout|dirtyPaint`, and font
+  changes mark `dirtyText|dirtyLayout|dirtyPaint` down the subtree
+  (`dirtyInherit`).
+- **Dirty bits and frame lifecycle** (`ui/engine.go`, `ui/node.go`,
+  `ui/window.go`). Every `node.dirty` packs its own dirty bits in the low 16
+  bits (`dirtyLayout`, `dirtyText`, `dirtyPaint`, `dirtyAccess`,
+  `dirtyInherit`, `dirtyWindow`) and the union of its subtree's bits in the
+  high 16 bits (`bits << 16`). `engine.mark` walks ancestors setting the high
+  bits (and `dirtyLayout` up the chain, except at a `flagVirtual` container
+  where layout invalidation converts into `dirtyWindow` so outer ancestors do
+  not re-lay out) and stops at the first non-group ancestor that already has
+  them. `engine.wake` requests a frame through `host.requestFrame` only when
+  something is dirty; an idle window draws nothing. Each `engine.frame` ticks
+  active transitions (`motion.tick`), touch physics (`touch.tick`), and
+  `Painter.RepaintNext` drawings (`again`), skips layout and paint if nothing
+  is dirty, then runs incremental `layout`, `paint`, `host.present`,
+  post-frame hooks (`framed`), `recycle`, `rehover`, accessibility
+  (`accessTree`, built only while `e.access` is enabled), and
+  `updateTextInput`. At frame end, `needsFrame` wakes the host for the next
+  frame only if animations, flings, `again`, `restack`, or remaining dirty
+  bits require one. With `MYGO_UNCAPPED=1` (`internal/pacing`), frames skip
+  display-refresh pacing on desktops for latency and benchmark measurement
+  (Windows live resizes still pace through `internal/gpu/d3d11/uncapped.go`).
+- **Layout caches and virtual containers** (`ui/layout.go`, `ui/virtual.go`,
+  `ui/heights.go`). Flexbox layout (`arrange`, `measure`) sizes and positions
+  horizontal and vertical containers, grow/shrink, alignment, padding, gap,
+  scroll containers, and `Absolute` children using a reusable `engine.kidsBuf`
+  stack. Each node caches its last two measurements (`maxW`/`maxH` → `mw`/`mh`
+  and `maxW2`/`maxH2` → `mw2`/`mh2`, stamped by layout pass `mpass`/`mpass2`)
+  so flex parents measuring a child unconstrained and then constrained hit the
+  cache on subsequent frames; `arrange` skips any clean subtree whose assigned
+  size did not change. Virtual containers (`flagVirtual`, `virtualLayout` in
+  `ui/virtual.go`, backing `List`, `Table`, `Tree`, and `GridView`, plus
+  `Placer` in `ui/hooks.go` for `ui/editor`) materialize only the rows in view
+  plus `virtualOverscan` (2), anchor their scroll position by an anchor row
+  and a `float64` offset rather than a `float32` content offset, track
+  measured heights in `rowHeights`, and isolate scroll and row updates under
+  `dirtyWindow` so scrolling or editing a row never lays out ancestors.
+- **Paint reuse, translated replay, and layers** (`ui/paint.go`,
+  `ui/layer.go`). `engine.paint` builds `cur` from `prev` (swapping them
+  afterward). Each node records its slice offsets and lengths relative to its
+  parent (`opA`/`opN`, `glA`/`glN`, `stA`/`stN`), its window origin (`px`/
+  `py`), and `whole` (true when nothing inside was viewport-culled). When a
+  node has no `dirtyPaint` bits in itself or its subtree and the scale, theme,
+  corner radius, and text atlas generations match, `Painter.node` copies its
+  operations, glyphs, gradient stops, and shader effects directly from `prev`
+  via `Painter.copy`, rebasing glyph and stop indices (`Stats.Reused`). When a
+  clean, `whole` subtree moved by whole device pixels without transforms,
+  gradients, effects, or holes (such as scrolling rows in a `List` or
+  `ui/editor`), `Painter.copyMoved` copies its ops and shifts their
+  rectangles, shadow casts, and glyph coordinates in place (`Stats.Moved`).
+  Overlays (`ui/layer.go`: popovers, dialogs, drawn menus, tooltips, toasts,
+  and the inspector) are separate root trees in `engine.layers`, laid out and
+  painted after the view so opening or updating an overlay reuses the view's
+  entire scene. `layerFlags` govern modality (`layerModal`, blocking pointer,
+  focus, shortcuts, and accessibility below it), full-window vs anchored
+  placement with viewport edge flipping (`layerFill`, `Placement`), dismissal
+  (`layerOutside`, `layerEscape`, `layerSwallow`), focus save/restore (`ret`),
+  always-on-top ordering (`layerTop`), full-window width past the inspector
+  dock (`layerWindow`), and exclusion from `Stats` (`layerUncounted`). Closed
+  layers whose nodes have `Exit` transitions stay briefly as inert `ghost`
+  layers (`layerNoInput`) until their exit finishes.
 - **Video of the system's media framework** (`ui/video`,
-  `ui/engine_video.go`, `internal/media`, `scene.Surface`). A
+  `ui/video.go`, `internal/media`, `scene.Surface`). A
   `media.Engine` plays one video: AVFoundation's `AVPlayer` with an
   `AVPlayerItemVideoOutput` on macOS, Media Foundation's `IMFMediaEngine`
   in frame-server mode on Windows, GStreamer's `playbin` with an `appsink`
@@ -3891,214 +3680,39 @@ either.
   view did not show it (`engine.sweepVideos`); one with sound plays on.
   On Windows, arm64's doubles go through two thunks of machine code, as
   `syscall` passes and returns only integers there.
-- **Visual transforms and motion** (`ui/transform.go`, `ui/motion.go`). An
-  element's transform, 2D, or 3D in a 4×4 matrix (`mat4`) that it flattens
-  into its parent's plane as CSS's flat transform-style does, composes
-  with its ancestors after layout as a projective map
-  (`scene.Affine`, with G and H in perspective); boxes keep their original
-  layout space. A `scene.Affine`'s divisor is 1 at its origin, or -1
-  (`Behind`) when the origin is behind the viewer though what is drawn is
-  in front: a turn in perspective around an element far from the
-  window's origin puts the window's origin past the turned plane's
-  horizon (#1406). Products and inverses keep the divisor's sign, and the
-  shaders take it from the instance (`Transform2.z`). Elements and
-  `Painter.Transform` flatten a 3D transform around its own origin and
-  move it there in 2D. A transform that puts all of its plane behind the
-  viewer (`TranslationZ` as far as `Perspective`'s distance, not turned)
-  flattens to a singular map, which shows nothing; `BackfaceHidden` tests the normal through the whole 4×4
-  inverse, perspective included (`facesAway`, as Chromium's
-  `IsBackFaceVisible`). `TranslatePercent` stays apart from the transform
-  (`translatePct`): `transformAt` resolves it from the box as laid out,
-  after the transform and before the pose, as a pose's percents
-  (`showPose`) and a `Motion`'s (`tbox.moved`) are. Painting stores the composed transform on scene
-  operations and clips, and committing keeps it on the state for
-  inverse-mapped pointer input, carets, accessibility bounds, and overlays
-  attached to visual bounds. The CPU renderer inverse maps pixels for
-  transformed primitives and clips, and leaves what a projective map puts
-  behind the viewer. GPU builders retain local geometry and send three
-  transform rows with every instance; the vertex shaders project the quad
-  in homogeneous coordinates, so that local coordinates interpolate in
-  perspective, and fragment shaders integrate coverage in device space:
-  from screen derivatives for affine maps, and, in perspective, at the
-  CPU renderer's sample points, mapped back from the pixel's center
-  through the inverse. Nested
-  transformed or rounded clips use cached masks, independent of content
-  moving within them, once they hold content that a transform does more
-  than move (`scene.Reshaped`), or a clip reaching into their rounded
-  corners (`scene.ClipCorners`, which the scissor rectangles of outer
-  clips would not cut); hard clips in the drawing's coordinates,
-  and clips around content only moved, evaluate on the GPU. Stationary
-  clips reducible to one rounded rectangle also evaluate on the
-  GPU, even around scaled, rotated or perspective content, as a sidebar
-  against the side of a rounded frame does (#1511). A fractional
-  hard edge can remove whole corners; overlapping antialiased edges,
-  transformed clips and image/gradient masks retain their existing mask
-  path, as do continuous corners on the renderers whose shaders don't
-  draw them (all but Metal's, `gpu.Builder.SplitCorners`). Backdrop
-  effects map local samples into the frame. With a GPU, every frame draws
-  there, including resting changes to transformed content.
-  Metal retains wide colors under transforms. See
-  [Transforms](ui/transforms.md#rendering) for rendering details.
-  Text under a transform that scales it rasterizes at the scale it shows
-  at (`ui/rasterscale.go`, #1840), as Chromium rasterizes a layer at its
-  ideal contents scale: `transformScale` takes the transform's largest
-  stretch around the text (its derivative's largest singular value, at
-  the layout's center in perspective), and `glyphSpace` rasterizes the
-  glyphs at the window's scale times it, under the transform times
-  `Scaling(1/q)`; where the transform only scales by that and moves, the
-  glyphs are placed in the frame's pixels and their op has no transform,
-  as text laid out there (`glyphSpace.screen`). A transform that scales by
-  1 (within `scaleSlack` of a step) leaves text as it was, and so does no
-  transform: `glyphSpace` returns at once. The scale is exact while it
-  stays as in the frame before (`scaleWatch`, in the state of the element
-  painting, `Painter.owner`, counted by `engine.paintFrames`); while it
-  changes it is `scaleBucket`'s, the step of 2^(1/8) at or above it, and
-  the frame it changes in asks for one more, so that glyphs rasterize a
-  few times in an animation, not once a frame, and exactly at rest. A
-  layer kept by `Cache`, or a group's (`paintGroup`), renders the same way
-  (`layerScale`): at the window's scale times that, at most 4096 pixels
-  across, drawn `Scaling(1/q)` under the element's transform, and on
-  whole pixels at rest where that leaves only a translation (`layerOp`).
-  Effects' and blurs' layers stay at the window's scale.
-- **Masked clips** (`ui/mask.go`, `scene.ClipShapeOf`). A clip
-  (`OpPushClip`) may carry a gradient paint, whose alpha masks it
-  (`MaskLinearGradient` and the others, around the element's inset
-  rectangle from `ClipInset`), or an image, whose alpha masks it over its
-  rectangle (`Painter.ClipPath`: the path's coverage, rasterized by
-  `internal/vec` once for each shape and kept by the engine while paints
-  use it). The GPU builders draw such clips into the cached clip-mask
-  textures, as transformed or rounded clips do (`raster.ClipMask`), and
-  never evaluate them in the shaders, so no shader changed for them. The
-  CPU renderer multiplies the clip's coverage by the mask
-  (`raster.clipMasking`). Each op under a mask is masked on its own,
-  rather than through a group layer as `Opacity` fades (below). A clip moved
-  by a translation moves its gradient with it (`scene.MovedClipOp`), and
-  damage compares the version of its image.
-- **Motion** (`ui/motion.go`): every animated value of an element
-  (`AnimateTo`, `Animate`, `AnimateWith`, `Spring`, `Jump`) is a `channel`
-  by key, with a value, a velocity and the time they hold for, moving
-  along a curve or a spring. Springs solve damped oscillators analytically
-  (`solveSpring`), so frames however far apart follow one path; a channel
-  samples its path at the frame's time before taking a new target or kind
-  of animation, so position and velocity survive interruptions (a curve's
-  velocity is its easing's slope). A delayed target waits in the channel
-  while the old path goes on. `Jump` sets values and derives a velocity
-  from successive ones; presses keep their last moves (`dragTrack`), in
-  the element's axes and the window's, for `DragVelocity` and
-  `DragEnded`, and their button (`state.pressButton`, `PressedButton`):
-  `Pressed`, `Dragged` and the controls that follow the pointer (sliders,
-  `Draggable`, value drags) take the primary button's alone
-  (`pressedPrimary`), a right or middle press only clicking or opening a
-  menu. Keyframe sequences keep one sequence per
-  key with an explicit replay token. All ask for frames only while moving,
-  and end at their targets under reduced motion, but for those whose
-  `NonMotion` (of `Animation`, `KeyframeOptions`, `TimelineOptions`) says
-  they move nothing, which play on. Poses (`ui/pose.go`,
-  `AnimatePose`) are channels sampled as frames commit, into a transform
-  after the element's own (`poseM`) and a fade; frames that only paint
-  (`repaintFrame`) move the posed elements of the last frame built on
-  (`repose`) and set their subtrees' transforms again (`updateWorld`), so
-  they move without the view running. `Draggable` (`ui/draggable.go`)
-  keeps two channels of an offset (`dragRec`) that `showPose` adds to the
-  pose's translation: as the pointer drags the element, they hold where
-  the press's move in the window (`dragTrack`), mapped into the parent's
-  axes through the inverse of its last world transform, takes the offset
-  from where the press caught it, so they are the same in every build
-  pass of a frame; once let go, a spring starts at the release's velocity
-  for where `Snap` chooses from the projected throw, and goes on in frames
-  that only paint, the view building once more when it comes to rest. Content transitions (`ui/content.go`)
-  keep what an element showed, and fade or roll it into what it shows as
-  it paints, counting paintings (`engine.paints`) rather than frames
-  built, so frames that only paint move them on too.
-- **Transitions** (`ui/transition.go`) animate elements FLIP-style, after
-  the layout of each frame and before `place` turns boxes into window
-  coordinates: an element given a `Transition` keeps, by its ID, where the
-  layout put it relative to its parent, its size, and what it shows, and
-  goes from what it showed to a new place or size over the transition
-  (parents first, as one resizing lays out its content anew at each size,
-  which then moves itself). Moving with a parent or a scroll offset is no
-  change; resizing the window animates nothing, and reduced motion only
-  fades and colors. Each moving component (position, size, opacity, and a
-  `Motion`'s scale, rotation and blur) is a motion `channel`, so a spring keeps
-  its velocity through changes and a delay holds them. A blur goes with
-  the opacity, as it moves nothing, and adds to the element's `Blur` as
-  Gaussians compose, which `paintEffect` draws on every renderer. Colors move as
-  elements paint, after their `styleFn`, mixed premultiplied in sRGB, or
-  in Oklab (`mixLab`) with the `Oklab` of their `Animation`. A `Match` moves an element
-  appearing where another of the same identity showed the frame before
-  (`ui/match.go`, `matchRec`, in window coordinates) after `place`
-  (`matches.move`), laying it out anew at each box on the way, or scaling
-  it (`ScaleContent`), across parents and scroll offsets, from the colors
-  the other showed (`matches.claim` notes them before `animateExits`
-  forgets it). With `Fly`, it blends the other's corners, opacity, text
-  color and transform into its own (decomposed as CSS does, in 3D into a
-  quaternion slerped the short way, whose sign holds at half a turn), and
-  the transform of the
-  elements around the other into that of its own (`worldAround`, shown
-  with a transform of its own, `under`). The element it came from goes
-  with it if it flies too, fading out as it fades in (Motion's crossfade
-  curves): itself while still built, as in a page going away, else a copy
-  that `matches.claim` takes, in place of its `Exit`, of the node as it
-  showed, with the text style and the theme of the elements around it;
-  copies of its ancestors going away hide theirs. Both are
-  `lift`ed, over the rest of their layer: the window's content, which the
-  root paints them over before the overlays, or the overlay they are in,
-  which its layer paints them over (`matches.paint`), out of their
-  ancestors' clips and opacity, in the theme of the `Themed` around them.
-  `commit` lists their hits there too (`engine.liftHits`, put over each
-  layer as the next starts), where `contains` stops at them the clips
-  around them, so that they take the pointer where they paint. Each is
-  placed where its content sits on the pixels as at rest, and shown where
-  it is with a translation (`matches.pin`), which elements flying inside
-  it take into account, so that its text moves as one, smoothly, and ends
-  as text at rest; a flight ends with its look, its box within a quarter
-  of a point of its own. One gone with an ancestor going as its `Exit`
-  says flies on as its copy in the ancestor's (`matches.flyOn`), from
-  where it showed to where that copy has it, its colors going on as its
-  transition moved them, fading as that copy fades; other copies of
-  elements flying (`ghostOf`) no longer fly. A text flying with
-  `ContentTransition`'s `Morph` takes the other's text layout into its
-  content transition instead, whose `morph` (`ui/morph.go`) pairs the
-  glyphs it comes from (`morphGlyph`, the old layout's, colored by the
-  spans its rich text last painted with, which `morphRest` keeps) with
-  the clusters of its layout (their longest common sequence, then the
-  nearest of the same characters left) and moves, scales and recolors the
-  glyphs of each pair, fading the others, the old text's going with the
-  element's box, and the lines and highlights of both texts' styles and
-  spans. It places each glyph as text at rest where the box goes would
-  (`text.System.Origin`), drawn at the quarter of an octave nearest the
-  size it shows, and moves it from there with a transform, so that the
-  glyphs move smoothly and together, rather than each a pixel at a time,
-  and end as text at rest. A text sent back to the one it morphs from
-  before it got there morphs back from as far from the end as it was from
-  the start, which shows the same; one that another text takes over
-  morphs from its glyphs as they showed (`snapMorph`, from the same walk
-  of them, `morphPairs.each`, as painting them). `ContentTransition`
-  links `morph` only for a `Morph`, so that apps without one link none of
-  it. A frame without an
-  element on its way notes only where each `Match` showed and the element
-  that showed it (`matchRec.node`), whose look and the transform of the
-  elements around it an element flying from it reads in the next frame,
-  from the node the matcher keeps, rather than each frame noting them.
-  The engine has its `matcher` only once a `Transition` has a `Match` or
-  `ScaleContent`, so that apps without them link none of it. An element appears with
-  its `Enter` only in a parent the frame before had; the overlay layer,
-  built only while it holds something, counts as the root there. One no longer built,
-  whose parent still is, goes with its `Exit` as an inert copy, laid out
-  and painted under its siblings of its z-index without taking room; the frames after
-  one in the overlay layer, or its copy, build the layer, empty but for
-  the copies, which lets the pointer and the focus through
-  (`engine.overlayExits`). An element that goes with its `Exit` leaves a
-  copy of the node it showed (`ghostOf`), with states of their own and
-  nothing referring to the app's state; the node itself goes back to the
-  pool, and the identity takes a node of its own when the element comes
-  back. The parent's `ChildExit` in the frame it goes
-  (`context.childExits`) takes the place of its `Exit`. An element
-  appearing with `AfterExits` waits unseen (`transition.held`,
-  `flagInvisible`) while copies leave under its parent (`ghosts`, which
-  `animateExits` sets after the elements built have moved), and comes in
-  with its `Enter` in the frame they are gone. Siblings are not laid out around a size moving; they move
-  with their own transitions, in step when they share it.
+- **Motion and transitions** (`ui/motion.go`, `ui/transition.go`,
+  `ui/content.go`). Animation lives below the view on retained node tracks
+  (`nodeExt.motion`, `nodeExt.content`), stepped by `engine.motion.tick`
+  before layout and paint without running any signal bindings. `Style.Pose`
+  applies post-layout 2D transforms (`poseMatrix`) to paint and inverse-mapped
+  pointer hit testing; `Style.Transition` (`*ui.Transition`, held behind the
+  `TransitionValue` interface so apps without transitions link none of
+  `motionEngine`) animates changes to resolved styles (colors, opacity,
+  radius, shadow, `Pose`, and opt-in `Position` and `Size`) with analytical
+  springs (`Smooth`, `Snappy`, `Bouncy`) or easing curves. `Style.Enter` and
+  `Style.Exit` animate presence in `Show`, `For`, `Dynamic`, and layers;
+  exiting nodes remain in place flagged `flagExiting` (taking no layout room,
+  input, focus, or accessibility) until their tracks finish. `Element.ContentTransition`
+  crossfades or numerically rolls text changes. Reduced motion
+  (`Preferences.ReduceMotion`) snaps `Pose`, `Position`, and `Size` while
+  keeping non-positional fades and color transitions.
+- **Input, focus, and opt-in platform features** (`ui/input.go`,
+  `ui/platform.go`, `ui/touch.go`, `ui/devstate.go`). Hit testing walks
+  `engine.layers` top-down then `engine.root` directly on the retained tree,
+  skipping clean bounding boxes unless `flagOverflows` is set. Event handlers
+  (`OnClick`, `OnKey`, `OnKeyUp`, `OnPointer`, `OnScroll`, `OnHover`,
+  `OnFocus`, `ui.Shortcut`) run between frames via `engine.handle` (batched,
+  untracked, with `ui.Current()` set). Hover, press, and focus mutate
+  `node.state` directly and restyle/repaint without firing app bindings.
+  Opt-in features register hooks on `engine` from their constructors
+  (`ui/platform.go`: `engine.on`, `afterFrame`, `pointerGesture`,
+  `toucher`, `devAttach`, `inspectorAttach`) so apps that do not use them
+  link none of their code: embedded `WebView`/`NativeView`, `NativeGlass`,
+  custom title bars (`TitleBar`, `DragWindow`, `MaximizeButton`), file and
+  native data drops/drags (`ui/drop.go`, `ui/dragdrop.go`), multi-touch
+  (`ui/touches.go`), phone scroll/fling/rubber-band physics (`ui/touch.go`,
+  linked only on iOS/Android/js via `ui/touch_mobile.go`), and `mygo dev`
+  restart state (`ui/devstate.go`, omitted in release builds).
 - **The inspector** (`ui/inspector.go`, `inspector_panel.go`,
   `inspector_style.go`, `inspector_values.go`, `inspector_overlay.go`;
   docs/ui/inspector.md), as Chrome's developer tools. A window whose
@@ -4139,7 +3753,7 @@ either.
   `AttachContent` (`windowHost.automate`, empty under
   `mygo_noinspector`) hands it each window's `surface.Conn` and a
   `surface.Automated`, which reads the last frame's access tree with
-  the elements' keys (`node.key`, which `rekey` sets too), tells
+  the elements' keys (`Element.Key` / `nodeExt.key`, and row keys of `For` and virtual lists), tells
   whether a frame was asked for and has not come (`windowHost.frameAsked`),
   and in a window out of sight builds the frame that waits to build there
   (`Settle`, `windowHost.waitsOutOfSight`), which the surface may draw only
@@ -4159,924 +3773,62 @@ either.
   `tree`) diffs the elements by ID against what the session saw last.
   Its guide, `SKILL.md`, is embedded in the command (`skills`), so that
   it matches the version installed.
-- **Input taken as it comes.** An element with `HandleInput` gets its
-  input on the main thread as the backend reports it, before the frame
-  (`ui/handler.go`): keys (with their releases, which ui otherwise
-  ignores), text, compositions and edit commands while it has the focus,
-  unless a `Shortcut` around it claims the key, and the pointer pressed on
-  it, moving over it or scrolling over it; once it takes a press, the
-  moves and the release come to it, as to a pressed element, and the
-  release comes as the window loses the focus or once a frame builds the
-  element no more (not built again, or built over by an element without
-  `HandleInput`, as when the press moved it into a split), so that the
-  next press starts anew. Those releases, and a press the system takes
-  (`platform.PointerCancel`: a browser's `pointercancel`, a pen's or a
-  finger's `WM_POINTERUP` with `POINTER_MESSAGE_FLAG_CANCELED`, or
-  `WM_CAPTURECHANGED` while a button is down, on Windows, which
-  `WM_CANCELMODE` brings too, GDK's `GDK_GRAB_BROKEN` of the pointer on
-  Linux, a context menu's loop that takes the release on macOS), are
-  `InputEvent.Canceled`: the handler still gets its release, so that
-  what holds a press lets go, but the engine commits nothing of it
-  (`pointerUp`'s `canceled`): no click or right-click, no drop (the
-  value's drag is given up, as with Escape), no `DragEnded`, no context
-  menu waiting for the release, and `PressCanceled` reports it, which
-  sends `Draggable` back to where the press took it. A cancel coming
-  while nothing is pressed does nothing, so a backend sends it whenever
-  it loses a press, but not as a data drag of its own takes the pointer
-  (OLE's loop, `gtk_drag_begin`), whose end ends the press. The Linux
-  touchscreen's `GDK_TOUCH_CANCEL` and a Windows finger's canceled
-  `WM_POINTERUP` tap nothing (`platform.TouchGesture`), as their
-  taps press only once the finger lifts. The pointer's events carry their device and
-  pressure (`SurfaceEvent.Pointer` and `Pressure`), which the engine
-  keeps with the buttons they leave down (`engine.pointerDevice`): a
-  device that tells no pressure presses 0.5 while a button is down and 0
-  otherwise, as Pointer Events have it, a move that changes the
-  pressure alone is a move, and the element pressed keeps the device and
-  pressure of its press's last move for `PressedPointer`
-  (`state.pressPointer`). Fingers also come one by one, besides the
-  pointer events a backend makes of them (`platform.TouchDown`,
-  `TouchMove`, `TouchUp`, `TouchCancel`, by `SurfaceEvent.ID`): Windows
-  sends each finger's `WM_POINTER` messages by pointer ID, those the
-  gesture takes and those it leaves to `DefWindowProc` alike, with
-  `WM_POINTERCAPTURECHANGED` canceling, Linux numbers GDK's touch
-  sequences (`touchPoints` in `internal/linux/touch.go`), browsers send
-  the Pointer Events of `pointerType` `touch` by `pointerId`, and macOS,
-  without touchscreens, sends none. The size of a finger's contact
-  (`SurfaceEvent.Width`, `Height`, in DIPs) comes from Windows's
-  `POINTER_TOUCH_INFO.rcContact` (with `TOUCH_MASK_CONTACTAREA`) and the
-  Pointer Events' `width` and `height` (1 by 1, unknown, is 0); GDK has
-  none. The engine drops them until a view
-  calls `Touches`, which sets `engine.touchIn` (`ui/touch.go`), so apps
-  that ask for none link none of it: the tracker gives each finger an ID
-  of its own, keeps the hit chain where it landed, asks for a frame as one
-  changes and forgets those that ended at `endPass`. Its
-  `TextCaret` turns on the input method at that caret, with no text around
-  it; `InputMethod(false)` (`TextInputState.NoInputMethod`) keeps text on
-  but input methods off, as winit's `set_ime_allowed(false)`: macOS skips
-  `interpretKeyEvents:` and inserts the event's `characters`, Windows
-  disassociates the IMM context and keeps `WM_CHAR`, and GTK takes the
-  focus from the IM context and sends the keyval's character; browsers
-  cannot. A composition fn leaves (returns false for `InputCompose`), the
-  input method gives up on macOS. `ui.Shape` lays out text without the
-  cache of layouts, for widgets that keep their glyphs, and
-  `Painter.Glyphs` draws them where they placed them.
-  `ObserveInput` has an element see, without taking it, what comes to
-  the focus while the focus is it or inside it (keys up and down, text,
-  compositions, edit commands), and the presses and releases over it:
-  `observeFocus` and `observePointer` (`ui/handler.go`) walk the focus or
-  hit chain, outermost first, before anything handles the event, and do
-  nothing while the last commit found no element observing
-  (`engine.observers`).
-  A text input's `OnTextKey` gets the keys that type no text as they
-  come too, after `HandleInput`, but first applies the input queued for
-  the editor (`widgetTextInput.prepare`, as the platform's queries do),
-  so that fn reads the text typed before the key; a key it takes is
-  taken as `HandleInput`'s are. Shortcuts around the focus claim keys
-  first unless the editor wants them (`editor.wants`), as Enter.
-  `HandleTextInput` connects a custom element's application-owned
-  `TextInputClient` to the same platform services. A stable, focus-checked
-  adapter supplies absolute UTF-16 text ranges, selection, marked text,
-  mutation callbacks, range geometry and hit testing. It is invalidated on
-  replacement/disposal, and focus changes unmark the old client and reset
-  native composition. Revealing the element, as the focus does, scrolls
-  to the client's caret (`clientCaret`), not the element's box, which a
-  code editor as high as its lines makes as tall as the file. GTK and
-  IMM32 use bounded surrounding context while
-  macOS can query arbitrary document ranges directly. `ShapeText` and
-  `ShapeRichText` retain per-paragraph `TextLayout` geometry, its lines
-  included (`Lines`), as a paginating reader needs; an application
-  owns its buffer, selections, rendering, editing and undo policy.
-- **Sticky elements** (`ui/sticky.go`). `Sticky` sets `layoutStyle.sticky`,
-  which keeps the insets of an element in the flow from moving it as
-  relative positioning (`relative`); `place`, which reaches an element
-  after its parent and the scroll containers around it, then moves it and
-  what is inside it by `stickyShift`, as CSS Positioned Layout's sticky
-  positioning does: per axis, the padding box of the nearest container
-  scrolling that way (or following one, `ScrollWith`), or the window's,
-  less the insets, is where its margin box stays, within its parent's
-  content box (the content it scrolls, for a scroll container), the
-  start's inset winning (`stick`). Unlike CSS, which makes a container
-  scrolling one way scroll both, each axis looks for its own container,
-  as one here scrolls only the ways it says. Being in window coordinates
-  once placed, the box is where hits, ink, accessibility bounds and the
-  focus ring read it; `laidOutOrigin`, which overlays attach by before
-  `place`, and `reveal` add the same shift, so that a popover follows it
-  and the focus coming to it where it shows scrolls nothing. It paints in
-  its parent's second pass, among the absolute children, and commit moves
-  its hits there (`stickyHits`), while it commits in the flow, so that
-  Tab and assistive technology keep its place among its siblings.
-- **Paint order** (`ui/zindex.go`). `ZIndex` sets `node.zIndex` and, on
-  the parent, `zOrder`, which `add` sets too for a child added with one
-  (a copy leaving), reading `zIndexSet`, a byte by the node's box that
-  says it has one, rather than the `zIndex` at the node's end; a parent
-  without it paints and commits its children
-  as before, in two passes, with no sorting nor allocation. One with it
-  paints and commits them through `zPaint` and `zCommit`, which `ZIndex`
-  sets, so that an app never calling it links none of this. It paints
-  them in `paintOrder`: the two passes' order sorted stably by
-  z-index, so that equal values keep it, the copies leaving, which keep
-  the z-index their elements had, first among those of theirs,
-  and, of the root, the overlay layer and what follows it last
-  (`zPinned`), so that overlays stay above the content and keep their
-  order (the overlay layer's own children are never sorted). Commit
-  (`commitByZ`) commits them in the usual order, which the focus order
-  and the labels follow, noting each child's hits and web views, and
-  then moves them, child by child, to the same order (sorting pointers to
-  the notes, whose code all slices of pointers share), the web views'
-  indexes into the hits with them, so that the pointer and what covers a
-  web view agree with the paint. The order is among siblings alone: a
-  child with a z-index moves with its subtree, inside its parent's clips,
-  and makes no stacking context that would mix it with its parent's
-  siblings. The engine's `zScratch` holds the buffers, as a stack for the
-  paint's nesting; the scene's order changing makes a `Cache` layer draw
-  again, as its `scene.Differ` sees.
-- **Right to left** (`ui/direction.go`). Each element has a direction
-  (`node.dir`): built, it takes its parent's, and the root the window's,
-  which `surface.Conn.RightToLeft` gives (package `mygo` from the app's
-  language), unless `MYGO_DIRECTION` or the inspector's toggle
-  (`engine.dirOverride`) override it; `Element.Direction` gives an element
-  its own (`dirSet`), which those already inside take (`setDir`), and
-  `AttachTo` and `Overlay` give what they build the direction of where it
-  was asked for. The coordinate system is not mirrored, as Godot's: the
-  layout places right to left. Flexbox turns a row's main axis
-  (`flipMain`, which `Reverse` turns back) and a column's cross axis
-  (`flipCross`), as `row-reverse` and `wrap-reverse` do; grids place items
-  from the right of the content, which is as wide as the columns where its
-  width is not known; absolute elements go to the right without insets,
-  and `Right` wins over `Left` there and for relative positioning, as CSS
-  says. Logical edges (`PaddingStart`, `MarginEnd`, `Start`, ...) write the
-  physical side of the element's direction as they are set, noting which
-  (`node.logical`), so that a later direction swaps them; logical anchors
-  resolve as they are placed (`Anchor.physical`). A container scrolling
-  sideways keeps its offset from the start (`scrollLeft` turns it into the
-  physical one for placing, revealing and the bars), content narrower
-  than it moves to its right, its wheel and keys negate their horizontal
-  delta (`scrollBy`), and its vertical bar goes on the left
-  (`scrollBars`). Text gets `text.Params.RTL`, the direction of
-  paragraphs without a strong character, and lines start at the right
-  (`text.Right`) whatever they read, while left to right each paragraph
-  starts where it reads from, as before. Widgets read the direction as
-  they build (`node.rtl`, `arrows`, `state.rtl` for input between frames)
-  to draw and step what is directional, and context menus carry
-  `platform.Menu.RightToLeft` to the backends (NSMenu's
-  `userInterfaceLayoutDirection`, and the surface view's while the menu
-  shows, as AppKit pops a menu up from its view's top right corner then,
-  `TPM_LAYOUTRTL | TPM_RIGHTALIGN`,
-  `gtk_widget_set_direction` and a north-east anchor, the web's `dir`).
-  Accessibility needs nothing more: bounds are window coordinates.
-- **Themes of a subtree** (`Themed`, `ui/context.go`). An element given a
-  theme (`node.themed`) builds its children with it, as `Toolbar` flips
-  `c.buttons` for its controls: `Children` sets `c.theme` and restores
-  it, or the window's (`c.window`, the root's, which `SetTheme` sets) when
-  the scope began at the window's theme and `SetTheme` was called inside.
-  Its own text style holds the theme's color, size and family, as the
-  root's does the window's, so that text inside resolves through the
-  ancestors unchanged. What reads the theme after building finds it
-  there too: `Painter.Theme` is that of the innermost themed element
-  painting (`Painter.theme`, which canvases inherit), and the commit
-  keeps a scroll container's bar width in its state (`barWidth`) for the
-  input that hits its bars. Overlays opened in a scope are children of
-  the overlay layer, above the root: `Overlay` gives those built while
-  `c.theme` is not the window's that theme as their own. A copy leaving
-  with an exit transition copies its theme.
-- **Preferences.** `platform.Theme.Preferences` reads the settings of the
-  desktop that controls follow: on macOS, `controlAccentColor` and
-  `NSWorkspace`'s accessibility display options, with their notifications;
-  on Windows, DWM's `AccentColor`, `SPI_GETCLIENTAREAANIMATION`,
-  `SPI_GETHIGHCONTRAST` and Accessibility's `TextScaleFactor`, with
-  `WM_SETTINGCHANGE`; on Linux, GTK's `gtk-enable-animations` and the
-  settings portal's reduced motion (or GNOME's `enable-animations`, for
-  KDE's Instant animation speed, which GTK's setting does not follow),
-  accent, contrast and GNOME's text scaling factor (`ReadAll`,
-  `SettingChanged`). What the pointing devices can do
-  (`Pointer`, `AnyPointer`, `NoHover`, `NoAnyHover`, Media Queries 4's
-  interaction features), whose zero is a mouse's, as macOS's always is,
-  comes from the media queries in browsers; on Linux from the sources of
-  the default seat's pointing devices (`gdk_seat_get_slaves`), followed
-  through its `device-added` and `device-removed`; on Windows from
-  `SM_MOUSEPRESENT` and `SM_DIGITIZER`, the touch screen primary in
-  tablet mode (`SM_CONVERTIBLESLATEMODE`, whose `ConvertibleSlateMode`
-  setting changes), as Chromium tells them, primary the finest. A change
-  goes through `Handler.ThemeChanged`, as the appearance's does; package `ui` reads them
-  once until the next, the default theme follows them (`Theme.follow`), and
-  `Animate` follows reduced motion. Package `mygo` reads them the same way:
-  `Theme.Preferences()` keeps them until the next change, with reduced
-  transparency too, which package `ui` does not follow, and without the
-  pointing devices, which pages' own media queries answer. Pages get them as
-  `ThemePreferences`' JSON (its `MarshalJSON`, the accent a CSS color or
-  `null`), which is mygo-runtime's `ThemePreferences`: `tsgen` imports that
-  type for it rather than declaring one (`runtimeTypes`). A user script
-  after the bridge delivers the `mygo:preferences` event at document start;
-  the bridge keeps the latest for `preferences()` and sets the
-  `--mygo-accent` and `--mygo-text-scale` CSS variables, the accent left
-  unset where the desktop has none. When they change, the core sends the
-  event to every page and replaces that script (`Page.SetUserScripts`:
-  WebKit's content controllers remove all their scripts, WebView2 by the
-  ids it reports), so a document loaded later paints with the new values
-  from the start.
-- **Lists** (`ui/list.go`) build only the rows in view and keep their
-  place by a row, the anchor, and how far its top is above where the
-  content starts, not by an offset into their content: rows are measured,
-  grow, come and go (found again by key, `ListState.Key`, within a
-  thousand rows of where they were), and those in view stay put. Building,
-  a list makes the rows its place shows as far as the heights it knows
-  tell, and the row holding the focus and the header it pinned; laying out
-  (`layoutList`, in place of flexbox), it measures them, places them from
-  the anchor, a request (`ScrollTo`) or the end it follows, builds the rows
-  still missing, so that no frame shows a gap, and keeps the content's
-  ends at the list's. Heights measured live in blocks of 64 rows, made as
-  rows are measured, and the others are estimated as their average; the
-  content's size, and its offset, are where those heights put the rows,
-  in float64, as all scroll offsets are, so that millions of rows scroll
-  by fractions of a DIP. Following its end with a `FollowAnimation`, a
-  list notes where the top of its last row was placed; as rows grow or
-  come, that row goes up, and the rows show as far below their place,
-  which a motion channel takes back to nothing (`glideToEnd`), counted
-  as at the end. With a `MoveAnimation`, a list notes the rows it
-  placed by key, with where it placed them and how far from there they
-  showed (`moveRows`); a row whose index changed since, as rows came or
-  went around it, shows where it showed, which a motion channel of its
-  own takes back to nothing, rows new to the place move with their
-  nearest neighbor, and the rows past an edge that the glide uncovers are
-  built, moving with them. Scrolling moves no index, and so no row; each
-  layout of a frame starts from the rows as the frame before left them. Rows are placed relative to the list, the offset
-  they were placed at kept as `scrollBase` for placing and revealing. An
-  offset the wheel, the keys, the scroll bar or the app changed moves the
-  place by as much when it is a step (up to two views), so rows not
-  measured yet scroll by the step; a jump goes where the heights known put
-  it once the rows built are measured, and the end to the end. A reveal
-  (the focus, `ScrollIntoView`) lays a list out anew from the row it
-  shows, the window's ScrollState-set offset of a list built anew is a
-  jump, and each element remembers the `ListState` that placed it last. A
-  scroll bar's thumb keeps the content's size of when it was grabbed until
-  it is let go, as rows measured meanwhile change it, and a frame that
-  moved a list whose `Visible` or `AtEnd` the view read builds another.
-  `EndReached` is called after the frame is laid out (`callListEnds`,
-  before `next`, which builds another frame for what it changed): each
-  layout checks whether the rows in view are within `NearEnd` of the end
-  and whether the user scrolled the list in this frame (`userAt`, set
-  where `sync` finds an offset the list did not write, and by requests
-  the keys and assistive technology make; a request of the app's clears
-  it), and queues the list on the engine once as the rows come near,
-  again only once they left or the rows changed in number.
-  Rows built as a list lays out handle their input as the view's do,
-  which `layoutTree` then forgets, asking for a frame if they changed
-  anything, and lays out what they put in the overlay. Rows a `ScrollTo`
-  shows at the top go below the header pinned over their section. A list
-  without a size is as high as its rows, as the heights known tell, and
-  one without rows lays out what else was built in it, as a scroll
-  container. `Table` is a header of columns over a list, whose rows are as
-  high as their tallest cell, and which takes the focus and the keys for
-  the list. Lists choosing several rows hold them by key in a
-  `Selection[K]`, through the unexported methods of the `Selector`
-  interface, so that the app reads its own keys back typed; the row last
-  chosen (the cursor: `Selected`, or the list's own), and the row Shift
-  extends from, follow their items by key as the choice does. Typing to
-  choose a row goes through the engine: letters, digits and spaces that no
-  shortcut takes add up in the focused list's state (`typed`, reset after
-  a second), which the list matches against `ListState.Label`.
-- **Menus.** Context menus and menu buttons share the machinery of
-  `ui/menu.go`: an event asks for an element's menu (`askMenu`, with
-  whether it is a menu button's), the next frame runs the element's menu
-  function to collect the items, the host shows the system's menu after
-  the frame (`popupMenu`), and the item chosen comes back to the function
-  in the frame after, matched by place and label. A menu button opens as
-  the primary button goes down on it, taking the release, as AppKit's and
-  GTK's pop-up buttons do, and for Enter, Space and Down. A toolbar's
-  overflow menu asks for an overflowed menu button's menu after the pass
-  built the button (`askMenuLater`), so the next pass builds it.
-- **Routers** (`ui/router.go`). A `Router` is a history of entries, each
-  a location (an escaped path and its query) and the pages showing it, one
-  per level of views: `View`'s, then each `Route.View` inside a layout's
-  page, made as first built. An entry pushed shares the pages of the
-  layouts whose part of the path it keeps (each entry notes how many parts
-  each of its layouts took), and all of them for another query of the same
-  path. Each view keeps which entry it showed (the router, or the layout
-  page's element for a `Route.View`), so a change transitions only the
-  level whose page changed. A view builds the page shown in a column keyed
-  by the page, flagged `flagPage`: committing marks
-  each element's state with the page around it (`state.page`), and
-  `prune` keeps the states the frame did not build when a page around
-  them, through nested pages, is one the routers built in the frame kept
-  (`engine.kept`): the ten pages of the history nearest the one shown, a
-  layout's view keeping those inside the same layout.
-  The focus does not stay in a page kept out of sight. As the page shown
-  changes, the router remembers the element of the page left that had the
-  focus, and moves the focus into the new page, to the element it
-  remembers there, else to the page (`flagFocusTarget`: focusable, not a
-  stop of Tab), unless an element of the page took it as it was built
-  (`AutoFocus`), or the focus was outside the router, where it stays and
-  the page's title is announced. A page deeper in the paths slides in
-  over the page left, the one going away built too, inert (`flagInert`:
-  painted, without hits, focus, labels, accessibility nor `Context`
-  shortcuts), absolutely positioned over the one in flow, both offset by
-  their insets as relative positioning; others fade in alone. With
-  `TransitionMatch`, the page going away is built too, inert, fading out
-  under the page coming, absolutely positioned and fading in, while the
-  elements of a `Match` move between them: those of the page going away
-  that flew with the page's show no more (`inert`, in `match.go`). The first
-  router of a frame takes the back and forward keys for the window, each
-  one also for the focus inside it, which comes first.
-- **Comboboxes** (`ui/combobox.go`). A combobox is a text input with a
-  popup of options in the overlay, without a backdrop: the input keeps
-  the focus while the user types and picks, as presses in the popup do not
-  move the focus (`flagKeepFocus`), and the popup closes as the input loses
-  it. The option the arrows are on is the input's active descendant,
-  which has the focus in the accessibility tree, as a list's chosen row
-  does, and reads as which of how many it is. Fields around an input (a
-  combobox's, a search field's, a token field's) name it with their
-  Label (`nameFrom`). Backends treat combo boxes as text fields (macOS
-  `AXComboBox`, ATK combo box with AtkEditableText, UIA ComboBox with
-  Value and ExpandCollapse); `AccessSearch` makes a text field AppKit's
-  `AXSearchField`. A token field's input edits a local of the field, not
-  a value of the app's: `Query`, called after the constructor took the
-  input, copies it to the app's string and keeps what it copied
-  (`tokenQuery.published`), so that a string the app changed since is
-  the app's, which the input takes as a text input takes a value the app
-  sets. While the build before called `Query` (`tokenQuery.bound`), the
-  app matches the suggestions, which the field shows as given rather than
-  `matching` the text; the pass that first binds it builds again.
-- **Disclosures** (`ui/collapsible.go`). A collapsible's trigger is a
-  `RoleDisclosure`, expanded while open: AppKit's `AXDisclosureTriangle`,
-  whose value is 1 while open; a toggle button that is expandable, and
-  checked and expanded while open, as GTK's expanders; a UIA Button with
-  ExpandCollapse. Its panel animates `Progress` with `Animate`, which
-  follows reduced motion: while it moves, the panel is clipped to that
-  share of the height its content had in the last frame, and its content
-  is built until it has closed.
-- **Text areas** (`ui/textarea.go`, `ui/textbuffer.go`). An editor
-  holds its text as the string of the app's value, which it shares, and
-  where each paragraph starts in runes and in bytes (`buffer`): the frame
-  compares the value with it at once while it is the same string, and an
-  edit copies the bytes once, where converting the whole text between
-  runes and a string took milliseconds for a few megabytes. Undo keeps the
-  changes of each step (`undoStep`), not copies of the text; a text the app
-  sets makes the last step one change from the text before it, which
-  undoing takes back, so that a log the app keeps setting holds two texts
-  there, not one a frame. Deleted fragments own their bytes, and
-  discarded history and input events give up their references, so a
-  one-character deletion does not retain an entire old document.
-  The paragraph index is allocated for the newline count up front;
-  scanning ASCII counts runes a word at a time, with the standard UTF-8
-  decoder for other text. A much smaller replacement releases the large
-  paragraph and height indexes. Grapheme boundaries come from the
-  paragraph of the caret. A text area lays its
-  text out a paragraph at a time (`area`), as the text system breaks
-  lines anyway, so that the lines are those of the text laid out whole:
-  each paragraph keeps its layout until an edit changes it or the width
-  does, those in view are laid out from the paragraph the view starts in
-  (the anchor) down, those far from view give their layouts up and keep
-  their heights, and layouts own their paragraphs' text rather than
-  keeping old document strings alive. The heights not measured are
-  estimated by those measured. Two Fenwick trees, of the heights measured and of how many are
-  not, give the top of a paragraph and the paragraph at a height in
-  O(log n) whatever the estimate. The area scrolls as a scroll container,
-  its offset the state's (`flagScrollY`, the content as high as its
-  paragraphs), kept by the anchor as heights above the view are measured;
-  an edit, a move of the caret or a press reveals the caret once. With
-  `NoWrap`, which sets `flagScrollX` on an area, its paragraphs break only
-  at newlines and it scrolls sideways too, by the editor's `scrollX`, as a
-  single-line input does: the x in the layouts at the view's left, which a
-  line aligned to the right and longer than the view goes left of. Each
-  paragraph laid out keeps how far its lines reach left and right (`ext`),
-  the content as wide as the farthest, found again only when the farthest
-  shrinks (`extents`); the state's offset counts from the content's left,
-  or its right right to left, as a scroll container's, so that the wheel,
-  Shift and the wheel, the scroll bar and `ScrollState` move it. Hits,
-  painting, the input method's caret and `IndexForPoint` take `scrollX`
-  off, and a drag held past a side asks for frames, selecting on.
-- **Editing layers.** `ui/editor.go` holds the widget's editing state;
-  `editor_history.go` owns delta undo, `editor_selection.go` the visual
-  range set and caret affinity, `editor_navigation.go` keys and pointer
-  gestures, and `editor_layout.go` layout and painting. `textinput.go`
-  builds the public string widgets. They use the same `TextInputClient`
-  contract as custom controls through `editor_input.go`: native callbacks
-  query and mutate state synchronously, while the widget publishes its
-  bound string during its next build, preserving change propagation in
-  composed controls. Preedit is a virtual document insertion, and its
-  replacement and commit form one delta undo transaction. The paragraph
-  index carries rune, byte and UTF-16 starts; bounded native queries own
-  their bytes so they do not retain old document allocations.
-  Single-line controls retain their current layout themselves, keeping
-  changing input strings out of the system's cache of display text.
-  `internal/text/caret.go` keeps both logical edges of bidi boundaries and
-  wrapped lines, and moves between whole graphemes in visual order.
-  Selection gestures produce logical range sets: highlight, copy,
-  replacement and undo use the same ranges, preserving unselected gaps.
-- **Indexed text storage.** `internal/rope` is a persistent AVL tree of
-  bounded, owned UTF-8 chunks, summarized by byte, rune, UTF-16 and newline
-  counts, and `rope.Text` the value reading lines, offsets and UTF-16
-  ranges from it, and lines a batch at a time; `ui/text_buffer.go` and the
-  code editor's buffers keep their texts in it. Edits copy affected chunks
-  and tree paths; snapshots share other chunks, and export can stream
-  them. `TextInputBuffer`/`TextAreaBuffer` in
-  `textbuffer_input.go` bind those roots to the existing editing client.
-  Native mutations publish a new root immediately, using a version check
-  to preserve concurrent program edits. External root changes refresh the
-  widget and clear stale history. The indexed buffer adapter derives line
-  starts from the text tree rather than moving every later paragraph's
-  absolute offsets. Paragraph layout and height caches remain with the
-  widget; newline-count changes update those indexes. Full text is produced
-  for explicit export/value queries, never as a binding update per edit.
-- **Command palette** (`ui/command`) uses public ui controls: a modal
-  dialog, text input and a scroll container of fixed-height option rows.
-  `ScrollState` drives visible-row construction directly, preserving one
-  accessible option per result. Search caches comparable command snapshots
-  and stable fuzzy rankings; choices return IDs once, leaving actions and
-  shortcuts with the app. Unicode simple folding, localization and focus
-  scopes reuse the existing engine contracts.
-- **Charts** (`ui/chart`) use ui's public API alone: scales return
-  fractions, the plot places marks in percentages, and paths turn those
-  into DIPs while drawing. Log and SymLog (`nonlinear.go`) add only
-  standard-library math: log domains stay on one side of zero, symlog's
-  `log1p`/`expm1` keep a linear region around it. Reversed domains and
-  clamping share the same normalized-coordinate contract. A separately
-  generated D3 fixture checks mappings, inverses, ticks and nice domains,
-  a time scale's too: a day of a step is a day of the month, and a step of a
-  year or of a millisecond is searched over the times themselves, as d3's
-  is. Constant log domains intentionally keep one tick even where D3 omits
-  it.
-- **Code editor and diff viewer** (`ui/editor`, `internal/diff`). Package
-  `editor` is built on ui's public API, as `ui/chart` is, with four hooks
-  for it: `Painter.TextLine` paints a shaped line with a color per
-  cluster, `Painter.Visible` gives the clip to cull rows, `KeepFocus`
-  keeps the focus in the editor while its completions and find bar are
-  pressed, and `Access` describes its text to assistive technology only
-  while it reads the window. Its design follows Zed's:
-  - *Buffers* (`buffer.go`) keep a `rope.Text` and a log of the changes
-    of each version, in bytes and lines, old and new. Editors, the
-    highlighter and the diff follow a buffer by the versions they last
-    saw (`sync`): selections, folds, diagnostics and caches move through
-    the changes since, with a bias at insertions, so that one buffer is
-    shown by several editors and both sides of a diff. A step of undo
-    keeps the edits that take it back, a list for each version it made,
-    grouped while typing of one kind by one editor goes on within 300 ms,
-    and the selections of the editor that made it. Taking a step back
-    applies its lists from the last, logging a version for each, whose
-    text is its changes' as tree-sitter needs, and keeps the edits taking
-    each back as the step of redo. `EditRemote` makes a version outside
-    the history and moves both stacks past it, from the top
-    (`rebase`): the edit's ranges (`span`) and a step's lists are of one
-    text, so each moves past the other (`rebaseEdits`), and the ranges go
-    on down. A step that overlaps them leaves the history, the text
-    staying as it is, so the steps under it move past that step and the
-    ranges together (`composeSpans`). The cost is a few integers for
-    each edit of the history, whatever the size of the text; a step's
-    replaced text is a string, so undoing `Set` builds the text again
-    where it used to swap versions.
-  - *Display* (`display.go`, `view.go`). Every line is a row, several
-    when it wraps, none when folded or collapsed by a diff; blocks are
-    rows between lines (a diff's deleted lines, spacers, separators,
-    annotations). A line's top is arithmetic on sparse sums: the extra
-    rows of wrapped lines in a Fenwick tree, and the heights of blocks
-    and hidden lines with their prefix sums; lines are found at a height
-    by bisection. Only the lines in view are laid out and shaped, kept
-    for two frames as Zed's line layout cache is. Wraps are measured with
-    cached advances of characters (monospaced ASCII is arithmetic) near
-    the view first, a frame's budget at a time, and estimated elsewhere.
-    A character shaped alone misses the room the text engine leaves
-    around it in context, as Core Text does between Han and Latin
-    letters and around CJK punctuation in the app's language when it is
-    Chinese or Japanese (`System.SetLanguage`): laying a line out shapes
-    each row as it is painted, and ends it at an earlier place to break
-    while it is wider than the editor (`fitRow`), so lines out of view
-    may count a row too few until they show. Closing CJK punctuation
-    starts no row, nor opening punctuation ends one (`canBreak`). A new
-    generation of the text system measures and shapes everything anew.
-    Unwrapped lines scroll sideways as far as the widest line known
-    (`lineWidths`): the widths of the widest 64 lines laid out, by line,
-    which edits move as wraps, forgetting the lines they change, as
-    other inlays, replacements and line styles forget theirs and another
-    font, tab size or theme all; a line laid out again is as wide as it
-    was until forgotten, and a long line's last piece, shaped as it
-    shows, can make it wider. So an edit lays out only the lines in
-    view, a line out of view keeps its width while it is unchanged, and
-    following an edit costs the same in a long text. Each frame lays out
-    the lines in view first and brings the offset sideways into the
-    range, which input before it takes as the last frame's at least, the
-    lines an edit changed not laid out yet.
-  - *Replacements* (`replace.go`). A range shown as something else is a
-    segment of a line's displayed text, as a tab or an inlay is: its Text,
-    nothing, or for an element an object replacement character the text
-    system gives the element's width (`faceRun.obj`, `Span.ObjectWidth`),
-    so that shaping, carets, selections and wraps need no case of their
-    own, lines not laid out yet counting it too. Their elements are built
-    over the text at the places the lines laid out give, a frame painting
-    them elsewhere building again (`elementsMoved`). Lines covered
-    through their newline join the hidden spans. Replacements move as
-    selections do, and a change lays out again only the lines of those
-    that differ, so that an app can set them every frame.
-  - *Blocks* (`blocks.go`). An app's elements between lines are the
-    display model's blocks (`blockApp`), the rows a diff has, sticky only on
-    whole lines hidden by an empty replacement starting at a line boundary,
-    so that they stand in for those lines. Their
-    elements are built over the text, without a height: a paint reads
-    the box layout gave each (`measureBlocks`), before placing the lines
-    around it, and a block moved by that builds again. Those not built
-    keep the last height measured, or `Height`, and the scroll's anchor
-    leaves what shows in place as they turn out otherwise. A block
-    standing in for lines is one stop for carets (`standIn`).
-  - *Line styles* (`line_styles.go`). A styled line is laid out by a view
-    of its own style (`styledView`), one per font and line height, which
-    shares the editor's text, highlighter, inlays and replacements and
-    keeps its own widths, shaped rows and layouts; the layouts carry
-    their rows' height and metrics (`lineLayout.rowHeight`), which every
-    place painting or hit-testing a row uses. The heights keep the
-    styled lines' row heights (`heights.styles`), each adding the
-    difference from the editor's to the entries blocks add to, so that
-    `top` and `lineAt` are unchanged, a line's height known from its
-    font's metrics without laying it out.
-  - *Highlighting* (`syntax.go`). A `Highlighter` follows the buffer's
-    edits and gives tokens per line; the default tokenizes lines from the
-    state the line above ended in (`lexer.go`, `lexers.go`), keeping the
-    states, and after an edit goes on below it only until a line starts
-    as it did before. A patch's texts start each hunk in state 0, at
-    lines the buffer moves with its edits (`setRestarts`) and its
-    snapshots carry (`Snapshot.Restarts`), for a `Language.Highlighter`
-    to start them as well. Optional
-    interfaces give a parser's structure to Select Larger, folding,
-    brackets and indentation, so that tree-sitter can plug in as a
-    `Language.Highlighter` without the editor changing.
-    Brackets are matched by scanning lines a batch at a time
-    (`rope.Text.EachLine`), skipping strings and comments by their tokens,
-    and only lines holding brackets are tokenized for it.
-  - *Snippets* (`snippet.go`). `ParseSnippet` reads the flat tab-stop and
-    placeholder subset of TextMate/LSP into an immutable template;
-    unsupported constructs return errors. Inserting a template, directly
-    or as a `Completion.Snippet`, makes each occurrence of the active
-    stop an ordinary selection. Existing typing, input methods and undo
-    handle them together. A session follows only its next local buffer
-    change, through `apply`/`sync`; external edits end it. Fields move in
-    template order, preserving ownership at adjacent boundaries, and
-    linked deletions stay separate before the editor merges overlapping
-    deletions. Tab ends the typing group and selects the next numbered
-    stop, 0 last; undo, Escape or leaving the fields ends the session.
-  - *Diffs* (`internal/diff`, `diffmodel.go`). Lines are interned and
-    compared with git's histogram algorithm, falling back to Myers' with
-    xdiff's cost limit, then slid by git's indent heuristic; changed
-    lines are paired by similarity and their words diffed, words one
-    character apart joined (Pierre's word-alt). An edit re-diffs only the
-    region of the hunks it touched, extended to the unchanged lines
-    around. Texts past 10,000 lines or 1 MB together, once a window
-    shows a buffer of them, are compared whole on a goroutine
-    (`diffModel.full`, `diffJob`), the build showing them with no hunks
-    until it is done and wakes the windows showing the buffers
-    (`Buffer.invalidate`); the next `update` takes the hunks if the old
-    text is still of the version compared, and moves them past the new
-    text's edits since as for any edit, or else compares anew. The split view is two editors sharing their scroll, their
-    lines aligned by spacer blocks, unchanged lines too where the sides
-    wrap at unlike widths; the unified view one editor of the new text,
-    with blocks painting the deleted lines from a view of the old one.
-    The split view's sides share its width by `SplitPercent`, across a
-    divider that moves as `ui.Split`'s does. The view lays both editors
-    out in its `Draw`, before they paint, to align them, so the build
-    gives the sides factors of growth from nothing (`diffSplit`), whose
-    widths the `Draw` works out with the layout's own arithmetic, to the
-    bit: a width off by a rounding would wrap a line otherwise and build
-    the view again, frame after frame. The sides' minimum is kept
-    against the last frame's width, and a resize builds the view again
-    to keep it at the new one. Unchanged runs collapse into hidden spans under separator
-    blocks. The split view's editors scroll as it is drawn, the unified
-    view's as it is built; a frame whose layout or build moved the scroll
-    builds the view again (`rebuildIfMoved`, `DiffView`), as one laying
-    an editor out at another height does (`builtViewH`), so that what
-    read `ScrollY` or `ViewportHeight` before, as an app's minimap,
-    follows.
-    To assistive technology (`ui/editor/access.go`), an editor gives
-    the boxes of its lines in view, and a side of a diff a node for each
-    of them, in the order they show (`accessLines`): an insertion, a
-    deletion (the unified view's deleted lines too, which are blocks, not
-    the side's text, described by their old numbers, "Old line 12") or a
-    text, named by its text and described by its number, from the lines the last frame painted, so that its cost is
-    the view's; a separator is described by the numbers of the lines it
-    collapses.
-  - *Parts* (`parts.go`, `diffparts.go`). The bars and popups around the
-    text (find, go to line, completions, hovers) and a diff's separators,
-    actions on changes and gutter button are elements the editor places
-    with the behavior they need, as ui's bases are: `shield` hands presses
-    on to what is inside them rather than to the editor's handler, and
-    `KeepFocus` keeps the typing in the editor. The app's render function
-    fills each, else the exported default, given a handle to the part's
-    state and actions (`FindBar`, `DiffSeparator`, ...), whose values
-    the editor reads back after the build, as a query typed. Separators
-    are built by the diff view across both sides, over the room their
-    blocks leave, and the sides' find and go to line bars after them, in
-    a box over each side that lets the pointer through, so that the
-    separators do not cover them.
-- **Markdown** (`ui/markdown`), on ui's public API as `ui/editor` is, whose
-  tokenizers highlight its code. The parser, `ui/markdown/parser`,
-  imports nothing of ui, so that `ui/richtext` reads Markdown without the
-  view; the view reaches it through its exported methods only
-  (`Source`, `Footnote`, `Block.Revision` and `Healed`). It follows cmark-gfm's two
-  phases over flat blocks and inlines with byte offsets: a block parser
-  with a stack of open blocks, line by line, closing those a line does not
-  match before adding a block, so that blocks go in document order; and
-  inlines parsed per block when first asked, with cmark's guards against
-  quadratic inputs (the bottoms of openers, backtick runs, comments and
-  math remembered unclosed). Appending text truncates the blocks from the
-  outermost block open after the last complete line (`restart`), which
-  CommonMark makes sound: no rule looks ahead, and those rewriting an
-  earlier block touch only open ones; the partial last line never decides
-  what is closed. Front matter (`ExtFrontmatter`, opt-in) is the one
-  exception, since its closing fence, which may come later, decides whether
-  the first lines are front matter: `parse` looks for it before the block
-  parser runs when it starts at the top, and `parseTail` and `edit` ask
-  `frontmatterArrived`, which searches only the text not searched before
-  (`fmScanned`), and parse from the top when it has come; a closing fence
-  whose line may still grow does so too. Definitions made or unmade parse
-  anew the inlines of the blocks that looked their labels up, and the
-  inlines of blocks parsed again are reused when their text is the same. An
-  edit parses from the top-level block before it until a top-level block
-  starts with nothing open (`quiet`) where one did, and splices the old ones
-  after, shifted.
-  Streaming completes the tail's inlines from the openers the parser left
-  (`heal.go`) and holds back lines that may still change. The view keeps
-  the document in its root's local state and the spans of each paragraph
-  by block, links as inline `Link` elements, a code block's tokens by line
-  and its text in chunks of 32 lines; it reveals text at a pace, fading it
-  by span colors and element opacity, which only paint, and `Revealed`
-  reads from the root's state whether the frame showed all of the source
-  with no fade left, a query rather than a callback, as the frames
-  that change it are those the reveal already asks for. A `Selectable`
-  root's `CopyData` and `SelectedTexts` map paragraphs' runes back to
-  source offsets, to copy text with block separators, Markdown, and the
-  HTML of that Markdown parsed again, which `ui/richtext` pastes with its
-  formatting, as it reads Markdown with the same parser
-  (`ParseMarkdown`). `HTML` escapes the raw tags a browser reads to their
-  end, which is cmark-gfm's tagfilter (`ExtTagFilter`, in `GFM` and so in
-  `Default`), so that what an app copies as HTML carries no `<script>`
-  into what pastes it. Front matter's collapsible view is reached through
-  a callback set by `Options.EnableFrontmatter`, never directly from
-  the default block renderer: setting `parser.ExtFrontmatter` alone reads
-  metadata without linking that UI. Copying metadata alone resolves its
-  owning view through nested `ShareSelection` views and escapes it as
-  code in the clipboard's HTML. Links open in the system only when
-  `ui.SafeToOpen` allows them, in both. Tasks' check boxes are boxes of `RoleCheckBox`,
-  read-only, or, with `Options.OnTask`, focusable and named by the plain
-  text of their item's first paragraph, kept by block while its start,
-  end and revision stay, so that a steady frame makes no name. The line
-  a click reports, and `CodeBlockView.SourceLine`, count the source's
-  line endings (`\n`, `\r\n` and `\r`, as the parser reads them) up to
-  the block's start when asked, rather than keeping a table of lines that
-  every edit would shift. `Options.AnchorBlock` resolves an anchor before
-  the headings' slugs; the view scrolls to a list item by its row, and to
-  a table's row or cell by the table, the elements it builds.
-- **Rich text** (`ui/richtext`). Package `richtext` edits attributed text
-  on ui's public API, as `ui/editor` does: a focusable box with a text
-  input client, `HandleInput`, `Draw`, `Access` and its own scrolling, and
-  four hooks of ui for it: `ShapeRichTextWith` aligns and indents a
-  paragraph's lines, `Element.SetChanged` reports its edits as `Changed`,
-  `Services.ReadClipboardData` and `WriteClipboardData` carry its formats,
-  and `InputSelect` takes a selection assistive technology made.
-  - *The text* (`text.go`, `seq.go`). A `Text` is a value: its characters
-    in an `internal/rope` tree, and beside it a persistent sequence of its
-    paragraphs (an AVL tree of chunks of 32, `seq`), each with an
-    identity, a style and its runs: attributes over its runes and, last,
-    its newline's, which an empty paragraph types in, as Word's paragraph
-    mark. Runs are kept maximal. An edit splits and joins both trees,
-    copying the chunks and paths it touches; paragraphs joined or split
-    take the style of the one their first rune comes from, as AppKit's
-    `fixParagraphStyleAttributeInRange:`, but for the app's `ID`, which
-    follows the text and never comes from what is inserted. Lists are
-    flat, an indent per item, as Quill and Automerge keep them, which
-    leaves room for a CRDT. `QuoteDepth` keeps quotation nesting separately
-    from list indentation; the existing `Quote` flag with zero depth means
-    one level. Splitting and joining paragraphs, undo, JSON, HTML and
-    Markdown preserve the two dimensions independently.
-  - *The document* (`document.go`, `commands.go`). A `Document` holds a
-    text, the selection, the typing attributes, and the steps of undo as
-    the texts before and after each, which share all they did not change,
-    with the region each changed and the selections. A log of changed
-    regions by version lets the editor lay out again only the paragraphs a
-    change of the app touched. Typing derives the typing attributes as
-    NSTextView does (the character before the caret, the one after at a
-    paragraph's start, links, code and tags only inside), measured by a
-    Swift probe of NSTextView.
-  - *The editor* (`view.go`, `edit.go`, `input.go`, `ime.go`, `paint.go`).
-    It lays out a paragraph at a time with `ShapeRichTextWith`, keeping
-    each layout for the runs, style and composition it was made of, and
-    places them by heights in two Fenwick trees from an anchor paragraph,
-    as a text area does: the first in view, or the caret's while the editor
-    is focused and scrolled, which keeps the line being typed still as
-    what is above it grows. Every edit goes through the document, as a step
-    of undo or part of the action's; typing joins typing's step.
-    Attachments are inline objects of the text system; a first line's
-    indent is the layout's (`TextShape.Indent`), on the side the
-    paragraph starts at, the right of one reading right to left.
-    `Document.VisibleParagraphs` and `Document.CaretRect` lay out what is
-    in view as they are read, as painting does, and the paint that finds
-    the paragraphs or the caret elsewhere than read asks for a frame
-    (`Services.Invalidate`), as `ListState.Visible` builds another.
-  - *Formats out of the process.* The clipboard carries the editor's JSON,
-    HTML (`golang.org/x/net/html` reads what is pasted) and plain text;
-    browsers carry each text format through the clipboard events. The
-    runs' formats go to assistive technology as `AccessNode.TextRuns`:
-    `AXAttributedStringForRange` on macOS, ATK's run attributes on Linux,
-    and UI Automation's Text pattern on Windows (`uia_text.go`), whose
-    ranges are COM objects of their own.
-- **Text selection** (`ui/textselection.go`). `Selectable` on a text
-  selects that paragraph; on a container it gives its text descendants
-  one selection. The window keeps endpoints as stable element IDs and
-  rune offsets, and each frame collects participating paragraphs in
-  build order. After layout the shared range is projected onto their
-  editors, whose layouts paint the highlights. Pointer gestures,
-  keyboard extension, native editing commands and context menus use
-  the same endpoints. Nested containers have independent scopes;
-  controls and `Unselectable` subtrees do not participate. A drag near
-  a scroll edge asks for frames until scrolling stops. Inline children
-  contribute to their paragraph once, and preparation waits for their
-  final text so a rebuild preserves the selection. A paragraph whose text
-  only grew at its end keeps the selection, as a reply streaming in. A
-  container's `CopyData` makes what Copy writes from the parts
-  `SelectedTexts` returns: each paragraph's ID, text and runes selected.
-  `Selecting` reads the drag (`textSelection.dragging`, or a lone
-  paragraph's editor's) without a flag, as `Pressed` would set one that
-  takes the text out of the selection.
-- **Tables** (`ui/table.go`, `ui/editable.go`). A table's rows are a
-  `List`'s that scrolls both ways: the list lays its rows out at least as
-  wide as the columns ask (`rowMinW`), and the header, outside the list,
-  follows its horizontal offset as it is placed (`followX`). The order
-  and the widths the user gives the columns live in the `ListState`
-  (`TableLayout`), by column ID. Dragging a header moves its column once
-  the pointer went a few DIPs, past a neighbor whose middle it passes; a
-  double click on a header's edge fits the column as the table lays
-  out, from the intrinsic widths of the cells the frame built
-  (`tableFit`). Sorting is the app's: the table sets `ListState.Sort`,
-  or `SortBy` for several columns (a new slice each time, which
-  `sortClicked` makes), and shows it, to assistive technology as well
-  (`AccessSortAscending` and `AccessSortDescending`: AppKit's
-  `AXSortDirection`, ATK's `sort` attribute, UIA's ItemStatus). An
-  `EditableText` in a row reads the row being built (`Context.row`): the
-  list, which keeps the focus, asks for the chosen row's text to be
-  edited on Return (macOS) or F2, which it takes only once a row has such
-  a text; a click on the text of a row chosen before the click edits it
-  once the double-click time has passed.
-- **Outlines** (`ui/outline.go`). An outline flattens the open part of
-  its tree into rows (`OutlineState.flatten`), which a `List` or a
-  `Table` builds as they show, keyed by their items: every frame, or,
-  with a `Generation`, which the app changes as `children` does, only
-  when it, `Open` or the roots change. `Open` changes are seen by the
-  stamp of a `Selection`, which each change of its keys takes from one
-  counter of all Selections (`selectionStamps`), so another Selection
-  put in its place has another stamp. Rows are tree
-  items, with how deep they are (`AccessNode.Level`) and whether they
-  have children (`AccessExpandable`), open or not: on macOS, the rows of
-  an `AXOutline` with `AXDisclosureLevel` and `AXDisclosing`, which keeps
-  its rows as a table does; on Linux, the `level` attribute and the
-  expandable state; on Windows, Level, and ExpandCollapse with LeafNode
-  for items without children. `OutlineState.Prefix` builds the start of
-  the rows in place of the indentation and the arrow (`prefix`), with
-  `OutlineRow.Arrow` the arrow's click and Option-click.
-- **Trees** (`ui/tree.go`). `TreeBase` builds every item that shows, in
-  the order the app builds them, each `Group` a column keyed by its item
-  so the items inside keep their IDs as items above open and close; the
-  `Tree` widget is `TreeBase` with its look. The tree is a `FocusGroup`,
-  one stop of Tab, with the items taking the focus themselves. An item's
-  keys open and close it as it is built; those moving the focus, and the
-  first letters typed (`flagTypeSelect`, carried over to the item they
-  move to), apply once the view is built (`treeBuild.finish`, from
-  `context.onBuilt`), against this pass's items in order, which also
-  says to assistive technology which of how many each is, as an
-  outline's rows.
-- **Drag and drop within a window** (`ui/dragdrop.go`). An element
-  dragging a value notes it in its state (`Drag`), or a function giving it
-  as a drag starts, as a list's rows chosen. The engine starts the drag
-  once the pointer pressing it moves a few DIPs (`dragMove`), and follows
-  the innermost element under the pointer whose `accepts` takes the value,
-  which `Drop` and `DragOver` set from their type. Releasing drops the
-  value on it and is no click (`dragEnd`); Escape gives up. Each frame
-  scrolls the scroll container under the pointer near its edges, and
-  paints the source's element of the frame again under the pointer,
-  shifting it there and back, with a count beside the pointer for
-  several rows. Lists and grids take their own rows (`rowDrag`,
-  `itemDrag`), placing them by the middles of the rows of the last frame.
-- **Native data drags** (`transfer`, `drag.go`, `ui/data_drag.go`). An
-  element with `DragData` promotes the gesture to the native drag tracker.
-  `transfer.Data` holds immutable items with MIME-tagged representations;
-  providers are advertised lazily and cached per session. `DropData`
-  accepts matching formats with a negotiated copy/move effect. The core
-  owns one live source, identified by a random token: backends transfer the
-  token as data, never a Go pointer. Only the core resolves it to the
-  original items and optional typed value, while the source lives. A
-  completion or cancellation invalidates the token and calls Done once.
-  `Surface.StartDataDrag`, `CancelDataDrag` and `SetDropFormats` translate
-  to AppKit sessions/pasteboard item providers, GTK selections, or OLE
-  IDataObject/IDropSource/IDropTarget. GTK collects accepted formats through
-  asynchronous callbacks after drop; OLE runs its native modal tracker
-  after the source input callback returns. None waits on the main thread
-  for data that needs that thread. Dropped bytes outlive native objects;
-  unhandled file transfers still reach the existing file-drop path, with
-  copy semantics. The unsupported backend cannot create windows/surfaces,
-  and continues to fail at Init without linking any native drag code.
-- **Grid views** (`ui/gridview.go`). A grid view is a `List` of rows of
-  items, whose columns it takes from the width its rows had in the last
-  frame: the layout asks for another frame when the width calls for
-  others (`gridFit`). The list's own state holds the rows' place; the
-  grid chooses items itself, takes the keys, and tells assistive
-  technology about its items rather than its rows, which are RoleNone:
-  a list of all its items, the item chosen its active descendant.
-- **Sidebars** (`ui/sidebar.go`). A sidebar is one element taking the
-  focus, whose items note their IDs as they are built: the keys choose
-  among those of the last frame, and the item chosen is the sidebar's
-  active descendant, with the focus for assistive technology, as a
-  combobox's option. Sections and items are tree items, the sections'
-  RoleNone containers leaving them all in the sidebar's tree, whose rows
-  macOS keeps as an outline's.
-- **Feedback** (`ui/feedback.go`, `ui/toast.go`). An alert dialog is a
-  modal overlay as a dialog's, which a click outside leaves, as AppKit's
-  alerts beep: an alert role (AppKit's `AXApplicationAlertDialog`, ATK's
-  alert, UIA's dialog pane) named by its title and described by its
-  message. A find bar is keyed, for its state, which focuses its field
-  as it opens, to go as it closes. A checkbox group finds its check boxes
-  as they register with it (`Context.checks`), then applies a click to
-  them all. A text input notes the modifiers of the Enter submitting it
-  (`submitMods`), as the editor takes Shift+Enter: the find bar goes back
-  with it. A toast keeps the time it showed (`spent`) and since when it
-  runs (`at`): its time stops while the pointer rests on the toasts or
-  the keyboard focus is in them with the window's (`toastsPaused`), and
-  runs on while the window is in the background: a toast whose time is
-  over by then closes on the next frame, before the toasts build.
-- **Dates, times and colors** (`ui/date.go`, `ui/timeinput.go`,
-  `ui/colorpicker.go`). `DateInput` and `Calendar` share one month's grid,
-  whose day under the keys is its active descendant. A time input's
-  hours and minutes are spin buttons named after the field, typed into
-  through type-to-choose (`flagTypeSelect`). A color picker keeps its
-  color as hue, saturation, value and alpha, as a color of red, green
-  and blue loses the hue of its grays, and takes the app's color anew
-  when the app sets another. A color well is AppKit's `AXColorWell`, a
-  button on Linux and Windows, its value the color in hex.
-- **Indicators** (`ui/indicators.go`). Meters and steppers have a value
-  in a range, as sliders and progress bars do (`AccessRole.Ranged`):
-  a meter is AppKit's `AXLevelIndicator`, ATK's level bar and UIA's
-  ProgressBar; a stepper AppKit's `AXIncrementor`, ATK's spin button and
-  UIA's Spinner, taking increments. A range slider's knobs are sliders of
-  their own, named after it (`nameJoin`).
-- **Forms** (`ui/form.go`). A form notes the label boxes of its fields as
-  they are built, and makes them as wide as the widest before the layout
-  first measures or lays it out (`intrinsic` and `boxLayout` call
-  `alignLabels`), its fieldsets' fields too. The row of a field in a form
-  lines up the first baselines of its label and control after laying them
-  out (`alignBaselines`), from the text layouts of the frame; a control
-  without text centers on the label's line. Fields name their control
-  with their label (`nameFrom`). `Description` and `Error` reach
-  assistive technology as `AccessNode.Description` and `AccessInvalid`:
-  `AXHelp` and `AXInvalid` on macOS (the newer API has no invalid state,
-  so the element answers it through `accessibilityAttributeValue:`), the
-  ATK description and `invalid-entry` on Linux, UIA's FullDescription,
-  HelpText (unless a placeholder takes it) and IsDataValidForForm on
-  Windows. Tooltips describe their element as AppKit's and GTK's do.
-  Committing a frame marks disabled the state of what is inside a
-  disabled element, which a fieldset disables after building it: input
-  in the next frame then finds it disabled (`Element.disabled`).
-- **Focus groups** (`ui/focusgroup.go`). Committing a frame notes the
-  outermost focus group (`FocusGroup`) each element of the focus order is
-  in, beside its dialog. Tab skips the elements of a group but its entry,
-  the one that had the focus last, else the radio button or tab chosen,
-  else the first, and leaves the group; the arrows, Home and End move the
-  focus among its elements when no element around the focus takes them as
-  a shortcut, and click the element they reach in a radio group.
-  `Toolbar` lays out (`layoutToolbar`) the controls that fit, takes the
-  others out of the flow (absolute and invisible, `collapsed`), and lists
-  them, by label, for its overflow menu, whose choices click them after
-  the pass (`clickLater`).
-- **Overlays** (`ui/scope.go`) scope the keyboard. Committing a frame
-  notes the dialog each focusable element is in (an element made `Modal`,
-  as `DialogBase`'s backdrop, `flagModal`; a popover is in its anchor's),
-  the dialog on top (`engine.modal`, and `modalLayer`, the element at the
-  top of the overlay holding it), and moves a popover's elements after its
-  anchor in the focus order. Tab cycles the dialog on top, the focus moves
-  into it while it is outside, the window's shortcuts built outside it do
-  not fire, and the accessibility tree is the dialog's layer and what is
-  above it. Overlays register Escape as overlay shortcuts
-  (`OverlayShortcut`), which the keys the focus and the elements around it
-  leave reach, the last registered (the overlay on top) first. An element
-  takes one key a frame (`routeKeys`): from a second key for it, the keys
-  wait for the next frame, which the first changed, as a Down and an
-  Enter typed quickly into a menu, the Enter choosing the item the Down
-  highlighted. Each element
-  built at the top of `Overlay` notes the focus as it opens (`openers`),
-  which pruning gives back once it is gone with the focus that was in it.
-  An element attached to another (`AttachTo`, which `PopoverBase` and the
-  popups of selects and comboboxes use) is that element's popover
-  (`Element.popover`, and `state.anchor` once committed): its layout
-  (`attachTo`) finds where the target will be in the window from the boxes
-  laid out before it, the scroll offsets around it, and for an inline
-  target the paragraph's layout (`laidOutBox`), so that a popover follows
-  its anchor in the frame that moves it; then it goes to the other side, or
-  the other way along the target, where that leaves the window less, and
-  moves along the target into the window (`alongTarget`); its height is
-  first cut to the room the window has (`roomAlong`), so that a select's
-  long list of options scrolls, and a panel of `SelectBase`'s or
-  `PopoverBase`'s whose scroll container shrinks fits. Popovers have no
-  backdrop: the engine notes what each press went down on (`downs`, for a
-  pass), and `PressedOutside` walks from the last through parents, and from
-  a popover to its anchor, which keeps presses in popovers of elements
-  inside the panel, and on its anchor, inside it, as the press goes on to
-  what is under it; a press on the anchor after one elsewhere in the same
-  pass, as on a web view's page, leaves open the popover it opens, and an
-  element the frame first builds was pressed outside of by none, as the
-  press opening it is still in `downs` when a quick click opens it. A select's popup keeps a backdrop taking the presses outside,
-  as the system's pop-up menus do.
+- **Preferences.** `platform.Theme.Preferences` reads desktop settings that
+  controls follow: on macOS, `controlAccentColor` and `NSWorkspace`
+  accessibility display options; on Windows, DWM's `AccentColor`,
+  `SPI_GETCLIENTAREAANIMATION`, `SPI_GETHIGHCONTRAST`, and `TextScaleFactor`;
+  on Linux, GTK's `gtk-enable-animations` and the settings portal (or GNOME's
+  settings). Pointing-device capabilities (`Pointer`, `AnyPointer`, `NoHover`,
+  `NoAnyHover`) come from media queries in browsers, `gdk_seat_get_slaves` on
+  Linux, and `SM_MOUSEPRESENT`/`SM_DIGITIZER`/`SM_CONVERTIBLESLATEMODE` on
+  Windows. Changes arrive through `Handler.ThemeChanged`; `ui` forwards
+  `ReduceMotion`, `ReduceTransparency`, and `HighContrast` into
+  `Context.Preferences` and `motion`, while `mygo` exposes
+  `Theme.Preferences()` and injects `--mygo-accent` / `--mygo-text-scale` and
+  `mygo:preferences` into web pages.
+- **Native data drags** (`transfer`, `drag.go`, `ui/dragdrop.go`, `ui/drop.go`).
+  `transfer.Data` holds immutable MIME-tagged items with lazy providers.
+  `Element.DragData` promotes a pointer drag to a native drag session keyed by
+  a random token (never a Go pointer) resolved by core; `Surface.StartDataDrag`,
+  `CancelDataDrag`, and `SetDropFormats` bridge to AppKit pasteboard item
+  providers, GTK selections, and Windows OLE `IDataObject`/`IDropSource`/
+  `IDropTarget` without blocking the main thread. `Element.OnDataDrop`,
+  `OnDataDragOver`, `OnFileDrop`, `OnFileDragOver`, and in-window typed
+  `Drag`/`OnDrop[T]` wire into `engine` via `ui/platform.go` hooks.
+- **Menus, widgets, and subpackages.**
+  - *Menus* (`ui/menu.go`): `Element.ContextMenu`, `Element.Menu`, and
+    `MenuButton` collect a `platform.Menu` and present it through
+    `surface.Conn.PopupMenu` on desktops, or draw it inside a `layer`
+    (`PopoverMenu`, `PopoverMenuButton`, `SetMenuPresentation`).
+  - *Text editing and IME* (`ui/textedit.go`, `ui/textinput.go`,
+    `ui/textarea.go`, `ui/textclient.go`, `internal/rope`): `TextInput` and
+    `TextArea` bind `*ui.Signal[string]` directly and share `TextInputClient`
+    with custom editors (`ui/editor`, `ui/richtext`), translating UTF-16
+    ranges, compositions, caret bounds, and edit commands to the platform's
+    IME bridge (`SetTextInput`). `internal/rope` is a persistent AVL tree of
+    UTF-8 chunks summarized by byte, rune, UTF-16, and newline counts.
+  - *Navigation and collections* (`ui/router.go`, `ui/list.go`, `ui/table.go`,
+    `ui/tree.go`, `ui/gridview.go`, `ui/sidebar.go`, `ui/tabs.go`,
+    `ui/split.go`, `ui/overlay.go`, `ui/select.go`, `ui/toast.go`): `Router`
+    keeps nearby history pages hidden (`Hidden`) to preserve retained state
+    and restores focus per page; `List`, `Table`, `Tree`, and `GridView` build
+    on `ui/virtual.go` with single (`*ui.Signal[K]`) or multi (`*ui.Set[K]`)
+    selection; dialogs, popovers, selects, comboboxes, tooltips, and toasts
+    build on `ui/layer.go`.
+  - *Subpackages* (`ui/editor`, `ui/richtext`, `ui/markdown`, `ui/syntax`,
+    `ui/chart`, `ui/command`, `ui/mobile`, `ui/video`, `ui/shader`): built on
+    `ui`'s public API and minimal opt-in hooks (`Element.Measure`, `Placer`,
+    `TextClient`/`TextInputClient`, `Element.Access`/`AccessChildren`,
+    `Element.Effect`). `ui/editor` (and `internal/diff`) uses `Placer` to
+    materialize only visible line rows over `internal/rope` with incremental
+    `ui/syntax` highlighting and translated scroll replay; `ui/richtext` lays
+    out paragraphs as rows of a `ui.List` over a persistent paragraph sequence
+    with HTML/RTF/Markdown/JSON codecs; `ui/markdown` streams incremental
+    cmark-gfm blocks keyed by start offset so streamed tokens update only the
+    tail block; `ui/chart` draws scales and marks with `ui.Path` and
+    `Painter`; `ui/command` composes a modal `Dialog` and virtual `List`;
+    `ui/mobile` provides phone sheets, drawers, page views, swipe rows, and
+    wheels on `ui.Style` poses and transitions.
 - **Web views** (`webview.go`, `ui/webview.go`, `webview.go` of each
   backend). `Window.NewWebView` makes a web view of a window showing
   `Content`, whose page lives in a `Window` of its own that no list holds,
@@ -5235,91 +3987,6 @@ either.
     WebView2's (`Chrome_WidgetWin_1`), which
     `GetAutomationProviderForWindow` does not map to it, so UI Automation
     finds them there (seen with a runtime of October 2026).
-- **Context menus** (`ui/menu.go`) open in two frames. A right-click or the
-  menu key marks the element, from the states of the last frame, and the
-  next frame runs its `ContextMenu` function to collect a `platform.Menu`;
-  after the frame, package mygo shows it with `Menu.popup`, posted to the
-  main loop, since native menus wait in a loop of their own. A choice
-  comes back as the item's place and label, and its ID when the view gave
-  it one (`MenuItem.ID`, `menuRun.keys`), which the next frame's run of
-  the function matches to report `Chosen`, by the ID alone when there is
-  one; text inputs' menus queue their editing commands instead. `PopoverMenu` opens the same way and draws
-  the menu in the window instead (`ui/popovermenu.go`): the frame that
-  would show it notes it (`menuState.drawn`, whose `menuShown` holds where
-  it opened, from the element's corner, and the submenus open with their
-  highlights), and while it shows, each frame runs the function to
-  collect the `platform.Menu` and builds the menu from it with the parts
-  of `MenuBase` (`menuParts`), which hold the keyboard and focus model of
-  every drawn menu: themed, and headless for `MenuBase` and
-  `ContextMenuBase`, whose `menuShown` is a local of their trigger and
-  whose open state is the app's `*bool`. `Popup` builds an overlay of a
-  point attached to the element where the menu opened, so that the menu
-  flips about that point at the window's edges, and a panel (`RoleMenu`)
-  for the menu and each submenu open, each attached to the item opening
-  it (the submenus that `Submenu` registers, built after their menu's
-  panel, as its siblings). A panel keeps the focus for its items, which
-  the keys and the pointer highlight (`ActiveDescendant`), by their
-  element IDs. The pointer moving onto an item of a panel with a submenu
-  open leaves the highlight while it heads for the submenu (`aiming`,
-  #1916): it moved since the last pass (`menuShown.last`; the panel
-  tracks the pointer, `flagTrackPointer`, so that each move builds) into
-  the triangle from where it was to the corners of the submenu panel's
-  edge facing it, in that panel's axes as last laid out. That holds for
-  `menuAimGrace` (300 ms) after the last such move (`menuShown.aim`), a
-  frame asked for then (`scheduleAt`) letting the item under a pointer
-  that rests take the highlight. Submenus still open at once as the
-  pointer moves onto their items, as macOS's do. The keys are read once the panel's items are built, which
-  they move among, and Enter clicks the item highlighted for the next
-  pass (`clickLater`), which reports it as `Clicked`; an item clicked
-  closes the menu once its panel is built (`finish`), unless the view
-  marked it `KeepOpen` after making it. A `Group`'s items are a range of
-  its panel's, which the keys take as one stop (`menuStops`: the item
-  checked, else the first), Left and Right moving within it. The menu
-  closes for presses outside it but in the frame it opened, whose press
-  opened it.
-  An item chosen runs the function again at once, as the choice from a
-  menu of the system's does in the next frame, or does its editing
-  command; the overlay going gives the focus back to the element that
-  had it. A menu whose element a pass does not build closes
-  (`resolveMenu`). `PopoverMenuButton` draws a menu button's menu so
-  (`menuShown.below`): opened below the button itself (`menuState.below`,
-  which `openMenuButton` sets), its panel attaches to the button's
-  bottom, flipping above it, and the button shows expanded; opened from a
-  toolbar's overflow menu, it goes at the overflow button's corner as a
-  context menu goes at its point. Opened by the keys or assistive
-  technology (`menuState.key`), it starts on its first item, and a press
-  on the button while it shows closes it (`buildMenu`, and `newMenu` for
-  the bases).
-  A window whose view sets `PopoverMenus` (`ui/menupresentation.go`,
-  `engine.menuPresentation`) draws every menu so: `ContextMenu` and `Menu`
-  take `PopoverMenu`'s and `PopoverMenuButton`'s path, and so do the
-  widgets built on them. The drawn path is reached only through function
-  values `SetMenuPresentation` sets (`menusInWindow`), so apps that never
-  draw their menus do not link it.
-  A text input's or selectable text's own editing menu has no function of
-  the view's to build it. `resolveMenu` notes it as a drawn menu
-  (`drawnMenu.edit`) and asks for another pass. After that pass's view,
-  before the overlay layer joins the root, the frame finds the text's
-  element in the content or the overlays (`node.find`) and draws the menu
-  of its `EditItems` there, in the element's theme. One in a part that
-  takes no input (`flagInert`), as a page going away, is not drawn, which
-  closes it. The inspector's fields keep the system's: its panel is built
-  after the overlays, over them.
-  The `Tester` reads a drawn menu's items as last built (`drawnMenu.items`)
-  and chooses one by its ID (`drawnMenu.choose`), which the next build
-  takes as a click, so its menu helpers work on either.
-  What a drawn item shows beyond its `platform.MenuItem` (`Danger`,
-  `Trailing`, `Content`) stays on the `MenuItem` of the run collecting
-  it (`menuRun.items`), which `drawnItem` reads, so that the system's
-  menus and their backends never see it. An item with an ID keys its row
-  (`menuItemKey`), whose highlight then follows it as items around it
-  come and go. Once a pass built the menu, the items its levels highlight
-  (`drawnMenu.highlighted`, by ID or else place and label) go to the
-  next run of the function, whose `MenuItem.Highlighted` reports them;
-  when they changed, the pass asks for another, so the function sees the
-  highlight it built. `Menu.MaxWidth` (`menuRun.widths`, by
-  `platform.Menu`) caps a panel's width, its rows' labels shrinking to an
-  ellipsis.
 - **Scenes** are flat lists of operations in device pixels: rounded
   rectangles with borders of a width per side, solid or dashed, filled
   with a color, a linear gradient mixed in sRGB or Oklab, a gradient of
@@ -6392,49 +5059,32 @@ either.
   minute; a renderer drawing in software in place of a GPU the window had
   tries for it the same way. A window without a GPU at its first frame
   draws in memory for good.
-- **Tests.** `ui.Tester` runs views against a host in memory
-  (`ui/headless.go`) with the CPU renderer, at its own time
-  (`engine.clock`), which stands still until `Tester.Advance` moves it.
-  Its host runs no timer; it notes their deadlines, and `Advance` runs
-  the frames due. `Tester.Access` and `AccessByRole`
-  (`ui/tester_access.go`) build the last frame's accessibility tree on
-  demand, as `accessTree` does for a window, and give its nodes as
-  `AccessInfo`: the role an element was given (`node.role`), so that
-  roles sharing a node's role stay apart, or the one following the
-  node's in the order of `Role`; a role added to both needs nothing
-  there, a state a field. The fake backend's surface lets the core's
-  tests drive content windows through `package mygo`.
-  A Tester's window shapes and paints in a text system of its own
-  (`text.New`), so that Testers running at once, as parallel tests do,
-  neither race over nor invalidate each other's atlases. Starting one
-  (its engine, and the shaping of every text shown) costs more than the
-  first frame of a window of 250 texts otherwise does, so a Tester
-  takes one an ended Tester left (`testerTexts`, `ui/tester_text.go`):
-  one ends as `Render` returns or as it becomes unreachable
-  (`runtime.AddCleanup`). `System.Reuse` keeps its engine, fonts and
-  layouts, and starts its language and atlases anew. At most GOMAXPROCS
-  wait idle; `BenchmarkTesterFirstFrame` measures a Tester's first frame.
-  A system `New` made that is no longer idle nor any Tester's becomes
-  unreachable, and its engine closes (`engineCloser`, run by a cleanup),
-  releasing what it holds of the system's text stack: on Linux a Pango
-  font map and the thread fontconfig starts for it, which a test binary
-  of hundreds of Testers otherwise kept (#1902).
-  `BenchmarkFrame` in `ui` measures a frame of a large window on the CPU,
-  and `BenchmarkListScroll` the frames scrolling a list of a million rows;
-  `BenchmarkDiff*` the frames of a window as godiff's, two lists of texts
-  and rich texts, unchanged or scrolling, with their allocations
-  (`TestDiffFrameAllocs` logs them).
+- **Tests.** `ui.Tester` (`ui/tester.go`, `ui/tester_text.go`,
+  `ui/tester_platform.go`, `ui/tester_touch.go`) mounts a view once against
+  an in-memory `testHost` with a virtual clock that moves only via `Advance`
+  (or `Frame`, which steps 16 ms after running posted work and due timers),
+  never wall-clock time. It drives pointer, keyboard, text, IME composition,
+  scroll, menu, command, drag/drop, and touch events, reads `Access()`, and
+  renders frames on the CPU via `Image()`. Because tests check work by counts
+  rather than durations, `Tester.Stats()` returns `ui.Stats` (`Frames`,
+  `Made`, `Measured`, `Arranged`, `Shaped`, `Painted`, `Reused`, `Moved`,
+  plus `Bindings` from `reactive.ReadStats().Effects`) for count budgets, and
+  `Tester.Untracked()` reports every signal read made inside a component body
+  outside a tracking scope (`reactive.UntrackedRead`). The fake backend's
+  surface lets core tests drive content windows through `package mygo`.
   The GPU renderers' tests draw `gputest.Scene` and compare it with the
   CPU renderer's drawing: on Windows in a hidden window, on macOS into an
   offscreen texture, on Linux into a framebuffer of a context EGL makes
   without a window (Mesa's surfaceless platform, llvmpipe without a GPU),
   once with OpenGL 3.3 and once with OpenGL ES 3.0.
 
-A new widget composes elements (`ui/widgets.go`), keeps what it needs from
-frame to frame with `Local` or in `state`, declares its interaction with
-element flags (`flagClickable`, `flagFocusable`, …), paints in `Draw`, and
-gets a test with `Tester`. A new GPU renderer draws the instances of
-`gpu.Builder` with a port of the shader, syncs atlases with
+A new widget composes retained elements (`ui/widgets.go`), sets a base
+`ui.Style` with `style.Palette` tokens (`baseStyle`, or `Element.BaseStyle`
+outside package `ui`), binds signals or keeps private state in `nodeExt`,
+handles interaction with event handlers (`OnClick`, `OnKey`, `OnPointer`, …),
+paints custom visuals in `Draw`, and gets `Tester` tests with `Stats` count
+budgets and an empty `Untracked()` check. A new GPU renderer draws the
+instances of `gpu.Builder` with a port of the shader, syncs atlases with
 `Atlas.Changes`, is created in `ui/gpu_<os>.go` behind `gpuRenderer`, and
 has a test that compares its drawing of `gputest.Scene` with the CPU
 renderer's (`gputest.Compare`).
@@ -6443,16 +5093,15 @@ renderer's (`gputest.Compare`).
 
 The render plugin makes videos of native UI (see
 [the plugin's page](plugins/render.md)). Its frames come from
-`ui.Recorder` (`ui/recorder.go`), the engine of a Tester without input:
-its host keeps each scene for the caller rather than drawing it, never
-paces (`framesAtOnce`), and its clock (`engine.clock`) is the video's,
-set by each `Frame(at)`, which asks for a frame built anew
-(`engine.changed`), runs it, and runs it again at the same time while
-the view invalidated it, eight passes at most. What moves with time,
-`ui`'s animations and `After`, is where it would be on screen at that
-time. Timers are dropped: every frame is built. A Recorder's DIPs are
-the frame's pixels over the scale, nudged below by a float32 ulp where
-`engine.pixels`' ceiling would make one pixel more.
+`ui.Recorder` (`ui/recorder.go`), which mounts the view once against a
+`recordHost` with its own `text.System` and a deterministic clock starting at
+`recordEpoch`. Each `Frame(at, fn)` advances the clock, runs `fn` in a
+`reactive.Batch` (to update frame signals), drains posted closures and due
+timers, and lays out and paints what changed (up to 8 passes until settled),
+all serialized under the package-level `recording` mutex because the reactive
+graph is process-global while GPU/CPU rendering runs concurrently. A
+Recorder's DIPs are the frame's pixels over the scale, nudged below by a
+float32 ulp (`dipsFor`) where ceiling rounding would add a pixel.
 
 A render (`run` in `render.go`) builds frame i, then reads back frame
 i−1, which the GPU drew meanwhile, and gives it to the sink, then

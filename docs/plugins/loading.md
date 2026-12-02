@@ -14,11 +14,14 @@ options:
 <!-- app loading 480 -->
 
 ```go
-import "github.com/egoist/mygo/plugins/loading"
+import (
+	"github.com/egoist/mygo/plugins/loading"
+	"github.com/egoist/mygo/ui"
+)
 
-ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
-	loading.Arc(c).Label("Saving")
-	ui.Text(c, "Saving…")
+ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+	loading.Arc().Label("Saving")
+	ui.Text("Saving…")
 })
 ```
 
@@ -60,10 +63,10 @@ ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
 that lets the user choose one:
 
 ```go
-for _, s := range loading.All() {
-	ui.Column(c).Style(ui.Style{Gap: 8, Align: ui.Center}).Children(func() {
-		s.New(c).Label(s.Name)
-		ui.Text(c, s.Name)
+for _, sp := range loading.All() {
+	ui.Column().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+		sp.New().Label(sp.Name)
+		ui.Text(sp.Name)
 	})
 }
 ```
@@ -74,9 +77,9 @@ Each function takes `loading.Options`, whose zero values are
 loading.dev's defaults:
 
 ```go
-loading.Ring(c, loading.Options{
-	Size:     32,                 // DIPs high: 20 by default
-	Color:    ui.Palette.Accent,  // the theme's text color by default
+loading.Ring(loading.Options{
+	Size:     32,                     // DIPs high: 20 by default
+	Color:    s.Palette.Accent,       // the theme's text color by default
 	Duration: 600 * time.Millisecond, // one cycle: the indicator's own by default
 	Easing:   loading.EaseInOut,
 	Cap:      loading.FlatCap,
@@ -122,5 +125,5 @@ in loading.dev's pose for reduced motion, as dimmed dots or a ring of
 rings, and asks for no frames.
 
 Assistive technology sees a progress indicator of unknown length. Name it
-with `Label`, as what is loading: `loading.Ring(c).Label("Loading
+with `Label`, as what is loading: `loading.Ring().Label("Loading
 messages")`.

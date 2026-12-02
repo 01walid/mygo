@@ -804,5 +804,5 @@ To port, in waves:
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), the examples blackhole, wind, chat-glow
    and confetti (canvases, a frame clock), `mygo vet`'s and `mygo migrate-ui`'s checks
-   for the new API, and the docs (`docs/ui`, among them chart.md and
-   markdown.md, and the Native UI section of docs/architecture.md).
+   for the new API, and the Chinese docs (`docs-zh`, which still need
+   regenerating after the English docs rewrite).

@@ -27,7 +27,12 @@ the player's input, and `Draw` draws it. `game.View` runs it in an
 element:
 
 ```go
-import "github.com/egoist/mygo/plugins/game"
+import (
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/game"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 type farm struct {
 	x, y   float32 // the player, in the world
@@ -53,7 +58,7 @@ func (f *farm) Draw(p *ui.Painter, r ui.Rect, alpha float64) {
 
 mygo.NewWindow(mygo.WindowOptions{
 	Title:   "Farm",
-	Content: ui.View(func(c *ui.Context) { game.View(c, f).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}) }),
+	Content: ui.View(func() { game.View(f).Style(ui.Style{Width: s.Fill, Height: s.Fill}) }),
 })
 ```
 
@@ -124,27 +129,20 @@ world's part in view, for a game that iterates its tiles itself, and
 Zooms that are whole numbers give each of a `Pixelated` bitmap's pixels
 the same whole number of the screen's; others keep them square, with
 edges blended across one screen pixel. For a whole number at any window
-size, draw into a canvas (below).
+size, fit a pixel buffer with `IntegerFit` (below).
 
 ## Pixel-perfect scaling
 
 For pixel art that is pixel-perfect at any window size, as Godot's
-viewport stretch and Stardew Valley draw it, a game draws its world into a
-[`ui.Canvas`](../ui/drawing.md#canvases) of a logical size and shows it at
-the largest whole multiple of that size that fits, letterboxed
-(`game.IntegerFit`):
+viewport stretch and Stardew Valley draw it, `game.IntegerFit` returns the
+centered destination rectangle inside `r` at the largest whole multiple `k`
+of a logical `w×h` pixel size that fits (letterboxed):
 
 ```go
-world := ui.NewCanvas(480, 270)
-world.Bitmap().Pixelated()
-
+// world is a pixelated *ui.Bitmap of 480×270 pixels updated each frame.
 func (f *farm) Draw(p *ui.Painter, r ui.Rect, alpha float64) {
-	world.Draw(p, func(cp *ui.Painter) {
-		cam := game.Camera{X: f.x, Y: f.y}
-		cam.Draw(cp, ui.Rect{W: 480, H: 270}, f.drawWorld)
-	})
 	dst, _ := game.IntegerFit(p, 480, 270, r)
-	p.Image(world.Bitmap(), dst, ui.FillBox)
+	p.Image(world, dst, ui.FillBox)
 }
 ```
 

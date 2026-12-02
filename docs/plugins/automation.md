@@ -177,8 +177,8 @@ own name for the element, made to last; give the elements tests look
 for keys of their own:
 
 ```go
-ui.TextInput(c, name).Label("Name").Key("name")
-ui.Button(c, "Add").Key("add")
+ui.TextInput(name).Label("Name").Key("name")
+ui.Button("Add").Key("add")
 ```
 
 Only the elements assistive technology reads are in the tree: a row or
@@ -296,9 +296,9 @@ does: an expression's value, with promises awaited, or what statements
 
 Answers once the window settled, so that clients wait for the UI rather
 than sleep: for native UI, once the content asks for no frame it has not
-drawn, as `Tester.FramePending` tells; for a page, once it has loaded and
-answered a script. It waits for nothing that `Context.After` or
-`Painter.After` asked for later, as a tester's frames don't. Content that
+drawn, as `Tester.FrameRequested` tells; for a page, once it has loaded and
+answered a script. It waits for nothing that `Context.After` asked for
+later, as a tester's frames don't. Content that
 never settles, as an indicator that keeps moving, never answers: give
 `timeout`, in milliseconds, to have it fail with `timeout` instead.
 
