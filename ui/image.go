@@ -369,7 +369,12 @@ func (p *Painter) Icon(s *SVG, r Rect, c Color) {
 // ImageRegion paints the part src of a bitmap, in its pixels, stretched
 // over dst, in DIPs: a tile of a larger image, as a terminal places an
 // image's part in a cell.
-func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect) {
+//
+// Options flip the part and tint it, as a sprite facing the other way or
+// fading:
+//
+//	p.ImageRegion(sheet, frame, dst, ui.ImageOptions{FlipX: left, Tint: ui.RGBA(255, 255, 255, 0.5)})
+func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 	if b == nil || b.w == 0 || b.h == 0 || src.W <= 0 || src.H <= 0 {
 		return
 	}
@@ -377,5 +382,29 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect) {
 	if d.W <= 0 || d.H <= 0 {
 		return
 	}
-	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: b.img, Src: scene.Rect{X: src.X, Y: src.Y, W: src.W, H: src.H}, Pixelated: b.pixelated})
+	sr := scene.Rect{X: src.X, Y: src.Y, W: src.W, H: src.H}
+	var tint scene.Color
+	if len(opts) > 0 {
+		o := opts[0]
+		if o.FlipX {
+			sr.X, sr.W = sr.X+sr.W, -sr.W
+		}
+		if o.FlipY {
+			sr.Y, sr.H = sr.Y+sr.H, -sr.H
+		}
+		if o.Tint.IsSet() {
+			tint = o.Tint.resolve(p.e.theme).scene()
+		}
+	}
+	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: b.img, Src: sr, Color: tint, Pixelated: b.pixelated})
+}
+
+// ImageOptions say how ImageRegion draws a part of a bitmap.
+type ImageOptions struct {
+	// FlipX mirrors the part left to right, FlipY top to bottom.
+	FlipX, FlipY bool
+	// Tint multiplies its colors and alpha, as a colored filter would:
+	// RGBA(255, 255, 255, 0.5) fades it to half, RGBA(0, 0, 0, 0.5) makes a
+	// silhouette of it. Unset for none.
+	Tint Color
 }

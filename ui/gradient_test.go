@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"image"
+	"image/color"
+	"testing"
+)
 
 // A path filled with a linear gradient shows its first color at the start
 // of the line and its last at its end, whichever way the line goes.
@@ -47,5 +51,31 @@ func TestRender(t *testing.T) {
 	}
 	if i := img.PixOffset(30, 30); img.Pix[i+3] != 0 {
 		t.Errorf("the transparent root is %v", img.Pix[i:i+4])
+	}
+}
+
+// ImageRegion flips a part and tints it, as a sprite turned around or
+// faded.
+func TestImageRegionOptions(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
+	img.Set(1, 0, color.RGBA{0, 0, 255, 255})
+	b := NewBitmap(img).Pixelated()
+	tt := NewTester(func(c *Context) {
+		Box(c).Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
+			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 0, W: 20, H: 10}, ImageOptions{FlipX: true})
+			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 20, W: 20, H: 10}, ImageOptions{Tint: RGBA(0, 0, 0, 1)})
+		})
+	}, 40, 40)
+	out := tt.Image()
+	at := func(x, y int) color.RGBA {
+		i := out.PixOffset(x, y)
+		return color.RGBA{out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3]}
+	}
+	if c := at(3, 5); c.B < 200 || c.R > 50 {
+		t.Errorf("flipped, the left is %v, want blue", c)
+	}
+	if c := at(3, 25); c.R > 30 || c.B > 30 {
+		t.Errorf("tinted black, the left is %v", c)
 	}
 }
