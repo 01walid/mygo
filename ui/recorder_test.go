@@ -1,0 +1,123 @@
+package ui
+
+import (
+	"math"
+	"testing"
+	"time"
+)
+
+// TestRecorderSize makes frames of the size asked for, whatever the
+// scale makes of it in DIPs.
+func TestRecorderSize(t *testing.T) {
+	for _, c := range []struct {
+		w, h  int
+		scale float32
+	}{{1920, 1080, 1}, {1920, 1080, 2}, {1920, 1080, 1.5}, {1080, 1920, 3}, {1001, 777, 1.25}, {7, 3, 2.5}} {
+		r := NewRecorder(func(c *Context) { Box(c).Style(Style{Width: Fill, Height: Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
+		s := r.Frame(0, nil)
+		if s.Width != c.w || s.Height != c.h {
+			t.Errorf("%d×%d at scale %v: a frame of %d×%d", c.w, c.h, c.scale, s.Width, s.Height)
+		}
+		if w, h := r.Size(); w != c.w || h != c.h {
+			t.Errorf("%d×%d at scale %v: Size %d×%d", c.w, c.h, c.scale, w, h)
+		}
+		r.Close()
+	}
+}
+
+// TestRecorderClock moves what the view animates with the times of the
+// frames, however fast they are made, and runs the view once.
+func TestRecorderClock(t *testing.T) {
+	runs := 0
+	show := NewSignal(false)
+	var box Element
+	r := NewRecorder(func(c *Context) {
+		runs++
+		box = Box(c).Style(func() Style {
+			s := Style{Width: Px(10), Height: Px(10), Background: RGB(0, 0, 0), Opacity: Frac(0),
+				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
+			if show.Get() {
+				s.Opacity = Frac(1)
+			}
+			return s
+		})
+	}, RecorderOptions{Width: 100, Height: 100})
+	defer r.Close()
+	r.Frame(0, nil)
+	start := r.Now()
+	r.Frame(time.Second/30, func() { show.Set(true) })
+	for i := 2; i <= 16; i++ {
+		r.Frame(time.Duration(i)*time.Second/30, nil)
+		if !r.Animating() {
+			t.Fatalf("frame %d: nothing moves", i)
+		}
+	}
+	if runs != 1 {
+		t.Errorf("the view ran %d times", runs)
+	}
+	if d := r.Now().Sub(start); d != 16*time.Second/30 {
+		t.Errorf("the view's clock is %v after 16 frames", d)
+	}
+	// Half a second after the target changed at frame 1.
+	if o := r.e.paintStyle(box.id).Opacity.v; math.Abs(float64(o)-0.5) > 0.01 {
+		t.Errorf("half way through a linear fade of a second: %v", o)
+	}
+	// A time earlier than the last frame's is that time.
+	r.Frame(0, nil)
+	if d := r.Now().Sub(start); d != 16*time.Second/30 {
+		t.Errorf("the clock went back to %v", d)
+	}
+	// The same frames, made again.
+	again := NewSignal(false)
+	r2 := NewRecorder(func(c *Context) {
+		Box(c).Style(func() Style {
+			s := Style{Width: Px(10), Height: Px(10), Background: RGB(0, 0, 0), Opacity: Frac(0),
+				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
+			if again.Get() {
+				s.Opacity = Frac(1)
+			}
+			return s
+		})
+	}, RecorderOptions{Width: 100, Height: 100})
+	defer r2.Close()
+	r2.Frame(0, nil)
+	r2.Frame(time.Second/30, func() { again.Set(true) })
+	r2.Frame(16*time.Second/30, nil)
+	if a, b := r.e.paintStyle(box.id).Opacity.v, r2.e.paintStyle(r2.e.n(r2.e.root).first).Opacity.v; a != b {
+		t.Errorf("made again, the frame shows %v, not %v", b, a)
+	}
+}
+
+// TestRecorderSettles runs what the view posts and its timers due at the
+// frame's time, within the frame.
+func TestRecorderSettles(t *testing.T) {
+	label := NewSignal("before")
+	r := NewRecorder(func(c *Context) {
+		Textf(c, "%s", label)
+		c.After(0, func() { label.Set("after") })
+	}, RecorderOptions{Width: 100, Height: 50})
+	defer r.Close()
+	r.Frame(0, nil)
+	if label.Peek() != "after" || r.e.texts[r.e.n(r.e.root).first] != "after" {
+		t.Errorf("the frame shows %q", r.e.texts[r.e.n(r.e.root).first])
+	}
+	// A frame that changes nothing paints nothing.
+	before := r.Stats()
+	r.Frame(time.Second, nil)
+	if s := r.Stats(); s.Painted != before.Painted || s.Measured != before.Measured {
+		t.Errorf("a still frame painted %d nodes and measured %d", s.Painted-before.Painted, s.Measured-before.Measured)
+	}
+}
+
+func TestRecorderClose(t *testing.T) {
+	r := NewRecorder(func(c *Context) { Text(c, "x") }, RecorderOptions{Width: 50, Height: 50})
+	r.Frame(0, nil)
+	r.Close()
+	r.Close()
+	defer func() {
+		if recover() == nil {
+			t.Error("Frame after Close")
+		}
+	}()
+	r.Frame(time.Second, nil)
+}

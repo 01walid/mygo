@@ -95,6 +95,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	e.systemTheme()
 	h.size()
 	h.automate()
+	if devAttach != nil {
+		devAttach(h)
+	}
 	// The view runs once NewWindow returned, which it may use (#1053): as
 	// the window's first event comes, as its first frame does, or on the
 	// main loop's next turn, whichever is first.
@@ -165,10 +168,11 @@ func (h *windowHost) locale() string {
 }
 
 // preferences reads the desktop's settings that the content follows:
-// whether it asks for less motion.
+// whether it asks for less motion, transparency, more contrast.
 func (h *windowHost) preferences() {
 	if h.conn.Preferences != nil {
-		h.e.reduceMotion = h.conn.Preferences().ReduceMotion
+		pr := h.conn.Preferences()
+		h.e.setPreferences(Preferences{ReduceMotion: pr.ReduceMotion, ReduceTransparency: pr.ReduceTransparency, HighContrast: pr.HighContrast})
 	}
 }
 

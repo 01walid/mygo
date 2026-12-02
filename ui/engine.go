@@ -73,9 +73,6 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
-	// again are the elements whose drawings asked to paint again in the
-	// next frame (Painter.AnimationFrame).
-	again []nodeID
 	// keyUps are the OnKeyUp handlers, by element.
 	keyUps    map[nodeID]func(KeyEvent) bool
 	shortcuts []*shortcut
@@ -106,7 +103,12 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
-	resized      bool
+	// prefs are the desktop's other settings (Preferences), and again
+	// the nodes whose drawings asked to paint in the next frame
+	// (Painter.RepaintNext).
+	prefs           Preferences
+	again, againBuf []movingRef
+	resized         bool
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
 	// engine's own, functions run after each frame, and what a press on a
@@ -153,6 +155,10 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+
+	// dev is what the window keeps across mygo dev's restarts
+	// (devstate.go).
+	dev *devState
 
 	access   bool
 	asked    bool
@@ -299,7 +305,7 @@ func (e *engine) wake() {
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
 	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.fingersMove || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || e.fingersMove || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	for _, l := range e.layers {
@@ -338,6 +344,9 @@ func (e *engine) frame(now time.Time) {
 	if e.touch != nil {
 		e.fingersMove = e.touch.tick(now)
 	}
+	if len(e.again) > 0 {
+		e.repaintAgain()
+	}
 	if !e.dirty() && e.prev.Width > 0 {
 		return
 	}
@@ -356,9 +365,6 @@ func (e *engine) frame(now time.Time) {
 		}
 	}
 	e.paint()
-	if len(e.again) > 0 {
-		e.paintAgain()
-	}
 	e.host.present(e.prev)
 	for _, fn := range e.framed {
 		fn()

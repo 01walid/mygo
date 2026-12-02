@@ -475,6 +475,9 @@ func (r *Router) View(c *Context, fn func(r *Route)) Element {
 	linkNavigate = routeLink
 	box := Column(c).baseStyle(pageStyle())
 	r.keys(c)
+	if devRouter != nil {
+		devRouter(r, box)
+	}
 	newRouteView(c, r, box, nil, fn)
 	return box
 }

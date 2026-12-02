@@ -1,0 +1,257 @@
+package ui
+
+import (
+	"math"
+
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+// Preferences are the desktop's settings that controls and materials
+// follow: macOS's Reduce Motion, Reduce Transparency and Increase
+// Contrast, and their kin elsewhere. A window reads them from the system,
+// and paints again as they change; a Tester and a Recorder take them.
+type Preferences struct {
+	// ReduceMotion asks for less motion: transitions jump to their ends.
+	ReduceMotion bool
+	// ReduceTransparency asks for opaque surfaces in place of
+	// translucent ones, as glass.
+	ReduceTransparency bool
+	// HighContrast asks for more contrast.
+	HighContrast bool
+}
+
+// Preferences returns the desktop's settings the window follows, as they
+// are now: a material reads them as it paints (Painter.Preferences),
+// which a change of them repaints.
+func (c *Context) Preferences() Preferences { return c.e.preferences() }
+
+// Preferences returns the desktop's settings, as Context.Preferences
+// does: a material that reduces its translucency or strengthens its
+// contrast reads them here.
+func (p *Painter) Preferences() Preferences { return p.e.preferences() }
+
+func (e *engine) preferences() Preferences {
+	pr := e.prefs
+	pr.ReduceMotion = e.reduceMotion
+	return pr
+}
+
+// setPreferences follows the desktop's settings: what they change of the
+// window's looks paints again.
+func (e *engine) setPreferences(pr Preferences) {
+	e.reduceMotion = pr.ReduceMotion
+	pr.ReduceMotion = false
+	if pr != e.prefs {
+		e.prefs = pr
+		e.markAll(dirtyPaint)
+	}
+}
+
+// SetPreferences sets the desktop's settings the window follows, as a
+// change of the system's does: the next frame paints with them.
+func (t *Tester) SetPreferences(pr Preferences) { t.e.setPreferences(pr) }
+
+// Material is what Element.Material fills an element with in place of a
+// background: a look a package paints, as the glass plugin's Liquid Glass
+// (github.com/egoist/mygo/plugins/glass), commonly with Painter.Effect,
+// over what the elements under it painted.
+//
+// A material that keeps state for each element it fills, as glass that
+// grows while pressed, has a method AttachMaterial(el Element) Material,
+// which Element.Material calls, painting the material it returns.
+type Material interface {
+	// PaintMaterial paints the material over box, rounded by radii (from
+	// the top-left corner clockwise), in DIPs, under the element's border
+	// and children.
+	PaintMaterial(p *Painter, box Rect, radii [4]float32)
+}
+
+// materialAttacher is a Material with state for each element.
+type materialAttacher interface {
+	AttachMaterial(el Element) Material
+}
+
+// Material fills the element with m in place of a background, shaped by
+// its Radius; nil paints its Background again:
+//
+//	ui.Row(c).Style(bar).Material(glass.Glass{})
+//
+// What the element and its children read of it paints, and lays out
+// nothing.
+func (el Element) Material(m Material) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.setMaterial(id, el.attach(m))
+	}
+	return el
+}
+
+// MaterialFunc fills the element with the material fn returns, as
+// Material does, and again whenever what fn read changes, as a glass's
+// tint following a signal: a change paints the element alone. The
+// materials fn returns are compared with ==: their types must be
+// comparable, as glass's are.
+func (el Element) MaterialFunc(fn func() Material) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		reactive.Bind(fn, func(m Material) { e.setMaterial(id, el.attach(m)) })
+	}
+	return el
+}
+
+func (el Element) attach(m Material) Material {
+	if a, ok := m.(materialAttacher); ok {
+		return a.AttachMaterial(el)
+	}
+	return m
+}
+
+func (e *engine) setMaterial(id nodeID, m Material) {
+	if e.n(id).flags&flagRemoved != 0 {
+		return
+	}
+	x := e.ext[id]
+	if x == nil && m == nil {
+		return
+	}
+	e.x(id).material = m
+	e.mark(id, dirtyPaint)
+}
+
+// Hovered reports whether the pointer is over the element being painted,
+// or over what is inside it; Pressed whether it, or what is inside it, is
+// pressed. An element that read either paints again as it changes.
+func (p *Painter) Hovered() bool {
+	if !p.reads() {
+		return false
+	}
+	// The pointer's moves find it, as an element with OnHover.
+	n := p.e.n(p.id)
+	n.flags |= flagHovers
+	return n.state&stateHover != 0
+}
+
+// Pressed: see Hovered.
+func (p *Painter) Pressed() bool {
+	if !p.reads() {
+		return false
+	}
+	return p.e.pressed != 0 && p.e.within(p.e.pressed, p.id)
+}
+
+// reads notes that the element being painted reads its states.
+func (p *Painter) reads() bool {
+	if p.id == 0 || p.copying {
+		return p.id != 0
+	}
+	p.e.x(p.id).paintStates = true
+	return true
+}
+
+// statesRead paints again the elements that read the pointer's states as
+// id's change: id and, for a press, those it is inside.
+func (e *engine) statesRead(id nodeID, states uint8) {
+	for a := id; a != 0; a = e.n(a).parent {
+		if x := e.ext[a]; x != nil && x.paintStates {
+			e.mark(a, dirtyPaint)
+		}
+		if states&statePressed == 0 {
+			return
+		}
+	}
+}
+
+// RepaintNext paints the element being painted again in the next frame,
+// which it asks for: a drawing that animates calls it until it comes to
+// rest.
+func (p *Painter) RepaintNext() {
+	if p.id == 0 || p.copying {
+		return
+	}
+	e := p.e
+	e.again = append(e.again, movingRef{p.id, e.n(p.id).gen})
+}
+
+// repaintAgain marks what painted asking for the next frame
+// (RepaintNext).
+func (e *engine) repaintAgain() {
+	again := e.again
+	e.again = e.againBuf[:0]
+	for _, r := range again {
+		if e.alive(r.id, r.gen) {
+			e.mark(r.id, dirtyPaint)
+		}
+	}
+	e.againBuf = again[:0]
+}
+
+// Effect paints the rectangle r rounded by radii, in DIPs, with an effect:
+// shaders the renderers draw it with (see scene.Effect), which only this
+// module's packages define, as the official plugins do. params are the
+// effect's own, in device pixels (Scale), and blur the standard deviation
+// of the blur of its backdrop, in device pixels, for an effect reading
+// one. What it reads of the backdrop is what painted under it in the
+// frame: the renderers draw it again where that changes.
+func (p *Painter) Effect(fx *scene.Effect, r Rect, radii [4]float32, blur float32, params [5][4]float32) {
+	if fx == nil || r.W <= 0 || r.H <= 0 {
+		return
+	}
+	enableEffects() // the copy of effects into frames reusing them
+	s := p.scale
+	p.add(scene.Op{Kind: scene.OpEffect, Rect: p.snap(r), Radii: [4]float32{radii[0] * s, radii[1] * s, radii[2] * s, radii[3] * s},
+		Continuous: continuousCorners, Start: int32(len(p.s.Effects))})
+	p.s.Effects = append(p.s.Effects, scene.EffectOp{Effect: fx, Blur: blur, Params: params})
+}
+
+// FillRadii paints r in c, each corner rounded by its radius, from the
+// top-left clockwise.
+func (p *Painter) FillRadii(r Rect, radii [4]float32, c Color) {
+	s := p.scale
+	p.add(scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: [4]float32{radii[0] * s, radii[1] * s, radii[2] * s, radii[3] * s},
+		Continuous: continuousCorners, Color: c.resolve(p.e.theme).scene()})
+}
+
+// LinearGradient is a gradient from one color to another along a line,
+// as CSS's linear-gradient.
+type LinearGradient struct {
+	From, To Color
+	// Angle is the direction of the line, in degrees clockwise from
+	// upwards: 180 goes from top to bottom, 90 from left to right.
+	Angle float32
+	// Start and End place From and To along the line, from 0 to 1: the
+	// colors are solid before Start and after End. Both 0 mean 0 and 1.
+	Start, End float32
+}
+
+// FillGradient paints r with g, its corners rounded by radius.
+func (p *Painter) FillGradient(r Rect, g LinearGradient, radius float32) {
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners}
+	t := p.e.theme
+	op.Paint = scene.PaintLinear
+	op.Color, op.Color2 = g.From.resolve(t).scene(), g.To.resolve(t).scene()
+	op.Gradient = gradientLine(op.Rect, g)
+	p.add(op)
+}
+
+// gradientLine returns where g's From and To lie across r, in its units:
+// along a line through its middle at g's angle, as long as r's corners
+// are apart along it, as CSS's linear-gradient places them.
+func gradientLine(r scene.Rect, g LinearGradient) [4]float32 {
+	// CSS angles: 0deg points up, 90deg right.
+	a := float64(g.Angle) * math.Pi / 180
+	dx, dy := float32(math.Sin(a)), float32(-math.Cos(a))
+	half := (abs32(r.W*dx) + abs32(r.H*dy)) / 2
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	x0, y0, x1, y1 := cx-dx*half, cy-dy*half, cx+dx*half, cy+dy*half
+	start, end := g.Start, g.End
+	if start == 0 && end == 0 {
+		end = 1
+	}
+	sx, sy := x0+(x1-x0)*start, y0+(y1-y0)*start
+	ex, ey := x0+(x1-x0)*end, y0+(y1-y0)*end
+	if end-start < 0.5/max(2*half, 1) {
+		// Stops at one place: a hard edge, half a pixel wide.
+		ex, ey = sx+dx*0.5, sy+dy*0.5
+	}
+	return [4]float32{sx, sy, ex, ey}
+}

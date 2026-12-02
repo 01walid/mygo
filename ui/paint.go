@@ -105,6 +105,9 @@ type Painter struct {
 	// layerOf is the element with an Effect whose content the painter
 	// paints, into the effect's layer (effect.go).
 	layerOf nodeID
+	// id is the element being painted, whose drawing or material reads
+	// its states (Hovered) and asks to paint again (RepaintNext).
+	id nodeID
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -249,8 +252,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	n := e.n(id)
 	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
-	saved, savedXF, savedClip := p.opacity, p.xf, p.clip
-	defer func() { p.opacity, p.xf, p.clip = saved, savedXF, savedClip }()
+	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
+	defer func() { p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID }()
+	p.id = id
 	if st.Opacity.set {
 		p.opacity *= st.Opacity.v
 	}
@@ -265,13 +269,19 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if sh := st.Shadow; sh.Color.set && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
 		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
 	}
-	bg := st.Background.resolve(e.theme)
-	if bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.set {
+	xe := e.ext[id]
+	if xe != nil && xe.material != nil {
+		// The material in place of the background, under the border.
+		xe.material.PaintMaterial(p, box, scene.Uniform(st.Radius))
+		if st.BorderWidth > 0 && st.BorderColor.set {
+			p.fill(box, st.Radius, Transparent, st.BorderWidth, st.BorderColor.resolve(e.theme))
+		}
+	} else if bg := st.Background.resolve(e.theme); bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.set {
 		p.fill(box, st.Radius, bg, st.BorderWidth, st.BorderColor.resolve(e.theme))
 	}
-	if x := e.ext[id]; x != nil && x.draw != nil {
+	if xe != nil && xe.draw != nil {
 		p.at = id
-		x.draw(p, box)
+		xe.draw(p, box)
 	}
 	if n.kind == kindText {
 		l, t, _, _ := st.edges()

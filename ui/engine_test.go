@@ -338,3 +338,32 @@ func diff(a, b Stats) Stats {
 		Reused: a.Reused - b.Reused, Bindings: a.Bindings - b.Bindings,
 	}
 }
+
+// TestRelayoutInsideShow: what a Show made lays out again as it changes,
+// however many times: the group around it keeps no stale marks that stop
+// the next change's from reaching the root.
+func TestRelayoutInsideShow(t *testing.T) {
+	shown, on := NewSignal(false), NewSignal(false)
+	var knob Element
+	tt := NewTester(func(c *Context) {
+		Show(c, shown, func() {
+			Box(c).Style(Style{Width: Px(40), Height: Px(20)}).Children(func() {
+				knob = Box(c).Style(func() Style {
+					if on.Get() {
+						return Style{Position: Absolute, Left: Px(20), Width: Px(10), Height: Px(10)}
+					}
+					return Style{Position: Absolute, Left: Px(2), Width: Px(10), Height: Px(10)}
+				})
+			})
+		})
+	}, 200, 100)
+	shown.Set(true)
+	tt.Frame()
+	for i, want := range []float32{20, 2, 20} {
+		on.Set(i%2 == 0)
+		tt.Frame()
+		if x := knob.Bounds().X; x != want {
+			t.Fatalf("change %d: the knob is at %v, not %v", i, x, want)
+		}
+	}
+}

@@ -168,16 +168,16 @@ would round. `keyShortcuts` is the keys that press or focus the element,
 as ARIA's `aria-keyshortcuts`, written as the platform's menus write
 them (`⌘K` on macOS, `Ctrl+K` elsewhere) and separated by spaces.
 
-`key` is the element's `Key`, given with `Element.Key` or, for widgets
-that take theirs before they are made, `Context.Key`: a string, a
-boolean or an integer as itself, another value as Go prints it. Unlike
+`key` is the element's key, given with `Element.Key`, or the key of the
+row of a `For`, a `List`, a `Table`, a `Tree` or a `GridView` whose first
+element it is: a string, a boolean or an integer as itself, another
+value as Go prints it. Unlike
 an ID, which a frame may change as the view changes, it is the app's
 own name for the element, made to last; give the elements tests look
 for keys of their own:
 
 ```go
-c.Key("name")
-ui.TextInput(c, &name).Label("Name")
+ui.TextInput(c, name).Label("Name").Key("name")
 ui.Button(c, "Add").Key("add")
 ```
 

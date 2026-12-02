@@ -94,7 +94,7 @@ func TestSidebar(t *testing.T) {
 	if head.States&(platform.AccessExpandable|platform.AccessExpanded) != platform.AccessExpandable || head.Level != 1 {
 		t.Errorf("Locations: %+v", head)
 	}
-	tt.e.accessAction(head.ID, platform.AccessExpand)
+	tt.e.accessAction(platform.SurfaceEvent{Kind: platform.AccessAction, ID: head.ID, Action: platform.AccessExpand})
 	tt.Frame()
 	if !locations.Peek() || !tt.HasText("Macintosh HD") {
 		t.Error("expanding Locations")

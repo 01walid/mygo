@@ -169,6 +169,11 @@ type nodeExt struct {
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
+	// material fills the node in place of its background
+	// (Element.Material); paintStates says that what it paints read its
+	// hover or press (Painter.Hovered), which then repaint it.
+	material    Material
+	paintStates bool
 }
 
 // textCache is what a text node shaped.
@@ -356,7 +361,10 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			}
 			continue
 		}
-		if pn.dirty&up == up && pn.dirty&lay == lay {
+		// A group (Show, For, Dynamic) lays out nothing itself: its
+		// parent arranges its children, which clears their bits but not
+		// the group's, which then tell nothing of what is marked above.
+		if pn.dirty&up == up && pn.dirty&lay == lay && pn.kind != kindGroup {
 			break
 		}
 		pn.dirty |= up | lay
@@ -472,6 +480,9 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 		return
 	}
 	n.state = s
+	if states&(stateHover|statePressed) != 0 {
+		e.statesRead(id, states)
+	}
 	e.restyle(id)
 }
 

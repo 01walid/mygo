@@ -18,18 +18,8 @@ import (
 // painted, so it asks for none until it comes back into view.
 func (p *Painter) AnimationFrame() {
 	if p.at != 0 && !p.copying {
-		p.e.again = append(p.e.again, p.at)
+		p.e.again = append(p.e.again, movingRef{p.at, p.e.n(p.at).gen})
 	}
-}
-
-// paintAgain marks the elements that asked for another frame.
-func (e *engine) paintAgain() {
-	for _, id := range e.again {
-		if e.n(id).flags&flagRemoved == 0 {
-			e.mark(id, dirtyPaint)
-		}
-	}
-	e.again = e.again[:0]
 }
 
 // Now returns the time of the frame being painted.
