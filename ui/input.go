@@ -126,7 +126,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			return h
 		}
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput) != 0 {
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 		return id
 	}
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && e.ext[id].onScroll != nil {
@@ -158,6 +158,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.pointerDown(Point{float32(ev.X), float32(ev.Y)}, ev.Button, ev.Clicks, Modifiers(ev.Mods))
 	case platform.PointerUp:
 		e.pointerUp(Point{float32(ev.X), float32(ev.Y)}, ev.Button, ev.Canceled, Modifiers(ev.Mods))
+		if ev.Touch {
+			// A finger has no hover: nothing stays under it as it lifts.
+			e.pointerIn = false
+			e.setHover(0)
+		}
 	case platform.PointerCancel:
 		e.pointerUp(e.pointer, 0, true, 0)
 	case platform.PointerScroll:
@@ -180,6 +185,12 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
 		e.accessAction(ev.ID, ev.Action)
+	default:
+		// What a feature the view uses handles (platform.go): files and
+		// data dragged over, web views' keys, fingers.
+		if fn := e.events[ev.Kind]; fn != nil {
+			return fn(ev)
+		}
 	}
 	return false
 }
@@ -187,6 +198,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 // pointerMoved follows the pointer: hover, and a press's moves.
 func (e *engine) pointerMoved(p Point, mods Modifiers) {
 	e.pointer, e.pointerIn, e.mods = p, true, mods
+	if e.gesture != nil && e.gesture.move(p) {
+		return
+	}
 	if e.pressed != 0 {
 		e.pointerTo(e.pressed, PointerMove, p, 0, 0)
 		return
@@ -300,6 +314,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if e.pressOutside(p) {
 		return
 	}
+	if e.gesture != nil {
+		e.gesture.press(p, button)
+	}
 	id := e.hit(p)
 	// The secondary button, or Control with the primary one on macOS,
 	// opens the innermost context menu.
@@ -316,12 +333,19 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			target = 0
 			return true
 		}
-		if n.flags&(flagClickable|flagFocusable|flagTextInput) != 0 {
+		if n.flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 			target = a
 			return true
 		}
 		return false
 	})
+	// A handle that moves the window (DragWindow) and takes nothing else
+	// moves it, or does what a double click on a title bar does.
+	if target != 0 && button == 0 && e.dragWin != nil && e.n(target).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) == flagDragWindow {
+		e.setFocus(0, false)
+		e.dragWin(target, clicks)
+		return
+	}
 	focus := target
 	for focus != 0 && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
 		focus = e.n(focus).parent
@@ -356,6 +380,10 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 // still on it.
 func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointer, e.mods = p, mods
+	if e.gesture != nil && e.gesture.release(p, canceled) {
+		e.rehover()
+		return
+	}
 	id := e.pressed
 	if id == 0 {
 		return
@@ -436,6 +464,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 // Tab and activation.
 func (e *engine) key(k KeyEvent) bool {
 	e.mods = k.Mods
+	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {
+		return true
+	}
 	took := false
 	e.chain(e.focused, func(a nodeID) bool {
 		if x := e.ext[a]; x != nil && x.onKey != nil {
@@ -504,6 +535,9 @@ func (e *engine) moveFocus(back bool) {
 	}
 	e.setFocus(order[at], true)
 	e.reveal(order[at])
+	if x := e.ext[order[at]]; x != nil && x.onTabIn != nil {
+		x.onTabIn(back)
+	}
 }
 
 // reveal scrolls the scroll containers around id to show it.
@@ -615,6 +649,7 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 		return
 	}
 	x.scrollX, x.scrollY = sx, sy
+	e.moved++
 	// What it holds moves: it paints anew, and its children where they
 	// now are, as Painter.node sees that they moved. Nothing inside it is
 	// marked, which would cost as much as it holds.

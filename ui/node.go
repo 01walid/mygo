@@ -75,6 +75,8 @@ const (
 	// flagVirtual says the node lays its children out itself, as a
 	// virtual list does its rows: x.virt.
 	flagVirtual
+	// flagDragWindow says the node moves the window (DragWindow).
+	flagDragWindow
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -117,6 +119,15 @@ type nodeExt struct {
 	// states a node tells beyond its flags (selected, expanded).
 	posInSet, setSize, level int
 	states                   platform.AccessStates
+	// onTabIn runs as Tab or Shift+Tab (back) moves the focus to the
+	// node, as a web view's page then takes the keyboard; accessIn adds
+	// the nodes assistive technology finds in it beyond its children, as
+	// a web view's page, under the node at parent.
+	onTabIn  func(back bool)
+	accessIn func(t *platform.AccessTree, parent int)
+	// gone runs as the node leaves the window, for what the platform
+	// holds of it (a web view's place).
+	gone func()
 }
 
 // textCache is what a text node shaped.
@@ -240,8 +251,13 @@ func (e *engine) retire(id nodeID) {
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
-	if x := e.ext[id]; x != nil && x.owner != nil {
-		x.owner.Dispose()
+	if x := e.ext[id]; x != nil {
+		if x.owner != nil {
+			x.owner.Dispose()
+		}
+		if x.gone != nil {
+			x.gone()
+		}
 	}
 	if e.focused == id {
 		e.focused = 0
@@ -345,6 +361,7 @@ func (e *engine) restyle(id nodeID) {
 	}
 	d := styleDiff(a, b)
 	if a.Opacity != b.Opacity {
+		e.moved++
 		e.markTree(id, dirtyPaint)
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {

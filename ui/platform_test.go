@@ -1,0 +1,400 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/transfer"
+)
+
+// DragRegionAt tells a backend whether a finger landing would move the
+// window, which Windows then leaves to the system's mouse (#1712): on a
+// DragWindow handle, not on a button inside it, the content below, or a
+// handle that scrolls, which the finger scrolls instead.
+func TestDragRegionAt(t *testing.T) {
+	closes := 0
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Align: Start}).Children(func() {
+			Row(c).Style(Style{Width: Px(400), Height: Px(40)}).DragWindow().Children(func() {
+				Box(c).Style(Style{Width: Px(300), Height: Px(40)})
+				Button(c, "Close").OnClick(func() { closes++ })
+			})
+			Row(c).Style(Style{Align: Start}).Children(func() {
+				ScrollView(c).Style(Style{Width: Px(100), Height: Px(260), Grow: -1}).DragWindow().Children(func() {
+					Box(c).Style(Style{Width: Px(100), Height: Px(1000), NoShrink: true})
+				})
+				ScrollView(c).Style(Style{Width: Px(100), Height: Px(260), Grow: -1}).DragWindow().Children(func() {
+					Box(c).Style(Style{Width: Px(100), Height: Px(100)})
+				})
+				Box(c).Style(Style{Width: Px(200), Height: Px(260)})
+			})
+		})
+	}, 400, 300)
+	closeBox, _ := tt.Find("Close")
+	for _, c := range []struct {
+		name string
+		p    Point
+		want bool
+	}{
+		{"the title bar", Point{100, 20}, true},
+		{"its button", closeBox.Center(), false},
+		{"a sidebar that scrolls", Point{50, 150}, false},
+		{"one with nothing to scroll", Point{150, 150}, true},
+		{"the content", Point{300, 150}, false},
+	} {
+		if got := tt.DragRegionAt(c.p); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if tt.e.pressed != 0 || tt.WindowDrags() != 0 {
+		t.Error("asking pressed an element, or moved the window")
+	}
+	// A press on the title bar moves the window; one on its button
+	// clicks it.
+	tt.ClickAt(Point{100, 20})
+	tt.ClickAt(closeBox.Center())
+	if tt.WindowDrags() != 1 || closes != 1 {
+		t.Errorf("the window moved %d times, the button was clicked %d times", tt.WindowDrags(), closes)
+	}
+}
+
+// A DragWindow handle's double click goes to the window, which maximizes,
+// unless the view takes it with OnWindowDoubleClick; a single press still
+// moves the window either way.
+func TestWindowDoubleClick(t *testing.T) {
+	for _, takes := range []bool{false, true} {
+		doubles := 0
+		tt := NewTester(func(c *Context) {
+			h := Box(c).Style(Style{Width: Px(200), Height: Px(100)}).DragWindow()
+			if takes {
+				h.OnWindowDoubleClick(func() { doubles++ })
+			}
+		}, 200, 100)
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: 50, Y: 50, Clicks: 1})
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50})
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: 50, Y: 50, Clicks: 2})
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50})
+		tt.Frame()
+		want, wantWindow := 0, 1
+		if takes {
+			want, wantWindow = 1, 0
+		}
+		if doubles != want || tt.TitleBarDoubleClicks() != wantWindow || tt.WindowDrags() != 1 {
+			t.Errorf("takes=%v: the view saw %d double clicks, the window %d, moves %d", takes, doubles, tt.TitleBarDoubleClicks(), tt.WindowDrags())
+		}
+	}
+}
+
+// The room the window controls take is a signal the view's title bar
+// follows.
+func TestTitleBar(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		bar := c.TitleBar()
+		Row(c).DragWindow().Label("Title bar").Style(func() Style {
+			b := bar.Get()
+			return Style{Height: Px(max(b.Height, 32)), Width: Fill, Padding: Pad(0, b.Right, 0, b.Left)}
+		})
+	}, 400, 300)
+	if r, _ := tt.Find("Title bar"); r.H != 32 {
+		t.Errorf("the title bar is %v high, want 32", r.H)
+	}
+	tt.SetTitleBar(TitleBar{Height: 52, Left: 78, Bottom: 30})
+	if r, _ := tt.Find("Title bar"); r.H != 52 {
+		t.Errorf("under the controls the title bar is %v high, want 52", r.H)
+	}
+}
+
+// The window learns where the view shows its maximize button, as it moves
+// and once it goes.
+func TestMaximizeButton(t *testing.T) {
+	show := NewSignal(true)
+	left := NewSignal(float32(300))
+	tt := NewTester(func(c *Context) {
+		Show(c, show, func() {
+			Button(c, "□").MaximizeButton().Style(func() Style {
+				return Style{Position: Absolute, Left: Length(left.Get()), Top: 4, Width: Px(40), Height: Px(24)}
+			})
+		})
+	}, 400, 100)
+	if r, _ := tt.Find("□"); tt.MaximizeButton() != r || r.X != 300 {
+		t.Errorf("maximize button at %v, want %v", tt.MaximizeButton(), r)
+	}
+	left.Set(320)
+	tt.Frame()
+	if r := tt.MaximizeButton(); r.X != 320 {
+		t.Errorf("moved, the maximize button is at %v", r)
+	}
+	show.Set(false)
+	tt.Frame()
+	if r := tt.MaximizeButton(); r != (Rect{}) {
+		t.Errorf("gone, the maximize button is at %v", r)
+	}
+}
+
+// A window whose system leaves its corners square cuts its frames to the
+// radius ContentCorners gives, which the frames clear to nothing beyond.
+func TestContentCorners(t *testing.T) {
+	radius := 10.0
+	tt := NewTester(func(c *Context) {
+		Box(c).Style(Style{Width: Fill, Height: Fill, Background: RGB(255, 0, 0)})
+	}, 100, 100)
+	tt.e.corners = func() float64 { return radius }
+	tt.e.wake()
+	tt.e.mark(tt.e.root, dirtyPaint)
+	tt.Frame()
+	img := tt.Image()
+	at := func(x, y int) [4]uint8 {
+		o := img.PixOffset(x, y)
+		return [4]uint8(img.Pix[o : o+4])
+	}
+	if c := at(0, 0); c[3] != 0 {
+		t.Errorf("the corner is %v: want nothing", c)
+	}
+	if c := at(50, 50); c != [4]uint8{255, 0, 0, 255} {
+		t.Errorf("the middle is %v: want red", c)
+	}
+	if tt.scene().Background.A != 0 {
+		t.Error("a rounded frame has an opaque background")
+	}
+	radius = 0
+	tt.e.wake()
+	tt.e.mark(tt.e.root, dirtyPaint)
+	tt.Frame()
+	img = tt.Image()
+	if c := at(0, 0); c[3] != 255 {
+		t.Errorf("square again, the corner is %v", c)
+	}
+}
+
+func TestFileDrops(t *testing.T) {
+	var dropped []string
+	over := false
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(fill).Children(func() {
+			Box(c).Style(Style{Width: Px(200), Height: Px(100)}).
+				OnFileDrop(func(files []string) { dropped = append(dropped, files...) }).
+				OnFileDragOver(func(o bool) { over = o })
+			Box(c).Style(Style{Width: Px(200), Height: Px(100)})
+		})
+	}, 300, 300)
+	if tt.DragFiles(Point{50, 150}) || over {
+		t.Error("files are taken outside of the drop zone")
+	}
+	if !tt.DragFiles(Point{50, 50}) || !over {
+		t.Error("files are not taken over the drop zone")
+	}
+	tt.DragFilesOut()
+	if over {
+		t.Error("the zone shows files over it after they left")
+	}
+	if tt.DropFiles(Point{50, 150}, "/tmp/a") || dropped != nil {
+		t.Error("files dropped outside of the zone reached it")
+	}
+	if !tt.DropFiles(Point{10, 10}, "/tmp/a", "/tmp/b") {
+		t.Error("the zone did not take the dropped files")
+	}
+	if !slices.Equal(dropped, []string{"/tmp/a", "/tmp/b"}) || over {
+		t.Errorf("dropped %q, over %v", dropped, over)
+	}
+	tt.Frame()
+	if len(dropped) != 2 {
+		t.Errorf("the files were dropped again: %q", dropped)
+	}
+}
+
+type card struct{ name string }
+
+type folder struct{ name string }
+
+// A value dragged from an element goes to the innermost element taking
+// its type under the pointer as it is let go; a press that drags is no
+// click; one let go over nothing taking it is missed; Escape gives up.
+func TestValueDrag(t *testing.T) {
+	a := &card{"a"}
+	var dropped []string
+	var overs []string
+	var missed []Point
+	clicks := 0
+	var dragging []bool
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Width: Fill, Height: Fill, Align: Start}).Children(func() {
+			Button(c, "Card").Style(Style{Width: Px(100), Height: Px(40)}).
+				OnClick(func() { clicks++ }).
+				Drag(a).
+				OnDragMissed(func(p Point) { missed = append(missed, p) }).
+				OnDragging(func(on bool) { dragging = append(dragging, on) })
+			Box(c).Label("Inbox").Style(Style{Width: Px(200), Height: Px(100)}).
+				OnDrop(func(v *card, at Point) { dropped = append(dropped, "inbox "+v.name) }).
+				OnDragOver(func(v *card, over bool) {
+					overs = append(overs, map[bool]string{true: "in", false: "out"}[over])
+				}).
+				Children(func() {
+					Box(c).Label("Folders").Style(Style{Width: Px(100), Height: Px(50)}).
+						OnDrop(func(v *folder, at Point) { dropped = append(dropped, "folders") })
+				})
+			Box(c).Style(Style{Width: Px(200), Height: Px(100)})
+		})
+	}, 300, 300)
+	cardBox, _ := tt.Find("Card")
+	inbox, _ := tt.Find("Inbox")
+	from := cardBox.Center()
+	to := Point{inbox.X + 150, inbox.Y + 50}
+	tt.Drag(from, to)
+	if !slices.Equal(dropped, []string{"inbox a"}) || clicks != 0 {
+		t.Errorf("dropped %q, clicks %d", dropped, clicks)
+	}
+	if !slices.Equal(overs, []string{"in", "out"}) || !slices.Equal(dragging, []bool{true, false}) {
+		t.Errorf("over %q, dragging %v", overs, dragging)
+	}
+	// Over the folders, which take another type, the inbox around them
+	// takes it.
+	dropped = nil
+	tt.Drag(from, Point{inbox.X + 10, inbox.Y + 10})
+	if !slices.Equal(dropped, []string{"inbox a"}) {
+		t.Errorf("over an element taking another type: dropped %q", dropped)
+	}
+	// Let go over nothing taking it.
+	dropped = nil
+	tt.Drag(from, Point{100, 290})
+	if dropped != nil || len(missed) != 1 || missed[0] != (Point{100, 290}) {
+		t.Errorf("missed: dropped %q, missed %v", dropped, missed)
+	}
+	// Escape gives up: nothing dropped, nothing missed.
+	e := tt.e
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
+	tt.Frame()
+	if !hasCopy(tt, to) {
+		t.Error("no copy of the card follows the pointer")
+	}
+	tt.Key(0, KeyEscape)
+	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
+	tt.Frame()
+	if dropped != nil || len(missed) != 1 || clicks != 0 {
+		t.Errorf("after Escape: dropped %q, missed %v, clicks %d", dropped, missed, clicks)
+	}
+	if hasCopy(tt, to) {
+		t.Error("the copy stays after the drag")
+	}
+	// A plain click still clicks.
+	tt.ClickAt(from)
+	if clicks != 1 {
+		t.Errorf("a click on the card: %d clicks", clicks)
+	}
+}
+
+// hasCopy reports whether the last frame painted a button's fill around
+// p, translucent, as the copy a drag shows.
+func hasCopy(tt *Tester, p Point) bool {
+	for _, op := range tt.scene().Ops {
+		if op.Kind == scene.OpFill && op.Opacity > 0 && op.Opacity < 1 {
+			r := op.Rect
+			if float32(r.X) <= p.X && p.X <= float32(r.X+r.W) && float32(r.Y) <= p.Y && p.Y <= float32(r.Y+r.H) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A source of data starts the system's drag, with a picture of itself;
+// an element taking data of a format gets it read in that format.
+func TestDataDrag(t *testing.T) {
+	var results []transfer.Result
+	var got []string
+	var offers []bool
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Width: Fill, Height: Fill, Align: Start}).Children(func() {
+			Box(c).Label("Source").Style(Style{Width: Px(100), Height: Px(50), Background: RGB(0, 0, 255)}).
+				DragData(transfer.TextData("hello"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+			Box(c).Label("Target").Style(Style{Width: Px(200), Height: Px(100)}).
+				OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.Text}}, func(d transfer.Drop) {
+					b, _ := d.Data.Read(transfer.Text)
+					got = append(got, string(b))
+				}).
+				OnDataDragOver(func(o transfer.Offer, over bool) { offers = append(offers, over) })
+		})
+	}, 300, 300)
+	if !slices.Contains(tt.h.plat.formats, transfer.Text) {
+		t.Errorf("the window takes %v, not text", tt.h.plat.formats)
+	}
+	tt.Drag(Point{20, 20}, Point{40, 40})
+	d := tt.DataDrag()
+	if d == nil {
+		t.Fatal("the system's drag did not start")
+	}
+	if s, _ := d.Data.Read(transfer.Text); string(s) != "hello" || d.Options.Preview == nil {
+		t.Errorf("dragging %q, preview %v", s, d.Options.Preview != nil)
+	}
+	tt.FinishDataDrag(transfer.Result{Operation: transfer.Copy})
+	if len(results) != 1 || results[0].Operation != transfer.Copy || tt.DataDrag() != nil {
+		t.Errorf("results %+v", results)
+	}
+	target, _ := tt.Find("Target")
+	if op := tt.DropData(target.Center(), transfer.TextData("from elsewhere"), transfer.Copy|transfer.Move); op != transfer.Copy {
+		t.Errorf("dropping text: operation %v", op)
+	}
+	if !slices.Equal(got, []string{"from elsewhere"}) || !slices.Equal(offers, []bool{true, false}) {
+		t.Errorf("got %q, offers %v", got, offers)
+	}
+	if op := tt.DropData(Point{20, 290}, transfer.TextData("nowhere"), transfer.Copy); op != transfer.None {
+		t.Errorf("dropped outside the target: %v", op)
+	}
+	// Escape gives the system's drag up.
+	tt.Drag(Point{20, 20}, Point{40, 40})
+	tt.Key(0, KeyEscape)
+	if len(results) != 2 || !results[1].Escaped {
+		t.Errorf("escaped: results %+v", results)
+	}
+}
+
+// Fingers land on the innermost element hearing them, which hears each
+// until it lifts.
+func TestTouches(t *testing.T) {
+	var got []Touch
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(fill).Children(func() {
+			Box(c).Style(Style{Width: Px(200), Height: Px(100)}).OnTouch(func(t Touch) { got = append(got, t) })
+		})
+	}, 300, 300)
+	tt.Touch(7, TouchBegan, Point{10, 10})
+	tt.Touch(7, TouchMoved, Point{250, 250})
+	tt.Touch(8, TouchBegan, Point{250, 250})
+	tt.Touch(7, TouchEnded, Point{250, 250})
+	if len(got) != 3 || got[0].Phase != TouchBegan || got[1].Phase != TouchMoved || got[1].X != 250 || got[1].StartX != 10 ||
+		got[2].Phase != TouchEnded || got[2].ID != 7 {
+		t.Errorf("touches %+v", got)
+	}
+}
+
+// An element shows the system's glass where the surface draws it, as a
+// hole it places the glass under.
+func TestNativeGlass(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		var supported bool
+		tt := newTesterWith(func(h *testHost) { h.plat.glass = on }, func(c *Context) {
+			supported = c.NativeGlassSupported()
+			Box(c).Style(Style{Position: Absolute, Left: 10, Top: 20, Width: Px(100), Height: Px(50), Radius: 12}).
+				NativeGlass(NativeGlassSpec{Style: 1})
+		}, 200, 100)
+		g := tt.h.plat.glassPlaced
+		holes := 0
+		for _, op := range tt.scene().Ops {
+			if op.Kind == scene.OpHole {
+				holes++
+			}
+		}
+		if !on {
+			if len(g) != 0 || holes != 0 {
+				t.Errorf("without the system's glass: placed %+v, %d holes", g, holes)
+			}
+			continue
+		}
+		if !supported || len(g) != 1 || g[0].Frame != (platform.RectF{X: 10, Y: 20, W: 100, H: 50}) || g[0].CornerRadius != 12 || g[0].Style != 1 || holes != 1 {
+			t.Errorf("with the system's glass: supported %v, placed %+v, %d holes", supported, g, holes)
+		}
+	}
+}

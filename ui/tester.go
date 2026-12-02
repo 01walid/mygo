@@ -40,6 +40,8 @@ type testHost struct {
 	menu   *platform.Menu
 	chosen func(int)
 	native bool
+	// plat is what the window does of the platform features.
+	plat testPlatform
 }
 
 func (h *testHost) requestFrame()                              { h.asked = true }
@@ -72,8 +74,16 @@ var untrackedReads []string
 // NewTester makes view in a window of width×height DIPs, and lays out and
 // paints its first frame.
 func NewTester(view func(c *Context), width, height float32) *Tester {
+	return newTesterWith(nil, view, width, height)
+}
+
+// newTesterWith is NewTester with setup changing the window's host first.
+func newTesterWith(setup func(h *testHost), view func(c *Context), width, height float32) *Tester {
 	reactive.UntrackedRead = reportUntracked
 	h := &testHost{native: true}
+	if setup != nil {
+		setup(h)
+	}
 	e := newEngine(h)
 	e.width, e.height = width, height
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}

@@ -79,6 +79,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	}
 	conn.Capture = h.capture
 	conn.Detach = h.detach
+	e.corners = conn.ContentCorners
 	h.uiFont()
 	e.text.SetLanguage(h.locale())
 	go text.Shared().Preload()
@@ -87,6 +88,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	}
 	e.systemTheme()
 	h.size()
+	h.automate()
 	e.mount(v.view)
 	h.requestFrame()
 }
@@ -127,8 +129,11 @@ type windowHost struct {
 	backoff              time.Duration
 	soft                 raster.Renderer
 	last                 *scene.Scene
-	// framing tells that the surface asked for the frame being drawn.
+	// framing tells that the surface asked for the frame being drawn;
+	// unshown that a frame was built outside one (a capture,
+	// plugins/automation's Settle), which the next shows.
 	framing  bool
+	unshown  bool
 	shown    bool
 	detached bool
 	bg       scene.Color
@@ -243,6 +248,9 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		defer func() { h.framing = false }()
 		h.size()
 		e.frame(time.Now())
+		if h.unshown && h.last != nil {
+			h.present(h.last)
+		}
 		return false
 	}
 	took := e.event(ev)
@@ -265,9 +273,11 @@ func (h *windowHost) present(s *scene.Scene) {
 		}
 	}
 	if !h.framing {
+		h.unshown = true
 		h.requestFrame()
 		return
 	}
+	h.unshown = false
 	if !h.waitGPU() && (!h.gpuTried || h.gpu == nil && !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)) {
 		h.makeGPU()
 	}
