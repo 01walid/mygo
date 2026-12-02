@@ -29,9 +29,9 @@ var colors = []struct {
 
 type app struct {
 	win    *mygo.Window
-	list   *mygo.Window // the open list of colors, or nil
-	editor *mygo.Window // the open note editor, or nil
-	about  *mygo.Window // the open About box, or nil
+	list   *mygo.Window    // the open list of colors, or nil
+	editor *mygo.Window    // the open note editor, or nil
+	about  *mygo.Window    // the open About box, or nil
 	color  *ui.Signal[int] // the chosen color
 	hover  *ui.Signal[int] // the color the keys move to in the list
 	note   *ui.Signal[string]
