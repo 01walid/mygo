@@ -76,23 +76,36 @@ func (e *engine) shownPart(id nodeID) Rect {
 	return Rect{v.X - r.X, v.Y - r.Y, v.W, v.H}
 }
 
-// placeShown has the Placers that place what shows of their elements
-// place again where that changed, as a container around them scrolled,
-// and reports whether any does.
-func (e *engine) placeShown() bool {
-	again := false
-	for id, pl := range e.followers {
-		if e.n(id).flags&flagRemoved != 0 || e.x(id).virt != pl {
-			delete(e.followers, id)
-			continue
+// followShown has the engine place again the Placers whose Place read
+// what shows of their elements, as that changes: as a container around
+// them scrolls.
+func (e *engine) followShown(id nodeID, pl *placer) {
+	if e.follow == nil {
+		type follower struct {
+			v     virtualLayout
+			shown *Rect
 		}
-		if e.n(id).laid && e.shownPart(id) != pl.shown {
-			e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
-			again = true
+		followers := map[nodeID]follower{}
+		e.follow = func(id nodeID, v virtualLayout, shown *Rect) { followers[id] = follower{v, shown} }
+		e.placeShown = func() bool {
+			again := false
+			for id, f := range followers {
+				if e.n(id).flags&flagRemoved != 0 || e.ext[id] == nil || e.ext[id].virt != f.v {
+					delete(followers, id)
+					continue
+				}
+				if e.n(id).laid && e.shownPart(id) != *f.shown {
+					e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
+					again = true
+				}
+			}
+			return again
 		}
 	}
-	return again
+	e.follow(id, pl, &pl.shown)
 }
+
+func (pl *placer) placesAlone() bool { return true }
 
 func (pl *placer) reveal(y, h float32)              {}
 func (pl *placer) bar() (float64, float64, float64) { return 0, 0, 0 }
@@ -126,10 +139,7 @@ func (el Element) Shown() Rect {
 	if pl != nil {
 		if !pl.follows {
 			pl.follows = true
-			if e.followers == nil {
-				e.followers = map[nodeID]*placer{}
-			}
-			e.followers[id] = pl
+			e.followShown(id, pl)
 		}
 		pl.shown = e.shownPart(id)
 		return pl.shown

@@ -39,7 +39,7 @@ func (el Element) Relayout() {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		if x := e.ext[id]; x != nil {
-			if _, ok := x.virt.(*placer); ok {
+			if p, ok := x.virt.(placesAlone); ok && p.placesAlone() {
 				e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
 				return
 			}
@@ -47,6 +47,11 @@ func (el Element) Relayout() {
 		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 }
+
+// placesAlone is a virtual layout whose element places its children
+// again without laying out what is around it (a Placer's). An interface,
+// not the type, so that apps without Placers do not link them.
+type placesAlone interface{ placesAlone() bool }
 
 // TextClient is what an editor of its own, as ui/richtext's, gives its
 // element (Element.TextClient) for input methods to type into it.

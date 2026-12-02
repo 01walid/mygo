@@ -39,10 +39,16 @@ type engine struct {
 	kidsBuf []kid
 	// windowing is the virtual container placing its rows, 0 for none.
 	windowing nodeID
-	// followers are the Placers that place what shows of their elements
-	// (Element.Shown).
-	followers map[nodeID]*placer
-	painter   Painter
+	// placeShown has the Placers that place what shows of their elements
+	// place again where that changed (Element.Shown, which sets it, so
+	// that apps without them do not link it).
+	placeShown func() bool
+	// follow adds a Placer to those placeShown places: v is its layout,
+	// and shown what it showed when it last placed. No field of the
+	// engine names the placer's type, so that apps without Placers do not
+	// link them.
+	follow  func(id nodeID, v virtualLayout, shown *Rect)
+	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image
 	// paths is what painting paths reuses, once one is (path.go).
