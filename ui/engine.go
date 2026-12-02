@@ -27,8 +27,10 @@ type engine struct {
 	text  *text.System
 	theme *Theme
 	// themeSet says the app set the theme, which the system's appearance
-	// then does not change.
+	// then does not change; themes are the light and dark ones it follows
+	// the appearance with, when the app set them (SetThemes).
 	themeSet bool
+	themes   [2]*Theme
 
 	width, height, scale float32
 	// laidW and laidH are the size the root was last laid out at.
@@ -343,6 +345,31 @@ func (c *Context) SetTheme(t *Theme) {
 	}
 	c.e.themeSet = true
 	c.e.setTheme(t)
+}
+
+// SetThemes has the window follow the system's appearance with light and
+// dark in place of LightTheme and DarkTheme, as a window of its own look
+// does; nil, nil goes back to those.
+func (c *Context) SetThemes(light, dark *Theme) {
+	e := c.e
+	if light == nil || dark == nil {
+		e.themes = [2]*Theme{}
+	} else {
+		e.themes = [2]*Theme{light, dark}
+	}
+	e.themeSet = false
+	if _, ok := e.host.(*windowHost); ok {
+		e.systemTheme()
+		return
+	}
+	// Elsewhere, as in a Tester, the appearance is the theme's.
+	switch {
+	case e.themes[0] == nil:
+	case e.theme.Dark:
+		e.setTheme(e.themes[1])
+	default:
+		e.setTheme(e.themes[0])
+	}
 }
 
 // Post runs fn on the main thread soon: the way to change signals from

@@ -104,3 +104,22 @@ func (t *Tester) HoldModifiers(mods Modifiers) {
 	t.e.event(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: platform.Modifiers(mods)})
 	t.Frame()
 }
+
+// SetDark shows the window as the system shows dark apps, or light ones:
+// in the dark or light theme it follows the appearance with
+// (Context.SetThemes), unless the view set its own theme.
+func (t *Tester) SetDark(dark bool) {
+	e := t.e
+	if !e.themeSet {
+		light, darkT := lightTheme, darkTheme
+		if e.themes[0] != nil {
+			light, darkT = e.themes[0], e.themes[1]
+		}
+		if dark {
+			e.setTheme(darkT)
+		} else {
+			e.setTheme(light)
+		}
+	}
+	t.Frame()
+}
