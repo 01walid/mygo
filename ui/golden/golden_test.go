@@ -30,7 +30,9 @@ func TestDiff(t *testing.T) {
 
 func TestMatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "box.png")
-	view := func(c *ui.Context) { ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(10, 20, 30)}) }
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(10, 20, 30)})
+	}
 	t.Setenv("MYGO_UPDATE_GOLDEN", "1")
 	Match(t, ui.NewTester(view, 40, 40), path)
 	t.Setenv("MYGO_UPDATE_GOLDEN", "")
