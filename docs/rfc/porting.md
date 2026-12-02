@@ -212,6 +212,13 @@ internal/e2e's code editor tests and website/docs-demo's code page
 `ui.TextBuffer` and `TextAreaBuffer`, not the editor (left with the
 text area that lays out only the paragraphs in view).
 
+## Decisions
+
+- The updater plugin draws its window in native UI only (2026-12-03):
+  `updater.Plugin` is what `updater/native` was, and the web page
+  window (`window.go`, `page.html`, its bridge in `internal/frontend`)
+  and the `native` package go.
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
