@@ -292,10 +292,70 @@ drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
 phones' touch (panning and flinging what scrolls, bounces, long press,
 pull to refresh, the system's back and stack: touch.go, touch_mobile.go)
-and ui/mobile; keeping what windows show across `mygo dev` restarts
-(devstate.go); the inspector, which `mygo_noinspector` gates;
-plugins/automation itself, plugins/glass and the internal/e2e tests of
-these, whose harness is still to come back.
+and ui/mobile; the inspector, which `mygo_noinspector` gates; the
+internal/e2e tests of these, whose harness is still to come back.
+
+## Plugins and tools: glass, render, automation, devstate
+
+Ported: `plugins/glass` (`Glass`, `Blur`, `ScrollEdge`; their shaders,
+CPU twins and the Metal parity tests as they were) with
+`examples/liquid-glass`; `plugins/render` (compositions, `Frames`,
+`Images`, `Still`, `Video` with the system's encoders and ffmpeg, sound,
+motion blur, workers, held frames) with `examples/render`;
+plugins/automation and `mygo-automation` on the engine's tree, with
+`Element.Key` and assistive technology's actions; keeping what windows
+show across `mygo dev` restarts (devstate.go); `examples/permissionflow`.
+
+Engine additions for them: `Element.Material` and `MaterialFunc` (a
+`Material` painted in place of the background, under the border; one
+with `AttachMaterial(Element)` keeps state for each element), and on
+`Painter`: `Effect` (a `scene.Effect` over a rounded rectangle, reading
+the backdrop: what painted under it in the frame), `EffectColor`,
+`FillRadii`, `FillGradient` with `LinearGradient` (From, To, Angle,
+Start, End), `Hovered` and `Pressed` (of the element painted, which then
+paints again as they change), `Now` and `RepaintNext` (a drawing
+animating by the frame's clock), `Preferences` and
+`NativeGlassSupported`; `Preferences` (reduce motion, reduce
+transparency, high contrast) from the surface, with
+`Context.Preferences`, `Tester.SetPreferences` and `Tester.SetDark`.
+Effects are copied with the subtrees that painted them. `ui.Recorder`
+(`NewRecorder`, `Frame(at, fn)`, `Do`, `Now`, `Size`, `Animating`,
+`Stats`, `Close`): the view runs once, each frame lays out and paints
+what changed at its time, which transitions, `After` and `Painter.Now`
+follow; Recorders on several goroutines take turns under one lock, as
+the signals' graph is the process's. `Element.Key`; assistive
+technology's actions focus, scroll into view, step, expand and collapse,
+and select, set and type text (`accessEditor`, which apps without a text
+input do not link). A fix: groups (Show, For, Dynamic) kept stale layout
+marks that stopped the next change's from reaching the root.
+counter-native grows by 288 bytes (8,682,994 to 8,683,282), examples/hello not at all.
+
+Changed from the old API: a material's interactivity reads the
+painter's states, so an interactive glass grows while it or what is in
+it is pressed, which takes an element that takes presses (`OnClick`); a
+`Native` glass asks for `Element.NativeGlass`, which paints the element
+with `Draw`. A composition's `View` runs once per worker and follows the
+frame as a signal: `Frame.Index()` and the rest are methods, `Shift`
+returns the sequence's frame and `Shows` whether it plays, `FrameAt`
+makes one by hand, `Audio` plays from where it is called while what made
+it lasts (`AudioOptions.VolumeFunc` for fades). `Context.Key` went:
+`Element.Key`, or a row's key, names an element for automation. Devstate
+knows elements by their place in the tree (indexes, and routers' pages
+by location), not by the old call-site ids, and brings back scrolls and
+routers, not `Local`s (which the new API has not).
+
+Left of them: `glass.Group` (merged panes), which waits for ui/shader;
+element effects that render a subtree into a layer (the old
+`Element.Effect` for ui/shader's effects, `Cache`, `Blur` of an
+element), and masks (`Masks`, `MaskLinearGradient`); gradients' stops,
+Oklab, conic and radial ones, and wide-gamut colors of effects
+(`EffectColor` returns sRGB for both); `render.NewPlayer` and the
+example's `-preview`, which wait for `ui.Video`; Recorders while windows
+of package ui show in the process (they share the signals' graph);
+devstate's `Local`s and nested `Route.View`s; the inspector
+(DevTools for native UI: the panel, picking, the Styles tab's edits,
+Go code of changes, layout overlays, Performance and Issues), which needs
+a port of its own; an end-to-end test of automation through a window.
 
 The subpackages, first wave: `ui/markdown` and its parser (blocks keyed
 by where they start, so a streamed token changes the last block alone,
@@ -375,10 +435,10 @@ To port, in waves:
    closing with motion, a stepper repeating while held, the bases
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
-   radii, shadows, materials.
+   radii, shadows; materials are in (above).
 3. The subpackages (`ui/mobile`, `ui/video`, `ui/shader`),
-   the plugins (`game`, `glass`, `loading`, `render`, `sfsymbols`,
-   `terminal`, `updater/native`), the other examples, `benchmarks/mygo`,
+   the plugins (`game`, `loading`, `sfsymbols`, `terminal`,
+   `updater/native`; `glass` and `render` are in), the other examples, `benchmarks/mygo`,
    `internal/inputlatency`, `website/docs-demo`, the tests of package
    `mygo` that show native UI, `internal/e2e`'s native UI tests and its
    harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks
