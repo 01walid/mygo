@@ -62,7 +62,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 	var walk func(id nodeID, parent int)
 	walk = func(id nodeID, parent int) {
 		n := e.n(id)
-		if n.flags&flagHidden != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
 		at := parent

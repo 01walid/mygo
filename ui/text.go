@@ -49,6 +49,9 @@ func (e *engine) setText(id nodeID, s string) {
 	if n.flags&flagRemoved != 0 || e.texts[id] == s && n.dirty&dirtyText == 0 && e.tcache[id].ok {
 		return
 	}
+	if x := e.ext[id]; x != nil && x.content != nil && e.texts[id] != s {
+		e.motion.content(e, id, x.content, s)
+	}
 	e.texts[id] = s
 	e.tcache[id].ok = false
 	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
@@ -82,7 +85,8 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	var weight Weight
 	var italic, famSet, colorSet, alignSet, linesSet, wrapSet bool
 	for p := id; p != 0; p = e.n(p).parent {
-		s := e.style(p)
+		// What it paints: a TextColor transition's color on the way.
+		s := e.paintStyle(p)
 		if !famSet && s.Font != "" {
 			fam, famSet = s.Font, true
 		}

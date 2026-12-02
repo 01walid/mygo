@@ -26,7 +26,7 @@ func (e *engine) paint() {
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
-		bg := e.style(e.root).Background.resolve(e.theme)
+		bg := e.paintStyle(e.root).Background.resolve(e.theme)
 		if bg.A == 255 {
 			cur.Background = bg.scene()
 		}
@@ -61,7 +61,14 @@ type Painter struct {
 	// it are left out.
 	clip  Rect
 	reuse bool
+	// xf is the pose of the element being painted and those around it,
+	// in device pixels, which every op it paints takes.
+	xf scene.Affine
 }
+
+// unbounded is a clip that leaves nothing out, under a pose, which moves
+// what it paints elsewhere than its box.
+var unbounded = Rect{-inf, -inf, 2 * inf, 2 * inf}
 
 // node paints id, whose flow parent's box is at (ox, oy). prevBase and
 // curBase are where the parent's ops, glyphs and stops start in the last
@@ -132,15 +139,19 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
 	n := e.n(id)
-	st := e.style(id)
+	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
-	saved := p.opacity
-	defer func() { p.opacity = saved }()
+	saved, savedXF, savedClip := p.opacity, p.xf, p.clip
+	defer func() { p.opacity, p.xf, p.clip = saved, savedXF, savedClip }()
 	if st.Opacity.set {
 		p.opacity *= st.Opacity.v
 	}
 	if p.opacity <= 0 {
 		return
+	}
+	if m, ok := e.matrixOf(id, box); ok {
+		p.xf = p.xf.Mul(m.Pixels(p.scale))
+		p.clip = unbounded
 	}
 	if sh := st.Shadow; sh.Color.set && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
 		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
@@ -165,7 +176,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if clips {
 		p.pushClip(box, st.Radius)
 	}
-	savedClip := p.clip
+	outer := p.clip
 	if clips {
 		p.clip = p.clip.Intersect(box)
 		if xe := e.ext[id]; xe != nil {
@@ -182,7 +193,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		}
 		p.node(c, ox, oy, childPrev, start, prevOK)
 	}
-	p.clip = savedClip
+	p.clip = outer
 	if clips {
 		p.popClip()
 		if xe := e.ext[id]; xe != nil {
@@ -241,6 +252,9 @@ func (p *Painter) virtualBar(box Rect, v virtualLayout) {
 
 // add appends an op.
 func (p *Painter) add(op scene.Op) {
+	if p.xf.Set {
+		op.Transform = p.xf.Mul(op.Transform)
+	}
 	if p.opacity < 1 {
 		if op.Opacity == 0 {
 			op.Opacity = p.opacity
@@ -349,6 +363,13 @@ func (p *Painter) text(id nodeID, x, y float32) {
 			return
 		}
 	}
+	if n.flags&flagMoving != 0 {
+		if xe := e.ext[id]; xe.content != nil && xe.motion.tracks[propContent] != nil {
+			v := float32(xe.motion.tracks[propContent].value[0])
+			e.motion.paint(p, xe.content, v, l2, x, y, Rect{x, y, n.w - l - r, n.h}, ts.color)
+			return
+		}
+	}
 	p.Text(l2, x, y, ts.color)
 	if ts.underline || ts.strike {
 		p.decorate(l2, x, y, 0, len(l2.Runes), ts.color, ts.underline, ts.strike)
@@ -417,7 +438,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(clu
 		}
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
-		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
+		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf})
 	}
 }
 

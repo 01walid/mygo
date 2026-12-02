@@ -81,7 +81,24 @@ the window: `PopoverMenu`, `PopoverMenuButton`, `SetMenuPresentation`),
 `AddToast`, `CloseToast`). The collections: `List` (virtual, fixed or
 measured rows, keyboard, single and multiple selection, type to
 choose), `Table` (headers, widths the user drags, sort order), `Tree`
-(expand and collapse, by keys too), `GridView`.
+(expand and collapse, by keys too), `GridView`. Motion (`ui/motion.go`, `ui/transition.go`,
+`ui/content.go`), below the view: `Style.Transition` (a `*Transition`:
+an `Animation`, springs `Smooth`, `Snappy`, `Bouncy` or curves with
+`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `Bounce`, `CubicBezier`, and
+a `Delay`) animates what a change of the resolved style changes, by a
+binding, a state or the theme: colors, opacity, radius, shadow, `Pose`,
+and with `Position` and `Size` the layout's box, on tracks retained on the
+node that the frames step; `Style.Pose` (translate, percent of the box,
+scale, rotate, origin) moves paint and the pointer, not layout;
+`Style.Enter` and `Style.Exit` for presence in `Show`, `For`, `Dynamic`
+and layers (a closed overlay's root stays as a layer that takes no input
+until its elements left; a dialog's backdrop fades with its panel);
+`Element.ContentTransition` (crossfade, `Numeric` roll); reduced motion
+from `Preferences.ReduceMotion` (`Tester.SetReduceMotion`); the frame
+asks for the next only while something moves (`Tester.Animating`,
+`Tester.FrameRequested`). Apps without a `*Transition` or a
+`ContentTransition` do not link the code that animates
+(`TransitionValue`, `motionEngine`).
 
 Left of the collections, from the old `ListState`: following the end
 (`FollowEnd`, its animation), rows that glide as they move
@@ -109,10 +126,23 @@ To port, in waves:
    and `AttachTo`'s anchors as public API; menus' item `Content`, `Icon`,
    `ID`, `Highlighted`, `EditItems` and text inputs' own context menus,
    choosing by press, drag and release, and the pointer's aim toward a
-   submenu; enter and exit motion (with Motion); toasts read out by
-   screen readers.
-2. **Motion**: transitions and springs of style properties, content
-   transitions, presence (exits that animate). **Navigation**, what
+   submenu; enter and exit motion of the built-in overlays by default
+   (they animate when the app gives the panel a `Transition`, `Enter`
+   and `Exit`, but tooltips' and drawn menus' panels take no style);
+   toasts read out by screen readers.
+2. **Motion, what is left**: values the view or a `Draw` reads as they
+   animate (the old `AnimateTo`, `Spring`, `Jump`, `Velocity`, `Loop`,
+   `Keyframes`, `Timeline`), gestures (`Draggable`, `DragEnded`,
+   `Project`, `Rubberband`), `InView`, animated `ScrollTo`; shared
+   elements (`Match`, `Fly`, `ScaleContent`) and `Morph`; content
+   transitions of icons and images; `Collapse` and `Blur` in an `Enter`
+   or `Exit`, `ChildExit`, `AfterExits`, `ExitDuration`, `ExitEase`,
+   `ExitDelay`; Oklab mixing; `DisableAnimations`; a row of a `For` whose
+   key comes back while it leaves comes back as a new row beside the one
+   leaving, not from where it was; poses do not move overlays' anchors,
+   `Bounds` or scrolling into view, and a posed subtree paints anew in
+   each frame it moves rather than copying its ops with another
+   transform. **Navigation**, what
    the first port left: the router's transitions (slide, fade, match)
    and its phones' system stack (`SystemStack`, `HideTabs`, swipe back),
    the browser's history (router_js.go), announcing a page's title to

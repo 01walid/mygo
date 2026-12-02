@@ -81,6 +81,20 @@ const (
 	// flagVirtual says the node lays its children out itself, as a
 	// virtual list does its rows: x.virt.
 	flagVirtual
+	// flagMoving says the node's transition tracks move (motion): it
+	// paints what they show (paintStyle).
+	flagMoving
+	// flagEntering says the node comes in from its Enter style.
+	flagEntering
+	// flagExiting says the node left the view and goes to its Exit
+	// style: it takes no room, input or focus, and goes once there.
+	flagExiting
+	// flagPosed says the node's style has a Pose.
+	flagPosed
+	// flagOverflows says a node inside it, as last laid out, reaches out
+	// of its box, or is posed: hit testing looks inside it for a point
+	// outside it.
+	flagOverflows
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -123,6 +137,11 @@ type nodeExt struct {
 	// states a node tells beyond its flags (selected, expanded).
 	posInSet, setSize, level int
 	states                   platform.AccessStates
+	// motion is what the node's transitions show while they move
+	// (transition.go).
+	motion *motionState
+	// content is a text's ContentTransition (content.go).
+	content *contentMotion
 }
 
 // textCache is what a text node shaped.
@@ -264,9 +283,9 @@ func (e *engine) retire(id nodeID) {
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
 	for _, id := range e.retired {
-		// Removed until made again: the Elements of the node it was stay
-		// invalid.
-		gen := e.nodes[id].gen
+		// A new generation, and removed until made again: Elements of the
+		// node it was are no longer valid, though it is free.
+		gen := e.nodes[id].gen + 1
 		e.nodes[id] = node{gen: gen, flags: flagRemoved}
 		e.texts[id] = ""
 		e.tcache[id] = textCache{}
@@ -342,6 +361,10 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 // change needs.
 func (e *engine) restyle(id nodeID) {
 	n := e.n(id)
+	if n.flags&flagExiting != 0 {
+		// Leaving: it goes to its Exit whatever its states.
+		return
+	}
 	r := e.styles.resolve(n.style, n.state)
 	if r == n.rstyle {
 		return
@@ -351,8 +374,23 @@ func (e *engine) restyle(id nodeID) {
 	if b.Hover != nil || e.styles.get(n.style).Hover != nil {
 		n.flags |= flagHovers
 	}
+	if b.Transition != nil && e.motion == nil {
+		// The code that animates, which apps without transitions do not
+		// link (TransitionValue).
+		e.motion = b.Transition.motion()
+	}
+	if e.motion != nil && (b.Transition != nil || n.flags&flagMoving != 0) {
+		// What its transition animates paints from what it showed.
+		e.motion.restyled(e, id, a, b)
+	}
+	if b.Pose != (Pose{}) {
+		n.flags |= flagPosed
+	} else {
+		n.flags &^= flagPosed
+	}
 	d := styleDiff(a, b)
-	if a.Opacity != b.Opacity {
+	if a.Opacity != b.Opacity || a.Pose != b.Pose {
+		// What is inside it paints faded or posed anew.
 		e.markTree(id, dirtyPaint)
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
@@ -409,7 +447,7 @@ func (e *engine) style(id nodeID) *Style { return e.styles.get(e.n(id).rstyle) }
 // visible reports whether id and its ancestors are not hidden.
 func (e *engine) shown(id nodeID) bool {
 	for ; id != 0; id = e.n(id).parent {
-		if e.n(id).flags&(flagHidden|flagRemoved) != 0 {
+		if e.n(id).flags&(flagHidden|flagRemoved|flagExiting) != 0 {
 			return false
 		}
 	}

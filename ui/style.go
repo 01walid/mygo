@@ -52,6 +52,9 @@ type Style struct {
 	// Opacity fades the element and what is inside it (Opaque by
 	// default).
 	Opacity Fraction
+	// Pose moves, scales and turns the element and what is inside it
+	// where it paints, after layout, and where the pointer finds it.
+	Pose Pose
 	// Cursor is the pointer's shape over the element.
 	Cursor Cursor
 
@@ -78,6 +81,14 @@ type Style struct {
 	// The styles merged over this one while the element is hovered,
 	// pressed, has the focus, is disabled or checked, in that order.
 	Hover, Pressed, Focused, Disabled, Checked *Style
+
+	// Transition, a *Transition, animates the changes of the element's
+	// style: of its states', its bindings', the theme's. Enter is the
+	// style merged over this one that the element comes from as it
+	// appears, and Exit the one it goes to as it leaves, with the
+	// Transition.
+	Transition  TransitionValue
+	Enter, Exit *Style
 }
 
 // Length is a size: a number of DIPs, or one made with Percent, Fill,
@@ -297,6 +308,9 @@ func (s Style) With(o Style) Style {
 	if o.Opacity.set {
 		s.Opacity = o.Opacity
 	}
+	if o.Pose != (Pose{}) {
+		s.Pose = o.Pose
+	}
 	if o.Cursor != 0 {
 		s.Cursor = o.Cursor
 	}
@@ -336,6 +350,15 @@ func (s Style) With(o Style) Style {
 	}
 	if o.Checked != nil {
 		s.Checked = o.Checked
+	}
+	if o.Transition != nil {
+		s.Transition = o.Transition
+	}
+	if o.Enter != nil {
+		s.Enter = o.Enter
+	}
+	if o.Exit != nil {
+		s.Exit = o.Exit
 	}
 	return s
 }
@@ -475,7 +498,7 @@ func styleDiff(a, b *Style) uint32 {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
-		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor {
+		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose {
 		d |= dirtyPaint
 	}
 	return d
