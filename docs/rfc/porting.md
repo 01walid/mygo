@@ -207,10 +207,103 @@ popup's keys go through the panel's `OnKey`; the find bar is a group
 labeled Find.
 
 Left of it: the scroll bar's width from the window's theme;
-internal/e2e's code editor tests and website/docs-demo's code page
-(with their harnesses); examples/text-buffer, which used
-`ui.TextBuffer` and `TextAreaBuffer`, not the editor (left with the
-text area that lays out only the paragraphs in view).
+internal/e2e's code editor tests (with their harness). The docs'
+code and diff demos and examples/text-buffer came back on it (see
+"The examples, the benchmarks' app and the docs' demos").
+
+## The examples, the benchmarks' app and the docs' demos
+
+Ported, each with tests on `Tester` that end checking `Untracked`:
+`examples/gallery`, `clipboard`, `documents`, `effort-slider`,
+`flyout`, `launcher`, `mayoi`, `menubar-flyout`, `menubar-native`,
+`piano`, `rust-native` (with its crate, `adder`), `tabs`,
+`text-buffer`, `text-input`, `timeline`, `vibrancy`;
+`benchmarks/mygo`, `internal/inputlatency` and `website/docs-demo`.
+
+How they are built:
+
+- **benchmarks/mygo** keeps its scenes and the recorder's protocol
+  (`ready`, `start`, `done {…}` on standard output, `BENCH_WARMUP`,
+  `BENCH_FRAMES`), so benchmarks/run drives it as before, written as a
+  1.0 app is: a recorder element paints nothing, counts the frames it is
+  painted in, asks for the next (`Painter.AnimationFrame`) and has the
+  scene take its step before it (`Context.Post`). The scenes change
+  signals their elements follow: the grid's 600 cells their text and
+  color (a memo, the text and the style each: 1,200 bindings a frame,
+  no node made), the document's column its width (one binding; its 40
+  paragraphs break their lines anew), and the list scrolls 8 DIPs a
+  frame (`ListElement.ScrollBy`), its rows replaying what they painted,
+  moved. Its test runs every scene headlessly through a whole run and
+  counts what a step costs.
+- **internal/inputlatency**'s view is in a file of its own (view.go),
+  which a test runs in every mode; measure_darwin.go is as it was.
+- **website/docs-demo**: every page's preview comes back, the demos'
+  state in signals made per window. A page whose widgets are not in 1.0
+  yet keeps its demo as a note naming them (`notYet`), so that the
+  pages and the demos still match one to one (TestPagesAndDemos).
+- **gallery**: the router, the sidebar following the history, the
+  toolbar with its path, the command palette, and the pages; a page's
+  own state is made by the page, which the router keeps while near.
+  Where a widget is missing, the card says what it waits for.
+- **timeline** keeps a small timeline of its own (timeline.go): the
+  playhead a signal moved by the window's clock (`Context.After`), the
+  tweens functions of it that the moving elements' styles read.
+- **piano** and the docs' and gallery's Markdown streams play on the
+  window's clock (`Context.After`), not goroutines sleeping, so their
+  tests advance a `Tester`'s; the piano strikes its keys through a
+  function the tests replace, so they press keys without sounding.
+- **text-buffer** edits its 100,000 lines with `ui/editor`, in place of
+  the old `TextAreaBuffer`.
+
+Engine additions for them: `Context.Vibrancy` (a `Reader[bool]`, which
+follows `mygo.Window.SetVibrancy` once read) and `Tester.SetVibrancy`;
+`Context.Root` (the root's element, to style, as transparent over a
+material); `LinearGradient`, `Painter.FillPathGradient` and
+`StrokePathGradient`; `Render` (a view drawn without a window, on the
+CPU); `ImageOptions` for `Painter.ImageRegion` (flipped, tinted:
+sprites facing left, fading, silhouettes); `ListElement.ScrollBy`;
+a `TextInputClient` with a `Command(name, run)` method takes the Edit
+menu's commands, as a `TextClient`'s does. counter-native's release
+build grew by 112 bytes with them (8,683,458 to 8,683,570: the drawing
+of paths checking for a linear gradient); examples/hello did not
+change.
+
+Simplified, waiting for what is not in 1.0 yet:
+
+- **Widgets** the gallery and the docs' demos name where they would
+  show: `SplitButton`, `Toggle` and `ToggleGroup`, `Radio` and
+  `RadioGroup` (the gallery's plan is a `Segmented`), `RangeSlider`,
+  `StepSlider` (the demos snap a `Slider` in an `Effect`), `Spinner`,
+  progress bars of unknown progress, `SearchField`, `Autocomplete`,
+  `TokenField`, `EditableText` (the tables' names are plain text),
+  `FindBar` (the editor has its own), `Calendar`, `DateInput`,
+  `TimeInput`, `ColorWell`, `ColorPicker`, `Form`, `Field` and
+  `Fieldset` (rows of a label and a control), `CheckboxGroup` (a group
+  of check boxes under a title), the bases (`TabsBase`, `SwitchBase`,
+  `SelectBase`, `SegmentedBase`, `CollapsibleBase`, `TooltipBase`),
+  `OutlineTable`, `Video` (ui/video), and password fields.
+- **Layout and drawing**: grids (`Grid`, `ColumnTracks`, `Fr`, spans),
+  borders of each side and dashed ones (the gallery draws its dashed
+  box with a path), gradients and stripes as an element's background
+  (drawn with paths), wavy and dotted underlines and their colors,
+  thickness and offset, `Reverse`, auto margins, baseline alignment,
+  a selection shared by a container's texts, `Image`'s grayscale,
+  Oklch colors, and font features (the gallery's tabular digits).
+- **Motion**: `Draggable` (the docs' motion card moves on a click, the
+  inputlatency drag moves its box by a pose from `OnPointer`),
+  keyframes, timelines, `Loop` (no spinning icons), shared elements
+  (`Match`), turns in 3D (`RotateY`, `Perspective`), the list's
+  `FollowEnd` and sticky headers (the gallery's chat opens at its end
+  and scrolls there as one sends), and reordering a grid by dragging.
+- **The window**: `Context.Size` (the gallery has no compact layout of
+  a phone's width; effort-slider centers a stage of the demo's size),
+  zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), right to left
+  (`Direction(RightToLeft)`, the gallery's toggle), `Context.Region`
+  (the Languages page formats in the language chosen, or the window's),
+  `Context.Locale` followed as it changes, and the router's system stack
+  and `HideTabs` (the tabs example's settings show a back button of
+  their own on every platform).
+- **Glass**: the gallery's Glass page waits for plugins/glass.
 
 ## Decisions
 
@@ -465,11 +558,11 @@ To port, in waves:
    chosen as assistive technology focuses it, collapsibles opening and
    closing with motion, a stepper repeating while held, the bases
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
-   `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
+   `AccordionBase`), and right to left. **Drawing**: gradients of
+   elements (paths have linear and conic ones), clip paths, per-corner
    radii, shadows, materials.
 3. The subpackages (`ui/mobile`, `ui/video`, `ui/shader`),
-   the plugins (`glass`, `render`), the other examples, `benchmarks/mygo`,
-   `internal/inputlatency`, `website/docs-demo`, the tests of package
+   the plugins (`glass`, `render`), the examples other ports own, the tests of package
    `mygo` that show native UI, `internal/e2e`'s native UI tests and its
    harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks
    for the new API, and the docs (`docs/ui`, among them chart.md and
