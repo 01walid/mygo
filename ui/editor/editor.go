@@ -226,16 +226,16 @@ type editor struct {
 	shown [2]int // the first and last lines the last frame showed
 	// accessLinesFn is accessLines, made once rather than every frame.
 	accessLinesFn func(parent *platform.AccessNode, add func(platform.AccessNode))
-	// shownY is the part of the content the last frame painted showed,
-	// and pad the height of the view it showed in, for an editor as high
-	// as its content; builtY is the part the last build built the blocks
-	// of (buildRange). builds counts its builds, and paintedBuild is the
-	// build its last paint followed.
-	shownY       [2]float64
-	pad          float64
-	builtY       [2]float64
-	builds       int
-	paintedBuild int
+	// shownY is the part of the content the window showed as it was last
+	// placed, and pad the height of the view it showed in, for an editor
+	// as high as its content.
+	shownY [2]float64
+	pad    float64
+	// paintingLine is the line whose row paints, and repaintLines those
+	// whose rows paint again in the next frame, as a diff's deleted lines
+	// that its highlighter has yet to finish.
+	paintingLine int
+	repaintLines []int
 	focused      bool // the editor and its window have the keyboard
 	blinkStart   time.Time
 	// The retained view (mount.go): the window's context, the State, the

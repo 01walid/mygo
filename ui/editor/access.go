@@ -16,7 +16,7 @@ import (
 // accessView returns the part of the content the last frame showed, and
 // false when it did not paint the editor as built, as one out of view.
 func (ed *editor) accessView() (y0, y1 float64, ok bool) {
-	if ed.r.W <= 0 || ed.r.H <= 0 || ed.paintedBuild != ed.builds {
+	if ed.r.W <= 0 || ed.r.H <= 0 {
 		return 0, 0, false
 	}
 	if ed.o.fitContent {

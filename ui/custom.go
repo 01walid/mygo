@@ -26,6 +26,10 @@ type placer struct {
 	p  Placer
 	// h is the height of the content as last measured.
 	h float32
+	// follows says that Place read what shows of the element (Shown),
+	// which it last showed: the engine places again as that changes.
+	follows bool
+	shown   Rect
 }
 
 func (pl *placer) contentSize() (float32, float32) {
@@ -46,6 +50,9 @@ func (pl *placer) layout(full bool) {
 	// another round of the frame's layout.
 	n.dirty &^= dirtyWindow
 	w, h := max(n.w-l-r, 0), max(n.h-t-b, 0)
+	if pl.follows {
+		pl.shown = e.shownPart(pl.id)
+	}
 	handle(func() { pl.p.Place(w, h) })
 	// An element as high as its content lays out again when placing it
 	// changed its height.
@@ -56,6 +63,35 @@ func (pl *placer) layout(full bool) {
 			}
 		}
 	}
+}
+
+// shownPart returns the part of id's box the window shows, inside the
+// clips around it, relative to the box.
+func (e *engine) shownPart(id nodeID) Rect {
+	r := e.absRect(id)
+	v := e.clipOf(id).Intersect(r)
+	if v.Empty() {
+		return Rect{}
+	}
+	return Rect{v.X - r.X, v.Y - r.Y, v.W, v.H}
+}
+
+// placeShown has the Placers that place what shows of their elements
+// place again where that changed, as a container around them scrolled,
+// and reports whether any does.
+func (e *engine) placeShown() bool {
+	again := false
+	for id, pl := range e.followers {
+		if e.n(id).flags&flagRemoved != 0 || e.x(id).virt != pl {
+			delete(e.followers, id)
+			continue
+		}
+		if e.n(id).laid && e.shownPart(id) != pl.shown {
+			e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
+			again = true
+		}
+	}
+	return again
 }
 
 func (pl *placer) reveal(y, h float32)              {}
@@ -70,6 +106,35 @@ func (el Element) Placer(p Placer) Element {
 		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 	return el
+}
+
+// Shown returns the part of the element's box the window shows, inside
+// the scroll containers and clips around it, relative to the box: what a
+// Placer of an element taller than what shows of it, as an editor as
+// high as its lines in a scroll view, places. A Placer whose Place reads
+// it places again whenever that part changes.
+func (el Element) Shown() Rect {
+	id := el.node()
+	if id == 0 {
+		return Rect{}
+	}
+	e := el.c.e
+	var pl *placer
+	if x := e.ext[id]; x != nil {
+		pl, _ = x.virt.(*placer)
+	}
+	if pl != nil {
+		if !pl.follows {
+			pl.follows = true
+			if e.followers == nil {
+				e.followers = map[nodeID]*placer{}
+			}
+			e.followers[id] = pl
+		}
+		pl.shown = e.shownPart(id)
+		return pl.shown
+	}
+	return e.shownPart(id)
 }
 
 // Place puts the element at (x, y) in its parent's content box, w×h, and

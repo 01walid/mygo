@@ -125,6 +125,7 @@ func (ed *editor) paintRow(p *ui.Painter, box ui.Rect, line int) {
 	r := ui.Rect{X: box.X, Y: box.Y - float32(g.top-ed.scrollY), W: box.W, H: ed.r.H}
 	f := &ed.frame
 	ed.rowX = box.X
+	ed.paintingLine = line
 	// The blocks above and below the line: a diff's.
 	if ed.o.decor != nil && len(h.blocks) > 0 {
 		ed.eachBlock(line, line, func(b *block, top float64) { ed.paintBlock(p, r, b, top) })
@@ -370,25 +371,12 @@ func (ed *editor) fitWidth() float32 {
 	return 600
 }
 
-// buildRange is the part of the content whose blocks build elements: the
-// view's, or for an editor as high as its content the part its build
-// chose (fitRange).
+// buildRange is the part of the content whose blocks make elements: the
+// view's, or for an editor as high as its content what the window shows
+// of it, and a view's height to either side.
 func (ed *editor) buildRange() (y0, y1 float64) {
 	if !ed.o.fitContent {
 		return ed.scrollY, ed.scrollY + float64(ed.viewH)
-	}
-	return ed.builtY[0], ed.builtY[1]
-}
-
-// fitRange is the part of the content an editor as high as its content
-// builds the blocks of: what it showed as it painted last, a view's
-// height to either side for a scroll since, or all of it where it has not
-// painted since its last build, as out of view: else each frame would
-// build the blocks of every line, of a long file too. It counts builds,
-// not time, so that the first frame after a pause builds no more.
-func (ed *editor) fitRange() (y0, y1 float64) {
-	if ed.paintedBuild == 0 || ed.paintedBuild != ed.builds {
-		return 0, ed.view.heights.total()
 	}
 	return ed.shownY[0] - ed.pad, ed.shownY[1] + ed.pad
 }

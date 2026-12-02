@@ -284,6 +284,9 @@ func (s *diffSide) paintDeleted(p *ui.Painter, ed *editor, b *block, r ui.Rect, 
 	// Frames go on while the highlighter works, or the lines show its
 	// guesses, as the editor's own lines do.
 	if !ready || ov.approx {
+		// The highlighter has more to do: the row paints again in the
+		// next frame, with what it finds.
+		ed.repaintLines = append(ed.repaintLines, ed.paintingLine)
 		ed.nextFrame()
 	}
 }

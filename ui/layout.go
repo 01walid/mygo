@@ -31,6 +31,10 @@ rounds:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.
 			e.window(e.root)
+		case len(e.followers) > 0 && e.placeShown():
+			// What shows of an element placing only that changed, as a
+			// container around it scrolled.
+			e.window(e.root)
 		default:
 			break rounds
 		}

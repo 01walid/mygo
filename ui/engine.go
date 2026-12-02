@@ -39,6 +39,9 @@ type engine struct {
 	kidsBuf []kid
 	// windowing is the virtual container placing its rows, 0 for none.
 	windowing nodeID
+	// followers are the Placers that place what shows of their elements
+	// (Element.Shown).
+	followers map[nodeID]*placer
 	painter   Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image

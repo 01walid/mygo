@@ -199,6 +199,16 @@ func (ed *editor) Place(w, h float32) {
 	}
 	y0, y1 := ed.scrollY, ed.scrollY+float64(h)
 	ed.hbarY = h - ed.barWidth()
+	if ed.o.fitContent {
+		// As high as its lines, in a scroll container: the lines the
+		// window shows of it, and the horizontal scroll bar at the bottom
+		// of what shows. It places again as that part changes.
+		s := ed.root.Shown()
+		y0, y1 = float64(s.Y), float64(s.Y+s.H)
+		ed.hbarY = max(0, min(h, s.Y+s.H)) - ed.barWidth()
+		ed.shownY = [2]float64{y0, y1}
+		ed.pad = float64(max(s.H, 400))
+	}
 	first, last := ed.visibleLines(y0, y1)
 	ed.shown = [2]int{first, last}
 	if !v.advanceSyntax(last+1, 4*time.Millisecond) {
@@ -238,6 +248,12 @@ func (ed *editor) Place(w, h float32) {
 			r.el.Repaint()
 		}
 	}
+	for _, line := range ed.repaintLines {
+		if r := ed.rows[line]; r != nil {
+			r.el.Repaint()
+		}
+	}
+	ed.repaintLines = ed.repaintLines[:0]
 	for line, r := range ed.rows {
 		if r.pass != ed.pass {
 			r.el.Remove()
@@ -753,6 +769,10 @@ func (ed *editor) onPointer(ev ui.PointerEvent) {
 // PointerCursor hears the pointer move over the editor unpressed, and
 // tells the cursor to show there (ui.TextInputClient).
 func (ed *editor) PointerCursor(x, y float32) ui.Cursor {
+	if ed.c == nil {
+		// Unmounted, as a diff's side its layout no longer shows.
+		return 0
+	}
 	ed.followOptions()
 	if ed.input(InputEvent{Kind: InputPointerMove, X: x, Y: y, Mods: ed.c.Modifiers(), Time: ed.now()}) {
 		ed.afterInput()

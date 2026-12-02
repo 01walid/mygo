@@ -28,6 +28,9 @@ func (ed *editor) placeElements(w, h float32) {
 	}
 	if v.contents > 0 || len(v.blocks) > 0 {
 		y0, y1 := ed.scrollY, ed.scrollY+float64(h)
+		if ed.o.fitContent {
+			y0, y1 = ed.shownY[0], ed.shownY[1]
+		}
 		var placed []placed
 		placed = ed.placeReplacements(y0, y1, placed)
 		placed = ed.placeBlocks(y0, y1, placed)
