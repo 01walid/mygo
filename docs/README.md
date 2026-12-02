@@ -41,26 +41,26 @@ import { Greeter } from "./mygo"; // generated
 document.body.textContent = await Greeter.greet("Ada");
 ```
 
-A window with native UI, whose view is a Go function of the app's state:
+A window with native UI, whose view runs once and binds elements to signals:
 
 ```go
-type counter struct{ n int }
-
-func (s *counter) view(c *ui.Context) {
-	ui.Column(c).Fill().Center().Gap(12).Children(func() {
-		ui.Text(c, fmt.Sprint(s.n)).FontSize(40).Bold()
-		if ui.PrimaryButton(c, "Increment").Clicked() {
-			s.n++
-		}
+func counter() {
+	n := ui.NewSignal(0)
+	ui.Column().Style(ui.Style{
+		Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12,
+	}).Children(func() {
+		ui.Textf("%d", n).Style(ui.Style{FontSize: 40, FontWeight: s.Bold})
+		ui.PrimaryButton("Increment").OnClick(func() {
+			n.Update(func(v int) int { return v + 1 })
+		})
 	})
 }
 
 func main() {
-	s := &counter{}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Counter",
-			Content: ui.View(s.view),
+			Content: ui.View(counter),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
