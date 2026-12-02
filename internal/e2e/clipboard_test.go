@@ -23,6 +23,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -56,6 +57,9 @@ func clipboardTestData(provider func() ([]byte, error)) transfer.Data {
 	)
 }
 
+// clipboardPeer runs a real, independent native clipboard client. It does
+// not start any window or webview. The parent app's loop stays running while
+// this process requests delayed representations or owns a foreign selection.
 func clipboardPeer(mode string) {
 	mygo.App.SetName("MyGoClipboardPeer")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
@@ -135,6 +139,64 @@ func preserveClipboard(t *testing.T) {
 			mygo.Clipboard.Clear()
 		}
 	})
+}
+
+func TestUnifiedClipboardNativeRoundTrip(t *testing.T) {
+	preserveClipboard(t)
+	var calls, releases atomic.Int32
+	d := clipboardTestData(func() ([]byte, error) { calls.Add(1); return []byte{0, 1, 2, 0}, nil })
+	w := newWindow(t, mygo.WindowOptions{Hidden: true, Content: ui.View(func(c *ui.Context) { ui.Box(c) })})
+	if err := mygo.Clipboard.Write(d, mygo.ClipboardOptions{OnRelease: func() { releases.Add(1) }}); err != nil {
+		t.Fatal(err)
+	}
+	if f := mygo.Clipboard.Formats(); !slices.Equal(f, d.Formats()) || calls.Load() != 0 {
+		t.Fatalf("lazy discovery %v, calls %d", f, calls.Load())
+	}
+	w.Destroy()
+	if calls.Load() != 0 || releases.Load() != 0 {
+		t.Fatal("window destruction requested or released clipboard providers")
+	}
+	local, err := mygo.Clipboard.Read(transfer.Text)
+	if err != nil || len(local.Items()) != 2 || calls.Load() != 0 {
+		t.Fatalf("local items %d, calls %d: %v", len(local.Items()), calls.Load(), err)
+	}
+	r := readClipboardPeer(t, d.Formats()...)
+	for _, f := range d.Formats() {
+		want, _ := d.Read(f)
+		if !bytes.Equal(r.Values[f], want) {
+			t.Errorf("foreign %s: %v, want %v", f, r.Values[f], want)
+		}
+	}
+	// One invocation for the native snapshot; d.Read above invokes its
+	// independent original provider cache once as well.
+	if calls.Load() != 2 {
+		t.Fatalf("provider calls %d", calls.Load())
+	}
+	if r.Text != clipboardText+"\nsecond" || r.HTML != clipboardHTML {
+		t.Fatalf("native conveniences: %q, %q", r.Text, r.HTML)
+	}
+	if img, err := png.Decode(bytes.NewReader(r.Image)); err != nil || img.Bounds().Dx() != 2 {
+		t.Fatalf("native image: %v", err)
+	}
+	if runtime.GOOS == "darwin" && r.Items != 2 {
+		t.Fatal("AppKit lost item boundaries")
+	}
+	if err := mygo.Clipboard.Flush(); err != nil && !errors.Is(err, mygo.ErrClipboardPersistence) {
+		t.Fatal(err)
+	}
+	eventually(t, "clipboard provider release", func() bool { return releases.Load() == 1 })
+	r = readClipboardPeer(t, clipboardCustom)
+	if !bytes.Equal(r.Values[clipboardCustom], []byte{0, 1, 2, 0}) {
+		t.Fatalf("flushed custom bytes: %v", r.Values[clipboardCustom])
+	}
+	mygo.Clipboard.Clear()
+	mygo.RunOnMain(func() {})
+	if releases.Load() != 1 {
+		t.Fatal("native source released twice")
+	}
+	if b, err := local.Read(transfer.Text); err != nil || string(b) != clipboardText+"\nsecond" {
+		t.Fatal("read snapshot depended on a closed window/clipboard owner")
+	}
 }
 
 func TestUnifiedClipboardConcealed(t *testing.T) {
