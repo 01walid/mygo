@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/internal/platform"
+
 // What widgets of their own use, as the code editor of package
 // ui/editor: an element that places its children itself, as a virtual
 // list does its rows, the wheel, and the modifier keys held.
@@ -193,3 +195,38 @@ func (el Element) OnScroll(fn func(dx, dy float32) bool) Element {
 
 // Modifiers returns the modifier keys held, as of the last input event.
 func (c *Context) Modifiers() Modifiers { return c.e.mods }
+
+// Access has fn tell assistive technology more of the element as it
+// reads the window, after what its role, label and state tell: a code
+// editor's text, its selection and where its lines show (Value,
+// SelStart, LineBoxes). fn runs as the tree is read; mark the element
+// with Relayout or Repaint as what it tells changes.
+func (el Element) Access(fn func(n *platform.AccessNode)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).access = fn
+	}
+	return el
+}
+
+// AccessChildren has fn add nodes inside the element for assistive
+// technology beyond its children, as a diff's side the lines in view,
+// each read as what it is: add appends a node under parent, its Parent
+// set. IDs must not be the engine's: mix the parent's ID with the
+// node's own, the same from frame to frame.
+func (el Element) AccessChildren(fn func(parent *platform.AccessNode, add func(platform.AccessNode))) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).accessIn = func(t *platform.AccessTree, parent int) {
+			if parent < 0 {
+				return
+			}
+			p := t.Nodes[parent]
+			handle(func() {
+				fn(&p, func(n platform.AccessNode) {
+					n.Parent = parent
+					t.Nodes = append(t.Nodes, n)
+				})
+			})
+		}
+	}
+	return el
+}

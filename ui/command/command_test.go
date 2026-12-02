@@ -240,6 +240,7 @@ func TestDisabledAndLocale(t *testing.T) {
 	s.Open.Set(false)
 	tt.Frame()
 	tt.SetLocale("zh-Hans")
+	t.Cleanup(func() { tt.SetLocale("") })
 	click(t, tt, "Open palette")
 	tt.Type("nope")
 	if tt.HasText("No results") || len(tt.Texts()) == 0 {

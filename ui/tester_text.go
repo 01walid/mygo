@@ -16,8 +16,13 @@ func (t *Tester) ClickCount(p Point, clicks int) {
 }
 
 // Compose shows s as what an input method composes in the element with
-// the focus, its caret caret runes in; Type commits it.
+// the focus, its caret caret runes in; Type commits it. Nothing is
+// composed while the element turned input methods off, as on the
+// desktop.
 func (t *Tester) Compose(s string, caret int) {
+	if t.h.input.Active && t.h.input.NoInputMethod {
+		return
+	}
 	t.e.event(platform.SurfaceEvent{Kind: platform.TextComposition, Text: s, Caret: caret})
 	t.Frame()
 }
@@ -50,9 +55,13 @@ func (t *Tester) OpenedURLs() []string { return t.h.opened }
 func (h *testHost) openURL(url string) { h.opened = append(h.opened, url) }
 
 // SetLocale sets the language of the window's interface, as a BCP 47 tag
-// (Context.Locale).
+// (Context.Locale), which text naming no language of its own is shaped
+// in, as a window does when the system's changes. The text system is the
+// process's: set it back to "" once done.
 func (t *Tester) SetLocale(tag string) {
 	t.h.lang = tag
+	t.e.text.SetLanguage(tag)
+	t.e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 	t.Frame()
 }
 

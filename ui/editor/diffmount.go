@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/internal/platform"
 	"math"
 
 	"github.com/egoist/mygo/internal/l10n"
@@ -418,12 +419,22 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 		default:
 			return
 		}
-		label := s.Header
+		label, desc := s.Header, ""
 		if s.Lines > 0 {
 			label = tx.UnmodifiedLines(s.Lines)
+			// Which lines it collapses, as their numbers show once
+			// expanded.
+			g := d.gapList[b.hunk]
+			oldFrom, newFrom := g.hideA+1, g.hideB+1
+			if desc = tx.UnmodifiedLineNumbers(newFrom, newFrom+g.hidden-1); oldFrom != newFrom {
+				desc = tx.UnmodifiedLineNumbersOldNew(oldFrom, oldFrom+g.hidden-1, newFrom, newFrom+g.hidden-1)
+			}
 		}
 		n := d.elem(key, func(c *ui.Context, e ui.Element) {
 			e.Role(ui.RoleGroup).Label(label).Style(ui.Style{Cursor: ui.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+			if desc != "" {
+				e.Access(func(n *platform.AccessNode) { n.Description = desc })
+			}
 			render(c, e, s)
 		})
 		y := float32(math.Round((top-ed.scrollY)*float64(ed.scaleOr1()))) / ed.scaleOr1()

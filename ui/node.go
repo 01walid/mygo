@@ -155,6 +155,9 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// access tells assistive technology more of the node, after what the
+	// engine tells (Element.Access).
+	access func(n *platform.AccessNode)
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
