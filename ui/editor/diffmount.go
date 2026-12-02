@@ -403,7 +403,7 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 	if len(h.blocks) == 0 || h.n == 0 {
 		return
 	}
-	y0, y1 := ed.scrollY, ed.scrollY+float64(ed.viewH)
+	y0, y1 := ed.viewRange()
 	ed.eachBlock(h.lineAt(y0), min(h.lineAt(y1), h.n-1), func(b *block, top float64) {
 		s := &DiffSeparator{d: d, Step: d.expansionLines(), theme: ct, font: ed.view.font}
 		if d.Layout != DiffUnified {
@@ -449,7 +449,8 @@ func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
 	if h.n == 0 {
 		return
 	}
-	first, last := h.lineAt(ed.scrollY), h.lineAt(ed.scrollY+float64(ed.viewH))
+	y0, y1 := ed.viewRange()
+	first, last := h.lineAt(y0), h.lineAt(y1)
 	side := DiffNew
 	if old {
 		side = DiffOld
@@ -538,7 +539,8 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	if h.n == 0 {
 		return
 	}
-	first, last := h.lineAt(ed.scrollY), h.lineAt(ed.scrollY+float64(ed.viewH))
+	y0, y1 := ed.viewRange()
+	first, last := h.lineAt(y0), h.lineAt(y1)
 	active := d.activeHunk()
 	if active < 0 || active >= len(d.model.hunks) {
 		return
@@ -567,7 +569,7 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 		line = min(line, v.text.LineCount()-1)
 		top = h.geometry(line).rows
 	}
-	if top < ed.scrollY-float64(v.lineHeight) || top > ed.scrollY+float64(ed.viewH) {
+	if top < y0-float64(v.lineHeight) || top > y1 {
 		return
 	}
 	render := d.RenderHunkActions

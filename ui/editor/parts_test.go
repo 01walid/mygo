@@ -714,3 +714,79 @@ func shows(tt *tester, s string) bool {
 	_, ok := tt.Find(s)
 	return ok
 }
+
+// manyChanges returns texts of 20,000 lines, every 50th changed.
+func manyChanges() (old, nw string) {
+	var lines []string
+	for i := range 20000 {
+		lines = append(lines, "line "+strconv.Itoa(i))
+	}
+	old = strings.Join(lines, "\n")
+	for i := 0; i < len(lines); i += 50 {
+		lines[i] = "changed " + strconv.Itoa(i)
+	}
+	return old, strings.Join(lines, "\n")
+}
+
+// A long diff that fits its content makes the separators of the folded
+// lines in view of the scroll container it is in, not all of its own.
+func TestDiffFitContentBuildsSeparatorsInView(t *testing.T) {
+	old, nw := manyChanges()
+	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
+		built := 0
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
+		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+			built++
+			DefaultSeparator(c, sep, s)
+		}
+		tt := newTester(func(c *ui.Context) {
+			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		}, 800, 600)
+		waitCompared(t, tt, d)
+		tt.Frame()
+		tt.Frame()
+		if built == 0 || built > 100 {
+			t.Errorf("layout %v: the first frames made %d of the diff's 400 separators", layout, built)
+		}
+		built = 0
+		tt.Scroll(400, 300, 0, 200)
+		if built > 20 {
+			t.Errorf("layout %v: scrolling 200 made %d separators", layout, built)
+		}
+		if n := len(d.elems); n == 0 || n > 100 {
+			t.Errorf("layout %v: %d of the diff's 400 separators are elements", layout, n)
+		}
+	}
+}
+
+// A long diff that fits its content shows the separators that come into
+// view as its scroll container jumps far, in one wheel's turn or a scroll
+// bar's drag, with the frames the scroll asks for.
+func TestDiffFitContentBuildsSeparatorsScrolledTo(t *testing.T) {
+	old, nw := manyChanges()
+	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
+		var labels []string
+		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+			l := "separator " + strconv.Itoa(s.a)
+			labels = append(labels, l)
+			ui.Text(c, l)
+		}
+		tt := newTester(func(c *ui.Context) {
+			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		}, 800, 600)
+		waitCompared(t, tt, d)
+		tt.Frame()
+		tt.Frame()
+		tt.Scroll(400, 300, 0, 3000)
+		shown := 0
+		for _, l := range labels {
+			if r, ok := tt.Find(l); ok && r.Y+r.H > 0 && r.Y < 600 {
+				shown++
+			}
+		}
+		if shown == 0 {
+			t.Errorf("layout %v: no separator shown in view after scrolling 3000", layout)
+		}
+	}
+}
