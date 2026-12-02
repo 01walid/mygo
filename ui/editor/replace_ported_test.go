@@ -28,6 +28,9 @@ func TestReplacementsHide(t *testing.T) {
 	if got := ct.st.Buffer.String(); got != src {
 		t.Fatalf("the buffer holds %q", got)
 	}
+	if n, _ := accessOf(ct.tt, ui.RoleTextField, ""); n.Value != src {
+		t.Fatalf("assistive technology reads %q", n.Value)
+	}
 	ct.st.Select(0, len(src))
 	if got := ct.st.SelectedText(); got != src {
 		t.Fatalf("selected %q", got)
@@ -146,8 +149,8 @@ func TestReplacementsAccessible(t *testing.T) {
 	if _, ok := accessOf(ct.tt, ui.RoleButton, "Toggle"); !ok {
 		t.Fatal("the button in it isn't seen")
 	}
-	if _, ok := accessOf(ct.tt, ui.RoleTextField, ""); !ok {
-		t.Fatal("the text field isn't seen")
+	if field, ok := accessOf(ct.tt, ui.RoleTextField, ""); !ok || field.Value != "abXXXcd" {
+		t.Fatalf("the text field reads %q (%v)", field.Value, ok)
 	}
 	ct.st.Find("X")
 	ct.tt.Frame()

@@ -71,6 +71,9 @@ func TestBlocksBetweenLines(t *testing.T) {
 	if _, ok := accessOf(ct.tt, ui.RoleImage, "Under"); !ok {
 		t.Fatal("assistive technology doesn't see the block's label")
 	}
+	if n, _ := accessOf(ct.tt, ui.RoleTextField, ""); n.Value != src {
+		t.Fatalf("assistive technology reads %q", n.Value)
+	}
 	// A press on it puts the caret in the line next to it.
 	ct.tt.ClickAt(under.X+1, under.Y+under.H/2)
 	if got := ct.st.Buffer.Pos(ct.st.Cursor()).Line; got != 0 {
@@ -106,6 +109,10 @@ func TestBlocksStandIn(t *testing.T) {
 	}
 	if got := ed.view.heights.lineAt(lh + 30); got != 1 {
 		t.Fatalf("the height of the block is line %d's", got)
+	}
+	// The table's text reads as the cells it shows.
+	if n, _ := accessOf(ct.tt, ui.RoleTextField, ""); !strings.Contains(n.Value, ": a :") {
+		t.Fatalf("assistive technology reads %q", n.Value)
 	}
 
 	// A press on it puts the caret at its start, for the app to show the

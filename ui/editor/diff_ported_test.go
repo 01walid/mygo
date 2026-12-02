@@ -56,11 +56,13 @@ func TestDiffOneEmptyLine(t *testing.T) {
 		name     string
 		old, new string
 		patch    []FilePatch
+		role     ui.AccessRole
+		number   [2]string // read in a split view, and in a unified one
 	}{
-		{"added", "", "\n", nil},
-		{"added patch", "", "", added},
-		{"deleted", "\n", "", nil},
-		{"deleted patch", "", "", deleted},
+		{"added", "", "\n", nil, ui.RoleInsertion, [2]string{"Line 1", "Line 1"}},
+		{"added patch", "", "", added, ui.RoleInsertion, [2]string{"Line 1", "Line 1"}},
+		{"deleted", "\n", "", nil, ui.RoleDeletion, [2]string{"Line 1", "Old line 1"}},
+		{"deleted patch", "", "", deleted, ui.RoleDeletion, [2]string{"Line 1", "Old line 1"}},
 	} {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d, top := &DiffState{Old: NewBuffer(c.old), New: NewBuffer(c.new), Layout: layout, FitContent: true}, 0.0
@@ -77,6 +79,10 @@ func TestDiffOneEmptyLine(t *testing.T) {
 			}
 			if h := d.root.Bounds().H; float64(h) != top+lh {
 				t.Errorf("%s, layout %v: the viewer is %v high, want %v", c.name, layout, h, top+lh)
+			}
+			line, ok := accessOf(tt, c.role, "")
+			if !ok || line.Description != c.number[layout] || float64(line.Bounds.Y) != top || float64(line.Bounds.H) != lh {
+				t.Errorf("%s, layout %v: the line is read %q at %+v (%v), want %q at %v", c.name, layout, line.Description, line.Bounds, ok, c.number[layout], top)
 			}
 		}
 	}
