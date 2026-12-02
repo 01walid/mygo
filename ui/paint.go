@@ -94,6 +94,9 @@ type Painter struct {
 	// copying says the painter paints a copy of an element elsewhere, as
 	// one a drag shows under the pointer.
 	copying bool
+	// layerOf is the element with an Effect whose content the painter
+	// paints, into the effect's layer (effect.go).
+	layerOf nodeID
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -149,6 +152,11 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 	p.s.Stops = append(p.s.Stops, p.prev.Stops[st0:st0+n.stN]...)
 	base := len(p.s.Ops)
 	p.s.Ops = append(p.s.Ops, p.prev.Ops[op0:op0+n.opN]...)
+	if len(p.prev.Effects) > 0 && copyEffects != nil {
+		// Shaders' effects, with their words, which the last scene's
+		// lists hold (effect.go).
+		copyEffects(p, base, dGl)
+	}
 	if dGl == 0 && dSt == 0 {
 		return
 	}
@@ -168,6 +176,9 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 // self paints a box or a text at (x, y), then its children.
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
+	if xe := e.ext[id]; xe != nil && xe.fx != nil && p.layerOf != id && paintEffect(p, id, xe.fx, x, y) {
+		return
+	}
 	n := e.n(id)
 	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
@@ -179,7 +190,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if p.opacity <= 0 {
 		return
 	}
-	if m, ok := e.matrixOf(id, box); ok {
+	if m, ok := e.matrixOf(id, box); ok && p.layerOf != id {
+		// (An effect's content renders unposed: the effect is posed.)
 		p.xf = p.xf.Mul(m.Pixels(p.scale))
 		p.clip = unbounded
 	}
