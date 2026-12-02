@@ -93,8 +93,8 @@ func TestHighlighterAPI(t *testing.T) {
 	})}
 	st := &State{Buffer: NewBuffer("fn a() do\n  body\nend"), Indent: IndentSpaces, TabSize: 2}
 	st.Buffer.SetLanguage(lang)
-	tt := newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	tt := newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 500, 300)
 	tt.Frame()
 	if made == nil {
@@ -208,8 +208,8 @@ func TestHighlighterHearsEditsBeforeLayout(t *testing.T) {
 	})}
 	st := &State{Buffer: NewBuffer("")}
 	st.Buffer.SetLanguage(lang)
-	tt := newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	tt := newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 500, 300)
 	tt.Frame()
 	st.Buffer.Set("SELECT 1")

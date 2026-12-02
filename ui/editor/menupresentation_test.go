@@ -10,9 +10,10 @@ import (
 // menus (ui.Context.SetMenuPresentation).
 func TestCodeEditorMenuDrawnInTheWindow(t *testing.T) {
 	st := &State{Buffer: NewBuffer("hello world")}
-	tt := newTester(func(c *ui.Context) {
+	tt := newTester(func() {
+		c := ui.Current()
 		c.SetMenuPresentation(ui.PopoverMenus)
-		focus(View(c, st).Style(fillStyle))
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	tt.Frame()
 	tt.RightClickAt(ui.Point{X: 300, Y: 200})

@@ -4,18 +4,19 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	groupTitle = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(4, 0, 0, 0)}
-	group      = ui.Style{Gap: 6, Padding: ui.Pad(0, 0, 0, 12)}
+	groupTitle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 0, 0, 0)}
+	group      = ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}
 	switches   = ui.Style{Width: 240, Gap: 10}
 	wide       = ui.Style{Width: 280}
 )
 
 func init() {
-	demo("checkbox", func(c *ui.Context) {
+	demo("checkbox", func() {
 		sync, hidden, reloads := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(0)
 		mail, calendar, messages := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
 		// Showing hidden files reloads the list, as an app would.
@@ -23,33 +24,33 @@ func init() {
 			hidden.Get()
 			reloads.Update(inc)
 		})
-		ui.Column(c).Style(column).Children(func() {
-			ui.Checkbox(c, sync, "Sync across devices")
-			ui.Checkbox(c, hidden, "Show hidden files")
-			ui.Text(c, "Notifications").Style(groupTitle)
-			ui.Column(c).Style(group).Label("Notifications").Role(ui.RoleGroup).Children(func() {
-				ui.Checkbox(c, mail, "Mail")
-				ui.Checkbox(c, calendar, "Calendar")
-				ui.Checkbox(c, messages, "Messages")
+		ui.Column().Style(column).Children(func() {
+			ui.Checkbox(sync, "Sync across devices")
+			ui.Checkbox(hidden, "Show hidden files")
+			ui.Text("Notifications").Style(groupTitle)
+			ui.Column().Style(group).Label("Notifications").Role(ui.RoleGroup).Children(func() {
+				ui.Checkbox(mail, "Mail")
+				ui.Checkbox(calendar, "Calendar")
+				ui.Checkbox(messages, "Messages")
 			})
 		})
-		status(c, func() string { return fmt.Sprintf("Reloaded %d times", reloads.Get()-1) })
+		status(func() string { return fmt.Sprintf("Reloaded %d times", reloads.Get()-1) })
 	})
 
-	demo("switch", func(c *ui.Context) {
+	demo("switch", func() {
 		wifi, bluetooth := ui.NewSignal(true), ui.NewSignal(false)
-		ui.Column(c).Style(switches).Children(func() {
+		ui.Column().Style(switches).Children(func() {
 			for _, s := range []struct {
 				label string
 				on    *ui.Signal[bool]
 			}{{"Wi-Fi", wifi}, {"Bluetooth", bluetooth}} {
-				ui.Row(c).Style(row.With(ui.Style{Gap: 12})).Children(func() {
-					ui.Text(c, s.label).Style(grow)
-					ui.Switch(c, s.on, "").Label(s.label)
+				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+					ui.Text(s.label).Style(grow)
+					ui.Switch(s.on, "").Label(s.label)
 				})
 			}
 		})
-		status(c, func() string {
+		status(func() string {
 			return fmt.Sprintf("Wi-Fi %s, Bluetooth %s", choicesOnOff(wifi.Get()), choicesOnOff(bluetooth.Get()))
 		})
 	})
@@ -57,47 +58,47 @@ func init() {
 	notYet("radio", "Radio and RadioGroup")
 
 	prices := map[string]string{"Free": "$0", "Pro": "$12", "Team": "$30"}
-	demo("select", func(c *ui.Context) {
+	demo("select", func() {
 		plan := ui.NewSignal("Pro")
-		ui.Row(c).Style(row.With(ui.Style{Gap: 10})).Children(func() {
-			ui.Text(c, "Plan")
-			ui.Select(c, plan, []string{"Free", "Pro", "Team"}).Label("Plan")
+		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+			ui.Text("Plan")
+			ui.Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
 		})
-		status(c, func() string { return fmt.Sprintf("%s: %s a month", plan.Get(), prices[plan.Get()]) })
+		status(func() string { return fmt.Sprintf("%s: %s a month", plan.Get(), prices[plan.Get()]) })
 	})
 
-	demo("slider", func(c *ui.Context) {
+	demo("slider", func() {
 		volume, quality := ui.NewSignal(35.0), ui.NewSignal(75.0)
 		// The quality steps by 25: what the slider sets snaps to a step.
 		ui.Effect(func() {
 			v := quality.Get()
 			quality.Set(math.Round(v/25) * 25)
 		})
-		ui.Slider(c, volume, 0, 100).Label("Volume").Style(wide)
-		status(c, func() string { return fmt.Sprintf("Volume: %.0f", volume.Get()) })
-		ui.Slider(c, quality, 0, 100).Label("Quality").Style(wide)
-		status(c, func() string { return fmt.Sprintf("Quality: %.0f%%", quality.Get()) })
+		ui.Slider(volume, 0, 100).Label("Volume").Style(wide)
+		status(func() string { return fmt.Sprintf("Volume: %.0f", volume.Get()) })
+		ui.Slider(quality, 0, 100).Label("Quality").Style(wide)
+		status(func() string { return fmt.Sprintf("Quality: %.0f%%", quality.Get()) })
 	})
 
 	notYet("range-slider", "RangeSlider")
 
-	demo("stepper", func(c *ui.Context) {
+	demo("stepper", func() {
 		copies := ui.NewSignal(2.0)
-		ui.Row(c).Style(row.With(ui.Style{Gap: 6})).Children(func() {
-			ui.Text(c, func() string {
+		ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+			ui.Text(func() string {
 				if copies.Get() == 1 {
 					return "1 copy"
 				}
 				return fmt.Sprintf("%.0f copies", copies.Get())
 			})
-			ui.Stepper(c, copies, 1, 99, 1).Label("Copies")
+			ui.Stepper(copies, 1, 99, 1).Label("Copies")
 		})
 	})
 
-	demo("rating", func(c *ui.Context) {
+	demo("rating", func() {
 		stars := ui.NewSignal(3)
-		ui.Rating(c, stars, 5).Label("Rating")
-		status(c, func() string {
+		ui.Rating(stars, 5).Label("Rating")
+		status(func() string {
 			if stars.Get() == 0 {
 				return "Not rated: click a star"
 			}

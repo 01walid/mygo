@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/internal/reactive"
 	"math"
 	"slices"
 	"strconv"
@@ -10,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,10 +61,10 @@ type options struct {
 	onInput             func(InputEvent) bool
 	noInputMethod       bool
 	// The parts' render functions, nil for the editor's own.
-	renderFindBar     func(*ui.Context, ui.Element, *FindBar)
-	renderGoToLine    func(*ui.Context, ui.Element, *GoToLineBar)
-	renderCompletions func(*ui.Context, ui.Element, *CompletionMenu)
-	renderHover       func(*ui.Context, ui.Element, *HoverCard)
+	renderFindBar     func(ui.Element, *FindBar)
+	renderGoToLine    func(ui.Element, *GoToLineBar)
+	renderCompletions func(ui.Element, *CompletionMenu)
+	renderHover       func(ui.Element, *HoverCard)
 	// decor shows a diff in the editor.
 	decor decor
 	// noScrollbar draws no vertical scroll bar, as the old side of a split
@@ -142,8 +143,8 @@ type decor interface {
 }
 
 type lineLook struct {
-	bg, gutter, number ui.Color
-	bar                ui.Color
+	bg, gutter, number style.Color
+	bar                style.Color
 	stripes            bool   // the bar is striped, as deletions' are
 	sign               string // "+" or "-" in classic indicators
 }

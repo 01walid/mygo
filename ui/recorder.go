@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // A Recorder makes the frames of a view without a window, one after
@@ -70,7 +71,7 @@ type recordHost struct {
 
 func (h *recordHost) requestFrame()                            { h.asked = true }
 func (h *recordHost) present(s *scene.Scene)                   { h.last = s }
-func (h *recordHost) setCursor(Cursor)                         {}
+func (h *recordHost) setCursor(style.Cursor)                   {}
 func (h *recordHost) setTextInput(platform.TextInputState)     {}
 func (h *recordHost) updateAccessibility(*platform.AccessTree) {}
 func (h *recordHost) clipboard() clipboard                     { return &h.clip }
@@ -100,7 +101,7 @@ var recordEpoch = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // NewRecorder returns a Recorder of view, in frames of the size o gives.
 // The view runs now, once.
-func NewRecorder(view func(c *Context), o RecorderOptions) *Recorder {
+func NewRecorder(view func(), o RecorderOptions) *Recorder {
 	if o.Width <= 0 || o.Height <= 0 {
 		panic("ui: a Recorder's frames must have a size")
 	}
@@ -182,7 +183,7 @@ func (r *Recorder) Frame(at time.Duration, fn func()) *scene.Scene {
 	for range passes {
 		for p := h.takePosted(); len(p) > 0; p = h.takePosted() {
 			for _, fn := range p {
-				handle(fn)
+				e.handle(fn)
 			}
 		}
 		e.runTimers(r.now)

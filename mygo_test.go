@@ -2881,7 +2881,7 @@ func TestEvalWebViewDestroyed(t *testing.T) {
 // TestThemePreferencesDoNotReachNativeContent checks that a window that
 // draws itself queues no event for a page it does not have.
 func TestThemePreferencesDoNotReachNativeContent(t *testing.T) {
-	view := func(c *ui.Context) { ui.Text(c, "hello") }
+	view := func() { ui.Text("hello") }
 	w, fw, _ := contentWindow(t, view)
 	onMain(func() { fb.SetPreferences(platform.Preferences{TextScale: 2}) })
 	defer onMain(func() { fb.SetPreferences(platform.Preferences{}) })

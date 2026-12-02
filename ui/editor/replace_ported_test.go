@@ -89,9 +89,9 @@ func TestReplacementsElementTakesClick(t *testing.T) {
 	ct := newEditorTest(t, "", "abXXXcd")
 	clicks := 0
 	var got Replacement
-	ct.st.SetReplacements([]Replacement{{Start: 2, End: 5, Width: 30, Interactive: true, Content: func(c *ui.Context, e ui.Element, r Replacement) {
+	ct.st.SetReplacements([]Replacement{{Start: 2, End: 5, Width: 30, Interactive: true, Content: func(e ui.Element, r Replacement) {
 		e.Children(func() {
-			openButton(c, "Toggle", 0, 0, func() {
+			openButton("Toggle", 0, 0, func() {
 				clicks++
 				// Where the edits moved it.
 				for _, rr := range ct.st.Replacements() {
@@ -138,8 +138,8 @@ func TestReplacementsElementTakesClick(t *testing.T) {
 func TestReplacementsAccessible(t *testing.T) {
 	ct := newEditorTest(t, "", "abXXXcd")
 	ct.st.SetReplacements([]Replacement{{Start: 2, End: 5, Width: 30, Label: "Task", Interactive: true,
-		Content: func(c *ui.Context, e ui.Element, r Replacement) {
-			e.Children(func() { openButton(c, "Toggle", 0, 0, func() {}) })
+		Content: func(e ui.Element, r Replacement) {
+			e.Children(func() { openButton("Toggle", 0, 0, func() {}) })
 		}}})
 	ct.tt.Frame()
 	ct.tt.Frame()

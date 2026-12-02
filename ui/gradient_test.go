@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // A path filled with a linear gradient shows its first color at the start
@@ -13,11 +15,11 @@ func TestFillPathGradient(t *testing.T) {
 		g          LinearGradient
 		start, end [2]int
 	}{
-		{LinearGradient{From: RGB(255, 0, 0), To: RGB(0, 0, 255), Angle: 90}, [2]int{12, 50}, [2]int{88, 50}},
-		{LinearGradient{Stops: []GradientStop{{RGB(255, 0, 0), 0}, {RGB(0, 0, 255), 1}}, Angle: 180}, [2]int{50, 12}, [2]int{50, 88}},
+		{LinearGradient{From: style.RGB(255, 0, 0), To: style.RGB(0, 0, 255), Angle: 90}, [2]int{12, 50}, [2]int{88, 50}},
+		{LinearGradient{Stops: []GradientStop{{style.RGB(255, 0, 0), 0}, {style.RGB(0, 0, 255), 1}}, Angle: 180}, [2]int{50, 12}, [2]int{50, 88}},
 	} {
-		tt := NewTester(func(c *Context) {
-			Box(c).Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
+		tt := NewTester(func() {
+			Box().Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
 				var path Path
 				path.MoveTo(r.X+10, r.Y+10).LineTo(r.X+90, r.Y+10).LineTo(r.X+90, r.Y+90).LineTo(r.X+10, r.Y+90).Close()
 				p.FillPathGradient(&path, tc.g)
@@ -39,9 +41,10 @@ func TestFillPathGradient(t *testing.T) {
 
 // Render draws a view without a window, at the scale it is given.
 func TestRender(t *testing.T) {
-	img := Render(func(c *Context) {
-		c.Root().Style(Style{Background: Transparent})
-		Box(c).Style(Style{Width: 10, Height: 10, Background: RGB(255, 0, 0)})
+	img := Render(func() {
+		c := cur()
+		c.Root().Style(Style{Background: style.Transparent})
+		Box().Style(Style{Width: 10, Height: 10, Background: style.RGB(255, 0, 0)})
 	}, 20, 20, 2)
 	if img.Bounds().Dx() != 40 {
 		t.Fatalf("rendered %v", img.Bounds())
@@ -61,10 +64,10 @@ func TestImageRegionOptions(t *testing.T) {
 	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
 	img.Set(1, 0, color.RGBA{0, 0, 255, 255})
 	b := NewBitmap(img).Pixelated()
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 0, W: 20, H: 10}, ImageOptions{FlipX: true})
-			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 20, W: 20, H: 10}, ImageOptions{Tint: RGBA(0, 0, 0, 1)})
+			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 20, W: 20, H: 10}, ImageOptions{Tint: style.RGBA(0, 0, 0, 1)})
 		})
 	}, 40, 40)
 	out := tt.Image()

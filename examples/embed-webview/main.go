@@ -12,6 +12,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,17 +55,17 @@ type app struct {
 }
 
 var (
-	fill    = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	sidebar = ui.Style{Width: ui.Px(180), Padding: ui.Pad(12, 8), Gap: 4, Background: ui.Palette.Surface}
-	tabItem = ui.Style{Padding: ui.Pad(6, 10), Radius: 6, Hover: &ui.Style{Background: ui.Palette.Border}}
-	tabOn   = tabItem.With(ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText})
-	toolbar = ui.Style{Padding: ui.Pad(8, 12), Gap: 8}
-	pane    = ui.Style{Grow: 1, Padding: ui.Pad(0, 12, 12, 12)}
-	page    = ui.Style{Grow: 1, Radius: 12, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	badge   = ui.Style{Position: ui.Absolute, Top: 12, Right: 24, Padding: ui.Pad(4, 10), Radius: 12, Background: ui.Palette.Accent,
-		Shadow: ui.Shadow{Y: 2, Blur: 8, Color: ui.RGBA(0, 0, 0, 60)}}
-	badgeText = ui.Style{TextColor: ui.Palette.AccentText, FontSize: 12, FontWeight: ui.Bold}
-	muted     = ui.Style{TextColor: ui.Palette.TextMuted}
+	fill    = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	sidebar = ui.Style{Width: s.Px(180), Padding: s.Pad(12, 8), Gap: 4, Background: s.Palette.Surface}
+	tabItem = ui.Style{Padding: s.Pad(6, 10), Radius: 6, Hover: &ui.Style{Background: s.Palette.Border}}
+	tabOn   = tabItem.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
+	toolbar = ui.Style{Padding: s.Pad(8, 12), Gap: 8}
+	pane    = ui.Style{Grow: 1, Padding: s.Pad(0, 12, 12, 12)}
+	page    = ui.Style{Grow: 1, Radius: 12, BorderWidth: 1, BorderColor: s.Palette.Border}
+	badge   = ui.Style{Position: s.Absolute, Top: 12, Right: 24, Padding: s.Pad(4, 10), Radius: 12, Background: s.Palette.Accent,
+		Shadow: s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 60)}}
+	badgeText = ui.Style{TextColor: s.Palette.AccentText, FontSize: 12, FontWeight: s.Bold}
+	muted     = ui.Style{TextColor: s.Palette.TextMuted}
 )
 
 // shown returns the tab shown.
@@ -100,17 +101,18 @@ func (a *app) do(fn func(p *mygo.Page)) func() {
 	}
 }
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
 	ui.Effect(func() {
 		zoom := map[string]float64{"75%": 0.75, "100%": 1, "125%": 1.25, "150%": 1.5}[a.zoom.Get()]
 		for _, t := range a.tabs.Get() {
 			t.view.Page().SetZoomFactor(zoom)
 		}
 	})
-	ui.Row(c).Style(fill).Children(func() {
-		ui.Column(c).Style(sidebar).Children(func() {
-			ui.For(c, a.tabs, func(t *tab) string { return t.id }, func(c *ui.Context, t *tab) {
-				ui.Box(c).Focusable().Role(ui.RoleButton).
+	ui.Row().Style(fill).Children(func() {
+		ui.Column().Style(sidebar).Children(func() {
+			ui.For(a.tabs, func(t *tab) string { return t.id }, func(t *tab) {
+				ui.Box().Focusable().Role(ui.RoleButton).
 					Style(func() ui.Style {
 						if a.tab.Get() == t.id {
 							return tabOn
@@ -118,44 +120,44 @@ func (a *app) view(c *ui.Context) {
 						return tabItem
 					}).
 					OnClick(func() { a.tab.Set(t.id) }).
-					Children(func() { ui.Text(c, t.title) })
+					Children(func() { ui.Text(t.title) })
 			})
 		})
-		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0)}).Children(func() {
-			ui.Row(c).Style(toolbar).Children(func() {
-				ui.Button(c, "‹").Label("Back").Disabled(func() bool { return !a.can((*mygo.Page).CanGoBack)() }).
+		ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0)}).Children(func() {
+			ui.Row().Style(toolbar).Children(func() {
+				ui.Button("‹").Label("Back").Disabled(func() bool { return !a.can((*mygo.Page).CanGoBack)() }).
 					OnClick(a.do((*mygo.Page).GoBack))
-				ui.Button(c, "›").Label("Forward").Disabled(func() bool { return !a.can((*mygo.Page).CanGoForward)() }).
+				ui.Button("›").Label("Forward").Disabled(func() bool { return !a.can((*mygo.Page).CanGoForward)() }).
 					OnClick(a.do((*mygo.Page).GoForward))
-				ui.Button(c, "Reload").OnClick(a.do((*mygo.Page).Reload))
+				ui.Button("Reload").OnClick(a.do((*mygo.Page).Reload))
 				// The menu shows over the page.
-				ui.PopoverMenuButton(c, "Menu", func(m *ui.Menu) {
+				ui.PopoverMenuButton("Menu", func(m *ui.Menu) {
 					m.Item("Like the note").OnClick(func() { (&Notes{a}).Like(context.Background()) })
 					m.Item("Open the dialog").OnClick(func() { a.dialog.Set(true) })
 					m.Item("Show a toast").OnClick(func() { c.Toast("Toasts show over the page too") })
 				})
-				ui.Select(c, a.zoom, []string{"75%", "100%", "125%", "150%"}).Style(ui.Style{Width: ui.Px(100)})
-				ui.Button(c, "?").Label("Help").Tooltip("Web views show under what MyGo paints after them.")
-				ui.Spacer(c)
-				ui.Textf(c, "%d likes", a.likes).Style(muted)
+				ui.Select(a.zoom, []string{"75%", "100%", "125%", "150%"}).Style(ui.Style{Width: s.Px(100)})
+				ui.Button("?").Label("Help").Tooltip("Web views show under what MyGo paints after them.")
+				ui.Spacer()
+				ui.Textf("%d likes", a.likes).Style(muted)
 			})
 			// The pages of the tabs, rounded, the one shown with a badge over
 			// its corner; the others hide and keep their pages.
-			ui.Column(c).Style(pane).Children(func() {
-				ui.For(c, a.tabs, func(t *tab) string { return t.id }, func(c *ui.Context, t *tab) {
-					ui.WebView(c, t.view).Style(page).Hidden(func() bool { return a.shown() != t })
+			ui.Column().Style(pane).Children(func() {
+				ui.For(a.tabs, func(t *tab) string { return t.id }, func(t *tab) {
+					ui.WebView(t.view).Style(page).Hidden(func() bool { return a.shown() != t })
 				})
-				ui.Row(c).Style(badge).Children(func() {
-					ui.Textf(c, "♥ %d", a.likes).Style(badgeText)
+				ui.Row().Style(badge).Children(func() {
+					ui.Textf("♥ %d", a.likes).Style(badgeText)
 				})
 			})
 		})
 	})
-	ui.Dialog(c, a.dialog, func(ui.Element) {
-		ui.Text(c, "A dialog over the page").Style(ui.Style{FontSize: 18, FontWeight: ui.Bold})
-		ui.Text(c, "Its backdrop takes the pointer: the page under it does not.").Style(muted)
-		ui.Row(c).Style(ui.Style{Gap: 8, Justify: ui.JustifyEnd}).Children(func() {
-			ui.PrimaryButton(c, "Done").OnClick(func() { a.dialog.Set(false) })
+	ui.Dialog(a.dialog, func(ui.Element) {
+		ui.Text("A dialog over the page").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
+		ui.Text("Its backdrop takes the pointer: the page under it does not.").Style(muted)
+		ui.Row().Style(ui.Style{Gap: 8, Justify: s.End}).Children(func() {
+			ui.PrimaryButton("Done").OnClick(func() { a.dialog.Set(false) })
 		})
 	})
 }

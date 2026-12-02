@@ -9,9 +9,15 @@ machine).
 
 ## The new API, in short
 
-- A view is a function `func(c *ui.Context)` that runs **once** and makes
-  elements: `ui.Box`, `ui.Column`, `ui.Row`, `ui.Text`, `ui.Textf`,
+- A view is a function `func()` that runs **once** and makes elements:
+  `ui.Box()`, `ui.Column()`, `ui.Row()`, `ui.Text(v)`, `ui.Textf`,
   widgets. `Element.Children(fn)` runs fn once, now, making the children.
+  Elements go into the current parent, which mounting, `Children`,
+  `Show`, `For`, `Dynamic`, layers and virtual rows set; one made
+  elsewhere panics ("ui.Button made outside a view: …"). The window's
+  services are methods of the `*ui.Context` that `ui.Current()` returns
+  while a view is made and while the window's handlers, effects, timers
+  and frames run; a goroutine takes it before it starts.
 - State is signals: `ui.NewSignal`, `ui.NewSignalFunc` (types `==`
   doesn't compare), `ui.NewMemo`, `ui.Effect`, `ui.NewSelector`,
   `ui.Batch`, `ui.Untrack`, `ui.OnCleanup`. Properties take a value, or a
@@ -28,14 +34,16 @@ machine).
   its own lays out its children with a virtual container (`virtual.go`,
   `flagVirtual`): see the comment at the top of that file.
 - Looks are one value, `ui.Style`, set with `Element.Style`. Its zero
-  fields are unset; `Style.With` merges. Colors of the theme are
-  `ui.Palette.X` tokens, resolved at paint. A widget gives its element a
+  fields are unset; `Style.With` merges. The values of its fields are in
+  package `style`, imported as `s` (`s.Fill`, `s.Center`, `s.Pad(8)`,
+  `s.Hex`); colors of the theme are `s.Palette.X` tokens, resolved at
+  paint (`Theme.Resolve`). A widget gives its element a
   base style with `baseStyle`, which the app's `Style` merges over.
   States: `Hover`, `Pressed`, `Focused`, `Disabled`, `Checked` styles.
 - Behavior is methods: `OnClick`, `OnHover`, `OnPointer`, `OnKey`,
   `OnFocus`, `Focusable`, `Disabled`, `Hidden`, `Checked`, `Label`,
   `Role`, `Draw` (custom painting with `*ui.Painter`), `Repaint`,
-  `Bounds`, `Focus`, `Ref`. `ui.Shortcut(c, mods, key, fn)`.
+  `Bounds`, `Focus`, `Ref`. `ui.Shortcut(mods, key, fn)`.
 - Handlers run between frames, batched and untracked. No `Clicked()`
   answered during a build, no bound `*string`: widgets take signals.
   `Context.After` runs one later (a Tester runs it as `Advance` passes
@@ -44,7 +52,7 @@ machine).
   gives it a base style with `Element.BaseStyle`, which the caller's
   `Style` merges over (a chart's plot and its area).
 - Colors that differ by appearance but are not the theme's are
-  `ui.LightDark(light, dark)`, resolved at paint as `Palette`'s are: a
+  `s.LightDark(light, dark)`, resolved at paint as `Palette`'s are: a
   theme change repaints and makes nothing (markdown's code and alerts).
 - Drawing: `Painter.FillPath`, `StrokePath` (`ui.Path` with caps, joins,
   dashes, trim and fill rules) and `StrokePolyline`, as masks in the
@@ -199,7 +207,7 @@ text in the language; `FrameRequested` counts what was posted. Apps
 without the editor grow by under 4 KB of code (counter-native: the
 translated replay, the caret's reveal, the wheel).
 
-Changed from the old API: `View(c, st)` and `DiffView(c, d)` return an
+Changed from the old API: `View(st)` and `DiffView(d)` return an
 element styled with `Style`; fields of a `State` or a `DiffState` set
 after it shows take `Refresh`; `Language` is `syntax.Language`, its
 `Highlighter` field a `HighlighterFunc` set as its `Tokenizer`; a
@@ -408,8 +416,14 @@ element takes the keyboard, not when the window loses it.
   `AlignSelf` and `TextAlign`: `Start`, `Center`, `End`, `Stretch`,
   `SpaceBetween`, `SpaceAround`, `SpaceEvenly`, a value that means
   nothing for a field acting as `Start`. `Style`, `Transition` and
-  `Theme` stay in `ui`, which does not alias what moved. Done once the
-  ports under way land, by one rewrite of everything.
+  `Theme` stay in `ui`, which does not alias what moved. Done
+  (2026-12-03), by one rewrite of everything with a go/types tool:
+  ui reads the values' unexported bits through small methods
+  (`Color.Token`, `Color.Pair`, `Length.Resolve`, `Length.Percent`,
+  `Edges.IsSet`, `Fraction.Value`), `Color.In(t)` became
+  `Theme.Resolve(c)` (the theme stays in ui), and `style.ParseHex` and
+  `style.Colors` (Palette's type) are new. counter-native's release
+  build went from 8,684,466 to 8,684,418 bytes.
 
 - Components do not take the window's context (2026-12-03, decided on
   the user's question): where new elements go is a stack of current
@@ -423,8 +437,17 @@ element takes the keyboard, not when the window loses it.
   `SetTheme`, `Post`, `Now`, toasts, `ShapeText`) are on the
   `*ui.Context` that `ui.Current()` returns, valid while a view is made
   and while the window's handlers run; goroutines capture it, as they
-  capture a context today. Done in the same rewrite as the move to
-  package `style`, once the ports under way land.
+  capture a context today. Done (2026-12-03), in the same rewrite: the
+  current contexts are a stack (`current`, its top in `top`) that
+  `Context.in` pushes as it sets the parent, and that the engine's
+  handlers (`engine.handle`), events, frames, timers, what
+  `Context.Post` runs and `ui.Effect`'s runs push too; a panic pops what
+  it left. Bodies that still use the window's services start with
+  `c := ui.Current()`; internal helpers keep a context parameter only
+  where they use it. Constructors whose first step makes an element read
+  the context with one load (`here`), so they still inline:
+  counter-native stayed at 8,684,450 bytes (32 more than before the
+  stack, for the stack itself).
 
 ## What is left
 
@@ -689,7 +712,7 @@ goes on to the Back key; `SurfaceLowMemory` lets go of shaped text.
 `PageView` and `PageDots`, `SwipeRow` (`SwipeState`), `Wheel`,
 `TimePicker`, `DatePicker` (wheels on both looks), `Zoomable` (a
 `*Signal[Zoom]`), `TopBar`, `BottomBar`, `FloatingButton`, `ListRow`,
-`Section`, `Switch`, `Ink(c, el)`. State is signals; what a finger
+`Section`, `Switch`, `Ink(el)`. State is signals; what a finger
 drags follows it through a `Pose` and springs to where it rests with a
 `Transition`, so a drag runs one binding and lays out nothing
 (TestPageView's budget). `examples/mobile` is back, its tabs made as

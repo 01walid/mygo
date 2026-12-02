@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,16 +20,16 @@ func TestAccessBusyAndCurrent(t *testing.T) {
 	var frames atomic.Int32
 	var loading atomic.Bool
 	loading.Store(true)
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Breadcrumbs(c, []string{"Home", "Settings"}, func(int) {}).Label("Path")
-			load := ui.Button(c, "Load")
-			messages := ui.Column(c).Label("Messages").Access(func(n *platform.AccessNode) {
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Breadcrumbs([]string{"Home", "Settings"}, func(int) {}).Label("Path")
+			load := ui.Button("Load")
+			messages := ui.Column().Label("Messages").Access(func(n *platform.AccessNode) {
 				if loading.Load() {
 					n.States |= platform.AccessBusy
 				}
 			}).Children(func() {
-				ui.Text(c, "Inbox")
+				ui.Text("Inbox")
 			})
 			load.OnClick(func() {
 				loading.Store(false)

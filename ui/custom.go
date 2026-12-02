@@ -1,6 +1,8 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // What widgets of their own use, as the code editor of package
 // ui/editor: an element that places its children itself, as a virtual
@@ -55,11 +57,11 @@ func (pl *placer) layout(full bool) {
 	if pl.follows {
 		pl.shown = e.shownPart(pl.id)
 	}
-	handle(func() { pl.p.Place(w, h) })
+	e.handle(func() { pl.p.Place(w, h) })
 	// An element as high as its content lays out again when placing it
 	// changed its height.
 	if n = e.n(pl.id); n.mpass != 0 {
-		if _, fixed := e.style(pl.id).Height.resolve(n.maxH); !fixed {
+		if _, fixed := e.style(pl.id).Height.Resolve(n.maxH); !fixed {
 			if _, ch := pl.p.ContentSize(); ch != pl.h {
 				e.mark(pl.id, dirtyLayout)
 			}
@@ -225,7 +227,7 @@ func (el Element) AccessChildren(fn func(parent *platform.AccessNode, add func(p
 				return
 			}
 			p := t.Nodes[parent]
-			handle(func() {
+			el.c.e.handle(func() {
 				fn(&p, func(n platform.AccessNode) {
 					n.Parent = parent
 					t.Nodes = append(t.Nodes, n)

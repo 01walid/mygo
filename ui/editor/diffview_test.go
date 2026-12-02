@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/internal/diff"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -131,8 +132,8 @@ func TestDiffViewer(t *testing.T) {
 	}
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(oldText.String()), New: NewBuffer(newText.String()), Layout: layout, Editable: true}
-		tt := newTester(func(c *ui.Context) {
-			DiffView(c, d).Style(fillStyle)
+		tt := newTester(func() {
+			DiffView(d).Style(fillStyle)
 		}, 900, 500)
 		tt.Frame()
 		if hs := d.Hunks(); len(hs) != 1 || hs[0] != (DiffHunk{100, 101, 100, 101}) {
@@ -191,9 +192,9 @@ func TestDiffViewerAlign(t *testing.T) {
 	for _, wrap := range []bool{false, true} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), ExpandUnchanged: true, Wrap: wrap,
 			Annotations:      []DiffAnnotation{{Side: DiffNew, Line: 2, Height: 40}, {Side: DiffOld, Line: 0, Height: 25}},
-			RenderAnnotation: func(c *ui.Context, a DiffAnnotation) { ui.Text(c, "note") }}
-		tt := newTester(func(c *ui.Context) {
-			DiffView(c, d).Style(fillStyle)
+			RenderAnnotation: func(a DiffAnnotation) { ui.Text("note") }}
+		tt := newTester(func() {
+			DiffView(d).Style(fillStyle)
 		}, 600, 400)
 		tt.Frame()
 		ha, hb := &d.eds[0].view.heights, &d.eds[1].view.heights
@@ -228,9 +229,9 @@ func TestDiffViewerAnnotationCollapsed(t *testing.T) {
 		for _, line := range []int{5, 39} {
 			d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw),
 				Annotations:      []DiffAnnotation{{Side: side, Line: line, Height: 40}},
-				RenderAnnotation: func(c *ui.Context, a DiffAnnotation) { ui.Text(c, "note") }}
-			tt := newTester(func(c *ui.Context) {
-				DiffView(c, d).Style(fillStyle)
+				RenderAnnotation: func(a DiffAnnotation) { ui.Text("note") }}
+			tt := newTester(func() {
+				DiffView(d).Style(fillStyle)
 			}, 600, 1000)
 			tt.Frame()
 			if tt.HasText("note") {
@@ -260,8 +261,8 @@ func TestDiffViewerLineSelection(t *testing.T) {
 	var got DiffLineRange
 	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\nx\nc\n"), Layout: DiffUnified, ExpandUnchanged: true,
 		LineSelection: true, OnLineSelection: func(r DiffLineRange) { got = r }}
-	tt := newTester(func(c *ui.Context) {
-		DiffView(c, d).Style(fillStyle)
+	tt := newTester(func() {
+		DiffView(d).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 	ed := &d.eds[1]
@@ -284,7 +285,7 @@ func TestDiffViewerLineSelectionDrag(t *testing.T) {
 	var got []DiffLineRange
 	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nB\nC\nD\ne\n"), Layout: DiffSplit, ExpandUnchanged: true,
 		LineSelection: true, OnLineSelection: func(r DiffLineRange) { got = append(got, r) }}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 400)
 	tt.Frame()
 	ed := &d.eds[1]
 	mid := func(line int) float32 {
@@ -328,7 +329,7 @@ func TestDiffViewerLineSelectionDrag(t *testing.T) {
 // Shift-click moves an end, and a drag from there keeps the other end.
 func TestDiffViewerLineSelectionShiftDrag(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\nf\n"), New: NewBuffer("A\nB\nC\nD\nE\nF\n"), Layout: DiffSplit, ExpandUnchanged: true, LineSelection: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 400)
 	tt.Frame()
 	ed := &d.eds[1]
 	mid := func(line int) float32 {
@@ -357,7 +358,7 @@ func TestDiffViewerLineSelectionShiftDrag(t *testing.T) {
 // the text do: their background and gutter tinted.
 func TestDiffViewerLineSelectionPaintsDeleted(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nX\nY\ne\n"), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 400)
 	tt.Frame()
 	ed := &d.eds[1]
 	lh := ed.view.lineHeight
@@ -391,7 +392,7 @@ func TestDiffViewerLineSelectionPaintsDeleted(t *testing.T) {
 // it goes over, and the added lines below them leave the selection be.
 func TestDiffViewerLineSelectionDragDeleted(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nX\nY\ne\n"), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 400)
 	tt.Frame()
 	ed := &d.eds[1]
 	above, _ := ed.view.heights.blocksOf(1)
@@ -426,7 +427,7 @@ func TestDiffViewerLineSelectionDragAutoscroll(t *testing.T) {
 		fmt.Fprintf(&nw, "line %d %s\n", i, strings.Repeat("x", 200))
 	}
 	d := &DiffState{Old: NewBuffer(old.String()), New: NewBuffer(nw.String()), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	ed := &d.eds[1]
 	ed.scrollX = 40
@@ -479,8 +480,8 @@ func TestDiffViewerActiveSide(t *testing.T) {
 	if c := at(); c != (caret{DiffNew, 0, -1, false}) || d.Cursor() != 0 {
 		t.Fatalf("before building: %+v, offset %d", c, d.Cursor())
 	}
-	tt := newTester(func(c *ui.Context) {
-		DiffView(c, d).Style(fillStyle)
+	tt := newTester(func() {
+		DiffView(d).Style(fillStyle)
 	}, 900, 500)
 	tt.Frame()
 	d.GoToHunk(1)
@@ -569,10 +570,10 @@ func TestDiffScrollsUnderAnnotation(t *testing.T) {
 	b[1] = "changed"
 	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: DiffUnified, ExpandUnchanged: true}
 	d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 1, Height: 300, Key: "comment"}}
-	d.RenderAnnotation = func(c *ui.Context, an DiffAnnotation) {
-		ui.Column(c).Style(fillStyle).Children(func() { ui.Text(c, "comment") })
+	d.RenderAnnotation = func(an DiffAnnotation) {
+		ui.Column().Style(fillStyle).Children(func() { ui.Text("comment") })
 	}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 400)
 	tt.Frame()
 	r, ok := tt.Find("comment")
 	if !ok {
@@ -626,7 +627,7 @@ func TestDiffScrollsOverSeparator(t *testing.T) {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d := tc.diff()
 			d.Layout = layout
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 			tt.Frame()
 			tt.Frame()
 			var r ui.Rect
@@ -662,7 +663,7 @@ func TestDiffFindMatchesTheShownLines(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n"))}
 		d.Layout = layout
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 		tt.Frame()
 		tt.Frame()
 		d.Find("line 500")
@@ -721,7 +722,7 @@ func TestDiffFindMatchesTheShownLines(t *testing.T) {
 	// The old side finds by its own hidden lines: the same query over the
 	// same gap of its text (split).
 	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n"))}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	d.oldActive = true
@@ -744,7 +745,7 @@ func TestDiffFindQuery(t *testing.T) {
 		New:    NewBuffer("alpha Alpha newhit\nbeta"),
 		Layout: DiffSplit,
 	}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 400)
 	tt.Frame()
 
 	q := FindQuery{Text: "Alpha", CaseSensitive: true}
@@ -804,7 +805,7 @@ func TestDiffSearchLinesOfAnEdit(t *testing.T) {
 	b := append([]string(nil), a...)
 	b[300] = "changed"
 	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Editable: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	d.Find("line 30")
@@ -893,7 +894,7 @@ func TestDiffViewerFillerHatched(t *testing.T) {
 	}
 	nw.WriteString("z\n")
 	d := &DiffState{Old: NewBuffer("a\nz\n"), New: NewBuffer(nw.String()), Layout: DiffSplit}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 500)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 500)
 	waitCompared(t, tt, d)
 	tt.SetScale(2)
 	tt.Frame()
@@ -969,8 +970,8 @@ func TestFitContentDiffHorizontalScrollbar(t *testing.T) {
 	b[1] = "changed " + strings.Repeat("y", 200)
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout, FitContent: true, ExpandUnchanged: true}
-		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		tt := newTester(func() {
+			ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) })
 		}, 900, 400)
 		tt.Frame()
 		tt.Frame()
@@ -1018,8 +1019,8 @@ func TestDiffScrollPosition(t *testing.T) {
 	}
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout, Editable: true}
-		tt := newTester(func(c *ui.Context) {
-			DiffView(c, d).Style(fillStyle)
+		tt := newTester(func() {
+			DiffView(d).Style(fillStyle)
 		}, 800, 600)
 		tt.Frame()
 		tt.Frame()
@@ -1115,7 +1116,7 @@ func TestDiffLineTop(t *testing.T) {
 	b := []string{"a", "B", "c", "d", "e", "f", "g"}
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n") + "\n"), New: NewBuffer(strings.Join(b, "\n") + "\n"), Layout: layout, ExpandUnchanged: true}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 		tt.Frame()
 		tt.Frame()
 		lh := float64(d.eds[1].view.lineHeight)
@@ -1166,7 +1167,7 @@ func TestDiffEmptySideShowsNoLine(t *testing.T) {
 					oldN, newN = 0, 3
 					what = "added"
 				}
-				tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+				tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 				tt.Frame()
 				tt.Frame()
 				want := 3 * float64(d.eds[1].view.lineHeight)
@@ -1201,7 +1202,7 @@ func TestDiffDeletedFileLineTop(t *testing.T) {
 				d.SetPatch(patch[0])
 				top = diffSeparatorHeight
 			}
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 			tt.Frame()
 			tt.Frame()
 			lh := float64(d.eds[1].view.lineHeight)
@@ -1223,7 +1224,7 @@ func TestDiffSplitAlignsAPatchsEmptyLine(t *testing.T) {
 	}
 	d := &DiffState{}
 	d.SetPatch(p[0])
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	if a, b := d.LineTop(DiffOld, 0), d.LineTop(DiffNew, 1); a != b || b <= diffSeparatorHeight {
@@ -1249,7 +1250,7 @@ func TestDiffPatchEditedToEmpty(t *testing.T) {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d := &DiffState{Layout: layout, FitContent: true}
 			d.SetPatch(p[0])
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 			tt.Frame()
 			c.edit(d)
 			tt.Frame()
@@ -1272,7 +1273,7 @@ func TestDiffScrollbarsKeptAndHidden(t *testing.T) {
 	b[100] = "changed"
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout, ExpandUnchanged: true}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 		tt.Move(-10, -10)
 		tt.Frame()
 		column := func() []uint32 {
@@ -1324,11 +1325,11 @@ func TestDiffLineTopCollapsed(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout}
 		sepEls := map[int]ui.Element{} // by the old line the gap starts at
-		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+		d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
 			sepEls[s.a] = sep
-			DefaultSeparator(c, sep, s)
+			DefaultSeparator(sep, s)
 		}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 2000)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 2000)
 		tt.Frame()
 		tt.Frame()
 		seps := map[int]float64{}
@@ -1364,10 +1365,10 @@ func TestViewportHeightAfterResize(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc"), New: NewBuffer("a\nB\nc")}
 	st := &State{Buffer: NewBuffer("a\nb\nc")}
 	var diffH, editorH float64
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Style(fillStyle).Children(func() {
-			DiffView(c, d).Style(ui.Style{Grow: 1, Width: ui.Fill})
-			View(c, st).Style(ui.Style{Grow: 1, Width: ui.Fill})
+	tt := newTester(func() {
+		ui.Column().Style(fillStyle).Children(func() {
+			DiffView(d).Style(ui.Style{Grow: 1, Width: style.Fill})
+			View(st).Style(ui.Style{Grow: 1, Width: style.Fill})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -1413,7 +1414,7 @@ func sideWidths(d *DiffState) (old, nw, newX float32) {
 // with none, the line between them taking a DIP.
 func TestDiffSplitShare(t *testing.T) {
 	d := splitDiff(false)
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 	tt.Frame()
 	if a, b, x := sideWidths(d); a != 450 || b != 450 || x != 451 {
 		t.Fatalf("with no share, the sides are %v and %v wide, the new one at %v, want halves", a, b, x)
@@ -1441,14 +1442,14 @@ func TestDiffSplitShare(t *testing.T) {
 // side of it, which focuses it; SplitPercent follows.
 func TestDiffSplitDrag(t *testing.T) {
 	d := splitDiff(false)
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 	tt.Frame()
 	x, y := float32(450.5), float32(200)
 	tt.Press(x, y)
 	if !tt.Focused("Divider") {
 		t.Fatal("a press on the line does not focus it")
 	}
-	if tt.Cursor() != ui.CursorResizeEW {
+	if tt.Cursor() != style.CursorResizeEW {
 		t.Fatalf("the cursor over the line is %v", tt.Cursor())
 	}
 	tt.Move(x+90, y)
@@ -1479,7 +1480,7 @@ func TestDiffSplitDrag(t *testing.T) {
 // new side, and the arrows move the line.
 func TestDiffSplitKeys(t *testing.T) {
 	d := splitDiff(false)
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 	tt.Frame()
 	tt.ClickAt(200, 10)
 	if d.ActiveSide() != DiffOld {
@@ -1512,7 +1513,7 @@ func TestDiffSplitKeys(t *testing.T) {
 // wide enough again.
 func TestDiffSplitMinimum(t *testing.T) {
 	d := splitDiff(false)
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 	tt.Frame()
 	ed := &d.eds[0]
 	least := ed.textX + diffMinColumns*ed.view.charWidth + ed.trackWidth() + 4
@@ -1569,8 +1570,8 @@ func TestDiffSplitAligned(t *testing.T) {
 		d := splitDiff(true)
 		d.Wrap, d.SplitPercent, d.ExpandUnchanged = wrap, 30, !c.collapse
 		d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 22, Height: 40}}
-		d.RenderAnnotation = func(c *ui.Context, a DiffAnnotation) { ui.Text(c, "note") }
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+		d.RenderAnnotation = func(a DiffAnnotation) { ui.Text("note") }
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 		tt.Frame()
 		tt.Press(270.5, 200)
 		tt.Move(200, 200)
@@ -1627,7 +1628,7 @@ func TestDiffSplitAligned(t *testing.T) {
 // frame lays its editors out. The move must not panic.
 func TestDiffViewPointerMoveAfterReset(t *testing.T) {
 	st := &DiffState{Old: NewBuffer("a\nb\n"), New: NewBuffer("a\nc\n")}
-	tt := newTester(func(c *ui.Context) { DiffView(c, st).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { DiffView(st).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	ed := &st.eds[1]
 	x, y := ed.r.X+ed.r.W/2, ed.r.Y+ed.r.H/2
@@ -1658,8 +1659,8 @@ func TestDiffViewEmptySide(t *testing.T) {
 			d.LineSelection = true
 			d.OnLineSelection = func(r DiffLineRange) { selected = append(selected, r) }
 			d.OnGutterButton = func(r DiffLineRange) { commented = append(commented, r) }
-			d.RenderGutterButton = func(c *ui.Context, btn ui.Element, line DiffLineRange) { btn.Label("Comment") }
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)
+			d.RenderGutterButton = func(btn ui.Element, line DiffLineRange) { btn.Label("Comment") }
+			tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
 			tt.Frame()
 			// inked reports whether the gutter of line 0 of a side shows
 			// anything but its background.
@@ -1716,7 +1717,7 @@ func TestDiffViewDeletedRunInView(t *testing.T) {
 	})}
 	d := &DiffState{Old: NewBuffer(strings.Join(lines, "\n")), New: NewBuffer(""), Layout: DiffUnified}
 	d.Old.SetLanguage(lang)
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	d.SetScrollY(math.MaxFloat64)
 	// The frames the highlighter asks for, as it works.
@@ -1747,7 +1748,7 @@ func TestDiffViewForgetsDeletedLines(t *testing.T) {
 		}
 	}
 	d := &DiffState{Old: NewBuffer(strings.Join(old, "\n")), New: NewBuffer(strings.Join(nw, "\n")), Layout: DiffUnified, ExpandUnchanged: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	for y := 0.0; y < d.eds[1].view.heights.total(); y += 250 {
 		d.SetScrollY(y)
@@ -1810,7 +1811,7 @@ func TestDiffLargeComparesOffMainThread(t *testing.T) {
 	jobs := holdDiffs(t)
 	old, nw := largeDiffTexts(diffSyncLines)
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	if len(*jobs) != 1 {
 		t.Fatalf("%d comparisons started off the main thread, want 1", len(*jobs))
 	}
@@ -1862,7 +1863,7 @@ func TestDiffLargeEditedWhileComparing(t *testing.T) {
 	jobs := holdDiffs(t)
 	old, nw := largeDiffTexts(diffSyncLines)
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Editable: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	d.New.Edit(Edit{Start: 0, End: 0, Text: "added\n"})
 	tt.Frame()
 	d.New.Edit(Edit{Start: d.New.Len(), End: d.New.Len(), Text: "last\n"})
@@ -1912,7 +1913,7 @@ func TestDiffLargeEditedWhileComparing(t *testing.T) {
 func TestDiffLargeTypingWhileComparing(t *testing.T) {
 	old, nw := largeDiffTexts(diffSyncLines)
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Editable: true}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	for i := 0; i < 20 && d.Comparing(); i++ {
 		d.New.Edit(Edit{Start: 0, End: 0, Text: strconv.Itoa(i) + "\n"})
 		tt.Frame()
@@ -1937,7 +1938,7 @@ func TestDiffScrollPastEndAndFocus(t *testing.T) {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")),
 				Layout: layout, ExpandUnchanged: true, ScrollPastEnd: past}
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 			tt.Frame()
 			d.GoToHunk(0)
 			d.Focus()
@@ -1959,7 +1960,7 @@ func TestDiffScrollPastEndAndFocus(t *testing.T) {
 // newline, which a diff that is not editable hides.
 func TestDiffViewDeletionAfterFinalNewline(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\n"), Layout: DiffUnified}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	tt.Frame()
 	_, below := d.eds[1].view.heights.blocksOf(0)

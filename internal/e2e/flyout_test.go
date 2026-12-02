@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,14 +87,14 @@ func TestFlyout(t *testing.T) {
 // content, and the keyboard stays in the parent (#2462).
 func TestNativeFlyoutClickKeepsKeyboard(t *testing.T) {
 	var parentClicks, clicks, frames atomic.Int32
-	parent := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(fill).OnClick(func() { parentClicks.Add(1) })
+	parent := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func() {
+		ui.Box().Style(fill).OnClick(func() { parentClicks.Add(1) })
 	})})
 	parent.Focus()
 	eventually(t, "the parent focused", parent.IsFocused)
 	anchor := mygo.Rectangle{X: 10, Y: 10, Width: 20, Height: 20}
-	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: anchor, Width: 200, Height: 120, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 204, 0)}).
+	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: anchor, Width: 200, Height: 120, Content: ui.View(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 204, 0)}).
 			OnClick(func() { clicks.Add(1) }).Draw(countFrames(&frames))
 	})})
 	defer fl.Destroy()
@@ -165,7 +166,7 @@ func TestFlyoutModalWindow(t *testing.T) {
 	parent := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	parent.Focus()
 	eventually(t, "the parent focused", parent.IsFocused)
-	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: mygo.Rectangle{X: 10, Y: 10}, Width: 160, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {})})
+	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: mygo.Rectangle{X: 10, Y: 10}, Width: 160, Height: 100, Focusable: true, Content: ui.View(func() {})})
 	defer fl.Destroy()
 	eventually(t, "the flyout focused", fl.IsFocused)
 	var closes atomic.Int32
@@ -173,7 +174,7 @@ func TestFlyoutModalWindow(t *testing.T) {
 
 	open := func() *mygo.Window {
 		t.Helper()
-		dialog := mygo.NewWindow(mygo.WindowOptions{Parent: fl, Modal: true, Width: 360, Height: 160, Content: ui.View(func(c *ui.Context) {})})
+		dialog := mygo.NewWindow(mygo.WindowOptions{Parent: fl, Modal: true, Width: 360, Height: 160, Content: ui.View(func() {})})
 		eventually(t, "the modal window focused", dialog.IsFocused)
 		return dialog
 	}
@@ -256,7 +257,7 @@ func TestFlyoutToggle(t *testing.T) {
 			fl.Close()
 			return
 		}
-		fl = mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: mygo.Rectangle{Width: 120, Height: 30}, Width: 150, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {})})
+		fl = mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: mygo.Rectangle{Width: 120, Height: 30}, Width: 150, Height: 100, Focusable: true, Content: ui.View(func() {})})
 		shown.Store(fl)
 		fl.OnClosed(func() {
 			fl = nil
@@ -264,9 +265,9 @@ func TestFlyoutToggle(t *testing.T) {
 		})
 		opened <- struct{}{}
 	}
-	view := func(c *ui.Context) {
-		ui.Box(c).Children(func() {
-			ui.Button(c, "Toggle").Style(ui.Style{Width: 120, Height: 30}).OnClick(toggle)
+	view := func() {
+		ui.Box().Children(func() {
+			ui.Button("Toggle").Style(ui.Style{Width: 120, Height: 30}).OnClick(toggle)
 		})
 	}
 	drawn := make(chan struct{}, 1)
@@ -337,9 +338,9 @@ func TestFlyoutEscape(t *testing.T) {
 	}
 	var received atomic.Bool
 	handled := ui.NewSignal(false)
-	native := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {
-		ui.Show(c, handled, func() {
-			ui.Shortcut(c, 0, ui.KeyEscape, func() { received.Store(true) })
+	native := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func() {
+		ui.Show(handled, func() {
+			ui.Shortcut(0, ui.KeyEscape, func() { received.Store(true) })
 		})
 	})})
 	defer native.Destroy()
@@ -374,13 +375,13 @@ func TestFlyoutEscape(t *testing.T) {
 	eventually(t, "the parent focused", parent.IsFocused)
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var shown atomic.Int32
-	reader := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {
-		ui.Dynamic(c, func() {
+	reader := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func() {
+		ui.Dynamic(func() {
 			if v := view.Get(); v != nil {
 				// The web view's element paints a hole: a box around it
 				// counts the frames.
-				ui.Box(c).Style(fill).Draw(countFrames(&shown)).Children(func() {
-					ui.WebView(c, v).Style(fill)
+				ui.Box().Style(fill).Draw(countFrames(&shown)).Children(func() {
+					ui.WebView(v).Style(fill)
 				})
 			}
 		})
@@ -411,7 +412,7 @@ func TestFlyoutEscape(t *testing.T) {
 	// A popover of the system's (macOS) closes so too.
 	parent.Focus()
 	eventually(t, "the parent focused", parent.IsFocused)
-	popover := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Popover: true, Content: ui.View(func(c *ui.Context) {})})
+	popover := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Popover: true, Content: ui.View(func() {})})
 	defer popover.Destroy()
 	eventually(t, "the popover focused", popover.IsFocused)
 	escapeCloses(popover, "the popover closed")
@@ -430,7 +431,7 @@ func TestTrayFlyout(t *testing.T) {
 	waitTrayLaidOut(tray)
 	for _, popover := range []bool{false, true} {
 		fl := mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: 200, Height: 120, Focusable: true, Popover: popover,
-			Content: ui.View(func(c *ui.Context) {})})
+			Content: ui.View(func() {})})
 		eventually(t, "the flyout shown", fl.IsVisible)
 		if popover && runtime.GOOS == "darwin" {
 			// AppKit places a popover, its arrow pointing at the icon.

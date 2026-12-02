@@ -3,15 +3,16 @@ package richtext
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func linkTester(t *testing.T, doc *Document, width int) (*ui.Tester, *[]string) {
 	t.Helper()
 	opened := new([]string)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			EditorBase(c, doc, EditorOptions{OnLink: func(url string) {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{OnLink: func(url string) {
 				*opened = append(*opened, url)
 			}})
 		})
@@ -35,7 +36,7 @@ func linkCaret(t *testing.T, doc *Document, tt *ui.Tester, i int) ui.Rect {
 func hoverLink(t *testing.T, tt *ui.Tester, x, y float32, want string) {
 	t.Helper()
 	tt.MoveTo(ui.Point{X: x, Y: y})
-	if got := tt.Cursor(); (got == ui.CursorPointer) != (want != "") {
+	if got := tt.Cursor(); (got == style.CursorPointer) != (want != "") {
 		t.Fatalf("hover at (%v, %v) has cursor %v, want link %q", x, y, got, want)
 	}
 }

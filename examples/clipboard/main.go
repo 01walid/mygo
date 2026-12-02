@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -111,45 +112,46 @@ func (d *demo) copyFile() {
 }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	title = ui.Style{FontSize: 24, FontWeight: ui.Bold}
-	muted = ui.Style{TextColor: ui.Palette.TextMuted}
-	card  = ui.Style{Padding: ui.Pad(16), BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8}
-	over  = card.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
-	bold  = ui.Style{FontWeight: ui.Bold}
-	row   = ui.Style{Direction: ui.Horizontal, Gap: 8}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	title = ui.Style{FontSize: 24, FontWeight: s.Bold}
+	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	card  = ui.Style{Padding: s.Pad(16), BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
+	over  = card.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	bold  = ui.Style{FontWeight: s.Bold}
+	row   = ui.Style{Direction: s.Horizontal, Gap: 8}
 )
 
-func (d *demo) view(c *ui.Context) {
+func (d *demo) view() {
+	c := ui.Current()
 	d.post = c.Post
-	ui.Column(c).Style(page).Children(func() {
-		ui.Text(c, "Clipboard and drag data").Style(title)
-		ui.Text(c, "Copy or drag the same note as text, HTML, or lazy JSON. Paste in another app to use its preferred representation.").Style(muted)
-		ui.TextInput(c, d.title).Placeholder("Title").Label("Title")
-		ui.TextArea(c, d.body).Label("Body").Style(ui.Style{Height: 90})
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "Copy note").OnClick(d.copyNote)
-			ui.Button(c, "Paste").OnClick(d.paste)
-			ui.Button(c, "Flush").OnClick(d.flush)
+	ui.Column().Style(page).Children(func() {
+		ui.Text("Clipboard and drag data").Style(title)
+		ui.Text("Copy or drag the same note as text, HTML, or lazy JSON. Paste in another app to use its preferred representation.").Style(muted)
+		ui.TextInput(d.title).Placeholder("Title").Label("Title")
+		ui.TextArea(d.body).Label("Body").Style(ui.Style{Height: 90})
+		ui.Row().Style(row).Children(func() {
+			ui.Button("Copy note").OnClick(d.copyNote)
+			ui.Button("Paste").OnClick(d.paste)
+			ui.Button("Flush").OnClick(d.flush)
 		})
-		ui.Box(c).Style(card).DragDataFrom(d.data).Children(func() { ui.Text(c, "Drag this note").Style(bold) })
+		ui.Box().Style(card).DragDataFrom(d.data).Children(func() { ui.Text("Drag this note").Style(bold) })
 		dragging := ui.NewSignal(false)
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}}
-		ui.Box(c).Style(func() ui.Style {
+		ui.Box().Style(func() ui.Style {
 			if dragging.Get() {
 				return over
 			}
 			return card
 		}).OnDataDragOver(func(_ transfer.Offer, on bool) { dragging.Set(on) }).
 			OnDataDrop(opts, func(drop transfer.Drop) { d.receive(drop.Data) }).
-			Children(func() { ui.Text(c, "Drop notes, text, or files here") })
-		ui.Row(c).Style(row).Children(func() {
-			ui.TextInput(c, d.path).Placeholder("Absolute file path").Label("File path").Style(ui.Style{Grow: 1})
-			ui.Button(c, "Copy file").OnClick(d.copyFile)
+			Children(func() { ui.Text("Drop notes, text, or files here") })
+		ui.Row().Style(row).Children(func() {
+			ui.TextInput(d.path).Placeholder("Absolute file path").Label("File path").Style(ui.Style{Grow: 1})
+			ui.Button("Copy file").OnClick(d.copyFile)
 		})
-		ui.Textf(c, "JSON requests: %d · Clipboard releases: %d", d.providers, d.releases).Style(muted)
-		ui.Textf(c, "Clipboard changes observed: %d", d.changes).Style(muted)
-		ui.Text(c, d.status)
+		ui.Textf("JSON requests: %d · Clipboard releases: %d", d.providers, d.releases).Style(muted)
+		ui.Textf("Clipboard changes observed: %d", d.changes).Style(muted)
+		ui.Text(d.status)
 	})
 }
 

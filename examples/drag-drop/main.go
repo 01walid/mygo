@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -36,33 +37,33 @@ type pane struct {
 type demo struct{ nextID int }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	title   = ui.Style{FontSize: 24, FontWeight: ui.Bold}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	small   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	card    = ui.Style{Padding: ui.Pad(14), Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border, Background: ui.Palette.Surface}
-	source  = ui.Style{Padding: ui.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	zone    = ui.Style{Grow: 1, MinHeight: 100, Padding: ui.Pad(16), Radius: 8, BorderWidth: 2, BorderColor: ui.Palette.Border}
-	zoneHot = zone.With(ui.Style{BorderColor: ui.Palette.Accent, Background: ui.Palette.Surface})
-	bold    = ui.Style{FontWeight: ui.Bold}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	title   = ui.Style{FontSize: 24, FontWeight: s.Bold}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	card    = ui.Style{Padding: s.Pad(14), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Background: s.Palette.Surface}
+	source  = ui.Style{Padding: s.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border}
+	zone    = ui.Style{Grow: 1, MinHeight: 100, Padding: s.Pad(16), Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border}
+	zoneHot = zone.With(ui.Style{BorderColor: s.Palette.Accent, Background: s.Palette.Surface})
+	bold    = ui.Style{FontWeight: s.Bold}
 )
 
-func (p *pane) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Text(c, p.name).Style(title)
-		ui.Text(c, "Drag a card to the other window, a text editor, or Finder/Explorer. Drop files, text, and URLs here.").Style(muted)
-		ui.For(c, p.notes, func(n *note) int { return n.ID }, func(c *ui.Context, n *note) { p.card(c, n) })
+func (p *pane) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Text(p.name).Style(title)
+		ui.Text("Drag a card to the other window, a text editor, or Finder/Explorer. Drop files, text, and URLs here.").Style(muted)
+		ui.For(p.notes, func(n *note) int { return n.ID }, func(n *note) { p.card(n) })
 		url, _ := transfer.URLData("https://mygo.egoist.dev")
-		ui.Box(c).Style(source).DragData(url, transfer.DragOptions{Done: p.completed}).Children(func() {
-			ui.Text(c, "Drag the MyGo website URL")
+		ui.Box().Style(source).DragData(url, transfer.DragOptions{Done: p.completed}).Children(func() {
+			ui.Text("Drag the MyGo website URL")
 		})
 		files, _ := transfer.FileData(p.file)
-		ui.Box(c).Style(source).DragData(files, transfer.DragOptions{Done: p.completed}).Children(func() {
-			ui.Text(c, "Drag a sample .txt file")
+		ui.Box().Style(source).DragData(files, transfer.DragOptions{Done: p.completed}).Children(func() {
+			ui.Text("Drag a sample .txt file")
 		})
 		over := ui.NewSignal(false)
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}, Operations: transfer.Copy | transfer.Move}
-		ui.Box(c).
+		ui.Box().
 			Style(func() ui.Style {
 				if over.Get() {
 					return zoneHot
@@ -71,19 +72,19 @@ func (p *pane) view(c *ui.Context) {
 			}).
 			OnDataDragOver(func(_ transfer.Offer, in bool) { over.Set(in) }).
 			OnDataDrop(opts, p.receive).
-			Children(func() { ui.Text(c, "Drop here").Style(bold) })
-		ui.Text(c, p.status).Style(small)
+			Children(func() { ui.Text("Drop here").Style(bold) })
+		ui.Text(p.status).Style(small)
 	})
 }
 
 // card shows a note, which drags as its Go value to the windows of this
 // app, and as text and JSON to other apps.
-func (p *pane) card(c *ui.Context, n *note) {
+func (p *pane) card(n *note) {
 	dragging := ui.NewSignal(false)
-	ui.Box(c).
+	ui.Box().
 		Style(func() ui.Style {
 			if dragging.Get() {
-				return card.With(ui.Style{Opacity: ui.Frac(0.5)})
+				return card.With(ui.Style{Opacity: s.Frac(0.5)})
 			}
 			return card
 		}).
@@ -103,7 +104,7 @@ func (p *pane) card(c *ui.Context, n *note) {
 			}
 		}}).
 		OnDragging(dragging.Set).
-		Children(func() { ui.Text(c, n.Title) })
+		Children(func() { ui.Text(n.Title) })
 }
 
 func (p *pane) completed(r transfer.Result) {

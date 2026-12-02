@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/command"
 )
@@ -73,8 +74,8 @@ func dec(n int) int { return n - 1 }
 var pages = []string{"Overview", "Controls", "Text", "Rich Text", "List", "Charts", "Markdown", "Styling", "Drawing", "Glass", "Overlays", "Motion", "Languages"}
 
 // hsl returns the color of hue h in degrees, saturation s and lightness l.
-func hsl(h, s, l float64) ui.Color {
-	c := (1 - math.Abs(2*l-1)) * s
+func hsl(h, st, l float64) s.Color {
+	c := (1 - math.Abs(2*l-1)) * st
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
 	m := l - c/2
 	var r, g, b float64
@@ -92,7 +93,7 @@ func hsl(h, s, l float64) ui.Color {
 	default:
 		r, b = c, x
 	}
-	return ui.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
+	return s.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
 }
 
 // message is a message of the chat on the List page; ids grow with time,
@@ -196,52 +197,53 @@ func pageOf(path string) string {
 
 // The looks the pages share.
 var (
-	window   = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	mainPane = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
-	pageBody = ui.Style{Grow: 1, Padding: ui.Pad(12, 32, 28), Gap: 18}
-	title    = ui.Style{FontSize: 26, FontWeight: ui.Bold}
-	muted    = ui.Style{TextColor: ui.Palette.TextMuted}
-	small    = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	bold     = ui.Style{FontWeight: ui.Bold}
+	window   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	mainPane = ui.Style{Grow: 1, MinWidth: s.Px(0)}
+	pageBody = ui.Style{Grow: 1, Padding: s.Pad(12, 32, 28), Gap: 18}
+	title    = ui.Style{FontSize: 26, FontWeight: s.Bold}
+	muted    = ui.Style{TextColor: s.Palette.TextMuted}
+	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	bold     = ui.Style{FontWeight: s.Bold}
 	noWrap   = ui.Style{NoWrap: true, MaxLines: 1}
 	grow     = ui.Style{Grow: 1}
-	row      = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
-	wrapRow  = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
+	row      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
+	wrapRow  = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
 	mono     = ui.Style{Font: "monospace"}
-	cardLook = ui.Style{Padding: ui.Pad(18), Gap: 12, Radius: 10, Background: ui.Palette.Background, BorderWidth: 1,
-		BorderColor: ui.Palette.Border, Shadow: ui.Shadow{Y: 1, Blur: 3, Color: ui.RGBA(0, 0, 0, 0.06)}}
-	cardTitle = ui.Style{FontSize: 15, FontWeight: ui.Bold}
-	twoUp     = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
-	half      = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
+	cardLook = ui.Style{Padding: s.Pad(18), Gap: 12, Radius: 10, Background: s.Palette.Background, BorderWidth: 1,
+		BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}}
+	cardTitle = ui.Style{FontSize: 15, FontWeight: s.Bold}
+	twoUp     = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
+	half      = ui.Style{Grow: 1, MinWidth: s.Px(0)}
 )
 
 // card is a box of a page, under a title.
-func card(c *ui.Context, title string, body func()) ui.Element {
-	return ui.Column(c).Style(cardLook).Children(func() {
+func card(title string, body func()) ui.Element {
+	return ui.Column().Style(cardLook).Children(func() {
 		if title != "" {
-			ui.Text(c, title).Style(cardTitle)
+			ui.Text(title).Style(cardTitle)
 		}
 		body()
 	})
 }
 
 // notYet says what a part of a page waits for in the 1.0 ui.
-func notYet(c *ui.Context, what string) {
-	ui.Text(c, "Not yet in MyGo 1.0: "+what+".").Style(small)
+func notYet(what string) {
+	ui.Text("Not yet in MyGo 1.0: " + what + ".").Style(small)
 }
 
 // columns lays cards out two by two, as the old grid of two columns.
-func columns(c *ui.Context, cards ...func()) {
+func columns(cards ...func()) {
 	for i := 0; i < len(cards); i += 2 {
-		ui.Row(c).Style(twoUp).Children(func() {
+		ui.Row().Style(twoUp).Children(func() {
 			for _, fn := range cards[i:min(i+2, len(cards))] {
-				ui.Column(c).Style(half).Children(fn)
+				ui.Column().Style(half).Children(fn)
 			}
 		})
 	}
 }
 
-func (g *gallery) view(c *ui.Context) {
+func (g *gallery) view() {
+	c := ui.Current()
 	ui.Effect(func() {
 		if g.drawnMenus.Get() {
 			c.SetMenuPresentation(ui.PopoverMenus)
@@ -249,82 +251,82 @@ func (g *gallery) view(c *ui.Context) {
 			c.SetMenuPresentation(ui.SystemMenus)
 		}
 	})
-	ui.Row(c).Style(window).Children(func() {
-		g.sidebar(c)
-		ui.Column(c).Style(mainPane).Children(func() {
-			g.toolbar(c)
+	ui.Row().Style(window).Children(func() {
+		g.sidebar()
+		ui.Column().Style(mainPane).Children(func() {
+			g.toolbar()
 			// The pages, which keep their place in the history: back on one,
 			// it is scrolled where it was.
-			g.router.View(c, func(r *ui.Route) {
-				ui.ScrollView(c).Style(pageBody).Children(func() { g.page(c, r) })
+			g.router.View(func(r *ui.Route) {
+				ui.ScrollView().Style(pageBody).Children(func() { g.page(r) })
 			})
 		})
 	})
-	g.modal(c)
-	g.commandPalette(c)
+	g.modal()
+	g.commandPalette()
 	// Ctrl+1…9 (Cmd on macOS) switch to the first nine pages.
 	for i, p := range pages[:9] {
-		ui.Shortcut(c, ui.Cmd, ui.Key1+ui.Key(i), func() { g.router.Push(pagePath(p)) })
+		ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { g.router.Push(pagePath(p)) })
 	}
 }
 
 // page makes the page of route r.
-func (g *gallery) page(c *ui.Context, r *ui.Route) {
+func (g *gallery) page(r *ui.Route) {
 	if r.Match("/list/{row}") {
-		g.listRow(c, r)
+		g.listRow(r)
 		return
 	}
 	page := pageOf(r.Path())
 	if page == "" {
 		r.Title("Not found")
-		ui.Text(c, "Not found").Style(title)
+		ui.Text("Not found").Style(title)
 		return
 	}
 	r.Title(page)
-	ui.Text(c, page).Style(title)
+	ui.Text(page).Style(title)
 	switch page {
 	case "Overview":
-		g.overview(c)
+		g.overview()
 	case "Controls":
-		g.controls(c)
+		g.controls()
 	case "Text":
-		g.text(c)
+		g.text()
 	case "Rich Text":
-		g.richText(c)
+		g.richText()
 	case "List":
-		g.list(c)
+		g.list()
 	case "Charts":
-		g.charts(c)
+		g.charts()
 	case "Markdown":
-		g.markdownPage(c)
+		g.markdownPage()
 	case "Styling":
-		g.styling(c)
+		g.styling()
 	case "Drawing":
-		g.drawing(c)
+		g.drawing()
 	case "Glass":
-		ui.Text(c, "Liquid Glass: a toolbar floating over content that scrolls under it, a tinted button and a lens.").Style(muted)
-		notYet(c, "the glass plugin (plugins/glass), which another port brings back")
+		ui.Text("Liquid Glass: a toolbar floating over content that scrolls under it, a tinted button and a lens.").Style(muted)
+		notYet("the glass plugin (plugins/glass), which another port brings back")
 	case "Overlays":
-		g.overlays(c)
+		g.overlays()
 	case "Motion":
-		g.motion(c)
+		g.motion()
 	case "Languages":
-		g.languages(c)
+		g.languages()
 	}
 }
 
 var (
-	toolbarStyle = ui.Style{Padding: ui.Pad(8, 24, 0)}
-	toggleOn     = ui.Style{Checked: &ui.Style{Background: ui.Palette.Accent.Alpha(0.18)}}
+	toolbarStyle = ui.Style{Padding: s.Pad(8, 24, 0)}
+	toggleOn     = ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
 )
 
 // toolbar goes back and forward in the history of the pages, and shows
 // the path of the page: Cmd+[ and Cmd+] on macOS, Alt+Left and Alt+Right
 // elsewhere, and a mouse's side buttons, go back and forward too.
-func (g *gallery) toolbar(c *ui.Context) {
-	ui.Toolbar(c, func() {
-		ui.BackButton(c, g.router)
-		ui.ForwardButton(c, g.router)
+func (g *gallery) toolbar() {
+	ui.Toolbar(func() {
+		ui.BackButton(g.router)
+		ui.ForwardButton(g.router)
 		path := ui.NewMemoFunc(func() []string {
 			p := g.router.Path()
 			page := pageOf(p)
@@ -334,71 +336,71 @@ func (g *gallery) toolbar(c *ui.Context) {
 			}
 			return path
 		}, nil)
-		ui.Breadcrumbs(c, path, func(int) { g.router.Push(pagePath(pageOf(g.router.Path()))) }).Label("Path")
-		ui.Spacer(c)
-		ui.Button(c, "Go to page…").OnClick(func() { g.palette.Open.Set(true) })
-		ui.Button(c, "Drawn menus").Style(toggleOn).Checked(g.drawnMenus).
+		ui.Breadcrumbs(path, func(int) { g.router.Push(pagePath(pageOf(g.router.Path()))) }).Label("Path")
+		ui.Spacer()
+		ui.Button("Go to page…").OnClick(func() { g.palette.Open.Set(true) })
+		ui.Button("Drawn menus").Style(toggleOn).Checked(g.drawnMenus).
 			Tooltip("Draw every menu in the window, with the theme's look, rather than the system's").
 			OnClick(func() { g.drawnMenus.Set(!g.drawnMenus.Peek()) })
 	}).Label("Navigation").Style(toolbarStyle)
 }
 
 var (
-	field = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	label = ui.Style{TextColor: ui.Palette.TextMuted, Width: 80}
+	field = ui.Style{Direction: s.Horizontal, Gap: 12}
+	label = ui.Style{TextColor: s.Palette.TextMuted, Width: 80}
 	box   = ui.Style{MaxWidth: 420}
-	links = ui.Style{Direction: ui.Horizontal, Gap: 16}
+	links = ui.Style{Direction: s.Horizontal, Gap: 16}
 )
 
 // listRow shows a row of the list, from the List page: the arrows in the
 // toolbar, or the side buttons of a mouse, go back to the list as it was.
-func (g *gallery) listRow(c *ui.Context, r *ui.Route) {
+func (g *gallery) listRow(r *ui.Route) {
 	n, err := strconv.Atoi(r.Param("row"))
 	if err != nil || n < 0 || n >= 10000 {
 		r.Title("Not found")
-		ui.Text(c, "Not found").Style(title)
+		ui.Text("Not found").Style(title)
 		return
 	}
 	r.Title(fmt.Sprintf("Row %d", n))
-	ui.Text(c, fmt.Sprintf("Row %d", n)).Style(title)
-	card(c, "", func() {
+	ui.Text(fmt.Sprintf("Row %d", n)).Style(title)
+	card("", func() {
 		for _, f := range []struct {
 			label string
 			value int
 		}{{"Square", n * n}, {"Cube", n * n * n}} {
-			ui.Row(c).Style(field).Children(func() {
-				ui.Text(c, f.label).Style(label)
-				ui.Textf(c, "%d", f.value).Style(mono)
+			ui.Row().Style(field).Children(func() {
+				ui.Text(f.label).Style(label)
+				ui.Textf("%d", f.value).Style(mono)
 			})
 		}
 		starred := ui.NewSignal(g.starred.PeekHas(n))
 		ui.Effect(func() { g.starred.Set(n, starred.Get()) })
-		ui.Checkbox(c, starred, "Starred")
+		ui.Checkbox(starred, "Starred")
 	}).Style(box)
 	// Links to paths go there in the router, relative to the page as on
 	// the web.
-	ui.Row(c).Style(links).Children(func() {
+	ui.Row().Style(links).Children(func() {
 		if n > 0 {
-			ui.Link(c, "← Previous row", strconv.Itoa(n-1))
+			ui.Link("← Previous row", strconv.Itoa(n-1))
 		}
 		if n < 9999 {
-			ui.Link(c, "Next row →", strconv.Itoa(n+1))
+			ui.Link("Next row →", strconv.Itoa(n+1))
 		}
-		ui.Link(c, "All rows", "/list")
+		ui.Link("All rows", "/list")
 	})
 }
 
 var (
-	side      = ui.Style{Width: 200, Padding: ui.Pad(16, 0), Background: ui.Palette.Surface, NoShrink: true}
-	sideTitle = ui.Style{FontSize: 13, FontWeight: ui.Bold, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(4, 20, 6)}
-	sideList  = ui.Style{Grow: 1, Background: ui.Transparent}
-	clock     = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(0, 20)}
+	side      = ui.Style{Width: 200, Padding: s.Pad(16, 0), Background: s.Palette.Surface, NoShrink: true}
+	sideTitle = ui.Style{FontSize: 13, FontWeight: s.Bold, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 20, 6)}
+	sideList  = ui.Style{Grow: 1, Background: s.Transparent}
+	clock     = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(0, 20)}
 )
 
 // sidebar chooses the pages, in two sections that hide and show; the
 // arrows choose among them while the sidebar has the focus. It follows
 // the router, as the history goes back and forth.
-func (g *gallery) sidebar(c *ui.Context) {
+func (g *gallery) sidebar() {
 	page := ui.NewSignal(pageOf(ui.Untrack(g.router.Path)))
 	ui.Effect(func() { page.Set(pageOf(g.router.Path())) })
 	ui.Effect(func() {
@@ -406,73 +408,73 @@ func (g *gallery) sidebar(c *ui.Context) {
 			g.router.Push(pagePath(p))
 		}
 	})
-	ui.Column(c).Style(side).Children(func() {
-		ui.Text(c, "MyGo UI").Style(sideTitle)
-		ui.Sidebar(c, page, func() {
+	ui.Column().Style(side).Children(func() {
+		ui.Text("MyGo UI").Style(sideTitle)
+		ui.Sidebar(page, func() {
 			for k, section := range []struct {
 				title string
 				pages []string
 			}{{"Widgets", pages[:6]}, {"Look", pages[6:]}} {
-				ui.SidebarSection(c, section.title, g.sectionsOpen[k], func() {
+				ui.SidebarSection(section.title, g.sectionsOpen[k], func() {
 					for _, p := range section.pages {
-						item := ui.SidebarItem(c, p, pageIcons[p], p)
+						item := ui.SidebarItem(p, pageIcons[p], p)
 						if p == "List" {
-							item.Children(func() { ui.Badge(c, "10k") })
+							item.Children(func() { ui.Badge("10k") })
 						}
 					}
 				})
 			}
 		}).Label("Pages").Style(sideList)
-		ui.Text(c, func() string { return g.now.Get().Format("15:04:05") }).Style(clock)
+		ui.Text(func() string { return g.now.Get().Format("15:04:05") }).Style(clock)
 	})
 }
 
 var (
-	counterText = ui.Style{FontSize: 40, FontWeight: ui.Bold}
+	counterText = ui.Style{FontSize: 40, FontWeight: s.Bold}
 	square      = ui.Style{Width: 44}
-	spark       = ui.Style{Width: 260, Height: 80, Radius: 6, Background: ui.Palette.Surface}
-	note        = ui.Style{MaxWidth: 260, TextColor: ui.Palette.TextMuted}
-	dropZone    = ui.Style{Width: 260, Height: 80, Padding: ui.Pad(8, 12), Gap: 2, Radius: 6, Background: ui.Palette.Surface,
-		BorderWidth: 1, BorderColor: ui.Palette.Border, Justify: ui.JustifyCenter, Align: ui.Center}
-	dropOver = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
+	spark       = ui.Style{Width: 260, Height: 80, Radius: 6, Background: s.Palette.Surface}
+	note        = ui.Style{MaxWidth: 260, TextColor: s.Palette.TextMuted}
+	dropZone    = ui.Style{Width: 260, Height: 80, Padding: s.Pad(8, 12), Gap: 2, Radius: 6, Background: s.Palette.Surface,
+		BorderWidth: 1, BorderColor: s.Palette.Border, Justify: s.Center, Align: s.Center}
+	dropOver = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
 )
 
-func (g *gallery) overview(c *ui.Context) {
-	ui.Text(c, "Everything here is laid out and drawn by MyGo itself: no HTML, no JavaScript, no cgo. "+
+func (g *gallery) overview() {
+	ui.Text("Everything here is laid out and drawn by MyGo itself: no HTML, no JavaScript, no cgo. " +
 		"The view runs once; what changes is bound to signals, and only what they affect is laid out and painted again.").Style(muted)
-	ui.Row(c).Style(wrapRow).Children(func() {
-		card(c, "Counter", func() {
+	ui.Row().Style(wrapRow).Children(func() {
+		card("Counter", func() {
 			count := ui.NewSignal(0)
-			ui.Textf(c, "%d", count).Style(counterText).ContentTransition(ui.ContentTransition{Numeric: true})
-			ui.Row(c).Style(row).Children(func() {
-				ui.Button(c, "−").Label("Decrement").Style(square).OnClick(func() { count.Update(dec) })
-				ui.PrimaryButton(c, "Increment").OnClick(func() { count.Update(inc) })
+			ui.Textf("%d", count).Style(counterText).ContentTransition(ui.ContentTransition{Numeric: true})
+			ui.Row().Style(row).Children(func() {
+				ui.Button("−").Label("Decrement").Style(square).OnClick(func() { count.Update(dec) })
+				ui.PrimaryButton("Increment").OnClick(func() { count.Update(inc) })
 			})
 		})
-		card(c, "Live data", func() {
-			ui.Text(c, "A goroutine pushes a sample every second with Window.Update.").Style(note)
-			g.sparkline(c)
+		card("Live data", func() {
+			ui.Text("A goroutine pushes a sample every second with Window.Update.").Style(note)
+			g.sparkline()
 		})
-		card(c, "Files", func() {
+		card("Files", func() {
 			files := ui.NewSignalFunc[[]string](nil, nil)
 			over := ui.NewSignal(false)
-			ui.Column(c).Style(func() ui.Style {
+			ui.Column().Style(func() ui.Style {
 				if over.Get() {
 					return dropOver
 				}
 				return dropZone
 			}).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(files.Set).Children(func() {
-				ui.Dynamic(c, func() {
+				ui.Dynamic(func() {
 					fs := files.Get()
 					if len(fs) == 0 {
-						ui.Text(c, "Drop files here").Style(muted)
+						ui.Text("Drop files here").Style(muted)
 					}
 					for i, f := range fs {
 						if i == 3 {
-							ui.Text(c, fmt.Sprintf("and %d more", len(fs)-i)).Style(small)
+							ui.Text(fmt.Sprintf("and %d more", len(fs)-i)).Style(small)
 							break
 						}
-						ui.Text(c, filepath.Base(f)).Style(ui.Style{FontSize: 12, MaxLines: 1})
+						ui.Text(filepath.Base(f)).Style(ui.Style{FontSize: 12, MaxLines: 1})
 					}
 				})
 			})
@@ -481,8 +483,8 @@ func (g *gallery) overview(c *ui.Context) {
 }
 
 // sparkline draws the live samples, painted again as they change.
-func (g *gallery) sparkline(c *ui.Context) {
-	el := ui.Box(c).Style(spark).Label("Samples").Draw(func(p *ui.Painter, r ui.Rect) {
+func (g *gallery) sparkline() {
+	el := ui.Box().Style(spark).Label("Samples").Draw(func(p *ui.Painter, r ui.Rect) {
 		samples := g.samples.Peek()
 		if len(samples) < 2 {
 			return
@@ -506,18 +508,18 @@ func (g *gallery) sparkline(c *ui.Context) {
 }
 
 var (
-	modalButtons = ui.Style{Direction: ui.Horizontal, Gap: 8, Justify: ui.JustifyEnd}
-	modalTitle   = ui.Style{FontSize: 18, FontWeight: ui.Bold}
+	modalButtons = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.End}
+	modalTitle   = ui.Style{FontSize: 18, FontWeight: s.Bold}
 )
 
 // modal is the dialog that Open dialog on the Overlays page and Enter in
 // the Text page's email field open, over any page.
-func (g *gallery) modal(c *ui.Context) {
-	ui.Dialog(c, g.dialog, func(panel ui.Element) {
-		ui.Text(c, "A modal dialog").Style(modalTitle)
-		ui.Text(c, "Click outside or press Escape to close it.").Style(muted)
-		ui.Row(c).Style(modalButtons).Children(func() {
-			ui.PrimaryButton(c, "Done").OnClick(func() { g.dialog.Set(false) })
+func (g *gallery) modal() {
+	ui.Dialog(g.dialog, func(panel ui.Element) {
+		ui.Text("A modal dialog").Style(modalTitle)
+		ui.Text("Click outside or press Escape to close it.").Style(muted)
+		ui.Row().Style(modalButtons).Children(func() {
+			ui.PrimaryButton("Done").OnClick(func() { g.dialog.Set(false) })
 		})
 	})
 }

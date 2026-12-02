@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // collapsibleLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
@@ -11,15 +14,15 @@ var collapsibleLooksMade *collapsibleLooks
 func collapsibleLooksOf() *collapsibleLooks {
 	return looks(&collapsibleLooksMade, func() *collapsibleLooks {
 		return &collapsibleLooks{
-			collapsibleTrigger: Style{Direction: Horizontal, Align: Center, Gap: 4, Padding: Pad(4, 8, 4, 2), Radius: 6,
-				AlignSelf: Start, NoShrink: true, NoWrap: true, Hover: &Style{Background: Palette.SurfaceHover}},
-			collapsiblePanel: Style{Padding: Pad(4, 0, 4, 22), Gap: 8, NoShrink: true},
-			accordionStyle:   Style{Radius: 6, BorderWidth: 1, BorderColor: Palette.Border, Overflow: Clip},
-			accordionTrigger: Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(10, 12), NoShrink: true,
-				Hover: &Style{Background: Palette.SurfaceHover}},
-			accordionPanel: Style{Padding: Pad(0, 12, 12, 12), Gap: 8, NoShrink: true},
+			collapsibleTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(4, 8, 4, 2), Radius: 6,
+				AlignSelf: style.Start, NoShrink: true, NoWrap: true, Hover: &Style{Background: style.Palette.SurfaceHover}},
+			collapsiblePanel: Style{Padding: style.Pad(4, 0, 4, 22), Gap: 8, NoShrink: true},
+			accordionStyle:   Style{Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip},
+			accordionTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(10, 12), NoShrink: true,
+				Hover: &Style{Background: style.Palette.SurfaceHover}},
+			accordionPanel: Style{Padding: style.Pad(0, 12, 12, 12), Gap: 8, NoShrink: true},
 			// accordionRule is the line between an accordion's sections.
-			accordionRule: Style{Height: 1, Background: Palette.Border, NoShrink: true},
+			accordionRule: Style{Height: 1, Background: style.Palette.Border, NoShrink: true},
 		}
 	})
 }
@@ -58,7 +61,7 @@ func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, chi
 				if open.Peek() {
 					dir = chevronDown
 				}
-				p.Icon(navIcon(dir), r, Palette.TextMuted)
+				p.Icon(navIcon(dir), r, style.Palette.TextMuted)
 			})
 			Effect(func() { open.Get(); arrow.Repaint(); e.mark(tr.id, dirtyAccess) })
 		})
@@ -71,17 +74,18 @@ func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, chi
 // showing below it what fn makes while open is true. The panel's elements
 // are made as it opens and go as it closes.
 //
-//	ui.Collapsible(c, "Advanced", app.advanced, func() {
-//		ui.Checkbox(c, app.verbose, "Verbose logging")
+//	ui.Collapsible("Advanced", app.advanced, func() {
+//		ui.Checkbox(app.verbose, "Verbose logging")
 //	})
-func Collapsible(c *Context, label string, open *Signal[bool], fn func()) Element {
-	root := Column(c).baseStyle(Style{NoShrink: true})
+func Collapsible(label string, open *Signal[bool], fn func()) Element {
+	c := cur()
+	root := Column().baseStyle(Style{NoShrink: true})
 	root.Children(func() {
 		disclosureTrigger(c, open, 0, collapsibleLooksOf().collapsibleTrigger, func(arrow func()) {
 			arrow()
-			Text(c, label)
+			Text(label)
 		}).Label(label)
-		Show(c, open, func() { Column(c).baseStyle(collapsibleLooksOf().collapsiblePanel).Children(fn) })
+		Show(open, func() { Column().baseStyle(collapsibleLooksOf().collapsiblePanel).Children(fn) })
 	})
 	return root
 }
@@ -108,16 +112,17 @@ func (a *accordionState) heads(e *engine) []nodeID {
 // Down move the focus between their headers, as do Home and End, past
 // those disabled.
 //
-//	ui.Accordion(c, func() {
-//		ui.AccordionItem(c, "General", app.general, func() { … })
-//		ui.AccordionItem(c, "Privacy", app.privacy, func() { … })
+//	ui.Accordion(func() {
+//		ui.AccordionItem("General", app.general, func() { … })
+//		ui.AccordionItem("Privacy", app.privacy, func() { … })
 //	})
 //
 // For one section open at a time, close the others as one opens, in an
 // Effect or in the handler that opens it.
-func Accordion(c *Context, fn func()) Element {
+func Accordion(fn func()) Element {
+	c := cur()
 	e := c.e
-	el := Column(c).baseStyle(collapsibleLooksOf().accordionStyle)
+	el := Column().baseStyle(collapsibleLooksOf().accordionStyle)
 	id := el.id
 	acc := &accordionState{id: id}
 	e.x(id).widget = acc
@@ -164,20 +169,21 @@ func Accordion(c *Context, fn func()) Element {
 // title, which a click opens and closes, as do Enter and Space, and below
 // it what fn makes while open is true. Disabled on the section disables
 // its header.
-func AccordionItem(c *Context, title string, open *Signal[bool], fn func()) Element {
+func AccordionItem(title string, open *Signal[bool], fn func()) Element {
+	c := cur()
 	e := c.e
 	acc, accID := widgetOf[*accordionState](e, c.parent)
 	first := acc == nil || len(acc.heads(e)) == 0
-	item := Column(c).baseStyle(Style{NoShrink: true, Disabled: &Style{Opacity: Frac(0.45)}})
+	item := Column().baseStyle(Style{NoShrink: true, Disabled: &Style{Opacity: style.Frac(0.45)}})
 	item.Children(func() {
 		if !first {
-			Box(c).baseStyle(collapsibleLooksOf().accordionRule)
+			Box().baseStyle(collapsibleLooksOf().accordionRule)
 		}
 		disclosureTrigger(c, open, accID, collapsibleLooksOf().accordionTrigger, func(arrow func()) {
-			Text(c, title).Style(Style{Grow: 1, FontWeight: Medium})
+			Text(title).Style(Style{Grow: 1, FontWeight: style.Medium})
 			arrow()
 		}).Label(title)
-		Show(c, open, func() { Column(c).baseStyle(collapsibleLooksOf().accordionPanel).Children(fn) })
+		Show(open, func() { Column().baseStyle(collapsibleLooksOf().accordionPanel).Children(fn) })
 	})
 	return item
 }

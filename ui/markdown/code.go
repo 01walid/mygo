@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/syntax"
 )
@@ -140,7 +141,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 				if end > start {
 					sp := ui.Span{Text: line[start:end], Style: ui.Style{TextColor: cc.color(t.Kind)}}
 					if s := cc.Tokens[t.Kind]; s.Bold {
-						sp.Style.FontWeight = ui.Semibold
+						sp.Style.FontWeight = style.Semibold
 					} else if s.Italic {
 						sp.Style.Italic = true
 					}
@@ -162,33 +163,33 @@ func (st *viewState) highlight(cs *codeState, i int) {
 }
 
 // codeBlock makes a code block, through the hooks of the options.
-func (st *viewState) codeBlock(c *ui.Context, r *blockRow) {
+func (st *viewState) codeBlock(r *blockRow) {
 	b := st.doc.Block(r.i)
 	cb := &CodeBlockView{Language: b.Language(), Info: b.Info(), st: st, cs: r.code}
 	if f := st.o.Code[cb.Language]; f != nil {
-		f(c, cb)
+		f(cb)
 		return
 	}
 	if st.o.CodeBlock != nil {
-		st.o.CodeBlock(c, cb)
+		st.o.CodeBlock(cb)
 		return
 	}
-	DefaultCodeBlock(c, cb)
+	DefaultCodeBlock(cb)
 }
 
 // DefaultCodeBlock makes a code block as views do without hooks: a box
 // with the language and a copy button above the highlighted code.
-func DefaultCodeBlock(c *ui.Context, b *CodeBlockView) ui.Element {
+func DefaultCodeBlock(b *CodeBlockView) ui.Element {
 	th := &b.st.th
-	box := ui.Column(c).Style(ui.Style{Background: th.CodeBlockBackground, BorderWidth: 1, BorderColor: th.CodeBlockBorder,
-		Radius: th.CodeBlockRadius, Overflow: ui.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
+	box := ui.Column().Style(ui.Style{Background: th.CodeBlockBackground, BorderWidth: 1, BorderColor: th.CodeBlockBorder,
+		Radius: th.CodeBlockRadius, Overflow: style.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
 	return box.Children(func() {
-		ui.Row(c).Style(ui.Style{Align: ui.Center, Padding: ui.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
-			ui.Text(c, b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted})
-			ui.Spacer(c)
-			b.CopyButton(c)
+		ui.Row().Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
+			ui.Text(b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted})
+			ui.Spacer()
+			b.CopyButton()
 		})
-		b.Body(c)
+		b.Body()
 	})
 }
 
@@ -206,15 +207,16 @@ var (
 
 // CopyButton makes a button copying the block's code, which shows that it
 // did for two seconds, and waits for a block being written to close.
-func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
+func (b *CodeBlockView) CopyButton() ui.Element {
+	c := ui.Current()
 	th := &b.st.th
 	cs := b.cs
 	tx := l10n.In(c.Locale())
 	copyLabel, copiedLabel := tx.Copy(), tx.Copied()
-	btn := ui.Row(c).Style(ui.Style{Align: ui.Center, Padding: ui.Pad(th.em(0.2), th.em(0.45)), Radius: 5, Gap: th.em(0.3),
-		Cursor: ui.CursorPointer, TextColor: th.Muted, FontSize: th.em(0.8),
+	btn := ui.Row().Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.2), th.em(0.45)), Radius: 5, Gap: th.em(0.3),
+		Cursor: style.CursorPointer, TextColor: th.Muted, FontSize: th.em(0.8),
 		Hover:    &ui.Style{Background: th.Text.Alpha(0.08)},
-		Disabled: &ui.Style{Opacity: ui.Frac(0.5), Background: ui.Transparent}}).
+		Disabled: &ui.Style{Opacity: style.Frac(0.5), Background: style.Transparent}}).
 		Role(ui.RoleButton).Label(tx.CopyCode()).Focusable().Disabled(cs.open)
 	var cancel func()
 	btn.OnClick(func() {
@@ -227,12 +229,12 @@ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
 	})
 	return btn.Children(func() {
 		size := th.em(0.95)
-		ui.Show(c, cs.copied, func() {
-			ui.Icon(c, checkIcon).Style(ui.Style{Width: ui.Px(size), Height: ui.Px(size)})
+		ui.Show(cs.copied, func() {
+			ui.Icon(checkIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 		}, func() {
-			ui.Icon(c, copyIcon).Style(ui.Style{Width: ui.Px(size), Height: ui.Px(size)})
+			ui.Icon(copyIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 		})
-		ui.Text(c, func() string {
+		ui.Text(func() string {
 			if cs.copied.Get() {
 				return copiedLabel
 			}
@@ -243,23 +245,23 @@ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
 
 // Body makes the block's code, highlighted, selectable, scrolling sideways
 // unless Options.WrapCode.
-func (b *CodeBlockView) Body(c *ui.Context) ui.Element {
+func (b *CodeBlockView) Body() ui.Element {
 	st := b.st
 	th := &st.th
 	pad := th.em(th.CodeBlockPadding)
 	outer := ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), LineHeight: th.CodeLineHeight}
 	if !st.o.WrapCode {
-		outer.Overflow = ui.ScrollX
+		outer.Overflow = style.ScrollX
 	}
-	return ui.Column(c).Style(outer).Children(func() {
-		col := ui.Style{Padding: ui.Pad(th.em(0.25), pad, pad, pad)}
+	return ui.Column().Style(outer).Children(func() {
+		col := ui.Style{Padding: style.Pad(th.em(0.25), pad, pad, pad)}
 		if !st.o.WrapCode {
 			col.NoShrink = true
-			col.Align = ui.Start
+			col.Align = style.Start
 		}
-		ui.Column(c).Style(col).Children(func() {
-			ui.For(c, b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(c *ui.Context, ch *codeChunk) {
-				ui.RichText(c, ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}).Selectable()
+		ui.Column().Style(col).Children(func() {
+			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
+				ui.RichText(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}).Selectable()
 			})
 		})
 	})

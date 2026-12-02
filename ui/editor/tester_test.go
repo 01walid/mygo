@@ -3,6 +3,7 @@ package editor
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +21,7 @@ type tester struct {
 	idle         time.Duration
 }
 
-func newTester[N int | float32 | float64](view func(c *ui.Context), width, height N) *tester {
+func newTester[N int | float32 | float64](view func(), width, height N) *tester {
 	t := &tester{}
 	mountHook = func(st *State) { t.states = append(t.states, st) }
 	diffMountHook = func(d *DiffState) { t.diffs = append(t.diffs, d) }
@@ -45,7 +46,7 @@ func (t *tester) Frame() {
 }
 
 // fillStyle fills the parent, as the old Fill.
-var fillStyle = ui.Style{Width: ui.Fill, Height: ui.Fill}
+var fillStyle = ui.Style{Width: style.Fill, Height: style.Fill}
 
 func (t *tester) Move(x, y float32) { t.MoveTo(ui.Point{X: x, Y: y}) }
 

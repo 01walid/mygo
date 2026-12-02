@@ -5,7 +5,7 @@
 // MyGo's renderers draw it with shaders of this package, on the GPU or the
 // CPU, so it looks the same everywhere.
 //
-//	ui.Row(c).Style(ui.Style{Padding: ui.Pad(8, 16), Radius: 22}).Material(glass.Glass{})
+//	ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 22}).Material(glass.Glass{})
 //
 // ScrollEdge is macOS's scroll edge effect, which content scrolling under
 // a bar fades or frosts under, and Blur blurs what is under an element
@@ -19,6 +19,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,7 +32,7 @@ type Glass struct {
 	Style Style
 	// Tint colors the glass, by its alpha, as for a prominent button: an
 	// opaque tint lets a little of the glass show, as AppKit's does.
-	Tint ui.Color
+	Tint style.Color
 	// Interactive makes the glass grow a little while the element, or
 	// what is inside it, is pressed, and light its rim while the pointer
 	// is over it, as AppKit's interactive glass does. A press reaches an

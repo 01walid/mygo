@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // indicatorLooks are the looks of the widgets of this file, under the app's, made
@@ -17,17 +18,17 @@ var indicatorLooksMade *indicatorLooks
 func indicatorLooksOf() *indicatorLooks {
 	return looks(&indicatorLooksMade, func() *indicatorLooks {
 		return &indicatorLooks{
-			crumbsStyle: Style{Direction: Horizontal, Align: Center, Gap: 2, MinWidth: Px(0)},
-			crumbStyle: Style{Direction: Horizontal, Align: Center, Padding: Pad(2, 6), Radius: 6, MinWidth: 24,
-				NoWrap: true, MaxLines: 1, TextColor: Palette.TextMuted, Hover: &Style{Background: Palette.SurfaceHover}},
-			crumbLastStyle: Style{Direction: Horizontal, Align: Center, Padding: Pad(2, 6), MinWidth: 24,
-				NoWrap: true, MaxLines: 1, FontWeight: Medium},
-			stepperStyle: Style{Width: 20, Radius: 6, BorderWidth: 1, BorderColor: Palette.Border, Background: Palette.Surface,
-				Overflow: Clip, NoShrink: true},
-			stepperArrow: Style{Height: 14, Hover: &Style{Background: Palette.SurfaceHover},
-				Pressed: &Style{Background: Palette.SurfacePressed}},
-			meterStyle:  Style{Height: 8, MinWidth: 80, Radius: 4, Background: Palette.Border},
-			ratingStyle: Style{Direction: Horizontal, Gap: 2, NoShrink: true},
+			crumbsStyle: Style{Direction: style.Horizontal, Align: style.Center, Gap: 2, MinWidth: style.Px(0)},
+			crumbStyle: Style{Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(2, 6), Radius: 6, MinWidth: 24,
+				NoWrap: true, MaxLines: 1, TextColor: style.Palette.TextMuted, Hover: &Style{Background: style.Palette.SurfaceHover}},
+			crumbLastStyle: Style{Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(2, 6), MinWidth: 24,
+				NoWrap: true, MaxLines: 1, FontWeight: style.Medium},
+			stepperStyle: Style{Width: 20, Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Background: style.Palette.Surface,
+				Overflow: style.Clip, NoShrink: true},
+			stepperArrow: Style{Height: 14, Hover: &Style{Background: style.Palette.SurfaceHover},
+				Pressed: &Style{Background: style.Palette.SurfacePressed}},
+			meterStyle:  Style{Height: 8, MinWidth: 80, Radius: 4, Background: style.Palette.Border},
+			ratingStyle: Style{Direction: style.Horizontal, Gap: 2, NoShrink: true},
 		}
 	})
 }
@@ -44,8 +45,9 @@ func (crumbs) describe(n *platform.AccessNode) { n.Current = platform.CurrentPag
 // path follows. Assistive technology sees links in a navigation landmark,
 // which Label names, and the last item as the current page.
 //
-//	ui.Breadcrumbs(c, app.path, func(i int) { app.open(app.path.Peek()[:i+1]) }).Label("Path")
-func Breadcrumbs[V ListValue[string]](c *Context, items V, choose func(i int)) Element {
+//	ui.Breadcrumbs(app.path, func(i int) { app.open(app.path.Peek()[:i+1]) }).Label("Path")
+func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(indicatorLooksOf().crumbsStyle).Role(RoleNavigation)
 	var read func() []string
 	switch x := any(items).(type) {
@@ -60,17 +62,17 @@ func Breadcrumbs[V ListValue[string]](c *Context, items V, choose func(i int)) E
 	}
 	e := c.e
 	el.Children(func() {
-		Dynamic(c, func() {
+		Dynamic(func() {
 			list := read()
 			Untrack(func() struct{} {
 				for i, item := range list {
 					if i > 0 {
-						chevron(c, chevronRight).Style(Style{TextColor: Palette.TextMuted})
+						chevron(c, chevronRight).Style(Style{TextColor: style.Palette.TextMuted})
 					}
 					if i == len(list)-1 {
 						last := c.add(kindBox).baseStyle(indicatorLooksOf().crumbLastStyle).Role(RoleText).Label(item)
 						e.x(last.id).widget = crumbs{}
-						last.Children(func() { Text(c, item) })
+						last.Children(func() { Text(item) })
 						continue
 					}
 					b := c.add(kindBox).baseStyle(indicatorLooksOf().crumbStyle).Focusable().Role(RoleLink).Label(item)
@@ -79,7 +81,7 @@ func Breadcrumbs[V ListValue[string]](c *Context, items V, choose func(i int)) E
 							choose(i)
 						}
 					})
-					b.Children(func() { Text(c, item) })
+					b.Children(func() { Text(item) })
 				}
 				return struct{}{}
 			})
@@ -93,7 +95,8 @@ func Breadcrumbs[V ListValue[string]](c *Context, items V, choose func(i int)) E
 // down, as do Up and Down while the stepper has the focus, Home and End
 // to lo and hi. Assistive technology sees a spin button; name it with
 // Label.
-func Stepper(c *Context, value *Signal[float64], lo, hi, step float64) Element {
+func Stepper(value *Signal[float64], lo, hi, step float64) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(indicatorLooksOf().stepperStyle).Focusable().Role(RoleStepper)
 	id := el.id
@@ -143,12 +146,12 @@ func Stepper(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 				}
 			})
 			arrow.Draw(func(p *Painter, r Rect) {
-				dir, color := chevronDown, Palette.Text
+				dir, color := chevronDown, style.Palette.Text
 				if up {
 					dir = chevronUp
 				}
 				if !Untrack(can) {
-					color = Palette.TextMuted.Alpha(0.5)
+					color = style.Palette.TextMuted.Alpha(0.5)
 				}
 				s := min(r.W, r.H) * 0.8
 				p.Icon(navIcon(dir), Rect{r.X + (r.W-s)/2, r.Y + (r.H-s)/2, s, s}, color)
@@ -177,19 +180,19 @@ func Stepper(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 type MeterLevels struct {
 	Warning, Critical float64
 
-	NormalColor, WarningColor, CriticalColor Color
+	NormalColor, WarningColor, CriticalColor style.Color
 }
 
 // color returns the color of value.
-func (l *MeterLevels) color(value float64) Color {
-	color := Palette.Success
+func (l *MeterLevels) color(value float64) style.Color {
+	color := style.Palette.Success
 	if l == nil {
 		return color
 	}
 	if l.NormalColor.IsSet() {
 		color = l.NormalColor
 	}
-	or := func(c, d Color) Color {
+	or := func(c, d style.Color) style.Color {
 		if c.IsSet() {
 			return c
 		}
@@ -199,9 +202,9 @@ func (l *MeterLevels) color(value float64) Color {
 	switch {
 	case l.Warning == l.Critical:
 	case !low && value >= l.Critical, low && value <= l.Critical:
-		color = or(l.CriticalColor, Palette.Danger)
+		color = or(l.CriticalColor, style.Palette.Danger)
 	case !low && value >= l.Warning, low && value <= l.Warning:
-		color = or(l.WarningColor, Palette.Warning)
+		color = or(l.WarningColor, style.Palette.Warning)
 	}
 	return color
 }
@@ -214,8 +217,9 @@ func (l *MeterLevels) color(value float64) Color {
 // its track. Assistive technology sees a level indicator of that value;
 // name it with Label.
 //
-//	ui.Meter(c, app.used, 0, size, &ui.MeterLevels{Warning: 0.8 * size, Critical: 0.95 * size}).Label("Disk")
-func Meter[V FloatValue](c *Context, value V, lo, hi float64, levels *MeterLevels) Element {
+//	ui.Meter(app.used, 0, size, &ui.MeterLevels{Warning: 0.8 * size, Critical: 0.95 * size}).Label("Disk")
+func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(indicatorLooksOf().meterStyle).Role(RoleMeter)
 	e, id := c.e, el.id
 	var v float64
@@ -248,7 +252,8 @@ func Meter[V FloatValue](c *Context, value V, lo, hi float64, levels *MeterLevel
 // rating has the focus. The stars the pointer would set show as it rests
 // on them. Assistive technology sees a slider from 0 to max; name it with
 // Label.
-func Rating(c *Context, value *Signal[int], max int) Element {
+func Rating(value *Signal[int], max int) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(indicatorLooksOf().ratingStyle).Focusable().Role(RoleSlider)
 	id := el.id
@@ -280,7 +285,7 @@ func Rating(c *Context, value *Signal[int], max int) Element {
 	size := e.theme.FontSize * 1.25
 	el.Children(func() {
 		for i := range max {
-			star := c.add(kindBox).baseStyle(Style{Width: Length(size), Height: Length(size), NoShrink: true})
+			star := c.add(kindBox).baseStyle(Style{Width: style.Length(size), Height: style.Length(size), NoShrink: true})
 			star.OnHover(func(in bool) {
 				if in {
 					hover.Set(i)
@@ -296,14 +301,14 @@ func Rating(c *Context, value *Signal[int], max int) Element {
 				}
 			})
 			star.Draw(func(p *Painter, r Rect) {
-				filled, color := i < value.Peek(), Palette.Warning
+				filled, color := i < value.Peek(), style.Palette.Warning
 				if h := hover.Peek(); h >= 0 {
-					filled, color = i <= h, Palette.Warning.Alpha(0.6)
+					filled, color = i <= h, style.Palette.Warning.Alpha(0.6)
 				}
 				if filled {
 					p.Icon(navIcon(starFilled), r, color)
 				} else {
-					p.Icon(navIcon(starOutline), r, Palette.TextMuted)
+					p.Icon(navIcon(starOutline), r, style.Palette.TextMuted)
 				}
 			})
 			// A star paints again only when its look changes.
@@ -336,12 +341,13 @@ func Rating(c *Context, value *Signal[int], max int) Element {
 // cropped to a circle, or the initials of name on a color it picks from
 // it, as high as about twice the font size. Assistive technology sees an
 // image named name.
-func Avatar(c *Context, name string, image *Bitmap) Element {
+func Avatar(name string, image *Bitmap) Element {
+	c := cur()
 	size := c.e.theme.FontSize * 2.25
-	el := c.add(kindBox).baseStyle(Style{Width: Length(size), Height: Length(size), Radius: size / 2, Overflow: Clip,
-		NoShrink: true, Align: Center, Justify: JustifyCenter}).Role(RoleImage).Label(name)
+	el := c.add(kindBox).baseStyle(Style{Width: style.Length(size), Height: style.Length(size), Radius: size / 2, Overflow: style.Clip,
+		NoShrink: true, Align: style.Center, Justify: style.Center}).Role(RoleImage).Label(name)
 	if image != nil {
-		el.Children(func() { Image(c, image).Fit(Cover).Style(Style{Width: Fill, Height: Fill}) })
+		el.Children(func() { Image(image).Fit(Cover).Style(Style{Width: style.Fill, Height: style.Fill}) })
 		return el
 	}
 	// The hue of the name's FNV-1a hash.
@@ -349,9 +355,9 @@ func Avatar(c *Context, name string, image *Bitmap) Element {
 	for i := 0; i < len(name); i++ {
 		h = (h ^ uint32(name[i])) * 16777619
 	}
-	el.Style(Style{Background: hslColor(float64(h%360), 0.45, 0.55), TextColor: RGB(255, 255, 255)})
+	el.Style(Style{Background: hslColor(float64(h%360), 0.45, 0.55), TextColor: style.RGB(255, 255, 255)})
 	el.Children(func() {
-		Text(c, initials(name)).Style(Style{FontWeight: Semibold, FontSize: size * 0.4, NoWrap: true})
+		Text(initials(name)).Style(Style{FontWeight: style.Semibold, FontSize: size * 0.4, NoWrap: true})
 	})
 	return el
 }
@@ -382,7 +388,7 @@ func initials(name string) string {
 
 // hslColor returns the color of hue h in degrees, saturation s and
 // lightness l.
-func hslColor(h, s, l float64) Color {
+func hslColor(h, s, l float64) style.Color {
 	c := (1 - math.Abs(2*l-1)) * s
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
 	m := l - c/2
@@ -401,5 +407,5 @@ func hslColor(h, s, l float64) Color {
 	default:
 		r, b = c, x
 	}
-	return RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
+	return style.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
 }

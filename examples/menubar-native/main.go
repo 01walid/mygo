@@ -14,6 +14,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,56 +40,56 @@ func newNotes() *notes {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	row     = ui.Style{Direction: ui.Horizontal, Gap: 12}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
 	heading = ui.Style{Grow: 1, Gap: 4}
-	title   = ui.Style{FontSize: 22, FontWeight: ui.Bold}
-	muted   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	note    = ui.Style{Grow: 1, Height: ui.Px(0)}
-	buttons = ui.Style{Direction: ui.Horizontal, Gap: 8}
-	footer  = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
-	status  = ui.Style{Grow: 1, FontSize: 11, TextColor: ui.Palette.TextMuted}
+	title   = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	note    = ui.Style{Grow: 1, Height: s.Px(0)}
+	buttons = ui.Style{Direction: s.Horizontal, Gap: 8}
+	footer  = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
+	status  = ui.Style{Grow: 1, FontSize: 11, TextColor: s.Palette.TextMuted}
 )
 
-func (s *notes) view(c *ui.Context) {
-	ui.Shortcut(c, 0, ui.KeyEscape, s.hide)
-	ui.Shortcut(c, ui.Cmd, ui.KeyW, s.hide)
-	ui.Shortcut(c, ui.Cmd, ui.KeyQ, mygo.App.Quit)
+func (s *notes) view() {
+	ui.Shortcut(0, ui.KeyEscape, s.hide)
+	ui.Shortcut(ui.Cmd, ui.KeyW, s.hide)
+	ui.Shortcut(ui.Cmd, ui.KeyQ, mygo.App.Quit)
 	// Editing the note clears what the last action said.
 	ui.Effect(func() {
 		s.text.Get()
 		s.status.Set("")
 	})
 	empty := func() bool { return s.text.Get() == "" }
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(row).Children(func() {
-			ui.Column(c).Style(heading).Children(func() {
-				ui.Text(c, "Quick Notes").Style(title)
-				ui.Text(c, "A little space for a quick thought.").Style(muted)
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(row).Children(func() {
+			ui.Column().Style(heading).Children(func() {
+				ui.Text("Quick Notes").Style(title)
+				ui.Text("A little space for a quick thought.").Style(muted)
 			})
-			ui.Button(c, "Hide").Label("Hide Quick Notes").OnClick(s.hide)
+			ui.Button("Hide").Label("Hide Quick Notes").OnClick(s.hide)
 		})
-		s.editor = ui.TextArea(c, s.text).Placeholder("Write something to remember…").Label("Note").Style(note)
-		ui.Row(c).Style(buttons).Children(func() {
-			ui.Button(c, "Clear").Disabled(empty).OnClick(func() {
+		s.editor = ui.TextArea(s.text).Placeholder("Write something to remember…").Label("Note").Style(note)
+		ui.Row().Style(buttons).Children(func() {
+			ui.Button("Clear").Disabled(empty).OnClick(func() {
 				s.text.Set("")
 				s.editor.Focus()
 			})
-			ui.Spacer(c)
-			ui.PrimaryButton(c, "Copy note").Disabled(empty).OnClick(func() {
+			ui.Spacer()
+			ui.PrimaryButton("Copy note").Disabled(empty).OnClick(func() {
 				s.copy(s.text.Peek())
 				s.status.Set("Copied to clipboard.")
 			})
 		})
-		ui.Divider(c)
-		ui.Row(c).Style(footer).Children(func() {
-			ui.Text(c, func() string {
+		ui.Divider()
+		ui.Row().Style(footer).Children(func() {
+			ui.Text(func() string {
 				if st := s.status.Get(); st != "" {
 					return st
 				}
 				return "Kept here until you quit."
 			}).Style(status)
-			ui.Button(c, "Quit").OnClick(mygo.App.Quit)
+			ui.Button("Quit").OnClick(mygo.App.Quit)
 		})
 	})
 }

@@ -5,10 +5,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/egoist/mygo/style"
 )
 
 // stepStyle is the look of the buttons stepping a number.
-var stepStyle = Style{Width: 28, Padding: Pad(5, 0)}
+var stepStyle = Style{Width: 28, Padding: style.Pad(5, 0)}
 
 // NumberInput returns a text input editing value as a number between lo
 // and hi, which Up and Down, and the buttons beside it, step by step. What
@@ -16,8 +18,9 @@ var stepStyle = Style{Width: 28, Padding: Pad(5, 0)}
 // decimals, and shows so once the input loses the focus. A value the app
 // sets replaces what was typed.
 //
-//	ui.NumberInput(c, copies, 1, 99, 1)
-func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Element {
+//	ui.NumberInput(copies, 1, 99, 1)
+func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
+	c := cur()
 	decimals := 0
 	if s := strconv.FormatFloat(step, 'f', -1, 64); strings.Contains(s, ".") {
 		decimals = len(s) - strings.IndexByte(s, '.') - 1
@@ -54,7 +57,7 @@ func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Eleme
 		set(v)
 		text.Set(format(v))
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -67,7 +70,7 @@ func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Eleme
 		return true
 	})
 	row.Children(func() {
-		in := TextInput(c, text)
+		in := TextInput(text)
 		in.Style(Style{Width: 80})
 		in.OnFocus(func(in bool) {
 			if !in {
@@ -94,9 +97,9 @@ func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Eleme
 				text.Set(format(v))
 			}
 		})
-		Button(c, "−").Label("Decrease").Style(stepStyle).
+		Button("−").Label("Decrease").Style(stepStyle).
 			Disabled(func() bool { return value.Get() <= bottom }).OnClick(func() { stepBy(-step) })
-		Button(c, "+").Label("Increase").Style(stepStyle).
+		Button("+").Label("Increase").Style(stepStyle).
 			Disabled(func() bool { return value.Get() >= top }).OnClick(func() { stepBy(step) })
 	})
 	return row
@@ -116,8 +119,9 @@ func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Eleme
 // not a positive decimal, or a bound not a decimal with at most step's
 // decimals.
 //
-//	ui.DecimalInput(c, amount, "0", "", "0.01")
-func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Element {
+//	ui.DecimalInput(amount, "0", "", "0.01")
+func DecimalInput(value *Signal[string], lo, hi, step string) Element {
+	c := cur()
 	d := newDecimalLimits(lo, hi, step)
 	// display returns a value as the input shows it: in full, or as it is
 	// when it is not a number of the scale.
@@ -162,7 +166,7 @@ func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Elemen
 		}
 		return sign < 0 && d.min != nil && v.Cmp(d.min) <= 0 || sign > 0 && d.max != nil && v.Cmp(d.max) >= 0
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -175,10 +179,10 @@ func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Elemen
 		return true
 	})
 	row.Children(func() {
-		in := TextInput(c, text)
+		in := TextInput(text)
 		in.Style(func() Style {
 			if fault.Get() != decimalFine {
-				return Style{Width: 100, BorderColor: Palette.Danger, Focused: &Style{BorderColor: Palette.Danger}}
+				return Style{Width: 100, BorderColor: style.Palette.Danger, Focused: &Style{BorderColor: style.Palette.Danger}}
 			}
 			return Style{Width: 100}
 		})
@@ -220,9 +224,9 @@ func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Elemen
 				text.Set(display(s))
 			}
 		})
-		Button(c, "−").Label("Decrease").Style(stepStyle).
+		Button("−").Label("Decrease").Style(stepStyle).
 			Disabled(func() bool { return at(-1) }).OnClick(func() { stepBy(-1) })
-		Button(c, "+").Label("Increase").Style(stepStyle).
+		Button("+").Label("Increase").Style(stepStyle).
 			Disabled(func() bool { return at(1) }).OnClick(func() { stepBy(1) })
 	})
 	return row

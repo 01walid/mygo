@@ -114,7 +114,7 @@ func hasLines(got, want []accessLine) bool {
 func TestDiffAccessSplitLines(t *testing.T) {
 	old, nw := accessDiff()
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 600)
 	tt.Frame()
 	oldLines, oldBoxes := sideLines(tt, "Old text")
 	newLines, newBoxes := sideLines(tt, "New text")
@@ -163,7 +163,7 @@ func TestDiffAccessSplitLines(t *testing.T) {
 func TestDiffAccessUnifiedLines(t *testing.T) {
 	old, nw := accessDiff()
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: DiffUnified}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 600)
 	tt.Frame()
 	lines, _ := sideLines(tt, "New text")
 	for _, want := range [][]accessLine{
@@ -183,7 +183,7 @@ func TestDiffAccessSeparators(t *testing.T) {
 	old, nw := accessDiff()
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 600)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 600)
 		tt.Frame()
 		for name, want := range map[string]string{
 			"17 unmodified lines": "Lines 1 to 17",
@@ -208,7 +208,7 @@ func TestDiffAccessPatchNumbers(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Layout: layout}
 		d.SetPatch(files[0])
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 400)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 400)
 		tt.Frame()
 		lines, _ := sideLines(tt, "New text")
 		want := []accessLine{{ui.RoleText, "a", "Line 21"}, {ui.RoleInsertion, "B", "Line 22"}, {ui.RoleText, "c", "Line 23"}}
@@ -230,7 +230,7 @@ func TestDiffAccessDeletedOnCollapsedLines(t *testing.T) {
 	}
 	b := slices.Delete(slices.Clone(a), 20, 21)
 	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n") + "\n"), New: NewBuffer(strings.Join(b, "\n") + "\n"), Layout: DiffUnified, ContextLines: -1}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 400)
 	tt.Frame()
 	var read []string
 	for _, n := range accessAll(tt) {
@@ -258,7 +258,7 @@ func TestDiffAccessLinesInView(t *testing.T) {
 		// compared off the main thread there, and reads no line until
 		// that ends.
 		d.Hunks()
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 400)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 400)
 		tt.Frame()
 		count := func() (int, string) {
 			deleted, first := 0, ""
@@ -298,7 +298,7 @@ func TestEditorLineBoxes(t *testing.T) {
 		fmt.Fprintf(&sb, "line %d\n", i)
 	}
 	st := &State{Buffer: NewBuffer(sb.String())}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 400)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 400)
 	tt.Frame()
 	st.SetScrollY(100 * float64(st.ed.view.lineHeight))
 	tt.Frame()
@@ -338,7 +338,7 @@ func TestDiffLineBoxes(t *testing.T) {
 	old, nw := accessDiff()
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 600)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 600)
 		tt.Frame()
 		sides := []struct {
 			name, line, text string

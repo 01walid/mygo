@@ -6,11 +6,13 @@ import (
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Text returns an element showing text: a string, or a function, signal
 // or memo giving one, which it then follows.
-func Text[V StringValue](c *Context, v V) Element {
+func Text[V StringValue](v V) Element {
+	c := here()
 	el := c.add(kindText)
 	id, e := el.id, c.e
 	bindString(v, func(s string) { e.setText(id, s) })
@@ -20,7 +22,8 @@ func Text[V StringValue](c *Context, v V) Element {
 // Textf returns an element showing fmt.Sprintf(format, args...). Arguments
 // that are signals or memos are read for their values, and the text
 // follows them.
-func Textf(c *Context, format string, args ...any) Element {
+func Textf(format string, args ...any) Element {
+	c := here()
 	el := c.add(kindText)
 	id, e := el.id, c.e
 	reactive := false
@@ -68,8 +71,8 @@ type spanSource interface {
 // properties, then those its ancestors set, then the theme's.
 type textStyle struct {
 	ts        text.Style
-	color     Color
-	align     TextAlign
+	color     style.Color
+	align     style.Align
 	maxLines  int
 	noWrap    bool
 	lineH     float32
@@ -82,7 +85,7 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	var out textStyle
 	var fam string
 	var size, lh, ls float32
-	var weight Weight
+	var weight style.Weight
 	var italic, famSet, colorSet, alignSet, linesSet, wrapSet bool
 	for p := id; p != 0; p = e.n(p).parent {
 		// What it paints: a TextColor transition's color on the way.
@@ -97,7 +100,7 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 			weight = s.FontWeight
 		}
 		italic = italic || s.Italic
-		if !colorSet && s.TextColor.set {
+		if !colorSet && s.TextColor.IsSet() {
 			out.color, colorSet = s.TextColor, true
 		}
 		if lh == 0 {
@@ -125,7 +128,7 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 		size = e.theme.FontSize
 	}
 	if !colorSet {
-		out.color = Palette.Text
+		out.color = style.Palette.Text
 	}
 	out.ts = text.Style{Family: fam, Size: size, Weight: int(weight), Italic: italic, LineHeight: lh, LetterSpacing: ls}
 	out.lineH = lh
@@ -149,9 +152,9 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		p.Width = width
 	}
 	switch ts.align {
-	case AlignCenter:
+	case style.Center:
 		p.Align = text.Center
-	case AlignEnd:
+	case style.End:
 		p.Align = text.End
 	}
 	var l *text.Layout

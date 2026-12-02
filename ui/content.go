@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // ContentTransition animates what a text shows as it changes: the old
@@ -15,7 +16,7 @@ import (
 // only paint; while the desktop asks for less motion, the texts only
 // fade.
 //
-//	ui.Textf(c, "%d", count).ContentTransition(ui.ContentTransition{Numeric: true})
+//	ui.Textf("%d", count).ContentTransition(ui.ContentTransition{Numeric: true})
 type ContentTransition struct {
 	Numeric   bool
 	Animation Animation
@@ -102,7 +103,7 @@ func rollDiff(a, b string) ([]bool, []bool) {
 
 // paintContent paints a text whose content transition moves, v of the way
 // from its old text, in l, to its new one, at (x, y) in box.
-func (p *Painter) paintContent(cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c Color) {
+func (p *Painter) paintContent(cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c style.Color) {
 	saved := p.opacity
 	defer func() { p.opacity = saved }()
 	if !cm.numeric {
@@ -120,11 +121,11 @@ func (p *Painter) paintContent(cm *contentMotion, v float32, l *text.Layout, x, 
 	if cm.down {
 		dir = 1
 	}
-	pick := func(changed []bool, roll bool, alpha float32) func(int) (Color, bool) {
-		return func(cluster int) (Color, bool) {
+	pick := func(changed []bool, roll bool, alpha float32) func(int) (style.Color, bool) {
+		return func(cluster int) (style.Color, bool) {
 			ch := cluster >= 0 && cluster < len(changed) && changed[cluster]
 			if ch != roll {
-				return Transparent, true
+				return style.Transparent, true
 			}
 			return c.Alpha(alpha), true
 		}

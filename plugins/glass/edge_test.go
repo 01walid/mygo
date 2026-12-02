@@ -3,6 +3,7 @@ package glass
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -10,15 +11,15 @@ import (
 // and 100 high, with the scroll edge e over its top 40 DIPs, or its
 // bottom 40.
 func edgeOver(e ScrollEdge) *ui.Tester {
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Children(func() {
-			s := ui.Style{Position: ui.Absolute, Left: ui.Px(0), Right: ui.Px(0), Height: ui.Px(40)}
+	view := func() {
+		ui.Box().Style(filled(style.RGB(0, 0, 0))).Children(func() {
+			s := ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Height: style.Px(40)}
 			if e.Bottom {
-				s.Bottom = ui.Px(0)
+				s.Bottom = style.Px(0)
 			} else {
-				s.Top = ui.Px(0)
+				s.Top = style.Px(0)
 			}
-			ui.Box(c).Style(s).Material(e)
+			ui.Box().Style(s).Material(e)
 		})
 	}
 	tt := ui.NewTester(view, 200, 100)
@@ -41,7 +42,7 @@ func TestSoftScrollEdge(t *testing.T) {
 		t.Errorf("from the bottom, the edge goes from %d to %d", top, bottom)
 	}
 	// Its own background, dark.
-	img = edgeOver(ScrollEdge{Background: ui.RGB(0, 0, 200)}).Image()
+	img = edgeOver(ScrollEdge{Background: style.RGB(0, 0, 200)}).Image()
 	if p := pixelAt(img, 100, 0); p[0] != 0 || p[2] < 165 || p[2] > 172 {
 		t.Errorf("over a blue background, the top is %v", p)
 	}
@@ -61,9 +62,9 @@ func TestHardScrollEdge(t *testing.T) {
 		t.Errorf("the hairline over black is %d", got)
 	}
 	// Over white, the hairline shows: 90% of it.
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(255, 255, 255))).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(0), Right: ui.Px(0), Top: ui.Px(0), Height: ui.Px(40)}).
+	view := func() {
+		ui.Box().Style(filled(style.RGB(255, 255, 255))).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Px(0), Height: style.Px(40)}).
 				Material(ScrollEdge{Hard: true})
 		})
 	}

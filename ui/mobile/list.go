@@ -1,6 +1,9 @@
 package mobile
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // RowOptions are what a ListRow shows.
 type RowOptions struct {
@@ -14,7 +17,7 @@ type RowOptions struct {
 // ListRow shows a row of a list, of a height a finger can tap:
 // UITableViewCell's on Cupertino and Material's list item on Material,
 // with its look of being pressed. OnClick hears its taps.
-func ListRow(c *ui.Context, o RowOptions) ui.Element {
+func ListRow(o RowOptions) ui.Element {
 	minH := float32(44)
 	if Current() == Material {
 		minH = 56
@@ -23,48 +26,48 @@ func ListRow(c *ui.Context, o RowOptions) ui.Element {
 	if o.Subtitle != "" {
 		label += ", " + o.Subtitle // screen readers read the row as one
 	}
-	row := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Align: ui.Center, Width: ui.Fill, MinHeight: ui.Px(minH),
-		Padding: ui.Pad(10, 16), Gap: 12, Pressed: pressStyle()}).Role(ui.RoleButton).Label(label)
+	row := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Align: style.Center, Width: style.Fill, MinHeight: style.Px(minH),
+		Padding: style.Pad(10, 16), Gap: 12, Pressed: pressStyle()}).Role(ui.RoleButton).Label(label)
 	row.Children(func() {
 		if o.Leading != nil {
 			o.Leading()
 		}
-		ui.Column(c).Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
-			ui.Text(c, o.Title)
+		ui.Column().Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
+			ui.Text(o.Title)
 			if o.Subtitle != "" {
-				ui.Text(c, o.Subtitle).Style(ui.Style{FontSize: 14, TextColor: ui.Palette.TextMuted})
+				ui.Text(o.Subtitle).Style(ui.Style{FontSize: 14, TextColor: style.Palette.TextMuted})
 			}
 		})
 		if o.Trailing != nil {
 			o.Trailing()
 		}
 		if o.Disclosure && Current() == Cupertino {
-			ui.Text(c, "›").Style(ui.Style{FontSize: 20, TextColor: ui.Palette.TextMuted})
+			ui.Text("›").Style(ui.Style{FontSize: 20, TextColor: style.Palette.TextMuted})
 		}
 	})
-	return press(c, row)
+	return press(row)
 }
 
 // Section shows rows together under a header: UITableView's inset grouped
 // style on Cupertino, with a line between them; on Material, a heading
 // over the list.
-func Section(c *ui.Context, header string, rows func()) ui.Element {
+func Section(header string, rows func()) ui.Element {
 	cupertino := Current() == Cupertino
-	col := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill, Gap: 6})
+	col := ui.Column().BaseStyle(ui.Style{Width: style.Fill, Gap: 6})
 	if cupertino {
-		col.Style(ui.Style{Padding: ui.Pad(0, 16)})
+		col.Style(ui.Style{Padding: style.Pad(0, 16)})
 	}
 	col.Children(func() {
 		if header != "" {
-			st := ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+			st := ui.Style{FontSize: 13, TextColor: style.Palette.TextMuted}
 			if !cupertino {
-				st.Padding = ui.Pad(0, 16)
+				st.Padding = style.Pad(0, 16)
 			}
-			ui.Text(c, header).Style(st)
+			ui.Text(header).Style(st)
 		}
-		body := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill})
+		body := ui.Column().BaseStyle(ui.Style{Width: style.Fill})
 		if cupertino {
-			body.Style(ui.Style{Background: ui.Palette.Surface, Radius: 10, Overflow: ui.Clip})
+			body.Style(ui.Style{Background: style.Palette.Surface, Radius: 10, Overflow: style.Clip})
 		}
 		body.Children(rows)
 	})

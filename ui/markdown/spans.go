@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -30,7 +31,7 @@ type para struct {
 // spanStyle is the style inlines set as the builder descends: what
 // differs from the paragraph's own style.
 type spanStyle struct {
-	weight              ui.Weight
+	weight              style.Weight
 	italic, strike      bool
 	underline           bool
 	code                bool

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,12 +31,12 @@ func TestGLDamageWayland(t *testing.T) {
 	var lit atomic.Bool
 	box := ui.Rect{X: 300, Y: 200, W: 40, H: 30}
 	var root ui.Element // main thread only
-	view := func(c *ui.Context) {
-		root = ui.Box(c).Style(whiteFill).Draw(func(pt *ui.Painter, r ui.Rect) {
+	view := func() {
+		root = ui.Box().Style(whiteFill).Draw(func(pt *ui.Painter, r ui.Rect) {
 			frames.Add(1)
-			color := ui.RGB(200, 200, 200)
+			color := style.RGB(200, 200, 200)
 			if lit.Load() {
-				color = ui.RGB(255, 0, 0)
+				color = style.RGB(255, 0, 0)
 			}
 			pt.Fill(ui.Rect{X: r.X + box.X, Y: r.Y + box.Y, W: box.W, H: box.H}, color, 0)
 		})

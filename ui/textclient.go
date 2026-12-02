@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // TextInputRange is a half-open range of UTF-16 code units, the units of
@@ -106,8 +107,10 @@ func (a *clientEditor) client() TextInputClient {
 
 // pointerOver asks the client for the cursor where the pointer is, if it
 // tells one (PointerCursor).
-func (a *clientEditor) pointerOver(x, y float32) Cursor {
-	if pc, ok := a.c.(interface{ PointerCursor(x, y float32) Cursor }); ok {
+func (a *clientEditor) pointerOver(x, y float32) style.Cursor {
+	if pc, ok := a.c.(interface {
+		PointerCursor(x, y float32) style.Cursor
+	}); ok {
 		return pc.PointerCursor(x, y)
 	}
 	return 0
@@ -149,7 +152,7 @@ func (a *clientEditor) blur() {
 		return
 	}
 	if _, marked := a.c.MarkedRange(); marked {
-		handle(a.c.UnmarkText)
+		a.e.handle(a.c.UnmarkText)
 	}
 }
 
@@ -181,7 +184,7 @@ func (a *clientEditor) TextForRange(r platform.TextRange) (string, platform.Text
 	if c := a.client(); c != nil {
 		var s string
 		var got TextInputRange
-		handle(func() { s, got = c.TextForRange(platform.NormalizeTextRange(r)) })
+		a.e.handle(func() { s, got = c.TextForRange(platform.NormalizeTextRange(r)) })
 		return s, got
 	}
 	return "", platform.TextRange{}
@@ -190,7 +193,7 @@ func (a *clientEditor) TextForRange(r platform.TextRange) (string, platform.Text
 func (a *clientEditor) Selection() platform.TextSelection {
 	if c := a.client(); c != nil {
 		var s TextInputSelection
-		handle(func() { s = c.Selection() })
+		a.e.handle(func() { s = c.Selection() })
 		s.Range = platform.NormalizeTextRange(s.Range)
 		return s
 	}
@@ -201,7 +204,7 @@ func (a *clientEditor) MarkedRange() (platform.TextRange, bool) {
 	if c := a.client(); c != nil {
 		var r TextInputRange
 		var ok bool
-		handle(func() { r, ok = c.MarkedRange() })
+		a.e.handle(func() { r, ok = c.MarkedRange() })
 		return platform.NormalizeTextRange(r), ok
 	}
 	return platform.TextRange{}, false
@@ -209,21 +212,21 @@ func (a *clientEditor) MarkedRange() (platform.TextRange, bool) {
 
 func (a *clientEditor) ReplaceText(r *platform.TextRange, s string) {
 	if c := a.client(); c != nil {
-		handle(func() { c.ReplaceText(r, s) })
+		a.e.handle(func() { c.ReplaceText(r, s) })
 		a.changed()
 	}
 }
 
 func (a *clientEditor) SetMarkedText(r *platform.TextRange, s string, selected platform.TextRange) {
 	if c := a.client(); c != nil {
-		handle(func() { c.SetMarkedText(r, s, selected) })
+		a.e.handle(func() { c.SetMarkedText(r, s, selected) })
 		a.changed()
 	}
 }
 
 func (a *clientEditor) UnmarkText() {
 	if c := a.client(); c != nil {
-		handle(c.UnmarkText)
+		a.e.handle(c.UnmarkText)
 		a.changed()
 	}
 }
@@ -233,7 +236,7 @@ func (a *clientEditor) BoundsForRange(r platform.TextRange) (platform.RectF, pla
 		var b Rect
 		var got TextInputRange
 		var ok bool
-		handle(func() { b, got, ok = c.BoundsForRange(r) })
+		a.e.handle(func() { b, got, ok = c.BoundsForRange(r) })
 		box := a.e.absRect(a.id)
 		return rectF(Rect{box.X + b.X, box.Y + b.Y, b.W, b.H}), got, ok
 	}
@@ -245,7 +248,7 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 		box := a.e.absRect(a.id)
 		var i int
 		var ok bool
-		handle(func() { i, ok = c.IndexForPoint(Point{float32(x) - box.X, float32(y) - box.Y}) })
+		a.e.handle(func() { i, ok = c.IndexForPoint(Point{float32(x) - box.X, float32(y) - box.Y}) })
 		return i, ok
 	}
 	return 0, false
@@ -256,7 +259,7 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 func (a *clientEditor) SetTextSelection(r platform.TextRange) {
 	if c := a.client(); c != nil {
 		if set, ok := c.(TextInputSelectionSetter); ok {
-			handle(func() { set.SetTextSelection(platform.NormalizeTextRange(r)) })
+			a.e.handle(func() { set.SetTextSelection(platform.NormalizeTextRange(r)) })
 			a.changed()
 		}
 	}

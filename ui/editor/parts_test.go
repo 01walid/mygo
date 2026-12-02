@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,7 +22,7 @@ func TestDiffFindBarOverSeparators(t *testing.T) {
 	nw := strings.Join(lines, "\n")
 	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 900, 300)
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 300)
 		tt.Frame()
 		tt.Frame()
 		d.Find("name")
@@ -63,11 +64,11 @@ func TestDiffSeparatorsKeepRoomOnlyForScrollbars(t *testing.T) {
 	} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), FitContent: tc.fit}
 		var sepEl ui.Element
-		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+		d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
 			sepEl = sep
-			ui.Text(c, "separator")
+			ui.Text("separator")
 		}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+		tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 		tt.Frame()
 		tt.Frame()
 		b := sepEl.Bounds()
@@ -87,7 +88,7 @@ func TestDiffSplitSidesWrapAlike(t *testing.T) {
 	nw := "a\n" + long + "\nB\nc"
 	for _, fit := range []bool{false, true} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: DiffSplit, Wrap: true, FitContent: fit}
-		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+		tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 		tt.Frame()
 		tt.Frame()
 		if o, n := d.eds[0].view.wrapWidth, d.eds[1].view.wrapWidth; o != n || o <= 0 {
@@ -111,10 +112,10 @@ func TestDiffFitContentFoldsBeforeDrawn(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
 		var view ui.Element
-		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() {
-				ui.Box(c).Style(ui.Style{Height: ui.Px(5000)})
-				view = DiffView(c, d).Style(ui.Style{Width: ui.Fill})
+		tt := newTester(func() {
+			ui.ScrollView().Style(fillStyle).Children(func() {
+				ui.Box().Style(ui.Style{Height: style.Px(5000)})
+				view = DiffView(d).Style(ui.Style{Width: style.Fill})
 			})
 		}, 800, 600)
 		tt.Frame()
@@ -140,8 +141,8 @@ func TestDiffFitContentMeasuresLinesShown(t *testing.T) {
 	// Compared before a window shows them, so that the first frame folds:
 	// while a comparison off the main thread runs, every line shows.
 	d.Hunks()
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) })
 	}, 800, 600)
 	tt.Frame()
 	tt.Frame()
@@ -165,7 +166,7 @@ func TestCodeEditorHoverDelay(t *testing.T) {
 	st := &State{Buffer: NewBuffer("SELECT 1\n"), HoverDelay: 2 * time.Second}
 	asked := 0
 	st.OnHover = func(r HoverRequest) { asked++ }
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	ed := &st.ed
 	tt.Move(ed.textX+ed.view.charWidth*2, float32(-ed.scrollY)+ed.view.lineHeight/2)
@@ -186,7 +187,7 @@ func TestCodeEditorHoverAtStart(t *testing.T) {
 	st := &State{Buffer: NewBuffer("SELECT 1\n")}
 	var asked []int
 	st.OnHover = func(r HoverRequest) { asked = append(asked, r.Offset) }
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	ed := &st.ed
 	tt.Move(ed.textX+ed.view.charWidth/4, float32(-ed.scrollY)+ed.view.lineHeight/2)
@@ -202,19 +203,19 @@ func TestCodeEditorHoverAtStart(t *testing.T) {
 // pointing hand, and that letting go of Cmd takes it away.
 func TestCodeEditorDefinitionLink(t *testing.T) {
 	st := &State{Buffer: NewBuffer("first line\nsecond line\n")}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	tt.Move(st.ed.textX+st.ed.view.charWidth*2, 5)
 	tt.HoldModifiers(ui.Cmd)
 	tt.Frame()
-	if st.ed.link != ([2]int{}) || tt.Cursor() == ui.CursorPointer {
+	if st.ed.link != ([2]int{}) || tt.Cursor() == style.CursorPointer {
 		t.Fatalf("a link %v with no OnDefinition", st.ed.link)
 	}
 	st.OnDefinition = func(int) {}
 	// The options are read as the pointer moves: retained, the editor
 	// reads them as its handlers run.
 	tt.Move(st.ed.textX+st.ed.view.charWidth*2+1, 5)
-	if st.ed.link != [2]int{0, 5} || tt.Cursor() != ui.CursorPointer {
+	if st.ed.link != [2]int{0, 5} || tt.Cursor() != style.CursorPointer {
 		t.Fatalf("link %v, cursor %v over \"first\" with Cmd held", st.ed.link, tt.Cursor())
 	}
 	tt.Move(st.ed.textX+st.ed.view.charWidth*8, 5)
@@ -223,7 +224,7 @@ func TestCodeEditorDefinitionLink(t *testing.T) {
 	}
 	tt.HoldModifiers(0)
 	tt.Frame()
-	if st.ed.link != ([2]int{}) || tt.Cursor() != ui.CursorText {
+	if st.ed.link != ([2]int{}) || tt.Cursor() != style.CursorText {
 		t.Fatalf("link %v, cursor %v after Cmd was let go", st.ed.link, tt.Cursor())
 	}
 }
@@ -236,13 +237,13 @@ func TestCodeEditorNoDefinitionClick(t *testing.T) {
 	var asked []int
 	st := &State{Buffer: NewBuffer("first line\nsecond line\n"), NoDefinitionClick: true,
 		OnDefinition: func(off int) { asked = append(asked, off) }}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 300)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
 	tt.Frame()
 	x := st.ed.textX + st.ed.view.charWidth*2
 	tt.Move(x, 5)
 	tt.HoldModifiers(ui.Cmd)
 	tt.Frame()
-	if st.ed.link != ([2]int{}) || tt.Cursor() == ui.CursorPointer {
+	if st.ed.link != ([2]int{}) || tt.Cursor() == style.CursorPointer {
 		t.Fatalf("link %v, cursor %v with NoDefinitionClick", st.ed.link, tt.Cursor())
 	}
 	tt.ClickAtWith(ui.Cmd, x, 5)
@@ -263,7 +264,7 @@ func TestCodeEditorNoDefinitionClick(t *testing.T) {
 	tt.Move(x, 5)
 	tt.HoldModifiers(ui.Cmd)
 	tt.Frame()
-	if st.ed.link != ([2]int{}) || tt.Cursor() == ui.CursorPointer {
+	if st.ed.link != ([2]int{}) || tt.Cursor() == style.CursorPointer {
 		t.Fatalf("link %v, cursor %v with NoDefinitionLink", st.ed.link, tt.Cursor())
 	}
 	tt.ClickAtWith(ui.Cmd, x, 5)
@@ -291,7 +292,7 @@ func TestCodeEditorMultiCursorModifier(t *testing.T) {
 				MultiCursorModifier: tc.opt,
 				OnDefinition:        func(off int) { asked = append(asked, off) },
 			}
-			tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 300)
+			tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
 			tt.Frame()
 			pointOf := func(off int) (float32, float32) {
 				r, ok := st.Rect(off)
@@ -340,7 +341,7 @@ func TestCodeEditorMultiCursorModifier(t *testing.T) {
 			}
 			tt.HoldModifiers(tc.defMod)
 			tt.Frame()
-			if st.ed.link != [2]int{0, 4} || tt.Cursor() != ui.CursorPointer {
+			if st.ed.link != [2]int{0, 4} || tt.Cursor() != style.CursorPointer {
 				t.Fatalf("link %v cursor %v while holding defMod", st.ed.link, tt.Cursor())
 			}
 			tt.Advance(time.Second)
@@ -370,7 +371,7 @@ func TestCodeEditorMultiCursorModifier(t *testing.T) {
 		Layout:              DiffSplit,
 		MultiCursorModifier: ui.Cmd,
 	}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 300)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 300)
 	tt.Frame()
 	for i := range d.eds {
 		if got := d.eds[i].multiCursorMod(); got != ui.Cmd {
@@ -385,12 +386,12 @@ func TestCodeEditorMultiCursorModifier(t *testing.T) {
 func TestCodeEditorParts(t *testing.T) {
 	ct := newEditorTest(t, "", "|cat dog cat\ncat")
 	st := ct.st
-	st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *FindBar) {
-		bar.Style(ui.Style{Direction: ui.Horizontal})
-		f.QueryInput(ui.TextInput(c, f.Query())).Label("Search")
-		ui.Text(c, func() string { return "found " + f.Status().Get() })
-		ui.Button(c, "Onward").OnClick(f.Next)
-		ui.Button(c, "Every").OnClick(f.SelectAll)
+	st.RenderFindBar = func(bar ui.Element, f *FindBar) {
+		bar.Style(ui.Style{Direction: style.Horizontal})
+		f.QueryInput(ui.TextInput(f.Query())).Label("Search")
+		ui.Text(func() string { return "found " + f.Status().Get() })
+		ui.Button("Onward").OnClick(f.Next)
+		ui.Button("Every").OnClick(f.SelectAll)
 	}
 	ct.tt.Frame()
 	st.Find("cat")
@@ -411,9 +412,9 @@ func TestCodeEditorParts(t *testing.T) {
 
 	// Going to a line with a bar of the app's.
 	ct = newEditorTest(t, "", "|a\nb\nc\nd")
-	ct.st.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *GoToLineBar) {
-		g.Input(ui.TextInput(c, g.Text())).Label("Line")
-		ui.Text(c, "of "+strconv.Itoa(g.LineCount()))
+	ct.st.RenderGoToLine = func(bar ui.Element, g *GoToLineBar) {
+		g.Input(ui.TextInput(g.Text())).Label("Line")
+		ui.Text("of " + strconv.Itoa(g.LineCount()))
 	}
 	ct.tt.Frame()
 	ct.run(GoToLine)
@@ -429,9 +430,9 @@ func TestCodeEditorParts(t *testing.T) {
 	ct.st.OnCompletion = func(r CompletionRequest) {
 		ct.st.ShowCompletions(r.Offset-len(r.Prefix), []Completion{{Label: "alpha"}, {Label: "alpine"}, {Label: "beta"}})
 	}
-	ct.st.RenderCompletions = func(c *ui.Context, panel ui.Element, m *CompletionMenu) {
+	ct.st.RenderCompletions = func(panel ui.Element, m *CompletionMenu) {
 		for i, it := range m.Items() {
-			m.Item(i).Children(func() { ui.Text(c, "→ "+it.Label) })
+			m.Item(i).Children(func() { ui.Text("→ " + it.Label) })
 		}
 	}
 	ct.tt.Frame()
@@ -446,9 +447,9 @@ func TestCodeEditorParts(t *testing.T) {
 
 	// A hover of the app's, wrapping the default.
 	ct = newEditorTest(t, "go", "|x := 1")
-	ct.st.RenderHover = func(c *ui.Context, panel ui.Element, h *HoverCard) {
-		DefaultHover(c, panel, h)
-		panel.Style(ui.Style{Background: ui.RGB(255, 255, 200)})
+	ct.st.RenderHover = func(panel ui.Element, h *HoverCard) {
+		DefaultHover(panel, h)
+		panel.Style(ui.Style{Background: style.RGB(255, 255, 200)})
 	}
 	ct.tt.Frame()
 	ct.st.ShowHover(0, 1, "x is an int", nil)
@@ -464,10 +465,10 @@ func TestCodeEditorParts(t *testing.T) {
 // widths; replacing still turns off in the narrowest.
 func TestCodeEditorFindBarFitsNarrowEditor(t *testing.T) {
 	st := &State{Buffer: NewBuffer("cat dog cat\ncat\n")}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Px(200)})
-			View(c, st).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(200)})
+			View(st).Style(ui.Style{Grow: 1})
 		})
 	}, 900, 400)
 	tt.Frame()
@@ -516,7 +517,7 @@ func TestCodeDiffParts(t *testing.T) {
 
 	// The default separators: before the change, and after it.
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	if !shows(tt, "Expand 27 unmodified lines") || !shows(tt, "Expand 26 unmodified lines") {
@@ -534,16 +535,16 @@ func TestCodeDiffParts(t *testing.T) {
 	var commented []DiffLineRange
 	d = &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), HunkActions: true, Editable: true,
 		OnGutterButton: func(r DiffLineRange) { commented = append(commented, r) }}
-	d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
-		ui.Button(c, "Show "+strconv.Itoa(s.Lines)).OnClick(s.ExpandAll)
+	d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
+		ui.Button("Show " + strconv.Itoa(s.Lines)).OnClick(s.ExpandAll)
 	}
-	d.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *DiffHunkActions) {
-		ui.Button(c, "Undo change "+strconv.Itoa(a.Index)).OnClick(a.Revert)
+	d.RenderHunkActions = func(bar ui.Element, a *DiffHunkActions) {
+		ui.Button("Undo change " + strconv.Itoa(a.Index)).OnClick(a.Revert)
 	}
-	d.RenderGutterButton = func(c *ui.Context, btn ui.Element, line DiffLineRange) {
+	d.RenderGutterButton = func(btn ui.Element, line DiffLineRange) {
 		btn.Label("Comment")
 	}
-	tt = newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt = newTester(func() { DiffView(d).Style(fillStyle) }, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	if !shows(tt, "Show 26") || shows(tt, "Expand 26 unmodified lines") {
@@ -583,10 +584,10 @@ func TestCodeEditorHoverLeave(t *testing.T) {
 		asked = append(asked, r.Offset)
 		st.ShowHover(r.Offset, r.Offset+1, "word", nil)
 	}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Px(200)}).Label("Sidebar")
-			View(c, st).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(200)}).Label("Sidebar")
+			View(st).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 400)
 	tt.Frame()
@@ -629,7 +630,7 @@ func TestCodeEditorHoverInteractive(t *testing.T) {
 	st.OnHover = func(r HoverRequest) {
 		st.ShowHover(r.Offset, r.Offset+3, "func bar() int", nil)
 	}
-	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, 600, 400)
+	tt := newTester(func() { focus(View(st).Style(fillStyle)) }, 600, 400)
 	tt.Frame()
 	ed := &st.ed
 	y := float32(ed.view.heights.geometry(2).rows-ed.scrollY) + ed.view.lineHeight/2
@@ -669,7 +670,7 @@ func TestCodeEditorNoPointerHover(t *testing.T) {
 	st := &State{Buffer: NewBuffer("SELECT 1\n"), NoPointerHover: true}
 	asked := 0
 	st.OnHover = func(r HoverRequest) { asked++ }
-	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, 600, 300)
+	tt := newTester(func() { focus(View(st).Style(fillStyle)) }, 600, 300)
 	tt.Frame()
 	st.SetDiagnostics(st.Buffer.Version(), []Diagnostic{{Start: 0, End: 6, Message: "a problem"}})
 	tt.Frame()
@@ -692,11 +693,11 @@ func TestCodeEditorNoPointerHover(t *testing.T) {
 // the editor, rather than moving it within a row.
 func TestCodeEditorFindBarAbsolute(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 50))}
-	st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *FindBar) {
-		DefaultFindBar(c, bar, f)
-		bar.Style(ui.Style{Position: ui.Absolute, Left: ui.Px(30), Top: ui.Px(20), Background: ui.Palette.Surface})
+	st.RenderFindBar = func(bar ui.Element, f *FindBar) {
+		DefaultFindBar(bar, f)
+		bar.Style(ui.Style{Position: style.Absolute, Left: style.Px(30), Top: style.Px(20), Background: style.Palette.Surface})
 	}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 400)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 400)
 	tt.Frame()
 	st.Find("line")
 	tt.Frame()
@@ -735,12 +736,12 @@ func TestDiffFitContentBuildsSeparatorsInView(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
 		built := 0
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
-		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+		d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
 			built++
-			DefaultSeparator(c, sep, s)
+			DefaultSeparator(sep, s)
 		}
-		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		tt := newTester(func() {
+			ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) })
 		}, 800, 600)
 		waitCompared(t, tt, d)
 		tt.Frame()
@@ -767,13 +768,13 @@ func TestDiffFitContentBuildsSeparatorsScrolledTo(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
 		var labels []string
-		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+		d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
 			l := "separator " + strconv.Itoa(s.a)
 			labels = append(labels, l)
-			ui.Text(c, l)
+			ui.Text(l)
 		}
-		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		tt := newTester(func() {
+			ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) })
 		}, 800, 600)
 		waitCompared(t, tt, d)
 		tt.Frame()

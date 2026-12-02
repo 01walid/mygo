@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // setInsets keeps the view out from under what covers the window's edges,
 // as a phone's bars, cutout and keyboard: the root lays its children out
@@ -15,7 +18,7 @@ func (e *engine) setInsets(in platform.Insets) {
 	}
 	e.insets = in
 	st := *e.styles.get(e.n(e.root).base)
-	st.Padding = Edges{float32(in.Top), float32(in.Right), float32(in.Bottom), float32(in.Left), true}
+	st.Padding = style.Pad(float32(in.Top), float32(in.Right), float32(in.Bottom), float32(in.Left))
 	b := e.styles.intern(st)
 	e.n(e.root).base = b
 	e.setStyle(e.root, b)

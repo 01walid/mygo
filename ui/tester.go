@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -34,7 +35,7 @@ type Tester struct {
 type testHost struct {
 	asked  bool
 	last   *scene.Scene
-	cursor Cursor
+	cursor style.Cursor
 	input  platform.TextInputState
 	access *platform.AccessTree
 	// posted is what Context.Post sent, from any goroutine, under mu.
@@ -57,7 +58,7 @@ type testHost struct {
 
 func (h *testHost) requestFrame()                              { h.asked = true }
 func (h *testHost) present(s *scene.Scene)                     { h.last = s }
-func (h *testHost) setCursor(c Cursor)                         { h.cursor = c }
+func (h *testHost) setCursor(c style.Cursor)                   { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState)     { h.input = t }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) { h.access = t }
 func (h *testHost) post(fn func()) {
@@ -137,12 +138,12 @@ var untrackedReads []string
 
 // NewTester makes view in a window of width×height DIPs, and lays out and
 // paints its first frame.
-func NewTester(view func(c *Context), width, height float32) *Tester {
+func NewTester(view func(), width, height float32) *Tester {
 	return newTesterWith(nil, view, width, height)
 }
 
 // newTesterWith is NewTester with setup changing the window's host first.
-func newTesterWith(setup func(h *testHost), view func(c *Context), width, height float32) *Tester {
+func newTesterWith(setup func(h *testHost), view func(), width, height float32) *Tester {
 	reactive.UntrackedRead = reportUntracked
 	h := &testHost{native: true}
 	if setup != nil {
@@ -191,7 +192,7 @@ func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 func (t *Tester) Frame() {
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
-			handle(fn)
+			t.e.handle(fn)
 		}
 	}
 	t.now = t.now.Add(16 * time.Millisecond)

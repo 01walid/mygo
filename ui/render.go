@@ -12,7 +12,7 @@ import (
 // for what an app rasterizes once, as letters it blurs. Call it outside
 // a window's frame, as before the window opens: it draws a frame of its
 // own with the text system the windows share.
-func Render(view func(c *Context), width, height int, scale float32) *image.RGBA {
+func Render(view func(), width, height int, scale float32) *image.RGBA {
 	h := &testHost{native: true, clock: time.Now()}
 	e := newEngine(h)
 	defer e.close()

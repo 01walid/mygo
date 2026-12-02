@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // Preferences are the desktop's settings that controls and materials
@@ -75,7 +76,7 @@ type materialAttacher interface {
 // Material fills the element with m in place of a background, shaped by
 // its Radius; nil paints its Background again:
 //
-//	ui.Row(c).Style(bar).Material(glass.Glass{})
+//	ui.Row().Style(bar).Material(glass.Glass{})
 //
 // What the element and its children read of it paints, and lays out
 // nothing.
@@ -205,10 +206,10 @@ func (p *Painter) Effect(fx *scene.Effect, r Rect, radii [4]float32, blur float3
 
 // FillRadii paints r in c, each corner rounded by its radius, from the
 // top-left clockwise.
-func (p *Painter) FillRadii(r Rect, radii [4]float32, c Color) {
+func (p *Painter) FillRadii(r Rect, radii [4]float32, c style.Color) {
 	s := p.scale
 	p.add(scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: [4]float32{radii[0] * s, radii[1] * s, radii[2] * s, radii[3] * s},
-		Continuous: continuousCorners, Color: c.resolve(p.e.theme).scene()})
+		Continuous: continuousCorners, Color: sceneColor(p.e.theme.Resolve(c))})
 }
 
 // FillGradient paints r with g, its corners rounded by radius.
@@ -216,7 +217,7 @@ func (p *Painter) FillGradient(r Rect, g LinearGradient, radius float32) {
 	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners}
 	t := p.e.theme
 	op.Paint = scene.PaintLinear
-	op.Color, op.Color2 = g.From.resolve(t).scene(), g.To.resolve(t).scene()
+	op.Color, op.Color2 = sceneColor(t.Resolve(g.From)), sceneColor(t.Resolve(g.To))
 	op.Gradient = gradientLine(op.Rect, g)
 	p.add(op)
 }

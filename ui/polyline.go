@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // StrokePolyline draws a line through points in DIPs, width DIPs wide,
@@ -15,9 +16,9 @@ import (
 // little bolder where segments overlap. Translucent lines draw as
 // StrokePath's, which keeps overlaps from showing darker, unless they are
 // one segment, which has nothing to overlap.
-func (p *Painter) StrokePolyline(points [][2]float32, width float32, c Color) {
+func (p *Painter) StrokePolyline(points [][2]float32, width float32, c style.Color) {
 	finite := func(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }
-	c = c.resolve(p.e.theme)
+	c = p.e.theme.Resolve(c)
 	if width <= 0 || !finite(width) || c.A == 0 {
 		return
 	}
@@ -51,7 +52,7 @@ func (p *Painter) StrokePolyline(points [][2]float32, width float32, c Color) {
 		return
 	}
 	hw := w / 2
-	op := scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: -hw, Y: -hw, H: w}, Radii: scene.Uniform(hw), Color: c.scene(), Opacity: p.opacity}
+	op := scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: -hw, Y: -hw, H: w}, Radii: scene.Uniform(hw), Color: sceneColor(c), Opacity: p.opacity}
 	for i := range f.polys() {
 		pts := f.poly(i)
 		for j := 1; j < len(pts); j++ {

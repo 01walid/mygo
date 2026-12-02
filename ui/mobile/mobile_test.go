@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,10 +35,10 @@ func swipe(tt *ui.Tester, from, to ui.Point) {
 func TestSheet(t *testing.T) {
 	open := ui.NewSignal(true)
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
-		Sheet(c, open, SheetOptions{Detents: []float32{0.5, 1}}, func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		Sheet(open, SheetOptions{Detents: []float32{0.5, 1}}, func() {
+			ui.Box().Style(ui.Style{Width: style.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
 		})
 	}, 400, 800)
 	advance(tt, 2*time.Second)
@@ -75,8 +76,8 @@ func TestSheet(t *testing.T) {
 // Escape, as Android's back, closes a sheet.
 func TestSheetBack(t *testing.T) {
 	open := ui.NewSignal(true)
-	tt := ui.NewTester(func(c *ui.Context) {
-		Sheet(c, open, SheetOptions{}, func() {})
+	tt := ui.NewTester(func() {
+		Sheet(open, SheetOptions{}, func() {})
 	}, 400, 800)
 	advance(tt, time.Second)
 	tt.Key(0, ui.KeyEscape)
@@ -90,11 +91,11 @@ func TestSheetBack(t *testing.T) {
 func TestPageView(t *testing.T) {
 	page := ui.NewSignal(0)
 	made := map[int]int{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		PageView(c, page, 5, func(c *ui.Context, i int) {
+	tt := ui.NewTester(func() {
+		PageView(page, 5, func(i int) {
 			made[i]++
-			ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
-		}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+			ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}, 400, 400)
 	if made[0] != 1 || made[1] != 1 || made[2] != 0 {
 		t.Fatalf("made %v", made)
@@ -140,8 +141,8 @@ func TestPageView(t *testing.T) {
 func TestWheel(t *testing.T) {
 	v := ui.NewSignal(0)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		Wheel(c, v, []string{"a", "b", "c", "d", "e", "f"})
+	tt := ui.NewTester(func() {
+		Wheel(v, []string{"a", "b", "c", "d", "e", "f"})
 		ui.Effect(func() { v.Get(); changes++ })
 	}, 200, 180)
 	changes = 0
@@ -163,13 +164,13 @@ func TestSwipeRow(t *testing.T) {
 	var s SwipeState
 	deleted, taps := 0, 0
 	var list ui.Element
-	tt := ui.NewTester(func(c *ui.Context) {
-		list = ui.ScrollView(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			SwipeRow(c, &s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
+	tt := ui.NewTester(func() {
+		list = ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
 				func() {
-					ui.Box(c).Style(ui.Style{Height: ui.Px(60), Width: ui.Fill}).OnClick(func() { taps++ })
+					ui.Box().Style(ui.Style{Height: style.Px(60), Width: style.Fill}).OnClick(func() { taps++ })
 				})
-			ui.Box(c).Style(ui.Style{Height: ui.Px(1000), NoShrink: true})
+			ui.Box().Style(ui.Style{Height: style.Px(1000), NoShrink: true})
 		})
 	}, 300, 200)
 	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
@@ -199,8 +200,8 @@ func TestSwipeRow(t *testing.T) {
 // double tap zooms back.
 func TestZoomable(t *testing.T) {
 	z := ui.NewSignal(Zoom{})
-	tt := ui.NewTester(func(c *ui.Context) {
-		Zoomable(c, z, ZoomOptions{}, func() {}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+	tt := ui.NewTester(func() {
+		Zoomable(z, ZoomOptions{}, func() {}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}, 200, 200)
 	tt.Pinch(ui.Point{X: 100, Y: 100}, 2)
 	if v := z.Peek(); v.Scale != 2 || v.X != 0 || v.Y != 0 {
@@ -215,8 +216,8 @@ func TestZoomable(t *testing.T) {
 // The months a DatePicker shows are named in the window's language.
 func TestDatePickerMonthNames(t *testing.T) {
 	v := ui.NewSignal(time.Date(2024, time.March, 15, 9, 30, 0, 0, time.UTC))
-	tt := ui.NewTester(func(c *ui.Context) {
-		DatePicker(c, v)
+	tt := ui.NewTester(func() {
+		DatePicker(v)
 	}, 400, 200)
 	if !tt.HasText("March") || !tt.HasText("15") || !tt.HasText("2024") {
 		t.Errorf("shows %q", tt.Texts())

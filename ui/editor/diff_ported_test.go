@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,12 +15,12 @@ import (
 // scrolling the page to show what it focused.
 func TestDiffDividerPressKeepsThePageScroll(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\nx\nc\n"), Layout: DiffSplit}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			ui.Box(c).Style(ui.Style{Height: ui.Px(100), NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			ui.Box().Style(ui.Style{Height: style.Px(100), NoShrink: true})
 			// 100 to 360 of a window 300 high.
-			DiffView(c, d).Style(ui.Style{Width: ui.Fill, Height: ui.Px(260), NoShrink: true})
-			ui.Box(c).Style(ui.Style{Height: ui.Px(400), NoShrink: true})
+			DiffView(d).Style(ui.Style{Width: style.Fill, Height: style.Px(260), NoShrink: true})
+			ui.Box().Style(ui.Style{Height: style.Px(400), NoShrink: true})
 		})
 	}, 900, 300)
 	tt.Frame()
@@ -70,7 +71,7 @@ func TestDiffOneEmptyLine(t *testing.T) {
 				d.SetPatch(c.patch[0])
 				top = diffSeparatorHeight
 			}
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 			tt.Frame()
 			tt.Frame()
 			lh := float64(d.eds[1].view.lineHeight)
@@ -105,17 +106,18 @@ func TestDiffMinimap(t *testing.T) {
 	var scale float64
 	var mini ui.Element
 	d.OnView = func() { mini.Repaint() }
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			DiffView(c, d).Style(ui.Style{Grow: 1, Height: ui.Fill})
-			mini = ui.Box(c).Style(ui.Style{Width: ui.Px(18), Height: ui.Fill})
+	tt := newTester(func() {
+		c := ui.Current()
+		ui.Row().Style(fillStyle).Children(func() {
+			DiffView(d).Style(ui.Style{Grow: 1, Height: style.Fill})
+			mini = ui.Box().Style(ui.Style{Width: style.Px(18), Height: style.Fill})
 			mini.Draw(func(p *ui.Painter, r ui.Rect) {
 				scale = float64(r.H) / max(d.LineTop(DiffNew, d.New.LineCount()), 1)
 				at := func(y float64) float32 { return r.Y + float32(y*scale) }
 				for _, h := range d.Hunks() {
 					top := at(d.LineTop(DiffNew, h.NewStart))
 					bottom := at(d.LineTop(DiffNew, max(h.NewEnd, h.NewStart+1)))
-					p.Fill(ui.Rect{X: r.X, Y: top, W: r.W, H: max(bottom-top, 2)}, ui.RGB(46, 160, 67), 0)
+					p.Fill(ui.Rect{X: r.X, Y: top, W: r.W, H: max(bottom-top, 2)}, style.RGB(46, 160, 67), 0)
 				}
 				box = ui.Rect{X: r.X, Y: at(d.ScrollY()), W: r.W, H: float32(d.ViewportHeight() * scale)}
 				p.Border(box, c.Theme().Border, 1, 0)
@@ -165,7 +167,7 @@ func TestDiffSplitLineCrossesSeparators(t *testing.T) {
 	}
 	nw := strings.Replace(strings.Replace(old.String(), "line 2\n", "line two\n", 1), "line 37\n", "line thirty-seven\n", 1)
 	d := &DiffState{Old: NewBuffer(old.String()), New: NewBuffer(nw), Layout: DiffSplit}
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 600)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 600)
 	waitCompared(t, tt, d)
 	tt.Frame()
 	var sep platform.AccessNode
@@ -211,7 +213,7 @@ func TestDiffSplitHeaderKeepsToOldSide(t *testing.T) {
 	}
 	d := &DiffState{}
 	d.SetPatch(files[0])
-	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 901, 400)
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 901, 400)
 	tt.Frame()
 	tt.Press(450.5, 200)
 	tt.Move(0, 200)

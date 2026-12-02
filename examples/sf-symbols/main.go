@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/sfsymbols"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,18 +54,18 @@ type entry struct {
 var (
 	weights = [...]sfsymbols.Weight{sfsymbols.Light, sfsymbols.Regular, sfsymbols.Semibold, sfsymbols.Black}
 	sizes   = [...]float32{16, 24, 32, 48}
-	colors  = [...]ui.Color{ui.Palette.Text, ui.Palette.Accent, ui.Palette.TextMuted}
+	colors  = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	toolbar = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(16), Align: ui.Center}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	grid    = ui.Style{Grow: 1, Gap: 10, Padding: ui.Pad(0, 16, 16, 16)}
-	cell    = ui.Style{Grow: 1, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 10, Padding: ui.Pad(6), Radius: 8,
-		Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	stage = ui.Style{Height: ui.Px(48), Align: ui.Center, Justify: ui.JustifyCenter}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill}
+	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(16), Align: s.Center}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	grid    = ui.Style{Grow: 1, Gap: 10, Padding: s.Pad(0, 16, 16, 16)}
+	cell    = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 10, Padding: s.Pad(6), Radius: 8,
+		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	stage = ui.Style{Height: s.Px(48), Align: s.Center, Justify: s.Center}
 	// The cell's width, with long names ending in an ellipsis: the
 	// tooltip shows them whole.
-	caption = ui.Style{FontSize: 11, TextColor: ui.Palette.TextMuted, AlignSelf: ui.Stretch, TextAlign: ui.AlignCenter, MaxLines: 1}
+	caption = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted, AlignSelf: s.Stretch, TextAlign: s.Center, MaxLines: 1}
 )
 
 func newGallery(names []string) *gallery {
@@ -96,26 +97,26 @@ func (g *gallery) filter(query string) []entry {
 	return shown
 }
 
-func (g *gallery) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(toolbar).Children(func() {
-			ui.TextInput(c, g.query).Placeholder("Search").Label("Search symbols").Style(ui.Style{Width: ui.Px(220)})
-			ui.Segmented(c, g.size, "16", "24", "32", "48").Label("Size")
-			ui.Segmented(c, g.color, "Text", "Accent", "Muted").Label("Color")
-			ui.Segmented(c, g.weight, "Light", "Regular", "Semibold", "Black").Label("Weight")
-			ui.Checkbox(c, g.fill, "Fill")
-			ui.Checkbox(c, g.natural, "Natural size")
-			ui.Text(c, func() string { return fmt.Sprintf("%d of %d symbols", len(g.shown.Get()), len(g.all)) }).Style(muted)
+func (g *gallery) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(toolbar).Children(func() {
+			ui.TextInput(g.query).Placeholder("Search").Label("Search symbols").Style(ui.Style{Width: s.Px(220)})
+			ui.Segmented(g.size, "16", "24", "32", "48").Label("Size")
+			ui.Segmented(g.color, "Text", "Accent", "Muted").Label("Color")
+			ui.Segmented(g.weight, "Light", "Regular", "Semibold", "Black").Label("Weight")
+			ui.Checkbox(g.fill, "Fill")
+			ui.Checkbox(g.natural, "Natural size")
+			ui.Text(func() string { return fmt.Sprintf("%d of %d symbols", len(g.shown.Get()), len(g.all)) }).Style(muted)
 			if !sfsymbols.Available() {
-				ui.Text(c, "This system has no SF Symbols").Style(muted)
+				ui.Text("This system has no SF Symbols").Style(muted)
 			}
 		})
-		ui.GridView(c, g.shown, func(e entry) entry { return e }, func(c *ui.Context, e entry, _ ui.ListRow) {
-			ui.Column(c).Style(cell).Tooltip(e.name).Children(func() {
-				ui.Column(c).Style(stage).Children(func() {
+		ui.GridView(g.shown, func(e entry) entry { return e }, func(e entry, _ ui.ListRow) {
+			ui.Column().Style(cell).Tooltip(e.name).Children(func() {
+				ui.Column().Style(stage).Children(func() {
 					// The symbol is made again as an option changes.
-					ui.Dynamic(c, func() {
-						s := sfsymbols.Symbol(c, e.name).Size(sizes[g.size.Get()]).Color(colors[g.color.Get()]).
+					ui.Dynamic(func() {
+						s := sfsymbols.Symbol(e.name).Size(sizes[g.size.Get()]).Color(colors[g.color.Get()]).
 							Weight(weights[g.weight.Get()]).Fallback(missing)
 						if g.fill.Get() {
 							s.Fill()
@@ -125,7 +126,7 @@ func (g *gallery) view(c *ui.Context) {
 						}
 					})
 				})
-				ui.Text(c, e.name).Style(caption)
+				ui.Text(e.name).Style(caption)
 			})
 		}).CellSize(132, 100).Style(grid)
 	})

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,12 +23,12 @@ func accessOf(tt *tester, role ui.AccessRole, label string) (platform.AccessNode
 // openButton is a button that leaves the focus where it is, as an app's
 // control on a block or a replacement does: as large as w×h, or its
 // parent when w is 0.
-func openButton(c *ui.Context, label string, w, h float32, clicked func()) ui.Element {
+func openButton(label string, w, h float32, clicked func()) ui.Element {
 	st := fillStyle
 	if w > 0 {
-		st = ui.Style{Width: ui.Px(w), Height: ui.Px(h)}
+		st = ui.Style{Width: style.Px(w), Height: style.Px(h)}
 	}
-	return ui.Box(c).Role(ui.RoleButton).Label(label).Style(st).OnClick(clicked)
+	return ui.Box().Role(ui.RoleButton).Label(label).Style(st).OnClick(clicked)
 }
 
 // A block takes its room between its line and the next, above or below,
@@ -160,8 +161,8 @@ func TestBlocksStandIn(t *testing.T) {
 func TestBlocksInteractive(t *testing.T) {
 	ct := newEditorTest(t, "", "one\n"+strings.Repeat("more\n", 200))
 	clicks := 0
-	ct.st.SetBlocks([]Block{{Line: 0, Interactive: true, Content: func(c *ui.Context, e ui.Element, b Block) {
-		e.Children(func() { openButton(c, "Open", 80, 24, func() { clicks++ }) })
+	ct.st.SetBlocks([]Block{{Line: 0, Interactive: true, Content: func(e ui.Element, b Block) {
+		e.Children(func() { openButton("Open", 80, 24, func() { clicks++ }) })
 	}}})
 	ct.settle()
 	if err := ct.tt.Click("Open"); err != nil {
@@ -218,12 +219,12 @@ func TestBlocksScroll(t *testing.T) {
 			if above {
 				line++
 			}
-			ct.st.SetBlocks([]Block{{Line: line, Above: above, Label: "High", Content: func(c *ui.Context, e ui.Element, b Block) {
+			ct.st.SetBlocks([]Block{{Line: line, Above: above, Label: "High", Content: func(e ui.Element, b Block) {
 				e.Children(func() {
-					ui.Box(c).Style(func() ui.Style { return ui.Style{Width: ui.Fill, Height: ui.Px(height.Get())} })
+					ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
 				})
 			}}})
-			ct.st.LineBackgrounds = []LineBackground{{First: 3, Last: 3, Color: ui.RGB(0, 255, 0)}}
+			ct.st.LineBackgrounds = []LineBackground{{First: 3, Last: 3, Color: style.RGB(0, 255, 0)}}
 			ct.settle()
 			ct.st.SetScrollY(ed.rowTop(3) - float64(ed.view.lineHeight)/2)
 			ct.settle()
@@ -276,8 +277,8 @@ func TestBlocksSetUpdatesContent(t *testing.T) {
 	clicks := 0
 	updated := tall(0, false, 40, "Updated")
 	updated.Interactive = true
-	updated.Content = func(c *ui.Context, e ui.Element, b Block) {
-		e.Children(func() { openButton(c, "New content", 80, 40, func() { clicks++ }) })
+	updated.Content = func(e ui.Element, b Block) {
+		e.Children(func() { openButton("New content", 80, 40, func() { clicks++ }) })
 	}
 	ct.st.SetBlocks([]Block{updated})
 	if ct.st.ed.view.blocksStale {
@@ -306,8 +307,8 @@ func TestBlocksSetUpdatesContent(t *testing.T) {
 // block by its index, never one by the other's.
 func TestPlacedElementIdentities(t *testing.T) {
 	ct := newEditorTest(t, "", "head\nobject\ntail")
-	r := Replacement{Start: ct.st.Buffer.Offset(Pos{Line: 1}), End: ct.st.Buffer.Offset(Pos{Line: 2}), Content: func(c *ui.Context, e ui.Element, r Replacement) {
-		e.Children(func() { ui.Box(c).Style(fillStyle) })
+	r := Replacement{Start: ct.st.Buffer.Offset(Pos{Line: 1}), End: ct.st.Buffer.Offset(Pos{Line: 2}), Content: func(e ui.Element, r Replacement) {
+		e.Children(func() { ui.Box().Style(fillStyle) })
 	}}
 	ct.st.SetReplacements([]Replacement{r})
 	ct.st.SetBlocks([]Block{tall(0, false, 20, "First"), tall(2, true, 30, "Second")})

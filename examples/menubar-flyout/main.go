@@ -16,6 +16,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,12 +35,12 @@ func newApp() *app {
 }
 
 var (
-	box     = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(16), Gap: 12}
-	title   = ui.Style{FontSize: 17, FontWeight: ui.Bold}
-	setting = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Center}
+	box     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 12}
+	title   = ui.Style{FontSize: 17, FontWeight: s.Bold}
+	setting = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
 	grow    = ui.Style{Grow: 1}
-	muted   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	end     = ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyEnd}
+	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	end     = ui.Style{Direction: s.Horizontal, Justify: s.End}
 )
 
 // panelStyle is the flyout's box: over the popover's material on macOS, on
@@ -50,29 +51,30 @@ func panelStyle(vibrant bool) ui.Style {
 	case vibrant:
 		return box
 	case runtime.GOOS == "windows":
-		return box.With(ui.Style{Background: ui.Palette.Surface})
+		return box.With(ui.Style{Background: s.Palette.Surface})
 	}
-	return box.With(ui.Style{Background: ui.Palette.Surface, Radius: 10, BorderWidth: 1, BorderColor: ui.Palette.Border})
+	return box.With(ui.Style{Background: s.Palette.Surface, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border})
 }
 
-func (a *app) view(c *ui.Context) {
-	c.Root().Style(ui.Style{Background: ui.Transparent})
+func (a *app) view() {
+	c := ui.Current()
+	c.Root().Style(ui.Style{Background: s.Transparent})
 	vibrant := c.Vibrancy()
-	ui.Column(c).Style(func() ui.Style { return panelStyle(vibrant.Get()) }).Children(func() {
-		ui.Text(c, "Focus").Style(title)
-		ui.Row(c).Style(setting).Children(func() {
-			ui.Text(c, "Focus mode").Style(grow)
-			ui.Switch(c, a.focus, "").Label("Focus mode")
+	ui.Column().Style(func() ui.Style { return panelStyle(vibrant.Get()) }).Children(func() {
+		ui.Text("Focus").Style(title)
+		ui.Row().Style(setting).Children(func() {
+			ui.Text("Focus mode").Style(grow)
+			ui.Switch(a.focus, "").Label("Focus mode")
 		})
-		ui.Row(c).Style(setting).Children(func() {
-			ui.Text(c, "Sound").Style(grow)
-			ui.Switch(c, a.sound, "").Label("Sound")
+		ui.Row().Style(setting).Children(func() {
+			ui.Text("Sound").Style(grow)
+			ui.Switch(a.sound, "").Label("Sound")
 		})
-		ui.Text(c, func() string { return fmt.Sprintf("Sessions of %d minutes", int(a.minutes.Get())) }).Style(muted)
-		ui.Slider(c, a.minutes, 5, 60).Label("Session length")
-		ui.Spacer(c)
-		ui.Row(c).Style(end).Children(func() {
-			ui.Button(c, "Quit").OnClick(mygo.App.Quit)
+		ui.Text(func() string { return fmt.Sprintf("Sessions of %d minutes", int(a.minutes.Get())) }).Style(muted)
+		ui.Slider(a.minutes, 5, 60).Label("Session length")
+		ui.Spacer()
+		ui.Row().Style(end).Children(func() {
+			ui.Button("Quit").OnClick(mygo.App.Quit)
 		})
 	})
 }

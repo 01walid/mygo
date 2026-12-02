@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -212,9 +213,9 @@ func TestBlocksStandInOpaqueCaret(t *testing.T) {
 				ct, rep := standing(t, 80)
 				ct.st.Theme, ct.st.NoActiveLine = redTheme, true
 				ct.st.Font, ct.st.LineNumbers, ct.st.CursorShape = Font{Size: 24}, numbers, tc.shape
-				ct.st.SetBlocks([]Block{{Line: 1, Label: "Opaque", Content: func(c *ui.Context, e ui.Element, b Block) {
+				ct.st.SetBlocks([]Block{{Line: 1, Label: "Opaque", Content: func(e ui.Element, b Block) {
 					e.Children(func() {
-						ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Px(80), Background: ui.RGB(0, 0, 0)})
+						ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Px(80), Background: style.RGB(0, 0, 0)})
 					})
 				}}})
 				ct.st.Select(rep.Start, rep.Start)

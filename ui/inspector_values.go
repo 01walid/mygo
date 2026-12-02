@@ -6,21 +6,24 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/egoist/mygo/style"
 )
 
 // The values of a Style's fields as the inspector writes them, in Go, and
 // reads them back as they are typed into its Styles tab. Everything that
 // names the package of the values is here: they are written qualified by
-// valuePkg (lengths, colors, alignments, the palette's tokens…), and
-// Style itself by stylePkg. When the values move to a package of their
-// own, valuePkg changes, and the parser already takes either qualifier.
+// valuePkg (lengths, colors, alignments, the palette's tokens…), package
+// style as apps import it, and Style itself by stylePkg. The parser takes
+// either qualifier.
 
 const (
 	// stylePkg qualifies Style; valuePkg the values of its fields.
 	stylePkg = "ui."
-	valuePkg = "ui."
+	valuePkg = "s."
 )
 
 // valueQualifiers are the package names typed values may start with.
@@ -35,21 +38,22 @@ func fmtNum(v float32) string {
 	return strings.TrimRight(strings.TrimRight(s, "0"), ".")
 }
 
-func fmtLength(l Length) string {
+func fmtLength(l style.Length) string {
 	switch {
-	case l == Fill:
+	case l == style.Fill:
 		return valuePkg + "Fill"
-	case l == Auto:
+	case l == style.Auto:
 		return valuePkg + "Auto"
-	case l == lengthZero:
+	case l == style.Px(0):
 		return valuePkg + "Px(0)"
-	case l <= lengthPercent:
-		return valuePkg + "Percent(" + fmtNum(float32(lengthPercent-l)) + ")"
+	}
+	if p, ok := l.Percent(); ok {
+		return valuePkg + "Percent(" + fmtNum(p) + ")"
 	}
 	return fmtNum(float32(l))
 }
 
-func fmtEdges(e Edges) string {
+func fmtEdges(e style.Edges) string {
 	switch {
 	case e.Top == e.Right && e.Right == e.Bottom && e.Bottom == e.Left:
 		return valuePkg + "Pad(" + fmtNum(e.Top) + ")"
@@ -64,22 +68,22 @@ var paletteNames = [...]string{"", "Background", "Surface", "SurfaceHover", "Sur
 	"TextMuted", "Accent", "AccentHover", "AccentPressed", "AccentText", "Danger", "Warning", "Success",
 	"Selection", "Focus", "Scrollbar"}
 
-func fmtColor(c Color) string {
+func fmtColor(c style.Color) string {
 	switch {
-	case c.token != 0 && int(c.token) < len(paletteNames):
-		s := valuePkg + "Palette." + paletteNames[c.token]
+	case c.Token() != 0 && c.Token() < len(paletteNames):
+		s := valuePkg + "Palette." + paletteNames[c.Token()]
 		if c.A != 255 {
 			s += ".Alpha(" + fmtNum(float32(c.A)/255) + ")"
 		}
 		return s
-	case c.token >= adaptiveBase && uint32(c.token-adaptiveBase) < adaptive.n.Load():
-		pair := adaptive.pairs[c.token-adaptiveBase]
-		s := valuePkg + "LightDark(" + fmtColor(pair[0]) + ", " + fmtColor(pair[1]) + ")"
+	case isPair(c):
+		light, dark, _ := c.Pair()
+		s := valuePkg + "LightDark(" + fmtColor(light) + ", " + fmtColor(dark) + ")"
 		if c.A != 255 {
 			s += ".Alpha(" + fmtNum(float32(c.A)/255) + ")"
 		}
 		return s
-	case c == Transparent:
+	case c == style.Transparent:
 		return valuePkg + "Transparent"
 	case c.A == 255:
 		return fmt.Sprintf(valuePkg+`Hex("#%02x%02x%02x")`, c.R, c.G, c.B)
@@ -87,16 +91,21 @@ func fmtColor(c Color) string {
 	return fmt.Sprintf(valuePkg+`Hex("#%02x%02x%02x%02x")`, c.R, c.G, c.B, c.A)
 }
 
-func fmtFraction(f Fraction) string { return valuePkg + "Frac(" + fmtNum(f.v) + ")" }
+func isPair(c style.Color) bool { _, _, ok := c.Pair(); return ok }
 
-func fmtWeight(w Weight) string {
+func fmtFraction(f style.Fraction) string {
+	v, _ := f.Value()
+	return valuePkg + "Frac(" + fmtNum(v) + ")"
+}
+
+func fmtWeight(w style.Weight) string {
 	if i := indexOf(weightValues[:], w); i >= 0 {
 		return valuePkg + weightNames[i]
 	}
 	return valuePkg + "Weight(" + strconv.Itoa(int(w)) + ")"
 }
 
-func fmtShadow(s Shadow) string {
+func fmtShadow(s style.Shadow) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -107,13 +116,13 @@ func fmtShadow(s Shadow) string {
 	add("Y", s.Y)
 	add("Blur", s.Blur)
 	add("Spread", s.Spread)
-	if s.Color.set {
+	if s.Color.IsSet() {
 		parts = append(parts, "Color: "+fmtColor(s.Color))
 	}
 	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
 }
 
-func fmtPose(p Pose) string {
+func fmtPose(p style.Pose) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -126,10 +135,10 @@ func fmtPose(p Pose) string {
 	add("YPercent", p.YPercent)
 	add("Scale", p.Scale)
 	add("Rotate", p.Rotate)
-	if p.OriginX.set {
+	if _, ok := p.OriginX.Value(); ok {
 		parts = append(parts, "OriginX: "+fmtFraction(p.OriginX))
 	}
-	if p.OriginY.set {
+	if _, ok := p.OriginY.Value(); ok {
 		parts = append(parts, "OriginY: "+fmtFraction(p.OriginY))
 	}
 	return valuePkg + "Pose{" + strings.Join(parts, ", ") + "}"
@@ -138,23 +147,21 @@ func fmtPose(p Pose) string {
 // The names of the values of the enumerations, from their value 1.
 var (
 	directionNames = []string{"Vertical", "Horizontal"}
-	alignNames     = []string{"Stretch", "Start", "Center", "End"}
-	justifyNames   = []string{"JustifyStart", "JustifyCenter", "JustifyEnd", "SpaceBetween", "SpaceAround", "SpaceEvenly"}
+	alignNames     = []string{"Start", "Center", "End", "Stretch", "SpaceBetween", "SpaceAround", "SpaceEvenly"}
 	positionNames  = []string{"Relative", "Absolute"}
 	overflowNames  = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth"}
-	textAlignNames = []string{"AlignStart", "AlignCenter", "AlignEnd"}
 	weightNames    = [...]string{"Thin", "Light", "Regular", "Medium", "Semibold", "Bold", "Black"}
-	weightValues   = [...]Weight{Thin, Light, Regular, Medium, Semibold, Bold, Black}
+	weightValues   = [...]style.Weight{style.Thin, style.Light, style.Regular, style.Medium, style.Semibold, style.Bold, style.Black}
 )
 
 // cursorNames names the cursors by value.
-var cursorNames = map[Cursor]string{
-	CursorDefault: "CursorDefault", CursorPointer: "CursorPointer", CursorText: "CursorText",
-	CursorMove: "CursorMove", CursorResizeEW: "CursorResizeEW", CursorResizeNS: "CursorResizeNS",
-	CursorResizeNWSE: "CursorResizeNWSE", CursorResizeNESW: "CursorResizeNESW",
-	CursorNotAllowed: "CursorNotAllowed", CursorCrosshair: "CursorCrosshair", CursorGrab: "CursorGrab",
-	CursorGrabbing: "CursorGrabbing", CursorResizeN: "CursorResizeN", CursorResizeE: "CursorResizeE",
-	CursorResizeS: "CursorResizeS", CursorResizeW: "CursorResizeW",
+var cursorNames = map[style.Cursor]string{
+	style.CursorDefault: "CursorDefault", style.CursorPointer: "CursorPointer", style.CursorText: "CursorText",
+	style.CursorMove: "CursorMove", style.CursorResizeEW: "CursorResizeEW", style.CursorResizeNS: "CursorResizeNS",
+	style.CursorResizeNWSE: "CursorResizeNWSE", style.CursorResizeNESW: "CursorResizeNESW",
+	style.CursorNotAllowed: "CursorNotAllowed", style.CursorCrosshair: "CursorCrosshair", style.CursorGrab: "CursorGrab",
+	style.CursorGrabbing: "CursorGrabbing", style.CursorResizeN: "CursorResizeN", style.CursorResizeE: "CursorResizeE",
+	style.CursorResizeS: "CursorResizeS", style.CursorResizeW: "CursorResizeW",
 }
 
 func fmtEnum(v uint8, names []string) string {
@@ -164,7 +171,7 @@ func fmtEnum(v uint8, names []string) string {
 	return strconv.Itoa(int(v))
 }
 
-func fmtCursor(c Cursor) string {
+func fmtCursor(c style.Cursor) string {
 	if n, ok := cursorNames[c]; ok {
 		return valuePkg + n
 	}
@@ -362,7 +369,9 @@ func (p *valParser) args() ([]valExpr, error) {
 
 func isIdent(c byte) bool { return c == '_' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
 
-func isHex(c byte) bool { _, ok := hexDigit(c); return ok }
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
 
 // unqualify drops the package a name starts with.
 func unqualify(s string) string {
@@ -387,27 +396,27 @@ func toNum(x valExpr) (float32, error) {
 	return float32(x.num), nil
 }
 
-func toLength(x valExpr) (Length, error) {
+func toLength(x valExpr) (style.Length, error) {
 	switch {
 	case x.isNum && x.percent:
-		return Percent(float32(x.num)), nil
+		return style.Percent(float32(x.num)), nil
 	case x.isNum:
-		return Px(float32(x.num)), nil
+		return style.Px(float32(x.num)), nil
 	case strings.EqualFold(x.name, "Fill") && !x.call:
-		return Fill, nil
+		return style.Fill, nil
 	case strings.EqualFold(x.name, "Auto") && !x.call:
-		return Auto, nil
+		return style.Auto, nil
 	case x.call && len(x.args) == 1 && strings.EqualFold(x.name, "Px"):
 		v, err := toNum(x.args[0])
-		return Px(v), err
+		return style.Px(v), err
 	case x.call && len(x.args) == 1 && strings.EqualFold(x.name, "Percent"):
 		v, err := toNum(x.args[0])
-		return Percent(v), err
+		return style.Percent(v), err
 	}
 	return 0, errValue
 }
 
-func toEdges(xs []valExpr) (Edges, error) {
+func toEdges(xs []valExpr) (style.Edges, error) {
 	if len(xs) == 1 && xs[0].call && strings.EqualFold(xs[0].name, "Pad") {
 		xs = xs[0].args
 	}
@@ -415,81 +424,81 @@ func toEdges(xs []valExpr) (Edges, error) {
 	for _, x := range xs {
 		n, err := toNum(x)
 		if err != nil {
-			return Edges{}, err
+			return style.Edges{}, err
 		}
 		v = append(v, n)
 	}
 	if len(v) != 1 && len(v) != 2 && len(v) != 4 {
-		return Edges{}, errValue
+		return style.Edges{}, errValue
 	}
-	return Pad(v...), nil
+	return style.Pad(v...), nil
 }
 
-func toFraction(x valExpr) (Fraction, error) {
+func toFraction(x valExpr) (style.Fraction, error) {
 	if x.call && strings.EqualFold(x.name, "Frac") && len(x.args) == 1 {
 		x = x.args[0]
 	}
 	if x.isNum && x.percent {
-		return Frac(float32(x.num) / 100), nil
+		return style.Frac(float32(x.num) / 100), nil
 	}
 	v, err := toNum(x)
-	return Frac(v), err
+	return style.Frac(v), err
 }
 
-func toColor(x valExpr) (Color, error) {
+func toColor(x valExpr) (style.Color, error) {
 	c, err := toColorBase(x)
 	if err != nil {
 		return c, err
 	}
 	for _, m := range x.methods {
 		if !strings.EqualFold(m.name, "Alpha") || len(m.args) != 1 {
-			return Color{}, errValue
+			return style.Color{}, errValue
 		}
 		a, err := toNum(m.args[0])
 		if err != nil {
-			return Color{}, err
+			return style.Color{}, err
 		}
 		c = c.Alpha(a)
 	}
 	return c, nil
 }
 
-func toColorBase(x valExpr) (Color, error) {
+func toColorBase(x valExpr) (style.Color, error) {
 	switch {
 	case x.isStr:
-		return parseHex(x.str)
+		return style.ParseHex(x.str)
 	case !x.call && strings.HasPrefix(x.name, "Palette."):
 		if i := indexOf(paletteNames[1:], x.name[len("Palette."):]); i >= 0 {
-			return Color{token: uint8(i + 1), A: 255, set: true}, nil
+			return reflect.ValueOf(style.Palette).Field(i).Interface().(style.Color), nil
 		}
 	case !x.call && strings.EqualFold(x.name, "Transparent"):
-		return Transparent, nil
+		return style.Transparent, nil
 	case x.call && strings.EqualFold(x.name, "Hex") && len(x.args) == 1 && x.args[0].isStr:
-		return parseHex(x.args[0].str)
+		return style.ParseHex(x.args[0].str)
 	case x.call && (strings.EqualFold(x.name, "RGB") && len(x.args) == 3 || strings.EqualFold(x.name, "RGBA") && len(x.args) == 4):
 		var v [4]float32
 		v[3] = 1
 		for i, a := range x.args {
 			n, err := toNum(a)
 			if err != nil {
-				return Color{}, err
+				return style.Color{}, err
 			}
 			v[i] = n
 		}
 		b := func(f float32) uint8 { return uint8(max(0, min(f, 255))) }
-		return RGBA(b(v[0]), b(v[1]), b(v[2]), v[3]), nil
+		return style.RGBA(b(v[0]), b(v[1]), b(v[2]), v[3]), nil
 	case x.call && strings.EqualFold(x.name, "LightDark") && len(x.args) == 2:
 		l, err := toColor(x.args[0])
 		if err != nil {
-			return Color{}, err
+			return style.Color{}, err
 		}
 		d, err := toColor(x.args[1])
 		if err != nil {
-			return Color{}, err
+			return style.Color{}, err
 		}
-		return LightDark(l, d), nil
+		return style.LightDark(l, d), nil
 	}
-	return Color{}, errValue
+	return style.Color{}, errValue
 }
 
 func toEnum(x valExpr, names []string) (uint8, error) {
@@ -507,12 +516,12 @@ func toEnum(x valExpr, names []string) (uint8, error) {
 	return 0, errValue
 }
 
-func toWeight(x valExpr) (Weight, error) {
+func toWeight(x valExpr) (style.Weight, error) {
 	if x.call && strings.EqualFold(x.name, "Weight") && len(x.args) == 1 {
 		x = x.args[0]
 	}
 	if x.isNum {
-		return Weight(x.num), nil
+		return style.Weight(x.num), nil
 	}
 	if i := indexOf(weightNames[:], x.name); i >= 0 && !x.call {
 		return weightValues[i], nil
@@ -520,7 +529,7 @@ func toWeight(x valExpr) (Weight, error) {
 	return 0, errValue
 }
 
-func toCursor(x valExpr) (Cursor, error) {
+func toCursor(x valExpr) (style.Cursor, error) {
 	for c, n := range cursorNames {
 		if !x.call && (strings.EqualFold(n, x.name) || strings.EqualFold("Cursor"+x.name, n)) {
 			return c, nil

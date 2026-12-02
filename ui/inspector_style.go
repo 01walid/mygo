@@ -5,6 +5,8 @@ package ui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/egoist/mygo/style"
 )
 
 // styleField is a field of Style as the Styles tab shows and edits it:
@@ -20,7 +22,7 @@ type styleField struct {
 	unset func(s *Style)
 }
 
-func lengthField(name string, f func(*Style) *Length) styleField {
+func lengthField(name string, f func(*Style) *style.Length) styleField {
 	return styleField{name: name,
 		get: func(s *Style) (string, bool) { v := *f(s); return fmtLength(v), v != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -46,9 +48,9 @@ func floatField(name string, text bool, f func(*Style) *float32) styleField {
 		unset: func(s *Style) { *f(s) = 0 }}
 }
 
-func colorField(name string, text bool, f func(*Style) *Color) styleField {
+func colorField(name string, text bool, f func(*Style) *style.Color) styleField {
 	return styleField{name: name, text: text,
-		get: func(s *Style) (string, bool) { v := *f(s); return fmtColor(v), v.set },
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtColor(v), v.IsSet() },
 		set: func(s *Style, xs []valExpr, _ string) error {
 			x, err := one(xs)
 			if err == nil {
@@ -56,7 +58,7 @@ func colorField(name string, text bool, f func(*Style) *Color) styleField {
 			}
 			return err
 		},
-		unset: func(s *Style) { *f(s) = Color{} }}
+		unset: func(s *Style) { *f(s) = style.Color{} }}
 }
 
 func boolField(name string, text bool, f func(*Style) *bool) styleField {
@@ -90,39 +92,39 @@ func enumField[T ~uint8](name string, text bool, names []string, f func(*Style) 
 // styleFields are Style's fields, in its order. The state styles
 // (Hover…Checked) are shown as styles of their own (stateFields).
 var styleFields = []styleField{
-	enumField("Direction", false, directionNames, func(s *Style) *Direction { return &s.Direction }),
-	lengthField("Width", func(s *Style) *Length { return &s.Width }),
-	lengthField("Height", func(s *Style) *Length { return &s.Height }),
-	lengthField("MinWidth", func(s *Style) *Length { return &s.MinWidth }),
-	lengthField("MinHeight", func(s *Style) *Length { return &s.MinHeight }),
-	lengthField("MaxWidth", func(s *Style) *Length { return &s.MaxWidth }),
-	lengthField("MaxHeight", func(s *Style) *Length { return &s.MaxHeight }),
+	enumField("Direction", false, directionNames, func(s *Style) *style.Direction { return &s.Direction }),
+	lengthField("Width", func(s *Style) *style.Length { return &s.Width }),
+	lengthField("Height", func(s *Style) *style.Length { return &s.Height }),
+	lengthField("MinWidth", func(s *Style) *style.Length { return &s.MinWidth }),
+	lengthField("MinHeight", func(s *Style) *style.Length { return &s.MinHeight }),
+	lengthField("MaxWidth", func(s *Style) *style.Length { return &s.MaxWidth }),
+	lengthField("MaxHeight", func(s *Style) *style.Length { return &s.MaxHeight }),
 	{name: "Padding",
-		get: func(s *Style) (string, bool) { return fmtEdges(s.Padding), s.Padding.isSet() },
+		get: func(s *Style) (string, bool) { return fmtEdges(s.Padding), s.Padding.IsSet() },
 		set: func(s *Style, xs []valExpr, _ string) (err error) {
 			s.Padding, err = toEdges(xs)
 			return err
 		},
-		unset: func(s *Style) { s.Padding = Edges{} }},
+		unset: func(s *Style) { s.Padding = style.Edges{} }},
 	floatField("Gap", false, func(s *Style) *float32 { return &s.Gap }),
 	floatField("Grow", false, func(s *Style) *float32 { return &s.Grow }),
 	boolField("NoShrink", false, func(s *Style) *bool { return &s.NoShrink }),
-	enumField("Align", false, alignNames, func(s *Style) *Align { return &s.Align }),
-	enumField("Justify", false, justifyNames, func(s *Style) *Justify { return &s.Justify }),
-	enumField("AlignSelf", false, alignNames, func(s *Style) *Align { return &s.AlignSelf }),
-	enumField("Position", false, positionNames, func(s *Style) *Position { return &s.Position }),
-	lengthField("Top", func(s *Style) *Length { return &s.Top }),
-	lengthField("Right", func(s *Style) *Length { return &s.Right }),
-	lengthField("Bottom", func(s *Style) *Length { return &s.Bottom }),
-	lengthField("Left", func(s *Style) *Length { return &s.Left }),
-	enumField("Overflow", false, overflowNames, func(s *Style) *Overflow { return &s.Overflow }),
-	colorField("Background", false, func(s *Style) *Color { return &s.Background }),
+	enumField("Align", false, alignNames, func(s *Style) *style.Align { return &s.Align }),
+	enumField("Justify", false, alignNames, func(s *Style) *style.Align { return &s.Justify }),
+	enumField("AlignSelf", false, alignNames, func(s *Style) *style.Align { return &s.AlignSelf }),
+	enumField("Position", false, positionNames, func(s *Style) *style.Position { return &s.Position }),
+	lengthField("Top", func(s *Style) *style.Length { return &s.Top }),
+	lengthField("Right", func(s *Style) *style.Length { return &s.Right }),
+	lengthField("Bottom", func(s *Style) *style.Length { return &s.Bottom }),
+	lengthField("Left", func(s *Style) *style.Length { return &s.Left }),
+	enumField("Overflow", false, overflowNames, func(s *Style) *style.Overflow { return &s.Overflow }),
+	colorField("Background", false, func(s *Style) *style.Color { return &s.Background }),
 	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
-	colorField("BorderColor", false, func(s *Style) *Color { return &s.BorderColor }),
+	colorField("BorderColor", false, func(s *Style) *style.Color { return &s.BorderColor }),
 	floatField("Radius", false, func(s *Style) *float32 { return &s.Radius }),
-	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != Shadow{} }},
+	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} }},
 	{name: "Opacity",
-		get: func(s *Style) (string, bool) { return fmtFraction(s.Opacity), s.Opacity.set },
+		get: func(s *Style) (string, bool) { _, ok := s.Opacity.Value(); return fmtFraction(s.Opacity), ok },
 		set: func(s *Style, xs []valExpr, _ string) error {
 			x, err := one(xs)
 			if err == nil {
@@ -130,8 +132,8 @@ var styleFields = []styleField{
 			}
 			return err
 		},
-		unset: func(s *Style) { s.Opacity = Fraction{} }},
-	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != Pose{} }},
+		unset: func(s *Style) { s.Opacity = style.Fraction{} }},
+	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} }},
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -161,10 +163,10 @@ var styleFields = []styleField{
 		},
 		unset: func(s *Style) { s.FontWeight = 0 }},
 	boolField("Italic", true, func(s *Style) *bool { return &s.Italic }),
-	colorField("TextColor", true, func(s *Style) *Color { return &s.TextColor }),
+	colorField("TextColor", true, func(s *Style) *style.Color { return &s.TextColor }),
 	floatField("LineHeight", true, func(s *Style) *float32 { return &s.LineHeight }),
 	floatField("LetterSpacing", true, func(s *Style) *float32 { return &s.LetterSpacing }),
-	enumField("TextAlign", true, textAlignNames, func(s *Style) *TextAlign { return &s.TextAlign }),
+	enumField("TextAlign", true, alignNames, func(s *Style) *style.Align { return &s.TextAlign }),
 	{name: "MaxLines",
 		get: func(s *Style) (string, bool) { return fmt.Sprint(s.MaxLines), s.MaxLines != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {

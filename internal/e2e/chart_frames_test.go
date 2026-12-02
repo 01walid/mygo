@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,9 +18,9 @@ func TestContentPolylineFrames(t *testing.T) {
 	var moving atomic.Bool
 	moving.Store(true)
 	var chart ui.Element // main thread only
-	w := newWindow(t, mygo.WindowOptions{Title: "Polyline frames", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		chart = ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.StrokePolyline([][2]float32{{20, 30}, {60, 90}, {100, 30}, {140, 90}}, 3, ui.RGB(20, 60, 230))
+	w := newWindow(t, mygo.WindowOptions{Title: "Polyline frames", Width: 400, Height: 300, Content: ui.View(func() {
+		chart = ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.StrokePolyline([][2]float32{{20, 30}, {60, 90}, {100, 30}, {140, 90}}, 3, style.RGB(20, 60, 230))
 			frames.Add(1)
 			if moving.Load() {
 				p.AnimationFrame()
@@ -56,8 +57,8 @@ func TestContentPolylineFrames(t *testing.T) {
 // within its render signal used to be lost after the first.
 func TestContentWindowAnimationFrames(t *testing.T) {
 	var frames atomic.Int32
-	newWindow(t, mygo.WindowOptions{Title: "Animation frames", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
+	newWindow(t, mygo.WindowOptions{Title: "Animation frames", Width: 400, Height: 300, Content: ui.View(func() {
+		ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
 			frames.Add(1)
 			p.AnimationFrame()
 		})

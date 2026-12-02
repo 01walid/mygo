@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -201,7 +202,7 @@ func TestFlyoutFitContent(t *testing.T) {
 
 	// A flyout without FitContent does not fit; native UI fits without a
 	// bridge (TestFlyoutFitNativeContent).
-	native, nfw := testFlyout(t, FlyoutOptions{Parent: parent, FitContent: true, Content: ui.View(func(c *ui.Context) {})})
+	native, nfw := testFlyout(t, FlyoutOptions{Parent: parent, FitContent: true, Content: ui.View(func() {})})
 	plain, pfw := testFlyout(t, FlyoutOptions{Parent: parent})
 	onMain(func() {
 		if native.fit == nil || plain.fit != nil {
@@ -219,16 +220,16 @@ func TestFlyoutFitContent(t *testing.T) {
 
 // fitView is the content of a flyout of native UI taking its content's
 // size: rows of boxes width wide, built anew as they change.
-func fitView(rows *ui.Signal[int], width *ui.Signal[float32], builds *int) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(10), Gap: 5}).Children(func() {
-			ui.Dynamic(c, func() {
+func fitView(rows *ui.Signal[int], width *ui.Signal[float32], builds *int) func() {
+	return func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
+			ui.Dynamic(func() {
 				n, w := rows.Get(), width.Get()
 				if builds != nil {
 					*builds++
 				}
 				for range n {
-					ui.Box(c).Style(ui.Style{Width: ui.Px(w), Height: 20, NoShrink: true})
+					ui.Box().Style(ui.Style{Width: style.Px(w), Height: 20, NoShrink: true})
 				}
 			})
 		})
@@ -327,8 +328,8 @@ func TestFlyoutFitNativeContent(t *testing.T) {
 	free, ffw := testFlyout(t, FlyoutOptions{
 		Parent:     parent,
 		FitContent: true,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Box(c).Style(ui.Style{Width: 2000, Height: 2000, NoShrink: true})
+		Content: ui.View(func() {
+			ui.Box().Style(ui.Style{Width: 2000, Height: 2000, NoShrink: true})
 		}),
 	})
 	settleFit(t, free, ffw.FakeSurface())

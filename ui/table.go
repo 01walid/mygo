@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // TableColumn describes a column of a Table.
 type TableColumn struct {
@@ -13,7 +16,7 @@ type TableColumn struct {
 	Width, MinWidth float32
 	// Align places the content of its cells: Start (the default), Center
 	// or End.
-	Align Align
+	Align style.Align
 	// Sortable lets a click on the column's header sort the rows by it
 	// (Table's Sort).
 	Sortable bool
@@ -35,15 +38,15 @@ type SortOrder struct {
 
 // The look of tables.
 var (
-	tableStyle       = Style{Grow: 1, Overflow: Clip, BorderWidth: 1, BorderColor: Palette.Border, Radius: 6}
-	tableHeaderStyle = Style{Direction: Horizontal, Align: Stretch, Height: 28, NoShrink: true,
-		Background: Palette.Surface, FontWeight: Medium}
-	tableBodyStyle = Style{Overflow: Scroll, Grow: 1}
-	tableRowStyle  = Style{Direction: Horizontal, Align: Stretch}
-	tableCellStyle = Style{Justify: JustifyCenter, Padding: Pad(0, 8), Overflow: Clip, NoWrap: true}
-	tableHeadStyle = tableCellStyle.With(Style{Direction: Horizontal, Align: Center, Gap: 4, Justify: JustifyStart,
-		Hover: &Style{Background: Palette.SurfaceHover}})
-	tableEdgeStyle = Style{Position: Absolute, Top: Px(0), Bottom: Px(0), Right: Px(0), Width: 6, Cursor: CursorResizeColumn}
+	tableStyle       = Style{Grow: 1, Overflow: style.Clip, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6}
+	tableHeaderStyle = Style{Direction: style.Horizontal, Align: style.Stretch, Height: 28, NoShrink: true,
+		Background: style.Palette.Surface, FontWeight: style.Medium}
+	tableBodyStyle = Style{Overflow: style.Scroll, Grow: 1}
+	tableRowStyle  = Style{Direction: style.Horizontal, Align: style.Stretch}
+	tableCellStyle = Style{Justify: style.Center, Padding: style.Pad(0, 8), Overflow: style.Clip, NoWrap: true}
+	tableHeadStyle = tableCellStyle.With(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Justify: style.Start,
+		Hover: &Style{Background: style.Palette.SurfaceHover}})
+	tableEdgeStyle = Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Right: style.Px(0), Width: 6, Cursor: style.CursorResizeColumn}
 )
 
 // TableElement is a Table.
@@ -69,19 +72,20 @@ type TableElement[T any, K comparable] struct {
 // another click reverses it, which the header shows: sort the items as the
 // order says. Select, SelectMany and OnActivate choose rows as a List's.
 //
-//	cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Size", Width: 90, Align: ui.End}}
-//	ui.Table(c, files, func(f File) int { return f.ID }, cols, func(c *ui.Context, f File, col int) {
+//	cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Size", Width: 90, Align: s.End}}
+//	ui.Table(files, func(f File) int { return f.ID }, cols, func(f File, col int) {
 //		switch col {
 //		case 0:
-//			ui.Text(c, f.Name)
+//			ui.Text(f.Name)
 //		case 1:
-//			ui.Text(c, f.Size())
+//			ui.Text(f.Size())
 //		}
 //	}).Sort(app.sort).Select(app.chosen)
-func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, columns []TableColumn, cell func(c *Context, item T, col int)) *TableElement[T, K] {
+func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn, cell func(item T, col int)) *TableElement[T, K] {
+	c := cur()
 	e := c.e
 	t := &TableElement[T, K]{sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b })}
-	t.Element = Column(c).baseStyle(tableStyle).Role(RoleTable)
+	t.Element = Column().baseStyle(tableStyle).Role(RoleTable)
 	x := e.x(t.id)
 	x.setSize = len(columns)
 	// The columns' widths, which the user changes, and the styles of
@@ -96,9 +100,9 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 		styles[j] = NewMemo(func() Style {
 			var s Style
 			if v := w.Get(); v > 0 {
-				s.Width, s.NoShrink = Px(max(v, col.MinWidth)), true
+				s.Width, s.NoShrink = style.Px(max(v, col.MinWidth)), true
 			} else {
-				s.Width, s.Grow, s.MinWidth = Px(0), 1, Length(col.MinWidth)
+				s.Width, s.Grow, s.MinWidth = style.Px(0), 1, style.Length(col.MinWidth)
 			}
 			return s
 		})
@@ -109,7 +113,7 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 		cellStyles[j] = tableCellStyle.With(Style{Align: col.Align})
 	}
 	t.Children(func() {
-		Row(c).baseStyle(tableHeaderStyle).Role(RoleRow).Children(func() {
+		Row().baseStyle(tableHeaderStyle).Role(RoleRow).Children(func() {
 			for j := range columns {
 				t.header(c, columns, j, widths[j], styles[j])
 			}
@@ -118,11 +122,11 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 		t.Rows.Role(RoleGroup)
 		t.Rows.v.fixed = 28
 		t.Rows.v.role = RoleRow
-		t.Rows.v.mount = func(c *Context, r *vrow[T, K]) {
+		t.Rows.v.mount = func(r *vrow[T, K]) {
 			t.Rows.mountRow(r)
 			for j := range columns {
 				el := c.add(kindBox).baseStyle(cellStyles[j]).Style(styles[j]).Role(RoleCell)
-				el.Children(func() { cell(c, r.item, j) })
+				el.Children(func() { cell(r.item, j) })
 			}
 		}
 		bindItems(items, t.Rows.setItems)
@@ -131,23 +135,23 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 }
 
 // header makes the header of column j.
-func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, width *Signal[float32], style *Memo[Style]) {
+func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, width *Signal[float32], st *Memo[Style]) {
 	e := c.e
 	col := &columns[j]
 	id := col.id()
-	var justify Justify
+	var justify style.Align
 	switch col.Align {
-	case Center:
-		justify = JustifyCenter
-	case End:
-		justify = JustifyEnd
+	case style.Center:
+		justify = style.Center
+	case style.End:
+		justify = style.End
 	}
-	h := c.add(kindBox).baseStyle(tableHeadStyle.With(Style{Justify: justify})).Style(style).Role(RoleColumnHeader).Label(col.Title)
+	h := c.add(kindBox).baseStyle(tableHeadStyle.With(Style{Justify: justify})).Style(st).Role(RoleColumnHeader).Label(col.Title)
 	t.heads = append(t.heads, h.id)
 	h.Children(func() {
-		Text(c, col.Title)
+		Text(col.Title)
 		if col.Sortable {
-			Text(c, func() string {
+			Text(func() string {
 				order := t.sort.Get()
 				if order == nil {
 					return ""
@@ -159,7 +163,7 @@ func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, wi
 					return "▼"
 				}
 				return "▲"
-			}).Style(Style{FontSize: 9, TextColor: Palette.TextMuted})
+			}).Style(Style{FontSize: 9, TextColor: style.Palette.TextMuted})
 		}
 		// The edge, which resizes the column.
 		var from, at float32

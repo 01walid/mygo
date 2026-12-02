@@ -23,8 +23,8 @@ import (
 func TestHideOnScreenInFrame(t *testing.T) {
 	var self atomic.Pointer[mygo.Window]
 	var hide, hidden, still atomic.Bool
-	w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
+	w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func() {
+		ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if w := self.Load(); w != nil && hide.Load() && !hidden.Load() {
 				w.Hide()
 				hidden.Store(true)

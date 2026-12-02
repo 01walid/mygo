@@ -20,7 +20,7 @@ func TestBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 300)
+	tt := newTester(func() { show(term) }, 400, 300)
 	var b strings.Builder
 	for i := range 10 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -85,7 +85,7 @@ func TestOnHoverLink(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("see https://example.com/page here"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 600, 200)
+	tt := newTester(func() { show(term) }, 600, 200)
 	x, y := cellCenter(term, 8, 0)
 	tt.Move(x, y)
 	tt.HoldModifiers(ui.Cmd)

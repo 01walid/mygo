@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/loading"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,34 +26,34 @@ func newGallery() *gallery {
 
 var (
 	sizes  = [...]float32{16, 24, 32, 48}
-	colors = [...]ui.Color{ui.Palette.Text, ui.Palette.Accent, ui.Palette.TextMuted}
+	colors = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	toolbar = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(16), Align: ui.Center}
-	grid    = ui.Style{Gap: 12, Padding: ui.Pad(0, 16, 16, 16)}
-	row     = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	card    = ui.Style{Width: ui.Px(132), Height: ui.Px(116), Align: ui.Center, Justify: ui.JustifyCenter, Gap: 14,
-		Radius: 8, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	stage = ui.Style{Height: ui.Px(48), Align: ui.Center, Justify: ui.JustifyCenter}
-	name  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill}
+	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(16), Align: s.Center}
+	grid    = ui.Style{Gap: 12, Padding: s.Pad(0, 16, 16, 16)}
+	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
+	card    = ui.Style{Width: s.Px(132), Height: s.Px(116), Align: s.Center, Justify: s.Center, Gap: 14,
+		Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	stage = ui.Style{Height: s.Px(48), Align: s.Center, Justify: s.Center}
+	name  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
 // perRow is how many indicators a row of the gallery shows.
 const perRow = 5
 
-func (g *gallery) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(toolbar).Children(func() {
-			ui.Segmented(c, g.size, "16", "24", "32", "48").Label("Size")
-			ui.Segmented(c, g.color, "Text", "Accent", "Muted").Label("Color")
-			ui.Segmented(c, g.easing, "Linear", "Ease in out", "Stacked").Label("Easing")
-			ui.Segmented(c, g.cap, "Round", "Flat").Label("Cap")
-			ui.Checkbox(c, g.paused, "Paused")
+func (g *gallery) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(toolbar).Children(func() {
+			ui.Segmented(g.size, "16", "24", "32", "48").Label("Size")
+			ui.Segmented(g.color, "Text", "Accent", "Muted").Label("Color")
+			ui.Segmented(g.easing, "Linear", "Ease in out", "Stacked").Label("Easing")
+			ui.Segmented(g.cap, "Round", "Flat").Label("Cap")
+			ui.Checkbox(g.paused, "Paused")
 		})
-		ui.ScrollView(c).Children(func() {
+		ui.ScrollView().Children(func() {
 			// The indicators are made again as an option changes; the
 			// pause they follow.
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				o := loading.Options{
 					Size:   sizes[g.size.Get()],
 					Color:  colors[g.color.Get()],
@@ -61,13 +62,13 @@ func (g *gallery) view(c *ui.Context) {
 					Paused: g.paused.Get,
 				}
 				all := loading.All()
-				ui.Column(c).Style(grid).Children(func() {
+				ui.Column().Style(grid).Children(func() {
 					for i := 0; i < len(all); i += perRow {
-						ui.Row(c).Style(row).Children(func() {
+						ui.Row().Style(row).Children(func() {
 							for _, s := range all[i:min(i+perRow, len(all))] {
-								ui.Column(c).Style(card).Children(func() {
-									ui.Column(c).Style(stage).Children(func() { s.New(c, o).Label(s.Name) })
-									ui.Text(c, s.Name).Style(name)
+								ui.Column().Style(card).Children(func() {
+									ui.Column().Style(stage).Children(func() { s.New(o).Label(s.Name) })
+									ui.Text(s.Name).Style(name)
 								})
 							}
 						})

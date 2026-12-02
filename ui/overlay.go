@@ -1,18 +1,22 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // Overlay makes the elements fn makes above the window's content, for as
 // long as the component calling it lasts: inside a Show, while it shows.
 // They are placed with Position Absolute in the window, and the pointer
 // goes through the overlay where they are not:
 //
-//	ui.Show(c, offline, func() {
-//		ui.Overlay(c, func() {
-//			ui.Text(c, "Offline").Style(ui.Style{Position: ui.Absolute, Top: 12, Right: 12})
+//	ui.Show(offline, func() {
+//		ui.Overlay(func() {
+//			ui.Text("Offline").Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12})
 //		})
 //	})
-func Overlay(c *Context, fn func()) {
+func Overlay(fn func()) {
+	c := cur()
 	l := &layer{flags: layerFill}
 	c.showLayer(func() bool { return true }, l, func(Element) { fn() })
 }
@@ -22,9 +26,9 @@ func Overlay(c *Context, fn func()) {
 // they start.
 func popoverStyle() Style {
 	return Style{
-		Padding: Pad(8), Gap: 4, Radius: 8, MinWidth: 120,
-		Background: Palette.Background, BorderWidth: 1, BorderColor: Palette.Border,
-		Shadow: Shadow{Y: 6, Blur: 20, Color: RGBA(0, 0, 0, 0.16)},
+		Padding: style.Pad(8), Gap: 4, Radius: 8, MinWidth: 120,
+		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+		Shadow: style.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.16)},
 	}
 }
 
@@ -37,16 +41,17 @@ func popoverStyle() Style {
 // room on its side, the panel goes to the other side, and it follows the
 // anchor as the window lays out and scrolls.
 //
-//	more := ui.Button(c, "More ▾").OnClick(func() { open.Set(!open.Peek()) })
-//	ui.Popover(c, more, open, func(panel ui.Element) {
-//		ui.Button(c, "Rename").OnClick(func() { open.Set(false); renaming.Set(true) })
+//	more := ui.Button("More ▾").OnClick(func() { open.Set(!open.Peek()) })
+//	ui.Popover(more, open, func(panel ui.Element) {
+//		ui.Button("Rename").OnClick(func() { open.Set(false); renaming.Set(true) })
 //	})
 //
 // Tab goes through the panel's elements after the anchor, and as it
 // closes with the focus in it, the focus goes back to the element that
 // had it as it opened. The panel's elements are made each time it opens
 // and go as it closes.
-func Popover(c *Context, anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
+func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
+	c := cur()
 	l := &layer{flags: layerOutside | layerEscape, anchor: anchor.node(), dismiss: func() { open.Set(false) }}
 	if len(place) > 0 {
 		l.place = place[0]
@@ -85,14 +90,14 @@ func expands(el Element, open func() bool) {
 // backdropStyle is the look of a dialog's backdrop, and dialogStyle of
 // its panel.
 func backdropStyle() Style {
-	return Style{Align: Center, Justify: JustifyCenter, Padding: Pad(24), Background: RGBA(0, 0, 0, 0.4)}
+	return Style{Align: style.Center, Justify: style.Center, Padding: style.Pad(24), Background: style.RGBA(0, 0, 0, 0.4)}
 }
 
 func dialogStyle() Style {
 	return Style{
-		MinWidth: 280, MaxWidth: 560, Padding: Pad(20), Gap: 12, Radius: 12,
-		Background: Palette.Background, BorderWidth: 1, BorderColor: Palette.Border,
-		Shadow: Shadow{Y: 12, Blur: 40, Color: RGBA(0, 0, 0, 0.25)},
+		MinWidth: 280, MaxWidth: 560, Padding: style.Pad(20), Gap: 12, Radius: 12,
+		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+		Shadow: style.Shadow{Y: 12, Blur: 40, Color: style.RGBA(0, 0, 0, 0.25)},
 	}
 }
 
@@ -107,11 +112,12 @@ func dialogStyle() Style {
 // only the dialog. As it closes, the focus goes back to the element that
 // had it as it opened.
 //
-//	ui.Dialog(c, renaming, func(panel ui.Element) {
-//		ui.Text(c, "Rename").Style(ui.Style{FontWeight: ui.Bold})
-//		ui.TextInput(c, name).OnSubmit(func() { renaming.Set(false) })
+//	ui.Dialog(renaming, func(panel ui.Element) {
+//		ui.Text("Rename").Style(ui.Style{FontWeight: s.Bold})
+//		ui.TextInput(name).OnSubmit(func() { renaming.Set(false) })
 //	})
-func Dialog(c *Context, open *Signal[bool], fn func(panel Element)) {
+func Dialog(open *Signal[bool], fn func(panel Element)) {
+	c := cur()
 	dialog(c, open, layerModal|layerFill|layerOutside|layerEscape, func(back, panel Element) {
 		panel.Role(RoleDialog)
 		fn(panel)
@@ -153,10 +159,11 @@ type AlertButton struct {
 // alert; Escape closes it choosing no button. A press outside it does
 // nothing.
 //
-//	ui.AlertDialog(c, asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
+//	ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
 //		ui.AlertButton{Label: "Cancel"},
 //		ui.AlertButton{Label: "Move to Trash", OnClick: app.trash})
-func AlertDialog(c *Context, open *Signal[bool], title, message string, buttons ...AlertButton) {
+func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButton) {
+	c := cur()
 	def := -1
 	for i, b := range buttons {
 		if !b.Destructive {
@@ -166,20 +173,20 @@ func AlertDialog(c *Context, open *Signal[bool], title, message string, buttons 
 	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, func(back, panel Element) {
 		panel.Role(RoleAlertDialog).Label(title).Style(Style{MaxWidth: 420})
 		c.e.x(panel.id).desc = message
-		Text(c, title).Style(Style{FontWeight: Bold, FontSize: c.e.theme.FontSize + 2})
+		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.e.theme.FontSize + 2})
 		if message != "" {
-			Text(c, message).Style(Style{TextColor: Palette.TextMuted})
+			Text(message).Style(Style{TextColor: style.Palette.TextMuted})
 		}
-		Row(c).Style(Style{Gap: 8, Justify: JustifyEnd, Padding: Edges{Top: 8, set: true}}).Children(func() {
+		Row().Style(Style{Gap: 8, Justify: style.End, Padding: style.Pad(8, 0, 0, 0)}).Children(func() {
 			for i, b := range buttons {
 				var el Element
 				if i == def {
-					el = PrimaryButton(c, b.Label)
+					el = PrimaryButton(b.Label)
 				} else {
-					el = Button(c, b.Label)
+					el = Button(b.Label)
 				}
 				if b.Destructive {
-					el.Style(Style{TextColor: Palette.Danger})
+					el.Style(Style{TextColor: style.Palette.Danger})
 				}
 				el.OnClick(func() {
 					open.Set(false)

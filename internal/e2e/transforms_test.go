@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,12 +23,12 @@ func TestContentWindowTransforms(t *testing.T) {
 	var local atomic.Pointer[[2]float32]
 	var clicks atomic.Int32
 	const zoom, turn = 1.2, 30.0
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(250, 250, 250)}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 60, Top: 50, Width: 150, Height: 100,
-				Pose: ui.Pose{Scale: zoom, OriginX: ui.Frac(0), OriginY: ui.Frac(0)}}).Children(func() {
-				ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 15, Top: 20, Width: 80, Height: 40,
-					Pose: ui.Pose{Rotate: turn}, Background: ui.RGB(220, 30, 40)}).
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 150, Height: 100,
+				Pose: style.Pose{Scale: zoom, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).Children(func() {
+				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 15, Top: 20, Width: 80, Height: 40,
+					Pose: style.Pose{Rotate: turn}, Background: style.RGB(220, 30, 40)}).
 					OnClick(func() { clicks.Add(1) }).
 					OnPointer(func(ev ui.PointerEvent) {
 						if ev.Kind == ui.PointerPress {
@@ -111,12 +112,12 @@ func TestContentWindowTransitionBlur(t *testing.T) {
 // has one: they fade as one group, as CSS's opacity, the same where they
 // overlap as where they do not.
 func TestContentWindowGroupOpacity(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 255, 255)}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 40, Top: 40, Width: 120, Height: 80, Opacity: ui.Frac(0.5)}).Children(func() {
-				ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Width: 80, Height: 80, Background: red})
-				ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 40, Top: ui.Px(0), Width: 80, Height: 80, Background: red})
+	red := style.RGB(255, 0, 0)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: 40, Width: 120, Height: 80, Opacity: style.Frac(0.5)}).Children(func() {
+				ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 80, Height: 80, Background: red})
+				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: style.Px(0), Width: 80, Height: 80, Background: red})
 			})
 		})
 	}

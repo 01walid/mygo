@@ -302,7 +302,7 @@ func (e *engine) restoreDev() {
 	for r, first := range d.firsts {
 		if box := d.routers[r].node(); box != 0 && e.blank(box) {
 			r.entries, r.at = first.entries, first.at
-			handle(r.changed)
+			e.handle(r.changed)
 		}
 	}
 	d.firsts = nil

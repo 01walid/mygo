@@ -49,9 +49,9 @@ func TestDialogFromClick(t *testing.T) {
 			var frames atomic.Int32
 			var clicked, returned atomic.Bool
 			var root ui.Element // main thread only
-			view := func(c *ui.Context) {
-				root = ui.Box(c).Draw(countFrames(&frames)).Children(func() {
-					ui.Button(c, "Show").Style(ui.Style{Width: 120, Height: 30}).OnClick(func() {
+			view := func() {
+				root = ui.Box().Draw(countFrames(&frames)).Children(func() {
+					ui.Button("Show").Style(ui.Style{Width: 120, Height: 30}).OnClick(func() {
 						clicked.Store(true)
 						tc.show(w)
 						returned.Store(true)
@@ -119,7 +119,7 @@ func TestMessageButtonRoles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var w *mygo.Window
 			mygo.RunOnMain(func() {
-				w = mygo.NewWindow(mygo.WindowOptions{Title: "Message keys", Width: 300, Height: 200, Content: ui.View(func(*ui.Context) {})})
+				w = mygo.NewWindow(mygo.WindowOptions{Title: "Message keys", Width: 300, Height: 200, Content: ui.View(func() {})})
 			})
 			t.Cleanup(w.Destroy)
 			eventually(t, "the window to show", w.IsVisible)

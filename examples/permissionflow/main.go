@@ -18,6 +18,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/permissionflow"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,57 +49,57 @@ type model struct {
 }
 
 var (
-	fill    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	header  = ui.Style{Padding: ui.Pad(16, 16, 8, 16), Gap: 4}
-	title   = ui.Style{FontSize: 20, FontWeight: ui.Bold}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	list    = ui.Style{Padding: ui.Pad(0, 16, 16, 16), Gap: 8}
-	card    = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(10, 12), Align: ui.Center, Radius: 8, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	name    = ui.Style{FontWeight: ui.Bold}
-	empty   = ui.Style{Grow: 1, Align: ui.Center, Justify: ui.JustifyCenter}
+	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
+	header  = ui.Style{Padding: s.Pad(16, 16, 8, 16), Gap: 4}
+	title   = ui.Style{FontSize: 20, FontWeight: s.Bold}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	list    = ui.Style{Padding: s.Pad(0, 16, 16, 16), Gap: 8}
+	card    = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(10, 12), Align: s.Center, Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	name    = ui.Style{FontWeight: s.Bold}
+	empty   = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center}
 	details = ui.Style{Grow: 1, Gap: 2}
 )
 
-func (m *model) view(c *ui.Context) {
-	ui.Column(c).Style(fill).Children(func() {
-		ui.Column(c).Style(header).Children(func() {
-			ui.Text(c, "Permissions").Style(title)
-			ui.Text(c, "Request asks with the system's prompt. Guide opens the system's settings, with the app to drag where they take it.").Style(muted)
+func (m *model) view() {
+	ui.Column().Style(fill).Children(func() {
+		ui.Column().Style(header).Children(func() {
+			ui.Text("Permissions").Style(title)
+			ui.Text("Request asks with the system's prompt. Guide opens the system's settings, with the app to drag where they take it.").Style(muted)
 		})
 		if len(m.rows) == 0 {
-			ui.Column(c).Style(empty).Children(func() {
-				ui.Text(c, "This system keeps none of these permissions for apps.").Style(muted)
+			ui.Column().Style(empty).Children(func() {
+				ui.Text("This system keeps none of these permissions for apps.").Style(muted)
 			})
 			return
 		}
-		ui.ScrollView(c).Style(ui.Style{Grow: 1}).Children(func() {
-			ui.Column(c).Style(list).Children(func() {
+		ui.ScrollView().Style(ui.Style{Grow: 1}).Children(func() {
+			ui.Column().Style(list).Children(func() {
 				for _, r := range m.rows {
-					m.rowView(c, r)
+					m.rowView(r)
 				}
 			})
 		})
 	})
 }
 
-func (m *model) rowView(c *ui.Context, r *row) {
-	ui.Row(c).Style(card).Children(func() {
-		ui.Column(c).Style(details).Children(func() {
-			ui.Text(c, r.p.Title()).Style(name)
-			status := ui.Text(c, func() string {
+func (m *model) rowView(r *row) {
+	ui.Row().Style(card).Children(func() {
+		ui.Column().Style(details).Children(func() {
+			ui.Text(r.p.Title()).Style(name)
+			status := ui.Text(func() string {
 				if s := r.state.Get(); s.err != nil {
 					return s.err.Error()
 				}
 				return r.state.Get().status.String()
 			})
 			status.Style(func() ui.Style {
-				s := r.state.Get()
-				color := ui.Palette.TextMuted
+				st := r.state.Get()
+				color := s.Palette.TextMuted
 				switch {
-				case s.err != nil:
-					color = ui.Palette.Danger
-				case s.status == permissionflow.Granted:
-					color = ui.Palette.Success
+				case st.err != nil:
+					color = s.Palette.Danger
+				case st.status == permissionflow.Granted:
+					color = s.Palette.Success
 				}
 				return ui.Style{FontSize: 12, TextColor: color}
 			})
@@ -110,8 +111,8 @@ func (m *model) rowView(c *ui.Context, r *row) {
 				fn(r.p)
 			}
 		}
-		ui.Button(c, "Request").Label("Request " + r.p.Title()).Key(string(r.p) + "-request").Disabled(off).OnClick(ask(m.request))
-		ui.PrimaryButton(c, "Guide").Label("Guide to " + r.p.Title()).Key(string(r.p) + "-guide").Disabled(off).OnClick(ask(m.guide))
+		ui.Button("Request").Label("Request " + r.p.Title()).Key(string(r.p) + "-request").Disabled(off).OnClick(ask(m.request))
+		ui.PrimaryButton("Guide").Label("Guide to " + r.p.Title()).Key(string(r.p) + "-guide").Disabled(off).OnClick(ask(m.guide))
 	})
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/internal/text"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -216,23 +217,24 @@ func (p *piano) press(ev ui.PointerEvent) {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 18, Padding: ui.Pad(20)}
-	buttons = ui.Style{Direction: ui.Horizontal, Gap: 8}
-	small   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	board   = ui.Style{Width: ui.Fill, MaxWidth: ui.Length(keyboardWidth), Radius: 4, Focused: &ui.Style{}}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 18, Padding: s.Pad(20)}
+	buttons = ui.Style{Direction: s.Horizontal, Gap: 8}
+	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	board   = ui.Style{Width: s.Fill, MaxWidth: s.Length(keyboardWidth), Radius: 4, Focused: &ui.Style{}}
 )
 
-func (p *piano) view(c *ui.Context) {
+func (p *piano) view() {
+	c := ui.Current()
 	p.c = c
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(buttons).Children(func() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(buttons).Children(func() {
 			for _, s := range songs {
-				ui.Button(c, s.name).OnClick(func() { p.play(s) })
+				ui.Button(s.name).OnClick(func() { p.play(s) })
 			}
-			ui.Button(c, "Stop").Disabled(func() bool { return p.song.Get() == nil }).OnClick(p.stop)
+			ui.Button("Stop").Disabled(func() bool { return p.song.Get() == nil }).OnClick(p.stop)
 		})
 		// As wide as it can be up to its size, keeping its shape.
-		p.kb = ui.Box(c).Style(board).Focusable().Label("Piano").
+		p.kb = ui.Box().Style(board).Focusable().Label("Piano").
 			Measure(func(maxW, _ float32) (float32, float32) {
 				w := min(maxW, keyboardWidth)
 				return w, w * keyboardHeight / keyboardWidth
@@ -242,11 +244,11 @@ func (p *piano) view(c *ui.Context) {
 			OnPointer(p.press).
 			Draw(p.draw)
 		p.kb.Focus()
-		ui.Text(c, func() string {
+		ui.Text(func() string {
 			return fmt.Sprintf("Keys Z–M and Q–I play from C%d · Space sustains · ← → change octaves", p.octave.Get())
 		}).Style(small)
 		if err := audio.Err(); err != nil {
-			ui.Text(c, err.Error()).Style(small)
+			ui.Text(err.Error()).Style(small)
 		}
 	})
 }
@@ -318,7 +320,7 @@ func (p *piano) labels() map[int]string {
 }
 
 // label paints s at (x, y) in size DIPs, shaped once per size.
-func (p *piano) label(pt *ui.Painter, s string, x, y, size float32, c ui.Color) {
+func (p *piano) label(pt *ui.Painter, s string, x, y, size float32, c s.Color) {
 	if p.shapedScale != p.scale || p.shaped == nil {
 		p.shaped, p.shapedScale = map[string]*text.Layout{}, p.scale
 	}
@@ -336,27 +338,27 @@ func (p *piano) draw(pt *ui.Painter, r ui.Rect) {
 	labels := p.labels()
 	sounding := func(note int) bool { return p.sources[note] > 0 }
 	// The keyboard shrinks with the window; input scales back.
-	s := r.W / keyboardWidth
-	p.scale = s
+	st := r.W / keyboardWidth
+	p.scale = st
 	at := func(k ui.Rect) ui.Rect {
-		return ui.Rect{X: r.X + k.X*s, Y: r.Y + k.Y*s, W: k.W * s, H: k.H * s}
+		return ui.Rect{X: r.X + k.X*st, Y: r.Y + k.Y*st, W: k.W * st, H: k.H * st}
 	}
 	for note := lowest; note <= highest; note++ {
 		if black(note) {
 			continue
 		}
 		k := at(keyRect(note))
-		face := ui.Hex("#fbfbf8")
+		face := s.Hex("#fbfbf8")
 		if sounding(note) {
 			face = t.Accent.Mix(face, 0.55)
 		}
-		pt.Fill(k, face, 4*s)
-		pt.Border(k, ui.Hex("#a1a1aa"), 1, 4*s)
+		pt.Fill(k, face, 4*st)
+		pt.Border(k, s.Hex("#a1a1aa"), 1, 4*st)
 		if l := labels[note]; l != "" {
-			p.label(pt, l, k.X+k.W/2-4*s, k.Y+k.H-24*s, 11*s, ui.Hex("#71717a"))
+			p.label(pt, l, k.X+k.W/2-4*st, k.Y+k.H-24*st, 11*st, s.Hex("#71717a"))
 		}
 		if note%12 == 0 {
-			p.label(pt, fmt.Sprintf("C%d", note/12-1), k.X+4*s, k.Y+k.H-42*s, 10*s, ui.Hex("#a1a1aa"))
+			p.label(pt, fmt.Sprintf("C%d", note/12-1), k.X+4*st, k.Y+k.H-42*st, 10*st, s.Hex("#a1a1aa"))
 		}
 	}
 	for note := lowest; note <= highest; note++ {
@@ -364,13 +366,13 @@ func (p *piano) draw(pt *ui.Painter, r ui.Rect) {
 			continue
 		}
 		k := at(keyRect(note))
-		face := ui.Hex("#18181b")
+		face := s.Hex("#18181b")
 		if sounding(note) {
 			face = t.Accent
 		}
-		pt.Fill(k, face, 3*s)
+		pt.Fill(k, face, 3*st)
 		if l := labels[note]; l != "" {
-			p.label(pt, l, k.X+k.W/2-4*s, k.Y+k.H-20*s, 10*s, ui.Hex("#d4d4d8"))
+			p.label(pt, l, k.X+k.W/2-4*st, k.Y+k.H-20*st, 10*st, s.Hex("#d4d4d8"))
 		}
 	}
 }

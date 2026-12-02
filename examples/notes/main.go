@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -126,22 +127,22 @@ func (a *app) add() *note {
 }
 
 var (
-	page    = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	side    = ui.Style{Width: 230, NoShrink: true, Padding: ui.Pad(12, 0), Gap: 8, Background: ui.Palette.Surface}
-	content = ui.Style{Grow: 1, MinWidth: ui.Px(0), Padding: ui.Pad(12, 20), Gap: 10}
-	muted   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	tool    = ui.Style{Padding: ui.Pad(4, 9), MinWidth: 30, NoShrink: true}
-	toolOn  = ui.Style{Background: ui.Palette.Accent.Alpha(0.18)}
-	divider = ui.Style{Width: 1, Height: 20, Background: ui.Palette.Border}
+	page    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	side    = ui.Style{Width: 230, NoShrink: true, Padding: s.Pad(12, 0), Gap: 8, Background: s.Palette.Surface}
+	content = ui.Style{Grow: 1, MinWidth: s.Px(0), Padding: s.Pad(12, 20), Gap: 10}
+	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	tool    = ui.Style{Padding: s.Pad(4, 9), MinWidth: 30, NoShrink: true}
+	toolOn  = ui.Style{Background: s.Palette.Accent.Alpha(0.18)}
+	divider = ui.Style{Width: 1, Height: 20, Background: s.Palette.Border}
 )
 
-func (a *app) view(c *ui.Context) {
-	ui.Shortcut(c, ui.Cmd, ui.KeyN, func() { a.add() })
-	ui.Row(c).Style(page).Children(func() {
-		ui.Column(c).Style(side).Children(func() {
-			ui.Row(c).Style(ui.Style{Padding: ui.Pad(0, 16)}).Children(func() {
-				ui.Text(c, "Notes").Style(ui.Style{FontWeight: ui.Bold, Grow: 1})
-				ui.Button(c, "New").Label("New note").OnClick(func() { a.add() })
+func (a *app) view() {
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.add() })
+	ui.Row().Style(page).Children(func() {
+		ui.Column().Style(side).Children(func() {
+			ui.Row().Style(ui.Style{Padding: s.Pad(0, 16)}).Children(func() {
+				ui.Text("Notes").Style(ui.Style{FontWeight: s.Bold, Grow: 1})
+				ui.Button("New").Label("New note").OnClick(func() { a.add() })
 			})
 			// The notes by their titles: a note whose title changes has
 			// its item made anew, the others stay.
@@ -152,27 +153,27 @@ func (a *app) view(c *ui.Context) {
 				}
 				return out
 			}, slices.Equal)
-			ui.Sidebar(c, a.selected, func() {
-				ui.For(c, items, func(it item) int { return it.id }, func(c *ui.Context, it item) {
-					ui.SidebarItem(c, strconv.Itoa(it.id), nil, it.title)
+			ui.Sidebar(a.selected, func() {
+				ui.For(items, func(it item) int { return it.id }, func(it item) {
+					ui.SidebarItem(strconv.Itoa(it.id), nil, it.title)
 				})
 			}).Style(ui.Style{Grow: 1}).Label("Notes")
 		})
 		// The note shown: its toolbar and editor, made anew for another.
-		ui.Column(c).Style(content).Children(func() {
-			ui.Dynamic(c, func() {
+		ui.Column().Style(content).Children(func() {
+			ui.Dynamic(func() {
 				n := a.current()
-				ui.Untrack(func() struct{} { a.note(c, n); return struct{}{} })
+				ui.Untrack(func() struct{} { a.note(n); return struct{}{} })
 			})
 		})
 	})
 }
 
 // note shows note n: its toolbar, its editor and its words.
-func (a *app) note(c *ui.Context, n *note) {
+func (a *app) note(n *note) {
 	doc := n.document()
-	a.toolbar(c, doc)
-	richtext.Editor(c, doc, richtext.EditorOptions{
+	a.toolbar(doc)
+	richtext.Editor(doc, richtext.EditorOptions{
 		Label:         "Note",
 		Placeholder:   "Title",
 		OnLinkCommand: func() { a.openLink(doc) },
@@ -183,17 +184,18 @@ func (a *app) note(c *ui.Context, n *note) {
 			a.save()
 		},
 	}).Style(ui.Style{Grow: 1})
-	ui.Text(c, func() string {
+	ui.Text(func() string {
 		words := len(strings.FieldsFunc(doc.Text().PlainText(), unicode.IsSpace))
 		return strconv.Itoa(words) + " words · edited " + n.edited().Format("Jan 2, 15:04")
 	}).Style(muted)
 }
 
 // toolbar formats the selection of doc, showing its formats.
-func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
+func (a *app) toolbar(doc *richtext.Document) {
+	c := ui.Current()
 	f := ui.NewMemoFunc(doc.Formatting, func(x, y richtext.Formatting) bool { return x == y })
 	button := func(label, tip string, on func(f richtext.Formatting) bool, run func(), look ui.Style) ui.Element {
-		return ui.Button(c, label).Tooltip(tip).OnClick(run).Style(func() ui.Style {
+		return ui.Button(label).Tooltip(tip).OnClick(run).Style(func() ui.Style {
 			s := tool.With(look)
 			if on(f.Get()) {
 				s = s.With(toolOn)
@@ -201,7 +203,7 @@ func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
 			return s
 		})
 	}
-	ui.Row(c).Style(ui.Style{Gap: 4}).Children(func() {
+	ui.Row().Style(ui.Style{Gap: 4}).Children(func() {
 		// The paragraph's style, as the selection's is and as chosen.
 		names := map[int]string{0: "Body", 1: "Title", 2: "Heading", 3: "Subheading"}
 		levels := map[string]int{"Body": 0, "Title": 1, "Heading": 2, "Subheading": 3}
@@ -223,31 +225,31 @@ func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
 				return struct{}{}
 			})
 		})
-		ui.Select(c, style, []string{"Title", "Heading", "Subheading", "Body"}).Style(ui.Style{Width: 120, NoShrink: true}).Label("Paragraph style")
-		ui.Box(c).Style(divider)
-		button("B", "Bold (⌘B)", func(f richtext.Formatting) bool { return f.Bold == richtext.FormatOn }, doc.ToggleBold, ui.Style{FontWeight: ui.Bold})
+		ui.Select(style, []string{"Title", "Heading", "Subheading", "Body"}).Style(ui.Style{Width: 120, NoShrink: true}).Label("Paragraph style")
+		ui.Box().Style(divider)
+		button("B", "Bold (⌘B)", func(f richtext.Formatting) bool { return f.Bold == richtext.FormatOn }, doc.ToggleBold, ui.Style{FontWeight: s.Bold})
 		button("I", "Italic (⌘I)", func(f richtext.Formatting) bool { return f.Italic == richtext.FormatOn }, doc.ToggleItalic, ui.Style{Italic: true})
 		button("U", "Underline (⌘U)", func(f richtext.Formatting) bool { return f.Underline == richtext.FormatOn }, doc.ToggleUnderline, ui.Style{Underline: true})
 		button("S", "Strikethrough (⇧⌘X)", func(f richtext.Formatting) bool { return f.Strikethrough == richtext.FormatOn }, doc.ToggleStrikethrough, ui.Style{Strikethrough: true})
 		button("</>", "Code (⌘E)", func(f richtext.Formatting) bool { return f.Code == richtext.FormatOn }, doc.ToggleCode, ui.Style{})
 		link := button("Link", "Link (⌘K)", func(f richtext.Formatting) bool { return f.Link != "" }, func() { a.openLink(doc) }, ui.Style{})
-		ui.Popover(c, link, a.linkOpen, func(panel ui.Element) {
-			ui.Row(c).Style(ui.Style{Gap: 6}).Children(func() {
+		ui.Popover(link, a.linkOpen, func(panel ui.Element) {
+			ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
 				set := func() {
 					doc.SetLink(strings.TrimSpace(a.linkURL.Peek()))
 					a.linkOpen.Set(false)
 				}
-				ui.TextInput(c, a.linkURL).Placeholder("https://").OnSubmit(set).Label("URL").Style(ui.Style{Width: 260}).Focus()
-				ui.PrimaryButton(c, "Link").OnClick(set)
-				ui.Show(c, func() bool { return f.Get().Link != "" }, func() {
-					ui.Button(c, "Remove").OnClick(func() {
+				ui.TextInput(a.linkURL).Placeholder("https://").OnSubmit(set).Label("URL").Style(ui.Style{Width: 260}).Focus()
+				ui.PrimaryButton("Link").OnClick(set)
+				ui.Show(func() bool { return f.Get().Link != "" }, func() {
+					ui.Button("Remove").OnClick(func() {
 						doc.SetLink("")
 						a.linkOpen.Set(false)
 					})
 				})
 			})
 		})
-		ui.Box(c).Style(divider)
+		ui.Box().Style(divider)
 		list := func(kind richtext.ListKind) func(f richtext.Formatting) bool {
 			return func(f richtext.Formatting) bool { return f.Paragraph.List == kind }
 		}
@@ -256,8 +258,8 @@ func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
 		button("☐", "Checklist (⇧⌘L)", list(richtext.Tasks), func() { doc.ToggleList(richtext.Tasks) }, ui.Style{})
 		button("❝", "Quote", func(f richtext.Formatting) bool { return f.Paragraph.Quote }, doc.ToggleQuote, ui.Style{})
 		button("{}", "Code block", func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, doc.ToggleCodeBlock, ui.Style{})
-		ui.Box(c).Style(divider)
-		ui.Button(c, "Markdown").Tooltip("Copy as Markdown").Style(tool).OnClick(func() { c.Clipboard().SetText(doc.Text().Markdown()) })
+		ui.Box().Style(divider)
+		ui.Button("Markdown").Tooltip("Copy as Markdown").Style(tool).OnClick(func() { c.Clipboard().SetText(doc.Text().Markdown()) })
 	})
 }
 
@@ -327,7 +329,7 @@ func welcome() richtext.Text {
 func fileChip(name string) *richtext.Attachment {
 	l := ui.ShapeText(name, ui.Style{FontSize: 12}, 0)
 	return &richtext.Attachment{Name: name, Width: l.Width + 28, Height: 20, Draw: func(p *ui.Painter, r ui.Rect) {
-		accent := ui.Palette.Accent
+		accent := s.Palette.Accent
 		p.Fill(r, accent.Alpha(0.12), r.H/2)
 		p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 6, W: 7, H: 8}, accent, 1.5)
 		p.Text(l, r.X+20, r.Y+(r.H-l.Height)/2, accent)

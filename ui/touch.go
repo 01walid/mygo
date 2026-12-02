@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // A finger on a touch screen presses what it touches, as a mouse does,
@@ -117,11 +118,11 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 // moving that way on it, or on an element inside it that takes presses,
 // moves it rather than what scrolls around it, and one moving across it
 // scrolls that.
-func (el Element) DragAxis(d Direction) Element {
+func (el Element) DragAxis(d style.Direction) Element {
 	if id := el.node(); id != 0 {
 		t := el.c.e.touchOf(id)
 		t.drags = panY
-		if d == Horizontal {
+		if d == style.Horizontal {
 			t.drags = panX
 		}
 	}
@@ -147,7 +148,7 @@ func (el Element) OnLongPress(fn func()) Element {
 // Context.Post), which sends the indicator away. Setting it to true shows
 // the indicator.
 //
-//	ui.ScrollView(c).PullToRefresh(app.refreshing, func() {
+//	ui.ScrollView().PullToRefresh(app.refreshing, func() {
 //		go func() {
 //			items := fetch()
 //			c.Post(func() { app.items.Set(items); app.refreshing.Set(false) })
@@ -411,7 +412,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				o.fired = true
 				f.haptic("light")
 				r := tx.touch
-				handle(func() {
+				e.handle(func() {
 					r.refreshing.Set(true)
 					if r.onRefresh != nil {
 						r.onRefresh()
@@ -703,7 +704,7 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && xe.virt == nil && e.n(id).flags&flagDisabled == 0 {
 			took := false
 			fn := xe.onScroll
-			handle(func() { took = fn(dx, dy) })
+			e.handle(func() { took = fn(dx, dy) })
 			if took {
 				return true
 			}
@@ -757,7 +758,7 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 		if axis == 1 {
 			off, _, _ := xe.virt.bar()
 			fn := xe.onScroll
-			handle(func() { fn(0, d) })
+			e.handle(func() { fn(0, d) })
 			off2, _, _ := xe.virt.bar()
 			went = float32(off2 - off)
 		}
@@ -1122,7 +1123,7 @@ func (f *fingers) longPress() {
 	t.swallow = true
 	switch {
 	case xe != nil && xe.touch != nil && xe.touch.onLongPress != nil:
-		handle(xe.touch.onLongPress)
+		e.handle(xe.touch.onLongPress)
 	case e.n(id).flags&flagTextInput != 0:
 		// A word chosen, as a double click does.
 		e.pointerDown(p, 0, 2, e.mods)
@@ -1250,7 +1251,7 @@ func (f *fingers) paint(p *Painter, id nodeID, box Rect) {
 	if overscrollKind == overscrollStretch {
 		// Android's comes down over the content, on a disc.
 		cy = box.Y + min(pulled, refreshPull*1.5) - 20
-		p.Shadow(Rect{cx - 18, cy - 18, 36, 36}, 18, 0, 1, 4, 0, RGBA(0, 0, 0, 0.25*alpha))
+		p.Shadow(Rect{cx - 18, cy - 18, 36, 36}, 18, 0, 1, 4, 0, style.RGBA(0, 0, 0, 0.25*alpha))
 		p.Fill(Rect{cx - 18, cy - 18, 36, 36}, p.e.theme.Surface, 18)
 	}
 	// Spokes, as UIActivityIndicatorView's: the brightest turns while it

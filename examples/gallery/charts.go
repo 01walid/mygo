@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 )
@@ -17,7 +18,7 @@ type scatterPoint struct{ weight, use float64 }
 var (
 	chartMonths = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 	// chartColors color the series, in light and dark windows alike.
-	chartColors = []ui.Color{ui.Hex("#3b82f6"), ui.Hex("#10b981"), ui.Hex("#f59e0b"), ui.Hex("#ec4899")}
+	chartColors = []s.Color{s.Hex("#3b82f6"), s.Hex("#10b981"), s.Hex("#f59e0b"), s.Hex("#ec4899")}
 	// The visits of the stacked areas, by week, from three sources.
 	chartSources = []string{"Search", "Social", "Direct"}
 	chartVisits  = [][]float64{
@@ -55,17 +56,17 @@ func newScatter() [3][]scatterPoint {
 }
 
 var (
-	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: ui.Palette.TextMuted}
+	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
 	plot200   = ui.Style{Height: 200}
-	chartCard = ui.Style{Width: 340, MinWidth: ui.Px(0)}
-	legendRow = ui.Style{Direction: ui.Horizontal, Gap: 14}
+	chartCard = ui.Style{Width: 340, MinWidth: s.Px(0)}
+	legendRow = ui.Style{Direction: s.Horizontal, Gap: 14}
 	swatch    = ui.Style{Width: 10, Height: 10, Radius: 3}
-	chartsRow = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
+	chartsRow = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
 )
 
 // axisLabel is the look of the labels of the charts' axes.
-func axisLabel(c *ui.Context) func(chart.Side, chart.Tick) {
-	return func(_ chart.Side, tick chart.Tick) { ui.Text(c, tick.Label).Style(axisText) }
+func axisLabel() func(chart.Side, chart.Tick) {
+	return func(_ chart.Side, tick chart.Tick) { ui.Text(tick.Label).Style(axisText) }
 }
 
 // gridLines paints a line across the plot at each tick of y, and along it
@@ -82,43 +83,43 @@ func gridLines(area ui.Element, x, y []chart.Tick) {
 }
 
 // legend shows the series' names by their colors.
-func legend(c *ui.Context, names []string) {
-	ui.Row(c).Style(legendRow).Children(func() {
+func legend(names []string) {
+	ui.Row().Style(legendRow).Children(func() {
 		for i, name := range names {
-			ui.Row(c).Style(row.With(ui.Style{Gap: 6})).Children(func() {
-				ui.Box(c).Style(swatch.With(ui.Style{Background: chartColors[i]}))
-				ui.Text(c, name).Style(small)
+			ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+				ui.Box().Style(swatch.With(ui.Style{Background: chartColors[i]}))
+				ui.Text(name).Style(small)
 			})
 		}
 	})
 }
 
-func (g *gallery) charts(c *ui.Context) {
-	ui.Text(c, "Package ui/chart has scales, axes and marks without a look: the marks are elements styled here, "+
+func (g *gallery) charts() {
+	ui.Text("Package ui/chart has scales, axes and marks without a look: the marks are elements styled here, " +
 		"and lines, areas and slices paths these cards paint.").Style(muted)
 	for _, pair := range [][2]func(){
-		{func() { card(c, "Sales", func() { g.salesChart(c) }).Style(chartCard) }, func() { card(c, "Live data", func() { g.liveChart(c) }).Style(chartCard) }},
-		{func() { card(c, "Visits by source", func() { g.stackedChart(c) }).Style(chartCard) }, func() { card(c, "Weight and fuel use", func() { g.scatterChart(c) }).Style(chartCard) }},
-		{func() { card(c, "Users by platform", func() { g.donutChart(c) }).Style(chartCard) }, func() { card(c, "Latency across orders of magnitude", func() { g.latencyChart(c) }).Style(chartCard) }},
-		{func() { card(c, "Signed changes around zero", func() { g.signedChart(c) }).Style(chartCard) }, func() {}},
+		{func() { card("Sales", func() { g.salesChart() }).Style(chartCard) }, func() { card("Live data", func() { g.liveChart() }).Style(chartCard) }},
+		{func() { card("Visits by source", func() { g.stackedChart() }).Style(chartCard) }, func() { card("Weight and fuel use", func() { g.scatterChart() }).Style(chartCard) }},
+		{func() { card("Users by platform", func() { g.donutChart() }).Style(chartCard) }, func() { card("Latency across orders of magnitude", func() { g.latencyChart() }).Style(chartCard) }},
+		{func() { card("Signed changes around zero", func() { g.signedChart() }).Style(chartCard) }, func() {}},
 	} {
-		ui.Row(c).Style(chartsRow).Children(func() { pair[0](); pair[1]() })
+		ui.Row().Style(chartsRow).Children(func() { pair[0](); pair[1]() })
 	}
 }
 
 // salesChart is a bar chart whose bars grow to new values, show tooltips
 // and choose a month when clicked, with the value above the one chosen.
-func (g *gallery) salesChart(c *ui.Context) {
+func (g *gallery) salesChart() {
 	sales := ui.NewSignalFunc(newSales(), slices.Equal)
 	month := ui.NewSignal(-1)
-	ui.Row(c).Style(row).Children(func() {
-		ui.Text(c, func() string {
+	ui.Row().Style(row).Children(func() {
+		ui.Text(func() string {
 			if m := month.Get(); m >= 0 {
 				return fmt.Sprintf("%s: $%.1fk", chartMonths[m], sales.Get()[m])
 			}
 			return "Click a bar to choose its month."
 		}).Style(muted.With(grow))
-		ui.Button(c, "Shuffle").OnClick(func() {
+		ui.Button("Shuffle").OnClick(func() {
 			s := make([]float64, len(chartMonths))
 			for i := range s {
 				s[i] = 10 + 110*rand.Float64()
@@ -148,20 +149,20 @@ func (g *gallery) salesChart(c *ui.Context) {
 			months = append(months, tick)
 		}
 	}
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		top.Get()
 		y := ui.Untrack(scale.Peek)
 		ticks := y.Ticks(4)
-		chart.Plot(c, chart.Axes{Left: ticks, Bottom: months, Label: axisLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: ticks, Bottom: months, Label: axisLabel(), Gap: 6}, func(area ui.Element) {
 			gridLines(area, nil, ticks)
 			for i := range chartMonths {
-				ui.Box(c).Style(func() ui.Style {
-					fill := ui.Palette.Accent
+				ui.Box().Style(func() ui.Style {
+					fill := s.Palette.Accent
 					if m := month.Get(); m >= 0 && m != i {
-						fill = ui.Palette.Accent.Alpha(0.35)
+						fill = s.Palette.Accent.Alpha(0.35)
 					}
 					return chart.RectStyle(x.Band(i), y.Span(0, sales.Get()[i])).With(ui.Style{Radius: 3, Background: fill,
-						Cursor: ui.CursorPointer, Transition: chartMove})
+						Cursor: s.CursorPointer, Transition: chartMove})
 				}).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
 					OnClick(func() {
 						if month.Peek() == i {
@@ -171,11 +172,11 @@ func (g *gallery) salesChart(c *ui.Context) {
 						}
 					})
 			}
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				if i := month.Get(); i >= 0 {
 					v := sales.Get()[i]
-					chart.Anchor(c, x.At(i), y.At(v), ui.Center, ui.End, func() {
-						ui.Text(c, fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)}))
+					chart.Anchor(x.At(i), y.At(v), s.Center, s.End, func() {
+						ui.Text(fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: s.Bold, Padding: s.Pad(0, 0, 4, 0)}))
 					})
 				}
 			})
@@ -186,7 +187,7 @@ func (g *gallery) salesChart(c *ui.Context) {
 // liveChart is a line of the last minute of samples, which a goroutine
 // adds to every second, with the point under the pointer, or the arrows,
 // chosen.
-func (g *gallery) liveChart(c *ui.Context) {
+func (g *gallery) liveChart() {
 	selected := ui.NewSignal(-1)
 	y := chart.NewLinear(0, 1)
 	y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
@@ -213,16 +214,16 @@ func (g *gallery) liveChart(c *ui.Context) {
 	describe := func(i int) string {
 		return fmt.Sprintf("%s: %.0f%%", at(i).Format("15:04:05"), 100*g.samples.Peek()[i])
 	}
-	ui.Text(c, func() string {
+	ui.Text(func() string {
 		if i := selected.Get(); i >= 0 && i < len(pts.Get().xs) {
 			return describe(i)
 		}
 		return "Point at the line, or focus it and use the arrows."
 	}).Style(muted)
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		end := pts.Get().end
 		xt := chart.NewTime(end.Add(-59*time.Second), end).Ticks(4)
-		chart.Plot(c, chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(), Gap: 6}, func(area ui.Element) {
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				t := p.Theme()
 				for _, tick := range yt {
@@ -235,13 +236,13 @@ func (g *gallery) liveChart(c *ui.Context) {
 				p.FillPath(chart.Area(r, pp.xs, nil, pp.ys, chart.CurveMonotone), t.Accent.Alpha(0.12))
 				p.StrokePath(chart.Line(r, pp.xs, pp.ys, chart.CurveMonotone), 2, t.Accent)
 			})
-			chart.Select(c, area, chart.Selection{Index: selected, Xs: func() []float32 { return pts.Get().xs },
+			chart.Select(area, chart.Selection{Index: selected, Xs: func() []float32 { return pts.Get().xs },
 				Label: "Live samples", Describe: describe})
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				p := pts.Get()
 				if i := selected.Get(); i >= 0 && i < len(p.xs) {
-					chart.RuleX(c, p.xs[i], 1).Style(ui.Style{Background: ui.Palette.TextMuted})
-					chart.Point(c, p.xs[i], p.ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: ui.Palette.Accent, BorderWidth: 2, BorderColor: ui.Palette.Background})
+					chart.RuleX(p.xs[i], 1).Style(ui.Style{Background: s.Palette.TextMuted})
+					chart.Point(p.xs[i], p.ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: s.Palette.Accent, BorderWidth: 2, BorderColor: s.Palette.Background})
 				}
 			})
 		}).Style(plot200)
@@ -249,9 +250,9 @@ func (g *gallery) liveChart(c *ui.Context) {
 }
 
 // stackedChart piles three series of areas up, as values or as shares.
-func (g *gallery) stackedChart(c *ui.Context) {
+func (g *gallery) stackedChart() {
 	stacking := ui.NewSignal(0)
-	ui.Segmented(c, stacking, "Values", "Shares").Label("Stacking").Style(ui.Style{AlignSelf: ui.Start})
+	ui.Segmented(stacking, "Values", "Shares").Label("Stacking").Style(ui.Style{AlignSelf: s.Start})
 	weeks := len(chartVisits[0])
 	x := chart.NewLinear(1, float64(weeks))
 	x.Format = func(v float64) string { return fmt.Sprintf("W%.0f", v) }
@@ -260,7 +261,7 @@ func (g *gallery) stackedChart(c *ui.Context) {
 	for i := range xs {
 		xs[i] = x.At(float64(i + 1))
 	}
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		how := chart.StackStandard
 		if stacking.Get() == 1 {
 			how = chart.StackNormalized
@@ -276,7 +277,7 @@ func (g *gallery) stackedChart(c *ui.Context) {
 			y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
 		}
 		yt := y.Ticks(4)
-		chart.Plot(c, chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(), Gap: 6}, func(area ui.Element) {
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				for _, tick := range yt {
 					p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
@@ -292,14 +293,14 @@ func (g *gallery) stackedChart(c *ui.Context) {
 			})
 		}).Label("Visits by source").Style(ui.Style{Height: 180})
 	})
-	legend(c, chartSources)
+	legend(chartSources)
 }
 
 // scatterChart shows cars as points, by weight and fuel use, in three
 // classes, each point with a tooltip.
-func (g *gallery) scatterChart(c *ui.Context) {
+func (g *gallery) scatterChart() {
 	scatter := newScatter()
-	legend(c, []string{"Small", "Midsize", "Large"})
+	legend([]string{"Small", "Midsize", "Large"})
 	var weights, uses []float64
 	for _, class := range scatter {
 		for _, p := range class {
@@ -311,11 +312,11 @@ func (g *gallery) scatterChart(c *ui.Context) {
 	x.Format = func(v float64) string { return fmt.Sprintf("%.1f t", v/1000) }
 	y.Format = func(v float64) string { return fmt.Sprintf("%.0f L", v) }
 	xt, yt := x.Ticks(4), y.Ticks(4)
-	chart.Plot(c, chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(c), Gap: 6}, func(area ui.Element) {
+	chart.Plot(chart.Axes{Left: yt, Bottom: xt, Label: axisLabel(), Gap: 6}, func(area ui.Element) {
 		gridLines(area, xt, yt)
 		for k, class := range scatter {
 			for _, p := range class {
-				chart.Point(c, x.At(p.weight), y.At(p.use), 9, 9).
+				chart.Point(x.At(p.weight), y.At(p.use), 9, 9).
 					Style(ui.Style{Radius: 4.5, Background: chartColors[k].Alpha(0.8), BorderWidth: 1, BorderColor: chartColors[k]}).
 					Tooltip(fmt.Sprintf("%.0f kg, %.1f L/100 km", p.weight, p.use))
 			}
@@ -324,22 +325,22 @@ func (g *gallery) scatterChart(c *ui.Context) {
 }
 
 var (
-	donutRow   = ui.Style{Direction: ui.Horizontal, Gap: 28, Align: ui.Center}
-	donutMid   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter}
-	donutValue = ui.Style{FontSize: 24, FontWeight: ui.Bold}
+	donutRow   = ui.Style{Direction: s.Horizontal, Gap: 28, Align: s.Center}
+	donutMid   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
+	donutValue = ui.Style{FontSize: 24, FontWeight: s.Bold}
 	donutKeys  = ui.Style{Gap: 8}
 	donutName  = ui.Style{FontSize: 13, Width: 70}
-	donutShare = ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+	donutShare = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
 )
 
 // donutChart divides a ring among platforms, growing the slice under the
 // pointer, whose share shows in the middle.
-func (g *gallery) donutChart(c *ui.Context) {
+func (g *gallery) donutChart() {
 	slices := chart.Pie(chartShares, 0.025)
 	const size, inner, outer = 180, 56, 86
 	hover := ui.NewSignal(-1)
-	ui.Row(c).Style(donutRow).Children(func() {
-		ring := ui.Box(c).Style(ui.Style{Width: size, Height: size, NoShrink: true}).Label("Users by platform").
+	ui.Row().Style(donutRow).Children(func() {
+		ring := ui.Box().Style(ui.Style{Width: size, Height: size, NoShrink: true}).Label("Users by platform").
 			OnPointerMove(func(x, y float32) {
 				i, ok := chart.SliceAt(slices, x-size/2, y-size/2, inner, outer)
 				if !ok {
@@ -362,14 +363,14 @@ func (g *gallery) donutChart(c *ui.Context) {
 				}
 			})
 		ring.Children(func() {
-			ui.Column(c).Style(donutMid).Children(func() {
-				ui.Text(c, func() string {
+			ui.Column().Style(donutMid).Children(func() {
+				ui.Text(func() string {
 					if h := hover.Get(); h >= 0 {
 						return fmt.Sprintf("%.0f%%", chartShares[h])
 					}
 					return "4.2M"
 				}).Style(donutValue)
-				ui.Text(c, func() string {
+				ui.Text(func() string {
 					if h := hover.Get(); h >= 0 {
 						return chartPlatforms[h]
 					}
@@ -381,12 +382,12 @@ func (g *gallery) donutChart(c *ui.Context) {
 			hover.Get()
 			ring.Repaint()
 		})
-		ui.Column(c).Style(donutKeys).Children(func() {
+		ui.Column().Style(donutKeys).Children(func() {
 			for i, name := range chartPlatforms {
-				ui.Row(c).Style(row).Children(func() {
-					ui.Box(c).Style(swatch.With(ui.Style{Background: chartColors[i]}))
-					ui.Text(c, name).Style(donutName)
-					ui.Text(c, fmt.Sprintf("%.0f%%", chartShares[i])).Style(donutShare)
+				ui.Row().Style(row).Children(func() {
+					ui.Box().Style(swatch.With(ui.Style{Background: chartColors[i]}))
+					ui.Text(name).Style(donutName)
+					ui.Text(fmt.Sprintf("%.0f%%", chartShares[i])).Style(donutShare)
 				})
 			}
 		})
@@ -395,25 +396,25 @@ func (g *gallery) donutChart(c *ui.Context) {
 
 // latencyChart keeps the same data and domain while switching scales,
 // so the small samples become visible on the logarithmic axis.
-func (g *gallery) latencyChart(c *ui.Context) {
+func (g *gallery) latencyChart() {
 	logScale := ui.NewSignal(true)
-	ui.Checkbox(c, logScale, "Logarithmic scale")
-	ui.Text(c, "Same samples and domain, in milliseconds.").Style(small)
+	ui.Checkbox(logScale, "Logarithmic scale")
+	ui.Text("Same samples and domain, in milliseconds.").Style(small)
 	labels := []string{"Local", "Cache", "Read", "API", "Job", "Batch"}
 	values := []float64{.02, .2, 2, 20, 200, 800}
 	x := chart.NewBand(labels...).Padding(.2, .1)
 	linear, logarithmic := chart.NewLinear(.01, 1000), chart.NewLog(.01, 1000)
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		at, yt := linear.At, linear.Ticks(4)
 		if logScale.Get() {
 			at, yt = logarithmic.At, logarithmic.Ticks(4)
 		}
 		xs, ys := make([]float32, len(values)), make([]float32, len(values))
-		chart.Plot(c, chart.Axes{Left: yt, Bottom: x.Ticks(), Label: axisLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: yt, Bottom: x.Ticks(), Label: axisLabel(), Gap: 6}, func(area ui.Element) {
 			gridLines(area, nil, yt)
 			for i, v := range values {
 				xs[i], ys[i] = x.At(i), at(v)
-				chart.Point(c, xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: ui.Palette.Accent}).
+				chart.Point(xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: s.Palette.Accent}).
 					Label(labels[i] + " latency").Tooltip(fmt.Sprintf("%s: %g ms", labels[i], v))
 			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -426,20 +427,20 @@ func (g *gallery) latencyChart(c *ui.Context) {
 	})
 }
 
-func (g *gallery) signedChart(c *ui.Context) {
+func (g *gallery) signedChart() {
 	region := ui.NewSignal(0)
-	ui.Segmented(c, region, "c=1", "c=10", "c=100").Label("Linear region")
-	ui.Text(c, "SymLog keeps zero and both signs; c sets the linear region.").Style(small)
+	ui.Segmented(region, "c=1", "c=10", "c=100").Label("Linear region")
+	ui.Text("SymLog keeps zero and both signs; c sets the linear region.").Style(small)
 	values := []float64{-800, -100, -10, -1, -.1, 0, .1, 1, 10, 100, 800}
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		y := chart.NewSymLog(-1000, 1000)
 		y.Constant = []float64{1, 10, 100}[region.Get()]
 		yt := y.Ticks(2)
 		xs, ys := make([]float32, len(values)), make([]float32, len(values))
-		chart.Plot(c, chart.Axes{Left: yt, Label: axisLabel(c), Gap: 8}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: yt, Label: axisLabel(), Gap: 8}, func(area ui.Element) {
 			for i, v := range values {
 				xs[i], ys[i] = float32(i)/float32(len(values)-1), y.At(v)
-				chart.Point(c, xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: chartColors[1]}).
+				chart.Point(xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: chartColors[1]}).
 					Label(fmt.Sprintf("Change %+g", v)).Tooltip(fmt.Sprintf("Change: %+g", v))
 			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {

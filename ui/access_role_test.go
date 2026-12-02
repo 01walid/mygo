@@ -9,10 +9,10 @@ import (
 // TestTextKeepsItsRole checks that a text given a role, as a cell, a row
 // header or a deletion, is read as that role, and one without as text.
 func TestTextKeepsItsRole(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Text(c, "Apples").Role(platform.RoleRowHeader)
-		Text(c, "$40").Role(RoleDeletion)
-		Text(c, "Plain")
+	tt := NewTester(func() {
+		Text("Apples").Role(platform.RoleRowHeader)
+		Text("$40").Role(RoleDeletion)
+		Text("Plain")
 	}, 200, 100)
 	tt.Frame()
 	want := map[string]platform.AccessRole{"Apples": platform.RoleRowHeader, "$40": RoleDeletion, "Plain": RoleText}

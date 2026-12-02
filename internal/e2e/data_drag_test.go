@@ -25,9 +25,9 @@ func TestNativeDataRepresentations(t *testing.T) {
 	var drops []transfer.Drop
 	// The destination is made again with the options it takes.
 	options := ui.NewSignalFunc(opts, func(a, b transfer.DropOptions) bool { return false })
-	w := newWindow(t, mygo.WindowOptions{Title: "Data destinations", Width: 400, Height: 220, Content: ui.View(func(c *ui.Context) {
-		ui.Dynamic(c, func() {
-			ui.Box(c).Style(ui.Style{Width: 220, Height: 150}).Draw(countFrames(&frames)).
+	w := newWindow(t, mygo.WindowOptions{Title: "Data destinations", Width: 400, Height: 220, Content: ui.View(func() {
+		ui.Dynamic(func() {
+			ui.Box().Style(ui.Style{Width: 220, Height: 150}).Draw(countFrames(&frames)).
 				OnDataDrop(options.Get(), func(d transfer.Drop) { drops = append(drops, d) })
 		})
 	})})

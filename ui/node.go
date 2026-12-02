@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // nodeID is the index of a node in its engine's store; 0 is none.
@@ -183,7 +184,7 @@ type textCache struct {
 	// generation then.
 	width float32
 	ts    text.Style
-	color Color
+	color style.Color
 	ok    bool
 }
 
@@ -430,7 +431,7 @@ func (e *engine) restyle(id nodeID) {
 		// What its transition animates paints from what it showed.
 		e.motion.restyled(e, id, a, b)
 	}
-	if b.Pose != (Pose{}) {
+	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
 	} else {
 		n.flags &^= flagPosed

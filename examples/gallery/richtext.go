@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -29,20 +30,20 @@ func sampleNote() richtext.Text {
 }
 
 var (
-	formatRow = ui.Style{Direction: ui.Horizontal, Gap: 4, Align: ui.Center}
-	tool      = ui.Style{Padding: ui.Pad(4, 9), MinWidth: 30}
-	toolOn    = tool.With(ui.Style{Background: ui.Palette.Accent.Alpha(0.18)})
-	rule      = ui.Style{Width: 1, Height: 20, Background: ui.Palette.Border}
+	formatRow = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center}
+	tool      = ui.Style{Padding: s.Pad(4, 9), MinWidth: 30}
+	toolOn    = tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
+	rule      = ui.Style{Width: 1, Height: 20, Background: s.Palette.Border}
 	editorBox = ui.Style{Height: 460}
 )
 
 // richText shows a rich text editor with a toolbar formatting its
 // selection, which shows the selection's formats.
-func (g *gallery) richText(c *ui.Context) {
+func (g *gallery) richText() {
 	doc := richtext.NewDocument(sampleNote())
 	f := ui.NewMemoFunc(doc.Formatting, func(x, y richtext.Formatting) bool { return x == y })
 	button := func(label string, on func(f richtext.Formatting) bool, run func()) {
-		ui.Button(c, label).OnClick(run).Style(func() ui.Style {
+		ui.Button(label).OnClick(run).Style(func() ui.Style {
 			if on(f.Get()) {
 				return toolOn
 			}
@@ -55,30 +56,30 @@ func (g *gallery) richText(c *ui.Context) {
 		}
 	}
 	on := is(richtext.FormatOn)
-	ui.Row(c).Style(formatRow).Children(func() {
+	ui.Row().Style(formatRow).Children(func() {
 		button("B", on(func(f richtext.Formatting) richtext.FormatState { return f.Bold }), doc.ToggleBold)
 		button("I", on(func(f richtext.Formatting) richtext.FormatState { return f.Italic }), doc.ToggleItalic)
 		button("U", on(func(f richtext.Formatting) richtext.FormatState { return f.Underline }), doc.ToggleUnderline)
 		button("S", on(func(f richtext.Formatting) richtext.FormatState { return f.Strikethrough }), doc.ToggleStrikethrough)
 		button("</>", on(func(f richtext.Formatting) richtext.FormatState { return f.Code }), doc.ToggleCode)
-		ui.Box(c).Style(rule)
+		ui.Box().Style(rule)
 		for level, name := range []string{"Body", "H1", "H2", "H3"} {
 			button(name, func(f richtext.Formatting) bool { return !f.ParagraphsMixed && f.Paragraph.Heading == level }, func() { doc.SetHeading(level) })
 		}
-		ui.Box(c).Style(rule)
+		ui.Box().Style(rule)
 		button("• List", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Bullets }, func() { doc.ToggleList(richtext.Bullets) })
 		button("1. List", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Numbers }, func() { doc.ToggleList(richtext.Numbers) })
 		button("☑ Tasks", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Tasks }, func() { doc.ToggleList(richtext.Tasks) })
 		button("❝", func(f richtext.Formatting) bool { return f.Paragraph.Quote }, doc.ToggleQuote)
 		button("{ }", func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, doc.ToggleCodeBlock)
-		ui.Box(c).Style(rule)
+		ui.Box().Style(rule)
 		button("Left", func(f richtext.Formatting) bool { return f.Paragraph.Align == richtext.AlignStart }, func() { doc.SetAlign(richtext.AlignStart) })
 		button("Center", func(f richtext.Formatting) bool { return f.Paragraph.Align == richtext.AlignCenter }, func() { doc.SetAlign(richtext.AlignCenter) })
 		button("Right", func(f richtext.Formatting) bool { return f.Paragraph.Align == richtext.AlignEnd }, func() { doc.SetAlign(richtext.AlignEnd) })
-		ui.Box(c).Style(rule)
-		ui.Button(c, "Undo").Disabled(func() bool { doc.Version(); return !doc.CanUndo() }).OnClick(func() { doc.Undo() })
-		ui.Button(c, "Redo").Disabled(func() bool { doc.Version(); return !doc.CanRedo() }).OnClick(func() { doc.Redo() })
+		ui.Box().Style(rule)
+		ui.Button("Undo").Disabled(func() bool { doc.Version(); return !doc.CanUndo() }).OnClick(func() { doc.Undo() })
+		ui.Button("Redo").Disabled(func() bool { doc.Version(); return !doc.CanRedo() }).OnClick(func() { doc.Redo() })
 	})
-	richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Style(editorBox)
-	ui.Text(c, "⌘B, ⌘I, ⌘U, ⇧⌘X, ⌘E and ⌘K format; ⇧⌘7, ⇧⌘8 and ⇧⌘L make lists, Tab and ⇧Tab indent them; ⌥⌘1–3 make headings.").Style(small)
+	richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(editorBox)
+	ui.Text("⌘B, ⌘I, ⌘U, ⇧⌘X, ⌘E and ⌘K format; ⇧⌘7, ⇧⌘8 and ⇧⌘L make lists, Tab and ⇧Tab indent them; ⌥⌘1–3 make headings.").Style(small)
 }

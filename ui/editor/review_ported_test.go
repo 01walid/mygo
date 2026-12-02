@@ -11,7 +11,7 @@ import (
 
 // newViewTest shows st's editor, focused, in a window w×h.
 func newViewTest(st *State, w, h int) *tester {
-	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, w, h)
+	tt := newTester(func() { focus(View(st).Style(fillStyle)) }, w, h)
 	tt.Frame()
 	return tt
 }

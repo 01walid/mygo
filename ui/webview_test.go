@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/style"
 )
 
 // testWebView stands for a *mygo.WebView in the tests of ui, whose native
@@ -57,19 +58,19 @@ func pressWebView(tt *Tester, p Point) bool {
 	return true
 }
 
-var fill = Style{Width: Fill, Height: Fill}
+var fill = Style{Width: style.Fill, Height: style.Fill}
 
 // A web view shows in its element's content box, under what paints after
 // it, which takes the pointer there: a popover over it, its own children.
 func TestWebViewPlacement(t *testing.T) {
 	page := newTestWebView()
 	open := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(fill).Children(func() {
-			menu := Button(c, "Menu").OnClick(func() { open.Update(func(b bool) bool { return !b }) })
-			Popover(c, menu, open, func(Element) { Text(c, "Item").Style(Style{Padding: Pad(4, 8)}) })
-			WebView(c, page).Style(Style{Grow: 1, Padding: Pad(10), BorderWidth: 1, BorderColor: RGB(0, 0, 0)}).Children(func() {
-				Button(c, "Badge").Style(Style{Position: Absolute, Top: 20, Right: 20})
+	tt := NewTester(func() {
+		Column().Style(fill).Children(func() {
+			menu := Button("Menu").OnClick(func() { open.Update(func(b bool) bool { return !b }) })
+			Popover(menu, open, func(Element) { Text("Item").Style(Style{Padding: style.Pad(4, 8)}) })
+			WebView(page).Style(Style{Grow: 1, Padding: style.Pad(10), BorderWidth: 1, BorderColor: style.RGB(0, 0, 0)}).Children(func() {
+				Button("Badge").Style(Style{Position: style.Absolute, Top: 20, Right: 20})
 			})
 		})
 	}, 400, 300)
@@ -119,10 +120,10 @@ func TestWebViewPlacement(t *testing.T) {
 func TestWebViewPlacedOnlyWhenMoved(t *testing.T) {
 	page := newTestWebView()
 	width := NewSignal(float32(200))
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(fill).Children(func() {
-			Button(c, "Hover me")
-			WebView(c, page).Style(func() Style { return Style{Width: Px(width.Get())} })
+	tt := NewTester(func() {
+		Row().Style(fill).Children(func() {
+			Button("Hover me")
+			WebView(page).Style(func() Style { return Style{Width: style.Px(width.Get())} })
 		})
 	}, 400, 300)
 	host := &tt.h.plat
@@ -147,10 +148,10 @@ func TestWebViewPlacedOnlyWhenMoved(t *testing.T) {
 // corners inside its border, which what paints after it covers.
 func TestWebViewHole(t *testing.T) {
 	page := newTestWebView()
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: Fill, Height: Fill, Padding: Pad(20), Background: RGB(255, 255, 255)}).Children(func() {
-			WebView(c, page).Style(Style{Grow: 1, Radius: 12, BorderWidth: 2, BorderColor: RGB(0, 0, 0)}).Children(func() {
-				Box(c).Style(Style{Position: Absolute, Top: 10, Left: 10, Width: 20, Height: 20, Background: RGB(255, 0, 0)})
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Background: style.RGB(255, 255, 255)}).Children(func() {
+			WebView(page).Style(Style{Grow: 1, Radius: 12, BorderWidth: 2, BorderColor: style.RGB(0, 0, 0)}).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Top: 10, Left: 10, Width: 20, Height: 20, Background: style.RGB(255, 0, 0)})
 			})
 		})
 	}, 200, 140)
@@ -189,11 +190,11 @@ func TestWebViewHole(t *testing.T) {
 // going back, and moves on from it as Tab leaves the page.
 func TestWebViewTab(t *testing.T) {
 	page := newTestWebView()
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(fill).Children(func() {
-			Button(c, "Before")
-			WebView(c, page).Style(Style{Grow: 1})
-			Button(c, "After")
+	tt := NewTester(func() {
+		Column().Style(fill).Children(func() {
+			Button("Before")
+			WebView(page).Style(Style{Grow: 1})
+			Button("After")
 		})
 	}, 300, 300)
 	if err := tt.Focus("Before"); err != nil {
@@ -224,11 +225,11 @@ func TestWebViewTab(t *testing.T) {
 func TestWebViewClipped(t *testing.T) {
 	page := newTestWebView()
 	hidden := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		ScrollView(c).Style(Style{Width: Px(300), Height: Px(200)}).Children(func() {
-			Box(c).Style(Style{Height: Px(150), NoShrink: true})
-			WebView(c, page).Style(Style{Height: Px(300), NoShrink: true}).Hidden(hidden)
-			Box(c).Style(Style{Height: Px(400), NoShrink: true})
+	tt := NewTester(func() {
+		ScrollView().Style(Style{Width: style.Px(300), Height: style.Px(200)}).Children(func() {
+			Box().Style(Style{Height: style.Px(150), NoShrink: true})
+			WebView(page).Style(Style{Height: style.Px(300), NoShrink: true}).Hidden(hidden)
+			Box().Style(Style{Height: style.Px(400), NoShrink: true})
 		})
 	}, 300, 200)
 	p, ok := webPlaced(tt, page)
@@ -266,12 +267,12 @@ func TestWebViewKey(t *testing.T) {
 	name := NewSignal("ab")
 	show := NewSignal(true)
 	var got []string
-	tt := NewTester(func(c *Context) {
-		Shortcut(c, Cmd, KeyK, func() { got = append(got, "window Cmd+K") })
-		Shortcut(c, 0, KeyEscape, func() { got = append(got, "window Escape") })
-		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
-			Column(c).Style(Style{Width: Px(100)}).Children(func() {
-				TextInput(c, name).Label("Name")
+	tt := NewTester(func() {
+		Shortcut(Cmd, KeyK, func() { got = append(got, "window Cmd+K") })
+		Shortcut(0, KeyEscape, func() { got = append(got, "window Escape") })
+		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			Column().Style(Style{Width: style.Px(100)}).Children(func() {
+				TextInput(name).Label("Name")
 			}).OnKey(func(k KeyEvent) bool {
 				if k.Key == KeyJ {
 					got = append(got, "list J")
@@ -279,8 +280,8 @@ func TestWebViewKey(t *testing.T) {
 				}
 				return false
 			})
-			Column(c).Style(Style{Grow: 1}).Children(func() {
-				Show(c, show, func() { WebView(c, page).Style(Style{Grow: 1}) })
+			Column().Style(Style{Grow: 1}).Children(func() {
+				Show(show, func() { WebView(page).Style(Style{Grow: 1}) })
 			}).OnKey(func(k KeyEvent) bool {
 				if k.Key == KeyK && k.Mods == 0 {
 					got = append(got, "reader K")
@@ -329,8 +330,8 @@ func TestWebViewKey(t *testing.T) {
 // Assistive technology finds the page inside the web view's element.
 func TestWebViewAccess(t *testing.T) {
 	page := newTestWebView()
-	tt := NewTester(func(c *Context) {
-		WebView(c, page).Style(Style{Grow: 1}).Label("Docs")
+	tt := NewTester(func() {
+		WebView(page).Style(Style{Grow: 1}).Label("Docs")
 	}, 300, 200)
 	tree := tt.Access()
 	found := false
@@ -347,8 +348,8 @@ func TestWebViewAccess(t *testing.T) {
 // A nil native view, a module's where it has no implementation, is a
 // plain box: it paints its background, and punches no hole.
 func TestNativeViewNil(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		NativeView(c, nil).Style(Style{Grow: 1, Background: RGB(0, 128, 0)}).Children(func() { Text(c, "No map") })
+	tt := NewTester(func() {
+		NativeView(nil).Style(Style{Grow: 1, Background: style.RGB(0, 128, 0)}).Children(func() { Text("No map") })
 	}, 200, 100)
 	for _, op := range tt.scene().Ops {
 		if op.Kind == scene.OpHole {
@@ -374,8 +375,8 @@ func TestNativeViewGone(t *testing.T) {
 	native := &testNative{}
 	embeds := 0
 	show := NewSignal(true)
-	tt := NewTester(func(c *Context) {
-		Show(c, show, func() { NativeView(c, v).Style(Style{Grow: 1, Radius: 8}) })
+	tt := NewTester(func() {
+		Show(show, func() { NativeView(v).Style(Style{Grow: 1, Radius: 8}) })
 	}, 200, 100)
 	tt.h.plat.embed = func(h uintptr, g func()) platform.WebView {
 		if h != 0x1234 {

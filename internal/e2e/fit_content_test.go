@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -115,9 +116,9 @@ func TestFlyoutFitNativeContent(t *testing.T) {
 		MinHeight:  40,
 		MaxWidth:   300,
 		MaxHeight:  200,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Length(w.Get()), Height: ui.Length(h.Get()), Background: ui.RGB(255, 204, 0)}
+		Content: ui.View(func() {
+			ui.Box().Style(func() ui.Style {
+				return ui.Style{Width: style.Length(w.Get()), Height: style.Length(h.Get()), Background: style.RGB(255, 204, 0)}
 			})
 		}),
 	})
@@ -174,9 +175,9 @@ func TestFlyoutFitNativeContentHidden(t *testing.T) {
 		MaxWidth:   300,
 		MaxHeight:  200,
 		Hidden:     true,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Length(w.Get()), Height: ui.Length(h.Get()), Background: ui.RGB(255, 204, 0)}
+		Content: ui.View(func() {
+			ui.Box().Style(func() ui.Style {
+				return ui.Style{Width: style.Length(w.Get()), Height: style.Length(h.Get()), Background: style.RGB(255, 204, 0)}
 			})
 		}),
 	})

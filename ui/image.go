@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/svg"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Bitmap is a raster image to show with Image. Make it once, outside the
@@ -220,7 +221,8 @@ type imageState struct {
 // Image returns an element showing a bitmap or an SVG in its own colors,
 // at its own size in DIPs unless its style sizes it, fitted as Fit says
 // (Contain by default). src may be a signal of one, which it follows.
-func Image(c *Context, src ImageSource) *ImageElement {
+func Image(src ImageSource) *ImageElement {
+	c := here()
 	el := c.add(kindBox).Role(RoleImage)
 	e := c.e
 	id := el.id
@@ -230,7 +232,7 @@ func Image(c *Context, src ImageSource) *ImageElement {
 	if src != nil {
 		w, h = src.imageSize()
 	}
-	el.baseStyle(Style{Width: Length(max(w, 0.01)), Height: Length(max(h, 0.01))})
+	el.baseStyle(Style{Width: style.Length(max(w, 0.01)), Height: style.Length(max(h, 0.01))})
 	el.Draw(func(p *Painter, r Rect) { p.Image(st.src, r, st.fit) })
 	if b, ok := src.(*Bitmap); ok && b != nil {
 		// Bitmap.Update paints it again.
@@ -256,7 +258,8 @@ func (i *ImageElement) Fit(f Fit) *ImageElement {
 // text, which it inherits as text does, whatever colors the SVG has. It is
 // as high as the font size, keeping the SVG's aspect ratio, unless its
 // style sizes it.
-func Icon(c *Context, s *SVG) Element {
+func Icon(s *SVG) Element {
+	c := here()
 	el := c.add(kindBox)
 	e := c.e
 	id := el.id
@@ -268,7 +271,7 @@ func Icon(c *Context, s *SVG) Element {
 	if s != nil && s.h > 0 {
 		w = size * s.w / s.h
 	}
-	el.baseStyle(Style{Width: Length(w), Height: Length(size), AlignSelf: Center})
+	el.baseStyle(Style{Width: style.Length(w), Height: style.Length(size), AlignSelf: style.Center})
 	el.Draw(func(p *Painter, r Rect) { p.Icon(s, r, e.textStyleOf(id).color) })
 	return el
 }
@@ -360,8 +363,8 @@ var svgSeed = maphash.MakeSeed()
 // Icon paints an SVG's shapes fitted in r, in c, from a mask the text
 // system keeps in its atlas: once there, the GPU draws it in any color
 // without drawing its shapes again.
-func (p *Painter) Icon(s *SVG, r Rect, c Color) {
-	c = c.resolve(p.e.theme)
+func (p *Painter) Icon(s *SVG, r Rect, c style.Color) {
+	c = p.e.theme.Resolve(c)
 	if s == nil || c.A == 0 {
 		return
 	}
@@ -394,7 +397,7 @@ func (p *Painter) Icon(s *SVG, r Rect, c Color) {
 	}
 	start := int32(len(p.s.Glyphs))
 	c = c.Alpha(p.opacity)
-	p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{X: d.X, Y: d.Y, W: float32(gi.W), H: float32(gi.H), U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: c.scene()})
+	p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{X: d.X, Y: d.Y, W: float32(gi.W), H: float32(gi.H), U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: sceneColor(c)})
 	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1})
 }
 
@@ -405,7 +408,7 @@ func (p *Painter) Icon(s *SVG, r Rect, c Color) {
 // Options flip the part and tint it, as a sprite facing the other way or
 // fading:
 //
-//	p.ImageRegion(sheet, frame, dst, ui.ImageOptions{FlipX: left, Tint: ui.RGBA(255, 255, 255, 0.5)})
+//	p.ImageRegion(sheet, frame, dst, ui.ImageOptions{FlipX: left, Tint: s.RGBA(255, 255, 255, 0.5)})
 func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 	if b == nil || b.w == 0 || b.h == 0 || src.W <= 0 || src.H <= 0 {
 		return
@@ -425,7 +428,7 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 			sr.Y, sr.H = sr.Y+sr.H, -sr.H
 		}
 		if o.Tint.IsSet() {
-			tint = o.Tint.resolve(p.e.theme).scene()
+			tint = sceneColor(p.e.theme.Resolve(o.Tint))
 		}
 	}
 	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: b.img, Src: sr, Color: tint, Pixelated: b.pixelated})
@@ -438,5 +441,5 @@ type ImageOptions struct {
 	// Tint multiplies its colors and alpha, as a colored filter would:
 	// RGBA(255, 255, 255, 0.5) fades it to half, RGBA(0, 0, 0, 0.5) makes a
 	// silhouette of it. Unset for none.
-	Tint Color
+	Tint style.Color
 }

@@ -36,7 +36,7 @@ func TestWebViewAvailableChoosesWindowKind(t *testing.T) {
 			if WebViewAvailable() {
 				w = NewWindow(WindowOptions{URL: "https://example.com"})
 			} else {
-				w = NewWindow(WindowOptions{Content: ui.View(func(c *ui.Context) { ui.Box(c) })})
+				w = NewWindow(WindowOptions{Content: ui.View(func() { ui.Box() })})
 			}
 			t.Cleanup(w.Destroy)
 

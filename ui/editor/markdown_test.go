@@ -16,8 +16,8 @@ func newMarkdownTest(t *testing.T, text string) *editorTest {
 	st := &State{Buffer: NewBuffer(strings.Replace(text, "|", "", 1)), TabSize: 2}
 	st.Buffer.SetLanguage(LanguageNamed("markdown"))
 	ct := &editorTest{t: t, st: st}
-	ct.tt = newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	ct.tt = newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	st.SetSelections(Selection{Anchor: at, Head: at})
 	ct.tt.Frame()

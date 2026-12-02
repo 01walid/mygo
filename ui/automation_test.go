@@ -10,18 +10,18 @@ import (
 
 // automationFixture is a view with what plugins/automation drives: a
 // keyed button, keyed rows, a text input, a slider and a checkbox.
-func automationFixture() (view func(c *Context), count *Signal[int], name *Signal[string], level *Signal[float64], dark *Signal[bool]) {
+func automationFixture() (view func(), count *Signal[int], name *Signal[string], level *Signal[float64], dark *Signal[bool]) {
 	count, name, level, dark = NewSignal(0), NewSignal(""), NewSignal(0.5), NewSignal(false)
 	items := NewSignalFunc([]string{"one", "two"}, nil)
-	view = func(c *Context) {
-		Column(c).Children(func() {
-			Button(c, "Add").Key("add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
-			For(c, items, func(s string) string { return s }, func(c *Context, s string) {
-				Row(c).Children(func() { Button(c, "Row "+s) })
+	view = func() {
+		Column().Children(func() {
+			Button("Add").Key("add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+			For(items, func(s string) string { return s }, func(s string) {
+				Row().Children(func() { Button("Row " + s) })
 			})
-			TextInput(c, name).Label("Name")
-			Slider(c, level, 0, 1).Label("Level")
-			Checkbox(c, dark, "Dark mode")
+			TextInput(name).Label("Name")
+			Slider(level, 0, 1).Label("Level")
+			Checkbox(dark, "Dark mode")
 		})
 	}
 	return

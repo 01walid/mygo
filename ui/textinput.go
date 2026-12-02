@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // textEditor is a widget that input methods type into.
@@ -18,13 +19,13 @@ type textEditor interface {
 // textEvent types text into the focused editor.
 func (e *engine) textEvent(ev platform.SurfaceEvent) {
 	if ed := e.editor(); ed != nil {
-		handle(func() { ed.insert(ev.Text, ev.Replace, ev.From, ev.To) })
+		e.handle(func() { ed.insert(ev.Text, ev.Replace, ev.From, ev.To) })
 	}
 }
 
 func (e *engine) compositionEvent(ev platform.SurfaceEvent) {
 	if ed := e.editor(); ed != nil {
-		handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+		e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
 	}
 }
 
@@ -56,10 +57,10 @@ func (e *engine) updateTextInput() {
 
 // inputStyle is the look of text inputs and text areas.
 var inputStyle = Style{
-	Padding: Pad(5, 8), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: Clip,
-	Background: Palette.Background, BorderWidth: 1, BorderColor: Palette.Border, Cursor: CursorText,
-	Focused:  &Style{BorderColor: Palette.Accent},
-	Disabled: &Style{Opacity: Frac(0.45)},
+	Padding: style.Pad(5, 8), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: style.Clip,
+	Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
+	Focused:  &Style{BorderColor: style.Palette.Accent},
+	Disabled: &Style{Opacity: style.Frac(0.45)},
 }
 
 // TextInput returns a one-line text field editing value. It keeps the
@@ -69,7 +70,8 @@ var inputStyle = Style{
 // Keys move the caret by characters, words (Option on macOS, Control
 // elsewhere) and to the ends; Shift selects; Cmd+A, C, X, V, Z and
 // Shift+Cmd+Z select all, copy, cut, paste, undo and redo.
-func TextInput(c *Context, value *Signal[string]) *TextInputElement {
+func TextInput(value *Signal[string]) *TextInputElement {
+	c := here()
 	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, false)
 	return &TextInputElement{Element: el, ed: ed}

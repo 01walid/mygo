@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/examples/native-module/modules/language"
 	"github.com/egoist/mygo/examples/native-module/modules/places"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,35 +39,35 @@ type app struct {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24), Gap: 24, Align: ui.Stretch}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 24, Align: s.Stretch}
 	half    = ui.Style{Grow: 1, Gap: 12}
 	mapView = ui.Style{Grow: 1, Radius: 12}
-	coords  = ui.Style{Position: ui.Absolute, Right: 8, Bottom: 8, Padding: ui.Pad(8), Background: ui.Palette.Surface, Radius: 6}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	bold    = ui.Style{FontWeight: ui.Bold}
+	coords  = ui.Style{Position: s.Absolute, Right: 8, Bottom: 8, Padding: s.Pad(8), Background: s.Palette.Surface, Radius: 6}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	bold    = ui.Style{FontWeight: s.Bold}
 )
 
-func (a *app) view(c *ui.Context) {
-	ui.Row(c).Style(page).Children(func() {
-		ui.Column(c).Style(half).Children(func() { a.analysis(c) })
+func (a *app) view() {
+	ui.Row().Style(page).Children(func() {
+		ui.Column().Style(half).Children(func() { a.analysis() })
 		if a.m == nil {
 			return
 		}
-		ui.Column(c).Style(half).Children(func() {
+		ui.Column().Style(half).Children(func() {
 			// What the view paints after the map shows over it.
-			ui.NativeView(c, a.m).Style(mapView).Children(func() {
-				ui.Text(c, func() string {
+			ui.NativeView(a.m).Style(mapView).Children(func() {
+				ui.Text(func() string {
 					p := a.center.Get()
 					return fmt.Sprintf("%.3f, %.3f", p.Latitude, p.Longitude)
 				}).Style(coords)
 			})
-			ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 				var share ui.Element
-				share = ui.Button(c, "Share").OnClick(func() { a.sharing.Share(a.win, share.Bounds(), a.text.Peek()) })
-				ui.Button(c, "Paris").OnClick(func() {
+				share = ui.Button("Share").OnClick(func() { a.sharing.Share(a.win, share.Bounds(), a.text.Peek()) })
+				ui.Button("Paris").OnClick(func() {
 					a.visit(places.Place{Latitude: 48.8566, Longitude: 2.3522}, 0.2, "Bienvenue à Paris")
 				})
-				ui.Button(c, "Tokyo").OnClick(func() {
+				ui.Button("Tokyo").OnClick(func() {
 					a.visit(places.Place{Latitude: 35.6762, Longitude: 139.6503}, 0.3, "東京へようこそ")
 				})
 			})
@@ -85,22 +86,22 @@ func (a *app) visit(p places.Place, span float64, greeting string) {
 
 // analysis shows the text typed, its language and its sentences, made
 // again as the text changes.
-func (a *app) analysis(c *ui.Context) {
-	ui.TextArea(c, a.text).Placeholder("Type in any language…").Style(ui.Style{Height: ui.Px(120)})
+func (a *app) analysis() {
+	ui.TextArea(a.text).Placeholder("Type in any language…").Style(ui.Style{Height: s.Px(120)})
 	if a.err != nil {
-		ui.Text(c, a.err.Error()).Style(muted)
+		ui.Text(a.err.Error()).Style(muted)
 		return
 	}
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		text := a.text.Get()
 		lang, err := a.analyzer.DetectLanguage(text)
 		switch {
 		case errors.Is(err, language.ErrUndetermined):
-			ui.Text(c, "Language: undetermined").Style(muted)
+			ui.Text("Language: undetermined").Style(muted)
 		case err != nil:
-			ui.Text(c, err.Error())
+			ui.Text(err.Error())
 		default:
-			ui.Textf(c, "Language: %s", lang).Style(bold)
+			ui.Textf("Language: %s", lang).Style(bold)
 		}
 		n := 0
 		for tok, err := range a.analyzer.Tokens(context.Background(), text, language.Sentence) {
@@ -108,7 +109,7 @@ func (a *app) analysis(c *ui.Context) {
 				break
 			}
 			n++
-			ui.Text(c, fmt.Sprintf("%d. %s", n, tok.Text))
+			ui.Text(fmt.Sprintf("%d. %s", n, tok.Text))
 		}
 	})
 }

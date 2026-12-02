@@ -3,6 +3,7 @@ package sfsymbols
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ type SymbolElement struct {
 // symbol is what a SymbolElement draws, read when it paints.
 type symbol struct {
 	name     string
-	color    ui.Color
+	color    style.Color
 	weight   Weight
 	fill     bool
 	natural  bool
@@ -29,26 +30,27 @@ type symbol struct {
 // Image(systemName:): at the theme's font size and in its text color,
 // drawn sharp at the display's scale, and named for assistive technology.
 //
-//	sfsymbols.Symbol(c, "gearshape")
-//	sfsymbols.Symbol(c, "trash").Size(20).Color(ui.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
-//	sfsymbols.Symbol(c, "sparkles").Fallback(sparkles) // an SVG where the system has none
+//	sfsymbols.Symbol("gearshape")
+//	sfsymbols.Symbol("trash").Size(20).Color(s.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
+//	sfsymbols.Symbol("sparkles").Fallback(sparkles) // an SVG where the system has none
 //
 // Where the system has no symbol of that name, on another OS or a macOS
 // without it, it draws its Fallback, or nothing, at the same size.
-func Symbol(c *ui.Context, name string) SymbolElement {
-	s := &symbol{name: name, color: ui.Palette.Text}
+func Symbol(name string) SymbolElement {
+	c := ui.Current()
+	s := &symbol{name: name, color: style.Palette.Text}
 	size := c.Theme().FontSize
 	if size <= 0 {
 		size = 13
 	}
-	e := ui.Box(c).BaseStyle(box(size)).Role(ui.RoleImage).Label(name)
+	e := ui.Box().BaseStyle(box(size)).Role(ui.RoleImage).Label(name)
 	e.Draw(s.paint)
 	return SymbolElement{Element: e, s: s}
 }
 
 // box is the style of a symbol size DIPs square.
 func box(size float32) ui.Style {
-	return ui.Style{Width: ui.Px(size), Height: ui.Px(size), NoShrink: true}
+	return ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true}
 }
 
 // Size sets the symbol's box, size DIPs square. Call it before Style,
@@ -59,8 +61,8 @@ func (e SymbolElement) Size(size float32) SymbolElement {
 }
 
 // Color draws the symbol in col rather than the theme's text color, as
-// SwiftUI's foregroundStyle: a color of ui.Palette follows the theme.
-func (e SymbolElement) Color(col ui.Color) SymbolElement {
+// SwiftUI's foregroundStyle: a color of style.Palette follows the theme.
+func (e SymbolElement) Color(col style.Color) SymbolElement {
 	if e.s != nil {
 		e.s.color = col
 		e.Repaint()
@@ -122,7 +124,7 @@ func (s *symbol) paint(p *ui.Painter, r ui.Rect) {
 	o := Options{Natural: s.natural, Weight: s.weight}
 	// The bitmap is tinted in the color as the theme shows it: a change
 	// of the theme paints it again, in the new one's.
-	col := s.color.In(p.Theme())
+	col := p.Theme().Resolve(s.color)
 	if s.fill {
 		if src, ok := Image(s.name+".fill", px, col, o); ok {
 			p.Image(src, box, ui.Contain)

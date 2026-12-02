@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/style"
+)
 
 // inputIn returns the text input inside the element labeled s.
 func inputIn(t *testing.T, tt *Tester, s string) *textEdit {
@@ -51,10 +55,10 @@ func disabled(tt *Tester, s string) bool {
 }
 
 func numberTester(v *Signal[float64], lo, hi, step float64) *Tester {
-	return NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(10), Gap: 8, Align: Start}).Children(func() {
-			NumberInput(c, v, lo, hi, step).Label("Count")
-			TextInput(c, NewSignal("")).Label("Note")
+	return NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+			NumberInput(v, lo, hi, step).Label("Count")
+			TextInput(NewSignal("")).Label("Note")
 		})
 	}, 400, 120)
 }
@@ -172,10 +176,10 @@ func TestNumberInputShowsWhatTheAppSets(t *testing.T) {
 }
 
 func decimalTester(v *Signal[string], lo, hi, step string) *Tester {
-	return NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(10), Gap: 8, Align: Start}).Children(func() {
-			DecimalInput(c, v, lo, hi, step).Label("Amount")
-			TextInput(c, NewSignal("")).Label("Note")
+	return NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+			DecimalInput(v, lo, hi, step).Label("Amount")
+			TextInput(NewSignal("")).Label("Note")
 		})
 	}, 400, 120)
 }
@@ -184,7 +188,7 @@ func decimalTester(v *Signal[string], lo, hi, step string) *Tester {
 // wrong.
 func invalid(t *testing.T, tt *Tester, s string) bool {
 	ed := inputIn(t, tt, s)
-	return tt.e.style(ed.id).BorderColor == Palette.Danger
+	return tt.e.style(ed.id).BorderColor == style.Palette.Danger
 }
 
 func TestDecimalInputExact(t *testing.T) {

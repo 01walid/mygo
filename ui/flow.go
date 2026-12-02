@@ -62,7 +62,8 @@ func boolReader[V BoolValue](v V) (func() bool, bool) {
 // Show makes the elements then makes while cond is true, and those of
 // otherwise, if given, while it is false. When cond changes, what the
 // other branch made goes, and the branch's elements are made anew.
-func Show[V BoolValue](c *Context, cond V, then func(), otherwise ...func()) {
+func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
+	c := here()
 	id := c.group()
 	e := c.e
 	read, changes := boolReader(cond)
@@ -99,7 +100,8 @@ func Show[V BoolValue](c *Context, cond V, then func(), otherwise ...func()) {
 // Dynamic makes elements with fn, and makes them anew whenever what fn
 // read as it made them changes: for a part of a view easier written with
 // plain if and for over signals than with Show and For.
-func Dynamic(c *Context, fn func()) {
+func Dynamic(fn func()) {
+	c := here()
 	id := c.group()
 	e := c.e
 	first := true
@@ -131,7 +133,8 @@ type forRow[T any] struct {
 // new ones. A row whose item changed under the same key is made anew; keep
 // what changes of an item in signals of its own to change only what shows
 // it.
-func For[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, row func(c *Context, item T)) {
+func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T)) {
+	c := here()
 	id := c.group()
 	e := c.e
 	rows := map[K]*forRow[T]{}
@@ -164,7 +167,7 @@ func For[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K
 				r.group = e.alloc(kindGroup)
 				e.insert(id, r.group, 0)
 				e.x(r.group).key = k
-				r.owner.Run(func() { c.in(r.group, 0, func() { row(c, item) }) })
+				r.owner.Run(func() { c.in(r.group, 0, func() { row(item) }) })
 				rows[k] = r
 			}
 			order = append(order, r)

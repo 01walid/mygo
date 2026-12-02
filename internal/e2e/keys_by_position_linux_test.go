@@ -22,7 +22,7 @@ func TestKeysByPositionGTK(t *testing.T) {
 	var mu sync.Mutex
 	var got []seen
 	frames := make(chan struct{}, 1)
-	view := func(c *ui.Context) {
+	view := func() {
 		hear := func(down bool) func(ui.KeyEvent) bool {
 			return func(k ui.KeyEvent) bool {
 				mu.Lock()
@@ -31,7 +31,7 @@ func TestKeysByPositionGTK(t *testing.T) {
 				return true
 			}
 		}
-		ui.Box(c).Style(ui.Style{Grow: 1}).Focusable().OnKey(hear(true)).OnKeyUp(hear(false)).Draw(func(*ui.Painter, ui.Rect) {
+		ui.Box().Style(ui.Style{Grow: 1}).Focusable().OnKey(hear(true)).OnKeyUp(hear(false)).Draw(func(*ui.Painter, ui.Rect) {
 			select {
 			case frames <- struct{}{}:
 			default:

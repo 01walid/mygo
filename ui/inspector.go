@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // The inspector shows the elements of a window in a panel docked at its
@@ -176,7 +177,7 @@ func attachInspector(h *windowHost) {
 		return
 	}
 	in := newInspector(h.e)
-	h.conn.ToggleDevTools = func() { handle(in.toggle) }
+	h.conn.ToggleDevTools = func() { h.e.handle(in.toggle) }
 	if reactive.UntrackedRead == nil {
 		reactive.UntrackedRead = inspectUntracked
 	}
@@ -226,8 +227,8 @@ func (in *inspector) show() {
 	})
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
-		root.baseStyle(Style{Align: End})
-		in.buildPanel(e.ctx)
+		root.baseStyle(Style{Align: style.End})
+		in.buildPanel()
 	})
 	in.panel.panel = in.panelEl.id
 	in.refresh()
@@ -319,7 +320,7 @@ func (in *inspector) event(ev *platform.SurfaceEvent) bool {
 	switch ev.Kind {
 	case platform.KeyPressed:
 		took := false
-		handle(func() { took = in.key(Modifiers(ev.Mods), Key(ev.Key)) })
+		in.e.handle(func() { took = in.key(Modifiers(ev.Mods), Key(ev.Key)) })
 		if took && ev.Handled != nil {
 			*ev.Handled = true
 		}
@@ -405,10 +406,10 @@ func (in *inspector) pointer(ev *platform.SurfaceEvent) bool {
 		in.hover(in.pickAt(p))
 	case platform.PointerDown:
 		if id := in.pickAt(p); id != 0 {
-			handle(func() { in.choose(id) })
+			e.handle(func() { in.choose(id) })
 		}
 		in.swallow = true
-		handle(in.stopPicking)
+		e.handle(in.stopPicking)
 	}
 	return true
 }
@@ -486,7 +487,7 @@ func (in *inspector) frameStart() {
 			in.appFrame = true
 		}
 	}
-	handle(in.updateDock)
+	e.handle(in.updateDock)
 }
 
 // laidOut paints the overlay again when what it outlines moved.
@@ -521,7 +522,7 @@ func (in *inspector) frameEnd() {
 		d.Bindings -= in.base.Bindings
 		in.history[in.frames%inspHistory] = d
 		in.frames++
-		handle(in.refresh)
+		in.e.handle(in.refresh)
 	}
 	in.base = in.stats()
 }
@@ -536,7 +537,7 @@ func (in *inspector) refresh() {
 		k := in.sel.Peek()
 		for i, r := range in.rows.Peek() {
 			if r.key == k {
-				in.tree.ScrollTo(i, Center)
+				in.tree.ScrollTo(i, style.Center)
 				in.reveal = false
 				break
 			}
@@ -632,7 +633,7 @@ func (in *inspector) flowKids(id nodeID) int {
 	}
 	n := 0
 	for c := e.firstKid(id); c != 0 && n < 2; c = e.nextKid(c, id) {
-		if e.style(c).Position != Absolute {
+		if e.style(c).Position != style.Absolute {
 			n++
 		}
 	}
@@ -697,9 +698,9 @@ func (in *inspector) tagOf(id nodeID) string {
 	}
 	st := e.styles.get(n.style)
 	switch {
-	case st.Overflow >= Scroll:
+	case st.Overflow >= style.Scroll:
 		return "Scroll"
-	case st.Direction == Horizontal:
+	case st.Direction == style.Horizontal:
 		return "Row"
 	}
 	return "Column"

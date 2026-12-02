@@ -4,16 +4,17 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // blockDoc returns a document with a card between two paragraphs, and the
 // number of times the card's element was made.
-func blockDoc(build func(c *ui.Context, width float32) ui.Element) (*Document, *int) {
+func blockDoc(build func(width float32) ui.Element) (*Document, *int) {
 	made := new(int)
-	at := &Attachment{Name: "Card", Element: func(c *ui.Context, width float32) ui.Element {
+	at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
 		*made++
-		return build(c, width)
+		return build(width)
 	}}
 	doc := NewDocument(TextOf(
 		para("Before"),
@@ -34,8 +35,8 @@ func blockTester(t *testing.T, doc *Document, opts ...EditorOptions) *ui.Tester 
 // The element of a block is made where its paragraph is, once, and the
 // text below it is below it.
 func TestBlockElementIsPlaced(t *testing.T) {
-	doc, made := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		return ui.Box(c).Style(ui.Style{Height: 40, Background: ui.RGB(200, 200, 200)}).Label("Card")
+	doc, made := blockDoc(func(width float32) ui.Element {
+		return ui.Box().Style(ui.Style{Height: 40, Background: style.RGB(200, 200, 200)}).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	r, ok := tt.Find("Card")
@@ -62,8 +63,8 @@ func TestBlockElementIsPlaced(t *testing.T) {
 // The text below a block moves as its element grows.
 func TestBlockHeightFollowsTheElement(t *testing.T) {
 	height := ui.NewSignal(float32(40))
-	doc, _ := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		return ui.Box(c).Style(func() ui.Style { return ui.Style{Height: ui.Px(height.Get())} }).Label("Card")
+	doc, _ := blockDoc(func(width float32) ui.Element {
+		return ui.Box().Style(func() ui.Style { return ui.Style{Height: style.Px(height.Get())} }).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	height.Set(80)
@@ -78,9 +79,9 @@ func TestBlockHeightFollowsTheElement(t *testing.T) {
 // beside it puts the caret by the attachment.
 func TestBlockElementTakesPress(t *testing.T) {
 	clicks := 0
-	doc, _ := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		return ui.Row(c).Style(ui.Style{Height: 40}).Children(func() {
-			ui.Button(c, "Press me").OnClick(func() { clicks++ })
+	doc, _ := blockDoc(func(width float32) ui.Element {
+		return ui.Row().Style(ui.Style{Height: 40}).Children(func() {
+			ui.Button("Press me").OnClick(func() { clicks++ })
 		})
 	})
 	tt := blockTester(t, doc)
@@ -102,8 +103,8 @@ func TestBlockElementTakesPress(t *testing.T) {
 // in the element do nothing.
 func TestBlockFocusRoundTrip(t *testing.T) {
 	var card ui.Element
-	doc, _ := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		card = ui.Box(c).Style(ui.Style{Height: 40}).Focusable().Label("Card")
+	doc, _ := blockDoc(func(width float32) ui.Element {
+		card = ui.Box().Style(ui.Style{Height: 40}).Focusable().Label("Card")
 		return card
 	})
 	tt := blockTester(t, doc)
@@ -134,9 +135,9 @@ func TestBlocksInViewAreMade(t *testing.T) {
 	made := 0
 	var paras []Paragraph
 	for i := range 200 {
-		at := &Attachment{Name: "Card", Element: func(c *ui.Context, width float32) ui.Element {
+		at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
 			made++
-			return ui.Box(c).Style(ui.Style{Height: 60}).Label(fmt.Sprint("Card ", i))
+			return ui.Box().Style(ui.Style{Height: 60}).Label(fmt.Sprint("Card ", i))
 		}}
 		paras = append(paras, para(fmt.Sprint("Paragraph ", i)),
 			Paragraph{Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}}})

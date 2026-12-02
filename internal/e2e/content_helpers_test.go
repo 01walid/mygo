@@ -6,15 +6,17 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // fill is the style of an element taking all of its parent's room.
-var fill = ui.Style{Width: ui.Fill, Height: ui.Fill}
+var fill = ui.Style{Width: style.Fill, Height: style.Fill}
 
 // setBackground has the view fill the window with col, in both
 // appearances, in place of the theme's background.
-func setBackground(c *ui.Context, col ui.Color) {
+func setBackground(col style.Color) {
+	c := ui.Current()
 	light, dark := ui.LightTheme(), ui.DarkTheme()
 	light.Background, dark.Background = col, col
 	c.SetThemes(light, dark)
@@ -23,13 +25,13 @@ func setBackground(c *ui.Context, col ui.Color) {
 // clearBackground leaves the window's background unpainted by the view, so
 // that what is under its content shows: a transparent window's desktop, a
 // material, or a web view placed under the surface.
-func clearBackground(c *ui.Context) { setBackground(c, ui.Transparent) }
+func clearBackground() { setBackground(style.Transparent) }
 
 // clearView is a view that paints nothing.
 func clearView() *ui.Content { return ui.View(clearBackground) }
 
 // whiteFill is fill, painted white.
-var whiteFill = ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 255, 255)}
+var whiteFill = ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}
 
 // countFrames returns a Draw function counting the frames that paint its
 // element: put on the view's outer element, it tells the first frame.
@@ -57,10 +59,10 @@ func keyShortcuts(keys ...any) func(n *platform.AccessNode) {
 
 // webViewSlot shows the web view v holds, styled st, once it holds one:
 // a window makes its web views after it opens.
-func webViewSlot(c *ui.Context, v *ui.Signal[*mygo.WebView], st ui.Style) {
-	ui.Dynamic(c, func() {
+func webViewSlot(v *ui.Signal[*mygo.WebView], st ui.Style) {
+	ui.Dynamic(func() {
 		if wv := v.Get(); wv != nil {
-			ui.WebView(c, wv).Style(st)
+			ui.WebView(wv).Style(st)
 		}
 	})
 }

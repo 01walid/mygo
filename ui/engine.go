@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // engine is a window's retained interface: its nodes, styles and what
@@ -69,7 +72,7 @@ type engine struct {
 	pointer      Point
 	pointerIn    bool
 	mods         Modifiers
-	cursor       Cursor
+	cursor       style.Cursor
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
@@ -226,7 +229,7 @@ var newTouch func(e *engine) toucher
 type host interface {
 	requestFrame()
 	present(s *scene.Scene)
-	setCursor(c Cursor)
+	setCursor(c style.Cursor)
 	setTextInput(t platform.TextInputState)
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
@@ -279,10 +282,10 @@ func newEngine(h host) *engine {
 	e.tcache = append(e.tcache, textCache{})
 	e.ext = append(e.ext, nil)
 	e.root = e.alloc(kindBox)
-	root := e.styles.intern(Style{Width: Fill, Height: Fill, Background: Palette.Background, TextColor: Palette.Text})
+	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
-	e.ctx = &Context{e: e, parent: e.root}
+	e.ctx = &Context{e: e}
 	if newTouch != nil {
 		e.touch = newTouch(e)
 	}
@@ -290,9 +293,9 @@ func newEngine(h host) *engine {
 }
 
 // mount makes the view's elements under the root.
-func (e *engine) mount(view func(c *Context)) {
+func (e *engine) mount(view func()) {
 	e.owner = reactive.NewOwner()
-	e.owner.Run(func() { view(e.ctx) })
+	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view() }) })
 }
 
 // wake asks for a frame. During one, it only notes it: the frame asks
@@ -335,6 +338,7 @@ func (e *engine) frame(now time.Time) {
 	if e.closed {
 		return
 	}
+	defer e.ctx.enter()()
 	e.now = now
 	e.inFrame = true
 	defer func() {
@@ -433,14 +437,86 @@ func (e *engine) setTheme(t *Theme) {
 	e.markAll(bits)
 }
 
-// Context is a window's: the elements made with it go into the element
-// whose Children are being made. Pass it to the functions making parts of
-// the view.
+// Context is a window's: its theme, clock, clipboard and other services.
+// Current returns the window's while its view is made and while its
+// handlers, effects, timers and frames run; a goroutine that needs it
+// takes it before it starts.
 type Context struct {
 	e *engine
 	// parent is the element new ones go into, before the one before
-	// (0 for at the end).
+	// (0 for at the end): 0 outside a view, Children, Show, For or
+	// Dynamic, where no element can be made.
 	parent, before nodeID
+}
+
+// current holds the contexts of the windows whose views are being made or
+// whose handlers, effects or frames run, the innermost last, and top the
+// last, or outside when there is none: Current's. Like the reactive owner,
+// they are the main thread's alone.
+var (
+	current []*Context
+	top     = &outside
+)
+
+// outside is the context of no window, which has no parent.
+var outside Context
+
+// Current returns the context of the window whose view is being made, or
+// whose event handler, effect, timer, posted function or frame is running.
+// Outside those it panics: a goroutine takes the context before it starts,
+// and posts what it does with it (Context.Post).
+func Current() *Context {
+	if top == &outside {
+		panic("ui.Current called outside a window: call it while a view is made or while the window's handlers and effects run, and give goroutines the context they need")
+	}
+	return top
+}
+
+// cur returns the current context for a function making elements, and
+// outside any window panics naming that function.
+func cur() *Context {
+	if top == &outside {
+		panic(madeOutside())
+	}
+	return top
+}
+
+// here returns the current context for a function whose first step is
+// to make an element (add): outside any window it is outside, on which
+// add panics naming the function. It calls nothing, so that the
+// constructors calling it stay small enough to inline.
+func here() *Context { return top }
+
+// push makes c current, and returns the depth to pop back to.
+func push(c *Context) int {
+	n := len(current)
+	current = append(current, c)
+	top = c
+	return n
+}
+
+// pop takes away the contexts made current above depth n, what a panic
+// left there too.
+func pop(n int) {
+	clear(current[n:])
+	current = current[:n]
+	top = &outside
+	if n > 0 {
+		top = current[n-1]
+	}
+}
+
+// enter makes c current until the function it returns runs.
+func (c *Context) enter() func() {
+	n := push(c)
+	return func() { pop(n) }
+}
+
+// handle runs an event handler of the window: with its context current,
+// untracked, its changes batched.
+func (e *engine) handle(fn func()) {
+	defer e.ctx.enter()()
+	handle(fn)
 }
 
 // Theme returns the window's theme.
@@ -485,7 +561,7 @@ func (c *Context) SetThemes(light, dark *Theme) {
 
 // Post runs fn on the main thread soon: the way to change signals from
 // another goroutine. It is safe from any goroutine.
-func (c *Context) Post(fn func()) { c.e.host.post(fn) }
+func (c *Context) Post(fn func()) { c.e.host.post(func() { c.e.handle(fn) }) }
 
 // Now returns the time: the frame's while one is being made, else the
 // window's clock, as in handlers and in what After runs (a Tester's clock
@@ -499,6 +575,9 @@ func (c *Context) Now() time.Time {
 
 // add makes a node of kind k into the element being made.
 func (c *Context) add(k kind) Element {
+	if c.parent == 0 {
+		panic(madeOutside())
+	}
 	e := c.e
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
@@ -509,8 +588,38 @@ func (c *Context) add(k kind) Element {
 func (c *Context) in(id, before nodeID, fn func()) {
 	p, b := c.parent, c.before
 	c.parent, c.before = id, before
-	defer func() { c.parent, c.before = p, b }()
+	n := push(c)
+	defer func() {
+		c.parent, c.before = p, b
+		pop(n)
+	}()
 	fn()
+}
+
+// madeOutside says which element was made outside a view, and what to do:
+// the first exported function making it, as ui.Button.
+func madeOutside() string {
+	name := "an element"
+	pcs := make([]uintptr, 16)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	for {
+		f, more := frames.Next()
+		fn := f.Function[strings.LastIndex(f.Function, "/")+1:]
+		if i := strings.IndexAny(fn, "[("); i >= 0 {
+			fn = fn[:i]
+		}
+		if dot := strings.IndexByte(fn, '.'); dot >= 0 && dot+1 < len(fn) && 'A' <= fn[dot+1] && fn[dot+1] <= 'Z' {
+			if i := strings.Index(fn[dot+1:], "."); i >= 0 {
+				fn = fn[:dot+1+i]
+			}
+			name = fn
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	return name + " made outside a view: make elements in a view, Show, For or Dynamic"
 }
 
 // Element is an element of a window, made by a constructor such as Box,
@@ -788,15 +897,15 @@ func (el Element) Ref(r *Element) Element {
 }
 
 // Box returns an element that holds others, laid out in a column.
-func Box(c *Context) Element { return c.add(kindBox) }
+func Box() Element { return here().add(kindBox) }
 
 // Column returns an element laying its children out top to bottom.
-func Column(c *Context) Element { return c.add(kindBox) }
+func Column() Element { return here().add(kindBox) }
 
 // Row returns an element laying its children out side by side.
-func Row(c *Context) Element {
-	return c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center})
+func Row() Element {
+	return here().add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center})
 }
 
 // Spacer returns an element taking the room left in its parent.
-func Spacer(c *Context) Element { return c.add(kindBox).baseStyle(Style{Grow: 1}) }
+func Spacer() Element { return here().add(kindBox).baseStyle(Style{Grow: 1}) }

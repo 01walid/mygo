@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // Router keeps the history of the pages of a window, or of a part of one,
@@ -18,17 +19,17 @@ import (
 //
 //	app := &notesApp{router: ui.NewRouter("/notes")}
 //
-//	func (app *notesApp) view(c *ui.Context) {
-//		app.router.View(c, func(r *ui.Route) {
+//	func (app *notesApp) view() {
+//		app.router.View(func(r *ui.Route) {
 //			switch {
 //			case r.Match("/notes"):
 //				r.Title("Notes")
-//				app.notes(c)
+//				app.notes()
 //			case r.Match("/notes/{id}"):
 //				r.Title("Note")
-//				app.note(c, r.Param("id"))
+//				app.note(r.Param("id"))
 //			default:
-//				ui.Text(c, "Not found")
+//				ui.Text("Not found")
 //			}
 //		})
 //	}
@@ -466,14 +467,17 @@ type routePage struct {
 }
 
 // pageStyle returns the style of the element holding a page.
-func pageStyle() Style { return Style{Grow: 1, AlignSelf: Stretch, MinWidth: Px(0), MinHeight: Px(0)} }
+func pageStyle() Style {
+	return Style{Grow: 1, AlignSelf: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+}
 
 // View shows the page shown with fn, in a column taking the room it is
 // given, and returns the column. fn runs once for each page, as it first
 // shows, making its elements in the page's own column.
-func (r *Router) View(c *Context, fn func(r *Route)) Element {
+func (r *Router) View(fn func(r *Route)) Element {
+	c := cur()
 	linkNavigate = routeLink
-	box := Column(c).baseStyle(pageStyle())
+	box := Column().baseStyle(pageStyle())
 	r.keys(c)
 	if devRouter != nil {
 		devRouter(r, box)
@@ -492,18 +496,19 @@ func (r *Router) View(c *Context, fn func(r *Route)) Element {
 // path, and Param returns the wildcards of the layout's pattern too:
 //
 //	case r.Match("/settings/{section...}"):
-//		app.settingsSidebar(c)
-//		r.View(c, func(r *ui.Route) {
+//		app.settingsSidebar()
+//		r.View(func(r *ui.Route) {
 //			switch {
 //			case r.Match("/general"):
-//				app.general(c)
+//				app.general()
 //			case r.Match("/fonts"):
-//				app.fonts(c)
+//				app.fonts()
 //			}
 //		})
 //
 // View panics when the pattern Match matched last has no {name...}.
-func (r *Route) View(c *Context, fn func(r *Route)) Element {
+func (r *Route) View(fn func(r *Route)) Element {
+	c := cur()
 	if r.rest < 0 {
 		panic("ui: Route.View with no {name...} in the pattern matched")
 	}
@@ -512,7 +517,7 @@ func (r *Route) View(c *Context, fn func(r *Route)) Element {
 		rt.layouts = map[uint64]int{}
 	}
 	rt.layouts[r.page.id] = r.offset + r.rest
-	box := Column(c).baseStyle(pageStyle())
+	box := Column().baseStyle(pageStyle())
 	newRouteView(c, rt, box, r, fn)
 	return box
 }
@@ -600,7 +605,7 @@ func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
 	defer func() { m := r.madeSignal(); m.Set(m.Peek() + 1) }()
 	pg.owner.Run(func() {
 		c.in(v.box.id, 0, func() {
-			pg.el = Column(c).baseStyle(pageStyle())
+			pg.el = Column().baseStyle(pageStyle())
 			e.x(pg.el.id).widget = pg
 			pg.el.Label(pg.title).OnKey(func(k KeyEvent) bool { return v.tab(pg, k) })
 			pg.el.Children(func() { v.fn(route) })
@@ -683,9 +688,9 @@ func (r *Router) keys(c *Context) {
 	// Back only while there is a page to go back to: on Android, a back
 	// nothing takes leaves the app.
 	shortcutWhen(c, 0, back[0], func() bool { return r.at > 0 }, r.Back)
-	Shortcut(c, mods, back[1], r.Back)
-	Shortcut(c, 0, forward[0], r.Forward)
-	Shortcut(c, mods, forward[1], r.Forward)
+	Shortcut(mods, back[1], r.Back)
+	Shortcut(0, forward[0], r.Forward)
+	Shortcut(mods, forward[1], r.Forward)
 }
 
 // linkNavigate goes to url in the router whose page holds the link id, and
@@ -709,18 +714,22 @@ func routeLink(e *engine, id nodeID, target string) bool {
 // BackButton returns a button going back in r's history, disabled at its
 // start, as in the toolbar of Finder or a browser. ForwardButton goes
 // forward again.
-func BackButton(c *Context, r *Router) Element { return historyButton(c, r, -1) }
+func BackButton(r *Router) Element {
+	return historyButton(here(), r, -1)
+}
 
 // ForwardButton returns a button going forward in r's history, as
 // BackButton goes back.
-func ForwardButton(c *Context, r *Router) Element { return historyButton(c, r, 1) }
+func ForwardButton(r *Router) Element {
+	return historyButton(here(), r, 1)
+}
 
 func historyButton(c *Context, r *Router, d int) Element {
 	label, can, dir := "Back", r.CanGoBack, chevronLeft
 	if d > 0 {
 		label, can, dir = "Forward", r.CanGoForward, chevronRight
 	}
-	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
+	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
 	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })

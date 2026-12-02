@@ -60,7 +60,7 @@ func newBudgetTest(t *testing.T, text string) *budgetTest {
 	tok := 0
 	st := &State{Buffer: NewBuffer(text)}
 	st.Buffer.SetLanguage(countingGo(&tok))
-	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, 800, 600)
+	tt := newTester(func() { focus(View(st).Style(fillStyle)) }, 800, 600)
 	tt.SetScale(2)
 	for range 3 {
 		tt.Frame()

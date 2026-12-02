@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,9 +24,9 @@ func init() {
 func editorTester(t *testing.T, doc *Document, w, h float32, opts ...EditorOptions) (*ui.Tester, *ui.Element) {
 	t.Helper()
 	var el ui.Element
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			el = Editor(c, doc, opts...)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			el = Editor(doc, opts...)
 		})
 	}, w, h)
 	return tt, &el
@@ -99,9 +100,9 @@ func TestEditorShows(t *testing.T) {
 func richTester(t *testing.T, doc *Document) (*ui.Tester, *int) {
 	t.Helper()
 	changes := new(int)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			Editor(c, doc, EditorOptions{OnChange: func() { *changes++ }})
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Editor(doc, EditorOptions{OnChange: func() { *changes++ }})
 		})
 	}, 500, 400)
 	focusEditor(t, tt)

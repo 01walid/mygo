@@ -20,9 +20,9 @@ type TitleBar struct{ Height, Left, Right, Bottom float32 }
 // the controls, and let the title bar drag the window:
 //
 //	bar := c.TitleBar()
-//	ui.Row(c).DragWindow().Style(func() ui.Style {
+//	ui.Row().DragWindow().Style(func() ui.Style {
 //		b := bar.Get()
-//		return ui.Style{Height: ui.Px(max(b.Height, 32)), Padding: ui.Pad(0, b.Right, 0, b.Left)}
+//		return ui.Style{Height: s.Px(max(b.Height, 32)), Padding: s.Pad(0, b.Right, 0, b.Left)}
 //	})
 func (c *Context) TitleBar() Reader[TitleBar] {
 	e := c.e
@@ -37,7 +37,7 @@ func (c *Context) TitleBar() Reader[TitleBar] {
 	bar := reactive.NewSignal(now)
 	e.bar = bar
 	if ok {
-		h.watchTitleBar(func() { handle(func() { bar.Set(h.titleBar()) }) })
+		h.watchTitleBar(func() { e.handle(func() { bar.Set(h.titleBar()) }) })
 	}
 	return bar
 }
@@ -130,7 +130,7 @@ func (e *engine) windowControls() *windowControls {
 	e.dragWin = func(id nodeID, clicks int) {
 		if clicks == 2 {
 			if d, ok := w.doubles[id]; ok && d.gen == e.n(id).gen {
-				handle(d.fn)
+				e.handle(d.fn)
 				return
 			}
 		}

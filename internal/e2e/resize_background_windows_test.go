@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	win "github.com/egoist/mygo/internal/windows"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,9 +22,9 @@ import (
 func TestNativeUIWindowPixelsUnderSurface(t *testing.T) {
 	var frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 480, Height: 340, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		Content: ui.View(func(c *ui.Context) {
-			setBackground(c, ui.RGB(250, 250, 240))
-			ui.Box(c).Style(fill).Draw(countFrames(&frames))
+		Content: ui.View(func() {
+			setBackground(style.RGB(250, 250, 240))
+			ui.Box().Style(fill).Draw(countFrames(&frames))
 		})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
 	var last string

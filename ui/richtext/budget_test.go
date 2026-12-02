@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,9 +20,9 @@ func budgetTester(t *testing.T, doc *Document) (*ui.Tester, *editor) {
 	var ed *editor
 	madeEditor = func(e *editor) { ed = e }
 	defer func() { madeEditor = nil }()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			Editor(c, doc)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Editor(doc)
 		})
 	}, 600, 400)
 	focusEditor(t, tt)

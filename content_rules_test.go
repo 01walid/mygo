@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/ui"
 )
 
 const blockAds = `[{"trigger":{"url-filter":"ads"},"action":{"type":"block"}}]`
@@ -111,7 +110,7 @@ func TestStaleContentRules(t *testing.T) {
 
 func TestContentRulesWebView(t *testing.T) {
 	ads := compileRules(t, "ads", blockAds)
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	v, err := w.NewWebView(WebViewOptions{Page: PageOptions{ContentRules: []*ContentRules{ads}}})
 	if err != nil {
 		t.Fatal(err)

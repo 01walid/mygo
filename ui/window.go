@@ -10,12 +10,13 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Content is a user interface for a window, the value of
 // mygo.WindowOptions.Content. Make it with View.
 type Content struct {
-	view func(*Context)
+	view func()
 }
 
 // View returns the content of a window made by view, for
@@ -26,7 +27,7 @@ type Content struct {
 // view runs once per window, on the main thread, as the window opens: what
 // it makes lasts as long as the window, and changes as the signals it
 // binds do.
-func View(view func(c *Context)) *Content { return &Content{view: view} }
+func View(view func()) *Content { return &Content{view: view} }
 
 // RegisterFont adds a TrueType or OpenType font, or collection, that text
 // can use as Style.Font family. An empty family keeps the font's own name.
@@ -159,7 +160,7 @@ type windowHost struct {
 	shown    bool
 	detached bool
 	// view is the view to make, until the window first needs it (mount).
-	view func(*Context)
+	view func()
 	bg   scene.Color
 }
 
@@ -247,7 +248,7 @@ func (h *windowHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int))
 	return true
 }
 
-func (h *windowHost) setCursor(c Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
+func (h *windowHost) setCursor(c style.Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
 
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 

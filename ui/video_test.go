@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 )
 
 var (
@@ -58,9 +59,9 @@ func newVideo(t *testing.T, colors ...color.RGBA) *VideoPlayer {
 // returns the color at its middle.
 func videoTester(p *VideoPlayer, visible *Signal[bool]) (tt *Tester, el *Element, shows func() color.RGBA) {
 	el = new(Element)
-	tt = NewTester(func(c *Context) {
-		Show(c, visible, func() {
-			Video(c, p).Fit(FillBox).Style(Style{Width: Px(16), Height: Px(16)}).Ref(el)
+	tt = NewTester(func() {
+		Show(visible, func() {
+			Video(p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)}).Ref(el)
 		})
 	}, 40, 40)
 	return tt, el, func() color.RGBA { return tt.Image().RGBAAt(8, 8) }
@@ -370,10 +371,10 @@ func TestVideoSeek(t *testing.T) {
 func TestBitmapUpdate(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	b := NewBitmap(img)
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
-			Text(c, "caption")
-			Image(c, b).Fit(FillBox).Style(Style{Width: Px(16), Height: Px(16)})
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Text("caption")
+			Image(b).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
 		})
 	}, 40, 40)
 	before := tt.Stats()

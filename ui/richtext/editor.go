@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -141,12 +142,12 @@ type editor struct {
 // editorStyle is the look of an Editor, and baseEditorStyle that of an
 // EditorBase.
 var (
-	baseEditorStyle = ui.Style{Overflow: ui.Scroll, Grow: 1, Padding: ui.Pad(0), Cursor: ui.CursorText, MinHeight: 40}
+	baseEditorStyle = ui.Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(0), Cursor: style.CursorText, MinHeight: 40}
 	editorStyle     = baseEditorStyle.With(ui.Style{
-		Background: ui.Palette.Background, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6,
-		Focused: &ui.Style{BorderColor: ui.Palette.Accent},
+		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6,
+		Focused: &ui.Style{BorderColor: style.Palette.Accent},
 	})
-	rowStyle = ui.Style{Direction: ui.Vertical, Align: ui.Stretch, Padding: ui.Pad(0), Gap: 0}
+	rowStyle = ui.Style{Direction: style.Vertical, Align: style.Stretch, Padding: style.Pad(0), Gap: 0}
 )
 
 // Editor returns an editor of doc's attributed text, as NSTextView edits
@@ -158,7 +159,7 @@ var (
 // attributes:
 //
 //	doc := richtext.NewDocument(richtext.NewText("Hello"))
-//	richtext.Editor(c, doc, richtext.EditorOptions{OnChange: func() { app.save(doc.Text()) }}).
+//	richtext.Editor(doc, richtext.EditorOptions{OnChange: func() { app.save(doc.Text()) }}).
 //		Style(ui.Style{Grow: 1})
 //
 // A toolbar formats the selection through doc (doc.ToggleBold,
@@ -168,13 +169,15 @@ var (
 // out and paints that one alone, so a long document edits as a short one.
 //
 // It grows to the room its parent leaves, and scrolls.
-func Editor(c *ui.Context, doc *Document, options ...EditorOptions) ui.Element {
+func Editor(doc *Document, options ...EditorOptions) ui.Element {
+	c := ui.Current()
 	return build(c, doc, options, true)
 }
 
 // EditorBase returns an Editor without padding, background, border or
 // corners, for an editor of the app's own look.
-func EditorBase(c *ui.Context, doc *Document, options ...EditorOptions) ui.Element {
+func EditorBase(doc *Document, options ...EditorOptions) ui.Element {
+	c := ui.Current()
 	return build(c, doc, options, false)
 }
 
@@ -193,7 +196,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.text, ed.version, ed.selVersion = doc.text, doc.version, doc.selVersion
 	ed.anchor, ed.caret = doc.anchor, doc.caret
 	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
-	ed.list = ui.List(c, ed.items, func(k rowKey) rowKey { return k }, ed.mount).
+	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
 		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle)
 	el := ed.list.Element
 	ed.el = el
@@ -201,7 +204,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if styled {
 		st = editorStyle
 		th := &ed.look.Theme
-		st.Padding = ui.Pad(th.Padding[1], th.Padding[0])
+		st.Padding = style.Pad(th.Padding[1], th.Padding[0])
 	}
 	el.BaseStyle(st)
 	label := ed.opts.Label
@@ -302,7 +305,7 @@ func (ed *editor) index(id uint64) (int, bool) {
 }
 
 // mount makes the row of a paragraph, as it comes into view.
-func (ed *editor) mount(c *ui.Context, k rowKey, r ui.ListRow) {
+func (ed *editor) mount(k rowKey, r ui.ListRow) {
 	el := r.Element()
 	pv := ed.paras[k.id]
 	if pv == nil {
@@ -323,7 +326,7 @@ func (ed *editor) mount(c *ui.Context, k rowKey, r ui.ListRow) {
 		if i, ok := ed.index(k.id); ok {
 			if at := blockAttachment(seqAt(ed.text.seq(), i)); at != nil {
 				pv.block = true
-				pv.blockEl = at.Element(c, ed.width)
+				pv.blockEl = at.Element(ed.width)
 			}
 		}
 		el.Draw(func(p *ui.Painter, r ui.Rect) { ed.drawBlock(k.id, p, r) })
@@ -688,10 +691,10 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 }
 
 // ScrollToParagraph scrolls the editor showing the document to paragraph
-// i (from 0) at align: ui.Start at the top, ui.End at the bottom,
-// ui.Center in the middle, and 0 as little as shows it. It leaves the
+// i (from 0) at align: style.Start at the top, style.End at the bottom,
+// style.Center in the middle, and 0 as little as shows it. It leaves the
 // caret where it is.
-func (d *Document) ScrollToParagraph(i int, align ui.Align) {
+func (d *Document) ScrollToParagraph(i int, align style.Align) {
 	if ed := d.shown; ed != nil {
 		ed.sync()
 		ed.list.ScrollTo(max(0, min(i, ed.text.ParagraphCount()-1)), align)

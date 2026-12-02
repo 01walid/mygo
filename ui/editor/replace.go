@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,14 +20,14 @@ type Replacement struct {
 	// else the color of the text it replaces. With neither Text nor
 	// Content, the range shows nothing.
 	Text  string
-	Color ui.Color
+	Color style.Color
 	// Content builds what shows in place of the range, in place of Text:
 	// e is the element the editor places there, Width DIPs wide (a square
 	// as high as a row when 0) and as high as a row, to style and fill as
 	// the editor's parts are (RenderFindBar), and r the replacement as the
 	// edits since it was set moved it. A press on it goes to the text, as
 	// on the range's nearer end, unless Interactive.
-	Content func(c *ui.Context, e ui.Element, r Replacement)
+	Content func(e ui.Element, r Replacement)
 	Width   float32
 	// Interactive keeps the presses on Content's element for what is in
 	// it, as a check box's, rather than the text's, the wheel still

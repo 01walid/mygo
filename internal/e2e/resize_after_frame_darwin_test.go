@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,9 +25,9 @@ const (
 func squaresWidth(n int) int { return squareMargin + n*(squareSide+squareMargin) }
 
 // squares shows n squares in a row, as many as n says.
-func squares(c *ui.Context, n ui.Reader[int]) ui.Element {
-	return ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(squareMargin), Gap: squareMargin,
-		Background: ui.RGB(235, 235, 250)}).Children(func() {
+func squares(n ui.Reader[int]) ui.Element {
+	return ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(squareMargin), Gap: squareMargin,
+		Background: style.RGB(235, 235, 250)}).Children(func() {
 		indices := func() []int {
 			s := make([]int, n.Get())
 			for i := range s {
@@ -34,8 +35,8 @@ func squares(c *ui.Context, n ui.Reader[int]) ui.Element {
 			}
 			return s
 		}
-		ui.For(c, indices, func(i int) int { return i }, func(c *ui.Context, _ int) {
-			ui.Box(c).Style(ui.Style{Width: squareSide, Height: squareSide, Background: ui.RGB(220, 30, 30)})
+		ui.For(indices, func(i int) int { return i }, func(_ int) {
+			ui.Box().Style(ui.Style{Width: squareSide, Height: squareSide, Background: style.RGB(220, 30, 30)})
 		})
 	})
 }
@@ -114,9 +115,9 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 		fit := 5 // the squares the window fits, on the main thread
 		w = newWindow(t, mygo.WindowOptions{
 			Title: "Resized from its view", Width: squaresWidth(5), Height: squaresTall, UseContentSize: true,
-			Content: ui.View(func(c *ui.Context) {
+			Content: ui.View(func() {
 				// The frame painting the new squares resizes the window.
-				row := squares(c, n)
+				row := squares(n)
 				row.Draw(func(*ui.Painter, ui.Rect) {
 					if k := n.Peek(); k != fit {
 						fit = k
@@ -146,9 +147,9 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 		asked := squaresWidth(5) // the width last asked for, on the main thread
 		w = newWindow(t, mygo.WindowOptions{
 			Title: "Resized after a frame", Width: asked, Height: squaresTall, UseContentSize: true,
-			Content: ui.View(func(c *ui.Context) {
+			Content: ui.View(func() {
 				// The frame painting the new squares asks for the size.
-				row := squares(c, n)
+				row := squares(n)
 				row.Draw(func(*ui.Painter, ui.Rect) {
 					if width := squaresWidth(n.Peek()); width != asked {
 						asked = width
@@ -178,7 +179,7 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 		var row ui.Element // main thread only
 		w := newWindow(t, mygo.WindowOptions{
 			Title: "Resized after a pause", Width: squaresWidth(5), Height: squaresTall, UseContentSize: true,
-			Content: ui.View(func(c *ui.Context) { row = squares(c, n) }),
+			Content: ui.View(func() { row = squares(n) }),
 		})
 		shows(t, w, squaresWidth(5))
 		for _, k := range []int{2, 5} {

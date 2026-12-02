@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -217,10 +218,10 @@ func TestCommandPaletteNavigation(t *testing.T) {
 
 func TestNonlinearCharts(t *testing.T) {
 	g := newGallery("/charts")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}).Children(func() {
-			g.latencyChart(c)
-			g.signedChart(c)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}).Children(func() {
+			g.latencyChart()
+			g.signedChart()
 		})
 	}, 700, 650)
 	point := func(label string) ui.Rect {

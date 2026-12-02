@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -262,7 +263,7 @@ func TestStateOffsetAt(t *testing.T) {
 		HoverDelay: time.Second,
 		OnHover:    func(r HoverRequest) { hoverReqs = append(hoverReqs, r) },
 	}
-	ttTab := newTester(func(c *ui.Context) { View(c, stTab).Style(fillStyle) }, 600, 300)
+	ttTab := newTester(func() { View(stTab).Style(fillStyle) }, 600, 300)
 	ttTab.Frame()
 	ttTab.Frame()
 	r0, _ := stTab.Rect(0)
@@ -284,8 +285,8 @@ func TestStateOffsetAt(t *testing.T) {
 	ct = newEditorTest(t, "", "top\nbottom|")
 	ct.st.SetBlocks([]Block{{
 		Line: 0,
-		Content: func(c *ui.Context, box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: ui.Px(60)})
+		Content: func(box ui.Element, _ Block) {
+			box.Style(ui.Style{Height: style.Px(60)})
 		},
 	}})
 	ct.tt.Frame()
@@ -304,8 +305,8 @@ func TestStateOffsetAt(t *testing.T) {
 	ct.st.SetReplacements([]Replacement{{Start: standInStart, End: standInEnd}})
 	ct.st.SetBlocks([]Block{{
 		Line: 1,
-		Content: func(c *ui.Context, box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: ui.Px(60)})
+		Content: func(box ui.Element, _ Block) {
+			box.Style(ui.Style{Height: style.Px(60)})
 		},
 	}})
 	ct.tt.Frame()

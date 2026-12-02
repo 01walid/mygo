@@ -43,7 +43,7 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 			pn.Scale = 1
 		}
 		fn := xe.touch.onPinch
-		handle(func() { fn(pn) })
+		e.handle(func() { fn(pn) })
 		return true
 	}
 	return false

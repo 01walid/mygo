@@ -4,24 +4,25 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestSidebar(t *testing.T) {
 	place := NewSignal("recents")
 	locations := NewSignal(true)
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
-			Sidebar(c, place, func() {
-				SidebarSection(c, "Favorites", nil, func() {
-					SidebarItem(c, "recents", nil, "Recents")
-					SidebarItem(c, "desktop", nil, "Desktop").Children(func() { Badge(c, "3") })
-					SidebarItem(c, "documents", nil, "Documents")
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			Sidebar(place, func() {
+				SidebarSection("Favorites", nil, func() {
+					SidebarItem("recents", nil, "Recents")
+					SidebarItem("desktop", nil, "Desktop").Children(func() { Badge("3") })
+					SidebarItem("documents", nil, "Documents")
 				})
-				SidebarSection(c, "Locations", locations, func() {
-					SidebarItem(c, "mac", nil, "Macintosh HD")
+				SidebarSection("Locations", locations, func() {
+					SidebarItem("mac", nil, "Macintosh HD")
 				})
 			}).Style(Style{Width: 200})
-			Button(c, "Other")
+			Button("Other")
 		})
 	}, 500, 400)
 	tt.Click("Desktop")

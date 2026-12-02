@@ -7,11 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // inspected returns a tester of view whose window has an inspector, as a
 // window whose developer tools are on does.
-func inspected(view func(c *Context)) (*Tester, *inspector) {
+func inspected(view func()) (*Tester, *inspector) {
 	tt := NewTester(view, 1000, 600)
 	in := newInspector(tt.e)
 	in.untrackedFrom = tt.from
@@ -28,8 +30,8 @@ func openInspector(tt *Tester, in *inspector) {
 func contentWidth(tt *Tester) float32 { return tt.e.n(tt.e.root).w }
 
 func TestInspectorOpensAndCloses(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() { Text(c, "Hello") })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Hello") })
 	})
 	tt.Key(0, KeyF12)
 	if !in.open {
@@ -87,7 +89,7 @@ func TestInspectorOpensAndCloses(t *testing.T) {
 }
 
 func TestInspectorNarrowWindow(t *testing.T) {
-	tt, in := inspected(func(c *Context) { Text(c, "Hello") })
+	tt, in := inspected(func() { Text("Hello") })
 	tt.Resize(400, 300)
 	openInspector(tt, in)
 	if w := contentWidth(tt); w != 200 {
@@ -100,11 +102,11 @@ func TestInspectorNarrowWindow(t *testing.T) {
 }
 
 func TestInspectorFollowsTheContent(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(0)
-		Column(c).Style(Style{Padding: Pad(20), Gap: 8}).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 		})
 	})
 	openInspector(tt, in)
@@ -123,9 +125,9 @@ func TestInspectorFollowsTheContent(t *testing.T) {
 
 func TestInspectorPicksAndDescribes(t *testing.T) {
 	clicks := 0
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
-			Button(c, "Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Button("Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
 		})
 	})
 	openInspector(tt, in)
@@ -158,7 +160,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 		t.Fatal("the click did not pick")
 	}
 	// The element is chosen in the tree, and its style shows as Go.
-	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "ui.Pad(5, 12)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
+	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "s.Pad(5, 12)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
 		if !tt.HasText(s) {
 			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
 		}
@@ -169,12 +171,12 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 }
 
 func TestInspectorTree(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
-			Row(c).Key("toolbar").Children(func() {
-				Row(c).Children(func() { Text(c, "Deep"); Text(c, "Deeper") })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Row().Key("toolbar").Children(func() {
+				Row().Children(func() { Text("Deep"); Text("Deeper") })
 			})
-			Text(c, "Inside")
+			Text("Inside")
 		})
 	})
 	openInspector(tt, in)
@@ -213,9 +215,9 @@ func TestInspectorTree(t *testing.T) {
 
 func TestInspectorEditsStyles(t *testing.T) {
 	var box Element
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
-			Box(c).Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: Hex("#ffffff")})
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Box().Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: style.Hex("#ffffff")})
 		})
 	})
 	openInspector(tt, in)
@@ -246,9 +248,9 @@ func TestInspectorEditsStyles(t *testing.T) {
 	// Escape goes back to the value before the typing.
 	tt.Click("Width value")
 	tt.Key(Cmd, KeyA)
-	tt.Type("ui.Fill")
+	tt.Type("s.Fill")
 	if w := box.Bounds().W; w != 1000-inspectorWidth-40 {
-		t.Errorf("ui.Fill made the box %v wide", w)
+		t.Errorf("s.Fill made the box %v wide", w)
 	}
 	tt.Key(0, KeyEscape)
 	if w := box.Bounds().W; w != 211 {
@@ -281,14 +283,14 @@ func TestInspectorEditsStyles(t *testing.T) {
 	tt.Click("Add a field to Style")
 	tt.Type("Opacity: 0.5")
 	tt.Key(0, KeyEnter)
-	if o := tt.e.style(box.id).Opacity; o != Frac(0.5) {
+	if o := tt.e.style(box.id).Opacity; o != style.Frac(0.5) {
 		t.Errorf("Opacity added is %v", o)
 	}
 	// A state's style.
 	tt.Click("Add a field to Style")
-	tt.Type("Background: ui.Palette.Accent")
+	tt.Type("Background: s.Palette.Accent")
 	tt.Key(0, KeyEnter)
-	if bg := tt.e.style(box.id).Background; bg != Palette.Accent {
+	if bg := tt.e.style(box.id).Background; bg != style.Palette.Accent {
 		t.Errorf("Background is %v", bg)
 	}
 	// The changes as Go.
@@ -297,7 +299,7 @@ func TestInspectorEditsStyles(t *testing.T) {
 	}
 	want := []string{
 		`// Column key="box"`,
-		`.Style(ui.Style{Width: 180, Background: ui.Palette.Accent, Opacity: ui.Frac(0.5)})`,
+		`.Style(ui.Style{Width: 180, Background: s.Palette.Accent, Opacity: s.Frac(0.5)})`,
 		`// Remove Radius (10)`,
 	}
 	for _, w := range want {
@@ -324,12 +326,12 @@ func TestInspectorEditsStyles(t *testing.T) {
 func TestInspectorEditsOutlastBindings(t *testing.T) {
 	var box Element
 	dark := NewSignal(false)
-	tt, in := inspected(func(c *Context) {
-		Box(c).Ref(&box).Style(func() Style {
+	tt, in := inspected(func() {
+		Box().Ref(&box).Style(func() Style {
 			if dark.Get() {
-				return Style{Width: 100, Height: 20, Background: Hex("#000000")}
+				return Style{Width: 100, Height: 20, Background: style.Hex("#000000")}
 			}
-			return Style{Width: 100, Height: 20, Background: Hex("#ffffff")}
+			return Style{Width: 100, Height: 20, Background: style.Hex("#ffffff")}
 		})
 	})
 	openInspector(tt, in)
@@ -341,16 +343,16 @@ func TestInspectorEditsOutlastBindings(t *testing.T) {
 	handle(func() { dark.Set(true) })
 	tt.Frame()
 	st := tt.e.style(box.id)
-	if st.Width != 60 || st.Background != Hex("#000000") {
+	if st.Width != 60 || st.Background != style.Hex("#000000") {
 		t.Errorf("after the binding ran, the style is %v wide, %v", st.Width, st.Background)
 	}
 }
 
 func TestInspectorForcesStates(t *testing.T) {
 	var b Element
-	tt, in := inspected(func(c *Context) {
-		Row(c).Children(func() {
-			b = Button(c, "Hover me").Style(Style{Hover: &Style{Background: Hex("#ff0000")}})
+	tt, in := inspected(func() {
+		Row().Children(func() {
+			b = Button("Hover me").Style(Style{Hover: &Style{Background: style.Hex("#ff0000")}})
 		})
 	})
 	openInspector(tt, in)
@@ -359,25 +361,25 @@ func TestInspectorForcesStates(t *testing.T) {
 	if err := tt.Click("Force :hover"); err != nil {
 		t.Fatal(err)
 	}
-	if bg := tt.e.style(b.id).Background; bg != Hex("#ff0000") {
+	if bg := tt.e.style(b.id).Background; bg != style.Hex("#ff0000") {
 		t.Errorf("forced hover shows %v", bg)
 	}
 	if !tt.HasText("Hover: &ui.Style {  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
 		t.Errorf("the forced state does not show: %q", tt.Texts())
 	}
 	tt.Click("Close")
-	if bg := tt.e.style(b.id).Background; bg == Hex("#ff0000") {
+	if bg := tt.e.style(b.id).Background; bg == style.Hex("#ff0000") {
 		t.Error("the state stays forced once the inspector closed")
 	}
 }
 
 func TestInspectorLayoutOverlay(t *testing.T) {
 	var row Element
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
-			row = Row(c).Style(Style{Gap: 40, Height: 40}).Children(func() {
-				Box(c).Style(Style{Width: 40, Height: 40})
-				Box(c).Style(Style{Width: 40, Height: 40})
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			row = Row().Style(Style{Gap: 40, Height: 40}).Children(func() {
+				Box().Style(Style{Width: 40, Height: 40})
+				Box().Style(Style{Width: 40, Height: 40})
 			})
 		})
 	})
@@ -402,13 +404,13 @@ func TestInspectorLayoutOverlay(t *testing.T) {
 }
 
 func TestInspectorPerformance(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(0)
-		Column(c).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 			for range 50 {
-				Text(c, "Row")
+				Text("Row")
 			}
 		})
 	})
@@ -440,12 +442,12 @@ func TestInspectorPerformance(t *testing.T) {
 }
 
 func TestInspectorIssues(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(3)
-		Column(c).Children(func() {
-			Textf(c, "%d", n.Get()) // read once, untracked
-			Box(c).Key("a")
-			Box(c).Key("a")
+		Column().Children(func() {
+			Textf("%d", n.Get()) // read once, untracked
+			Box().Key("a")
+			Box().Key("a")
 		})
 	})
 	openInspector(tt, in)
@@ -468,11 +470,11 @@ func TestInspectorIssues(t *testing.T) {
 // The inspector costs a window nothing while it is closed: a change does
 // the same work as in a window without it.
 func TestInspectorClosedCostsNothing(t *testing.T) {
-	view := func(c *Context) {
+	view := func() {
 		n := NewSignal(0)
-		Column(c).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 		})
 	}
 	work := func(tt *Tester) Stats {
@@ -495,36 +497,36 @@ func TestInspectorValues(t *testing.T) {
 	for _, tc := range []struct{ field, typed, want string }{
 		{"Width", "120", "120"},
 		{"Width", "120px", "120"},
-		{"Width", "50%", "ui.Percent(50)"},
-		{"Width", "ui.Percent(50)", "ui.Percent(50)"},
-		{"Width", "ui.Px(0)", "ui.Px(0)"},
-		{"Width", "0", "ui.Px(0)"},
-		{"Width", "style.Fill", "ui.Fill"},
-		{"Height", "auto", "ui.Auto"},
-		{"Padding", "8", "ui.Pad(8)"},
-		{"Padding", "8 16", "ui.Pad(8, 16)"},
-		{"Padding", "ui.Pad(1, 2, 3, 4)", "ui.Pad(1, 2, 3, 4)"},
+		{"Width", "50%", "s.Percent(50)"},
+		{"Width", "s.Percent(50)", "s.Percent(50)"},
+		{"Width", "s.Px(0)", "s.Px(0)"},
+		{"Width", "0", "s.Px(0)"},
+		{"Width", "style.Fill", "s.Fill"},
+		{"Height", "auto", "s.Auto"},
+		{"Padding", "8", "s.Pad(8)"},
+		{"Padding", "8 16", "s.Pad(8, 16)"},
+		{"Padding", "s.Pad(1, 2, 3, 4)", "s.Pad(1, 2, 3, 4)"},
 		{"Gap", "4.5", "4.5"},
-		{"Background", "#fde68a", `ui.Hex("#fde68a")`},
-		{"Background", `ui.Hex("#fde68a80")`, `ui.Hex("#fde68a80")`},
-		{"Background", "ui.RGB(255, 0, 0)", `ui.Hex("#ff0000")`},
-		{"Background", "ui.Palette.Accent", "ui.Palette.Accent"},
-		{"Background", "s.Palette.Accent.Alpha(0.5)", "ui.Palette.Accent.Alpha(0.5)"},
-		{"Background", "ui.Transparent", "ui.Transparent"},
-		{"TextColor", `ui.LightDark(ui.Hex("#000000"), ui.Hex("#ffffff"))`, `ui.LightDark(ui.Hex("#000000"), ui.Hex("#ffffff"))`},
-		{"Direction", "ui.Horizontal", "ui.Horizontal"},
-		{"Align", "center", "ui.Center"},
-		{"Justify", "ui.SpaceBetween", "ui.SpaceBetween"},
-		{"Overflow", "Scroll", "ui.Scroll"},
-		{"Opacity", "0.5", "ui.Frac(0.5)"},
-		{"Opacity", "ui.Frac(0)", "ui.Frac(0)"},
-		{"FontWeight", "ui.Bold", "ui.Bold"},
-		{"FontWeight", "450", "ui.Weight(450)"},
+		{"Background", "#fde68a", `s.Hex("#fde68a")`},
+		{"Background", `s.Hex("#fde68a80")`, `s.Hex("#fde68a80")`},
+		{"Background", "s.RGB(255, 0, 0)", `s.Hex("#ff0000")`},
+		{"Background", "s.Palette.Accent", "s.Palette.Accent"},
+		{"Background", "s.Palette.Accent.Alpha(0.5)", "s.Palette.Accent.Alpha(0.5)"},
+		{"Background", "s.Transparent", "s.Transparent"},
+		{"TextColor", `s.LightDark(s.Hex("#000000"), s.Hex("#ffffff"))`, `s.LightDark(s.Hex("#000000"), s.Hex("#ffffff"))`},
+		{"Direction", "s.Horizontal", "s.Horizontal"},
+		{"Align", "center", "s.Center"},
+		{"Justify", "s.SpaceBetween", "s.SpaceBetween"},
+		{"Overflow", "Scroll", "s.Scroll"},
+		{"Opacity", "0.5", "s.Frac(0.5)"},
+		{"Opacity", "s.Frac(0)", "s.Frac(0)"},
+		{"FontWeight", "s.Bold", "s.Bold"},
+		{"FontWeight", "450", "s.Weight(450)"},
 		{"Font", `"Menlo"`, `"Menlo"`},
 		{"Font", `Menlo`, `"Menlo"`},
 		{"NoWrap", "true", "true"},
-		{"Cursor", "ui.CursorPointer", "ui.CursorPointer"},
-		{"TextAlign", "ui.AlignCenter", "ui.AlignCenter"},
+		{"Cursor", "s.CursorPointer", "s.CursorPointer"},
+		{"TextAlign", "s.Center", "s.Center"},
 		{"MaxLines", "2", "2"},
 	} {
 		i := fieldIndex(tc.field)
@@ -540,18 +542,18 @@ func TestInspectorValues(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ field, typed string }{
-		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "ui.SpaceBetween"}, {"Gap", "50%"},
+		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "s.Bold"}, {"Gap", "50%"},
 	} {
 		i := fieldIndex(tc.field)
 		if _, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {
 			t.Errorf("%s: %s reads", tc.field, tc.typed)
 		}
 	}
-	lit := styleLiteral(&Style{Width: Fill, Gap: 8, Hover: &Style{Background: Palette.SurfaceHover}})
-	if want := "ui.Style{Width: ui.Fill, Gap: 8, Hover: &ui.Style{Background: ui.Palette.SurfaceHover}}"; lit != want {
+	lit := styleLiteral(&Style{Width: style.Fill, Gap: 8, Hover: &Style{Background: style.Palette.SurfaceHover}})
+	if want := "ui.Style{Width: s.Fill, Gap: 8, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}"; lit != want {
 		t.Errorf("styleLiteral: %s", lit)
 	}
-	if v, ok := stepNumber("ui.Pad(8, 16)", 1); !ok || v != "ui.Pad(9, 16)" {
+	if v, ok := stepNumber("s.Pad(8, 16)", 1); !ok || v != "s.Pad(9, 16)" {
 		t.Errorf("stepNumber: %s", v)
 	}
 	if !slices.Contains(paletteNames[:], "Scrollbar") {

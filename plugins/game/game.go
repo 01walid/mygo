@@ -16,7 +16,7 @@
 //		game.Camera{X: f.x, Y: f.y, Zoom: 3}.Draw(p, r, func() { drawWorld(p) })
 //	}
 //
-//	ui.View(func(c *ui.Context) { game.View(c, f).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}) })
+//	ui.View(func() { game.View(f).Style(ui.Style{Width: s.Fill, Height: s.Fill}) })
 package game
 
 import (
@@ -217,10 +217,10 @@ var frameTime = func(p *ui.Painter) time.Time { return p.Now() }
 // as it appears and when clicked, and the platform lets go of the keys held
 // as the window loses the keyboard. Size it as any element, with its Style:
 //
-//	game.View(c, g).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
-func View(c *ui.Context, g Game) ui.Element {
+//	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+func View(g Game) ui.Element {
 	l := &loop{game: g, in: newInput()}
-	e := ui.Box(c).Focusable()
+	e := ui.Box().Focusable()
 	e.OnKey(func(ev ui.KeyEvent) bool { return l.key(ev, true) })
 	e.OnKeyUp(func(ev ui.KeyEvent) bool { return l.key(ev, false) })
 	e.OnFocus(func(in bool) {

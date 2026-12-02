@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,10 +14,10 @@ func TestBindingsFollowTheEditor(t *testing.T) {
 	st := &State{Buffer: NewBuffer("one\ntwo\n")}
 	d := &DiffState{Old: NewBuffer("one\ntwo\n"), New: st.Buffer}
 	runs := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(fillStyle).Children(func() {
-			View(c, st).Style(ui.Style{Width: ui.Fill, Grow: 1})
-			ui.Text(c, func() string {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(fillStyle).Children(func() {
+			View(st).Style(ui.Style{Width: style.Fill, Grow: 1})
+			ui.Text(func() string {
 				runs++
 				st.Version()
 				p := st.CursorPos()

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,10 +25,10 @@ func TestNativeMenuShortcutsLinux(t *testing.T) {
 		}},
 		{Role: mygo.RoleEditMenu},
 	}))
-	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func(c *ui.Context) {
-		ui.Shortcut(c, ui.Ctrl, ui.KeyC, func() { copied++ })
-		ui.Shortcut(c, ui.Ctrl, ui.KeyComma, func() { typed++ })
-		ui.Text(c, "shortcuts")
+	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func() {
+		ui.Shortcut(ui.Ctrl, ui.KeyC, func() { copied++ })
+		ui.Shortcut(ui.Ctrl, ui.KeyComma, func() { typed++ })
+		ui.Text("shortcuts")
 	})})
 	// A click gives the window the keyboard, which needs no window manager.
 	if !click(w, 50, 50) {
@@ -61,10 +62,10 @@ func TestWebViewEditShortcutLinux(t *testing.T) {
 	}}}))
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var frames atomic.Int32
-	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Draw(countFrames(&frames)).Children(func() {
-			ui.Text(c, "native")
-			webViewSlot(c, view, ui.Style{Grow: 1})
+	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("native")
+			webViewSlot(view, ui.Style{Grow: 1})
 		})
 	})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })

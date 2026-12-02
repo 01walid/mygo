@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/render"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,15 +36,15 @@ const (
 )
 
 var (
-	accent = ui.Hex("#22d3ee")
-	ink    = ui.Hex("#0b1120")
-	muted  = ui.Hex("#94a3b8")
+	accent = s.Hex("#22d3ee")
+	ink    = s.Hex("#0b1120")
+	muted  = s.Hex("#94a3b8")
 
 	// centered fills a scene and centers what it holds.
-	centered = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter}
-	card     = ui.Style{Width: ui.Px(460), Padding: ui.Pad(28), Gap: 20, Radius: 24, Background: ui.Hex("#111827"),
-		BorderWidth: 1, BorderColor: ui.Hex("#1f2937"), Shadow: ui.Shadow{Y: 24, Blur: 60, Color: ui.RGBA(0, 0, 0, 0.5)}}
-	chip = ui.Style{FontSize: 26, TextColor: accent, Padding: ui.Pad(10, 18), Radius: 14, Background: ui.RGBA(34, 211, 238, 0.12)}
+	centered = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
+	card     = ui.Style{Width: s.Px(460), Padding: s.Pad(28), Gap: 20, Radius: 24, Background: s.Hex("#111827"),
+		BorderWidth: 1, BorderColor: s.Hex("#1f2937"), Shadow: s.Shadow{Y: 24, Blur: 60, Color: s.RGBA(0, 0, 0, 0.5)}}
+	chip = ui.Style{FontSize: 26, TextColor: accent, Padding: s.Pad(10, 18), Radius: 14, Background: s.RGBA(34, 211, 238, 0.12)}
 )
 
 // promo is the composition: a title, a card of widgets, and where its
@@ -52,37 +53,37 @@ func promo(pluck *render.Sound) render.Composition {
 	return render.Composition{
 		Width: 1920, Height: 1080, FPS: fps, Frames: frames, Scale: 2,
 		Dark: true, Background: ink,
-		View: func(c *ui.Context, f render.Frame) {
-			f.Sequence(c, 0, 75, func(f render.Frame) { title(c, f, pluck) })
-			f.Sequence(c, 60, 75, func(f render.Frame) { scene(c, f, pluck) })
-			f.Sequence(c, 125, 0, func(f render.Frame) { outro(c, f, pluck) })
+		View: func(f render.Frame) {
+			f.Sequence(0, 75, func(f render.Frame) { title(f, pluck) })
+			f.Sequence(60, 75, func(f render.Frame) { scene(f, pluck) })
+			f.Sequence(125, 0, func(f render.Frame) { outro(f, pluck) })
 		},
 	}
 }
 
 // title springs the name in, and fades the scene out at its end.
-func title(c *ui.Context, f render.Frame, pluck *render.Sound) {
+func title(f render.Frame, pluck *render.Sound) {
 	f.Audio(pluck)
 	tag := f.Shift(12, 0)
-	ui.Column(c).Style(func() ui.Style {
-		return centered.With(ui.Style{Gap: 14, Opacity: ui.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
+	ui.Column().Style(func() ui.Style {
+		return centered.With(ui.Style{Gap: 14, Opacity: s.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
 	}).Children(func() {
-		ui.Text(c, "MyGo").Style(func() ui.Style {
+		ui.Text("MyGo").Style(func() ui.Style {
 			in := f.Spring(ui.Bouncy.Spring)
-			return ui.Style{FontSize: 120, FontWeight: ui.Bold, LetterSpacing: -3,
-				Pose: ui.Pose{Scale: float32(0.6 + 0.4*in)}, Opacity: ui.Frac(float32(min(in*1.5, 1)))}
+			return ui.Style{FontSize: 120, FontWeight: s.Bold, LetterSpacing: -3,
+				Pose: s.Pose{Scale: float32(0.6 + 0.4*in)}, Opacity: s.Frac(float32(min(in*1.5, 1)))}
 		})
-		ui.Text(c, "Native UI, rendered to video").Style(func() ui.Style {
+		ui.Text("Native UI, rendered to video").Style(func() ui.Style {
 			return ui.Style{FontSize: 30, TextColor: muted,
-				Opacity: ui.Frac(float32(tag.Interpolate([]float64{0, 12}, []float64{0, 1}))),
-				Pose:    ui.Pose{Y: float32(tag.Interpolate([]float64{0, 12}, []float64{24, 0}, render.Interpolation{Easing: ui.EaseOut}))}}
+				Opacity: s.Frac(float32(tag.Interpolate([]float64{0, 12}, []float64{0, 1}))),
+				Pose:    s.Pose{Y: float32(tag.Interpolate([]float64{0, 12}, []float64{24, 0}, render.Interpolation{Easing: ui.EaseOut}))}}
 		})
 	})
 }
 
 // scene shows widgets at work: the slider and the bar follow the frame,
 // and the switch turns on halfway, with ui's own animation.
-func scene(c *ui.Context, f render.Frame, pluck *render.Sound) {
+func scene(f render.Frame, pluck *render.Sound) {
 	f.Audio(pluck, render.AudioOptions{Volume: 0.7})
 	// The widgets take signals, which follow the frame.
 	on := ui.NewSignal(false)
@@ -91,44 +92,44 @@ func scene(c *ui.Context, f render.Frame, pluck *render.Sound) {
 		on.Set(f.Index() >= 30)
 		level.Set(f.Interpolate([]float64{8, 50}, []float64{0.1, 0.85}, render.Interpolation{Easing: ui.EaseInOut}))
 	})
-	ui.Column(c).Style(func() ui.Style {
-		return centered.With(ui.Style{Opacity: ui.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
+	ui.Column().Style(func() ui.Style {
+		return centered.With(ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
 	}).Children(func() {
-		ui.Column(c).Style(func() ui.Style {
+		ui.Column().Style(func() ui.Style {
 			rise := f.Spring(ui.Snappy.Spring)
-			return card.With(ui.Style{Pose: ui.Pose{Y: float32(80 * (1 - rise))}, Opacity: ui.Frac(float32(min(rise*2, 1)))})
+			return card.With(ui.Style{Pose: s.Pose{Y: float32(80 * (1 - rise))}, Opacity: s.Frac(float32(min(rise*2, 1)))})
 		}).Children(func() {
-			ui.Row(c).Style(ui.Style{Align: ui.Center}).Children(func() {
-				ui.Text(c, "Export").Style(ui.Style{FontSize: 26, FontWeight: ui.Bold})
-				ui.Spacer(c)
-				ui.Switch(c, on, "").Label("Export")
+			ui.Row().Style(ui.Style{Align: s.Center}).Children(func() {
+				ui.Text("Export").Style(ui.Style{FontSize: 26, FontWeight: s.Bold})
+				ui.Spacer()
+				ui.Switch(on, "").Label("Export")
 			})
-			ui.Text(c, func() string { return fmt.Sprintf("Quality %.0f%%", level.Get()*100) }).Style(ui.Style{TextColor: muted})
-			ui.Slider(c, level, 0, 1).Label("Quality")
-			ui.ProgressBar(c, func() float64 { return f.Interpolate([]float64{20, 70}, []float64{0, 1}) })
-			ui.Row(c).Style(ui.Style{Gap: 10}).Children(func() {
-				ui.Badge(c, func() string { return fmt.Sprintf("frame %d", f.Index()) })
-				ui.Spacer(c)
-				ui.Button(c, "Cancel")
-				ui.PrimaryButton(c, "Render")
+			ui.Text(func() string { return fmt.Sprintf("Quality %.0f%%", level.Get()*100) }).Style(ui.Style{TextColor: muted})
+			ui.Slider(level, 0, 1).Label("Quality")
+			ui.ProgressBar(func() float64 { return f.Interpolate([]float64{20, 70}, []float64{0, 1}) })
+			ui.Row().Style(ui.Style{Gap: 10}).Children(func() {
+				ui.Badge(func() string { return fmt.Sprintf("frame %d", f.Index()) })
+				ui.Spacer()
+				ui.Button("Cancel")
+				ui.PrimaryButton("Render")
 			})
 		})
 	})
 }
 
 // outro names the renderers, one after another.
-func outro(c *ui.Context, f render.Frame, pluck *render.Sound) {
+func outro(f render.Frame, pluck *render.Sound) {
 	f.Audio(pluck, render.AudioOptions{Volume: 0.8})
-	ui.Column(c).Style(centered.With(ui.Style{Gap: 18})).Children(func() {
-		ui.Text(c, "Drawn on the GPU").Style(func() ui.Style {
-			return ui.Style{FontSize: 56, FontWeight: ui.Bold, Opacity: ui.Frac(float32(f.Interpolate([]float64{0, 10}, []float64{0, 1})))}
+	ui.Column().Style(centered.With(ui.Style{Gap: 18})).Children(func() {
+		ui.Text("Drawn on the GPU").Style(func() ui.Style {
+			return ui.Style{FontSize: 56, FontWeight: s.Bold, Opacity: s.Frac(float32(f.Interpolate([]float64{0, 10}, []float64{0, 1})))}
 		})
-		ui.Row(c).Style(ui.Style{Gap: 16}).Children(func() {
+		ui.Row().Style(ui.Style{Gap: 16}).Children(func() {
 			for i, name := range []string{"Metal", "Direct3D 11", "OpenGL", "CPU"} {
 				g := f.Shift(8+5*i, 0)
-				ui.Text(c, name).Style(func() ui.Style {
-					s := g.Spring(ui.Snappy.Spring)
-					return chip.With(ui.Style{Opacity: ui.Frac(float32(min(s*2, 1))), Pose: ui.Pose{Y: float32(30 * (1 - s))}})
+				ui.Text(name).Style(func() ui.Style {
+					st := g.Spring(ui.Snappy.Spring)
+					return chip.With(ui.Style{Opacity: s.Frac(float32(min(st*2, 1))), Pose: s.Pose{Y: float32(30 * (1 - st))}})
 				})
 			}
 		})

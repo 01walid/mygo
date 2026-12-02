@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,8 +33,8 @@ func newEditorTest(t *testing.T, lang, text string) *editorTest {
 		st.Buffer.SetLanguage(LanguageNamed(lang))
 	}
 	ct := &editorTest{t: t, st: st}
-	ct.tt = newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	ct.tt = newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	if len(sels) > 0 {
 		st.SetSelections(sels...)
@@ -274,11 +275,11 @@ func TestCodeEditorScrollbar(t *testing.T) {
 	ct := newEditorTest(t, "go", "|package main\n\nfunc main() {}\n")
 	x := float32(600 - scrollbarWidth/2)
 	ct.tt.Move(300, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorText {
+	if c := ct.tt.Cursor(); c != style.CursorText {
 		t.Fatalf("cursor over the text %v, want the I-beam", c)
 	}
 	ct.tt.Move(x, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorDefault {
+	if c := ct.tt.Cursor(); c != style.CursorDefault {
 		t.Fatalf("cursor over the scroll bar %v, want the arrow", c)
 	}
 	ct.tt.Press(x, 5)
@@ -292,7 +293,7 @@ func TestCodeEditorScrollbar(t *testing.T) {
 	ct = newEditorTest(t, "", "|"+strings.Repeat("x", 200))
 	y := float32(400 - scrollbarWidth/2)
 	ct.tt.Move(300, y)
-	if c := ct.tt.Cursor(); c != ui.CursorDefault {
+	if c := ct.tt.Cursor(); c != style.CursorDefault {
 		t.Fatalf("cursor over the horizontal scroll bar %v, want the arrow", c)
 	}
 	ct.tt.Press(300, y)
@@ -308,7 +309,7 @@ func TestCodeEditorScrollbar(t *testing.T) {
 // the thumb's rest, hover and drag colors, as a scroll container's.
 func TestCodeEditorScrollbarStyle(t *testing.T) {
 	ct := newEditorTest(t, "go", "|"+strings.Repeat("line\n", 200))
-	thumb, hover, active := ui.RGB(240, 20, 30), ui.RGB(20, 240, 30), ui.RGB(20, 30, 240)
+	thumb, hover, active := style.RGB(240, 20, 30), style.RGB(20, 240, 30), style.RGB(20, 30, 240)
 	ct.st.Scrollbar = ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, Thumb: thumb, Hover: hover, Active: active}
 	ct.tt.Move(300, 200)
 	ct.tt.Frame()
@@ -318,11 +319,11 @@ func TestCodeEditorScrollbarStyle(t *testing.T) {
 	if got := ct.st.ed.trackWidth(); got != 20 {
 		t.Fatalf("the bar takes %v DIPs of the text, want 20", got)
 	}
-	pixel := func(x, y float32) ui.Color {
+	pixel := func(x, y float32) style.Color {
 		img := ct.tt.Image()
 		s := float32(img.Bounds().Dx()) / 600
 		c := img.RGBAAt(int(x*s), int(y*s))
-		return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
+		return style.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 	}
 	// The 20 DIP bar is at x 580 to 600; the 8 DIP thumb is centered in
 	// it, x 586 to 594, from y 2 to 26.
@@ -355,9 +356,9 @@ func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 		nw.WriteString(line)
 	}
 	st := &State{Buffer: NewBuffer(nw.String()), DiffBase: NewBuffer(old.String())}
-	track := ui.RGB(0, 0, 255)
+	track := style.RGB(0, 0, 255)
 	st.Scrollbar = ScrollbarStyle{TrackWidth: 14, ThumbWidth: 10, Track: track}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 800, 500)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 800, 500)
 	tt.SetScale(1)
 	tt.Frame()
 	ed := st.ed
@@ -365,11 +366,11 @@ func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 	span := float32(ed.scrollMax()) + ed.viewH
 	y := int(float32(ed.view.heights.top(150))/span*500) + 1
 	// The change's mark is the first 3 DIPs of the 14 DIP bar.
-	if got := img.RGBAAt(800-14+1, y); ui.RGBA(got.R, got.G, got.B, float32(got.A)/255) == track {
+	if got := img.RGBAAt(800-14+1, y); style.RGBA(got.R, got.G, got.B, float32(got.A)/255) == track {
 		t.Fatalf("the track covers the change's mark at y %d", y)
 	}
 	// Below the change, the track shows.
-	if got := img.RGBAAt(800-14+1, 400); ui.RGBA(got.R, got.G, got.B, float32(got.A)/255) != track {
+	if got := img.RGBAAt(800-14+1, 400); style.RGBA(got.R, got.G, got.B, float32(got.A)/255) != track {
 		t.Errorf("the track at y 400 is %v, want %v", got, track)
 	}
 }
@@ -476,7 +477,7 @@ func TestCodeEditorKeepScrollbars(t *testing.T) {
 	}
 	x := float32(600 - scrollbarWidth/2)
 	ct.tt.Move(x, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorText {
+	if c := ct.tt.Cursor(); c != style.CursorText {
 		t.Fatalf("cursor where the bar was %v, want the I-beam", c)
 	}
 	ct.tt.Press(x, 5)
@@ -1109,10 +1110,10 @@ func TestCodeEditorBracketsFar(t *testing.T) {
 func TestCodeEditorSharedBuffer(t *testing.T) {
 	buf := NewBuffer("hello world")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			focus(View(c, a).Style(ui.Style{Grow: 1}))
-			View(c, b).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(ui.Style{Grow: 1}))
+			View(b).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 300)
 	b.Select(6, 11)
@@ -1129,8 +1130,8 @@ func TestCodeEditorSharedBuffer(t *testing.T) {
 
 func TestCodeEditorGutterDigits(t *testing.T) {
 	st := &State{Buffer: NewBuffer("")}
-	tt := newTester(func(c *ui.Context) {
-		View(c, st).Style(fillStyle)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	textOrigin := func(lines int) float32 {
 		st.Buffer.Set(strings.Repeat("x\n", lines-1) + "x")
@@ -1449,12 +1450,12 @@ func TestFindRevealsTheWholeMatchSideways(t *testing.T) {
 	text := long + "\n" + "needle closeDate tail\n"
 	for _, fit := range []bool{false, true} {
 		st := &State{Buffer: NewBuffer(text), FitContent: fit}
-		tt := newTester(func(c *ui.Context) {
+		tt := newTester(func() {
 			if fit {
-				ui.ScrollView(c).Style(fillStyle).Children(func() { View(c, st).Style(ui.Style{NoShrink: true}) })
+				ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(ui.Style{NoShrink: true}) })
 				return
 			}
-			View(c, st).Style(fillStyle)
+			View(st).Style(fillStyle)
 		}, 600, 400)
 		tt.Frame()
 		ed := &st.ed
@@ -1575,10 +1576,10 @@ func TestCodeEditorWrapLanguageChange(t *testing.T) {
 // takes the focus, not its first line.
 func TestFitContentFocusRevealsCaret(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			ui.Box(c).Style(ui.Style{Height: ui.Px(400), NoShrink: true})
-			View(c, st).Style(ui.Style{NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			ui.Box().Style(ui.Style{Height: style.Px(400), NoShrink: true})
+			View(st).Style(ui.Style{NoShrink: true})
 		})
 	}, 600, 400)
 	tt.Frame()

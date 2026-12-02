@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -18,9 +19,9 @@ import (
 // boxes returned.
 func proseTester(t *testing.T, doc *Document, th *Theme, h int) (*ui.Tester, *[]ParagraphBox) {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			EditorBase(c, doc, EditorOptions{FontSize: 10, Theme: th, Label: "Prose"})
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{FontSize: 10, Theme: th, Label: "Prose"})
 		})
 	}, 300, float32(h))
 	if err := tt.Focus("Prose"); err != nil {
@@ -239,7 +240,7 @@ func TestParagraphSpacing(t *testing.T) {
 // TestParagraphSpacingQuoteBar checks that the bar of a quotation starts
 // at its text, below the spacing above it.
 func TestParagraphSpacingQuoteBar(t *testing.T) {
-	bar := ui.RGB(255, 0, 0)
+	bar := style.RGB(255, 0, 0)
 	text := TextOf(para("One"),
 		Paragraph{Style: ParagraphStyle{Quote: true}, Runs: []Run{{Text: "Quoted"}}},
 		Paragraph{Style: ParagraphStyle{Quote: true}, Runs: []Run{{Text: "Quoted again"}}})

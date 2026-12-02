@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/examples/rust-native/adder"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,32 +29,32 @@ type state struct {
 }
 
 var (
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 12}
-	failed = ui.Style{TextColor: ui.Palette.Danger, MaxWidth: 420}
-	muted  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	big    = ui.Style{FontSize: 28, FontWeight: ui.Bold}
-	row    = ui.Style{Direction: ui.Horizontal, Gap: 8}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12}
+	failed = ui.Style{TextColor: s.Palette.Danger, MaxWidth: 420}
+	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	big    = ui.Style{FontSize: 28, FontWeight: s.Bold}
+	row    = ui.Style{Direction: s.Horizontal, Gap: 8}
 	square = ui.Style{Width: 44}
 )
 
-func (s *state) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
+func (s *state) view() {
+	ui.Column().Style(page).Children(func() {
 		if s.err != nil {
-			ui.Text(c, s.err.Error()).Style(failed)
+			ui.Text(s.err.Error()).Style(failed)
 			return
 		}
-		ui.Text(c, adder.Version()).Style(muted)
-		ui.Text(c, func() string {
+		ui.Text(adder.Version()).Style(muted)
+		ui.Text(func() string {
 			n := s.n.Get()
 			return fmt.Sprintf("fibonacci(%d) = %d", n, adder.Fibonacci(n))
 		}).Style(big)
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "−").Label("Previous").Style(square).Disabled(func() bool { return s.n.Get() == 0 }).
+		ui.Row().Style(row).Children(func() {
+			ui.Button("−").Label("Previous").Style(square).Disabled(func() bool { return s.n.Get() == 0 }).
 				OnClick(func() { s.n.Set(s.n.Peek() - 1) })
-			ui.PrimaryButton(c, "+").Label("Next").Style(square).Disabled(func() bool { return s.n.Get() == 93 }).
+			ui.PrimaryButton("+").Label("Next").Style(square).Disabled(func() bool { return s.n.Get() == 93 }).
 				OnClick(func() { s.n.Set(s.n.Peek() + 1) })
 		})
-		ui.Textf(c, "add(40, 2) = %d · %d vowels in “MyGo calls Rust”", adder.Add(40, 2), adder.CountVowels("MyGo calls Rust")).
+		ui.Textf("add(40, 2) = %d · %d vowels in “MyGo calls Rust”", adder.Add(40, 2), adder.CountVowels("MyGo calls Rust")).
 			Style(muted)
 	})
 }

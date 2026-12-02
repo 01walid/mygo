@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,29 +38,29 @@ func newNote(doc document, text string, state mygo.DocumentState) *note {
 }
 
 var (
-	page     = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	conflict = ui.Style{Direction: ui.Horizontal, Align: ui.Center, Padding: ui.Pad(10), Gap: 8, Background: ui.Palette.Warning.Alpha(0.15)}
+	page     = ui.Style{Width: s.Fill, Height: s.Fill}
+	conflict = ui.Style{Direction: s.Horizontal, Align: s.Center, Padding: s.Pad(10), Gap: 8, Background: s.Palette.Warning.Alpha(0.15)}
 	grow     = ui.Style{Grow: 1}
-	editor   = ui.Style{Grow: 1, Height: ui.Px(0), Font: "monospace"}
-	footer   = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(6, 12), Gap: 12}
-	small    = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+	editor   = ui.Style{Grow: 1, Height: s.Px(0), Font: "monospace"}
+	footer   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(6, 12), Gap: 12}
+	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
-func (n *note) view(c *ui.Context) {
+func (n *note) view() {
 	// What is typed goes to the document, which saves it in place.
 	ui.Effect(func() { n.doc.Set(n.text.Get()) })
-	ui.Column(c).Style(page).Children(func() {
-		ui.Show(c, func() bool { return n.state.Get().Conflict }, func() {
-			ui.Row(c).Style(conflict).Children(func() {
-				ui.Text(c, "Another app changed this note. Save to keep yours, or revert to theirs.").Style(grow)
-				ui.Button(c, "Revert").OnClick(func() { go n.doc.Revert() })
-				ui.PrimaryButton(c, "Save").OnClick(func() { go n.doc.SaveAnyway() })
+	ui.Column().Style(page).Children(func() {
+		ui.Show(func() bool { return n.state.Get().Conflict }, func() {
+			ui.Row().Style(conflict).Children(func() {
+				ui.Text("Another app changed this note. Save to keep yours, or revert to theirs.").Style(grow)
+				ui.Button("Revert").OnClick(func() { go n.doc.Revert() })
+				ui.PrimaryButton("Save").OnClick(func() { go n.doc.SaveAnyway() })
 			})
 		})
-		ui.TextArea(c, n.text).Label("Note").Style(editor).Focus()
-		ui.Row(c).Style(footer).Children(func() {
-			ui.Text(c, func() string { return fmt.Sprintf("%d words", len(strings.Fields(n.text.Get()))) }).Style(small.With(grow))
-			ui.Text(c, func() string {
+		ui.TextArea(n.text).Label("Note").Style(editor).Focus()
+		ui.Row().Style(footer).Children(func() {
+			ui.Text(func() string { return fmt.Sprintf("%d words", len(strings.Fields(n.text.Get()))) }).Style(small.With(grow))
+			ui.Text(func() string {
 				switch state := n.state.Get(); {
 				case state.Path == "":
 					return "Not saved"

@@ -36,6 +36,7 @@ import (
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/plugins/game"
 	"github.com/egoist/mygo/plugins/game/gamepad"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,8 +67,8 @@ func newMayoi(withSound bool) *mayoi {
 	return g
 }
 
-func (g *mayoi) view(c *ui.Context) {
-	game.View(c, g).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.Hex("#272c3f")}).Label("Mayoi")
+func (g *mayoi) view() {
+	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#272c3f")}).Label("Mayoi")
 }
 
 func (g *mayoi) start() {
@@ -239,8 +240,8 @@ func (g *mayoi) Draw(p *ui.Painter, r ui.Rect, alpha float64) {
 		x := r.X + r.W/2 + (float32(pu.pos.x)-cam.X)*z
 		y := r.Y + r.H/2 + (float32(pu.pos.y-pu.t*20)-cam.Y)*z
 		fade := float32(1 - pu.t/0.6)
-		center(p, x+1, y+1, span{text: pu.text, size: 13, weight: 700, color: ui.RGBA(0, 0, 0, fade*0.6)})
-		center(p, x, y, span{text: pu.text, size: 13, weight: 700, color: ui.RGBA(255, 240, 200, fade)})
+		center(p, x+1, y+1, span{text: pu.text, size: 13, weight: 700, color: s.RGBA(0, 0, 0, fade*0.6)})
+		center(p, x, y, span{text: pu.text, size: 13, weight: 700, color: s.RGBA(255, 240, 200, fade)})
 	}
 	if w.state != title {
 		g.drawHUD(p, r)
@@ -299,8 +300,8 @@ func (g *mayoi) drawWorld(p *ui.Painter, vis ui.Rect, a float64, tomori vec) {
 		t := w.beatFlash / 0.4
 		rr := float32(w.beatRadius() * (1 - 0.4*t))
 		ring := ui.Rect{X: float32(tomori.x) - rr, Y: float32(tomori.y-5) - rr, W: 2 * rr, H: 2 * rr}
-		p.Fill(ring, ui.RGBA(160, 90, 214, float32(t)*0.18), rr)
-		p.Border(ring, ui.RGBA(220, 190, 255, float32(t)), 2, rr)
+		p.Fill(ring, s.RGBA(160, 90, 214, float32(t)*0.18), rr)
+		p.Border(ring, s.RGBA(220, 190, 255, float32(t)), 2, rr)
 	}
 	for i, s := range w.stones {
 		c := cStone
@@ -314,7 +315,7 @@ func (g *mayoi) drawWorld(p *ui.Painter, vis ui.Rect, a float64, tomori vec) {
 		g.art.draw(p, c, box(s.prev.lerp(s.pos, a), 4+bob), none)
 	}
 	for _, pu := range w.puffs {
-		g.art.draw(p, cPuff+min(int(pu.t/0.32*3), 2), box(pu.pos, 4), imageOptions{Tint: ui.RGBA(255, 255, 255, float32(1-pu.t/0.32))})
+		g.art.draw(p, cPuff+min(int(pu.t/0.32*3), 2), box(pu.pos, 4), imageOptions{Tint: s.RGBA(255, 255, 255, float32(1-pu.t/0.32))})
 	}
 	// The band and the enemies, by their feet, back to front.
 	type figure struct {
@@ -360,7 +361,7 @@ func (g *mayoi) drawWorld(p *ui.Painter, vis ui.Rect, a float64, tomori vec) {
 		}
 		o := imageOptions{FlipX: f.at.x > tomori.x}
 		if e.flash > 0 {
-			o.Tint = ui.RGB(255, 140, 170)
+			o.Tint = s.RGB(255, 140, 170)
 		}
 		g.art.draw(p, c+int(e.phase*speed)%2, box(f.at, 1), o)
 	}
@@ -381,18 +382,18 @@ func (g *mayoi) drawWorld(p *ui.Painter, vis ui.Rect, a float64, tomori vec) {
 }
 
 var (
-	white = ui.RGB(255, 255, 255)
-	muted = ui.RGB(200, 196, 220)
-	gold  = ui.RGB(255, 217, 90)
-	pink  = ui.RGB(246, 184, 207)
+	white = s.RGB(255, 255, 255)
+	muted = s.RGB(200, 196, 220)
+	gold  = s.RGB(255, 217, 90)
+	pink  = s.RGB(246, 184, 207)
 )
 
 // span is a line of text the game draws, in a look of its own.
 type span struct {
 	text    string
 	size    float32
-	weight  ui.Weight
-	color   ui.Color
+	weight  s.Weight
+	color   s.Color
 	spacing float32
 }
 
@@ -401,16 +402,16 @@ type span struct {
 var shaped = map[span]*text.Layout{}
 
 // layout returns s laid out, from shaped.
-func layout(s span) *text.Layout {
-	key := s
-	key.color = ui.Color{}
+func layout(st span) *text.Layout {
+	key := st
+	key.color = s.Color{}
 	if l := shaped[key]; l != nil {
 		return l
 	}
 	if len(shaped) > 512 {
 		clear(shaped) // the times and counts that went by
 	}
-	l := ui.ShapeText(s.text, ui.Style{FontSize: s.size, FontWeight: s.weight, LetterSpacing: s.spacing}, 0)
+	l := ui.ShapeText(st.text, ui.Style{FontSize: st.size, FontWeight: st.weight, LetterSpacing: st.spacing}, 0)
 	shaped[key] = l
 	return l
 }
@@ -437,7 +438,7 @@ func rotation(deg, x, y float32) ui.Matrix {
 	return ui.Matrix{A: cos, B: sin, C: -sin, D: cos, X: x - cos*x + sin*y, Y: y - sin*x - cos*y}
 }
 
-func dim(p *ui.Painter, r ui.Rect) { p.Fill(r, ui.RGBA(14, 12, 28, 0.7), 0) }
+func dim(p *ui.Painter, r ui.Rect) { p.Fill(r, s.RGBA(14, 12, 28, 0.7), 0) }
 
 func clock(sec float64) string { return fmt.Sprintf("%d:%02d", int(sec)/60, int(sec)%60) }
 
@@ -446,7 +447,7 @@ func clock(sec float64) string { return fmt.Sprintf("%d:%02d", int(sec)/60, int(
 func (g *mayoi) drawHUD(p *ui.Painter, r ui.Rect) {
 	w := g.w
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 8}
-	p.Fill(bar, ui.RGBA(0, 0, 0, 0.55), 0)
+	p.Fill(bar, s.RGBA(0, 0, 0, 0.55), 0)
 	bar.W *= float32(w.xp) / float32(w.xpNext)
 	p.Fill(bar, pink, 0)
 	for i := range w.maxHP {
@@ -465,7 +466,7 @@ func (g *mayoi) drawHUD(p *ui.Painter, r ui.Rect) {
 	// The band so far, by the bottom left corner: who has yet to join is a
 	// silhouette.
 	for m := range memberCount {
-		o := imageOptions{Tint: ui.RGBA(0, 0, 0, 0.45)}
+		o := imageOptions{Tint: s.RGBA(0, 0, 0, 0.45)}
 		if m == vocalist || w.joined(m) {
 			o = imageOptions{}
 		}
@@ -473,10 +474,10 @@ func (g *mayoi) drawHUD(p *ui.Painter, r ui.Rect) {
 	}
 	if w.bannerTime > 0 {
 		fade := float32(min(w.bannerTime/0.4, 1))
-		banner := span{text: w.banner, size: 20, weight: 800, color: ui.RGBA(255, 217, 90, fade)}
+		banner := span{text: w.banner, size: 20, weight: 800, color: s.RGBA(255, 217, 90, fade)}
 		bw, bh := measure(banner)
 		y := r.Y + r.H*0.24
-		p.Fill(ui.Rect{X: r.X + (r.W-bw)/2 - 16, Y: y - 8, W: bw + 32, H: bh + 16}, ui.RGBA(14, 12, 28, 0.75*fade), (bh+16)/2)
+		p.Fill(ui.Rect{X: r.X + (r.W-bw)/2 - 16, Y: y - 8, W: bw + 32, H: bh + 16}, s.RGBA(14, 12, 28, 0.75*fade), (bh+16)/2)
 		draw(p, r.X+(r.W-bw)/2, y, banner)
 	}
 }
@@ -521,7 +522,7 @@ func (g *mayoi) drawChoices(p *ui.Painter, r ui.Rect) {
 	}
 	for i, c := range cs {
 		u := upgrades[w.choices[i]]
-		p.Fill(c, ui.RGBA(40, 34, 64, 0.96), 12)
+		p.Fill(c, s.RGBA(40, 34, 64, 0.96), 12)
 		if i == g.pick {
 			p.Border(c, gold, 2, 12)
 		}

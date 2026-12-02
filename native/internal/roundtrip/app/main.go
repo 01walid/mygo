@@ -14,15 +14,16 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/native/internal/roundtrip/check"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func main() {
 	result := ui.NewSignal("running")
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{Title: "Round trip", Content: ui.View(func(c *ui.Context) {
-			ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24)}).Children(func() {
-				ui.Text(c, func() string { return "roundtrip: " + result.Get() }).Style(ui.Style{FontSize: 20})
+		mygo.NewWindow(mygo.WindowOptions{Title: "Round trip", Content: ui.View(func() {
+			ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24)}).Children(func() {
+				ui.Text(func() string { return "roundtrip: " + result.Get() }).Style(ui.Style{FontSize: 20})
 			})
 		})})
 		go func() {

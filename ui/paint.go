@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // continuousCorners curves rounded corners as Apple does, on macOS.
@@ -43,9 +44,9 @@ func (e *engine) paint() {
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
-		bg := e.paintStyle(e.root).Background.resolve(e.theme)
+		bg := e.theme.Resolve(e.paintStyle(e.root).Background)
 		if bg.A == 255 && corner == 0 {
-			cur.Background = bg.scene()
+			cur.Background = sceneColor(bg)
 		}
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{W: float32(pw), H: float32(ph)}, Radii: scene.Uniform(corner * s)})
@@ -263,8 +264,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
 	defer func() { p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID }()
 	p.id = id
-	if st.Opacity.set {
-		p.opacity *= st.Opacity.v
+	if o, ok := st.Opacity.Value(); ok {
+		p.opacity *= o
 	}
 	if p.opacity <= 0 {
 		return
@@ -274,18 +275,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.xf = p.xf.Mul(m.Pixels(p.scale))
 		p.clip = unbounded
 	}
-	if sh := st.Shadow; sh.Color.set && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
+	if sh := st.Shadow; sh.Color.IsSet() && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
 		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
 	}
 	xe := e.ext[id]
 	if xe != nil && xe.material != nil {
 		// The material in place of the background, under the border.
 		xe.material.PaintMaterial(p, box, scene.Uniform(st.Radius))
-		if st.BorderWidth > 0 && st.BorderColor.set {
-			p.fill(box, st.Radius, Transparent, st.BorderWidth, st.BorderColor.resolve(e.theme))
+		if st.BorderWidth > 0 && st.BorderColor.IsSet() {
+			p.fill(box, st.Radius, style.Transparent, st.BorderWidth, e.theme.Resolve(st.BorderColor))
 		}
-	} else if bg := st.Background.resolve(e.theme); bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.set {
-		p.fill(box, st.Radius, bg, st.BorderWidth, st.BorderColor.resolve(e.theme))
+	} else if bg := e.theme.Resolve(st.Background); bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.IsSet() {
+		p.fill(box, st.Radius, bg, st.BorderWidth, e.theme.Resolve(st.BorderColor))
 	}
 	if xe != nil && xe.draw != nil {
 		p.at = id
@@ -299,7 +300,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.focusRing(id, box, st)
 		return
 	}
-	clips := st.Overflow != 0 && st.Overflow != Visible
+	clips := st.Overflow != 0 && st.Overflow != style.Visible
 	ox, oy := x, y
 	if clips {
 		p.pushClip(box, st.Radius)
@@ -354,7 +355,7 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 	if radius > 0 {
 		radius += off + w
 	}
-	p.fill(r, radius, Transparent, w, e.theme.Focus)
+	p.fill(r, radius, style.Transparent, w, e.theme.Focus)
 }
 
 // scrollbars paints the thumbs of a scroll container.
@@ -423,39 +424,39 @@ func (p *Painter) radii(r float32) [4]float32 {
 	return [4]float32{r, r, r, r}
 }
 
-func (p *Painter) fill(r Rect, radius float32, bg Color, bw float32, bc Color) {
-	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners, Color: bg.scene()}
+func (p *Painter) fill(r Rect, radius float32, bg style.Color, bw float32, bc style.Color) {
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners, Color: sceneColor(bg)}
 	if bw > 0 && bc.A > 0 {
 		b := max(round(bw*p.scale), 1)
-		op.Border, op.BorderColor = [4]float32{b, b, b, b}, bc.scene()
+		op.Border, op.BorderColor = [4]float32{b, b, b, b}, sceneColor(bc)
 	}
 	p.add(op)
 }
 
 // Fill paints r in c, its corners rounded by radius.
-func (p *Painter) Fill(r Rect, c Color, radius float32) {
-	p.fill(r, radius, c.resolve(p.e.theme), 0, Color{})
+func (p *Painter) Fill(r Rect, c style.Color, radius float32) {
+	p.fill(r, radius, p.e.theme.Resolve(c), 0, style.Color{})
 }
 
 // Border paints the outline of r, width DIPs wide, inside its edges.
-func (p *Painter) Border(r Rect, c Color, width, radius float32) {
-	p.fill(r, radius, Transparent, width, c.resolve(p.e.theme))
+func (p *Painter) Border(r Rect, c style.Color, width, radius float32) {
+	p.fill(r, radius, style.Transparent, width, p.e.theme.Resolve(c))
 }
 
 // Shadow paints the shadow r casts, as CSS's box-shadow.
-func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c Color) {
-	c = c.resolve(p.e.theme)
+func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
+	c = p.e.theme.Resolve(c)
 	box := Rect{r.X + x - spread, r.Y + y - spread, r.W + 2*spread, r.H + 2*spread}
 	grown := radius
 	if grown > 0 {
 		grown = max(grown+spread, 0)
 	}
 	p.add(scene.Op{Kind: scene.OpShadow, Rect: p.snap(box), Radii: p.radii(grown), Continuous: continuousCorners,
-		Color: c.scene(), Blur: blur * p.scale, Cast: p.snap(r), CastRadii: p.radii(radius)})
+		Color: sceneColor(c), Blur: blur * p.scale, Cast: p.snap(r), CastRadii: p.radii(radius)})
 }
 
 // Line paints a horizontal or vertical line from (x0, y0) to (x1, y1).
-func (p *Painter) Line(x0, y0, x1, y1, width float32, c Color) {
+func (p *Painter) Line(x0, y0, x1, y1, width float32, c style.Color) {
 	r := Rect{min(x0, x1), min(y0, y1), abs32(x1 - x0), abs32(y1 - y0)}
 	if r.W < r.H {
 		r.X -= width / 2
@@ -526,15 +527,15 @@ type textPainter interface {
 }
 
 // Text paints a text laid out with ShapeText at (x, y), in c.
-func (p *Painter) Text(l *text.Layout, x, y float32, c Color) { p.glyphs(l, x, y, c, nil) }
+func (p *Painter) Text(l *text.Layout, x, y float32, c style.Color) { p.glyphs(l, x, y, c, nil) }
 
 // glyphs paints the glyphs of l at (x, y) in c, or in the color colorAt
 // gives the cluster of a glyph, when it gives one.
-func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(cluster int) (Color, bool)) {
+func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt func(cluster int) (style.Color, bool)) {
 	if l == nil {
 		return
 	}
-	c = c.resolve(p.e.theme)
+	c = p.e.theme.Resolve(c)
 	if c.A == 0 && colorAt == nil {
 		return
 	}
@@ -542,7 +543,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(clu
 	s := p.scale
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	start := int32(len(p.s.Glyphs))
-	gc := c.Alpha(p.opacity).scene()
+	gc := sceneColor(c.Alpha(p.opacity))
 	base, baseShade := gc, shade
 	for li := range l.Lines {
 		line := &l.Lines[li]
@@ -559,8 +560,8 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(clu
 			if colorAt != nil {
 				gc, shade = base, baseShade
 				if sc, ok := colorAt(g.Cluster); ok {
-					rc := sc.resolve(p.e.theme)
-					gc, shade = rc.Alpha(p.opacity).scene(), text.ShadeOf(rc.R, rc.G, rc.B)
+					rc := p.e.theme.Resolve(sc)
+					gc, shade = sceneColor(rc.Alpha(p.opacity)), text.ShadeOf(rc.R, rc.G, rc.B)
 				}
 				if gc.A == 0 {
 					continue

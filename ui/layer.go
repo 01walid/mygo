@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // A layer is a root of elements above the window's content: a popover, a
@@ -93,7 +94,7 @@ const (
 // the window.
 type Placement struct {
 	Side   Side
-	Align  Align
+	Align  style.Align
 	Offset float32
 }
 
@@ -312,9 +313,9 @@ func (e *engine) layoutLayer(l *layer) {
 	along := func(start, size, length, room float32) float32 {
 		var v float32
 		switch l.place.Align {
-		case Center:
+		case style.Center:
 			v = start + size/2 - length/2
-		case End:
+		case style.End:
 			v = start + size - length
 		default:
 			v = start
@@ -381,7 +382,8 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		if !l.gone {
 			l.gone = true
 			if l.dismiss != nil {
-				e.host.post(l.dismiss)
+				dismiss := l.dismiss
+				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
 		return Rect{}, e.n(l.root).laid
@@ -451,7 +453,7 @@ func (e *engine) pressOutside(p Point) bool {
 			return false
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {
-			handle(l.dismiss)
+			e.handle(l.dismiss)
 		}
 		if l.flags&(layerModal|layerSwallow) != 0 {
 			return true
@@ -467,7 +469,7 @@ func (e *engine) escapeLayer() bool {
 	for i := len(e.layers) - 1; i >= 0; i-- {
 		l := e.layers[i]
 		if l.flags&layerEscape != 0 && l.dismiss != nil {
-			handle(l.dismiss)
+			e.handle(l.dismiss)
 			return true
 		}
 		if l.flags&layerModal != 0 {
@@ -559,6 +561,6 @@ func (e *engine) runTimers(now time.Time) {
 		}
 		t := e.timers[i]
 		e.timers = slices.Delete(e.timers, i, i+1)
-		handle(t.fn)
+		e.handle(t.fn)
 	}
 }

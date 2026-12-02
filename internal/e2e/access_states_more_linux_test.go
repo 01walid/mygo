@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,23 +22,23 @@ import (
 // or AccessSelected (both chosenCell in 1.0, through Access).
 func TestAccessControlsPopupSortSelected(t *testing.T) {
 	var frames atomic.Int32
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Column(c).Role(ui.RoleGroup).Label("Highlights").Access(func(n *platform.AccessNode) { n.RoleDescription = "carousel" })
-			ui.Button(c, "Details").Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpandable | platform.AccessExpanded })
-			ui.Column(c).Role(platform.RoleRegion).Label("More details").Children(func() {
-				ui.Text(c, "Shipped today")
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Column().Role(ui.RoleGroup).Label("Highlights").Access(func(n *platform.AccessNode) { n.RoleDescription = "carousel" })
+			ui.Button("Details").Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpandable | platform.AccessExpanded })
+			ui.Column().Role(platform.RoleRegion).Label("More details").Children(func() {
+				ui.Text("Shipped today")
 			})
-			ui.Button(c, "Fruit").Access(func(n *platform.AccessNode) { n.HasPopup = platform.PopupListBox })
-			ui.Column(c).Role(ui.RoleTable).Label("November").Children(func() {
-				ui.Row(c).Role(ui.RoleRow).Style(ui.Style{Gap: 8}).Children(func() {
-					ui.Text(c, "Day").Role(ui.RoleColumnHeader).Access(func(n *platform.AccessNode) { n.States |= platform.AccessSortOther })
+			ui.Button("Fruit").Access(func(n *platform.AccessNode) { n.HasPopup = platform.PopupListBox })
+			ui.Column().Role(ui.RoleTable).Label("November").Children(func() {
+				ui.Row().Role(ui.RoleRow).Style(ui.Style{Gap: 8}).Children(func() {
+					ui.Text("Day").Role(ui.RoleColumnHeader).Access(func(n *platform.AccessNode) { n.States |= platform.AccessSortOther })
 				})
-				ui.Row(c).Role(ui.RoleRow).Style(ui.Style{Gap: 8}).Children(func() {
-					ui.Text(c, "1").Role(ui.RoleCell).Access(chosenCell(false))
-					ui.Text(c, "2").Role(ui.RoleCell).Access(chosenCell(true))
-					ui.Text(c, "3").Role(ui.RoleCell).Access(chosenCell(true))
-					ui.Text(c, "4").Role(ui.RoleCell).Access(chosenCell(false))
+				ui.Row().Role(ui.RoleRow).Style(ui.Style{Gap: 8}).Children(func() {
+					ui.Text("1").Role(ui.RoleCell).Access(chosenCell(false))
+					ui.Text("2").Role(ui.RoleCell).Access(chosenCell(true))
+					ui.Text("3").Role(ui.RoleCell).Access(chosenCell(true))
+					ui.Text("4").Role(ui.RoleCell).Access(chosenCell(false))
 				})
 			})
 		})

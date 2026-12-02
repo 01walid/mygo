@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // NativeGlassSpec is how an element asks for the system's glass
@@ -12,7 +13,7 @@ import (
 // none.
 type NativeGlassSpec struct {
 	Style int
-	Tint  Color
+	Tint  style.Color
 }
 
 // NativeGlassSupported reports whether the window's surface draws the
@@ -127,7 +128,7 @@ func (g *glasses) place() {
 			continue
 		}
 		var tint *platform.Color
-		if t := ge.spec.Tint.resolve(e.theme); t.A > 0 {
+		if t := e.theme.Resolve(ge.spec.Tint); t.A > 0 {
 			tint = &platform.Color{R: t.R, G: t.G, B: t.B, A: t.A}
 		}
 		r := float64(e.style(ge.id).Radius)

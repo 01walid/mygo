@@ -1,6 +1,10 @@
 package ui
 
-import "math"
+import (
+	"math"
+
+	"github.com/egoist/mygo/style"
+)
 
 // inf is an unbounded size.
 const inf = float32(1e30)
@@ -144,11 +148,11 @@ func (s *Style) edges() (l, t, r, b float32) {
 }
 
 // clampSize bounds v by the min and max lengths within base.
-func clampSize(v float32, mn, mx Length, base float32) float32 {
-	if m, ok := mx.resolve(base); ok && v > m {
+func clampSize(v float32, mn, mx style.Length, base float32) float32 {
+	if m, ok := mx.Resolve(base); ok && v > m {
 		v = m
 	}
-	if m, ok := mn.resolve(base); ok && v < m {
+	if m, ok := mn.Resolve(base); ok && v < m {
 		v = m
 	}
 	return max(v, 0)
@@ -157,11 +161,11 @@ func clampSize(v float32, mn, mx Length, base float32) float32 {
 // scrolls reports whether the style scrolls horizontally and vertically.
 func (s *Style) scrolls() (x, y bool) {
 	switch s.Overflow {
-	case Scroll:
+	case style.Scroll:
 		return false, true
-	case ScrollX:
+	case style.ScrollX:
 		return true, false
-	case ScrollBoth:
+	case style.ScrollBoth:
 		return true, true
 	}
 	return false, false
@@ -179,8 +183,8 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	}
 	e.stats.Measured++
 	s := e.style(id)
-	w, hasW := s.Width.resolve(maxW)
-	h, hasH := s.Height.resolve(maxH)
+	w, hasW := s.Width.Resolve(maxW)
+	h, hasH := s.Height.Resolve(maxH)
 	l, t, r, b := s.edges()
 	var cw, ch float32
 	if !hasW || !hasH {
@@ -211,7 +215,7 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 			}
 			cw = float32(math.Ceil(float64(cw)))
 		} else if m := e.measurer(id); m != nil {
-			if mx, ok := s.MaxWidth.resolve(maxW); ok && iw < inf {
+			if mx, ok := s.MaxWidth.Resolve(maxW); ok && iw < inf {
 				iw = min(iw, max(mx-l-r, 0))
 			}
 			cw, ch = m.measureContent(iw, ih)
@@ -272,7 +276,7 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		// estimated: it does not measure them.
 		return e.ext[id].virt.contentSize()
 	}
-	row := s.Direction == Horizontal
+	row := s.Direction == style.Horizontal
 	sx, sy := s.scrolls()
 	if sx {
 		iw = inf
@@ -283,7 +287,7 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 	var main, cross float32
 	count := 0
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		if e.style(c).Position == Absolute {
+		if e.style(c).Position == style.Absolute {
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
@@ -342,7 +346,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	s := e.style(id)
 	l, t, r, b := s.edges()
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
-	row := s.Direction == Horizontal
+	row := s.Direction == style.Horizontal
 	sx, sy := s.scrolls()
 	mainSize, crossSize := ih, iw
 	if row {
@@ -359,7 +363,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	var total, grow, shrinkable float32
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
-		if cs.Position == Absolute {
+		if cs.Position == style.Absolute {
 			continue
 		}
 		mw, mh := iw, ih
@@ -414,14 +418,14 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			align = s.Align
 		}
 		if align == 0 {
-			align = Stretch
+			align = style.Stretch
 		}
-		_, fixedCross := cs.Height.resolve(ih)
+		_, fixedCross := cs.Height.Resolve(ih)
 		if row {
 			k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
 		} else {
 			k.main = clampSize(k.main, cs.MinHeight, cs.MaxHeight, ih)
-			_, fixedCross = cs.Width.resolve(iw)
+			_, fixedCross = cs.Width.Resolve(iw)
 		}
 		if k.main != k.basis {
 			// A text wraps anew at its new width, and so is taller.
@@ -431,7 +435,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 				k.cross, _ = e.measure(k.id, iw, k.main)
 			}
 		}
-		if align == Stretch && !fixedCross && !scrollCross {
+		if align == style.Stretch && !fixedCross && !scrollCross {
 			if row {
 				k.cross = clampSize(crossSize, cs.MinHeight, cs.MaxHeight, ih)
 			} else {
@@ -446,18 +450,18 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	if free > 0 {
 		n := float32(len(kids))
 		switch s.Justify {
-		case JustifyCenter:
+		case style.Center:
 			pos = free / 2
-		case JustifyEnd:
+		case style.End:
 			pos = free
-		case SpaceBetween:
+		case style.SpaceBetween:
 			if len(kids) > 1 {
 				between = free / (n - 1)
 			}
-		case SpaceAround:
+		case style.SpaceAround:
 			between = free / n
 			pos = between / 2
-		case SpaceEvenly:
+		case style.SpaceEvenly:
 			between = free / (n + 1)
 			pos = between
 		}
@@ -468,9 +472,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 		var off float32
 		switch k.align {
-		case Center:
+		case style.Center:
 			off = (crossSize - k.cross) / 2
-		case End:
+		case style.End:
 			off = crossSize - k.cross
 		}
 		if scrollCross {
@@ -490,21 +494,21 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	// Out of the flow: placed from the edges.
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
-		if cs.Position != Absolute {
+		if cs.Position != style.Absolute {
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
-		left, hasL := cs.Left.resolve(iw)
-		right, hasR := cs.Right.resolve(iw)
-		top, hasT := cs.Top.resolve(ih)
-		bottom, hasB := cs.Bottom.resolve(ih)
+		left, hasL := cs.Left.Resolve(iw)
+		right, hasR := cs.Right.Resolve(iw)
+		top, hasT := cs.Top.Resolve(ih)
+		bottom, hasB := cs.Bottom.Resolve(ih)
 		if hasL && hasR {
-			if _, fixed := cs.Width.resolve(iw); !fixed {
+			if _, fixed := cs.Width.Resolve(iw); !fixed {
 				cw = max(w-left-right, 0)
 			}
 		}
 		if hasT && hasB {
-			if _, fixed := cs.Height.resolve(ih); !fixed {
+			if _, fixed := cs.Height.Resolve(ih); !fixed {
 				ch = max(h-top-bottom, 0)
 			}
 		}
@@ -533,7 +537,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 type kid struct {
 	id                 nodeID
 	main, cross, basis float32
-	align              Align
+	align              style.Align
 }
 
 // place moves id to (x, y) in its flow parent, marking it to paint where

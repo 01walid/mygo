@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // menuApp is a row with a context menu, as a file in a list.
@@ -16,7 +17,7 @@ type menuApp struct {
 	drawn  bool
 }
 
-func (a *menuApp) view(c *Context) {
+func (a *menuApp) view() {
 	if a.pinned == nil {
 		a.pinned, a.locked = NewSignal(false), NewSignal(true)
 	}
@@ -35,22 +36,22 @@ func (a *menuApp) view(c *Context) {
 			m.Item("Date")
 		})
 	}
-	Column(c).Style(Style{Padding: Pad(20), Gap: 10, Align: Start}).Children(func() {
-		row := Row(c).Style(Style{Padding: Pad(8)}).Focusable().Label("Report.pdf").Children(func() {
-			Text(c, "Report.pdf")
+	Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+		row := Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report.pdf").Children(func() {
+			Text("Report.pdf")
 		})
 		if a.drawn {
 			row.PopoverMenu(build)
 		} else {
 			row.ContextMenu(build)
 		}
-		Text(c, func() string {
+		Text(func() string {
 			if a.pinned.Get() {
 				return "pinned"
 			}
 			return "loose"
 		})
-		Box(c).Label("plain").Style(Style{Width: 60, Height: 30}).OnClick(func() {})
+		Box().Label("plain").Style(Style{Width: 60, Height: 30}).OnClick(func() {})
 	})
 }
 
@@ -122,11 +123,11 @@ func TestContextMenu(t *testing.T) {
 
 func TestInnermostContextMenu(t *testing.T) {
 	var got string
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
-			Text(c, "outer")
-			Box(c).Style(Style{Padding: Pad(10)}).Children(func() {
-				Text(c, "inner")
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Text("outer")
+			Box().Style(Style{Padding: style.Pad(10)}).Children(func() {
+				Text("inner")
 			}).ContextMenu(func(m *Menu) { m.Item("Inner").OnClick(func() { got = "inner" }) })
 		}).ContextMenu(func(m *Menu) { m.Item("Outer").OnClick(func() { got = "outer" }) })
 	}, 300, 300)
@@ -144,8 +145,8 @@ func TestInnermostContextMenu(t *testing.T) {
 
 func TestMenuButton(t *testing.T) {
 	var got []string
-	tt := NewTester(func(c *Context) {
-		MenuButton(c, "Edit", func(m *Menu) {
+	tt := NewTester(func() {
+		MenuButton("Edit", func(m *Menu) {
 			m.Item("Copy").OnClick(func() { got = append(got, "copy") })
 		})
 	}, 300, 300)
@@ -317,8 +318,8 @@ func TestPopoverMenuPointer(t *testing.T) {
 }
 
 func TestPopoverMenuSameLetterAgain(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		PopoverMenuButton(c, "Edit", func(m *Menu) {
+	tt := NewTester(func() {
+		PopoverMenuButton("Edit", func(m *Menu) {
 			for _, s := range []string{"Open", "Copy", "Cut", "Close"} {
 				m.Item(s)
 			}
@@ -345,13 +346,13 @@ func TestPopoverMenuSameLetterAgain(t *testing.T) {
 
 func TestPopoverMenuButtonOpensBelowAndFlips(t *testing.T) {
 	for _, bottom := range []bool{false, true} {
-		tt := NewTester(func(c *Context) {
-			st := Style{Height: Fill, Padding: Pad(10)}
+		tt := NewTester(func() {
+			st := Style{Height: style.Fill, Padding: style.Pad(10)}
 			if bottom {
-				st.Justify = JustifyEnd
+				st.Justify = style.End
 			}
-			Column(c).Style(st).Children(func() {
-				PopoverMenuButton(c, "Edit", func(m *Menu) {
+			Column().Style(st).Children(func() {
+				PopoverMenuButton("Edit", func(m *Menu) {
 					m.Item("Copy")
 					m.Item("Paste")
 				})
@@ -374,12 +375,12 @@ func TestPopoverMenuButtonOpensBelowAndFlips(t *testing.T) {
 }
 
 func TestPopoverMenuMakesOnlyItsNodes(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
+	tt := NewTester(func() {
+		Column().Children(func() {
 			for i := range 200 {
-				Button(c, "b"+string(rune('a'+i%26)))
+				Button("b" + string(rune('a'+i%26)))
 			}
-			PopoverMenuButton(c, "Edit", func(m *Menu) {
+			PopoverMenuButton("Edit", func(m *Menu) {
 				m.Item("Copy")
 				m.Item("Paste")
 			})

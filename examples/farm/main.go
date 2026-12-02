@@ -24,6 +24,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/game"
 	"github.com/egoist/mygo/plugins/game/gamepad"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,8 +72,8 @@ func (g *farm) setMusic(on bool) {
 	}
 }
 
-func (g *farm) view(c *ui.Context) {
-	game.View(c, g).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.Hex("#4b9a2a")}).Label("Farm")
+func (g *farm) view() {
+	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#4b9a2a")}).Label("Farm")
 }
 
 // Update steps the world: the keys and the gamepad walk and act, then
@@ -150,9 +151,9 @@ func (g *farm) readPad() {
 
 // night is the shade over the world at the light of the hour: the night
 // is blue.
-func (g *farm) night() ui.Color {
+func (g *farm) night() s.Color {
 	light, _ := g.w.daylight()
-	return ui.RGBA(20, 30, 90, float32(0.55*(1-light)))
+	return s.RGBA(20, 30, 90, float32(0.55*(1-light)))
 }
 
 // Draw draws the world through a camera that follows the farmer, within
@@ -267,8 +268,8 @@ func (g *farm) farmer() sprite {
 // drawHUD draws, over the world, the coins and the hour, and the toolbar.
 func (g *farm) drawHUD(p *ui.Painter, r ui.Rect) {
 	w := g.w
-	panel := ui.RGBA(20, 18, 30, 0.75)
-	white, muted := ui.RGB(255, 255, 255), ui.RGB(200, 200, 215)
+	panel := s.RGBA(20, 18, 30, 0.75)
+	white, muted := s.RGB(255, 255, 255), s.RGB(200, 200, 215)
 	_, hour := w.daylight()
 	p.Fill(ui.Rect{X: r.X + 12, Y: r.Y + 12, W: 168, H: 40}, panel, 10)
 	g.art.draw(p, g.art.cell(cCoin), ui.Rect{X: r.X + 18, Y: r.Y + 16, W: 32, H: 32})
@@ -283,8 +284,8 @@ func (g *farm) drawHUD(p *ui.Painter, r ui.Rect) {
 		x := bx + 8 + float32(i)*(slot+gap)
 		box := ui.Rect{X: x, Y: by + 8, W: slot, H: slot}
 		if tool(i) == w.tool {
-			p.Fill(box, ui.RGBA(255, 255, 255, 0.15), 8)
-			p.Border(box, ui.RGB(251, 242, 54), 2, 8)
+			p.Fill(box, s.RGBA(255, 255, 255, 0.15), 8)
+			p.Border(box, s.RGB(251, 242, 54), 2, 8)
 		}
 		g.art.draw(p, g.art.cell(icon), ui.Rect{X: x + 4, Y: by + 12, W: slot - 8, H: slot - 8})
 		p.Text(ui.ShapeText(fmt.Sprint(i+1), ui.Style{FontSize: 11}, 0), x+4, by+10, muted)

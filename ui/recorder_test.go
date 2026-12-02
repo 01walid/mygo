@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // TestRecorderSize makes frames of the size asked for, whatever the
@@ -13,7 +15,7 @@ func TestRecorderSize(t *testing.T) {
 		w, h  int
 		scale float32
 	}{{1920, 1080, 1}, {1920, 1080, 2}, {1920, 1080, 1.5}, {1080, 1920, 3}, {1001, 777, 1.25}, {7, 3, 2.5}} {
-		r := NewRecorder(func(c *Context) { Box(c).Style(Style{Width: Fill, Height: Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
+		r := NewRecorder(func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
 		s := r.Frame(0, nil)
 		if s.Width != c.w || s.Height != c.h {
 			t.Errorf("%d×%d at scale %v: a frame of %d×%d", c.w, c.h, c.scale, s.Width, s.Height)
@@ -31,13 +33,13 @@ func TestRecorderClock(t *testing.T) {
 	runs := 0
 	show := NewSignal(false)
 	var box Element
-	r := NewRecorder(func(c *Context) {
+	r := NewRecorder(func() {
 		runs++
-		box = Box(c).Style(func() Style {
-			s := Style{Width: Px(10), Height: Px(10), Background: RGB(0, 0, 0), Opacity: Frac(0),
+		box = Box().Style(func() Style {
+			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
 				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
 			if show.Get() {
-				s.Opacity = Frac(1)
+				s.Opacity = style.Frac(1)
 			}
 			return s
 		})
@@ -59,7 +61,7 @@ func TestRecorderClock(t *testing.T) {
 		t.Errorf("the view's clock is %v after 16 frames", d)
 	}
 	// Half a second after the target changed at frame 1.
-	if o := r.e.paintStyle(box.id).Opacity.v; math.Abs(float64(o)-0.5) > 0.01 {
+	if o := fracV(r.e.paintStyle(box.id).Opacity); math.Abs(float64(o)-0.5) > 0.01 {
 		t.Errorf("half way through a linear fade of a second: %v", o)
 	}
 	// A time earlier than the last frame's is that time.
@@ -69,12 +71,12 @@ func TestRecorderClock(t *testing.T) {
 	}
 	// The same frames, made again.
 	again := NewSignal(false)
-	r2 := NewRecorder(func(c *Context) {
-		Box(c).Style(func() Style {
-			s := Style{Width: Px(10), Height: Px(10), Background: RGB(0, 0, 0), Opacity: Frac(0),
+	r2 := NewRecorder(func() {
+		Box().Style(func() Style {
+			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
 				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
 			if again.Get() {
-				s.Opacity = Frac(1)
+				s.Opacity = style.Frac(1)
 			}
 			return s
 		})
@@ -83,7 +85,7 @@ func TestRecorderClock(t *testing.T) {
 	r2.Frame(0, nil)
 	r2.Frame(time.Second/30, func() { again.Set(true) })
 	r2.Frame(16*time.Second/30, nil)
-	if a, b := r.e.paintStyle(box.id).Opacity.v, r2.e.paintStyle(r2.e.n(r2.e.root).first).Opacity.v; a != b {
+	if a, b := fracV(r.e.paintStyle(box.id).Opacity), fracV(r2.e.paintStyle(r2.e.n(r2.e.root).first).Opacity); a != b {
 		t.Errorf("made again, the frame shows %v, not %v", b, a)
 	}
 }
@@ -92,8 +94,9 @@ func TestRecorderClock(t *testing.T) {
 // frame's time, within the frame.
 func TestRecorderSettles(t *testing.T) {
 	label := NewSignal("before")
-	r := NewRecorder(func(c *Context) {
-		Textf(c, "%s", label)
+	r := NewRecorder(func() {
+		c := cur()
+		Textf("%s", label)
 		c.After(0, func() { label.Set("after") })
 	}, RecorderOptions{Width: 100, Height: 50})
 	defer r.Close()
@@ -110,7 +113,7 @@ func TestRecorderSettles(t *testing.T) {
 }
 
 func TestRecorderClose(t *testing.T) {
-	r := NewRecorder(func(c *Context) { Text(c, "x") }, RecorderOptions{Width: 50, Height: 50})
+	r := NewRecorder(func() { Text("x") }, RecorderOptions{Width: 50, Height: 50})
 	r.Frame(0, nil)
 	r.Close()
 	r.Close()

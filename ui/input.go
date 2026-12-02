@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // macOS is set on macOS, where Control-click is a right-click.
@@ -20,7 +21,7 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 			return false
 		}
 		if x := e.ext[id]; x != nil && x.onMenu != nil {
-			handle(func() { x.onMenu(p, keys) })
+			e.handle(func() { x.onMenu(p, keys) })
 			return true
 		}
 	}
@@ -78,12 +79,15 @@ type shortcut struct {
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
 // unless the element with the focus takes it, for as long as the component
 // calling it lasts.
-func Shortcut(c *Context, mods Modifiers, key Key, fn func()) {
-	shortcutWhen(c, mods, key, nil, fn)
+func Shortcut(mods Modifiers, key Key, fn func()) {
+	shortcutWhen(here(), mods, key, nil, fn)
 }
 
 // shortcutWhen is Shortcut taking the key only while when reports true.
 func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) {
+	if c.parent == 0 {
+		panic(madeOutside())
+	}
 	e := c.e
 	s := &shortcut{mods, key, fn, c.parent, when}
 	e.shortcuts = append(e.shortcuts, s)
@@ -137,7 +141,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != Visible {
+		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
 			return 0
 		}
 	}
@@ -176,6 +180,7 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // event handles an input event of the surface, and reports whether the
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
+	defer e.ctx.enter()()
 	if inspectorBuilt && e.insp != nil {
 		if e.insp.event(&ev) {
 			return false
@@ -260,7 +265,7 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 // not only while pressed, as a rich text does over its links: it returns
 // the cursor there, 0 for its element's.
 type pointerTracker interface {
-	pointerOver(x, y float32) Cursor
+	pointerOver(x, y float32) style.Cursor
 }
 
 // track tells the hovered node's widget where the pointer is, if it
@@ -271,7 +276,7 @@ func (e *engine) track(p Point) {
 		if xe := e.ext[id]; xe != nil && xe.onMove != nil {
 			r := e.absRect(id)
 			fn := xe.onMove
-			handle(func() { fn(p.X-r.X, p.Y-r.Y) })
+			e.handle(func() { fn(p.X-r.X, p.Y-r.Y) })
 			break
 		}
 	}
@@ -292,8 +297,8 @@ func (e *engine) track(p Point) {
 	}
 	r := e.absRect(id)
 	p = e.unpose(id, p)
-	var c Cursor
-	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
+	var c style.Cursor
+	e.handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 {
 		e.updateCursor()
 	} else if c != e.cursor {
@@ -325,7 +330,7 @@ func (e *engine) setHover(id nodeID) {
 		}
 		e.setState(a, stateHover, false)
 		if x := e.ext[a]; x != nil && x.onHover != nil {
-			handle(func() { x.onHover(false) })
+			e.handle(func() { x.onHover(false) })
 		}
 		return false
 	})
@@ -339,7 +344,7 @@ func (e *engine) setHover(id nodeID) {
 			e.setState(a, stateHover, true)
 		}
 		if x := e.ext[a]; x != nil && x.onHover != nil {
-			handle(func() { x.onHover(true) })
+			e.handle(func() { x.onHover(true) })
 		}
 		return false
 	})
@@ -352,7 +357,7 @@ func (e *engine) setHover(id nodeID) {
 // updateCursor shows the cursor of the innermost hovered node that sets
 // one.
 func (e *engine) updateCursor() {
-	c := CursorDefault
+	c := style.CursorDefault
 	e.chain(e.hovered, func(a nodeID) bool {
 		if cur := e.style(a).Cursor; cur != 0 {
 			c = cur
@@ -438,7 +443,7 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	r := e.absRect(id)
 	at := e.unpose(id, p)
 	ev := PointerEvent{Kind: k, X: at.X - r.X, Y: at.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods}
-	handle(func() { x.onPointer(ev) })
+	e.handle(func() { x.onPointer(ev) })
 }
 
 // pointerUp releases a press, clicking what it pressed if the pointer is
@@ -465,7 +470,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, 0)
 	if !canceled && button == 0 && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
-			handle(x.onClick)
+			e.handle(x.onClick)
 		}
 	}
 	e.rehover()
@@ -477,7 +482,7 @@ func (e *engine) activate(id nodeID) bool {
 		return false
 	}
 	if x := e.ext[id]; x != nil && x.onClick != nil {
-		handle(x.onClick)
+		e.handle(x.onClick)
 		return true
 	}
 	return false
@@ -502,13 +507,13 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	if old != 0 && e.n(old).flags&flagRemoved == 0 {
 		if x := e.ext[old]; x != nil {
 			if ed, ok := x.widget.(textEditor); ok {
-				handle(ed.blur)
+				e.handle(ed.blur)
 			}
 		}
 		e.setState(old, stateFocused|stateFocusVisible, false)
 		e.mark(old, dirtyPaint)
 		if x := e.ext[old]; x != nil && x.onFocus != nil {
-			handle(func() { x.onFocus(false) })
+			e.handle(func() { x.onFocus(false) })
 		}
 	}
 	if id != 0 {
@@ -516,7 +521,7 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		e.setState(id, stateFocusVisible, keyboard)
 		e.mark(id, dirtyPaint)
 		if x := e.ext[id]; x != nil && x.onFocus != nil {
-			handle(func() { x.onFocus(true) })
+			e.handle(func() { x.onFocus(true) })
 		}
 	}
 	e.mark(e.root, dirtyAccess)
@@ -535,7 +540,7 @@ func (e *engine) key(k KeyEvent) bool {
 	took := false
 	e.chain(e.focused, func(a nodeID) bool {
 		if x := e.ext[a]; x != nil && x.onKey != nil {
-			handle(func() { took = x.onKey(k) })
+			e.handle(func() { took = x.onKey(k) })
 		}
 		return took
 	})
@@ -556,7 +561,7 @@ func (e *engine) key(k KeyEvent) bool {
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
 		s := e.shortcuts[i]
 		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
-			handle(s.fn)
+			e.handle(s.fn)
 			return true
 		}
 	}
@@ -622,7 +627,7 @@ func (e *engine) reveal(id nodeID) {
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
 			var st platform.TextInputState
-			handle(func() { st = ed.inputState() })
+			e.handle(func() { st = ed.inputState() })
 			if c := st.Caret; st.Active && c.H > 0 {
 				r = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
 			}
@@ -681,7 +686,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
 			took := false
-			handle(func() { took = x.onScroll(hdx, hdy) })
+			e.handle(func() { took = x.onScroll(hdx, hdy) })
 			if took {
 				return
 			}

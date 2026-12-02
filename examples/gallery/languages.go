@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	// MyGo's own strings in the languages of the gallery that MyGo is
@@ -35,17 +36,18 @@ func languageName(tag string) string {
 }
 
 var (
-	langRow   = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	langLabel = ui.Style{Width: 150, NoShrink: true, TextColor: ui.Palette.TextMuted}
-	tagLabel  = ui.Style{Width: 90, NoShrink: true, TextColor: ui.Palette.TextMuted}
+	langRow   = ui.Style{Direction: s.Horizontal, Gap: 12}
+	langLabel = ui.Style{Width: 150, NoShrink: true, TextColor: s.Palette.TextMuted}
+	tagLabel  = ui.Style{Width: 90, NoShrink: true, TextColor: s.Palette.TextMuted}
 	number    = ui.Style{Width: 150, NoShrink: true}
-	detail    = ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+	detail    = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
 )
 
 // languages is the Languages page: a menu of languages, as an app's
 // settings would have one, and numbers and dates in the language chosen.
-func (g *gallery) languages(c *ui.Context) {
-	ui.Text(c, "The window shows one language: MyGo's controls, its menus and the formats of numbers and dates follow it. The gallery's own text stays English.").Style(muted)
+func (g *gallery) languages() {
+	c := ui.Current()
+	ui.Text("The window shows one language: MyGo's controls, its menus and the formats of numbers and dates follow it. The gallery's own text stays English.").Style(muted)
 	// The language the page formats in: the one chosen, else the window's.
 	locale := func() string {
 		if l := g.language.Get(); l != "" {
@@ -56,7 +58,7 @@ func (g *gallery) languages(c *ui.Context) {
 		}
 		return "en"
 	}
-	card(c, "Language", func() {
+	card("Language", func() {
 		options := append([]string{""}, galleryLanguages...)
 		options = append(options, i18n.PseudoAccents, i18n.PseudoBidi)
 		var names []string
@@ -73,16 +75,16 @@ func (g *gallery) languages(c *ui.Context) {
 				mygo.App.SetLocale(tag)
 			}
 		})
-		ui.Row(c).Style(row.With(ui.Style{Gap: 10})).Children(func() {
-			ui.Text(c, "Language")
-			ui.Select(c, chosen, names).Label("Language")
+		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+			ui.Text("Language")
+			ui.Select(chosen, names).Label("Language")
 		})
-		ui.Text(c, func() string {
+		ui.Text(func() string {
 			l := locale()
 			return fmt.Sprintf("Shows %s, %s; weeks start on %s, %d hours.", l, i18n.Direction(l), i18n.FirstWeekday(l), i18n.HourCycle(l))
 		}).Style(detail)
 	})
-	card(c, "Numbers and dates", func() {
+	card("Numbers and dates", func() {
 		for _, r := range []struct {
 			label  string
 			format func(l string, now time.Time) string
@@ -109,24 +111,24 @@ func (g *gallery) languages(c *ui.Context) {
 				return strings.Join(months[:], " ")
 			}},
 		} {
-			ui.Row(c).Style(langRow).Children(func() {
-				ui.Text(c, r.label).Style(langLabel)
-				ui.Text(c, func() string { return r.format(locale(), g.now.Get()) }).Selectable()
+			ui.Row().Style(langRow).Children(func() {
+				ui.Text(r.label).Style(langLabel)
+				ui.Text(func() string { return r.format(locale(), g.now.Get()) }).Selectable()
 			})
 		}
 	})
-	card(c, "The same, in other locales", func() {
+	card("The same, in other locales", func() {
 		for _, l := range []string{"en-US", "en-GB", "de-DE", "fr-FR", "hi-IN", "ar-EG", "fa-IR", "ja-JP", "zh-Hans-CN"} {
-			ui.Row(c).Style(langRow).Children(func() {
-				ui.Text(c, l).Style(tagLabel)
-				ui.Text(c, i18n.FormatNumber(l, 1234567.891, i18n.NumberOptions{})).Style(number)
-				ui.Text(c, func() string {
+			ui.Row().Style(langRow).Children(func() {
+				ui.Text(l).Style(tagLabel)
+				ui.Text(i18n.FormatNumber(l, 1234567.891, i18n.NumberOptions{})).Style(number)
+				ui.Text(func() string {
 					return i18n.FormatDate(l, g.now.Get(), i18n.DateOptions{Date: i18n.MediumStyle, Time: i18n.ShortStyle})
 				}).Style(grow)
 			})
 		}
 	})
-	card(c, "Controls", func() {
-		notYet(c, "Calendar, DateInput, TimeInput and SearchField, which say MyGo's own strings in the language; and right-to-left layout")
+	card("Controls", func() {
+		notYet("Calendar, DateInput, TimeInput and SearchField, which say MyGo's own strings in the language; and right-to-left layout")
 	})
 }

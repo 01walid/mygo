@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // A virtual container makes only the rows in its view, and a few beyond
@@ -99,7 +100,7 @@ type virtual[T any, K comparable] struct {
 	// gen counts the changes of the items.
 	gen uint32
 	// mount makes the content of a row in its node.
-	mount func(c *Context, r *vrow[T, K])
+	mount func(r *vrow[T, K])
 	// placed, when set, is told of a row's index, as it is made and when
 	// it changes, for what assistive technology reads of it.
 	placed func(r *vrow[T, K])
@@ -127,7 +128,7 @@ type virtual[T any, K comparable] struct {
 	// want is a row to show, at align (0 for as little scrolling as
 	// shows it), -1 for none.
 	want      int
-	wantAlign Align
+	wantAlign style.Align
 	// wantPart, when set, shows the part of row want from wantY down,
 	// wantH high, rather than the row (reveal).
 	wantPart     bool
@@ -281,7 +282,7 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 // show scrolls to row i at align when the rows are next placed: Start
 // shows it at the top, End at the bottom, Center in the middle, and 0 as
 // little scrolling as shows it.
-func (v *virtual[T, K]) show(i int, align Align) {
+func (v *virtual[T, K]) show(i int, align style.Align) {
 	v.want, v.wantAlign, v.wantPart = i, align, false
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
@@ -337,7 +338,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	x.owner = r.owner
 	x.key = k
 	x.role = v.role
-	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(v.c, r) }) })
+	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
 	if v.placed != nil {
 		v.placed(r)
 	}
@@ -571,7 +572,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	// A container as high as its rows lays out again when they change
 	// height.
 	if v.content != before && n.mpass != 0 {
-		if _, fixed := st.Height.resolve(n.maxH); !fixed {
+		if _, fixed := st.Height.Resolve(n.maxH); !fixed {
 			want := float32(v.content) + t + b
 			if n.maxH < inf {
 				want = min(want, n.maxH)
@@ -617,7 +618,7 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 }
 
 // scrollTo moves the anchor to show row i at align.
-func (v *virtual[T, K]) scrollTo(i int, align Align, l, t float32) {
+func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 	H := float64(v.h)
 	gap := float64(v.gap)
 	// The height of row i and those above it, measured, up to past
@@ -641,19 +642,19 @@ func (v *virtual[T, K]) scrollTo(i int, align Align, l, t float32) {
 		hi := measure(i)
 		switch {
 		case i < v.anchor || i == v.anchor && v.off > 0 || y < 0:
-			align = Start
+			align = style.Start
 		case y+hi > H:
-			align = End
+			align = style.End
 		default:
 			return
 		}
 	}
 	switch align {
-	case Start:
+	case style.Start:
 		v.anchor, v.off = i, 0
-	case End, Center:
+	case style.End, style.Center:
 		room := H
-		if align == Center {
+		if align == style.Center {
 			room = (H + measure(i)) / 2
 		}
 		acc := measure(i)

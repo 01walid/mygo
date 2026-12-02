@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,17 +23,17 @@ import (
 func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 	var frames atomic.Int32
 	query := ui.NewSignal("")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(c, query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch })
-			ui.Column(c).Role(ui.RoleToolbar).Label("Tools").Access(func(n *platform.AccessNode) { n.States |= platform.AccessVertical }).Children(func() {
-				ui.Button(c, "Bold")
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch })
+			ui.Column().Role(ui.RoleToolbar).Label("Tools").Access(func(n *platform.AccessNode) { n.States |= platform.AccessVertical }).Children(func() {
+				ui.Button("Bold")
 			})
-			ui.Box(c).Style(ui.Style{Width: 2, Height: 40}).Role(ui.RoleSeparator).Label("Rule").
+			ui.Box().Style(ui.Style{Width: 2, Height: 40}).Role(ui.RoleSeparator).Label("Rule").
 				Access(func(n *platform.AccessNode) { n.States |= platform.AccessHorizontal })
-			ui.Row(c).Style(ui.Style{Gap: 6}).Children(func() {
-				ui.Text(c, "$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
-				ui.Text(c, "$30").Role(ui.RoleInsertion)
+			ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
+				ui.Text("$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
+				ui.Text("$30").Role(ui.RoleInsertion)
 			})
 		})
 	}

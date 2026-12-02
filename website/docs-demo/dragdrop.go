@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,49 +52,49 @@ func dragSize(n int) string {
 }
 
 var (
-	dropZone = ui.Style{Width: 440, Height: 150, Padding: ui.Pad(12, 16), Gap: 8, Radius: 10, Justify: ui.JustifyCenter,
-		Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	dropOver  = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
-	dropEmpty = ui.Style{AlignSelf: ui.Stretch, Align: ui.Center, Gap: 6, TextColor: ui.Palette.TextMuted}
+	dropZone = ui.Style{Width: 440, Height: 150, Padding: s.Pad(12, 16), Gap: 8, Radius: 10, Justify: s.Center,
+		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	dropOver  = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	dropEmpty = ui.Style{AlignSelf: s.Stretch, Align: s.Center, Gap: 6, TextColor: s.Palette.TextMuted}
 	dropName  = ui.Style{NoWrap: true, MaxWidth: 160}
-	dropLine  = ui.Style{NoWrap: true, FontSize: 12, TextColor: ui.Palette.TextMuted, Grow: 1}
+	dropLine  = ui.Style{NoWrap: true, FontSize: 12, TextColor: s.Palette.TextMuted, Grow: 1}
 )
 
 func init() {
-	demo("drag-and-drop", func(c *ui.Context) {
+	demo("drag-and-drop", func() {
 		files := ui.NewSignalFunc[[]dragFile](nil, nil)
 		over := ui.NewSignal(false)
-		ui.Column(c).Style(func() ui.Style {
+		ui.Column().Style(func() ui.Style {
 			if over.Get() {
 				return dropOver
 			}
 			return dropZone
 		}).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(func(paths []string) { files.Set(dragRead(paths)) }).Children(func() {
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				fs := files.Get()
 				if len(fs) == 0 {
-					ui.Column(c).Style(dropEmpty).Children(func() {
-						ui.Icon(c, iconFile)
-						ui.Text(c, "Drop files here")
+					ui.Column().Style(dropEmpty).Children(func() {
+						ui.Icon(iconFile)
+						ui.Text("Drop files here")
 					})
 					return
 				}
 				for i, f := range fs {
 					if i == 3 {
-						ui.Text(c, fmt.Sprintf("and %d more", len(fs)-i)).Style(small)
+						ui.Text(fmt.Sprintf("and %d more", len(fs)-i)).Style(small)
 						break
 					}
-					ui.Row(c).Style(row).Children(func() {
-						ui.Icon(c, iconFile)
-						ui.Text(c, f.name).Style(dropName)
-						ui.Text(c, f.size).Style(small.With(noWrap))
+					ui.Row().Style(row).Children(func() {
+						ui.Icon(iconFile)
+						ui.Text(f.name).Style(dropName)
+						ui.Text(f.size).Style(small.With(noWrap))
 						if f.line != "" {
-							ui.Text(c, "“"+f.line+"”").Style(dropLine)
+							ui.Text("“" + f.line + "”").Style(dropLine)
 						}
 					})
 				}
 			})
 		})
-		status(c, "Read with os.ReadFile from the paths of the drop")
+		status("Read with os.ReadFile from the paths of the drop")
 	})
 }

@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +31,7 @@ func (ed *editor) draw(id uint64, p *ui.Painter, r ui.Rect) {
 	if k := pv.shown; k.selA < k.selB || k.nl {
 		sel := lk.Selection
 		if k.dim {
-			sel = ui.Palette.Text.Alpha(0.12)
+			sel = style.Palette.Text.Alpha(0.12)
 		}
 		for _, s := range pv.t.selection(k.selA, k.selB) {
 			p.Fill(ui.Rect{X: x + s.X, Y: y + s.Y, W: s.W, H: s.H}, sel, 0)
@@ -62,11 +63,11 @@ func (ed *editor) draw(id uint64, p *ui.Painter, r ui.Rect) {
 		base = lk.QuoteText
 	}
 	pv.t.each(func(l *text.Layout, lx, ly float32, r0 int) {
-		p.TextColored(l, x+lx, y+ly, base, func(c int) (ui.Color, bool) {
+		p.TextColored(l, x+lx, y+ly, base, func(c int) (style.Color, bool) {
 			if rl := pv.runAt(r0 + c); rl != nil && rl.color.IsSet() {
 				return rl.color, true
 			}
-			return ui.Color{}, false
+			return style.Color{}, false
 		})
 		start := 0
 		for k := range pv.runs {
@@ -225,7 +226,7 @@ func (ed *editor) paintObjects(p *ui.Painter, pv *paraView, l *text.Layout, x, y
 			default:
 				// Not loaded: a box with its name.
 				p.Fill(r, ed.look.CodeBlockBackground, 4)
-				p.Border(r, ui.Palette.Border, 1, 4)
+				p.Border(r, style.Palette.Border, 1, 4)
 				if at.Name != "" {
 					nl := ed.ts.Layout(text.Params{Text: at.Name, Style: text.Style{Family: ed.look.family, Size: ed.look.size * 0.85}, Width: max(r.W-8, 1)})
 					p.Clip(r, 4, func() { p.Text(nl, r.X+4, r.Y+(r.H-nl.Height)/2, ed.look.Muted) })

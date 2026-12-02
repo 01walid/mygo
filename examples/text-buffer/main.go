@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -25,21 +26,21 @@ func document(lines int) string {
 }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}
-	title = ui.Style{FontSize: 22, FontWeight: ui.Bold}
-	area  = ui.Style{Grow: 1, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6, Overflow: ui.Clip}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 10}
+	title = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	area  = ui.Style{Grow: 1, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6, Overflow: s.Clip}
 )
 
 // view shows the buffer of st, and what it holds, which follows the edits.
-func view(st *editor.State) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		ui.Column(c).Style(page).Children(func() {
-			ui.Text(c, "Indexed text input").Style(title)
-			ui.Text(c, func() string {
+func view(st *editor.State) func() {
+	return func() {
+		ui.Column().Style(page).Children(func() {
+			ui.Text("Indexed text input").Style(title)
+			ui.Text(func() string {
 				v := st.Version()
 				return fmt.Sprintf("%d lines · %d bytes · version %d", st.Buffer.LineCount(), st.Buffer.Len(), v)
 			})
-			editor.View(c, st).Style(area).Label("Document").Focus()
+			editor.View(st).Style(area).Label("Document").Focus()
 		})
 	}
 }

@@ -5,17 +5,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // page centers an indicator on white.
-var page = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Background: ui.RGB(255, 255, 255)}
+var page = ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Background: style.RGB(255, 255, 255)}
 
 // tester shows the indicator s alone, named by its name, with o.
 func tester(s Spinner, o *Options) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(page).Children(func() {
-			s.New(c, *o).Label(s.Name)
+	return ui.NewTester(func() {
+		ui.Column().Style(page).Children(func() {
+			s.New(*o).Label(s.Name)
 		})
 	}, 64, 64)
 }
@@ -191,18 +192,18 @@ func TestPaused(t *testing.T) {
 // An indicator draws in the color given, and in the theme's text color
 // without one.
 func TestColor(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
-	for _, color := range []ui.Color{{}, red} {
+	red := style.RGB(255, 0, 0)
+	for _, color := range []style.Color{{}, red} {
 		text := ui.LightTheme().Text
-		img := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Style(page).Children(func() { Morph(c, Options{Size: 40, Color: color}) })
+		img := ui.NewTester(func() {
+			ui.Column().Style(page).Children(func() { Morph(Options{Size: 40, Color: color}) })
 		}, 64, 64).Image()
 		want := color
-		if want == (ui.Color{}) {
+		if want == (style.Color{}) {
 			want = text
 		}
 		p := img.PixOffset(32, 32)
-		if got := ui.RGB(img.Pix[p], img.Pix[p+1], img.Pix[p+2]); got != ui.RGB(want.R, want.G, want.B) {
+		if got := style.RGB(img.Pix[p], img.Pix[p+1], img.Pix[p+2]); got != style.RGB(want.R, want.G, want.B) {
 			t.Errorf("color %v: drawn in %v, want %v", color, got, want)
 		}
 	}
@@ -214,7 +215,7 @@ func TestOneOptions(t *testing.T) {
 			t.Error("two Options did not panic")
 		}
 	}()
-	ui.NewTester(func(c *ui.Context) { Arc(c, Options{}, Options{}) }, 32, 32)
+	ui.NewTester(func() { Arc(Options{}, Options{}) }, 32, 32)
 }
 
 func TestBezier(t *testing.T) {
@@ -234,11 +235,11 @@ func TestBezier(t *testing.T) {
 func TestBudget(t *testing.T) {
 	o := Options{}
 	for _, s := range All() {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Style(page).Children(func() {
-				ui.Text(c, "Waiting")
-				s.New(c, o).Label(s.Name)
-				ui.Text(c, "for the network")
+		tt := ui.NewTester(func() {
+			ui.Column().Style(page).Children(func() {
+				ui.Text("Waiting")
+				s.New(o).Label(s.Name)
+				ui.Text("for the network")
 			})
 		}, 120, 120)
 		tt.Frame()

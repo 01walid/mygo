@@ -15,7 +15,7 @@ func testRecorder(out *strings.Builder) *recorder {
 
 // run runs a scene headlessly to the end of its recorder's run, and
 // returns what a step of it costs, once warm.
-func run(t *testing.T, name string, scene func(*recorder) func(*ui.Context)) ui.Stats {
+func run(t *testing.T, name string, scene func(*recorder) func()) ui.Stats {
 	t.Helper()
 	var out strings.Builder
 	rec := testRecorder(&out)
@@ -62,7 +62,7 @@ func TestScenes(t *testing.T) {
 	if grid.Made != 0 || grid.Bindings > 3*600 {
 		t.Errorf("a step of the grid made %d nodes and ran %d bindings", grid.Made, grid.Bindings)
 	}
-	doc := run(t, "document", func(r *recorder) func(*ui.Context) { return document(r, paragraphs()) })
+	doc := run(t, "document", func(r *recorder) func() { return document(r, paragraphs()) })
 	// The column's width: its paragraphs break their lines anew, shaped once.
 	if doc.Made != 0 || doc.Bindings != 1 || doc.Shaped > 40 {
 		t.Errorf("a step of the document made %d nodes, ran %d bindings and shaped %d texts", doc.Made, doc.Bindings, doc.Shaped)

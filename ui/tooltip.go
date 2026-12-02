@@ -2,6 +2,8 @@ package ui
 
 import (
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // tipper shows tooltips: the engine tells it when the hover, the focus or
@@ -39,7 +41,7 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	t, _ := e.tips.(*tipState)
 	if t == nil {
 		t = &tipState{e: e, c: el.c}
-		t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: Center, Offset: 6}}
+		t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: style.Center, Offset: 6}}
 		t.l.dismiss = func() {
 			t.dismissed = t.shown
 			t.hide()
@@ -178,12 +180,12 @@ func (t *tipState) show(id nodeID) {
 	c := t.c
 	c.pushLayer(&t.l, func(tip Element) {
 		tip.baseStyle(Style{
-			MaxWidth: 320, Padding: Pad(4, 8), Radius: 5,
-			Background: Palette.Text, TextColor: Palette.Background,
+			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,
+			Background: style.Palette.Text, TextColor: style.Palette.Background,
 			FontSize: e.theme.FontSize - 1,
-			Shadow:   Shadow{Y: 2, Blur: 8, Color: RGBA(0, 0, 0, 0.2)},
+			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
 		}).Role(RoleTooltip)
-		Text(c, t.text)
+		Text(t.text)
 	})
 }
 

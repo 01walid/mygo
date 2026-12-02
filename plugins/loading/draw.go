@@ -3,6 +3,7 @@ package loading
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,7 +14,7 @@ type drawing struct {
 	sh      *shape
 	x, y, s float32
 	cycles  float64
-	color   ui.Color
+	color   style.Color
 	o       Options
 	// still draws the indicator at rest, where the desktop asks for less
 	// motion.
@@ -48,7 +49,7 @@ func (d *drawing) turn(p float64, reverse bool) float64 {
 }
 
 // alpha returns the indicator's color at opacity a.
-func (d *drawing) alpha(a float64) ui.Color { return d.color.Alpha(float32(a)) }
+func (d *drawing) alpha(a float64) style.Color { return d.color.Alpha(float32(a)) }
 
 // view returns the transform from a viewBox of side n, as loading.dev's
 // SVGs draw in, to the indicator's square.

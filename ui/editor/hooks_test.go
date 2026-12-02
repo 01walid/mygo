@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -85,7 +86,7 @@ func (ct *editorTest) pixel(x, y float32) (r, g, b uint8) {
 }
 
 // redTheme paints carets red on white, for tests to find them.
-var redTheme = &Theme{Background: ui.RGB(255, 255, 255), Cursor: ui.RGB(255, 0, 0)}
+var redTheme = &Theme{Background: style.RGB(255, 255, 255), Cursor: style.RGB(255, 0, 0)}
 
 // A block caret covers the character after it, or a space's width at the
 // end of a line, in the color of carets made translucent; an underline
