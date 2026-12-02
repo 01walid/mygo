@@ -73,7 +73,7 @@ type paraContext struct {
 	indent       float32
 	// codeFirst and codeLast say it starts or ends a block of code;
 	// quoteAbove and quoteBelow are the depths of quotation around it.
-	codeFirst, codeLast   bool
+	codeFirst, codeLast    bool
 	quoteAbove, quoteBelow int
 	// marker is its list's marker; columns its table's widths, encoded.
 	marker  string
@@ -81,12 +81,11 @@ type paraContext struct {
 	header  bool
 }
 
-// paintKey is what a row painted of the selection, the caret and the
-// focus.
+// paintKey is what a row painted of the selection and the caret, which
+// show while the editor has the focus.
 type paintKey struct {
 	selA, selB int
 	caret      int
-	focused    bool
 	nl         bool
 }
 

@@ -70,11 +70,22 @@ type TextInputState struct {
 // textClient makes a TextClient the element's text editor.
 type textClient struct{ tc TextClient }
 
-func (c textClient) insert(s string, replace bool, from, to int) { c.tc.InsertText(s, replace, from, to) }
+func (c textClient) insert(s string, replace bool, from, to int) {
+	c.tc.InsertText(s, replace, from, to)
+}
 func (c textClient) compose(s string, caret int, replace bool, from, to int) {
 	c.tc.Compose(s, caret, replace, from, to)
 }
 func (c textClient) blur() { c.tc.EndComposition() }
+
+// pointerOver asks the client for the cursor where the pointer is, if it
+// tells one (PointerCursor).
+func (c textClient) pointerOver(x, y float32) Cursor {
+	if pc, ok := c.tc.(interface{ PointerCursor(x, y float32) Cursor }); ok {
+		return pc.PointerCursor(x, y)
+	}
+	return 0
+}
 func (c textClient) inputState() platform.TextInputState {
 	s := c.tc.TextInputState()
 	return platform.TextInputState{Active: true, Caret: rectF(s.Caret), Text: s.Text, Start: s.Start, End: s.End,
@@ -83,7 +94,10 @@ func (c textClient) inputState() platform.TextInputState {
 
 // TextClient makes the element an editor that input methods type into,
 // through tc: it takes the focus, and the keys and the text typed while
-// it has it (OnKey hears the keys).
+// it has it (OnKey hears the keys). A tc with a method PointerCursor(x, y
+// float32) Cursor tells the cursor where the pointer is over the element
+// or what is in it, at (x, y) in the element's box, 0 for the element's
+// own: a hand over a link.
 func (el Element) TextClient(tc TextClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e

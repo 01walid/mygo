@@ -101,7 +101,7 @@ func (ed *editor) draw(id uint64, p *ui.Painter, r ui.Rect) {
 // paintKeyOf returns what paragraph i paints of the selection, the caret
 // and the focus.
 func (ed *editor) paintKeyOf(i int, pv *paraView) paintKey {
-	k := paintKey{caret: -1, focused: ed.focused}
+	k := paintKey{caret: -1}
 	a, z := ed.selection()
 	ps := ed.text.paraStart(i)
 	pe := ps + seqAt(ed.text.seq(), i).n

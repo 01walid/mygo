@@ -1,6 +1,8 @@
 package richtext
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
@@ -103,9 +105,30 @@ func (ed *editor) release(ev ui.PointerEvent) {
 	}
 	if ed.opts.OnLink != nil {
 		ed.opts.OnLink(link)
-	} else {
+	} else if safeToOpen(link) {
 		ed.c.OpenURL(link)
 	}
+}
+
+// safeToOpen reports whether a link to url can open in the system when
+// others wrote it: an http, https or mailto address. Other schemes and
+// paths open files and run programs (on Windows, "calc" and \\host\x.exe
+// run), and javascript: runs script in a browser.
+func safeToOpen(url string) bool {
+	for i := 0; i < len(url); i++ {
+		if c := url[i]; c < ' ' || c == 0x7f || c == '\\' {
+			return false
+		}
+	}
+	scheme, _, ok := strings.Cut(url, ":")
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(scheme) {
+	case "http", "https", "mailto":
+		return true
+	}
+	return false
 }
 
 // rowAt returns the view of the row at p, in the window, its paragraph
@@ -147,6 +170,21 @@ func (ed *editor) linkAt(p ui.Point, i int) string {
 		start = rl.end
 	}
 	return ""
+}
+
+// PointerCursor returns the pointer's shape at (x, y) in the editor: a
+// hand over a link, an arrow over a task's box, the editor's I-beam
+// elsewhere.
+func (ed *editor) PointerCursor(x, y float32) ui.Cursor {
+	b := ed.el.Bounds()
+	p := ui.Point{X: b.X + x, Y: b.Y + y}
+	if _, ok := ed.taskBox(p); ok {
+		return ui.CursorDefault
+	}
+	if ed.linkAt(p, 0) != "" {
+		return ui.CursorPointer
+	}
+	return 0
 }
 
 // taskBox returns the task whose check box is at p, in the window.
@@ -293,7 +331,11 @@ func (ed *editor) vertical(lines int, extend bool) {
 			if lines < 0 {
 				edge = a
 			}
-			ed.moveTo(edge, text.Downstream, false)
+			aff := text.Downstream
+			if edge == ed.caret {
+				aff = ed.affinity
+			}
+			ed.moveTo(edge, aff, false)
 			ed.hasDesired = false
 		}
 	}

@@ -48,3 +48,20 @@ func (t *Tester) OpenedURLs() []string { return t.h.opened }
 
 // openURL notes a URL a link opened.
 func (h *testHost) openURL(url string) { h.opened = append(h.opened, url) }
+
+// Press presses the primary button at p with mods held, and Release
+// releases it at p: a drag between them moves the pointer with MoveTo.
+func (t *Tester) Press(p Point, mods Modifiers) {
+	e := t.e
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(mods)})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+func (t *Tester) Release(p Point) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.e.mods)})
+	t.Frame()
+}
+
+// Cursor returns the pointer's shape the window shows.
+func (t *Tester) Cursor() Cursor { return t.h.cursor }

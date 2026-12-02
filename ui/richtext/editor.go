@@ -214,6 +214,9 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	} else {
 		el.ContextMenu(ed.menu)
 	}
+	if madeEditor != nil {
+		madeEditor(ed)
+	}
 	// The editor follows its document.
 	ui.Effect(func() {
 		doc.track()
@@ -250,6 +253,9 @@ func (ed *editor) setLook() bool {
 	ed.lookGen++
 	return true
 }
+
+// madeEditor is told of each editor made, in tests.
+var madeEditor func(ed *editor)
 
 // rowKeys returns the rows of the text shown.
 func (ed *editor) rowKeys() []rowKey {

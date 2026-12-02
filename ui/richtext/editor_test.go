@@ -45,7 +45,7 @@ func focusEditor(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-func sample() Text {
+func noteText() Text {
 	code := Attributes{Code: true}
 	return TextOf(
 		Paragraph{Style: ParagraphStyle{Heading: 1}, Runs: []Run{{Text: "Welcome to Notes"}}},
@@ -68,7 +68,7 @@ func sample() Text {
 }
 
 func TestEditorShows(t *testing.T) {
-	doc := NewDocument(sample())
+	doc := NewDocument(noteText())
 	tt, _ := editorTester(t, doc, 420, 560)
 	tt.SetScale(2)
 	snapshot(t, tt, "shows")
@@ -80,4 +80,35 @@ func TestEditorShows(t *testing.T) {
 		t.Fatalf("text %q", got)
 	}
 	snapshot(t, tt, "typed")
+}
+
+// richTester shows an editor of doc filling a window, focused at the end
+// of its text, and counts the edits it reports.
+func richTester(t *testing.T, doc *Document) (*ui.Tester, *int) {
+	t.Helper()
+	changes := new(int)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+			Editor(c, doc, EditorOptions{OnChange: func() { *changes++ }})
+		})
+	}, 500, 400)
+	focusEditor(t, tt)
+	tt.Key(ui.Cmd, ui.KeyDown)
+	return tt, changes
+}
+
+func para(s string) Paragraph { return Paragraph{Runs: []Run{{Text: s}}} }
+
+func TestEditorShowsSelection(t *testing.T) {
+	doc := NewDocument(noteText())
+	tt, _ := editorTester(t, doc, 420, 560)
+	tt.SetScale(2)
+	focusEditor(t, tt)
+	doc.SetSelection(20, 70)
+	tt.Frame()
+	snapshot(t, tt, "selection")
+	doc.SetSelection(doc.Text().Len(), doc.Text().Len())
+	tt.Frame()
+	tt.Compose("nihao", 5)
+	snapshot(t, tt, "compose")
 }
