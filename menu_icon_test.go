@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 )
 
+// flag returns a PNG image of w by h pixels in one color.
 func flag(t *testing.T, w, h int, c color.NRGBA) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -26,6 +27,7 @@ func flag(t *testing.T, w, h int, c color.NRGBA) []byte {
 	return b.Bytes()
 }
 
+// lastUpdate returns the last update the backend got of an item.
 func lastUpdate(t *testing.T, it *MenuItem) *platform.MenuItem {
 	t.Helper()
 	onMain(func() {}) // the update reaches the backend on the main thread
@@ -39,6 +41,7 @@ func lastUpdate(t *testing.T, it *MenuItem) *platform.MenuItem {
 	return nil
 }
 
+// icon makes a menu icon.
 func icon(t *testing.T, data []byte, template bool) *MenuIcon {
 	t.Helper()
 	ic, err := NewMenuIcon(data, template)
@@ -133,6 +136,7 @@ func TestNewMenuIcon(t *testing.T) {
 	}
 }
 
+// The images no icon shows any more are forgotten.
 func TestMenuIconsForgotten(t *testing.T) {
 	for i := range 512 {
 		icon(t, flag(t, 1+i/256, 1, color.NRGBA{uint8(i), 0, 0, 255}), false)
@@ -148,6 +152,7 @@ func TestMenuIconsForgotten(t *testing.T) {
 	}
 }
 
+// TestMenuItemSubtitle carries the subtitle to the backend, and its changes.
 func TestMenuItemSubtitle(t *testing.T) {
 	menu := NewMenu([]*MenuItem{{ID: "code", Label: "123456", Subtitle: "GitHub · 2 min ago"}})
 	if got := menu.snapshot().Items[0].Subtitle; got != "GitHub · 2 min ago" {
@@ -162,4 +167,10 @@ func TestMenuItemSubtitle(t *testing.T) {
 	if p := lastUpdate(t, item); p.Subtitle != "" || p.LabelWithSubtitle() != "123456" {
 		t.Errorf("after clearing: %q, %q", p.Subtitle, p.LabelWithSubtitle())
 	}
+}
+
+// TestContentMenuIcon brings the icon of an item of a context menu of native
+// UI to the menu the backend shows.
+func TestContentMenuIcon(t *testing.T) {
+	t.Skip("1.0: needs menu items' Icon")
 }

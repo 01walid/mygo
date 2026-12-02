@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 )
 
 func clipboardRelease(t *testing.T, ch <-chan bool) {
@@ -166,6 +167,44 @@ func TestClipboardProviderFailures(t *testing.T) {
 		if releases.Load() != 1 {
 			t.Fatal("failed provider resources were not released exactly once")
 		}
+	}
+}
+
+func TestClipboardOwnershipAndWindowClosure(t *testing.T) {
+	t.Cleanup(Clipboard.Clear)
+	w, _ := testWindow(t, WindowOptions{Content: ui.View(func(c *ui.Context) { ui.Box(c) })})
+	ch := make(chan bool, 4)
+	var calls atomic.Int32
+	d := transfer.New(transfer.NewItem(transfer.Lazy(transfer.Text, func() ([]byte, error) { calls.Add(1); return []byte("application-owned"), nil })))
+	if err := Clipboard.Write(d, ClipboardOptions{OnRelease: func() { ch <- isMainThread() }}); err != nil {
+		t.Fatal(err)
+	}
+	w.Destroy()
+	if calls.Load() != 0 || len(ch) != 0 {
+		t.Fatal("closing a window disposed or requested clipboard data")
+	}
+	if err := Clipboard.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	clipboardRelease(t, ch)
+	if calls.Load() != 1 || Clipboard.ReadText() != "application-owned" {
+		t.Fatal("flush lost contents")
+	}
+	Clipboard.Clear()
+	onMain(func() {})
+	if len(ch) != 0 {
+		t.Fatal("flush and clear released the same source twice")
+	}
+	if err := Clipboard.Write(d, ClipboardOptions{OnRelease: func() { ch <- isMainThread(); Clipboard.WriteText("release hook") }}); err != nil {
+		t.Fatal(err)
+	}
+	Clipboard.WriteText("replacement")
+	clipboardRelease(t, ch)
+	if got := Clipboard.ReadText(); got != "release hook" {
+		t.Fatalf("reentrant release hook: %q", got)
+	}
+	if calls.Load() != 1 {
+		t.Fatal("replacement invoked an unrequested provider")
 	}
 }
 

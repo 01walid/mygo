@@ -85,11 +85,35 @@ func MustParseSVG(data []byte) *SVG {
 	return s
 }
 
-// Size returns the size the SVG says it has, which Image shows as DIPs.
-func (s *SVG) Size() (w, h float32) { return s.w, s.h }
+// Size returns the size the SVG says it has, which Image shows as DIPs:
+// none for a nil SVG.
+func (s *SVG) Size() (w, h float32) {
+	if s == nil {
+		return 0, 0
+	}
+	return s.w, s.h
+}
 
 // Unsupported lists what the SVG has that MyGo leaves out as it draws it.
 func (s *SVG) Unsupported() []string { return s.doc.Unsupported() }
+
+// Image draws the SVG in its own colors to an image of w by h pixels,
+// fitting it in them as its preserveAspectRatio says, with current for
+// currentColor, black when nil: for what takes pixels rather than an
+// element, as mygo.NewMenuIconSVG draws a menu's icon. Painter.Icon and
+// Icon draw it in the window, at the display's scale.
+func (s *SVG) Image(w, h int, current color.Color) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
+	if s == nil || w <= 0 || h <= 0 {
+		return img
+	}
+	cur := color.NRGBA{A: 255}
+	if current != nil {
+		cur = color.NRGBAModel.Convert(current).(color.NRGBA)
+	}
+	s.doc.Draw(img, s.options(cur, false, text.Shared()))
+	return img
+}
 
 func (s *SVG) options(current color.NRGBA, dark bool, sys *text.System) svg.Options {
 	return svg.Options{Current: current, Dark: dark && s.doc.UsesColorScheme(), Fonts: svgFonts{sys}}

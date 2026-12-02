@@ -17,6 +17,7 @@ import (
 	"image/draw"
 	"image/png"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -32,7 +33,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 )
 
 type Greeter struct{}
@@ -48,6 +51,7 @@ func (Greeter) Divide(a, b float64) (float64, error) {
 
 func (Greeter) WindowID(ctx context.Context) int { return mygo.CallerWindow(ctx).ID() }
 
+// Probe counts calls, to tell whether a forged call ran.
 type Probe struct{ n atomic.Int32 }
 
 func (p *Probe) Touch() { p.n.Add(1) }
@@ -58,8 +62,10 @@ type Tick struct {
 	N int `json:"n"`
 }
 
+// Streams streams numbers through channels.
 type Streams struct{ stopped chan error }
 
+// Count sends 0 to n-1.
 func (Streams) Count(n int, ch *mygo.Channel[int]) error {
 	for i := range n {
 		if err := ch.Send(i); err != nil {
@@ -69,6 +75,7 @@ func (Streams) Count(n int, ch *mygo.Channel[int]) error {
 	return nil
 }
 
+// Forever sends numbers until the page stops it.
 func (s *Streams) Forever(ctx context.Context, ch *mygo.Channel[int]) error {
 	for i := 0; ; i++ {
 		if err := ch.Send(i); err != nil {
@@ -125,6 +132,14 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv("MYGO_E2E_WEBVIEW_OFF_MAIN") == "1" {
 		webViewOffMain()
+		return
+	}
+	if os.Getenv("MYGO_E2E_COOKIE_VIEW") == "1" {
+		cookieViewApp()
+		return
+	}
+	if os.Getenv("MYGO_E2E_AUTOMATION_APP") == "1" {
+		automationApp()
 		return
 	}
 	if os.Getenv("MYGO_E2E_PROGRAM_NAME") == "1" {
@@ -212,6 +227,10 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// warmUp shows a page once before the tests, so that the first test to
+// show one does not pay for starting the webview: WebView2 starts its
+// browser, GPU and renderer processes with the first page, which took a
+// slow runner over ten seconds.
 func warmUp() {
 	start := time.Now()
 	w := mygo.NewWindow(mygo.WindowOptions{Hidden: true, Title: "warm-up", Page: firstPages()})
@@ -225,6 +244,11 @@ func warmUp() {
 	}
 }
 
+// firstPages are the options of the pages TestMain shows first, the one of
+// which that comes first decides the arguments of WebView2's browser:
+// with MYGO_E2E_UNTHROTTLED, those of ThrottlingOff
+// (TestBackgroundThrottling), and with MYGO_E2E_AUTOPLAY, AutoplayAllow's
+// (TestAutoplay).
 func firstPages() mygo.PageOptions {
 	var o mygo.PageOptions
 	if os.Getenv("MYGO_E2E_UNTHROTTLED") != "" {
@@ -236,6 +260,8 @@ func firstPages() mygo.PageOptions {
 	return o
 }
 
+// quitDuringDialog is a helper process for TestQuitDuringDialog: it quits
+// while an application-modal dialog is open, and exits once Run returns.
 func quitDuringDialog() {
 	mygo.App.WhenReady(func() {
 		go func() {
@@ -279,6 +305,9 @@ func TestQuitDuringDialog(t *testing.T) {
 	}
 }
 
+// beforeRunCalls need the running app. Made before Run, they used to crash
+// on Linux, whose backend loads GTK in Init, while on macOS the dialog
+// hung, Theme.IsDark answered false and NewTray failed.
 var beforeRunCalls = []struct {
 	name string
 	call func()
@@ -290,6 +319,10 @@ var beforeRunCalls = []struct {
 	{"NewTray", func() { mygo.NewTray(mygo.TrayOptions{}) }},
 }
 
+// beforeRun is a helper process for TestBeforeRun: it does what main may
+// do before Run, when the backend is not initialized yet (on Linux, GTK is
+// not even loaded), and what it may not, then reports what took effect
+// once the app is ready.
 func beforeRun(source mygo.ThemeSource) {
 	mygo.Theme.SetSource(source)
 	clicked := make(chan struct{}, 1)
@@ -330,6 +363,10 @@ func beforeRun(source mygo.ThemeSource) {
 	}
 }
 
+// TestBeforeRun: apps set up and configure themselves in main, before Run,
+// e.g. with a saved appearance or a GTK style sheet, while calls that need
+// the running app fail clearly on every platform. Both appearances are
+// tried, so one differs from the system's.
 func TestBeforeRun(t *testing.T) {
 	for _, source := range []mygo.ThemeSource{mygo.ThemeDark, mygo.ThemeLight} {
 		ctx, cancel := context.WithTimeout(t.Context(), wait.Guard)
@@ -357,6 +394,8 @@ func TestBeforeRun(t *testing.T) {
 	}
 }
 
+// TestIframeCannotCall: the message handler is reachable from iframes, but
+// only the page's bridge may call Go.
 func TestIframeCannotCall(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Hidden: true})
 	forged := `{"t":"call","id":1,"k":"x","m":"Probe.Touch","a":[]}`
@@ -467,11 +506,18 @@ func TestEarlyWindow(t *testing.T) {
 	}
 }
 
+// waitFor polls the page until expr is truthy. Until a page being loaded
+// commits, expr runs in the previous one, such as the empty document a new
+// window starts with, which is complete already: wait for something of the
+// page itself. It waits up to wait.Guard for the page to answer at all
+// (WebView2 creates a window's webview asynchronously, and evaluating
+// waits for it), then up to wait.Guard again for expr.
 func waitFor(t testing.TB, w *mygo.Window, expr string) {
 	t.Helper()
 	waitForPage(t, w.Page(), expr)
 }
 
+// waitForPage is waitFor for a page, as a web view's.
 func waitForPage(t testing.TB, p *mygo.Page, expr string) {
 	t.Helper()
 	check := "!!(" + expr + ")"
@@ -499,6 +545,8 @@ func waitForPage(t testing.TB, p *mygo.Page, expr string) {
 	}
 }
 
+// pageState describes where a page is, for failures: what the webview
+// reports, and what the page itself says, if it answers.
 func pageState(p *mygo.Page) string {
 	s := fmt.Sprintf("the webview is at %q (loading: %v)", p.URL(), p.IsLoading())
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -562,6 +610,9 @@ func TestIPCAndProtocol(t *testing.T) {
 	}
 }
 
+// TestUserAgentSuffix: PageOptions.UserAgentSuffix appends to the user agent
+// of the page's web view, its own or the one UserAgent sets, instead of
+// replacing it as UserAgent does.
 func TestUserAgentSuffix(t *testing.T) {
 	const suffix = "MyApp/1.2"
 	check := func(name, want string, opts mygo.PageOptions) {
@@ -630,6 +681,9 @@ func TestChannels(t *testing.T) {
 	}
 }
 
+// TestReloadLoadHTML checks that reloading a page LoadHTML loaded, by the
+// app or the page, loads the HTML again, where the web view would load its
+// URL: a blank page, or what its base URL serves.
 func TestReloadLoadHTML(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Hidden: true})
 	reloads := []struct {
@@ -677,6 +731,11 @@ func TestEvalForms(t *testing.T) {
 	}
 }
 
+// TestThemePreferencesReachThePage checks the whole path from the desktop
+// to a real page: the accent color and the settings of accessibility as
+// mygo-runtime's preferences and the CSS variables of :root, which the
+// page reads. Which accent a CI desktop has is unknown, so the page is
+// compared with Go, not fixed.
 func TestThemePreferencesReachThePage(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Hidden: true})
 	w.Page().LoadHTML("<p>preferences</p>", "")
@@ -721,6 +780,264 @@ func TestVibrancy(t *testing.T) {
 	}
 }
 
+// TestGlass gives a frameless window of native UI Liquid Glass, clear, cut
+// to its corners (macOS 26; the HUD material before), which SetActiveAppearance
+// keeps drawn as active once another app is in front, as a floating panel's
+// must be for the clear glass to stay clear. SetVibrancy swaps the glass for another
+// material, which keeps the corners, and back.
+func TestGlass(t *testing.T) {
+	view := clearView()
+	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, Transparent: true,
+		Vibrancy: mygo.VibrancyGlassClear, CornerRadius: 16, Content: view})
+	w.SetActiveAppearance(true)
+	class, style, radius, _, ok := material(w)
+	if !ok {
+		t.Skip("the material is macOS's")
+	}
+	glass := class == "NSGlassEffectView"
+	if !glass && class != "NSVisualEffectView" || glass && style != 1 || radius != 16 {
+		t.Errorf("material %s, style %d, corners %v; want the clear glass, or the HUD material before macOS 26, cut to 16", class, style, radius)
+	}
+	if glass {
+		if err := w.SetVibrancyTint("rgba(255, 0, 0, 0.5)"); err != nil {
+			t.Fatalf("tint: %v", err)
+		}
+		r, g, b, a, _ := glassTint(w)
+		if math.Abs(r-1) > 0.02 || math.Abs(g) > 0.02 || math.Abs(b) > 0.02 || math.Abs(a-0.5) > 0.02 {
+			t.Errorf("tint is %v, %v, %v, %v; want red at half alpha", r, g, b, a)
+		}
+		if err := w.SetVibrancyTint(""); err != nil {
+			t.Fatalf("clear tint: %v", err)
+		}
+		if _, _, _, a, _ := glassTint(w); a != 0 {
+			t.Errorf("tint alpha is %v after clearing it", a)
+		}
+	}
+	// Without SetActiveAppearance, a window draws as inactive once the app is.
+	// Focusing other activates the app, done once other is key: it is waited
+	// for so that the activation does not land after the Finder's and bring
+	// the app back in front.
+	other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 100, Frameless: true, Transparent: true, Vibrancy: mygo.VibrancyGlassClear, Content: view})
+	other.Focus()
+	eventually(t, "the other window focused", other.IsFocused)
+	if deactivateApp() {
+		eventually(t, "the app deactivated", func() bool { active, _ := appActive(); return !active })
+		// The Finder can be frontmost before AppKit has told the app that it
+		// resigned active, which the windows draw by. So other's appearance
+		// is waited for, and w's is checked once the app is known inactive.
+		if !wait.Poll(func() bool { _, _, _, active, _ := material(other); return !active }) {
+			t.Error("a window without SetActiveAppearance draws as active with another app in front")
+		}
+		if _, _, _, active, _ := material(w); !active {
+			t.Error("with another app in front, the window no longer draws as active")
+		}
+	}
+	w.SetVibrancy(mygo.VibrancyPopover)
+	if class, _, radius, _, _ := material(w); class != "NSVisualEffectView" || radius != 16 {
+		t.Errorf("popover: material %s, corners %v", class, radius)
+	}
+	w.SetVibrancy(mygo.VibrancyGlass)
+	if class, style, _, _, _ := material(w); glass && (class != "NSGlassEffectView" || style != 0) {
+		t.Errorf("regular glass: material %s, style %d", class, style)
+	}
+	w.SetVibrancy(mygo.VibrancyNone)
+	if class, _, _, _, _ := material(w); class != "" {
+		t.Errorf("no material: %s", class)
+	}
+}
+
+// TestGlassWithoutTransparent gives Liquid Glass to windows that are not
+// transparent (macOS 26). The glass shows what is under it in the window,
+// which is made clear while it shows, and opaque again once another
+// material or none takes its place. A rounded window's content view gives
+// its color up to the glass too, and gets it back, the color set meanwhile.
+// A transparent window stays clear.
+func TestGlassWithoutTransparent(t *testing.T) {
+	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Vibrancy: mygo.VibrancyGlass})
+	class, _, _, _, ok := material(w)
+	if !ok {
+		t.Skip("the material is macOS's")
+	}
+	if class != "NSGlassEffectView" {
+		t.Skip("the system has no NSGlassEffectView")
+	}
+	wantClear := func(name string, w *mygo.Window) {
+		t.Helper()
+		if opaque, alpha, _ := windowBacking(w); opaque || alpha != 0 {
+			t.Errorf("%s: opaque %v, background alpha %v; want a clear window", name, opaque, alpha)
+		}
+	}
+	wantClear("glass", w)
+	w.SetVibrancy(mygo.VibrancyPopover)
+	if opaque, alpha, _ := windowBacking(w); !opaque || alpha == 0 {
+		t.Errorf("popover: opaque %v, background alpha %v; want the window opaque again", opaque, alpha)
+	}
+	w.SetVibrancy(mygo.VibrancyGlassClear)
+	wantClear("clear glass", w)
+	w.SetVibrancy(mygo.VibrancyNone)
+	if opaque, alpha, _ := windowBacking(w); !opaque || alpha == 0 {
+		t.Errorf("no material: opaque %v, background alpha %v; want the window opaque again", opaque, alpha)
+	}
+
+	view := clearView()
+	r := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, CornerRadius: 12, BackgroundColor: "#ff0000",
+		Vibrancy: mygo.VibrancyGlass, Content: view})
+	if opaque, alpha, _, _ := roundedBacking(r); opaque || alpha != 0 {
+		t.Errorf("rounded glass: opaque %v, the content view's color's alpha %v; want both clear", opaque, alpha)
+	}
+	r.SetBackgroundColor("#00ff0080")
+	if _, alpha, _, _ := roundedBacking(r); alpha != 0 {
+		t.Errorf("rounded glass after SetBackgroundColor: the content view's color's alpha %v; want it clear", alpha)
+	}
+	r.SetVibrancy(mygo.VibrancyNone)
+	if opaque, alpha, _, _ := roundedBacking(r); opaque || alpha < .49 || alpha > .51 {
+		t.Errorf("rounded, no material: opaque %v, the content view's color's alpha %v; want a clear window, the new color on the content view", opaque, alpha)
+	}
+	if _, _, radius, _, _ := material(r); radius != 12 {
+		t.Errorf("rounded, no material: corners %v, want 12", radius)
+	}
+
+	tr := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Transparent: true, Vibrancy: mygo.VibrancyGlass})
+	wantClear("transparent glass", tr)
+	tr.SetVibrancy(mygo.VibrancyNone)
+	wantClear("transparent, no material", tr)
+}
+
+// TestNativeGlassOverWebView puts a toolbar of the system's glass over a
+// web view: NSGlassEffectView sits under the content and above the web
+// view, with the toolbar's frame, where it samples the page.
+func TestNativeGlassOverWebView(t *testing.T) {
+	if !nativeGlassSupported() {
+		t.Skip("the system has no Liquid Glass, or reduces transparency")
+	}
+	view := ui.NewSignal[*mygo.WebView](nil)
+	var clicks atomic.Int32
+	show := ui.NewSignal(true)
+	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
+		clearBackground(c)
+		ui.Box(c).Style(fill).Children(func() {
+			ui.Dynamic(c, func() {
+				if v := view.Get(); v != nil {
+					ui.WebView(c, v).Style(fill)
+				}
+			})
+			ui.Show(c, show, func() {
+				ui.Row(c).Style(ui.Style{Position: ui.Absolute, Top: ui.Px(0), Left: ui.Px(0), Right: ui.Px(0), Height: 60, Radius: 18,
+					Padding: ui.Pad(0, 16), Align: ui.Center}).NativeGlass(ui.NativeGlassSpec{Tint: ui.RGBA(255, 0, 0, 0.5)}).Children(func() {
+					ui.Button(c, "On glass").Style(ui.Style{Width: 100}).OnClick(func() { clicks.Add(1) })
+				})
+			})
+		})
+	})})
+	v, err := w.NewWebView(mygo.WebViewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view.Set(v)
+	v.Page().LoadHTML(`<body style="margin:0;height:3000px;background:#ff0000"><script>requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true }))</script></body>`, "")
+	waitForPage(t, v.Page(), "window.ready")
+	eventually(t, "the system's glass", func() bool { class, _, _, _ := nativeGlass(w); return class != "" })
+	class, frame, style, ok := nativeGlass(w)
+	if !ok || class != "NSGlassEffectView" {
+		t.Fatalf("the system's glass is %q, not NSGlassEffectView", class)
+	}
+	if style != 0 {
+		t.Errorf("glass style is %d, not regular", style)
+	}
+	if r, g, b, a := nativeGlassTint(w); math.Abs(r-1) > 0.02 || math.Abs(g) > 0.02 || math.Abs(b) > 0.02 || math.Abs(a-0.5) > 0.02 {
+		t.Errorf("glass tint is %v, %v, %v, %v; want red at half alpha", r, g, b, a)
+	}
+	// The toolbar is 60 DIPs at the top of the content, whose height the
+	// title bar leaves.
+	h := float64(w.ContentBounds().Height)
+	want := [4]float64{0, h - 60, 400, 60}
+	for i := range want {
+		if math.Abs(frame[i]-want[i]) > 1 {
+			t.Errorf("glass frame is %v, want %v", frame, want)
+			break
+		}
+	}
+	// The glass is under the content, which takes the pointer: its button
+	// works through it. TestGlass may have left another app in front.
+	activateApp()
+	w.Show()
+	if _, ok := appActive(); ok {
+		eventually(t, "the app in front", func() bool { active, _ := appActive(); return active })
+	}
+	w.Focus()
+	eventually(t, "the glass window focused", w.IsFocused)
+	if !click(w, 66, 30) {
+		t.Skip("click automation not available")
+	}
+	// The first click after another app was in front may only activate the
+	// app; the next one is the button's.
+	if clicks.Load() == 0 {
+		click(w, 66, 30)
+	}
+	eventually(t, "the click on the glass", func() bool { return clicks.Load() == 1 })
+	// The page is under the glass, and the glass is under the content: the
+	// web view takes the pointer where the page shows.
+	if class := hitView(w, 200, 250); !strings.Contains(class, "WebView") {
+		t.Errorf("the view at the page is %q, not the web view", class)
+	}
+	// The glass of an element that goes away is removed, not only hidden.
+	show.Set(false)
+	eventually(t, "the glass removed", func() bool { class, _, _, ok := nativeGlass(w); return !ok || class == "" })
+}
+
+// TestRoundedOpaqueWindow rounds a frameless window that is not
+// transparent: the window is made clear and its color goes to the content
+// view, cut to the corners, so that nothing fills them, the color set later
+// too (macOS).
+func TestRoundedOpaqueWindow(t *testing.T) {
+	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, CornerRadius: 12, BackgroundColor: "#ff0000",
+		Content: clearView()})
+	opaque, alpha, _, ok := roundedBacking(w)
+	if !ok {
+		t.Skip("the corners are cut on macOS")
+	}
+	if _, _, radius, _, _ := material(w); opaque || alpha != 1 || radius != 12 {
+		t.Errorf("opaque %v, the content view's color's alpha %v, corners %v; want a clear window, its color on the content view, cut to 12", opaque, alpha, radius)
+	}
+	w.SetBackgroundColor("#00ff0080")
+	if opaque, alpha, _, _ := roundedBacking(w); opaque || alpha < .49 || alpha > .51 {
+		t.Errorf("after SetBackgroundColor: opaque %v, alpha %v; want a clear window, the new color on the content view", opaque, alpha)
+	}
+}
+
+// TestRoundedSystemBacking rounds a frameless window without a
+// BackgroundColor: its content view takes the system's window color, which
+// follows the appearance as the window's did, light and then dark (macOS).
+func TestRoundedSystemBacking(t *testing.T) {
+	mygo.Theme.SetSource(mygo.ThemeLight)
+	defer mygo.Theme.SetSource(mygo.ThemeSystem)
+	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, CornerRadius: 12,
+		Content: clearView()})
+	opaque, alpha, light, ok := roundedBacking(w)
+	if !ok {
+		t.Skip("the corners are cut on macOS")
+	}
+	if opaque || alpha != 1 || light < .5 {
+		t.Errorf("light: opaque %v, alpha %v, red %v; want a clear window, a light window color on the content view", opaque, alpha, light)
+	}
+	mygo.Theme.SetSource(mygo.ThemeDark)
+	eventually(t, "the window color turned dark", func() bool {
+		_, alpha, red, _ := roundedBacking(w)
+		return alpha == 1 && red < .5
+	})
+	// A color of the app's own stays, whatever the appearance.
+	w.SetBackgroundColor("#ff0000")
+	mygo.Theme.SetSource(mygo.ThemeLight)
+	eventually(t, "the app is light again", func() bool { return !mygo.Theme.IsDark() })
+	if _, alpha, red, _ := roundedBacking(w); alpha != 1 || red != 1 {
+		t.Errorf("after SetBackgroundColor and a light appearance: alpha %v, red %v; want the app's red", alpha, red)
+	}
+}
+
+// On Windows, a window with a material behind its page has no redirection
+// bitmap, which hides what GDI draws: the controls of a hidden title bar
+// show through DirectComposition, in every window again once its device
+// is gone, and the menus open in a popup, with no bar to show.
 func TestVibrancyWindowControls(t *testing.T) {
 	prev := mygo.App.Menu()
 	defer mygo.App.SetMenu(prev)
@@ -797,6 +1114,48 @@ func TestVibrancyWindowControls(t *testing.T) {
 	}
 }
 
+// TestWindowButtonsTheme draws the window controls of a hidden title bar
+// for a dark background in a light app and for a light one in a dark app,
+// then as the app again (Windows): under the pointer, the backplate of a
+// button is its glyph's color over the gray page, lighter for light glyphs.
+func TestWindowButtonsTheme(t *testing.T) {
+	mygo.Theme.SetSource(mygo.ThemeLight)
+	defer mygo.Theme.SetSource(mygo.ThemeSystem)
+	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 300, Height: 150, TitleBarStyle: mygo.TitleBarHidden,
+		Content: ui.View(func(c *ui.Context) { setBackground(c, ui.RGB(0x80, 0x80, 0x80)) })})
+	light := func() (light, ok bool) {
+		r, _, _, ok := titleButtonColor(w, "minimize")
+		return r > 0x80, ok && r != 0x80
+	}
+	if _, _, _, ok := titleButtonColor(w, "minimize"); !ok {
+		t.Skip("mygo draws the window controls on Windows")
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			r, g, b, ok := titleButtonColor(w, "minimize")
+			noRedirect, composed, _ := composition(w)
+			t.Logf("the minimize button shows %02x%02x%02x (read %v); no redirection bitmap %v, composed %v", r, g, b, ok, noRedirect, composed)
+		}
+	})
+	readable := false
+	for deadline := time.Now().Add(3 * time.Second); !readable && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		l, ok := light()
+		readable = ok && !l
+	}
+	if !readable {
+		t.Skip("the screen does not show the dark glyphs of a light app's window controls")
+	}
+	w.SetWindowButtonsTheme(mygo.ThemeDark)
+	eventually(t, "light glyphs in a light app", func() bool { l, ok := light(); return ok && l })
+	mygo.Theme.SetSource(mygo.ThemeDark)
+	w.SetWindowButtonsTheme(mygo.ThemeLight)
+	eventually(t, "dark glyphs in a dark app", func() bool { l, ok := light(); return ok && !l })
+	w.SetWindowButtonsTheme(mygo.ThemeSystem)
+	eventually(t, "light glyphs again, as the dark app", func() bool { l, ok := light(); return ok && l })
+}
+
+// The toolbar that insets the traffic lights holds no items: in full screen
+// it must hide with the menu bar instead of covering the top of the page.
 func TestFullScreenToolbar(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, TitleBarStyle: mygo.TitleBarHiddenInset})
 	hides, ok := fullScreenHidesToolbar(w)
@@ -808,6 +1167,9 @@ func TestFullScreenToolbar(t *testing.T) {
 	}
 }
 
+// AppKit lays the title bar out again when the title or the appearance,
+// the application's or the window's own, changes, which must not move the
+// traffic lights back.
 func TestTrafficLightPosition(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 240, TitleBarStyle: mygo.TitleBarHidden,
 		TrafficLightPosition: &mygo.Point{X: 18, Y: 19}})
@@ -845,6 +1207,8 @@ func TestTrafficLightPosition(t *testing.T) {
 	placed("after the window took an appearance of its own")
 }
 
+// GTK gives frameless windows no resize borders, so the outer pixels of
+// the page resize them instead, as the borders do on macOS and Windows.
 func TestFramelessResizeEdges(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Frameless: true, X: 60, Y: 60, Width: 320, Height: 240})
 	if _, ok := resizeCursor(w); !ok {
@@ -892,6 +1256,48 @@ func TestFramelessResizeEdges(t *testing.T) {
 	waitFor(t, w, "window.pressed === 1")
 }
 
+// A window without a caption that is maximized, minimized and restored
+// fills the work area of its display again, on every display. Windows sizes
+// its client area while it is still the minimized window, parked off
+// screen, whose nearest display is the primary one: on another display,
+// which CI lacks, the client area came back on the primary one, outside the
+// window, which showed nothing.
+func TestRestoreMaximizedCaptionless(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("MyGo fits the client area of maximized windows without a caption on Windows only")
+	}
+	for i, d := range mygo.Screen.Displays() {
+		w := newWindow(t, mygo.WindowOptions{TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(func(c *ui.Context) {
+			ui.Text(c, "Maximized")
+		})})
+		w.SetBounds(mygo.Rectangle{X: d.WorkArea.X + 40, Y: d.WorkArea.Y + 40, Width: 600, Height: 400})
+		w.Maximize()
+		eventually(t, fmt.Sprintf("a window maximized on display %d", i), func() bool {
+			b := w.ContentBounds()
+			return w.IsMaximized() && b.X >= d.Bounds.X && b.Y >= d.Bounds.Y &&
+				b.X+b.Width <= d.Bounds.X+d.Bounds.Width && b.Y+b.Height <= d.Bounds.Y+d.Bounds.Height
+		})
+		want := w.ContentBounds()
+		// Restore undoes minimizing alone: a window not minimized stays
+		// maximized.
+		w.Restore()
+		if !w.IsMaximized() {
+			t.Errorf("display %d: Restore took a visible window out of maximized", i)
+		}
+		w.Minimize()
+		eventually(t, "a minimized window", w.IsMinimized)
+		w.Restore()
+		eventually(t, "the maximized window back", func() bool { return !w.IsMinimized() && w.IsMaximized() })
+		var b mygo.Rectangle
+		if !wait.Poll(func() bool { b = w.ContentBounds(); return b == want }) {
+			t.Errorf("display %d (primary %v): the client area came back at %+v, want %+v", i, d.Primary, b, want)
+		}
+	}
+}
+
+// The page of a window without a caption has the size the app asks for, in
+// UseContentSize, SetContentBounds and SetContentSize. A resizable one keeps
+// invisible borders on Windows, which its bounds count and its page does not.
 func TestCaptionlessContentSize(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows keeps borders around the page of a window without a caption")
@@ -934,6 +1340,8 @@ func TestDockedDevTools(t *testing.T) {
 	}
 }
 
+// A minimized window is still visible, as Show and Hide set it, on every
+// platform (#1542): AppKit's isVisible is false for a window in the Dock.
 func TestMinimizedWindowIsVisible(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		t.Skip("Xvfb has no window manager to minimize windows")
@@ -998,6 +1406,8 @@ func TestWindowGeometryAndState(t *testing.T) {
 	}
 }
 
+// ProcessID is the page's web content process on macOS and WebView2's
+// browser process on Windows, never the app's own; Linux has none.
 func TestPageProcessID(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	w.Page().LoadHTML(`<p>process</p>`, "")
@@ -1014,6 +1424,9 @@ func TestPageProcessID(t *testing.T) {
 	}
 }
 
+// gpuPage draws on a canvas with 2D and WebGL contexts and loads a second
+// of silence in an audio element, which WebKit does in its GPU process,
+// starting it.
 const gpuPage = `<canvas id=c width=64 height=64></canvas><script>
 const g = c.getContext('2d'); g.fillStyle = 'red'; g.fillRect(0, 0, 64, 64);
 const gl = document.createElement('canvas').getContext('webgl'); if (gl) gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1025,6 +1438,9 @@ v.setUint16(32, 1, true); v.setUint16(34, 8, true); tag(36, 'data'); v.setUint32
 const a = new Audio(URL.createObjectURL(new Blob([wav], {type: 'audio/wav'}))); a.load(); document.body.append(a);
 </script>`
 
+// GPUProcessID is WebKit's GPU process on macOS (com.apple.WebKit.GPU) and
+// WebView2's GPU process on Windows, one of WebView2's processes, neither
+// the app's own nor ProcessID's; Linux has none.
 func TestPageGPUProcessID(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	w.Page().LoadHTML(gpuPage, "")
@@ -1053,6 +1469,9 @@ func TestPageGPUProcessID(t *testing.T) {
 	}
 }
 
+// ContentBounds is where the page is on the screen: inside Bounds, below
+// the title bar and borders of a window manager's frame and below a menu
+// bar. SetContentBounds puts the page there.
 func TestContentBounds(t *testing.T) {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "App", Submenu: []*mygo.MenuItem{{Label: "Item"}}}}))
 	defer mygo.App.SetMenu(nil)
@@ -1089,6 +1508,9 @@ func TestContentBounds(t *testing.T) {
 	check("after SetContentBounds")
 }
 
+// A window the user cannot resize still takes the sizes the app gives it,
+// smaller ones too: GTK keeps such windows at least as large as their
+// default size.
 func TestResizeFixedWindow(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 500, Height: 400, UseContentSize: true, DisableResize: true})
 	w.Page().LoadHTML("<p>fixed</p>", "")
@@ -1104,6 +1526,8 @@ func TestResizeFixedWindow(t *testing.T) {
 	}
 }
 
+// A page whose Content Security Policy runs only its own scripts still
+// talks to Go: the bridge and the messages it receives are not the page's.
 func TestStrictCSP(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	w.Page().LoadHTML(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-e2e'">
@@ -1123,6 +1547,8 @@ window.results = [];
 	}
 }
 
+// A window with an empty menu of its own has no menu bar, where windows
+// get the application's (Linux, Windows).
 func TestEmptyWindowMenu(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	if _, supported := menuBarShown(w); !supported {
@@ -1144,6 +1570,9 @@ func TestEmptyWindowMenu(t *testing.T) {
 	}
 }
 
+// A window in full screen has no menu bar, so the page fills the screen,
+// and Alt opens its menus all the same. It gets the bar back, and its size,
+// when it leaves full screen, and the app hears of no size in between.
 func TestFullScreenMenuBar(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("the macOS menu bar belongs to the application")
@@ -1221,6 +1650,55 @@ func TestFullScreenMenuBar(t *testing.T) {
 	heardOnce("leaving full screen")
 }
 
+// Alt and a letter open the menu of the letter in native UI, which passes
+// them on, unlike the page: in the bar, and in the popup of a window in
+// full screen. Full screen closes the menus of the bar it takes away.
+func TestMenuLetters(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows menus take letters here")
+	}
+	prev := mygo.App.Menu()
+	defer mygo.App.SetMenu(prev)
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "App", Submenu: []*mygo.MenuItem{{Label: "Item"}}}}))
+	view := func(c *ui.Context) { ui.Box(c).Style(fill) }
+	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, FullScreen: true, Content: ui.View(view)})
+	eventually(t, "the window in full screen", w.IsFullScreen)
+	if shown, _ := menuBarShown(w); shown {
+		t.Error("a window created in full screen shows its menu bar")
+	}
+	menusAfter := func(letter byte, want [][]string) {
+		t.Helper()
+		if !openMenus(w, letter) {
+			t.Skip("the window cannot come to the front, where the keyboard types")
+		}
+		var menus [][]string
+		if len(want) == 0 {
+			time.Sleep(500 * time.Millisecond)
+			menus, _ = popupMenus()
+		}
+		if !wait.Poll(func() bool { menus, _ = popupMenus(); return fmt.Sprint(menus) == fmt.Sprint(want) }) {
+			t.Errorf("Alt+%c opened %q, want %q", letter, menus, want)
+		}
+	}
+
+	menusAfter('A', [][]string{{"Item"}, {"App"}}) // the menu of the letter above the popup
+	closeMenus()
+	menusAfter('Z', nil) // names no menu
+	closeMenus()
+
+	w.SetFullScreen(false)
+	eventually(t, "the menu bar back after full screen", func() bool { shown, _ := menuBarShown(w); return shown })
+	menusAfter('A', [][]string{{"Item"}}) // the bar is no popup
+	w.SetFullScreen(true)
+	eventually(t, "full screen to close the menus of the bar", func() bool { menus, _ := popupMenus(); return len(menus) == 0 })
+	closeMenus()
+	if shown, _ := menuBarShown(w); shown {
+		t.Error("the menu bar shows in full screen")
+	}
+}
+
+// The menu bar, and the line below it, follow the appearance, also when it
+// changes (Windows, where Win32 menus have no dark appearance of their own).
 func TestMenuBarAppearance(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300})
 	prev := mygo.App.Menu()
@@ -1241,6 +1719,8 @@ func TestMenuBarAppearance(t *testing.T) {
 	}
 }
 
+// Resizing a centered window keeps its position, also when it was
+// resized right before, which GTK has not confirmed yet.
 func TestCenterThenResize(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, X: 10, Y: 10})
 	w.SetSize(380, 280)
@@ -1252,6 +1732,10 @@ func TestCenterThenResize(t *testing.T) {
 	})
 }
 
+// New windows report the bounds they were given right away and while the
+// window manager places them, also when they show again: X11 has a window
+// where GTK created it until then, and a reparenting window manager its
+// frame where it created that.
 func TestNewWindowBounds(t *testing.T) {
 	steady := func(w *mygo.Window, what string, want mygo.Rectangle) {
 		t.Helper()
@@ -1274,6 +1758,12 @@ func TestNewWindowBounds(t *testing.T) {
 	steady(w, "centered window", w.Bounds())
 }
 
+// A window created in the work area of a display, or moved there from
+// every display, lands where it was asked to, on that display: on Windows,
+// a position on a display of another scale than the primary's, or than
+// the window's, was turned into pixels at the wrong scale (#1039). The
+// displays never overlap. CI has one display; a computer with displays of
+// different scales checks the rest.
 func TestWindowOnEveryDisplay(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows puts displays of different scales in one space of DIPs")
@@ -1311,6 +1801,9 @@ func TestWindowOnEveryDisplay(t *testing.T) {
 	}
 }
 
+// Small windows the user cannot resize keep the sizes the app gives them:
+// GTK made them at least 200x200, their natural size with only a web view,
+// and asked for their previous size again from an early report of it.
 func TestSmallFixedWindow(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, UseContentSize: true, DisableResize: true})
 	w.Page().LoadHTML("<p>small</p>", "")
@@ -1329,6 +1822,7 @@ func TestSmallFixedWindow(t *testing.T) {
 	}
 }
 
+// Bounds reports the size GTK gives a window, not one it refused.
 func TestResizeBelowMinimum(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("GTK keeps windows within their minimum size")
@@ -1349,11 +1843,14 @@ func TestResizeBelowMinimum(t *testing.T) {
 	}
 }
 
+// eventually waits for cond, which polls the window system.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	wait.Until(t, what, cond)
 }
 
+// windowStateRuns numbers the runs of TestWindowState: the state file is
+// loaded once per process, so each run uses keys of its own.
 var windowStateRuns atomic.Int32
 
 func TestWindowState(t *testing.T) {
@@ -1391,6 +1888,105 @@ func TestWindowState(t *testing.T) {
 	})
 }
 
+// TestCloseInFrame closes a window from its own content as it builds a
+// frame, as a close button does, twice, and its state is still saved.
+func TestCloseInFrame(t *testing.T) {
+	run := strconv.Itoa(int(windowStateRuns.Add(1)))
+	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
+	defer mygo.App.SetPath(mygo.PathUserData, "")
+	var self atomic.Pointer[mygo.Window]
+	var frames, closes, closeFrame atomic.Int32
+	w := newWindow(t, mygo.WindowOptions{StateKey: "e2e-close-" + run, Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
+		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
+			if n := frames.Add(1); n >= 2 {
+				if w := self.Load(); w != nil {
+					closeFrame.CompareAndSwap(0, n)
+					w.Close()
+					w.Close()
+				}
+			}
+			p.AnimationFrame()
+		})
+	})})
+	w.OnClosed(func() { closes.Add(1) })
+	self.Store(w)
+	if !wait.Poll(w.IsDestroyed) {
+		// Whether the frames stopped, and where: before the second, or
+		// after the view closed the window.
+		t.Fatalf("the window closed never happened (waited %v): %d frames painted, closed in frame %d, OnClosed ran %d times, visible %v",
+			wait.Guard, frames.Load(), closeFrame.Load(), closes.Load(), w.IsVisible())
+	}
+
+	var later atomic.Int32
+	other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 150, Content: ui.View(func(c *ui.Context) {
+		ui.Box(c).Style(fill).Draw(func(*ui.Painter, ui.Rect) { later.Add(1) })
+	})})
+	eventually(t, "a frame of another window", func() bool { return later.Load() > 0 })
+	other.Destroy()
+	if n := closes.Load(); n != 1 {
+		t.Errorf("OnClosed ran %d times, want 1", n)
+	}
+	w = newWindow(t, mygo.WindowOptions{StateKey: "e2e-close-" + run, Width: 100, Height: 100})
+	if b := w.Bounds(); b.Width != 320 || b.Height != 240 {
+		t.Errorf("restored bounds = %+v, want 320×240", b)
+	}
+}
+
+// TestHideInFrame hides a window from its own content as it builds a
+// frame, as a button hiding its window does, and shows it again; then
+// hides and shows it within one frame, and it stays shown.
+func TestHideInFrame(t *testing.T) {
+	var self atomic.Pointer[mygo.Window]
+	var frames, step atomic.Int32
+	var hidden, shown atomic.Bool // what IsVisible reported in the frame
+	w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
+		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
+			frames.Add(1)
+			if w := self.Load(); w != nil {
+				switch step.Load() {
+				case 1:
+					w.Hide()
+					hidden.Store(!w.IsVisible())
+					step.Store(2)
+				case 3:
+					w.Hide()
+					w.Show()
+					shown.Store(w.IsVisible())
+					step.Store(4)
+				}
+			}
+			p.AnimationFrame()
+		})
+	})})
+	var hides, shows atomic.Int32
+	w.OnHide(func() { hides.Add(1) })
+	w.OnShow(func() { shows.Add(1) })
+	self.Store(w)
+	before := shows.Load()
+	step.Store(1)
+	eventually(t, "the window hiding itself", func() bool { return step.Load() == 2 })
+	if !hidden.Load() || w.IsVisible() {
+		t.Fatalf("hidden in its frame: visible there %v, after %v", !hidden.Load(), w.IsVisible())
+	}
+	w.Show()
+	n := frames.Load()
+	eventually(t, "frames of the window shown again", func() bool { return frames.Load() > n+1 })
+
+	step.Store(3)
+	eventually(t, "the window hiding and showing itself", func() bool { return step.Load() == 4 })
+	n = frames.Load()
+	eventually(t, "frames of the window still shown", func() bool { return frames.Load() > n+1 })
+	if !shown.Load() || !w.IsVisible() {
+		t.Errorf("hidden and shown in its frame: visible there %v, after %v", shown.Load(), w.IsVisible())
+	}
+	if h, s := hides.Load(), shows.Load()-before; h != 2 || s != 2 {
+		t.Errorf("OnHide ran %d times, OnShow %d, want 2 each", h, s)
+	}
+}
+
+// TestFileDrop drops files with synthetic DOM events, the platform side
+// being played by a test hook, and checks that the page's own drag and
+// drop is undisturbed.
 func TestFileDrop(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Title: "Drop", Width: 400, Height: 300})
 	drops := make(chan *mygo.FileDropEvent, 4)
@@ -1479,6 +2075,7 @@ window.drag = (target, type, x, y) => {
 	setDroppedFiles(w, nil)
 }
 
+// TestWindowExtras runs the taskbar and Dock features on the real backends.
 func TestWindowExtras(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Title: "Extras", Width: 300, Height: 200, SkipTaskbar: true})
 	for _, p := range []mygo.ProgressBar{{Value: 0.3}, {State: mygo.ProgressIndeterminate}, {State: mygo.ProgressError, Value: 0.8}, {}} {
@@ -1532,6 +2129,10 @@ func TestWindowExtras(t *testing.T) {
 	}
 }
 
+// A window that cannot go full screen is an auxiliary of full-screen Spaces
+// while it is visible on all workspaces, which lets an accessory app show it
+// over other apps in full screen (#309), and it still cannot go full screen
+// itself.
 func TestVisibleOnAllWorkspacesWithoutFullScreen(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Title: "Overlay", Width: 300, Height: 120, AlwaysOnTop: true, DisableFullScreen: true})
 	const auxiliary, none = 1 << 8, 1 << 9 // NSWindowCollectionBehaviorFullScreen…
@@ -1753,6 +2354,9 @@ func TestPrintToPDF(t *testing.T) {
 	}
 }
 
+// The app's pages may fetch another custom scheme, which is another
+// origin than theirs (on Windows, http://<scheme>.localhost), as they fetch
+// their own; other sites may not.
 func TestSchemeCORS(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	if err := w.Page().LoadURL("app://localhost/"); err != nil {
@@ -1784,6 +2388,8 @@ func TestSchemeCORS(t *testing.T) {
 	}
 }
 
+// crossOriginFramePage shows an iframe of the assets scheme's demo host,
+// another origin than the page's, and keeps what it posts.
 const crossOriginFramePage = `<!doctype html>
 <script>
 window.posted = [];
@@ -1795,6 +2401,10 @@ addEventListener("message", e => posted.push(e.data));
 document.querySelector("iframe").src = location.protocol === "http:" ? "http://demo.assets.localhost/frame.html" : "assets://demo/frame.html";
 </script>`
 
+// An iframe of another custom scheme's host, another origin than the
+// page's, loads its scripts and fetches through the scheme, not only its
+// document (#1912): WebView2's older filters reach only the main frame and
+// its same-origin iframes.
 func TestSchemeCrossOriginFrame(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	if err := w.Page().LoadURL("app://localhost/cross-origin-frame"); err != nil {
@@ -1985,6 +2595,8 @@ func TestGlobalShortcut(t *testing.T) {
 	}
 }
 
+// TestGlobalShortcutPortal has the desktop bind global shortcuts through
+// the XDG desktop portal, as on Wayland, where apps grab no keys.
 func TestGlobalShortcutPortal(t *testing.T) {
 	restore, ok := usePortalShortcuts()
 	if !ok {
@@ -2089,11 +2701,14 @@ func TestCapturePage(t *testing.T) {
 	}
 }
 
+// callEnd is how a call of pageCalls ended.
 type callEnd struct {
 	name string
 	err  error
 }
 
+// pageCalls makes the calls that wait for a page's answer, each on a
+// goroutine of its own, and tells how they end.
 func pageCalls(w *mygo.Window) <-chan callEnd {
 	ended := make(chan callEnd, 3)
 	call := func(name string, fn func() error) {
@@ -2105,6 +2720,9 @@ func pageCalls(w *mygo.Window) <-chan callEnd {
 	return ended
 }
 
+// waitCalls waits for the calls of pageCalls to end, and returns their
+// errors by name. A slow runner takes seconds to create a webview, and a
+// window may ask for its webview again.
 func waitCalls(t *testing.T, ended <-chan callEnd, what string) map[string]error {
 	t.Helper()
 	got := map[string]error{}
@@ -2119,6 +2737,9 @@ func waitCalls(t *testing.T, ended <-chan callEnd, what string) map[string]error
 	return got
 }
 
+// TestCallsEndWithTheWindow: calls on a new window's page, which on
+// Windows wait for WebView2 to create its webview, end when the window is
+// destroyed.
 func TestCallsEndWithTheWindow(t *testing.T) {
 	w := mygo.NewWindow(mygo.WindowOptions{Hidden: true})
 	ended := pageCalls(w)
@@ -2128,6 +2749,9 @@ func TestCallsEndWithTheWindow(t *testing.T) {
 	waitCalls(t, ended, "after Destroy")
 }
 
+// TestWebViewFails: WebView2 may fail to create a window's webview, as it
+// does under load. The window asks again, and once it gives up, the calls
+// waiting for the webview fail with the reason, as do later ones.
 func TestWebViewFails(t *testing.T) {
 	if !failWebViews(1) {
 		t.Skip("only WebView2 creates webviews after their windows")
@@ -2203,6 +2827,10 @@ func TestWindowOpenHandler(t *testing.T) {
 	}
 }
 
+// userInitiatedPage opens a window and navigates from a timer its script
+// starts as it loads, without a user's gesture, and has three things to
+// click that do the same: a button calling window.open(), a
+// target="_blank" link, and a button setting location.href.
 const userInitiatedPage = `<!doctype html><body style="margin:0">
 <button style="position:absolute;left:0;top:0;width:200px;height:100px" onclick="window.open('https://example.com/clicked')">open</button>
 <a href="https://example.com/link" target="_blank" style="position:absolute;left:0;top:100px;width:200px;height:100px;display:block">link</a>
@@ -2210,6 +2838,10 @@ const userInitiatedPage = `<!doctype html><body style="margin:0">
 <script>setTimeout(() => { window.open('https://example.com/timer'); location.href = 'https://example.com/moved' }, 0)</script>
 </body>`
 
+// TestUserInitiated checks that WindowOpenRequest.UserInitiated and
+// NavigateEvent.UserInitiated are false for what a page's script does on
+// its own, and, where the tests can click a page, true for what a click
+// does, its handler's window.open() and location.href included.
 func TestUserInitiated(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300})
 	opens := make(chan mygo.WindowOpenRequest, 4)
@@ -2269,6 +2901,11 @@ func TestUserInitiated(t *testing.T) {
 	navigated("https://example.com/went", true)
 }
 
+// TestSrcdocIframes checks that srcdoc iframes load in a page whose
+// OnWillNavigate cancels every navigation it is asked about, as it is
+// asked about the main frame's alone: on Linux before WebKitGTK 2.56,
+// which tells no navigation's frame, it was asked about theirs, named or
+// not, and they stayed blank (mainFrameNavigation).
 func TestSrcdocIframes(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Hidden: true})
 	var srcdoc atomic.Bool
@@ -2342,6 +2979,8 @@ func TestMenuActivation(t *testing.T) {
 	}
 }
 
+// A submenu may have focus instead of its window. Its callback must still
+// receive the window whose menu was chosen, including for shared menus.
 func TestMenuActivationWindow(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		t.Skip("menu bars belong to the application")
@@ -2455,6 +3094,8 @@ func TestAutoHideMenuBar(t *testing.T) {
 	}
 }
 
+// A hidden title bar leaves the window controls over the page, which hears
+// the room they take in CSS variables, and they work as the system's do.
 func TestHiddenTitleBar(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 480, Height: 320,
 		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: 40})
@@ -2544,6 +3185,9 @@ func TestHiddenTitleBar(t *testing.T) {
 	eventually(t, "the room of the controls back", func() bool { return room(w) == shown })
 }
 
+// HideWindowButtons keeps a hidden title bar without its window controls,
+// which the page draws itself: it hears no room for them, and the window
+// keeps the rest of the title bar, its resizing top edge on Windows.
 func TestHiddenWindowButtons(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 480, Height: 320,
 		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: 40, HideWindowButtons: true})
@@ -2641,6 +3285,7 @@ func TestWindowOpenAllowed(t *testing.T) {
 	}
 }
 
+// TestClick is a regression test: clicking the page used to crash on macOS.
 func TestClick(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300})
 	w.Page().LoadHTML(`<body style="margin:0"><button id="b" style="width:200px;height:100px" onclick="window.clicked=(window.clicked||0)+1">x</button></body>`, "")
@@ -2669,6 +3314,8 @@ func TestClick(t *testing.T) {
 	}
 }
 
+// TestFirstClick clicks a page once in a window that is not key: the click
+// makes it key and reaches the page, as it does native UI.
 func TestFirstClick(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300})
 	w.Page().LoadHTML(`<body style="margin:0"><button id="b" style="width:200px;height:100px" onclick="window.clicked=(window.clicked||0)+1">x</button></body>`, "")
@@ -2685,9 +3332,981 @@ func TestFirstClick(t *testing.T) {
 	waitFor(t, w, "window.clicked === 1")
 }
 
+// deviceScale returns the device pixels per DIP of the display w shows on.
 func deviceScale(w *mygo.Window) float64 {
 	b := w.Bounds()
 	return mygo.Screen.DisplayNearestPoint(mygo.Point{X: b.X + b.Width/2, Y: b.Y + b.Height/2}).ScaleFactor
 }
 
+// TestContentWindowTextSelection drags across independently laid-out
+// paragraphs and copies their selection through the native Edit menu.
+func TestContentWindowTextSelection(t *testing.T) {
+	t.Skip("1.0: needs a selection shared by the texts of a container (Selectable selects within one text)")
+}
+
+// TestContentWindowEditMenuEnabled checks that menus enable the items of the
+// edit roles as the focus of native UI can act on them, and keep the state
+// the app gave its other items.
+func TestContentWindowEditMenuEnabled(t *testing.T) {
+	var frames atomic.Int32
+	value := ui.NewSignal("hello")
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 20}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(c, value).Label("field")
+			ui.Box(c).Style(ui.Style{Width: 200, Height: 40}).Focusable().Label("list")
+		})
+	}
+	minimize := &mygo.MenuItem{Role: mygo.RoleMinimize, Disabled: true}
+	w := newWindow(t, mygo.WindowOptions{Title: "Edit menu", Width: 400, Height: 200, Content: ui.View(view)})
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "Edit", Submenu: []*mygo.MenuItem{
+		{Role: mygo.RoleUndo},
+		{Role: mygo.RoleCut, Disabled: true},
+		{Role: mygo.RoleCopy},
+		{Role: mygo.RolePaste},
+		{Role: mygo.RoleSelectAll},
+		{Label: "Insert Date", Disabled: true},
+		{Label: "Insert Time"},
+		minimize,
+	}}}))
+	defer mygo.App.SetMenu(nil)
+	clipboard := mygo.Clipboard.ReadText()
+	defer mygo.Clipboard.WriteText(clipboard)
+	w.Focus()
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, err := menuItemEnabled(w, "Edit", "Copy"); errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("menu validation automation not available on this platform")
+	}
+	expect := func(where string, want map[string]bool) {
+		t.Helper()
+		for _, label := range slices.Sorted(maps.Keys(want)) {
+			enabled, err := menuItemEnabled(w, "Edit", label)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if enabled != want[label] {
+				t.Errorf("%s: Edit > %s enabled = %v, want %v", where, label, enabled, want[label])
+			}
+		}
+	}
+
+	expect("nothing focused", map[string]bool{"Copy": false, "Paste": false, "Select All": false, "Insert Date": false, "Insert Time": true, "Minimize": false})
+	minimize.SetEnabled(true)
+	expect("Minimize enabled", map[string]bool{"Minimize": true})
+	minimize.SetEnabled(false)
+	expect("Minimize disabled again", map[string]bool{"Minimize": false})
+	t.Skip("1.0: needs the Edit menu's commands in TextInput and TextArea (SurfaceCommand)")
+	if !click(w, 300, 36) {
+		t.Skip("click automation not available on this platform")
+	}
+	expect("the text input focused", map[string]bool{"Undo": false, "Copy": false, "Paste": true, "Select All": true})
+	if err := activateMenu(w, "Edit", "Select All"); err != nil {
+		t.Fatal(err)
+	}
+	expect("its text selected", map[string]bool{"Copy": true, "Cut": false})
+	mygo.Clipboard.WriteText("bye")
+	if err := activateMenu(w, "Edit", "Paste"); err != nil {
+		t.Fatal(err)
+	}
+	expect("a paste done", map[string]bool{"Undo": true})
+	if !click(w, 100, 92) {
+		t.Fatal("the click on the list missed")
+	}
+	// The old list took Cmd+C as a shortcut of its own, which enabled Copy
+	// on macOS; 1.0 has no shortcuts of an element (OnShortcut) yet.
+	expect("the list focused", map[string]bool{"Paste": false, "Insert Time": true})
+
+	if _, supported := popupMenus(); !supported {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleCopy}, {Label: "Other"}}).PopupAt(w, 100, 92)
+		close(done)
+	}()
+	t.Cleanup(func() { choosePopupItem("Other") })
+	var copyOn, otherOn, shown bool
+	eventually(t, "the popup", func() bool {
+		copyOn, shown = popupItemEnabled("Copy")
+		otherOn, _ = popupItemEnabled("Other")
+		return shown
+	})
+	if copyOn || !otherOn {
+		t.Errorf("the list focused: the popup's Copy enabled = %v and Other %v, want false and true", copyOn, otherOn)
+	}
+	if !choosePopupItem("Other") {
+		t.Fatal("the popup has no item Other")
+	}
+	wait.For(t, "the popup to close", done)
+}
+
+// TestContentWindowInputMethod checks that input methods see the text
+// around the caret of native UI and replace what was typed, as macOS's
+// press and hold does with the letter it accents.
+func TestContentWindowInputMethod(t *testing.T) {
+	var frames atomic.Int32
+	name := ui.NewSignal("cafe")
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() { ui.TextInput(c, name) })
+	}
+	text := func() string { return onMain(name.Peek) }
+	w := newWindow(t, mygo.WindowOptions{Title: "Input method", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, _, ok := inputClient(w); !ok {
+		t.Skip("input method automation not available on this platform")
+	}
+	if !click(w, 300, 36) { // after the text
+		t.Skip("click automation not available on this platform")
+	}
+	eventually(t, "the caret after the text", func() bool {
+		sel, doc, _ := inputClient(w)
+		return sel == [2]int{4, 0} && doc == "cafe"
+	})
+	composeOver(w, "e", 1, false, 3, 1)
+	// The text input methods get on macOS holds what they compose, the text
+	// they get through GTK and IMM32 does not.
+	doc, sel := "cafe", [2]int{4, 0}
+	if runtime.GOOS != "darwin" {
+		doc, sel = "caf", [2]int{3, 0}
+	}
+	eventually(t, "the composition over the e", func() bool {
+		s, d, _ := inputClient(w)
+		return text() == "caf" && d == doc && s == sel
+	})
+	composeOver(w, "é", 1, true, -1, 0)
+	eventually(t, "the accented letter", func() bool { return text() == "café" })
+}
+
+// TestContentWindowTextAreaInputMethod is TestContentWindowInputMethod in
+// the second paragraph of a text area, which lays its paragraphs out
+// apart.
+func TestContentWindowTextAreaInputMethod(t *testing.T) {
+	var frames atomic.Int32
+	notes := ui.NewSignal("first\ncafe")
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextArea(c, notes).Style(ui.Style{Height: 120})
+		})
+	}
+	text := func() string { return onMain(notes.Peek) }
+	w := newWindow(t, mygo.WindowOptions{Title: "Input method", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, _, ok := inputClient(w); !ok {
+		t.Skip("input method automation not available on this platform")
+	}
+	if !click(w, 300, 56) { // after the text of the second line
+		t.Skip("click automation not available on this platform")
+	}
+	eventually(t, "the caret after the text", func() bool {
+		sel, doc, _ := inputClient(w)
+		return sel == [2]int{10, 0} && doc == "first\ncafe"
+	})
+	composeOver(w, "e", 1, false, 9, 1)
+	doc, sel := "first\ncafe", [2]int{10, 0}
+	if runtime.GOOS != "darwin" {
+		doc, sel = "first\ncaf", [2]int{9, 0}
+	}
+	eventually(t, "the composition over the e", func() bool {
+		s, d, _ := inputClient(w)
+		return text() == "first\ncaf" && d == doc && s == sel
+	})
+	composeOver(w, "é", 1, true, -1, 0)
+	eventually(t, "the accented letter", func() bool { return text() == "first\ncafé" })
+}
+
+// TestContentWindowFileDrop drops files on native UI: on the element that
+// takes them, and elsewhere for OnFileDrop.
+func TestContentWindowFileDrop(t *testing.T) {
+	var frames atomic.Int32
+	var zone atomic.Pointer[[]string]
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: ui.RGB(200, 200, 200)}).Draw(countFrames(&frames)).
+			OnFileDrop(func(files []string) { zone.Store(&files) })
+	}
+	got := func() []string {
+		if p := zone.Load(); p != nil {
+			return *p
+		}
+		return nil
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Drop", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	over, dropped, ok := dropFiles(w, 50, 50, []string{"/tmp/a.txt", "/tmp/b.txt"})
+	if !ok {
+		t.Skip("drag and drop automation not available on this platform")
+	}
+	if !over || !dropped {
+		t.Fatalf("the drop zone took files: over %v, dropped %v", over, dropped)
+	}
+	eventually(t, "the files in the zone", func() bool { return slices.Equal(got(), []string{"/tmp/a.txt", "/tmp/b.txt"}) })
+	if over, _, _ := dropFiles(w, 300, 250, []string{"/tmp/c.txt"}); over {
+		t.Error("files were taken outside of the zone without OnFileDrop listeners")
+	}
+	var events atomic.Pointer[mygo.FileDropEvent]
+	w.OnFileDrop(func(e *mygo.FileDropEvent) { events.Store(e) })
+	if over, dropped, _ := dropFiles(w, 300, 250, []string{"/tmp/c.txt"}); !over || !dropped {
+		t.Errorf("OnFileDrop did not take files outside of the zone: over %v, dropped %v", over, dropped)
+	}
+	if e := events.Load(); e == nil || !slices.Equal(e.Paths, []string{"/tmp/c.txt"}) || e.X != 300 || e.Y != 250 {
+		t.Errorf("OnFileDrop got %+v", e)
+	}
+	// Finder drags file reference URLs (file:///.file/id=…), which reach
+	// the app as paths.
+	file := filepath.Join(t.TempDir(), "a b.txt")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, _ = filepath.EvalSymlinks(file)
+	if _, dropped, _ := dropFiles(w, 50, 50, []string{file}); !dropped {
+		t.Fatal("the drop zone did not take a file that exists")
+	}
+	eventually(t, "the path of the file in the zone", func() bool { return slices.Equal(got(), []string{file}) })
+}
+
+// accessNode is an element as assistive technology reads it.
 type accessNode struct{ role, label, value string }
+
+// TestContentWindowAccessibility reads native UI as assistive technology,
+// such as VoiceOver, does, and acts on it.
+func TestContentWindowAccessibility(t *testing.T) {
+	var frames, count atomic.Int32
+	agree, name, volume := ui.NewSignal(false), ui.NewSignal("Ada"), ui.NewSignal(30.0)
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text(c, "Settings")
+			ui.Button(c, "Save").OnClick(func() { count.Add(1) })
+			ui.Checkbox(c, agree, "Agree")
+			ui.TextInput(c, name).Label("Name")
+			ui.Slider(c, volume, 0, 100).Label("Volume")
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Accessibility", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	nodes, ok := accessibility(w)
+	if !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
+	find := func(role, label string) (accessNode, bool) {
+		nodes, _ = accessibility(w)
+		for _, n := range nodes {
+			if n.role == role && n.label == label {
+				return n, true
+			}
+		}
+		return accessNode{}, false
+	}
+	want := []accessNode{{roleText, "Settings", "Settings"}, {roleButton, "Save", ""}, {roleCheckBox, "Agree", "0"},
+		{roleTextField, "Name", "Ada"}, {roleSlider, "Volume", "30"}}
+	for _, n := range want {
+		eventually(t, n.role+" "+n.label, func() bool {
+			got, ok := find(n.role, n.label)
+			return ok && got.value == n.value
+		})
+	}
+	if !accessPerform(w, "Save", "press", "") {
+		t.Fatal("cannot press the button")
+	}
+	eventually(t, "the press", func() bool { return count.Load() == 1 })
+	accessPerform(w, "Agree", "press", "")
+	eventually(t, "the check box checked", func() bool {
+		n, _ := find(roleCheckBox, "Agree")
+		return n.value == "1"
+	})
+	if accessPerform(w, "Settings", "press", "") {
+		t.Error("a text could be pressed")
+	}
+	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text, increment)")
+	accessPerform(w, "Name", "value", "Grace")
+	eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
+	accessPerform(w, "Volume", "increment", "")
+	eventually(t, "the slider incremented", func() bool { return onMain(volume.Peek) > 30 })
+	if accessPerform(w, "Settings", "press", "") {
+		t.Error("a text could be pressed")
+	}
+}
+
+// TestContentWindowIgnoreInput shows a row with a button ignoring input,
+// transparent, over it: assistive technology finds the button and presses
+// it through the platform's bridge, and a click on it is the row's (#926).
+func TestContentWindowIgnoreInput(t *testing.T) {
+	t.Skip("1.0: needs Element.IgnoreInput (an element the pointer passes through)")
+}
+
+// TestContentWindowAccessHidden shows a card behind the front one, hidden
+// from assistive technology: the platform's tree has the front card's
+// button but not the one behind, which a click still presses (#1093).
+func TestContentWindowAccessHidden(t *testing.T) {
+	t.Skip("1.0: needs Element.AccessHidden (a part hidden from assistive technology alone)")
+}
+
+// TestContentWindowObserved resizes a window of native UI and acts on its
+// elements as assistive technology does while key-value observing watches
+// them, as other code may: the runtime gives each a generated subclass of
+// its class, so their overrides must call the superclass of the class they
+// are defined in, not of the object's, which would call them again until
+// the stack overflows (#79).
+func TestContentWindowObserved(t *testing.T) {
+	var frames atomic.Int32
+	name, notes := ui.NewSignal("Ada"), ui.NewSignal("Read only")
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text(c, "Settings")
+			ui.TextInput(c, name).Label("Name")
+			ui.TextInput(c, notes).ReadOnly(true).Label("Notes")
+			ui.Column(c).Role(ui.RoleMenu).Label("Edit menu").Children(func() {
+				ui.Text(c, "Bold").Role(ui.RoleMenuItemCheckBox).Checked(true)
+			})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Observed", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	eventually(t, "the text field", func() bool {
+		nodes, _ := accessibility(w)
+		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleTextField })
+	})
+	stop, ok := observe(w)
+	if !ok {
+		t.Skip("only macOS has key-value observing")
+	}
+	defer stop()
+	before := frames.Load()
+	w.SetSize(500, 400)
+	eventually(t, "a frame at the new size", func() bool { return frames.Load() > before })
+	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text)")
+	if !accessPerform(w, "Name", "value", "Grace") {
+		t.Fatal("cannot set the text field's value")
+	}
+	eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
+	// Text typed through accessibility goes in over the selection, at
+	// the caret after the value set.
+	if !accessPerform(w, "Name", "insert", " Hopper") {
+		t.Fatal("cannot insert text into the text field")
+	}
+	eventually(t, "the text inserted", func() bool { return onMain(name.Peek) == "Grace Hopper" })
+	if accessPerform(w, "Notes", "insert", "x") {
+		t.Error("text could be inserted into the read-only text field")
+	}
+	// AppKit answers for what the element does not.
+	if accessPerform(w, "Settings", "press", "") {
+		t.Error("a text could be pressed")
+	}
+	// The overrides of the older API answer too.
+	if _, settable, _, ok := axAttribute(w, "Name", "AXSelectedText"); ok && !settable {
+		t.Error("the text field's selected text is not settable")
+	}
+	if _, settable, _, ok := axAttribute(w, "Name", "AXValue"); ok && !settable {
+		t.Error("the text field's value is not settable")
+	}
+	if _, settable, _, ok := axAttribute(w, "Notes", "AXValue"); ok && settable {
+		t.Error("the read-only text field's value is settable")
+	}
+	if mark, _, named, ok := axAttribute(w, "Bold", "AXMenuItemMarkChar"); ok && (mark != "✓" || !named) {
+		t.Errorf("the menu item's mark is %q, named %v", mark, named)
+	}
+	// What never opens says nothing of being open, which VoiceOver
+	// would read as "collapsed".
+	for _, label := range []string{"Settings", "Name", "Edit menu", "Bold"} {
+		if v, _, named, ok := axAttribute(w, label, "AXExpanded"); ok && named {
+			t.Errorf("%s names AXExpanded, %q", label, v)
+		}
+	}
+}
+
+// TestContentWindowValueText reads the text a slider gives for its value
+// (aria-valuetext) beside the number, as VoiceOver does.
+func TestContentWindowValueText(t *testing.T) {
+	var frames atomic.Int32
+	volume, steps := ui.NewSignal(30.0), ui.NewSignal(3.0)
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Slider(c, volume, 0, 100).Label("Volume").Access(func(n *platform.AccessNode) { n.Value = "30 percent" })
+			ui.Slider(c, steps, 0, 10).Label("Steps")
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Value text", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	eventually(t, "the sliders", func() bool {
+		nodes, _ := accessibility(w)
+		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleSlider && n.label == "Steps" })
+	})
+	if _, _, _, ok := axAttribute(w, "Volume", "AXValue"); !ok {
+		t.Skip("only macOS reads attributes")
+	}
+	if v, _, named, _ := axAttribute(w, "Volume", "AXValueDescription"); v != "30 percent" || !named {
+		t.Errorf("the slider's value text is %q, named %v, want %q", v, named, "30 percent")
+	}
+	if v, _, named, _ := axAttribute(w, "Steps", "AXValueDescription"); named {
+		t.Errorf("a slider without a value text names AXValueDescription, %q", v)
+	}
+}
+
+// TestContentWindowListAccessibility reads the rows of a List as assistive
+// technology does, and chooses one by pressing it.
+func TestContentWindowListAccessibility(t *testing.T) {
+	var frames atomic.Int32
+	chosen := ui.NewSignal(-1)
+	items := make([]int, 10000)
+	for i := range items {
+		items[i] = i
+	}
+	view := func(c *ui.Context) {
+		ui.List(c, items, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
+			ui.Textf(c, "Item %d", i).Style(ui.Style{Padding: ui.Pad(6, 10)})
+		}).Select(chosen).Label("Items").Style(fill).Draw(countFrames(&frames))
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "List accessibility", Width: 300, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := accessibility(w); !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
+	eventually(t, "the rows", func() bool {
+		nodes, _ := accessibility(w)
+		rows := 0
+		for _, n := range nodes {
+			if n.role == roleListItem && strings.HasPrefix(n.label, "Item ") {
+				rows++
+			}
+		}
+		return rows > 5 && rows < 100 // those in view, and a few beyond
+	})
+	if !accessPerform(w, "Item 3", "press", "") {
+		t.Fatal("cannot press row 3")
+	}
+	eventually(t, "row 3 chosen", func() bool { return onMain(chosen.Peek) == 3 })
+}
+
+// TestContentWindowListTypeToChoose types the first letters of a row of a
+// focused list, which chooses it: the keys come to a list, which takes no
+// text, as they do to a text input.
+func TestContentWindowListTypeToChoose(t *testing.T) {
+	var frames atomic.Int32
+	chosen := ui.NewSignal(-1)
+	words := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"}
+	label := func(i int) string { return fmt.Sprintf("%s %d", words[i%len(words)], i) }
+	items := make([]int, 1000)
+	for i := range items {
+		items[i] = i
+	}
+	view := func(c *ui.Context) {
+		ui.List(c, items, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
+			ui.Text(c, label(i)).Style(ui.Style{Padding: ui.Pad(6, 10)})
+		}).Select(chosen).RowLabel(label).Style(fill).Draw(countFrames(&frames))
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Type to choose", Width: 300, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	get := func() int { return onMain(chosen.Peek) }
+	switch {
+	case clickAndType(w, 100, 12, "hot"):
+	case click(w, 100, 12):
+		eventually(t, "the first row chosen", func() bool { return get() == 0 })
+		if !pressKeys("h") || !pressKeys("o") || !pressKeys("t") {
+			t.Skip("typing automation not available on this platform")
+		}
+	default:
+		t.Skip("typing automation not available on this platform")
+	}
+	eventually(t, "hotel 7 chosen", func() bool { return get() == 7 })
+}
+
+// TestContentWindowTyping types into native UI right after a click, before
+// the window draws another frame, and composes text with an input method.
+func TestContentWindowTyping(t *testing.T) {
+	var frames atomic.Int32
+	name := ui.NewSignal("")
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(c, name)
+		})
+	}
+	text := func() string { return onMain(name.Peek) }
+	w := newWindow(t, mygo.WindowOptions{Title: "Typing", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if !clickAndType(w, 100, 36, "héllo") {
+		t.Skip("typing automation not available on this platform or input source")
+	}
+	eventually(t, "the typed text", func() bool { return text() == "héllo" })
+	compose(w, "にほん", 3, false)
+	compose(w, "日本", 0, true)
+	eventually(t, "the composed text", func() bool { return text() == "héllo日本" })
+}
+
+// TestContentWindowComposingKeys presses Escape and Return in a dialog's
+// text input while an input method composes: they are the input method's,
+// and neither close the dialog nor submit the input.
+func TestContentWindowComposingKeys(t *testing.T) {
+	var frames, submitted atomic.Int32
+	open, name := ui.NewSignal(true), ui.NewSignal("")
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(fill).Draw(countFrames(&frames))
+		// A dialog gives the focus to its first element that takes it.
+		ui.Dialog(c, open, func(ui.Element) {
+			ui.TextInput(c, name).OnSubmit(func() { submitted.Add(1) })
+		})
+	}
+	state := func() (o bool, s int, n string) {
+		mygo.RunOnMain(func() { o, n = open.Peek(), name.Peek() })
+		return o, int(submitted.Load()), n
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Composing", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	compose(w, "ni", 2, false)
+	if !pressKey(w, 53, "\x1b") { // Escape
+		t.Skip("key automation not available on this platform")
+	}
+	pressKey(w, 36, "\r") // Return
+	compose(w, "你", 0, true)
+	eventually(t, "the composed text", func() bool { _, _, n := state(); return n == "你" })
+	if o, s, _ := state(); !o || s != 0 {
+		t.Fatalf("keys typed while composing: the dialog open %v, the input submitted %d times", o, s)
+	}
+	pressKey(w, 53, "\x1b")
+	eventually(t, "Escape closing the dialog", func() bool { o, _, _ := state(); return !o })
+}
+
+// TestContentWindowComposingReturn presses Return in a chat box while an
+// input method composes. The Korean one commits the syllable and passes
+// Return on (doCommandBySelector:): the box sends the message on that
+// press, as a text field acts on it. The Japanese one commits the
+// candidate and keeps Return: nothing is sent. A command asked for while
+// the input method still composes, or for a key the content got already,
+// sends no key. (The old chat box was a text area taking Return with
+// OnTextKey, which 1.0 has not: this one is a text input's OnSubmit.)
+func TestContentWindowComposingReturn(t *testing.T) {
+	var frames atomic.Int32
+	draft := ui.NewSignal("")
+	var sent []string // on the main thread
+	view := func(c *ui.Context) {
+		ui.Column(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(c, draft).OnSubmit(func() {
+				sent = append(sent, draft.Peek())
+				draft.Set("")
+			}).Focus()
+		})
+	}
+	state := func() (d string, s []string) {
+		mygo.RunOnMain(func() { d, s = draft.Peek(), slices.Clone(sent) })
+		return
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Composing Return", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+
+	// Korean: Return commits 한 and sends it.
+	compose(w, "한", 1, false)
+	if !pressKeyComposing(w, 36, "\r", "한", "insertNewline:") {
+		t.Skip("input method automation not available on this platform")
+	}
+	eventually(t, "Return sending the committed syllable", func() bool { _, s := state(); return len(s) == 1 })
+	if d, s := state(); s[0] != "한" || d != "" {
+		t.Fatalf("sent %q, the draft %q", s, d)
+	}
+
+	// Japanese: Return commits 日本 and is the input method's.
+	compose(w, "にほん", 3, false)
+	pressKeyComposing(w, 36, "\r", "日本", "")
+	eventually(t, "the committed candidate", func() bool { d, _ := state(); return d == "日本" })
+
+	// The input method asks for the command while it still composes.
+	compose(w, "ㄱ", 1, false)
+	pressKeyComposing(w, 36, "\r", "", "insertNewline:")
+	compose(w, "가", 0, true)
+	eventually(t, "the composition committed", func() bool { d, _ := state(); return d == "日本가" })
+
+	// No composition: the key goes to the content once, not again for its
+	// command.
+	pressKeyComposing(w, 36, "\r", "", "insertNewline:")
+	compose(w, "x", 0, true)
+	eventually(t, "the text typed after Return", func() bool { d, _ := state(); return d == "x" })
+	if _, s := state(); len(s) != 2 || s[1] != "日本가" {
+		t.Fatalf("sent %q, want [한 日本가]", s)
+	}
+}
+
+// TestContentWindowComposingBackspace presses Backspace in a text input
+// with the Korean input method on. It composes without marked text,
+// replacing the syllable before the caret, and takes a jamo back with
+// Backspace the same way: the key is the input method's, and 한 becomes
+// 하, not nothing. With no jamo to take back, the input method passes
+// Backspace on (deleteBackward:), and the input gets it, empty too, as it
+// does from the input method of the test's Mac.
+func TestContentWindowComposingBackspace(t *testing.T) {
+	t.Skip("1.0: needs OnTextKey (a text input's keys heard before it edits), to count the Backspaces it gets")
+}
+
+// TestContentWindowTextKeys has a composer's OnTextKey take Return and
+// Tab as the platform delivers them, reading the text typed before them:
+// the text area inserts no newline, and the focus stays.
+func TestContentWindowTextKeys(t *testing.T) {
+	t.Skip("1.0: needs OnTextKey (a text area's keys taken before it edits)")
+}
+
+// TestContentWindow shows native UI: frames, input from the platform,
+// a change of state, capture, and page methods that fail.
+func TestContentWindow(t *testing.T) {
+	var frames, clicks, rightClicks atomic.Int32
+	label := ui.NewSignal("before")
+	view := func(c *ui.Context) {
+		bg := ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(30, 144, 255)}).Draw(countFrames(&frames))
+		bg.Children(func() {
+			ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: ui.RGB(255, 0, 0)}).
+				OnClick(func() { clicks.Add(1) }).
+				ContextMenu(func(*ui.Menu) { rightClicks.Add(1) })
+			ui.Text(c, label)
+		})
+		// The background paints again as the label changes, to count the
+		// frame.
+		ui.Effect(func() {
+			label.Get()
+			bg.Repaint()
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Content", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+
+	if w.Page() != nil {
+		t.Error("a window showing Content has a page")
+	}
+	data, err := w.CapturePage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := img.Bounds()
+	// The capture has the window's device pixels, which a tiling window
+	// manager may have made more than 400 DIPs wide.
+	s := deviceScale(w)
+	at := func(x, y float64) color.RGBA {
+		return color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
+	}
+	if c := at(100, 50); c.R < 200 || c.B > 60 {
+		t.Errorf("the red box is %v", c)
+	}
+	if c := at(300, 250); c.B < 200 || c.R > 60 {
+		t.Errorf("the background is %v", c)
+	}
+	// With MYGO_GPU=1 Linux draws with OpenGL without a GPU too: the
+	// capture is drawn on the CPU, the GtkGLArea shows what OpenGL drew.
+	if os.Getenv("MYGO_GPU") == "1" {
+		if how, pix, gw, _, ok := glSurface(w); ok {
+			if how != "opengl" || len(pix) == 0 {
+				t.Fatalf("the surface draws %q, not with OpenGL", how)
+			}
+			bgra := func(x, y float64) []byte {
+				return pix[(int(y*s)*gw+int(x*s))*4:][:4]
+			}
+			if c := bgra(100, 50); c[2] < 200 || c[0] > 60 {
+				t.Errorf("the red box is %v (BGRA) in the GtkGLArea", c)
+			}
+			if c := bgra(300, 250); c[0] < 200 || c[2] > 60 {
+				t.Errorf("the background is %v (BGRA) in the GtkGLArea", c)
+			}
+		}
+	}
+
+	before := frames.Load()
+	label.Set("after")
+	eventually(t, "a frame after the label changed", func() bool { return frames.Load() > before })
+
+	if !click(w, 100, 50) {
+		t.Skip("click automation not available on this platform")
+	}
+	eventually(t, "the click", func() bool { return clicks.Load() == 1 })
+	click(w, 300, 250) // outside the box
+	click(w, 150, 80)
+	eventually(t, "the second click", func() bool { return clicks.Load() == 2 })
+
+	// A Control-click is a secondary click on macOS.
+	if controlClick(w, 100, 50) {
+		eventually(t, "the Control-click", func() bool { return rightClicks.Load() == 1 })
+		if clicks.Load() != 2 {
+			t.Errorf("the Control-click clicked: %d clicks", clicks.Load())
+		}
+	}
+	// So is a press of the secondary button that an event tap posted again
+	// as the primary button's, keeping its number, as data loss prevention
+	// agents do.
+	secondaries := rightClicks.Load()
+	if secondaryClickAsPrimary(w, 100, 50) {
+		eventually(t, "the secondary click posted as a primary one", func() bool { return rightClicks.Load() == secondaries+1 })
+		if clicks.Load() != 2 {
+			t.Errorf("the secondary click posted as a primary one clicked: %d clicks", clicks.Load())
+		}
+	}
+}
+
+// TestContentWindowVibrancy shows native UI over the window's material,
+// which the view learns shows (ui.Context.Vibrancy) on macOS and on Windows
+// 11 22H2 and later: there the window has no redirection bitmap, and the
+// screen shows the material where the view draws nothing, beside its
+// opaque pane, not black. Without a material, the view is told so.
+func TestContentWindowVibrancy(t *testing.T) {
+	t.Skip("1.0: needs Context.Vibrancy (the view told whether the window's material shows)")
+}
+
+// TestContentWindowTransparent shows a transparent window of native UI over
+// a blue one: where its view draws nothing, the screen shows the blue
+// window behind it, not black, and its opaque pane where it draws one. On
+// Windows the window has no redirection bitmap, whose opaque surface would
+// cover what is behind.
+func TestContentWindowTransparent(t *testing.T) {
+	var frames atomic.Int32
+	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func(c *ui.Context) {
+		setBackground(c, ui.RGB(0, 0, 255))
+	})})
+	view := func(c *ui.Context) {
+		clearBackground(c)
+		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Draw(countFrames(&frames)).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: 200})
+			ui.Box(c).Style(ui.Style{Grow: 1, Background: ui.RGB(255, 0, 0)})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	noRedirect, _, onWindows := composition(w)
+	if !onWindows {
+		t.Skip("reads the screen through a window of Windows")
+	}
+	if !canCompose() {
+		t.Skip("no DirectComposition: the window keeps its bitmap")
+	}
+	if !noRedirect {
+		t.Fatal("a transparent window of native UI has a redirection bitmap")
+	}
+	color := func(x float64, want func(r, g, b uint8) bool) func() bool {
+		return func() bool { r, g, b, ok := screenColor(w, x, 150); return ok && want(r, g, b) }
+	}
+	red := color(300, func(r, g, b uint8) bool { return r > 200 && g < 60 && b < 60 })
+	// Some displays, as the Windows ARM64 runners', never show GDI what
+	// DirectComposition composes: there the pane never reads, as in
+	// TestContentWindowVibrancy, and nothing tells it apart from a pane not
+	// shown yet.
+	readable := false
+	for deadline := time.Now().Add(3 * time.Second); !readable && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		readable = red()
+	}
+	if !readable {
+		t.Skip("the screen does not show the window's pane: not reading what is behind it")
+	}
+	eventually(t, "the window behind, beside the pane", color(100, func(r, g, b uint8) bool { return b > 200 && r < 60 && g < 60 }))
+}
+
+// TestContentWindowRepaintsWhatChanged moves the red row of a window of
+// native UI drawing in memory under a menu bar, and reads what the display
+// shows. On Linux, GTK repaints only what frames drawn in memory changed,
+// below the menu bar.
+func TestContentWindowRepaintsWhatChanged(t *testing.T) {
+	if !memoryUI(t) {
+		t.Skip("only Linux repaints what frames drawn in memory changed")
+	}
+	prev := mygo.App.Menu()
+	defer mygo.App.SetMenu(prev)
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "App", Submenu: []*mygo.MenuItem{{Label: "Item"}}}}))
+	var frames atomic.Int32
+	red := ui.NewSignal(0)
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 20, Background: ui.RGB(30, 144, 255)}).Draw(countFrames(&frames)).Children(func() {
+			for i := range 3 {
+				ui.Box(c).Style(func() ui.Style {
+					color := ui.RGB(255, 255, 255)
+					if i == red.Get() {
+						color = ui.RGB(255, 0, 0)
+					}
+					return ui.Style{Width: 300, Height: 40, Background: color}
+				})
+			}
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Repaint", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	s := deviceScale(w)
+	// rows tells what the display shows at the top and the bottom of each
+	// row: r for red, w for white.
+	rows := func() string {
+		b, _ := surfaceOnScreen(w)
+		m, err := png.Decode(bytes.NewReader(b))
+		if err != nil {
+			return ""
+		}
+		shown := ""
+		for i := range 3 {
+			for _, y := range []float64{25, 55} {
+				r, g, _, _ := m.At(int(200*s), int((float64(i*60)+y)*s)).RGBA()
+				switch {
+				case r>>8 > 200 && g>>8 < 60:
+					shown += "r"
+				case r>>8 > 200:
+					shown += "w"
+				default:
+					shown += "?"
+				}
+			}
+		}
+		return shown
+	}
+	for _, to := range []int{2, 0, 1} {
+		red.Set(to)
+		want := strings.Repeat("ww", to) + "rr" + strings.Repeat("ww", 2-to)
+		var shown string
+		if !wait.Poll(func() bool { shown = rows(); return shown == want }) {
+			t.Fatalf("with row %d red, the display shows %q, not %q", to, shown, want)
+		}
+	}
+}
+
+// TestContentWindowMenuButton opens a menu button's menu, which shows as
+// the button goes down, and chooses an item.
+func TestContentWindowMenuButton(t *testing.T) {
+	var frames atomic.Int32
+	var chosen atomic.Value
+	chosen.Store("")
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.MenuButton(c, "Export", func(m *ui.Menu) {
+				for _, label := range []string{"As PDF", "As PNG"} {
+					m.Item(label).OnClick(func() { chosen.Store(label) })
+				}
+			}).Style(ui.Style{Width: 120, Height: 40})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Menu button", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := popupMenus(); !ok || !click(w, 80, 40) {
+		t.Skip("menu automation not available on this platform")
+	}
+	var menus [][]string
+	eventually(t, "the menu", func() bool {
+		menus, _ = popupMenus()
+		return len(menus) == 1
+	})
+	if want := []string{"As PDF", "As PNG"}; !slices.Equal(menus[0], want) {
+		t.Errorf("the menu shows %q, want %q", menus[0], want)
+	}
+	if !choosePopupItem("As PNG") {
+		t.Fatal("the menu has no item As PNG")
+	}
+	eventually(t, "the choice", func() bool { return chosen.Load() == "As PNG" })
+	eventually(t, "the menu to close", func() bool {
+		menus, _ = popupMenus()
+		return len(menus) == 0
+	})
+}
+
+// TestContentWindowPopoverMenuButton opens the drawn menu of a menu
+// button as the button goes down, with no menu of the system's, and
+// chooses an item with the keys.
+func TestContentWindowPopoverMenuButton(t *testing.T) {
+	var frames atomic.Int32
+	var chosen atomic.Value
+	chosen.Store("")
+	// built counts the runs of the menu's function, which runs as the
+	// menu opens.
+	var built atomic.Int32
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.PopoverMenuButton(c, "Export", func(m *ui.Menu) {
+				built.Add(1)
+				for _, label := range []string{"As PDF", "As PNG"} {
+					m.Item(label).OnClick(func() { chosen.Store(label) })
+				}
+			}).Style(ui.Style{Width: 120, Height: 40})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Drawn menu button", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if !click(w, 80, 40) {
+		t.Skip("pointer automation not available on this platform")
+	}
+	eventually(t, "the menu", func() bool { return built.Load() > 0 })
+	if menus, ok := popupMenus(); ok && len(menus) != 0 {
+		t.Errorf("the system shows a menu too: %q", menus)
+	}
+	if !pressKeys("Down") {
+		t.Skip("key automation not available on this platform")
+	}
+	pressKeys("Down")
+	pressKeys("Return")
+	eventually(t, "the choice", func() bool { return chosen.Load() == "As PNG" })
+}
+
+// TestContentWindowDrawnEditMenu right-clicks a text input of a window
+// that draws its menus (SetMenuPresentation): its editing menu draws in the
+// window and takes the focus, the system shows none, and its keys choose
+// Select All, after which the focus is back in the input, whose typing
+// replaces the text.
+func TestContentWindowDrawnEditMenu(t *testing.T) {
+	t.Skip("1.0: needs text inputs' own context menus (their editing menu)")
+}
+
+// TestReorderByDragging drags a row of a list below another with the
+// events of a real mouse.
+func TestReorderByDragging(t *testing.T) {
+	t.Skip("1.0: needs lists reordering by dragging (ListState.Reorder)")
+}
+
+// TestDraggableByDragging throws an element with the events of a real
+// mouse: it comes to rest where Snap chooses, shows there, and takes
+// clicks there.
+func TestDraggableByDragging(t *testing.T) {
+	t.Skip("1.0: needs Draggable (an element thrown by the pointer, snapping with springs)")
+}
+
+// TestRouterSideButtons goes back and forward in a router with the side
+// buttons of a mouse, which arrive as keys.
+func TestRouterSideButtons(t *testing.T) {
+	var frames atomic.Int32
+	r := ui.NewRouter("/a")
+	mygo.RunOnMain(func() { r.Push("/b") })
+	view := func(c *ui.Context) {
+		r.View(c, func(rt *ui.Route) {
+			ui.Text(c, rt.Path())
+		}).Draw(countFrames(&frames))
+	}
+	path := func() string { return onMain(r.Path) }
+	w := newWindow(t, mygo.WindowOptions{Title: "Router", Width: 300, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if !sideButton(w, true) {
+		t.Skip("pointer automation not available on this platform")
+	}
+	eventually(t, "back to /a", func() bool { return path() == "/a" })
+	sideButton(w, false)
+	eventually(t, "forward to /b", func() bool { return path() == "/b" })
+}
+
+func TestContentWindowContextMenu(t *testing.T) {
+	var frames atomic.Int32
+	var chosen atomic.Value
+	chosen.Store("")
+	view := func(c *ui.Context) {
+		ui.Box(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: ui.RGB(255, 0, 0)}).ContextMenu(func(m *ui.Menu) {
+				for _, label := range []string{"First", "Second"} {
+					m.Item(label).OnClick(func() { chosen.Store(label) })
+				}
+				m.Separator()
+				m.Item("Third").Disabled(true)
+			})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Context menu", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := popupMenus(); !ok || !rightClick(w, 100, 50) {
+		t.Skip("context menu automation not available on this platform")
+	}
+	var menus [][]string
+	eventually(t, "the context menu", func() bool {
+		menus, _ = popupMenus()
+		return len(menus) == 1
+	})
+	if want := []string{"First", "Second", "-", "Third"}; !slices.Equal(menus[0], want) {
+		t.Errorf("the menu shows %q, want %q", menus[0], want)
+	}
+	if !choosePopupItem("Second") {
+		t.Fatal("the menu has no item Second")
+	}
+	eventually(t, "the choice", func() bool { return chosen.Load() == "Second" })
+	eventually(t, "the menu to close", func() bool {
+		menus, _ = popupMenus()
+		return len(menus) == 0
+	})
+}

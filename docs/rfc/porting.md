@@ -412,8 +412,8 @@ or scaled panel (the page laid out at its size and shown scaled); the
 drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
 what phones' touch still lacks (below); the inspector, which
-`mygo_noinspector` gates; the internal/e2e tests of these, whose harness
-is still to come back.
+`mygo_noinspector` gates. internal/e2e's tests and its harness are back
+(docs/rfc/removed-tests.md lists what they skip).
 
 ## Plugins and tools: glass, render, automation, devstate
 
@@ -632,8 +632,7 @@ To port, in waves:
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
    radii, shadows; materials are in (above).
 3. The other examples, `benchmarks/mygo`,
-   `internal/inputlatency`, `website/docs-demo`, the tests of package
-   `mygo` that show native UI, `internal/e2e`'s native UI tests and its
-   harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks
+   `internal/inputlatency`, `website/docs-demo`, what the tests of package
+   `mygo` and `internal/e2e` skip (docs/rfc/removed-tests.md), `mygo vet`'s and `mygo migrate-ui`'s checks
    for the new API, and the docs (`docs/ui`, among them chart.md and
    markdown.md, and the Native UI section of docs/architecture.md).

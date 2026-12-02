@@ -80,7 +80,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.States |= x.states
 			}
 			if n.kind == kindText {
-				an.Role = platform.RoleText
+				// A text is read as text unless given a role, as a cell
+				// or an alert.
+				if an.Role == platform.RoleGroup {
+					an.Role = platform.RoleText
+				}
 				if an.Label == "" {
 					an.Label = e.texts[id]
 				}
