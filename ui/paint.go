@@ -55,7 +55,14 @@ func (e *engine) paint() {
 		e.painter.node(e.root, 0, 0, [3]int32{}, [3]int32{}, true)
 		// The layers above, each from where it starts in the scenes.
 		for _, l := range e.layers {
+			var saved Stats
+			if inspectorBuilt {
+				saved = e.stats
+			}
 			e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+			if inspectorBuilt && l.flags&layerUncounted != 0 {
+				e.stats = saved
+			}
 		}
 		if e.gesture != nil {
 			// The copy of what a drag carries, under the pointer.

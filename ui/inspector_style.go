@@ -1,0 +1,380 @@
+//go:build !mygo_noinspector
+
+package ui
+
+import (
+	"fmt"
+	"strings"
+)
+
+// styleField is a field of Style as the Styles tab shows and edits it:
+// its value written in Go (inspector_values.go), whether it is set, and
+// how to set it from what was typed and to unset it. A field without set
+// is shown, not edited.
+type styleField struct {
+	name string
+	// text says the field is inherited by the text inside the element.
+	text  bool
+	get   func(s *Style) (string, bool)
+	set   func(s *Style, xs []valExpr, raw string) error
+	unset func(s *Style)
+}
+
+func lengthField(name string, f func(*Style) *Length) styleField {
+	return styleField{name: name,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtLength(v), v != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				*f(s), err = toLength(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { *f(s) = 0 }}
+}
+
+func floatField(name string, text bool, f func(*Style) *float32) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtNum(v), v != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				*f(s), err = toNum(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { *f(s) = 0 }}
+}
+
+func colorField(name string, text bool, f func(*Style) *Color) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtColor(v), v.set },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				*f(s), err = toColor(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { *f(s) = Color{} }}
+}
+
+func boolField(name string, text bool, f func(*Style) *bool) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmt.Sprint(v), v },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				*f(s), err = toBool(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { *f(s) = false }}
+}
+
+func enumField[T ~uint8](name string, text bool, names []string, f func(*Style) *T) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtEnum(uint8(v), names), v != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err != nil {
+				return err
+			}
+			v, err := toEnum(x, names)
+			*f(s) = T(v)
+			return err
+		},
+		unset: func(s *Style) { *f(s) = 0 }}
+}
+
+// styleFields are Style's fields, in its order. The state styles
+// (Hover…Checked) are shown as styles of their own (stateFields).
+var styleFields = []styleField{
+	enumField("Direction", false, directionNames, func(s *Style) *Direction { return &s.Direction }),
+	lengthField("Width", func(s *Style) *Length { return &s.Width }),
+	lengthField("Height", func(s *Style) *Length { return &s.Height }),
+	lengthField("MinWidth", func(s *Style) *Length { return &s.MinWidth }),
+	lengthField("MinHeight", func(s *Style) *Length { return &s.MinHeight }),
+	lengthField("MaxWidth", func(s *Style) *Length { return &s.MaxWidth }),
+	lengthField("MaxHeight", func(s *Style) *Length { return &s.MaxHeight }),
+	{name: "Padding",
+		get: func(s *Style) (string, bool) { return fmtEdges(s.Padding), s.Padding.isSet() },
+		set: func(s *Style, xs []valExpr, _ string) (err error) {
+			s.Padding, err = toEdges(xs)
+			return err
+		},
+		unset: func(s *Style) { s.Padding = Edges{} }},
+	floatField("Gap", false, func(s *Style) *float32 { return &s.Gap }),
+	floatField("Grow", false, func(s *Style) *float32 { return &s.Grow }),
+	boolField("NoShrink", false, func(s *Style) *bool { return &s.NoShrink }),
+	enumField("Align", false, alignNames, func(s *Style) *Align { return &s.Align }),
+	enumField("Justify", false, justifyNames, func(s *Style) *Justify { return &s.Justify }),
+	enumField("AlignSelf", false, alignNames, func(s *Style) *Align { return &s.AlignSelf }),
+	enumField("Position", false, positionNames, func(s *Style) *Position { return &s.Position }),
+	lengthField("Top", func(s *Style) *Length { return &s.Top }),
+	lengthField("Right", func(s *Style) *Length { return &s.Right }),
+	lengthField("Bottom", func(s *Style) *Length { return &s.Bottom }),
+	lengthField("Left", func(s *Style) *Length { return &s.Left }),
+	enumField("Overflow", false, overflowNames, func(s *Style) *Overflow { return &s.Overflow }),
+	colorField("Background", false, func(s *Style) *Color { return &s.Background }),
+	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
+	colorField("BorderColor", false, func(s *Style) *Color { return &s.BorderColor }),
+	floatField("Radius", false, func(s *Style) *float32 { return &s.Radius }),
+	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != Shadow{} }},
+	{name: "Opacity",
+		get: func(s *Style) (string, bool) { return fmtFraction(s.Opacity), s.Opacity.set },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Opacity, err = toFraction(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Opacity = Fraction{} }},
+	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != Pose{} }},
+	{name: "Cursor",
+		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Cursor, err = toCursor(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Cursor = 0 }},
+	{name: "Font", text: true,
+		get: func(s *Style) (string, bool) { return fmt.Sprintf("%q", s.Font), s.Font != "" },
+		set: func(s *Style, xs []valExpr, raw string) error {
+			s.Font = toString(xs, raw)
+			return nil
+		},
+		unset: func(s *Style) { s.Font = "" }},
+	floatField("FontSize", true, func(s *Style) *float32 { return &s.FontSize }),
+	{name: "FontWeight", text: true,
+		get: func(s *Style) (string, bool) { return fmtWeight(s.FontWeight), s.FontWeight != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.FontWeight, err = toWeight(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.FontWeight = 0 }},
+	boolField("Italic", true, func(s *Style) *bool { return &s.Italic }),
+	colorField("TextColor", true, func(s *Style) *Color { return &s.TextColor }),
+	floatField("LineHeight", true, func(s *Style) *float32 { return &s.LineHeight }),
+	floatField("LetterSpacing", true, func(s *Style) *float32 { return &s.LetterSpacing }),
+	enumField("TextAlign", true, textAlignNames, func(s *Style) *TextAlign { return &s.TextAlign }),
+	{name: "MaxLines",
+		get: func(s *Style) (string, bool) { return fmt.Sprint(s.MaxLines), s.MaxLines != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err != nil {
+				return err
+			}
+			n, err := toNum(x)
+			s.MaxLines = int(n)
+			return err
+		},
+		unset: func(s *Style) { s.MaxLines = 0 }},
+	boolField("NoWrap", false, func(s *Style) *bool { return &s.NoWrap }),
+	boolField("Underline", true, func(s *Style) *bool { return &s.Underline }),
+	boolField("Strikethrough", true, func(s *Style) *bool { return &s.Strikethrough }),
+	{name: "Transition", get: func(s *Style) (string, bool) { return fmt.Sprintf("%T", s.Transition), s.Transition != nil }},
+}
+
+// fieldIndex returns the index of the field named name, -1 for none.
+func fieldIndex(name string) int {
+	for i := range styleFields {
+		if strings.EqualFold(styleFields[i].name, name) {
+			return i
+		}
+	}
+	return -1
+}
+
+// The styles of a Style: its own (inspOwn), and those of its states.
+const (
+	inspOwn = iota
+	inspHover
+	inspPressed
+	inspFocused
+	inspDisabled
+	inspChecked
+	inspEnter
+	inspExit
+)
+
+var subStyleNames = [...]string{"Style", "Hover", "Pressed", "Focused", "Disabled", "Checked", "Enter", "Exit"}
+
+// subStyle returns the style of s that sub names: s itself, or a state's,
+// nil when s has none.
+func subStyle(s *Style, sub int) **Style {
+	switch sub {
+	case inspHover:
+		return &s.Hover
+	case inspPressed:
+		return &s.Pressed
+	case inspFocused:
+		return &s.Focused
+	case inspDisabled:
+		return &s.Disabled
+	case inspChecked:
+		return &s.Checked
+	case inspEnter:
+		return &s.Enter
+	case inspExit:
+		return &s.Exit
+	}
+	return nil
+}
+
+// inspEdit is a change the Styles tab made to a field of an element's
+// style or of one of its states' (sub): the value typed, or the field
+// turned off.
+type inspEdit struct {
+	sub   int
+	field int
+	value string
+	off   bool
+}
+
+// applyEdits returns s with edits applied, and the edits that do not
+// apply (a value that does not parse).
+func applyEdits(s Style, edits []inspEdit) (Style, []bool) {
+	bad := make([]bool, len(edits))
+	for i, ed := range edits {
+		target := &s
+		if ed.sub != inspOwn {
+			p := subStyle(&s, ed.sub)
+			var c Style
+			if *p != nil {
+				c = **p
+			}
+			// A copy: the style the app shares stays as it is.
+			*p = &c
+			target = &c
+		}
+		f := &styleFields[ed.field]
+		if f.set == nil {
+			bad[i] = true
+			continue
+		}
+		if ed.off || strings.TrimSpace(ed.value) == "" {
+			f.unset(target)
+			continue
+		}
+		xs, err := parseValues(ed.value)
+		if err == nil {
+			c := *target
+			if err = f.set(&c, xs, ed.value); err == nil {
+				*target = c
+			}
+		}
+		bad[i] = err != nil
+	}
+	return s, bad
+}
+
+// declarations returns the fields s sets, as "Name: value", in order.
+func declarations(s *Style) []inspDecl {
+	var out []inspDecl
+	for i := range styleFields {
+		f := &styleFields[i]
+		if v, ok := f.get(s); ok {
+			out = append(out, inspDecl{field: i, name: f.name, value: v})
+		}
+	}
+	return out
+}
+
+// inspDecl is a field a style sets, as the Styles tab shows it.
+type inspDecl struct {
+	field       int
+	name, value string
+	// off says the inspector turned it off; edited that it changed it;
+	// bad that what was typed does not parse; inherited names the
+	// element it comes from.
+	off, edited, bad bool
+	inherited        string
+}
+
+// styleLiteral writes the fields of s as a Go literal of Style, its state
+// styles included.
+func styleLiteral(s *Style) string {
+	var parts []string
+	for _, d := range declarations(s) {
+		parts = append(parts, d.name+": "+d.value)
+	}
+	for sub := inspHover; sub <= inspExit; sub++ {
+		if p := *subStyle(s, sub); p != nil {
+			parts = append(parts, subStyleNames[sub]+": &"+styleLiteral(p))
+		}
+	}
+	return stylePkg + "Style{" + strings.Join(parts, ", ") + "}"
+}
+
+// changesAsGo writes what the Styles tab changed, by element: the style
+// to merge over the element's Style (its fields, a state's style whole),
+// and the fields turned off, to remove from where the view sets them.
+func (in *inspector) changesAsGo() string {
+	var b strings.Builder
+	e := in.e
+	for _, id := range in.editOrder {
+		ed := in.edits[id]
+		if ed == nil || !e.alive(id, ed.gen) || len(ed.list) == 0 {
+			continue
+		}
+		orig := *e.styles.get(ed.orig)
+		now, _ := applyEdits(orig, ed.list)
+		base := e.styles.get(e.n(id).base)
+		var set Style
+		var removed []string
+		for sub := range inspEnter + 1 {
+			changed := false
+			for _, x := range ed.list {
+				if x.sub == sub {
+					changed = true
+				}
+			}
+			if !changed {
+				continue
+			}
+			if sub != inspOwn {
+				*subStyle(&set, sub) = *subStyle(&now, sub)
+				continue
+			}
+			for _, x := range ed.list {
+				if x.sub != inspOwn {
+					continue
+				}
+				f := &styleFields[x.field]
+				if v, ok := f.get(&now); ok {
+					c := set
+					if xs, err := parseValues(v); err == nil && f.set(&c, xs, v) == nil {
+						set = c
+					}
+					continue
+				}
+				if v, ok := f.get(&orig); ok {
+					note := f.name + " (" + v + ")"
+					if _, own := f.get(base); own {
+						note += ", which the widget sets: override it"
+					}
+					removed = append(removed, note)
+				}
+			}
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString("// " + in.describeNode(id) + "\n")
+		if set != (Style{}) {
+			b.WriteString(".Style(" + styleLiteral(&set) + ")\n")
+		}
+		for _, r := range removed {
+			b.WriteString("// Remove " + r + "\n")
+		}
+	}
+	return b.String()
+}

@@ -1,0 +1,560 @@
+//go:build !mygo_noinspector
+
+package ui
+
+import (
+	"image/color"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// inspected returns a tester of view whose window has an inspector, as a
+// window whose developer tools are on does.
+func inspected(view func(c *Context)) (*Tester, *inspector) {
+	tt := NewTester(view, 1000, 600)
+	in := newInspector(tt.e)
+	in.untrackedFrom = tt.from
+	return tt, in
+}
+
+// openInspector opens the inspector of tt.
+func openInspector(tt *Tester, in *inspector) {
+	handle(in.toggle)
+	tt.Frame()
+}
+
+// contentWidth returns the width the view was laid out at.
+func contentWidth(tt *Tester) float32 { return tt.e.n(tt.e.root).w }
+
+func TestInspectorOpensAndCloses(t *testing.T) {
+	tt, in := inspected(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20)}).Children(func() { Text(c, "Hello") })
+	})
+	tt.Key(0, KeyF12)
+	if !in.open {
+		t.Fatal("F12 did not open the inspector")
+	}
+	if w := contentWidth(tt); w != 1000-inspectorWidth {
+		t.Errorf("the content is %v wide beside the inspector", w)
+	}
+	// An element holding a text alone shows it inline.
+	for _, s := range []string{"Elements", "Performance", "Issues", "<Root>", "<Column>Hello</Column>", "</Root>"} {
+		if !tt.HasText(s) {
+			t.Errorf("the inspector does not show %s: %q", s, tt.Texts())
+		}
+	}
+	// The panel is beside the content, and takes the pointer there.
+	if r, ok := tt.Find(pickLabel); !ok || r.X < 1000-inspectorWidth {
+		t.Errorf("the picker is at %v", r)
+	}
+	tt.Key(0, KeyF12)
+	if in.open || contentWidth(tt) != 1000 || tt.HasText("<Root>") {
+		t.Error("F12 did not close the inspector")
+	}
+	// Alt+Cmd+I (Ctrl+Shift+I outside macOS) toggles it too, and
+	// Shift+Cmd+C (Ctrl+Shift+C) opens it picking.
+	mods, pick := Ctrl|Shift, Ctrl|Shift
+	if Cmd == Super {
+		mods, pick = Super|Alt, Super|Shift
+	}
+	tt.Key(mods, KeyI)
+	if !in.open {
+		t.Error("the shortcut did not open the inspector")
+	}
+	tt.Key(mods, KeyI)
+	tt.Key(pick, KeyC)
+	if !in.open || !in.picking.Peek() {
+		t.Error("the pick shortcut did not open the inspector picking")
+	}
+	tt.Key(0, KeyEscape)
+	if in.picking.Peek() {
+		t.Error("Escape did not stop picking")
+	}
+	if err := tt.Click("Close"); err != nil || in.open {
+		t.Errorf("Close did not close the inspector: %v", err)
+	}
+	if contentWidth(tt) != 1000 {
+		t.Errorf("the content is %v wide once the inspector closed", contentWidth(tt))
+	}
+
+	// Without developer tools, the keys go to the view.
+	tt.e.insp = nil
+	tt.Key(0, KeyF12)
+	if in.open {
+		t.Error("the inspector opened without developer tools")
+	}
+}
+
+func TestInspectorNarrowWindow(t *testing.T) {
+	tt, in := inspected(func(c *Context) { Text(c, "Hello") })
+	tt.Resize(400, 300)
+	openInspector(tt, in)
+	if w := contentWidth(tt); w != 200 {
+		t.Errorf("in a narrow window, the content is %v wide", w)
+	}
+	tt.Resize(1000, 600)
+	if w := contentWidth(tt); w != 1000-inspectorWidth {
+		t.Errorf("after a resize, the content is %v wide", w)
+	}
+}
+
+func TestInspectorFollowsTheContent(t *testing.T) {
+	tt, in := inspected(func(c *Context) {
+		n := NewSignal(0)
+		Column(c).Style(Style{Padding: Pad(20), Gap: 8}).Children(func() {
+			Textf(c, "Count %d", n)
+			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		})
+	})
+	openInspector(tt, in)
+	if !tt.HasText("<Text>Count 0</Text>") {
+		t.Fatalf("the tree shows %q", tt.Texts())
+	}
+	if err := tt.Click("Add"); err != nil {
+		t.Fatal(err)
+	}
+	// The panel follows in the frame after the view's.
+	tt.Frame()
+	if !tt.HasText("<Text>Count 1</Text>") || tt.HasText("<Text>Count 0</Text>") {
+		t.Errorf("the tree did not follow the content: %q", tt.Texts())
+	}
+}
+
+func TestInspectorPicksAndDescribes(t *testing.T) {
+	clicks := 0
+	tt, in := inspected(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+			Button(c, "Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
+		})
+	})
+	openInspector(tt, in)
+	if !tt.HasText("Choose an element in the tree, or pick one in the window.") {
+		t.Errorf("no hint before an element is chosen: %q", tt.Texts())
+	}
+	if err := tt.Click(pickLabel); err != nil {
+		t.Fatal(err)
+	}
+	if !in.picking.Peek() {
+		t.Fatal("the picker does not pick")
+	}
+	r, _ := tt.Find("Press")
+	at := Point{r.X + 16, r.Y + r.H/2} // in its content, left of its text
+	before := tt.Image().RGBAAt(int(at.X), int(at.Y))
+	tt.MoveTo(at)
+	if in.hovered == 0 {
+		t.Fatal("picking does not follow the pointer")
+	}
+	// The element under the pointer is tinted blue over the content.
+	bluer := func(c color.RGBA) int { return int(c.B) - int(c.R) }
+	if after := tt.Image().RGBAAt(int(at.X), int(at.Y)); bluer(after) <= bluer(before) {
+		t.Errorf("the element picked is not highlighted: %v, then %v", before, after)
+	}
+	tt.ClickAt(at)
+	if clicks != 0 {
+		t.Error("the click that picked reached the button")
+	}
+	if in.picking.Peek() || in.selected() == 0 {
+		t.Fatal("the click did not pick")
+	}
+	// The element is chosen in the tree, and its style shows as Go.
+	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "ui.Pad(5, 12)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
+		if !tt.HasText(s) {
+			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
+		}
+	}
+	if err := tt.Click("Press"); err != nil || clicks != 1 {
+		t.Errorf("after picking, the button took %d clicks: %v", clicks, err)
+	}
+}
+
+func TestInspectorTree(t *testing.T) {
+	tt, in := inspected(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+			Row(c).Key("toolbar").Children(func() {
+				Row(c).Children(func() { Text(c, "Deep"); Text(c, "Deeper") })
+			})
+			Text(c, "Inside")
+		})
+	})
+	openInspector(tt, in)
+	// Elements deeper than the root's grandchildren start closed; keys
+	// show as attributes.
+	if !tt.HasText(`<Row key="toolbar">`) || !tt.HasText("<Row>…</Row>") || tt.HasText("<Text>Deep</Text>") {
+		t.Fatalf("the tree shows %q", tt.Texts())
+	}
+	if err := tt.Click("<Text>Inside</Text>"); err != nil {
+		t.Fatal(err)
+	}
+	if id := in.selected(); id == 0 || tt.e.texts[id] != "Inside" {
+		t.Fatalf("choosing the text in the tree chose %d", id)
+	}
+	// Inherited text styles show by the element setting them: the root.
+	if !tt.HasText("from Root") {
+		t.Errorf("the text's inherited styles: %q", tt.Texts())
+	}
+	// The arrow opens a row.
+	var open Rect
+	for _, r := range in.rows.Peek() {
+		if r.tag == "<Row>…</Row>" {
+			open, _ = tt.Find("<Row>…</Row>")
+		}
+	}
+	tt.ClickAt(Point{open.X - 8, open.Y + open.H/2})
+	if !tt.HasText("<Text>Deep</Text>") {
+		t.Errorf("the arrow did not open the row: %q", tt.Texts())
+	}
+	// Breadcrumbs choose an element of the path.
+	tt.Click("<Text>Deep</Text>")
+	if !tt.HasText("Root") || !tt.HasText("›") {
+		t.Errorf("no path to the element: %q", tt.Texts())
+	}
+}
+
+func TestInspectorEditsStyles(t *testing.T) {
+	var box Element
+	tt, in := inspected(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+			Box(c).Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: Hex("#ffffff")})
+		})
+	})
+	openInspector(tt, in)
+	handle(func() { in.choose(box.id) })
+	tt.Frame()
+	if err := tt.Click("Width value"); err != nil {
+		t.Fatal(err)
+	}
+	if !in.editing.Peek().on || in.editValue.Peek() != "120" {
+		t.Fatalf("a click on the value does not edit it: %+v %q", in.editing.Peek(), in.editValue.Peek())
+	}
+	// The window follows as the value is typed.
+	tt.Key(Cmd, KeyA)
+	tt.Type("200")
+	if w := box.Bounds().W; w != 200 {
+		t.Errorf("the box is %v wide as 200 is typed", w)
+	}
+	// Up and Down step it.
+	tt.Key(0, KeyUp)
+	tt.Key(Shift, KeyUp)
+	if w := box.Bounds().W; w != 211 {
+		t.Errorf("the box is %v wide after Up and Shift+Up", w)
+	}
+	tt.Key(0, KeyEnter)
+	if in.editing.Peek().on || !tt.HasText("211") {
+		t.Errorf("Enter did not keep the value: %q", tt.Texts())
+	}
+	// Escape goes back to the value before the typing.
+	tt.Click("Width value")
+	tt.Key(Cmd, KeyA)
+	tt.Type("ui.Fill")
+	if w := box.Bounds().W; w != 1000-inspectorWidth-40 {
+		t.Errorf("ui.Fill made the box %v wide", w)
+	}
+	tt.Key(0, KeyEscape)
+	if w := box.Bounds().W; w != 211 {
+		t.Errorf("Escape left the box %v wide", w)
+	}
+	// The panel follows in the frame after the view's.
+	tt.Frame()
+	// What does not parse shows as such, and the field is the view's.
+	tt.Click("Width value")
+	tt.Key(Cmd, KeyA)
+	tt.Type("wide")
+	tt.Key(0, KeyEnter)
+	tt.Frame()
+	if w := box.Bounds().W; w != 120 || !tt.HasText("⚠ not a value of Width") {
+		t.Errorf("a value that does not parse: %v wide, %q", box.Bounds().W, tt.Texts())
+	}
+	tt.Click("Width value")
+	tt.Key(Cmd, KeyA)
+	tt.Type("180")
+	tt.Key(0, KeyEnter)
+	tt.Frame()
+	// Turning a field off.
+	if err := tt.Click("Turn off Radius"); err != nil {
+		t.Fatal(err)
+	}
+	if r := tt.e.style(box.id).Radius; r != 0 {
+		t.Errorf("Radius is %v turned off", r)
+	}
+	// Adding one.
+	tt.Click("Add a field to Style")
+	tt.Type("Opacity: 0.5")
+	tt.Key(0, KeyEnter)
+	if o := tt.e.style(box.id).Opacity; o != Frac(0.5) {
+		t.Errorf("Opacity added is %v", o)
+	}
+	// A state's style.
+	tt.Click("Add a field to Style")
+	tt.Type("Background: ui.Palette.Accent")
+	tt.Key(0, KeyEnter)
+	if bg := tt.e.style(box.id).Background; bg != Palette.Accent {
+		t.Errorf("Background is %v", bg)
+	}
+	// The changes as Go.
+	if err := tt.Click("Copy as Go"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`// Column key="box"`,
+		`.Style(ui.Style{Width: 180, Background: ui.Palette.Accent, Opacity: ui.Frac(0.5)})`,
+		`// Remove Radius (10)`,
+	}
+	for _, w := range want {
+		if !strings.Contains(tt.Clipboard(), w) {
+			t.Errorf("Copy as Go lacks %s:\n%s", w, tt.Clipboard())
+		}
+	}
+	// Reset goes back to what the view made, and so does closing.
+	tt.Click("Reset")
+	tt.Frame()
+	if w := box.Bounds().W; w != 120 || tt.e.style(box.id).Radius != 10 {
+		t.Errorf("Reset left the box %v wide", w)
+	}
+	tt.Click("Width value")
+	tt.Key(Cmd, KeyA)
+	tt.Type("300")
+	tt.Key(0, KeyEnter)
+	tt.Click("Close")
+	if w := box.Bounds().W; w != 120 {
+		t.Errorf("closing the inspector left the box %v wide", w)
+	}
+}
+
+func TestInspectorEditsOutlastBindings(t *testing.T) {
+	var box Element
+	dark := NewSignal(false)
+	tt, in := inspected(func(c *Context) {
+		Box(c).Ref(&box).Style(func() Style {
+			if dark.Get() {
+				return Style{Width: 100, Height: 20, Background: Hex("#000000")}
+			}
+			return Style{Width: 100, Height: 20, Background: Hex("#ffffff")}
+		})
+	})
+	openInspector(tt, in)
+	handle(func() {
+		in.choose(box.id)
+		in.edit(box.id, inspOwn, fieldIndex("Width"), "60", false)
+	})
+	tt.Frame()
+	handle(func() { dark.Set(true) })
+	tt.Frame()
+	st := tt.e.style(box.id)
+	if st.Width != 60 || st.Background != Hex("#000000") {
+		t.Errorf("after the binding ran, the style is %v wide, %v", st.Width, st.Background)
+	}
+}
+
+func TestInspectorForcesStates(t *testing.T) {
+	var b Element
+	tt, in := inspected(func(c *Context) {
+		Row(c).Children(func() {
+			b = Button(c, "Hover me").Style(Style{Hover: &Style{Background: Hex("#ff0000")}})
+		})
+	})
+	openInspector(tt, in)
+	handle(func() { in.choose(b.id) })
+	tt.Frame()
+	if err := tt.Click("Force :hover"); err != nil {
+		t.Fatal(err)
+	}
+	if bg := tt.e.style(b.id).Background; bg != Hex("#ff0000") {
+		t.Errorf("forced hover shows %v", bg)
+	}
+	if !tt.HasText("Hover: &ui.Style {  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
+		t.Errorf("the forced state does not show: %q", tt.Texts())
+	}
+	tt.Click("Close")
+	if bg := tt.e.style(b.id).Background; bg == Hex("#ff0000") {
+		t.Error("the state stays forced once the inspector closed")
+	}
+}
+
+func TestInspectorLayoutOverlay(t *testing.T) {
+	var row Element
+	tt, in := inspected(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+			row = Row(c).Style(Style{Gap: 40, Height: 40}).Children(func() {
+				Box(c).Style(Style{Width: 40, Height: 40})
+				Box(c).Style(Style{Width: 40, Height: 40})
+			})
+		})
+	})
+	openInspector(tt, in)
+	gap := Point{20 + 40 + 20, 40}
+	before := tt.Image().RGBAAt(int(gap.X), int(gap.Y))
+	if err := tt.Click("Show the layout of Row"); err != nil {
+		t.Fatal(err)
+	}
+	if !in.layoutOn[row.id] {
+		t.Fatal("the badge did not show the layout")
+	}
+	purple := func(c color.RGBA) int { return int(c.R) + int(c.B) - 2*int(c.G) }
+	if after := tt.Image().RGBAAt(int(gap.X), int(gap.Y)); purple(after) <= purple(before) {
+		t.Errorf("the gap is not hatched: %v, then %v", before, after)
+	}
+	during := tt.Image().RGBAAt(int(gap.X), int(gap.Y))
+	tt.Click("Show the layout of Row")
+	if after := tt.Image().RGBAAt(int(gap.X), int(gap.Y)); purple(after) >= purple(during) {
+		t.Errorf("the layout stays: %v, then %v", during, after)
+	}
+}
+
+func TestInspectorPerformance(t *testing.T) {
+	tt, in := inspected(func(c *Context) {
+		n := NewSignal(0)
+		Column(c).Children(func() {
+			Textf(c, "Count %d", n)
+			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+			for range 50 {
+				Text(c, "Row")
+			}
+		})
+	})
+	openInspector(tt, in)
+	from := in.frames
+	// The inspector's own frames are not the view's.
+	tt.Click("<Text>Count 0</Text>")
+	tt.Frame()
+	tt.Frame()
+	if in.frames != from {
+		t.Errorf("the inspector's own frames counted: %d", in.frames-from)
+	}
+	tt.Click("Add")
+	if in.frames != from+1 {
+		t.Fatalf("a change of the view counted %d frames", in.frames-from)
+	}
+	last := in.history[(in.frames-1)%inspHistory]
+	if last.Bindings < 1 || last.Shaped != 1 || last.Painted < 1 || last.Painted > 10 {
+		t.Errorf("the frame's counts: %+v", last)
+	}
+	if err := tt.Click("Performance"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Bindings run", "Texts shaped", "Painted", "Last", "Average", "Most"} {
+		if !tt.HasText(s) {
+			t.Errorf("the Performance tab lacks %s: %q", s, tt.Texts())
+		}
+	}
+}
+
+func TestInspectorIssues(t *testing.T) {
+	tt, in := inspected(func(c *Context) {
+		n := NewSignal(3)
+		Column(c).Children(func() {
+			Textf(c, "%d", n.Get()) // read once, untracked
+			Box(c).Key("a")
+			Box(c).Key("a")
+		})
+	})
+	openInspector(tt, in)
+	issues := in.issues.Peek()
+	if len(issues) != 2 {
+		t.Fatalf("issues: %q", issues)
+	}
+	if !strings.Contains(issues[0], "inspector_test.go") || !strings.Contains(issues[1], "the key a") {
+		t.Errorf("issues: %q", issues)
+	}
+	if !tt.HasText("2 ⚠") {
+		t.Errorf("the toolbar does not count the issues: %q", tt.Texts())
+	}
+	tt.Click("Issues")
+	if !tt.HasText(issues[0]) {
+		t.Errorf("the Issues tab: %q", tt.Texts())
+	}
+}
+
+// The inspector costs a window nothing while it is closed: a change does
+// the same work as in a window without it.
+func TestInspectorClosedCostsNothing(t *testing.T) {
+	view := func(c *Context) {
+		n := NewSignal(0)
+		Column(c).Children(func() {
+			Textf(c, "Count %d", n)
+			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		})
+	}
+	work := func(tt *Tester) Stats {
+		a := tt.Stats()
+		tt.Click("Add")
+		b := tt.Stats()
+		return Stats{Frames: b.Frames - a.Frames, Measured: b.Measured - a.Measured, Painted: b.Painted - a.Painted,
+			Shaped: b.Shaped - a.Shaped, Bindings: b.Bindings - a.Bindings}
+	}
+	plain := work(NewTester(view, 400, 300))
+	tt, in := inspected(view)
+	_ = in
+	tt.Resize(400, 300)
+	if w := work(tt); w != plain {
+		t.Errorf("with the inspector closed, a change does %+v, without it %+v", w, plain)
+	}
+}
+
+func TestInspectorValues(t *testing.T) {
+	for _, tc := range []struct{ field, typed, want string }{
+		{"Width", "120", "120"},
+		{"Width", "120px", "120"},
+		{"Width", "50%", "ui.Percent(50)"},
+		{"Width", "ui.Percent(50)", "ui.Percent(50)"},
+		{"Width", "ui.Px(0)", "ui.Px(0)"},
+		{"Width", "0", "ui.Px(0)"},
+		{"Width", "style.Fill", "ui.Fill"},
+		{"Height", "auto", "ui.Auto"},
+		{"Padding", "8", "ui.Pad(8)"},
+		{"Padding", "8 16", "ui.Pad(8, 16)"},
+		{"Padding", "ui.Pad(1, 2, 3, 4)", "ui.Pad(1, 2, 3, 4)"},
+		{"Gap", "4.5", "4.5"},
+		{"Background", "#fde68a", `ui.Hex("#fde68a")`},
+		{"Background", `ui.Hex("#fde68a80")`, `ui.Hex("#fde68a80")`},
+		{"Background", "ui.RGB(255, 0, 0)", `ui.Hex("#ff0000")`},
+		{"Background", "ui.Palette.Accent", "ui.Palette.Accent"},
+		{"Background", "s.Palette.Accent.Alpha(0.5)", "ui.Palette.Accent.Alpha(0.5)"},
+		{"Background", "ui.Transparent", "ui.Transparent"},
+		{"TextColor", `ui.LightDark(ui.Hex("#000000"), ui.Hex("#ffffff"))`, `ui.LightDark(ui.Hex("#000000"), ui.Hex("#ffffff"))`},
+		{"Direction", "ui.Horizontal", "ui.Horizontal"},
+		{"Align", "center", "ui.Center"},
+		{"Justify", "ui.SpaceBetween", "ui.SpaceBetween"},
+		{"Overflow", "Scroll", "ui.Scroll"},
+		{"Opacity", "0.5", "ui.Frac(0.5)"},
+		{"Opacity", "ui.Frac(0)", "ui.Frac(0)"},
+		{"FontWeight", "ui.Bold", "ui.Bold"},
+		{"FontWeight", "450", "ui.Weight(450)"},
+		{"Font", `"Menlo"`, `"Menlo"`},
+		{"Font", `Menlo`, `"Menlo"`},
+		{"NoWrap", "true", "true"},
+		{"Cursor", "ui.CursorPointer", "ui.CursorPointer"},
+		{"TextAlign", "ui.AlignCenter", "ui.AlignCenter"},
+		{"MaxLines", "2", "2"},
+	} {
+		i := fieldIndex(tc.field)
+		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
+		got, ok := styleFields[i].get(&s)
+		if bad[0] || !ok || got != tc.want {
+			t.Errorf("%s: %s reads as %s (%v, %v), want %s", tc.field, tc.typed, got, bad[0], ok, tc.want)
+		}
+		// What is written reads back the same.
+		s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		if bad[0] || s2 != s {
+			t.Errorf("%s: %s does not read back", tc.field, got)
+		}
+	}
+	for _, tc := range []struct{ field, typed string }{
+		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "ui.SpaceBetween"}, {"Gap", "50%"},
+	} {
+		i := fieldIndex(tc.field)
+		if _, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {
+			t.Errorf("%s: %s reads", tc.field, tc.typed)
+		}
+	}
+	lit := styleLiteral(&Style{Width: Fill, Gap: 8, Hover: &Style{Background: Palette.SurfaceHover}})
+	if want := "ui.Style{Width: ui.Fill, Gap: 8, Hover: &ui.Style{Background: ui.Palette.SurfaceHover}}"; lit != want {
+		t.Errorf("styleLiteral: %s", lit)
+	}
+	if v, ok := stepNumber("ui.Pad(8, 16)", 1); !ok || v != "ui.Pad(9, 16)" {
+		t.Errorf("stepNumber: %s", v)
+	}
+	if !slices.Contains(paletteNames[:], "Scrollbar") {
+		t.Error("paletteNames")
+	}
+}

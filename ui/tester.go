@@ -159,17 +159,25 @@ func newTesterWith(setup func(h *testHost), view func(c *Context), width, height
 
 // reportUntracked notes where a signal was read outside any binding.
 func reportUntracked() {
+	if at := untrackedAt(); at != "" {
+		untrackedReads = append(untrackedReads, at)
+	}
+}
+
+// untrackedAt returns where the app read a signal outside any binding:
+// the first caller outside internal/reactive and package ui, or in the
+// tests of package ui.
+func untrackedAt() string {
 	pcs := make([]uintptr, 16)
-	n := runtime.Callers(3, pcs)
+	n := runtime.Callers(4, pcs)
 	frames := runtime.CallersFrames(pcs[:n])
 	for {
 		f, more := frames.Next()
-		if !strings.Contains(f.Function, "internal/reactive.") && !strings.Contains(f.Function, "mygo/ui.") {
-			untrackedReads = append(untrackedReads, fmt.Sprintf("%s:%d", f.File, f.Line))
-			return
+		if !strings.Contains(f.Function, "internal/reactive.") && (!strings.Contains(f.Function, "mygo/ui.") || strings.HasSuffix(f.File, "_test.go")) {
+			return fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
 		if !more {
-			return
+			return ""
 		}
 	}
 }

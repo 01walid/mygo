@@ -504,9 +504,8 @@ and springs), which needs transforms and motion; web views in a transformed
 or scaled panel (the page laid out at its size and shown scaled); the
 drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
-what phones' touch still lacks (below); the inspector, which
-`mygo_noinspector` gates. internal/e2e's tests and its harness are back
-(docs/rfc/removed-tests.md lists what they skip).
+what phones' touch still lacks (below). internal/e2e's tests and its
+harness are back (docs/rfc/removed-tests.md lists what they skip).
 
 ## Plugins and tools: glass, render, automation, devstate
 
@@ -565,10 +564,62 @@ Oklab, conic and radial ones, and wide-gamut colors of effects
 (`EffectColor` returns sRGB for both); `render.NewPlayer` and the
 example's `-preview`, which wait for `ui.Video`; Recorders while windows
 of package ui show in the process (they share the signals' graph);
-devstate's `Local`s and nested `Route.View`s; the inspector
-(DevTools for native UI: the panel, picking, the Styles tab's edits,
-Go code of changes, layout overlays, Performance and Issues), which needs
-a port of its own; an end-to-end test of automation through a window.
+devstate's `Local`s and nested `Route.View`s; an end-to-end test of
+automation through a window.
+
+## The inspector
+
+Ported (DevTools for native UI, docs/ui/inspector.md): the panel docked
+at the window's right, which the view and its layers lay out beside; its
+keys and the Toggle Developer Tools item; picking, with the element under
+the pointer outlined (content, padding, border, its size); the tree of
+elements as markup, following each frame of the view, in a virtual
+`List`; the Styles tab showing the element's `ui.Style` as Go, its state
+styles and which apply, the text styles it inherits and from where, its
+box and properties; forcing states; editing fields live (typed as Go,
+stepped with Up and Down, turned off, added), kept over what the view's
+bindings set; Copy as Go (`ui.Style` literals, and the fields to remove);
+layout overlays (padding, children's boxes, the room between them);
+Performance as the retained engine's counts per frame of the view
+(bindings run, nodes made, measured, arranged, shaped, painted, reused,
+moved), the inspector's own work left out; Issues: signals read outside
+any binding (`reactive.UntrackedRead`, which windows with developer tools
+now report and log once) and keys given twice. Its tests are ported to
+`Tester` (inspector_test.go), with one that a closed inspector costs a
+change nothing.
+
+How it is built: the panel and the overlay are layers of the window's own
+engine; the engine reaches the inspector through an interface,
+`engine.insp`, at a few points (events before and after the engine,
+frames as they start, once laid out and once presented, styles as they
+are set and resolved), behind the constant `inspectorBuilt`, false under
+`mygo_noinspector`. The values of `Style`'s fields are written and read
+in one file, `inspector_values.go`: the move of the values to package
+`style` changes `valuePkg` there (the parser takes `ui.`, `style.` and
+`s.` already).
+
+Engine additions for it: `engine.insp` (`devTools`) and `engine.dock`,
+`layerWindow` (a layer laid out in the whole window), `layerUncounted`
+(a layer whose layout and paint `Stats` leave out), `layerWidth`,
+`layerFlags` grown to 16 bits; untracked reads in package ui's own tests
+are told at the test (`untrackedAt`). counter-native with
+`mygo_noinspector` links none of it (8,684,210 to 8,684,306 bytes: 16
+bytes of code, the rest alignment); without the tag the inspector adds
+580 KB (8,736,738 to 9,316,514), the panel's widgets (`List`, `Tabs`,
+`TextInput`) included, which counter-native does not use otherwise.
+
+Changed from the old inspector: the Styles tab shows and edits Go, the
+fields of `ui.Style`, not CSS declarations; the Computed and Properties
+tabs are one section below the style; Performance counts work instead of
+timing it; the panel follows the view a frame later.
+
+Left of it: the element's source (the file and line that made it) and
+opening it in the editor (`MYGO_EDITOR`), which the retained engine would
+have to note as every element is made; finding in the tree (Cmd+F),
+Left and Right in the tree, copying an element as markup and the tabs
+as text; editing fields of a `Shadow`, `Pose` or `Transition`; the RTL
+toggle; the panel docked along the bottom on phones; grids' tracks
+(the engine lays out flex only).
 
 The subpackages, first wave: `ui/markdown` and its parser (blocks keyed
 by where they start, so a streamed token changes the last block alone,

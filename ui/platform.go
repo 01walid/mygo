@@ -35,6 +35,10 @@ var (
 	devRouter func(r *Router, box Element)
 )
 
+// inspectorAttach gives a window whose developer tools are on its
+// inspector (inspector.go): nil in builds without it (mygo_noinspector).
+var inspectorAttach func(h *windowHost)
+
 // surfaceConn returns the window's connection, which the features that
 // need more of the window than the engine's host reach.
 func (h *windowHost) surfaceConn() *surface.Conn { return h.conn }

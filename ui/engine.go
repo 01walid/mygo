@@ -160,6 +160,13 @@ type engine struct {
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
 	dev *devState
+	// insp is the window's inspector, in windows whose developer tools
+	// are on (inspector.go): nil elsewhere, and in builds without it
+	// (mygo_noinspector), which link none of it. dock is the width its
+	// panel takes at the window's right, which the view is laid out
+	// beside.
+	insp devTools
+	dock float32
 
 	access   bool
 	asked    bool
@@ -351,12 +358,18 @@ func (e *engine) frame(now time.Time) {
 	if !e.dirty() && e.prev.Width > 0 {
 		return
 	}
+	if inspectorBuilt && e.insp != nil {
+		e.insp.frameStart()
+	}
 	e.stats.Frames++
 	if e.restack {
 		e.moved++
 	}
 	e.restack = false
 	e.layout()
+	if inspectorBuilt && e.insp != nil {
+		e.insp.laidOut()
+	}
 	if e.revealFocus {
 		// The keyboard came up: what it covers of the input in use shows.
 		e.revealFocus = false
@@ -376,6 +389,30 @@ func (e *engine) frame(now time.Time) {
 		e.host.updateAccessibility(e.accessTree())
 	}
 	e.updateTextInput()
+	if inspectorBuilt && e.insp != nil {
+		e.insp.frameEnd()
+	}
+}
+
+// devTools is what the inspector does in the engine's frames, input and
+// styles (inspector.go): an interface, so that builds without it
+// (mygo_noinspector) link none of its code.
+type devTools interface {
+	// event sees the surface's events before the engine, and reports
+	// whether it took ev: its keys, and the pointer while it picks.
+	event(ev *platform.SurfaceEvent) bool
+	// handled runs once the engine handled an event event did not take.
+	handled()
+	// frameStart runs as a frame starts laying out, laidOut once it laid
+	// out and before it paints, frameEnd once it presented.
+	frameStart()
+	laidOut()
+	frameEnd()
+	// styled returns the style id the element gets for s, with what the
+	// inspector's Styles tab changed of it.
+	styled(id nodeID, s uint32) uint32
+	// forced returns the states the inspector forces on the element.
+	forced(id nodeID) uint8
 }
 
 // setTheme changes the theme the window shows.
