@@ -529,3 +529,76 @@ func TestContentFirstFrameWaits(t *testing.T) {
 		t.Errorf("after a first frame that waits: the view ran %d times, visible %v", runs, fw.IsVisible())
 	}
 }
+
+// TestContentFollowsPreferences checks that native UI follows the
+// desktop's settings: less motion, which a drawing reads as it paints
+// next. (The accent color, the scale of text, the pointer and hover,
+// which the old Context.Preferences told, wait for 1.0: the test skips
+// there.)
+func TestContentFollowsPreferences(t *testing.T) {
+	var reduce bool
+	var box ui.Element
+	w, _, s := contentWindow(t, func(c *ui.Context) {
+		box = ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
+	})
+	t.Cleanup(func() { onMain(func() { fb.SetPreferences(platform.Preferences{}) }) })
+	onMain(func() {
+		fb.SetPreferences(platform.Preferences{Accent: platform.Color{R: 255, G: 128, A: 255}, ReduceMotion: true, TextScale: 1.25,
+			Pointer: platform.PointerCoarse, NoHover: true})
+	})
+	w.Update(func() { box.Repaint() })
+	frame(s)
+	if !reduce {
+		t.Error("the content does not see less motion asked for")
+	}
+	t.Skip("1.0: needs Context.Preferences (the accent, the scale of text, the pointer and hover)")
+}
+
+func TestContentMenuRoles(t *testing.T) {
+	name := ui.NewSignal("Ada")
+	view := func(c *ui.Context) {
+		ui.TextInput(c, name).Style(ui.Style{Position: ui.Absolute, Left: 10, Top: 10, Width: 200})
+	}
+	w, fw, s := contentWindow(t, view)
+	onMain(func() {
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 30, Y: 25})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 30, Y: 25})
+		s.Frame()
+		// The page roles find no page.
+		for _, role := range []MenuRole{RoleReload, RoleForceReload, RoleToggleDevTools, RoleZoomIn, RoleResetZoom} {
+			performRole(role, w)
+		}
+	})
+	if fw.IsDevToolsOpened() || len(fw.Scripts()) != 0 {
+		t.Errorf("page roles reached the window: devtools %v, scripts %q", fw.IsDevToolsOpened(), fw.Scripts())
+	}
+	// The edit roles edit the input.
+	t.Skip("1.0: needs the Edit menu's commands in TextInput and TextArea (SurfaceCommand)")
+	onMain(func() {
+		performRole(RoleSelectAll, w)
+		s.Frame()
+		performRole(RoleCut, w)
+		s.Frame()
+	})
+	if fw.IsDevToolsOpened() || len(fw.Scripts()) != 0 {
+		t.Errorf("page roles reached the window: devtools %v, scripts %q", fw.IsDevToolsOpened(), fw.Scripts())
+	}
+	if got := onMainValue(name.Peek); got != "" {
+		t.Errorf("Select All and Cut left %q", got)
+	}
+	if text := Clipboard.ReadText(); text != "Ada" {
+		t.Errorf("the clipboard has %q", text)
+	}
+}
+
+// TestContentDuplicateKeyTellsWhere checks that two elements given the
+// same key log where the second was made.
+func TestContentDuplicateKeyTellsWhere(t *testing.T) {
+	t.Skip("1.0: needs keys of elements (the old Context.Key)")
+}
+
+// TestContentMenuRightToLeft shows the context menu of an element laid
+// out right to left right to left, and others left to right.
+func TestContentMenuRightToLeft(t *testing.T) {
+	t.Skip("1.0: needs right to left layout (Style's direction), which a context menu follows")
+}

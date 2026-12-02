@@ -10,8 +10,11 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 )
 
+// shownNowPlaying waits for the backend to have been told n times and
+// returns what it shows.
 func shownNowPlaying(t *testing.T, n int) *platform.NowPlayingInfo {
 	t.Helper()
 	wait.Until(t, "the backend shows what plays", func() bool { return onMainValue(func() bool { return fb.NowPlayingSets >= n }) })
@@ -90,11 +93,13 @@ func TestNowPlaying(t *testing.T) {
 	}
 }
 
+// Control drives audio's players, and hears of their ends.
 var (
 	_ MediaPlayer                       = (*audio.Player)(nil)
 	_ interface{ OnEnd(func()) func() } = (*audio.Player)(nil)
 )
 
+// player is a MediaPlayer of a minute.
 type player struct {
 	playing bool
 	pos     time.Duration
@@ -162,6 +167,8 @@ func TestNowPlayingControl(t *testing.T) {
 	}
 }
 
+// Artists reach the backend as a list, joined for the systems that show
+// one artist, and win over Artist; Artist alone is a list of one.
 func TestNowPlayingArtists(t *testing.T) {
 	defer NowPlaying.Clear()
 	sets := onMainValue(func() int { return fb.NowPlayingSets })
@@ -191,5 +198,52 @@ func TestNowPlayingArtists(t *testing.T) {
 		if !slices.Equal(got.Artists, c.artists) || got.Artist != c.artist {
 			t.Errorf("%+v: artists %q, artist %q; want %q, %q", c.info, got.Artists, got.Artist, c.artists, c.artist)
 		}
+	}
+}
+
+// Raising the player, as MPRIS clients do, shows and focuses the window
+// that had the keyboard last, and is no command of the app's.
+func TestNowPlayingRaise(t *testing.T) {
+	defer NowPlaying.Clear()
+	var cmds []MediaCommand
+	off := NowPlaying.OnCommand(func(cmd MediaCommand, _ time.Duration) { cmds = append(cmds, cmd) })
+	defer off()
+	sets := onMainValue(func() int { return fb.NowPlayingSets })
+	NowPlaying.Set(NowPlayingInfo{Title: "Spring", Commands: MediaPlay | MediaCommand(platform.MediaRaise)})
+	if got := shownNowPlaying(t, sets+1); got.Commands != platform.MediaPlay {
+		t.Errorf("commands = %b, want play alone", got.Commands)
+	}
+
+	a := NewWindow(WindowOptions{Title: "A", Hidden: true})
+	defer a.Destroy()
+	b := NewWindow(WindowOptions{Title: "B", Hidden: true})
+	defer b.Destroy()
+	fl, _ := testFlyout(t, FlyoutOptions{Parent: a, Focusable: true, Content: ui.View(func(c *ui.Context) {})})
+	shows := map[*Window]int{}
+	for _, w := range []*Window{a, b} {
+		w.OnShow(func() { shows[w]++ })
+	}
+	raise := func() { onMain(func() { fb.EmitMediaCommand(platform.MediaRaise, 0) }) }
+
+	// a, then b, then a flyout had the keyboard: b shows, not the flyout.
+	a.Focus()
+	b.Focus()
+	fl.Focus()
+	fl.Hide()
+	a.Hide()
+	b.Hide()
+	raise()
+	if !b.IsVisible() || a.IsVisible() || fl.IsVisible() || shows[b] != 1 || shows[a] != 0 {
+		t.Errorf("after b had the keyboard: a visible %v, b visible %v, flyout visible %v, shows %v", a.IsVisible(), b.IsVisible(), fl.IsVisible(), shows)
+	}
+	// Then a had it: a shows.
+	a.Focus()
+	b.Hide()
+	raise()
+	if !a.IsVisible() || b.IsVisible() || shows[a] != 1 {
+		t.Errorf("after a had the keyboard: a visible %v, b visible %v, shows %v", a.IsVisible(), b.IsVisible(), shows)
+	}
+	if len(cmds) != 0 {
+		t.Errorf("raising reached OnCommand: %v", cmds)
 	}
 }

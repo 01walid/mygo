@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 
 	// MyGo's own strings in the languages the tests show.
 	_ "github.com/egoist/mygo/locales/ja"
@@ -22,6 +23,9 @@ import (
 	_ "github.com/egoist/mygo/locales/zh-Hant"
 )
 
+// localeTest gives a test the app written in langs, the user reading
+// preferred, a user data directory of its own, and puts back what it
+// changed. It returns the directory.
 func localeTest(t *testing.T, langs []string, preferred ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -46,6 +50,7 @@ func localeTest(t *testing.T, langs []string, preferred ...string) string {
 	return dir
 }
 
+// heardList records what listeners hear.
 type heardList[T any] struct {
 	mu   sync.Mutex
 	list []T
@@ -177,6 +182,9 @@ func TestSetLocalePanicsOnBadTag(t *testing.T) {
 	App.SetLocale("not a tag")
 }
 
+// TestSetLocaleFromGoroutines checks that SetLocale is safe from any
+// goroutine and that the calls the main thread gets to together show the
+// last tag only.
 func TestSetLocaleFromGoroutines(t *testing.T) {
 	localeTest(t, []string{"en", "de", "fr", "ja"}, "en")
 	var heard heardList[string]
@@ -200,6 +208,8 @@ func TestSetLocaleFromGoroutines(t *testing.T) {
 	}
 }
 
+// TestLocaleSavedAndEnvironment checks the language an app starts with:
+// the one it saved, unless MYGO_LOCALE chooses one, which is never saved.
 func TestLocaleSavedAndEnvironment(t *testing.T) {
 	dir := localeTest(t, []string{"en", "de", "ja"}, "en")
 	restart := func() {
@@ -237,6 +247,9 @@ func TestLocaleSavedAndEnvironment(t *testing.T) {
 	}
 }
 
+// TestChosenLocale checks that ChosenLocale reports what SetLocale chose
+// and keeps, "" while the app follows the user's languages, which Locale
+// can't tell from the language they resolve to.
 func TestChosenLocale(t *testing.T) {
 	localeTest(t, []string{"en", "de", "zh-Hans"}, "zh-CN")
 	if got, shown := App.ChosenLocale(), App.Locale(); got != "" || shown != "zh-Hans" {
@@ -271,6 +284,8 @@ func TestChosenLocale(t *testing.T) {
 	})
 }
 
+// TestChosenLocaleSavedAndEnvironment checks that ChosenLocale reports
+// the language saved in an earlier run, and the one of MYGO_LOCALE.
 func TestChosenLocaleSavedAndEnvironment(t *testing.T) {
 	dir := localeTest(t, []string{"en", "de", "ja"}, "en")
 	restart := func() {
@@ -338,6 +353,8 @@ func TestRegion(t *testing.T) {
 	}
 }
 
+// pageLocale returns the language the bridge configuration of the scripts
+// of a page's document start tells it.
 func pageLocale(t *testing.T, scripts []platform.UserScript) (locale, dir string) {
 	t.Helper()
 	for _, s := range scripts {
@@ -387,6 +404,28 @@ func TestPagesLocale(t *testing.T) {
 	}
 }
 
+// TestContentLocale checks that native UI follows the language the app
+// shows, painting again as it changes. (The region of the user, which the
+// old Context.Region told, waits for 1.0: the test skips there.)
+func TestContentLocale(t *testing.T) {
+	localeTest(t, []string{"en", "ja"}, "en-US")
+	var locale string
+	frames := 0
+	_, _, s := contentWindow(t, func(c *ui.Context) {
+		ui.Text(c, "直").Draw(func(*ui.Painter, ui.Rect) { locale, frames = c.Locale(), frames+1 })
+	})
+	if locale != "en" {
+		t.Errorf("the view sees %q", locale)
+	}
+	before := frames
+	App.SetLocale("ja")
+	frame(s)
+	if locale != "ja" || frames == before {
+		t.Errorf("after SetLocale(ja) the view sees %q in %d frames", locale, frames-before)
+	}
+	t.Skip("1.0: needs Context.Region (the user's regional settings)")
+}
+
 func TestMenuRelabel(t *testing.T) {
 	localeTest(t, []string{"en", "zh-Hans"}, "en")
 	own := &MenuItem{Role: RolePaste, Label: "Insert"}
@@ -423,6 +462,9 @@ func TestMenuRelabel(t *testing.T) {
 	}
 }
 
+// TestMenuBeforeRun checks that the items of a menu made before the app
+// knew the language it shows, as main makes the app's menu before Run,
+// take their roles' labels in that language as it starts.
 func TestMenuBeforeRun(t *testing.T) {
 	localeTest(t, []string{"en", "zh-Hans"}, "zh-CN")
 	onMain(func() { locales.shown.Store(nil) }) // as before Run
@@ -437,6 +479,9 @@ func TestMenuBeforeRun(t *testing.T) {
 	}
 }
 
+// TestSavedLocaleWhereRunPutsIt checks that the language saved in an
+// earlier run is read where the app's paths are as it runs, even when
+// something asked for the language before they were set.
 func TestSavedLocaleWhereRunPutsIt(t *testing.T) {
 	dir := localeTest(t, []string{"en", "zh-Hans", "de"}, "en")
 	elsewhere := t.TempDir()
@@ -461,6 +506,8 @@ func TestSavedLocaleWhereRunPutsIt(t *testing.T) {
 	}
 }
 
+// TestCatalogsReadLocale checks that the accessors of catalogs say their
+// messages in the language the app shows, as MyGo's own strings do.
 func TestCatalogsReadLocale(t *testing.T) {
 	localeTest(t, []string{"en", "zh-Hans"}, "zh-CN")
 	if got := i18n.Locale(); got != "zh-Hans" {
@@ -473,6 +520,15 @@ func TestCatalogsReadLocale(t *testing.T) {
 	}
 }
 
+// TestContentDirection checks that native UI is laid out in the direction
+// of the language the app shows.
+func TestContentDirection(t *testing.T) {
+	t.Skip("1.0: needs right to left layout (Context.Direction)")
+}
+
+// TestBackendTexts checks that the backends' own words (platform.Texts)
+// and a message dialog's default button follow the language the app
+// shows.
 func TestBackendTexts(t *testing.T) {
 	localeTest(t, []string{"en", "zh-Hans"}, "en")
 	onMain(func() {})
@@ -498,6 +554,8 @@ func TestBackendTexts(t *testing.T) {
 	}
 }
 
+// TestMissingTranslations checks which languages of an app the app is
+// told, as it starts, it ships without MyGo's translation.
 func TestMissingTranslations(t *testing.T) {
 	translations := []string{"ja", "zh-Hans", "zh-Hant"}
 	got := missingTranslations([]string{"en", "zh-TW", "de", "zh-Hans", "ja"}, translations, []string{"en", "zh-Hans"})
