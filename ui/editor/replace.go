@@ -27,7 +27,7 @@ type Replacement struct {
 	// the editor's parts are (RenderFindBar), and r the replacement as the
 	// edits since it was set moved it. A press on it goes to the text, as
 	// on the range's nearer end, unless Interactive.
-	Content func(c *ui.Context, e ui.Element, r Replacement)
+	Content func(e ui.Element, r Replacement)
 	Width   float32
 	// Interactive keeps the presses on Content's element for what is in
 	// it, as a check box's, rather than the text's, the wheel still

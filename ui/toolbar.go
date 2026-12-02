@@ -24,12 +24,13 @@ func toolbarLooksOf() *toolbarLooks {
 // sees a toolbar, which Label names. Spacer pushes those after it to the
 // end.
 //
-//	ui.Toolbar(c, func() {
-//		ui.Button(c, "Bold").OnClick(app.bold)
-//		ui.Spacer(c)
-//		ui.Button(c, "Share").OnClick(app.share)
+//	ui.Toolbar(func() {
+//		ui.Button("Bold").OnClick(app.bold)
+//		ui.Spacer()
+//		ui.Button("Share").OnClick(app.share)
 //	}).Label("Format")
-func Toolbar(c *Context, fn func()) Element {
+func Toolbar(fn func()) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(toolbarLooksOf().toolbarStyle).Role(RoleToolbar)
 	id := el.id

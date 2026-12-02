@@ -18,7 +18,7 @@ var (
 
 func init() {
 	bold := richtext.Attributes{Weight: 700}
-	demo("rich-text-editor", func(c *ui.Context) {
+	demo("rich-text-editor", func() {
 		doc := richtext.NewDocument(richtext.TextOf(
 			richtext.Paragraph{Style: richtext.ParagraphStyle{Heading: 2}, Runs: []richtext.Run{{Text: "Trip to Lisbon"}}},
 			richtext.Paragraph{Runs: []richtext.Run{{Text: "Flights land at "}, {Text: "10:40", Attributes: bold},
@@ -27,7 +27,7 @@ func init() {
 			richtext.Paragraph{Style: richtext.ParagraphStyle{List: richtext.Tasks}, Runs: []richtext.Run{{Text: "Adapter for "}, {Text: "type F", Attributes: richtext.Attributes{Code: true}}}},
 		))
 		f := ui.NewMemoFunc(doc.Formatting, func(x, y richtext.Formatting) bool { return x == y })
-		ui.Row(c).Style(formatBar).Children(func() {
+		ui.Row().Style(formatBar).Children(func() {
 			for _, b := range []struct {
 				label string
 				on    func(f richtext.Formatting) bool
@@ -42,7 +42,7 @@ func init() {
 				{"•", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Bullets }, func() { doc.ToggleList(richtext.Bullets) }},
 				{"☐", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Tasks }, func() { doc.ToggleList(richtext.Tasks) }},
 			} {
-				ui.Button(c, b.label).OnClick(b.run).Style(func() ui.Style {
+				ui.Button(b.label).OnClick(b.run).Style(func() ui.Style {
 					if b.on(f.Get()) {
 						return toolOn
 					}
@@ -50,8 +50,8 @@ func init() {
 				})
 			}
 		})
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Style(framed.With(ui.Style{Height: 190}))
-		status(c, func() string {
+		richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(framed.With(ui.Style{Height: 190}))
+		status(func() string {
 			t := doc.Text()
 			words := len(strings.FieldsFunc(t.PlainText(), unicode.IsSpace))
 			return fmt.Sprintf("%d words · %d paragraphs", words, t.ParagraphCount())

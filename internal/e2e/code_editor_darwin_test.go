@@ -18,15 +18,15 @@ import (
 func TestContentWindowTextInputKeys(t *testing.T) {
 	var frames, taken atomic.Int32
 	value := ui.NewSignal("")
-	w := newWindow(t, mygo.WindowOptions{Title: "Text input", Width: 400, Height: 120, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Draw(countFrames(&frames)).OnKey(func(k ui.KeyEvent) bool {
+	w := newWindow(t, mygo.WindowOptions{Title: "Text input", Width: 400, Height: 120, Content: ui.View(func() {
+		ui.Box().Draw(countFrames(&frames)).OnKey(func(k ui.KeyEvent) bool {
 			if k.Mods == ui.Alt|ui.Shift && k.Physical == ui.KeyF {
 				taken.Add(1)
 				return true
 			}
 			return false
 		}).Children(func() {
-			ui.TextInput(c, value).Style(ui.Style{Width: 300}).Focus()
+			ui.TextInput(value).Style(ui.Style{Width: 300}).Focus()
 		})
 	})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
@@ -54,8 +54,8 @@ func TestContentWindowTextViewKeys(t *testing.T) {
 	var frames atomic.Int32
 	var keys []ui.Key
 	var texts []string
-	w := newWindow(t, mygo.WindowOptions{Title: "Text view", Width: 400, Height: 120, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: 300, Height: 80}).Draw(countFrames(&frames)).
+	w := newWindow(t, mygo.WindowOptions{Title: "Text view", Width: 400, Height: 120, Content: ui.View(func() {
+		ui.Box().Style(ui.Style{Width: 300, Height: 80}).Draw(countFrames(&frames)).
 			TextClient(&textViewClient{insert: func(s string) { texts = append(texts, s) }}).
 			OnKey(func(k ui.KeyEvent) bool {
 				keys = append(keys, k.Physical)
@@ -92,9 +92,9 @@ func TestContentWindowCodeEditorKeyTaken(t *testing.T) {
 		}
 		return false
 	}
-	w := newWindow(t, mygo.WindowOptions{Title: "Code editor", Width: 500, Height: 240, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
-			editor.View(c, st).Style(fill).Focus()
+	w := newWindow(t, mygo.WindowOptions{Title: "Code editor", Width: 500, Height: 240, Content: ui.View(func() {
+		ui.Box().Style(fill).Draw(countFrames(&frames)).Children(func() {
+			editor.View(st).Style(fill).Focus()
 		})
 	})})
 	eventually(t, "an editor frame", func() bool { return frames.Load() > 0 })

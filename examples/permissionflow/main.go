@@ -60,33 +60,33 @@ var (
 	details = ui.Style{Grow: 1, Gap: 2}
 )
 
-func (m *model) view(c *ui.Context) {
-	ui.Column(c).Style(fill).Children(func() {
-		ui.Column(c).Style(header).Children(func() {
-			ui.Text(c, "Permissions").Style(title)
-			ui.Text(c, "Request asks with the system's prompt. Guide opens the system's settings, with the app to drag where they take it.").Style(muted)
+func (m *model) view() {
+	ui.Column().Style(fill).Children(func() {
+		ui.Column().Style(header).Children(func() {
+			ui.Text("Permissions").Style(title)
+			ui.Text("Request asks with the system's prompt. Guide opens the system's settings, with the app to drag where they take it.").Style(muted)
 		})
 		if len(m.rows) == 0 {
-			ui.Column(c).Style(empty).Children(func() {
-				ui.Text(c, "This system keeps none of these permissions for apps.").Style(muted)
+			ui.Column().Style(empty).Children(func() {
+				ui.Text("This system keeps none of these permissions for apps.").Style(muted)
 			})
 			return
 		}
-		ui.ScrollView(c).Style(ui.Style{Grow: 1}).Children(func() {
-			ui.Column(c).Style(list).Children(func() {
+		ui.ScrollView().Style(ui.Style{Grow: 1}).Children(func() {
+			ui.Column().Style(list).Children(func() {
 				for _, r := range m.rows {
-					m.rowView(c, r)
+					m.rowView(r)
 				}
 			})
 		})
 	})
 }
 
-func (m *model) rowView(c *ui.Context, r *row) {
-	ui.Row(c).Style(card).Children(func() {
-		ui.Column(c).Style(details).Children(func() {
-			ui.Text(c, r.p.Title()).Style(name)
-			status := ui.Text(c, func() string {
+func (m *model) rowView(r *row) {
+	ui.Row().Style(card).Children(func() {
+		ui.Column().Style(details).Children(func() {
+			ui.Text(r.p.Title()).Style(name)
+			status := ui.Text(func() string {
 				if s := r.state.Get(); s.err != nil {
 					return s.err.Error()
 				}
@@ -111,8 +111,8 @@ func (m *model) rowView(c *ui.Context, r *row) {
 				fn(r.p)
 			}
 		}
-		ui.Button(c, "Request").Label("Request " + r.p.Title()).Key(string(r.p) + "-request").Disabled(off).OnClick(ask(m.request))
-		ui.PrimaryButton(c, "Guide").Label("Guide to " + r.p.Title()).Key(string(r.p) + "-guide").Disabled(off).OnClick(ask(m.guide))
+		ui.Button("Request").Label("Request " + r.p.Title()).Key(string(r.p) + "-request").Disabled(off).OnClick(ask(m.request))
+		ui.PrimaryButton("Guide").Label("Guide to " + r.p.Title()).Key(string(r.p) + "-guide").Disabled(off).OnClick(ask(m.guide))
 	})
 }
 

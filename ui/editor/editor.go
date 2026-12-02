@@ -61,10 +61,10 @@ type options struct {
 	onInput             func(InputEvent) bool
 	noInputMethod       bool
 	// The parts' render functions, nil for the editor's own.
-	renderFindBar     func(*ui.Context, ui.Element, *FindBar)
-	renderGoToLine    func(*ui.Context, ui.Element, *GoToLineBar)
-	renderCompletions func(*ui.Context, ui.Element, *CompletionMenu)
-	renderHover       func(*ui.Context, ui.Element, *HoverCard)
+	renderFindBar     func(ui.Element, *FindBar)
+	renderGoToLine    func(ui.Element, *GoToLineBar)
+	renderCompletions func(ui.Element, *CompletionMenu)
+	renderHover       func(ui.Element, *HoverCard)
 	// decor shows a diff in the editor.
 	decor decor
 	// noScrollbar draws no vertical scroll bar, as the old side of a split

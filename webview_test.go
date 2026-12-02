@@ -39,12 +39,12 @@ func webViewWindow(t *testing.T, show *ui.Signal[bool]) (*Window, *WebView, *fak
 func webViewWindowOpts(t *testing.T, show *ui.Signal[bool], opts WebViewOptions) (*Window, *WebView, *fake.Surface, *fake.WebView) {
 	t.Helper()
 	view := ui.NewSignalFunc[*WebView](nil, nil)
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Text(c, "Toolbar").Style(ui.Style{Height: 40})
-			ui.Dynamic(c, func() {
+	w, _, s := contentWindow(t, func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			ui.Text("Toolbar").Style(ui.Style{Height: 40})
+			ui.Dynamic(func() {
 				if v := view.Get(); v != nil && show.Get() {
-					ui.WebView(c, v).Style(ui.Style{Grow: 1})
+					ui.WebView(v).Style(ui.Style{Grow: 1})
 				}
 			})
 		})
@@ -95,7 +95,7 @@ func TestWebViewThemePreferences(t *testing.T) {
 // TestWebViewTabFocus passes the page's Tab behavior to a web view: every
 // control by default, Safari's text fields only when asked for.
 func TestWebViewTabFocus(t *testing.T) {
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{SafariTabFocus: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestWebViewTabFocus(t *testing.T) {
 // TestWebViewScrollToContainer passes ScrollToContainer to the backend,
 // off unless asked for.
 func TestWebViewScrollToContainer(t *testing.T) {
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	for _, on := range []bool{true, false} {
 		if _, err := w.NewWebView(WebViewOptions{ScrollToContainer: on}); err != nil {
 			t.Fatal(err)
@@ -127,7 +127,7 @@ func TestWebViewScrollToContainer(t *testing.T) {
 // TestWebViewPictureInPicture passes PictureInPicture to a web view, whose
 // page moves its video into picture in picture.
 func TestWebViewPictureInPicture(t *testing.T) {
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	v, err := w.NewWebView(WebViewOptions{Page: PageOptions{PictureInPicture: true}})
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestPageGestures(t *testing.T) {
 		t.Errorf("a window's page asked to pinch swipes %v and pinches %v", o.SwipeNavigation, o.PinchZoom)
 	}
 
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	if _, err := w.NewWebView(WebViewOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestPageZoomControl(t *testing.T) {
 		t.Error("a window's page asked for ZoomControl, which the backend did not get")
 	}
 
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	if _, err := w.NewWebView(WebViewOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestWebViewNeedsContent(t *testing.T) {
 	if _, err := w.NewWebView(WebViewOptions{}); !errors.Is(err, errNoContent) {
 		t.Errorf("a web view in a window showing a page: %v", err)
 	}
-	c, _, _ := contentWindow(t, func(c *ui.Context) {})
+	c, _, _ := contentWindow(t, func() {})
 	if _, err := c.NewWebView(WebViewOptions{BackgroundColor: "nope"}); err == nil {
 		t.Error("a bad background color made a web view")
 	}
@@ -263,8 +263,8 @@ func TestWebViewLocalClosesOnUnmount(t *testing.T) {
 	mounted, hidden := ui.NewSignal(true), ui.NewSignal(false)
 	var view *WebView
 	var createErr error
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Dynamic(c, func() {
+	w, _, s := contentWindow(t, func() {
+		ui.Dynamic(func() {
 			win := owner.Get()
 			if win == nil || !mounted.Get() {
 				return
@@ -273,8 +273,8 @@ func TestWebViewLocalClosesOnUnmount(t *testing.T) {
 			view, createErr = win.NewWebView(WebViewOptions{})
 			v := view
 			ui.OnCleanup(func() { v.Destroy() })
-			ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Hidden(hidden).Children(func() {
-				ui.WebView(c, v).Style(ui.Style{Grow: 1})
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Hidden(hidden).Children(func() {
+				ui.WebView(v).Style(ui.Style{Grow: 1})
 			})
 		})
 	})
@@ -410,14 +410,14 @@ func TestWebViewPress(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	open := ui.NewSignal(false)
 	typed := ui.NewSignal("")
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			menu := ui.Button(c, "Menu").Style(ui.Style{Height: 30}).OnClick(func() { open.Set(true) })
-			ui.Popover(c, menu, open, func(ui.Element) { ui.Text(c, "Item") })
-			ui.TextInput(c, typed).Label("Name")
-			ui.Dynamic(c, func() {
+	w, _, s := contentWindow(t, func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			menu := ui.Button("Menu").Style(ui.Style{Height: 30}).OnClick(func() { open.Set(true) })
+			ui.Popover(menu, open, func(ui.Element) { ui.Text("Item") })
+			ui.TextInput(typed).Label("Name")
+			ui.Dynamic(func() {
 				if v := view.Get(); v != nil {
-					ui.WebView(c, v).Style(ui.Style{Grow: 1})
+					ui.WebView(v).Style(ui.Style{Grow: 1})
 				}
 			})
 		})
@@ -450,12 +450,12 @@ func TestWebViewPress(t *testing.T) {
 // lays out at, and the page takes no press where its corners cut it off.
 func TestWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160}).Children(func() {
-				ui.Dynamic(c, func() {
+	w, _, s := contentWindow(t, func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160}).Children(func() {
+				ui.Dynamic(func() {
 					if v := view.Get(); v != nil {
-						ui.WebView(c, v).Style(ui.Style{Grow: 1, Radius: 20})
+						ui.WebView(v).Style(ui.Style{Grow: 1, Radius: 20})
 					}
 				})
 			})
@@ -492,12 +492,12 @@ func TestWebViewUnhandledKeys(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	var got []string
 	name := ui.NewSignal("ab")
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Shortcut(c, ui.Cmd, ui.KeyK, func() { got = append(got, "window Cmd+K") })
-		ui.Shortcut(c, 0, ui.KeyEscape, func() { got = append(got, "window Escape") })
-		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Column(c).Style(ui.Style{Width: 100}).Children(func() {
-				ui.TextInput(c, name).Label("Name")
+	w, _, s := contentWindow(t, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { got = append(got, "window Cmd+K") })
+		ui.Shortcut(0, ui.KeyEscape, func() { got = append(got, "window Escape") })
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			ui.Column().Style(ui.Style{Width: 100}).Children(func() {
+				ui.TextInput(name).Label("Name")
 			}).OnKey(func(k ui.KeyEvent) bool {
 				if k.Key == ui.KeyJ && k.Mods == 0 {
 					got = append(got, "list J")
@@ -505,10 +505,10 @@ func TestWebViewUnhandledKeys(t *testing.T) {
 				}
 				return false
 			})
-			ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() {
-				ui.Dynamic(c, func() {
+			ui.Column().Style(ui.Style{Grow: 1}).Children(func() {
+				ui.Dynamic(func() {
 					if v := view.Get(); v != nil {
-						ui.WebView(c, v).Style(ui.Style{Grow: 1})
+						ui.WebView(v).Style(ui.Style{Grow: 1})
 					}
 				})
 			}).OnKey(func(k ui.KeyEvent) bool {

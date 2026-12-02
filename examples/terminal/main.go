@@ -32,8 +32,8 @@ func main() {
 			Title:  "Terminal",
 			Width:  760,
 			Height: 480,
-			Content: ui.View(func(c *ui.Context) {
-				terminal.View(c, term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
+			Content: ui.View(func() {
+				terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
 			}),
 		})
 		close(ready)

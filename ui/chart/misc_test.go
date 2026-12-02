@@ -12,9 +12,9 @@ import (
 // RuleX is a vertical line at x along the plot, centered on it.
 func TestRuleX(t *testing.T) {
 	var bx ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		Plot(c, Axes{}, func(area ui.Element) {
-			RuleX(c, 0.5, 4).Label("rule")
+	tt := ui.NewTester(func() {
+		Plot(Axes{}, func(area ui.Element) {
+			RuleX(0.5, 4).Label("rule")
 		}).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
 	}, 400, 200)
 	tt.Frame()

@@ -16,7 +16,7 @@ func hide(start, end int) Replacement { return Replacement{Start: start, End: en
 // box builds an element that draws nothing, named label.
 func box(start, end int, width float32, label string) Replacement {
 	return Replacement{Start: start, End: end, Width: width, Label: label,
-		Content: func(*ui.Context, ui.Element, Replacement) {}}
+		Content: func(ui.Element, Replacement) {}}
 }
 
 // caretX returns where the caret at off shows on its row.
@@ -326,7 +326,7 @@ func TestReplacementsWalkEnds(t *testing.T) {
 			case 1:
 				r.Text = "…"
 			case 2:
-				r.Content, r.Width = func(*ui.Context, ui.Element, Replacement) {}, 20
+				r.Content, r.Width = func(ui.Element, Replacement) {}, 20
 			}
 			rs = append(rs, r)
 		}
@@ -371,7 +371,7 @@ func TestReplacementsOnlyInView(t *testing.T) {
 	const lines = 5000
 	ct := newEditorTest(t, "", strings.Repeat("abXXXcd\n", lines))
 	built := 0
-	content := func(*ui.Context, ui.Element, Replacement) { built++ }
+	content := func(ui.Element, Replacement) { built++ }
 	rs := make([]Replacement, lines)
 	for i := range rs {
 		rs[i] = Replacement{Start: i*8 + 2, End: i*8 + 5, Width: 20, Content: content}
@@ -517,8 +517,8 @@ func TestReplacementsPaint(t *testing.T) {
 func TestReplacementsFitContent(t *testing.T) {
 	st := &State{Buffer: NewBuffer("abXXXcd\nz"), FitContent: true}
 	st.SetReplacements([]Replacement{box(2, 5, 20, "Done")})
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() { View(c, st).Style(ui.Style{Width: style.Fill}) })
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(ui.Style{Width: style.Fill}) })
 	}, 600, 400)
 	tt.Frame()
 	tt.Frame()

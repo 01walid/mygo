@@ -70,7 +70,8 @@ var inputStyle = Style{
 // Keys move the caret by characters, words (Option on macOS, Control
 // elsewhere) and to the ends; Shift selects; Cmd+A, C, X, V, Z and
 // Shift+Cmd+Z select all, copy, cut, paste, undo and redo.
-func TextInput(c *Context, value *Signal[string]) *TextInputElement {
+func TextInput(value *Signal[string]) *TextInputElement {
+	c := here()
 	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, false)
 	return &TextInputElement{Element: el, ed: ed}

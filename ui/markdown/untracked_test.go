@@ -10,7 +10,7 @@ import (
 // view reads no signal outside a binding.
 func TestNoUntrackedReads(t *testing.T) {
 	src := ui.NewSignal("")
-	tt := ui.NewTester(func(c *ui.Context) { Stream(c, src, false, &Options{Reveal: &Reveal{Unit: AtOnce}}) }, 600, 2000)
+	tt := ui.NewTester(func() { Stream(src, false, &Options{Reveal: &Reveal{Unit: AtOnce}}) }, 600, 2000)
 	full := testdata(t, "extras.md")
 	for i := 1; i <= len(full); i += 13 {
 		src.Set(full[:i])

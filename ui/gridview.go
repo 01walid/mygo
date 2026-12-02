@@ -45,10 +45,11 @@ type GridElement[T any, K comparable] struct {
 // an item's cell; the grid's Gap spaces them. With Select a click or the
 // arrow keys, in both directions, choose an item, with SelectMany several.
 //
-//	ui.GridView(c, app.photos, func(p Photo) int { return p.ID }, func(c *ui.Context, p Photo, r ui.ListRow) {
-//		ui.Text(c, p.Name)
+//	ui.GridView(app.photos, func(p Photo) int { return p.ID }, func(p Photo, r ui.ListRow) {
+//		ui.Text(p.Name)
 //	}).CellSize(140, 120).Select(app.photo)
-func GridView[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, cell func(c *Context, item T, r ListRow)) *GridElement[T, K] {
+func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell func(item T, r ListRow)) *GridElement[T, K] {
+	c := cur()
 	e := c.e
 	v, el := newVirtual(c, func(ch gridChunk) int { return ch.start }, gridStyle)
 	g := &GridElement[T, K]{Element: el, v: v, key: key, focus: NewSignal(false), cols: 1, minW: 120, cellH: 120}
@@ -72,13 +73,13 @@ func GridView[T any, K comparable, V ListValue[T]](c *Context, items V, key func
 		v.count(g.rows())
 		v.anchor, v.off, v.keyed = first/cols, 0, false
 	}
-	v.mount = func(c *Context, r *vrow[gridChunk, int]) {
+	v.mount = func(r *vrow[gridChunk, int]) {
 		st := t.intern(Style{Direction: style.Horizontal, Align: style.Stretch, Gap: e.style(el.id).Gap})
 		e.n(r.node).base = st
 		e.setStyle(r.node, st)
 		for j := r.item.start; j < r.item.start+r.item.cols; j++ {
 			if j >= len(g.items) {
-				Box(c).Style(Style{Grow: 1, Width: style.Px(0)})
+				Box().Style(Style{Grow: 1, Width: style.Px(0)})
 				continue
 			}
 			g.mountCell(c, j, cell)
@@ -106,7 +107,7 @@ func GridView[T any, K comparable, V ListValue[T]](c *Context, items V, key func
 func (g *GridElement[T, K]) rows() int { return (len(g.items) + g.cols - 1) / g.cols }
 
 // mountCell makes the cell of item j.
-func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(c *Context, item T, r ListRow)) {
+func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r ListRow)) {
 	e := c.e
 	item := g.items[j]
 	k := g.key(item)
@@ -129,7 +130,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(c *Context, i
 	if g.ch.sel != nil || g.ch.set != nil {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}
-	el.Children(func() { cell(c, item, ListRow{gridCell[K]{g.ch, j, k, el}}) })
+	el.Children(func() { cell(item, ListRow{gridCell[K]{g.ch, j, k, el}}) })
 }
 
 // gridCell is what a cell's ListRow reads.

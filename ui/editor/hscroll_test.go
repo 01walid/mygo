@@ -13,8 +13,8 @@ import (
 // the keyboard, and renders its first frame.
 func newScrollTest(text string) (*State, *tester) {
 	st := &State{Buffer: NewBuffer(text)}
-	tt := newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	tt := newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	tt.Frame()
 	return st, tt
@@ -49,8 +49,8 @@ func fits(t *testing.T, st *State) {
 // one takes the horizontal scroll bar and offset away.
 func TestHorizontalScrollbarAfterShortening(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("x", 500))}
-	tt := newTester(func(c *ui.Context) {
-		View(c, st).Style(fillStyle)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 
@@ -390,15 +390,15 @@ func TestSetScrollXSyncWithReplacementSettles(t *testing.T) {
 		Start: 7,
 		End:   10,
 		Width: 20,
-		Content: func(c *ui.Context, box ui.Element, _ Replacement) {
-			box.Children(func() { ui.Text(c, "X") })
+		Content: func(box ui.Element, _ Replacement) {
+			box.Children(func() { ui.Text("X") })
 		},
 	}})
 	builds := 0
-	tt := newTester(func(c *ui.Context) {
+	tt := newTester(func() {
 		builds++
 		dst.SetScrollX(1000)
-		View(c, dst).Style(fillStyle)
+		View(dst).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 	if tt.FramePending() {
@@ -422,13 +422,13 @@ func TestSetScrollXOnShrinkInSameFrame(t *testing.T) {
 				Start: 7,
 				End:   10,
 				Width: 20,
-				Content: func(c *ui.Context, box ui.Element, _ Replacement) {
-					box.Children(func() { ui.Text(c, "X") })
+				Content: func(box ui.Element, _ Replacement) {
+					box.Children(func() { ui.Text("X") })
 				},
 			}})
 		}
-		tt := newTester(func(c *ui.Context) {
-			View(c, st).Style(fillStyle)
+		tt := newTester(func() {
+			View(st).Style(fillStyle)
 		}, 1200, 400)
 		tt.Frame()
 		if st.ed.maxScrollX() != 0 {
@@ -448,11 +448,11 @@ func TestSetScrollXOnShrinkInSameFrame(t *testing.T) {
 	// Anchored overlays (popups, completions, hovers) rebuild when paint
 	// restores scrollX after a same-frame shrink.
 	st := &State{Buffer: NewBuffer(strings.Repeat("a", 120))}
-	st.ShowPopup(40, func(c *ui.Context, panel ui.Element) {
-		panel.Children(func() { ui.Text(c, "popup-anchor") })
+	st.ShowPopup(40, func(panel ui.Element) {
+		panel.Children(func() { ui.Text("popup-anchor") })
 	})
-	tt := newTester(func(c *ui.Context) {
-		View(c, st).Style(fillStyle)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 1200, 400)
 	tt.Frame()
 	before, ok := tt.Find("popup-anchor")
@@ -485,8 +485,8 @@ func TestSetScrollXKeepsVerticalReveal(t *testing.T) {
 			b.WriteString("short\n")
 		}
 		st := &State{Buffer: NewBuffer(b.String()), SoftWrap: wrap}
-		tt := newTester(func(c *ui.Context) {
-			View(c, st).Style(fillStyle)
+		tt := newTester(func() {
+			View(st).Style(fillStyle)
 		}, 600, 400)
 		tt.Frame()
 
@@ -534,8 +534,8 @@ func TestSetScrollXUnmeasuredAndBufferSwitch(t *testing.T) {
 func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("x", 500))}
 	st.SetScrollX(120)
-	tt := newTester(func(c *ui.Context) {
-		View(c, st).Style(fillStyle)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 	if got := st.ScrollX(); got != 120 {
@@ -544,8 +544,8 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 
 	short := &State{Buffer: NewBuffer("short")}
 	short.SetScrollX(120)
-	ttShort := newTester(func(c *ui.Context) {
-		View(c, short).Style(fillStyle)
+	ttShort := newTester(func() {
+		View(short).Style(fillStyle)
 	}, 600, 400)
 	ttShort.Frame()
 	if got := short.ScrollX(); got != 0 {
@@ -563,9 +563,9 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 // and the wheel go on to the containers around it, which may.
 func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Overflow: style.ScrollX, Width: style.Px(600), Height: style.Px(400)}).Children(func() {
-			View(c, st).Style(ui.Style{Width: style.Px(1200), Height: style.Px(400), NoShrink: true})
+	tt := newTester(func() {
+		ui.Box().Style(ui.Style{Overflow: style.ScrollX, Width: style.Px(600), Height: style.Px(400)}).Children(func() {
+			View(st).Style(ui.Style{Width: style.Px(1200), Height: style.Px(400), NoShrink: true})
 		})
 	}, 600, 400)
 	tt.Frame()

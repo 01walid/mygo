@@ -28,8 +28,8 @@ func TestCloseOrdersOutFirst(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-				ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)})
+			w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func() {
+				ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)})
 			})})
 			waitOnScreen(w)
 			handle := w.NativeHandle()

@@ -7,11 +7,11 @@ import (
 
 // listOfMillion is a list of a million rows, each a label and a button,
 // of one height.
-func listOfMillion(items []int, sel *Signal[int]) func(c *Context) {
-	return func(c *Context) {
-		List(c, items, self, func(c *Context, i int, r ListRow) {
-			Textf(c, "Row %d", i).Style(Style{Grow: 1})
-			Button(c, "Open")
+func listOfMillion(items []int, sel *Signal[int]) func() {
+	return func() {
+		List(items, self, func(i int, r ListRow) {
+			Textf("Row %d", i).Style(Style{Grow: 1})
+			Button("Open")
 		}).RowHeight(32).Select(sel)
 	}
 }
@@ -92,10 +92,10 @@ func BenchmarkList3000Mount(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		t := NewTester(func(c *Context) {
-			List(c, labels, func(s *Signal[string]) *Signal[string] { return s }, func(c *Context, l *Signal[string], r ListRow) {
-				Text(c, l).Style(Style{Grow: 1})
-				Button(c, "Open")
+		t := NewTester(func() {
+			List(labels, func(s *Signal[string]) *Signal[string] { return s }, func(l *Signal[string], r ListRow) {
+				Text(l).Style(Style{Grow: 1})
+				Button("Open")
 			}).RowHeight(36)
 		}, 800, 600)
 		t.e.close()

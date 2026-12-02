@@ -101,7 +101,7 @@ var recordEpoch = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // NewRecorder returns a Recorder of view, in frames of the size o gives.
 // The view runs now, once.
-func NewRecorder(view func(c *Context), o RecorderOptions) *Recorder {
+func NewRecorder(view func(), o RecorderOptions) *Recorder {
 	if o.Width <= 0 || o.Height <= 0 {
 		panic("ui: a Recorder's frames must have a size")
 	}

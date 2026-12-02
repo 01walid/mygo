@@ -25,12 +25,12 @@ func TestImageShowsBitmapAndSVG(t *testing.T) {
 		bm.Pix[i] = 0 // cyan
 	}
 	b := NewBitmap(bm)
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Align: style.Start}).Children(func() {
-			Image(c, b).Label("bitmap").Style(Style{Width: 40, Height: 40})
-			Image(c, testSVG).Label("svg")
-			Row(c).Style(Style{TextColor: style.RGB(0, 0, 255), FontSize: 20}).Children(func() {
-				Icon(c, testSVG).Label("icon")
+	tt := NewTester(func() {
+		Row().Style(Style{Align: style.Start}).Children(func() {
+			Image(b).Label("bitmap").Style(Style{Width: 40, Height: 40})
+			Image(testSVG).Label("svg")
+			Row().Style(Style{TextColor: style.RGB(0, 0, 255), FontSize: 20}).Children(func() {
+				Icon(testSVG).Label("icon")
 			})
 		})
 	}, 200, 100)

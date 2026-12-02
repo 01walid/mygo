@@ -56,24 +56,25 @@ func panelStyle(vibrant bool) ui.Style {
 	return box.With(ui.Style{Background: s.Palette.Surface, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border})
 }
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
 	c.Root().Style(ui.Style{Background: s.Transparent})
 	vibrant := c.Vibrancy()
-	ui.Column(c).Style(func() ui.Style { return panelStyle(vibrant.Get()) }).Children(func() {
-		ui.Text(c, "Focus").Style(title)
-		ui.Row(c).Style(setting).Children(func() {
-			ui.Text(c, "Focus mode").Style(grow)
-			ui.Switch(c, a.focus, "").Label("Focus mode")
+	ui.Column().Style(func() ui.Style { return panelStyle(vibrant.Get()) }).Children(func() {
+		ui.Text("Focus").Style(title)
+		ui.Row().Style(setting).Children(func() {
+			ui.Text("Focus mode").Style(grow)
+			ui.Switch(a.focus, "").Label("Focus mode")
 		})
-		ui.Row(c).Style(setting).Children(func() {
-			ui.Text(c, "Sound").Style(grow)
-			ui.Switch(c, a.sound, "").Label("Sound")
+		ui.Row().Style(setting).Children(func() {
+			ui.Text("Sound").Style(grow)
+			ui.Switch(a.sound, "").Label("Sound")
 		})
-		ui.Text(c, func() string { return fmt.Sprintf("Sessions of %d minutes", int(a.minutes.Get())) }).Style(muted)
-		ui.Slider(c, a.minutes, 5, 60).Label("Session length")
-		ui.Spacer(c)
-		ui.Row(c).Style(end).Children(func() {
-			ui.Button(c, "Quit").OnClick(mygo.App.Quit)
+		ui.Text(func() string { return fmt.Sprintf("Sessions of %d minutes", int(a.minutes.Get())) }).Style(muted)
+		ui.Slider(a.minutes, 5, 60).Label("Session length")
+		ui.Spacer()
+		ui.Row().Style(end).Children(func() {
+			ui.Button("Quit").OnClick(mygo.App.Quit)
 		})
 	})
 }

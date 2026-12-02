@@ -27,7 +27,8 @@ func init() {
 
 // containersScroll is a log whose new lines scroll into view.
 func containersScroll() {
-	demo("scroll", func(c *ui.Context) {
+	demo("scroll", func() {
+		c := ui.Current()
 		var start []string
 		for i := range 12 {
 			start = append(start, fmt.Sprintf("Built package %d of 12", i+1))
@@ -35,24 +36,24 @@ func containersScroll() {
 		lines := ui.NewSignalFunc(start, nil)
 		var body ui.Element
 		end := func() { body.Reveal(ui.Rect{Y: body.Bounds().H - 1, H: 1}) }
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "Add a line").OnClick(func() {
+		ui.Row().Style(row).Children(func() {
+			ui.Button("Add a line").OnClick(func() {
 				ls := lines.Peek()
 				lines.Set(append(ls[:len(ls):len(ls)], fmt.Sprintf("Line %d", len(ls)+1)))
 				// Once laid out, the new line comes into view.
 				c.After(0, end)
 			})
-			ui.Button(c, "Top").OnClick(func() { body.Reveal(ui.Rect{H: 1}) })
-			ui.Button(c, "End").OnClick(end)
+			ui.Button("Top").OnClick(func() { body.Reveal(ui.Rect{H: 1}) })
+			ui.Button("End").OnClick(end)
 		})
-		ui.ScrollView(c).Style(logBox).Label("Log").Children(func() {
-			body = ui.Column(c).Style(logBody).Children(func() {
-				ui.For(c, lines, func(s string) string { return s }, func(c *ui.Context, line string) {
-					ui.Text(c, line).Style(mono)
+		ui.ScrollView().Style(logBox).Label("Log").Children(func() {
+			body = ui.Column().Style(logBody).Children(func() {
+				ui.For(lines, func(s string) string { return s }, func(line string) {
+					ui.Text(line).Style(mono)
 				})
 			})
 		})
-		status(c, func() string { return fmt.Sprintf("%d lines: new ones scroll into view", len(lines.Get())) })
+		status(func() string { return fmt.Sprintf("%d lines: new ones scroll into view", len(lines.Get())) })
 	})
 }
 
@@ -69,37 +70,37 @@ var (
 // containersSplit is a sidebar beside an editor above a console.
 func containersSplit() {
 	files := []string{"main.go", "app.go", "view.go", "go.mod"}
-	demo("split", func(c *ui.Context) {
+	demo("split", func() {
 		sidebar, editor := ui.NewSignal[float32](180), ui.NewSignal[float32](120)
 		open := ui.NewSignal(0)
-		ui.Split(c, sidebar, func() {
-			ui.Column(c).Style(sideList).Children(func() {
+		ui.Split(sidebar, func() {
+			ui.Column().Style(sideList).Children(func() {
 				for i, name := range files {
-					ui.Row(c).Style(func() ui.Style {
+					ui.Row().Style(func() ui.Style {
 						if open.Get() == i {
 							return sideOpen
 						}
 						return sideFile
 					}).Label(name).OnClick(func() { open.Set(i) }).Children(func() {
-						ui.Icon(c, iconFile)
-						ui.Text(c, name).Style(noWrap)
+						ui.Icon(iconFile)
+						ui.Text(name).Style(noWrap)
 					})
 				}
 			})
 		}, func() {
-			ui.SplitVertical(c, editor, func() {
-				ui.Column(c).Style(editorBox).Children(func() {
-					ui.Text(c, func() string { return files[open.Get()] }).Style(bold)
-					ui.Text(c, "package main\n\nfunc main() {}").Style(mono.With(muted))
+			ui.SplitVertical(editor, func() {
+				ui.Column().Style(editorBox).Children(func() {
+					ui.Text(func() string { return files[open.Get()] }).Style(bold)
+					ui.Text("package main\n\nfunc main() {}").Style(mono.With(muted))
 				})
 			}, func() {
-				ui.Row(c).Style(console).Children(func() {
-					ui.Icon(c, containersTerm).Style(muted)
-					ui.Text(c, "go run .").Style(mono)
+				ui.Row().Style(console).Children(func() {
+					ui.Icon(containersTerm).Style(muted)
+					ui.Text("go run .").Style(mono)
 				})
 			}).Reset(120).Style(fillBoth)
 		}).Reset(180).Style(splitBox)
-		status(c, func() string {
+		status(func() string {
 			return fmt.Sprintf("Sidebar %.0f DIPs wide, editor %.0f DIPs high · double-click to reset", sidebar.Get(), editor.Get())
 		})
 	})
@@ -107,12 +108,12 @@ func containersSplit() {
 
 // containersCollapsible shows a disclosure.
 func containersCollapsible() {
-	demo("collapsible", func(c *ui.Context) {
+	demo("collapsible", func() {
 		advanced, verbose, experimental := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
-		ui.Column(c).Style(ui.Style{Width: 320, Gap: 10}).Children(func() {
-			ui.Collapsible(c, "Advanced", advanced, func() {
-				ui.Checkbox(c, verbose, "Verbose logging")
-				ui.Checkbox(c, experimental, "Experimental features")
+		ui.Column().Style(ui.Style{Width: 320, Gap: 10}).Children(func() {
+			ui.Collapsible("Advanced", advanced, func() {
+				ui.Checkbox(verbose, "Verbose logging")
+				ui.Checkbox(experimental, "Experimental features")
 			})
 		})
 	})
@@ -120,7 +121,7 @@ func containersCollapsible() {
 
 // containersAccordion keeps one section open at a time.
 func containersAccordion() {
-	demo("accordion", func(c *ui.Context) {
+	demo("accordion", func() {
 		name := ui.NewSignal("Ada's Mac")
 		sync, analytics, crashes, beta := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
 		sections := []struct {
@@ -129,15 +130,15 @@ func containersAccordion() {
 			build func()
 		}{
 			{"General", ui.NewSignal(true), func() {
-				ui.TextInput(c, name).Label("Device name")
-				ui.Checkbox(c, sync, "Sync settings")
+				ui.TextInput(name).Label("Device name")
+				ui.Checkbox(sync, "Sync settings")
 			}},
 			{"Privacy", ui.NewSignal(false), func() {
-				ui.Checkbox(c, analytics, "Share analytics")
-				ui.Checkbox(c, crashes, "Send crash reports")
+				ui.Checkbox(analytics, "Share analytics")
+				ui.Checkbox(crashes, "Send crash reports")
 			}},
 			{"Advanced", ui.NewSignal(false), func() {
-				ui.Checkbox(c, beta, "Join the beta channel")
+				ui.Checkbox(beta, "Join the beta channel")
 			}},
 		}
 		// Opening a section closes the others.
@@ -152,12 +153,12 @@ func containersAccordion() {
 				}
 			})
 		}
-		ui.Accordion(c, func() {
+		ui.Accordion(func() {
 			for _, s := range sections {
-				ui.AccordionItem(c, s.title, s.open, s.build)
+				ui.AccordionItem(s.title, s.open, s.build)
 			}
 		}).Style(ui.Style{Width: 380})
-		status(c, func() string {
+		status(func() string {
 			for _, s := range sections {
 				if s.open.Get() {
 					return s.title + " open: opening another closes it"

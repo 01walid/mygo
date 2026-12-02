@@ -67,8 +67,8 @@ func newMayoi(withSound bool) *mayoi {
 	return g
 }
 
-func (g *mayoi) view(c *ui.Context) {
-	game.View(c, g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#272c3f")}).Label("Mayoi")
+func (g *mayoi) view() {
+	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#272c3f")}).Label("Mayoi")
 }
 
 func (g *mayoi) start() {

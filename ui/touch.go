@@ -148,7 +148,7 @@ func (el Element) OnLongPress(fn func()) Element {
 // Context.Post), which sends the indicator away. Setting it to true shows
 // the indicator.
 //
-//	ui.ScrollView(c).PullToRefresh(app.refreshing, func() {
+//	ui.ScrollView().PullToRefresh(app.refreshing, func() {
 //		go func() {
 //			items := fetch()
 //			c.Post(func() { app.items.Set(items); app.refreshing.Set(false) })

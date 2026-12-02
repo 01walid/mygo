@@ -90,10 +90,10 @@ func livePreview(st *editor.State) ([]editor.Replacement, []editor.Block) {
 // as high as a real one would lay out.
 func imageBlock(line int, alt string) editor.Block {
 	return editor.Block{Line: line, Height: 96, Label: alt,
-		Content: func(c *ui.Context, e ui.Element, b editor.Block) {
+		Content: func(e ui.Element, b editor.Block) {
 			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
-				ui.Box(c).Style(imageCard).Children(func() {
-					ui.Text(c, alt).Style(ui.Style{TextColor: s.Palette.TextMuted})
+				ui.Box().Style(imageCard).Children(func() {
+					ui.Text(alt).Style(ui.Style{TextColor: s.Palette.TextMuted})
 				})
 			})
 		}}
@@ -124,17 +124,17 @@ func tableBlock(b *editor.Buffer, first, last int) editor.Block {
 		rows = append(rows, cells)
 	}
 	return editor.Block{Line: first, Height: float32(len(rows)) * 28, Label: "Table",
-		Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
+		Content: func(e ui.Element, _ editor.Block) {
 			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
-				ui.Column(c).Style(table).Children(func() {
+				ui.Column().Style(table).Children(func() {
 					for i, row := range rows {
-						ui.Row(c).Style(tableRow).Children(func() {
+						ui.Row().Style(tableRow).Children(func() {
 							for _, cell := range row {
 								st := tableCell
 								if i == 0 {
 									st.FontWeight = s.Bold
 								}
-								ui.Text(c, cell).Style(st)
+								ui.Text(cell).Style(st)
 							}
 						})
 					}
@@ -152,15 +152,15 @@ func taskBox(st *editor.State, start, end int) editor.Replacement {
 		label, mark = "Done", "☑"
 	}
 	return editor.Replacement{Start: start, End: end, Label: label, Interactive: true,
-		Content: func(c *ui.Context, e ui.Element, r editor.Replacement) {
+		Content: func(e ui.Element, r editor.Replacement) {
 			e.Children(func() {
-				ui.Box(c).Style(taskMark).Role(ui.RoleCheckBox).Label(label).OnClick(func() {
+				ui.Box().Style(taskMark).Role(ui.RoleCheckBox).Label(label).OnClick(func() {
 					text := "x"
 					if done {
 						text = " "
 					}
 					st.Buffer.Edit(editor.Edit{Start: r.End - 2, End: r.End - 1, Text: text})
-				}).Children(func() { ui.Text(c, mark) })
+				}).Children(func() { ui.Text(mark) })
 			})
 		}}
 }

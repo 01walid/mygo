@@ -103,7 +103,8 @@ var (
 	rowStyle  = ui.Style{Padding: s.Pad(0), Background: s.Transparent}
 )
 
-func (l *launcher) view(c *ui.Context) {
+func (l *launcher) view() {
+	c := ui.Current()
 	l.results = ui.NewMemoFunc(func() []mygo.InstalledApp { return filter(l.apps.Get(), l.query.Get()) }, slices.Equal)
 	// The first result is chosen as the results change.
 	ui.Effect(func() {
@@ -121,33 +122,33 @@ func (l *launcher) view(c *ui.Context) {
 		return ui.Style{}
 	})
 	// An Escape left to the panel clears the query, or hides the panel.
-	ui.Shortcut(c, 0, ui.KeyEscape, func() {
+	ui.Shortcut(0, ui.KeyEscape, func() {
 		if l.query.Peek() != "" {
 			l.query.Set("")
 		} else {
 			l.hide()
 		}
 	})
-	ui.Shortcut(c, 0, ui.KeyDown, func() { l.move(1) })
-	ui.Shortcut(c, 0, ui.KeyUp, func() { l.move(-1) })
-	ui.Shortcut(c, 0, ui.KeyEnter, l.open)
-	ui.Shortcut(c, ui.Cmd, ui.KeyQ, mygo.App.Quit)
+	ui.Shortcut(0, ui.KeyDown, func() { l.move(1) })
+	ui.Shortcut(0, ui.KeyUp, func() { l.move(-1) })
+	ui.Shortcut(0, ui.KeyEnter, l.open)
+	ui.Shortcut(ui.Cmd, ui.KeyQ, mygo.App.Quit)
 
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(search).Children(func() {
-			ui.Icon(c, searchIcon).Style(glass)
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(search).Children(func() {
+			ui.Icon(searchIcon).Style(glass)
 			// The input takes Enter while it has the focus, before the
 			// shortcut above.
-			l.input = ui.TextInput(c, l.query).Placeholder("Search apps").OnSubmit(l.open).
+			l.input = ui.TextInput(l.query).Placeholder("Search apps").OnSubmit(l.open).
 				Label("Search apps").Style(input)
 		})
-		ui.Divider(c)
-		ui.Box(c).Style(results).Children(func() {
-			l.list = ui.List(c, l.results, func(a mygo.InstalledApp) string { return a.Path }, l.row).
+		ui.Divider()
+		ui.Box().Style(results).Children(func() {
+			l.list = ui.List(l.results, func(a mygo.InstalledApp) string { return a.Path }, l.row).
 				Select(l.chosen).RowLabel(func(a mygo.InstalledApp) string { return a.Name }).
 				RowStyle(rowStyle).OnActivate(func(mygo.InstalledApp) { l.open() }).Style(list)
-			ui.Show(c, func() bool { return len(l.results.Get()) == 0 }, func() {
-				ui.Text(c, func() string {
+			ui.Show(func() bool { return len(l.results.Get()) == 0 }, func() {
+				ui.Text(func() string {
 					if l.loading.Get() {
 						return "Finding apps…"
 					}
@@ -155,30 +156,30 @@ func (l *launcher) view(c *ui.Context) {
 				}).Style(empty)
 			})
 		})
-		ui.Divider(c)
-		ui.Row(c).Style(footer).Children(func() {
-			ui.Text(c, keys(l.shortcut)+" to show or hide").Style(hint.With(ui.Style{Grow: 1}))
-			ui.Text(c, "↑↓ Choose   ↵ Open   esc Close").Style(hint)
+		ui.Divider()
+		ui.Row().Style(footer).Children(func() {
+			ui.Text(keys(l.shortcut) + " to show or hide").Style(hint.With(ui.Style{Grow: 1}))
+			ui.Text("↑↓ Choose   ↵ Open   esc Close").Style(hint)
 		})
 	})
 }
 
 // row shows an app with its icon, its name, and where it is.
-func (l *launcher) row(c *ui.Context, app mygo.InstalledApp, r ui.ListRow) {
-	ui.Row(c).Style(func() ui.Style {
+func (l *launcher) row(app mygo.InstalledApp, r ui.ListRow) {
+	ui.Row().Style(func() ui.Style {
 		if r.Selected() {
 			return rowChosen
 		}
 		return row
 	}).Children(func() {
 		if bitmap := l.iconOf(app); bitmap != nil {
-			ui.Image(c, bitmap).Style(icon)
+			ui.Image(bitmap).Style(icon)
 		} else {
-			ui.Avatar(c, app.Name, nil).Style(icon) // its initial
+			ui.Avatar(app.Name, nil).Style(icon) // its initial
 		}
-		ui.Column(c).Style(names).Children(func() {
-			ui.Text(c, app.Name).Style(name)
-			ui.Text(c, where(app)).Style(place)
+		ui.Column().Style(names).Children(func() {
+			ui.Text(app.Name).Style(name)
+			ui.Text(where(app)).Style(place)
 		})
 	})
 }

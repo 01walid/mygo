@@ -23,14 +23,14 @@ func newLiveRows(n int) *liveRows {
 	return v
 }
 
-func (v *liveRows) view(c *Context) {
-	Column(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-		TextInput(c, v.query).Placeholder("Search")
-		ScrollView(c).Children(func() {
+func (v *liveRows) view() {
+	Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		TextInput(v.query).Placeholder("Search")
+		ScrollView().Children(func() {
 			for _, l := range v.labels {
-				Row(c).Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
-					Text(c, l).Style(Style{Grow: 1})
-					Button(c, "Open")
+				Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
+					Text(l).Style(Style{Grow: 1})
+					Button("Open")
 				})
 			}
 		})

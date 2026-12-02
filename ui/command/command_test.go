@@ -47,9 +47,9 @@ func paletteTest(items *ui.Signal[[]Item]) (*State, *ui.Tester, *[]string) {
 	s := NewState()
 	s.Label, s.Placeholder = "Commands", "Search commands"
 	var picked []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Open palette").OnClick(func() { s.Open.Set(true) })
-		Palette(c, s, items, func(id string) { picked = append(picked, id) })
+	tt := ui.NewTester(func() {
+		ui.Button("Open palette").OnClick(func() { s.Open.Set(true) })
+		Palette(s, items, func(id string) { picked = append(picked, id) })
 	}, 800, 600)
 	return s, tt, &picked
 }

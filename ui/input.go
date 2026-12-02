@@ -79,12 +79,15 @@ type shortcut struct {
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
 // unless the element with the focus takes it, for as long as the component
 // calling it lasts.
-func Shortcut(c *Context, mods Modifiers, key Key, fn func()) {
-	shortcutWhen(c, mods, key, nil, fn)
+func Shortcut(mods Modifiers, key Key, fn func()) {
+	shortcutWhen(here(), mods, key, nil, fn)
 }
 
 // shortcutWhen is Shortcut taking the key only while when reports true.
 func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) {
+	if c.parent == 0 {
+		panic(madeOutside())
+	}
 	e := c.e
 	s := &shortcut{mods, key, fn, c.parent, when}
 	e.shortcuts = append(e.shortcuts, s)

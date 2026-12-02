@@ -72,8 +72,8 @@ func (g *farm) setMusic(on bool) {
 	}
 }
 
-func (g *farm) view(c *ui.Context) {
-	game.View(c, g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#4b9a2a")}).Label("Farm")
+func (g *farm) view() {
+	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#4b9a2a")}).Label("Farm")
 }
 
 // Update steps the world: the keys and the gamepad walk and act, then

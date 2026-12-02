@@ -21,7 +21,7 @@ type tester struct {
 	idle         time.Duration
 }
 
-func newTester[N int | float32 | float64](view func(c *ui.Context), width, height N) *tester {
+func newTester[N int | float32 | float64](view func(), width, height N) *tester {
 	t := &tester{}
 	mountHook = func(st *State) { t.states = append(t.states, st) }
 	diffMountHook = func(d *DiffState) { t.diffs = append(t.diffs, d) }

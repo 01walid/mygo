@@ -54,7 +54,7 @@ func TestGTKCSS(t *testing.T) {
 		t.Fatalf("the theme's title buttons are 24x24 already")
 	}
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, TitleBarStyle: mygo.TitleBarHidden,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "GTK CSS") })})
+		Content: ui.View(func() { ui.Text("GTK CSS") })})
 
 	// From a goroutine other than the main one, as tests run.
 	if err := mygo.Theme.SetGTKCSS(gtk4Frame); err != nil {

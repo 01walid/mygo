@@ -75,7 +75,7 @@ func TestDecodeSessionStateCut(t *testing.T) {
 }
 
 func TestSessionStateErrors(t *testing.T) {
-	c := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func(*ui.Context) {})})
+	c := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func() {})})
 	t.Cleanup(c.Destroy)
 	if state, err := c.pg.SessionState(); !errors.Is(err, errNoPage) || state != nil {
 		t.Errorf("SessionState of a window of native UI = %q, %v; want %v", state, err, errNoPage)

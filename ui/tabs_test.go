@@ -11,15 +11,15 @@ import (
 func TestTabs(t *testing.T) {
 	tab := NewSignal(0)
 	var tabs *ChoiceElement
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
-			tabs = Tabs(c, tab, "General", "Appearance", "Advanced")
-			TabPanels(c, tab,
-				func() { Text(c, "General panel") },
-				func() { Text(c, "Appearance panel") },
+	tt := NewTester(func() {
+		Column().Children(func() {
+			tabs = Tabs(tab, "General", "Appearance", "Advanced")
+			TabPanels(tab,
+				func() { Text("General panel") },
+				func() { Text("Appearance panel") },
 				func() {
 					for i := range 20 {
-						Textf(c, "Advanced %d", i)
+						Textf("Advanced %d", i)
 					}
 				},
 			)
@@ -77,10 +77,10 @@ func TestTabs(t *testing.T) {
 
 func TestSegmented(t *testing.T) {
 	view := NewSignal(0)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: 300, Align: style.Start}).Children(func() {
-			Segmented(c, view, "List", "Grid", "Columns").FillEqually().Label("View")
-			Textf(c, "View %d", view)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 300, Align: style.Start}).Children(func() {
+			Segmented(view, "List", "Grid", "Columns").FillEqually().Label("View")
+			Textf("View %d", view)
 		})
 	}, 400, 200)
 	tt.Click("Grid")

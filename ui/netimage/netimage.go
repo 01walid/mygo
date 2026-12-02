@@ -1,6 +1,6 @@
 // Package netimage shows pictures from the network, in any window of native UI:
 //
-//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
+//	netimage.Image("https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
 //
 // It is what a feed, a chat or a shop needs of every picture: while it comes a
 // placeholder holds its place; once it came it fades in. Pictures stay in memory
@@ -57,8 +57,9 @@ type Options struct {
 // the picture, fading in. Give it a size with Style; the picture fills it
 // as Options.Fit says.
 //
-//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
-func Image(c *ui.Context, url string, o ...Options) ui.Element {
+//	netimage.Image("https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
+func Image(url string, o ...Options) ui.Element {
+	c := ui.Current()
 	var opt Options
 	if len(o) > 0 {
 		opt = o[0]
@@ -71,12 +72,12 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 	if !fill.IsSet() {
 		fill = style.Palette.Border
 	}
-	src := Load(c, url, opt)
+	src := Load(url, opt)
 	// came is when the picture came, for its fade; opacity how far in it
 	// is.
 	var came time.Time
 	opacity := ui.NewSignal(float32(1))
-	root := ui.Box(c).BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
+	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
 	var fade func()
 	fade = func() {
 		k := float32(c.Now().Sub(came)) / float32(fadeTime)
@@ -89,8 +90,8 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 		c.After(16*time.Millisecond, fade)
 	}
 	root.Children(func() {
-		ui.Show(c, func() bool { return src.Get() == nil }, func() {
-			ui.Box(c).Style(ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Background: fill})
+		ui.Show(func() bool { return src.Get() == nil }, func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Background: fill})
 		}, func() {
 			s := ui.Untrack(src.Get)
 			if age := shared.age(url, side(opt.MaxSide)); !opt.NoFade && age >= 0 && age < fadeTime {
@@ -98,7 +99,7 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 				opacity.Set(0)
 				c.After(16*time.Millisecond, fade)
 			}
-			ui.Image(c, s).Fit(fit).Style(func() ui.Style {
+			ui.Image(s).Fit(fit).Style(func() ui.Style {
 				return ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Opacity: style.Frac(opacity.Get())}
 			})
 		})
@@ -109,7 +110,8 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 // Load returns a signal of the picture at url, nil until it comes, to draw
 // it in some other way, as a ui.Avatar. A picture that fails to come is
 // asked for again a while after, as long as the view lasts.
-func Load(c *ui.Context, url string, o ...Options) ui.Reader[ui.ImageSource] {
+func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
+	c := ui.Current()
 	maxSide := 0
 	if len(o) > 0 {
 		maxSide = o[0].MaxSide

@@ -17,13 +17,13 @@ func splitPanes(t *testing.T, tt *Tester) (Rect, Rect) {
 func TestSplit(t *testing.T) {
 	size := NewSignal[float32](120)
 	var sp *SplitElement
-	tt := NewTester(func(c *Context) {
-		sp = Split(c, size,
-			func() { Box(c).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+	tt := NewTester(func() {
+		sp = Split(size,
+			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
 			func() {
-				Box(c).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 					for i := range 30 {
-						Textf(c, "Line %d", i)
+						Textf("Line %d", i)
 					}
 				})
 			})
@@ -89,7 +89,7 @@ func TestSplit(t *testing.T) {
 func TestSplitOptions(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		make  func(c *Context, size *Signal[float32], first, second func()) *SplitElement
+		make  func(size *Signal[float32], first, second func()) *SplitElement
 		size  float32
 		apply func(*SplitElement)
 		a, b  Rect
@@ -105,10 +105,10 @@ func TestSplitOptions(t *testing.T) {
 		{"second min", Split, 450, func(s *SplitElement) { s.Limits(SplitLimits{SecondMin: 100}) }, Rect{0, 0, 399, 200}, Rect{400, 0, 100, 200}},
 	} {
 		size := NewSignal(c.size)
-		tt := NewTester(func(cx *Context) {
-			s := c.make(cx, size,
-				func() { Box(cx).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-				func() { Box(cx).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
+		tt := NewTester(func() {
+			s := c.make(size,
+				func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+				func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
 			)
 			s.Style(Style{Width: style.Fill, Height: style.Fill})
 			c.apply(s)
@@ -123,10 +123,10 @@ func TestSplitOptions(t *testing.T) {
 
 func TestSplitSecondDrag(t *testing.T) {
 	size := NewSignal[float32](100)
-	tt := NewTester(func(c *Context) {
-		Split(c, size,
-			func() { Box(c).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box(c).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
+	tt := NewTester(func() {
+		Split(size,
+			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+			func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
 		).Second().Style(Style{Width: style.Fill, Height: style.Fill})
 	}, 500, 200)
 	tt.Frame()

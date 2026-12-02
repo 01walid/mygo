@@ -132,23 +132,23 @@ func (ed *editor) mountParts(c *ui.Context) {
 	}
 	tx := ed.texts
 	// The anchors the popovers attach to: a box a DIP wide at the text.
-	anchor := func() ui.Element { return ui.Box(c) }
+	anchor := func() ui.Element { return ui.Box() }
 	p.caretAnchor, p.hoverAnchor, p.popupAnchor = anchor(), anchor(), anchor()
-	ui.Popover(c, p.caretAnchor, p.compOpen, func(panel ui.Element) {
+	ui.Popover(p.caretAnchor, p.compOpen, func(panel ui.Element) {
 		panel.Role(ui.RoleList).Label(tx.Completions()).Style(ui.Style{Cursor: style.CursorDefault})
-		ui.Dynamic(c, func() {
+		ui.Dynamic(func() {
 			p.compGen.Get()
 			render := ed.o.renderCompletions
 			if render == nil {
 				render = DefaultCompletions
 			}
 			ui.Untrack(func() struct{} {
-				render(c, panel, &CompletionMenu{c: c, ed: ed})
+				render(panel, &CompletionMenu{c: c, ed: ed})
 				return struct{}{}
 			})
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 2})
-	ui.Popover(c, p.hoverAnchor, p.hoverOpen, func(panel ui.Element) {
+	ui.Popover(p.hoverAnchor, p.hoverOpen, func(panel ui.Element) {
 		panel.Role(ui.RoleTooltip).OnHover(func(in bool) {
 			ed.hover.over = in
 			if in {
@@ -157,26 +157,26 @@ func (ed *editor) mountParts(c *ui.Context) {
 				ed.scheduleHoverHide()
 			}
 		})
-		ui.Dynamic(c, func() {
+		ui.Dynamic(func() {
 			p.hoverGen.Get()
 			render := ed.o.renderHover
 			if render == nil {
 				render = DefaultHover
 			}
 			ui.Untrack(func() struct{} {
-				render(c, panel, &HoverCard{c: c, ed: ed})
+				render(panel, &HoverCard{c: c, ed: ed})
 				return struct{}{}
 			})
 		})
 	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 2})
-	ui.Popover(c, p.popupAnchor, p.popupOpen, func(panel ui.Element) {
+	ui.Popover(p.popupAnchor, p.popupOpen, func(panel ui.Element) {
 		p.popupPanel = panel
 		panel.Focusable().Style(ui.Style{Cursor: style.CursorDefault})
-		ui.Dynamic(c, func() {
+		ui.Dynamic(func() {
 			p.popupGen.Get()
 			ui.Untrack(func() struct{} {
 				if b := ed.popup.build; b != nil {
-					b(c, panel)
+					b(panel)
 				}
 				return struct{}{}
 			})
@@ -189,34 +189,34 @@ func (ed *editor) mountBars(c *ui.Context) {
 	p := &ed.parts
 	tx := ed.texts
 	p.barPad = ui.NewSignal(ed.trackWidth() + 8)
-	p.findBox = ui.Box(c).Style(func() ui.Style {
+	p.findBox = ui.Box().Style(func() ui.Style {
 		return ui.Style{Direction: style.Horizontal, Justify: style.End, Align: style.Start, Padding: style.Pad(6, p.barPad.Get(), 6, 4)}
 	}).Hidden(func() bool { return !p.findOpen.Get() })
 	p.findBox.Children(func() {
-		p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: style.CursorDefault}).
+		p.findBar = ui.Box().Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: style.CursorDefault}).
 			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
 		p.findBar.Children(func() {
-			ui.Show(c, p.findOpen, func() {
+			ui.Show(p.findOpen, func() {
 				render := ed.o.renderFindBar
 				if render == nil {
 					render = DefaultFindBar
 				}
-				render(c, p.findBar, &FindBar{c: c, ed: ed})
+				render(p.findBar, &FindBar{c: c, ed: ed})
 			})
 		})
 	})
-	p.goBox = ui.Box(c).Style(ui.Style{Direction: style.Horizontal, Justify: style.Center, Align: style.Start, Padding: style.Pad(6, 8)}).
+	p.goBox = ui.Box().Style(ui.Style{Direction: style.Horizontal, Justify: style.Center, Align: style.Start, Padding: style.Pad(6, 8)}).
 		Hidden(func() bool { return !p.goOpen.Get() })
 	p.goBox.Children(func() {
-		p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: style.CursorDefault}).
+		p.goBar = ui.Box().Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: style.CursorDefault}).
 			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
 		p.goBar.Children(func() {
-			ui.Show(c, p.goOpen, func() {
+			ui.Show(p.goOpen, func() {
 				render := ed.o.renderGoToLine
 				if render == nil {
 					render = DefaultGoToLine
 				}
-				render(c, p.goBar, &GoToLineBar{c: c, ed: ed})
+				render(p.goBar, &GoToLineBar{c: c, ed: ed})
 			})
 		})
 	})
@@ -609,18 +609,18 @@ var (
 // and the replacement below it while replacing. In a narrow editor it
 // leaves out the count, then all but the fields, the button showing or
 // hiding the replacement and the close button.
-func DefaultFindBar(c *ui.Context, bar ui.Element, f *FindBar) {
+func DefaultFindBar(bar ui.Element, f *FindBar) {
 	tx := f.ed.texts
 	bar.Style(partPanel)
 	size := f.Size()
 	button := func(label, tip string, fn func()) ui.Element {
-		return ui.Button(c, label).Label(tip).Tooltip(tip).Style(partButton).OnClick(fn)
+		return ui.Button(label).Label(tip).Tooltip(tip).Style(partButton).OnClick(fn)
 	}
 	toggle := func(on *ui.Signal[bool], label, tip string) {
-		ui.Button(c, label).Label(tip).Tooltip(tip).Style(partToggle).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
+		ui.Button(label).Label(tip).Tooltip(tip).Style(partToggle).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
 	}
-	ui.Row(c).Style(ui.Style{Gap: 4}).Children(func() {
-		in := f.QueryInput(ui.TextInput(c, f.Query()).Placeholder(tx.Find()))
+	ui.Row().Style(ui.Style{Gap: 4}).Children(func() {
+		in := f.QueryInput(ui.TextInput(f.Query()).Placeholder(tx.Find()))
 		in.Label(tx.Find()).Style(func() ui.Style {
 			s := partField
 			if f.Invalid().Get() {
@@ -628,16 +628,16 @@ func DefaultFindBar(c *ui.Context, bar ui.Element, f *FindBar) {
 			}
 			return s
 		})
-		ui.Show(c, func() bool { return size.Get() > 0 }, func() {
+		ui.Show(func() bool { return size.Get() > 0 }, func() {
 			toggle(f.CaseSensitive(), "Aa", tx.MatchCase())
 			toggle(f.WholeWord(), "ab", tx.MatchWholeWord())
 			toggle(f.Regexp(), ".*", tx.UseRegularExpression())
 			toggle(f.InSelection(), "[ ]", tx.FindInSelection())
 		})
-		ui.Show(c, func() bool { return size.Get() > 1 }, func() {
-			ui.Text(c, f.Status()).Style(partStatus).Role(ui.RoleStatus)
+		ui.Show(func() bool { return size.Get() > 1 }, func() {
+			ui.Text(f.Status()).Style(partStatus).Role(ui.RoleStatus)
 		})
-		ui.Show(c, func() bool { return size.Get() > 0 }, func() {
+		ui.Show(func() bool { return size.Get() > 0 }, func() {
 			button("↑", tx.PreviousMatch(), f.Previous)
 			button("↓", tx.NextMatch(), f.Next)
 		})
@@ -647,10 +647,10 @@ func DefaultFindBar(c *ui.Context, bar ui.Element, f *FindBar) {
 		}
 		button("✕", tx.Close(), f.Close)
 	})
-	ui.Show(c, f.Replacing(), func() {
-		ui.Row(c).Style(ui.Style{Gap: 4}).Children(func() {
-			f.ReplacementInput(ui.TextInput(c, f.Replacement()).Placeholder(tx.Replace())).Label(tx.Replace()).Style(partField)
-			ui.Show(c, func() bool { return size.Get() > 0 }, func() {
+	ui.Show(f.Replacing(), func() {
+		ui.Row().Style(ui.Style{Gap: 4}).Children(func() {
+			f.ReplacementInput(ui.TextInput(f.Replacement()).Placeholder(tx.Replace())).Label(tx.Replace()).Style(partField)
+			ui.Show(func() bool { return size.Get() > 0 }, func() {
 				button(tx.Replace(), tx.Replace(), f.Replace)
 				button(tx.ReplaceAll(), tx.ReplaceAll(), f.ReplaceAll)
 			})
@@ -714,11 +714,11 @@ func (g *GoToLineBar) Close() {
 
 // DefaultGoToLine fills bar with the editor's own go to line bar: the
 // field, and where the caret is.
-func DefaultGoToLine(c *ui.Context, bar ui.Element, g *GoToLineBar) {
+func DefaultGoToLine(bar ui.Element, g *GoToLineBar) {
 	tx := g.ed.texts
 	bar.Style(partPanel.With(ui.Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}))
-	g.Input(ui.TextInput(c, g.Text()).Placeholder(g.Range().Peek())).Label(tx.GoToLine()).Style(partField)
-	ui.Text(c, g.Status()).Style(partStatus)
+	g.Input(ui.TextInput(g.Text()).Placeholder(g.Range().Peek())).Label(tx.GoToLine()).Style(partField)
+	ui.Text(g.Status()).Style(partStatus)
 }
 
 // previewGoTo scrolls to the line typed in the go to line bar.
@@ -767,7 +767,7 @@ func (m *CompletionMenu) Item(i int) ui.Element {
 	cc := &m.ed.complete
 	it := cc.items[cc.filtered[i]]
 	sel := m.Selected()
-	return ui.Box(m.c).Role(ui.RoleListItem).Label(it.Label).Checked(func() bool { return sel.Get() == i }).
+	return ui.Box().Role(ui.RoleListItem).Label(it.Label).Checked(func() bool { return sel.Get() == i }).
 		OnClick(func() { m.Choose(i) })
 }
 
@@ -839,7 +839,7 @@ const maxCompletionRows = 50
 // DefaultCompletions fills panel with the editor's own list of
 // completions, as Zed's: each with its kind, label and detail, and the
 // documentation of the one chosen below them.
-func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
+func DefaultCompletions(panel ui.Element, m *CompletionMenu) {
 	ct := m.Theme()
 	font := m.Font()
 	lh := m.LineHeight()
@@ -849,26 +849,26 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(1, 6), Radius: 4, Height: style.Px(lh + 2),
 		Checked: &ui.Style{Background: style.Palette.Selection},
 	}
-	ui.ScrollView(c).Style(ui.Style{MaxHeight: style.Px(lh*9 + 18)}).Children(func() {
+	ui.ScrollView().Style(ui.Style{MaxHeight: style.Px(lh*9 + 18)}).Children(func() {
 		for i, it := range items {
 			if i >= maxCompletionRows {
 				break
 			}
 			m.Item(i).Style(row).Children(func() {
-				ui.Text(c, it.Kind.Icon()).Style(ui.Style{Font: font.Family, FontSize: font.Size - 1, TextColor: ct.TokenColor(it.Kind.Token()), Width: style.Px(16)})
-				ui.Text(c, it.Label).Style(ui.Style{Font: font.Family, FontSize: font.Size, TextColor: ct.Text, NoWrap: true})
+				ui.Text(it.Kind.Icon()).Style(ui.Style{Font: font.Family, FontSize: font.Size - 1, TextColor: ct.TokenColor(it.Kind.Token()), Width: style.Px(16)})
+				ui.Text(it.Label).Style(ui.Style{Font: font.Family, FontSize: font.Size, TextColor: ct.Text, NoWrap: true})
 				if it.Detail != "" {
-					ui.Text(c, it.Detail).Style(ui.Style{FontSize: font.Size - 1, TextColor: style.Palette.TextMuted, NoWrap: true, Grow: 1, TextAlign: style.End})
+					ui.Text(it.Detail).Style(ui.Style{FontSize: font.Size - 1, TextColor: style.Palette.TextMuted, NoWrap: true, Grow: 1, TextAlign: style.End})
 				}
 			})
 		}
 	})
 	sel := m.Selected()
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		s := sel.Get()
 		if s >= 0 && s < len(items) && items[s].Documentation != "" {
-			ui.Divider(c)
-			ui.Text(c, items[s].Documentation).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted, MaxWidth: style.Px(560), Padding: style.Pad(2, 6)})
+			ui.Divider()
+			ui.Text(items[s].Documentation).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted, MaxWidth: style.Px(560), Padding: style.Pad(2, 6)})
 		}
 	})
 }
@@ -889,7 +889,7 @@ func (h *HoverCard) Diagnostics() []Diagnostic { return h.ed.hover.diags }
 func (h *HoverCard) Text() string { return h.ed.hover.text }
 func (h *HoverCard) Content() {
 	if b := h.ed.hover.build; b != nil {
-		b(h.c)
+		b()
 	}
 }
 
@@ -903,21 +903,21 @@ func (h *HoverCard) Theme() *Theme { return h.ed.theme }
 // DefaultHover fills panel with the editor's own hover, as Zed's: the
 // diagnostics with bars of their severity's color, then the text in the
 // editor's font and what the app makes.
-func DefaultHover(c *ui.Context, panel ui.Element, h *HoverCard) {
+func DefaultHover(panel ui.Element, h *HoverCard) {
 	ct := h.Theme()
 	panel.Style(ui.Style{Padding: style.Pad(8), Gap: 6, MaxWidth: style.Px(600)})
 	for _, d := range h.Diagnostics() {
-		ui.Row(c).Style(ui.Style{Gap: 6, Align: style.Stretch}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: style.Px(3), Radius: 1.5, Background: ct.SeverityColor(d.Severity)})
+		ui.Row().Style(ui.Style{Gap: 6, Align: style.Stretch}).Children(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(3), Radius: 1.5, Background: ct.SeverityColor(d.Severity)})
 			msg := d.Message
 			if d.Source != "" {
 				msg += " (" + d.Source + ")"
 			}
-			ui.Text(c, msg).Style(ui.Style{FontSize: 12})
+			ui.Text(msg).Style(ui.Style{FontSize: 12})
 		})
 	}
 	if text := h.Text(); text != "" {
-		ui.Text(c, text).Style(ui.Style{Font: h.Font().Family, FontSize: h.Font().Size, TextColor: ct.Text}).Selectable()
+		ui.Text(text).Style(ui.Style{Font: h.Font().Family, FontSize: h.Font().Size, TextColor: ct.Text}).Selectable()
 	}
 	h.Content()
 }
@@ -927,7 +927,7 @@ func DefaultHover(c *ui.Context, panel ui.Element, h *HoverCard) {
 type popup struct {
 	shown bool
 	at    int
-	build func(c *ui.Context, panel ui.Element)
+	build func(panel ui.Element)
 	// version is the text's as it opened: an edit closes it, as what it
 	// listed, the usages of a word, are of the text before it.
 	version uint64
@@ -942,7 +942,7 @@ type popup struct {
 // its own keys, as the arrows moving through a list; Escape, a press
 // outside it, an edit or ClosePopup closes it, and gives the keyboard
 // back to the editor. Showing another replaces it.
-func (st *State) ShowPopup(offset int, build func(c *ui.Context, panel ui.Element)) {
+func (st *State) ShowPopup(offset int, build func(panel ui.Element)) {
 	st.ensure()
 	p := &st.ed.popup
 	offset = max(0, min(offset, st.ed.view.text.Len()))

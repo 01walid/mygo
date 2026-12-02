@@ -14,7 +14,7 @@ func TestCodeEditorPopup(t *testing.T) {
 	st := ct.st
 	chosen := -1
 	items := []string{"usage one", "usage two"}
-	list := func(c *ui.Context, panel ui.Element) {
+	list := func(panel ui.Element) {
 		sel := ui.NewSignal(0)
 		panel.OnKey(func(k ui.KeyEvent) bool {
 			switch {
@@ -29,7 +29,7 @@ func TestCodeEditorPopup(t *testing.T) {
 			return true
 		})
 		for i, it := range items {
-			ui.Text(c, func() string {
+			ui.Text(func() string {
 				if i == sel.Get() {
 					return "> " + it
 				}
@@ -78,8 +78,8 @@ func TestCodeEditorPopup(t *testing.T) {
 func TestCodeEditorPopupClosesWhenItsLineIsHidden(t *testing.T) {
 	ct := newEditorTest(t, "go", "func a() {\n\tx()\n}\nz|")
 	st := ct.st
-	build := func(c *ui.Context, panel ui.Element) {
-		panel.Children(func() { ui.Text(c, "usage") })
+	build := func(panel ui.Element) {
+		panel.Children(func() { ui.Text("usage") })
 	}
 	st.ShowPopup(len("func a() {\n"), build)
 	ct.tt.Frame()
@@ -102,8 +102,8 @@ func TestCodeEditorPopupClampsItsOffset(t *testing.T) {
 	for _, off := range []int{1000, -5} {
 		ct := newEditorTest(t, "", "|cat dog")
 		st := ct.st
-		st.ShowPopup(off, func(c *ui.Context, panel ui.Element) {
-			panel.Children(func() { ui.Text(c, "usage") })
+		st.ShowPopup(off, func(panel ui.Element) {
+			panel.Children(func() { ui.Text("usage") })
 		})
 		ct.tt.Frame()
 		ct.tt.Frame()

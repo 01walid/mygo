@@ -17,19 +17,20 @@ var (
 	more = ui.Style{Padding: s.Pad(4), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
 )
 
-func (g *gallery) overlays(c *ui.Context) {
+func (g *gallery) overlays() {
+	c := ui.Current()
 	notes := ui.NewSignal(12)
 	alert, menu := ui.NewSignal(false), ui.NewSignal(false)
 	cardDid, cardPinned, cardZoom := ui.NewSignal(""), ui.NewSignal(false), ui.NewSignal("Medium")
-	card(c, "Overlays", func() {
-		ui.Row(c).Style(overlaysRow).Children(func() {
-			ui.PrimaryButton(c, "Open dialog").OnClick(func() { g.dialog.Set(true) })
+	card("Overlays", func() {
+		ui.Row().Style(overlaysRow).Children(func() {
+			ui.PrimaryButton("Open dialog").OnClick(func() { g.dialog.Set(true) })
 			var anchor ui.Element
-			anchor = ui.Button(c, "Menu ▾").OnClick(func() { menu.Set(!menu.Peek()) })
-			ui.Popover(c, anchor, menu, func(panel ui.Element) {
+			anchor = ui.Button("Menu ▾").OnClick(func() { menu.Set(!menu.Peek()) })
+			ui.Popover(anchor, menu, func(panel ui.Element) {
 				for _, item := range []string{"New file", "Open…", "Save as…"} {
-					ui.Row(c).Style(menuEntry).Role(ui.RoleMenuItem).Label(item).OnClick(func() { menu.Set(false) }).
-						Children(func() { ui.Text(c, item) })
+					ui.Row().Style(menuEntry).Role(ui.RoleMenuItem).Label(item).OnClick(func() { menu.Set(false) }).
+						Children(func() { ui.Text(item) })
 				}
 			})
 			// A menu drawn in the window, with the theme's look, rather than
@@ -45,31 +46,31 @@ func (g *gallery) overlays(c *ui.Context) {
 				m.Separator()
 				m.Item("Delete").Disabled(cardPinned.Peek()).OnClick(func() { cardDid.Set("Deleted") })
 			}
-			ui.Row(c).Style(cardBox).Focusable().Label("Card").PopoverMenu(cardMenu).Children(func() {
-				ui.Text(c, func() string {
+			ui.Row().Style(cardBox).Focusable().Label("Card").PopoverMenu(cardMenu).Children(func() {
+				ui.Text(func() string {
 					if d := cardDid.Get(); d != "" {
 						return d
 					}
 					return "Right-click me"
 				})
-				ui.Box(c).Style(more).Role(ui.RoleButton).Focusable().Label("More").PopoverMenuButton(cardMenu).
-					Children(func() { ui.Icon(c, dotsIcon) })
+				ui.Box().Style(more).Role(ui.RoleButton).Focusable().Label("More").PopoverMenuButton(cardMenu).
+					Children(func() { ui.Icon(dotsIcon) })
 			})
-			ui.Button(c, "Hover me").Tooltip("Tooltips show after the pointer rests a moment.")
-			ui.Button(c, "Alert").OnClick(func() { alert.Set(true) })
-			ui.Button(c, "Delete a note").OnClick(func() {
+			ui.Button("Hover me").Tooltip("Tooltips show after the pointer rests a moment.")
+			ui.Button("Alert").OnClick(func() { alert.Set(true) })
+			ui.Button("Delete a note").OnClick(func() {
 				notes.Update(dec)
 				c.ToastAction("Note deleted", "Undo", func() { notes.Update(inc) })
 			})
-			ui.Button(c, "Native dialog").OnClick(func() {
+			ui.Button("Native dialog").OnClick(func() {
 				go mygo.Dialog.Message(mygo.MessageOptions{Parent: g.win, Message: "Native dialogs work from MyGo UI windows too."})
 			})
 		})
 	})
-	ui.Text(c, func() string {
+	ui.Text(func() string {
 		return fmt.Sprintf("%d notes. Undo in the toast brings a deleted one back.", notes.Get())
 	}).Style(small)
-	ui.AlertDialog(c, alert, "Delete “Notes”?", "This deletes the note on all your devices. You can't undo this.",
+	ui.AlertDialog(alert, "Delete “Notes”?", "This deletes the note on all your devices. You can't undo this.",
 		ui.AlertButton{Label: "Cancel"},
 		ui.AlertButton{Label: "Delete", Destructive: true, OnClick: func() {
 			notes.Update(dec)

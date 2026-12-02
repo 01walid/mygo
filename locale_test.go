@@ -411,8 +411,9 @@ func TestContentLocale(t *testing.T) {
 	localeTest(t, []string{"en", "ja"}, "en-US")
 	var locale string
 	frames := 0
-	_, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Text(c, "直").Draw(func(*ui.Painter, ui.Rect) { locale, frames = c.Locale(), frames+1 })
+	_, _, s := contentWindow(t, func() {
+		c := ui.Current()
+		ui.Text("直").Draw(func(*ui.Painter, ui.Rect) { locale, frames = c.Locale(), frames+1 })
 	})
 	if locale != "en" {
 		t.Errorf("the view sees %q", locale)

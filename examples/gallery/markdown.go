@@ -47,7 +47,7 @@ var (
 		Background: s.Palette.Background, MaxWidth: 760}
 )
 
-func (g *gallery) markdownPage(c *ui.Context) {
+func (g *gallery) markdownPage() {
 	var opts markdown.Options
 	unit, wrap := ui.NewSignal(0), ui.NewSignal(false)
 	// A stream counts the streams started: each streams the sample anew.
@@ -56,21 +56,21 @@ func (g *gallery) markdownPage(c *ui.Context) {
 		opts.Reveal = &markdown.Reveal{Unit: revealUnits[unit.Get()]}
 		opts.WrapCode = wrap.Get()
 	})
-	ui.Text(c, "markdown.View shows Markdown, and markdown.Stream a reply as it streams in, at an even pace, fading in.").Style(muted)
-	ui.Row(c).Style(mdControls).Children(func() {
-		ui.PrimaryButton(c, "Stream it").OnClick(func() { stream.Update(inc) })
-		ui.Segmented(c, unit, revealNames...).Label("Stream by")
-		ui.Checkbox(c, wrap, "Wrap code")
+	ui.Text("markdown.View shows Markdown, and markdown.Stream a reply as it streams in, at an even pace, fading in.").Style(muted)
+	ui.Row().Style(mdControls).Children(func() {
+		ui.PrimaryButton("Stream it").OnClick(func() { stream.Update(inc) })
+		ui.Segmented(unit, revealNames...).Label("Stream by")
+		ui.Checkbox(wrap, "Wrap code")
 	})
-	ui.Column(c).Style(mdBox).Children(func() {
-		ui.Dynamic(c, func() {
+	ui.Column().Style(mdBox).Children(func() {
+		ui.Dynamic(func() {
 			if stream.Get() == 0 {
-				markdown.View(c, markdownSample, &opts)
+				markdown.View(markdownSample, &opts)
 				return
 			}
 			text, done := ui.NewSignal(""), ui.NewSignal(false)
-			streamInto(c, text, done)
-			markdown.Stream(c, text, done, &opts)
+			streamInto(text, done)
+			markdown.Stream(text, done, &opts)
 		})
 	})
 }
@@ -78,7 +78,8 @@ func (g *gallery) markdownPage(c *ui.Context) {
 // streamInto streams the sample into text, a few bytes at a time, at the
 // uneven pace of a language model's tokens, on the window's clock, and
 // sets done at its end. The stream stops as the part streaming goes.
-func streamInto(c *ui.Context, text *ui.Signal[string], done *ui.Signal[bool]) {
+func streamInto(text *ui.Signal[string], done *ui.Signal[bool]) {
+	c := ui.Current()
 	r := rand.New(rand.NewPCG(3, 4))
 	var cancel func()
 	ui.OnCleanup(func() {

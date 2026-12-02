@@ -13,10 +13,10 @@ var square = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" vie
 // TestSymbolElement checks that a Symbol is named for assistive technology
 // and sized as asked, at the theme's font size by default.
 func TestSymbolElement(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			Symbol(c, "gearshape")
-			Symbol(c, "trash").Size(32).Color(style.RGB(255, 0, 0)).Weight(Bold).Fill()
+	tt := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			Symbol("gearshape")
+			Symbol("trash").Size(32).Color(style.RGB(255, 0, 0)).Weight(Bold).Fill()
 		})
 	}, 200, 100)
 	r, ok := tt.Find("gearshape")
@@ -31,9 +31,9 @@ func TestSymbolElement(t *testing.T) {
 // TestSymbolFallback checks that a name no system has draws the fallback,
 // in the symbol's color.
 func TestSymbolFallback(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Symbol(c, "no.such.symbol").Size(20).Color(style.RGB(255, 0, 0)).Fallback(square)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+			Symbol("no.such.symbol").Size(20).Color(style.RGB(255, 0, 0)).Fallback(square)
 		})
 	}, 40, 40)
 	tt.Frame()
@@ -52,10 +52,11 @@ func TestSymbolFallback(t *testing.T) {
 // A symbol in a color of the theme follows it.
 func TestSymbolThemeColor(t *testing.T) {
 	var c0 *ui.Context
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c0 = c
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Symbol(c, "no.such.symbol").Size(20).Fallback(square)
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Symbol("no.such.symbol").Size(20).Fallback(square)
 		})
 	}, 40, 40)
 	r, _ := tt.Find("no.such.symbol")

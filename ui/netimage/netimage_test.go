@@ -335,9 +335,9 @@ func TestImageInView(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Cleanup(func() { idle(t, shared) })
 	var src ui.Reader[ui.ImageSource]
-	tt := ui.NewTester(func(c *ui.Context) {
-		Image(c, s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
-		src = Load(c, s.URL)
+	tt := ui.NewTester(func() {
+		Image(s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
+		src = Load(s.URL)
 	}, 100, 100)
 	// The placeholder, the theme's border color, until the picture comes.
 	if px := tt.Image().RGBAAt(20, 20); px.R != 0xd9 {
@@ -368,8 +368,8 @@ func TestViewGoneLeaves(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", dir)
 	t.Setenv("HOME", dir)
 	show := ui.NewSignal(true)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Show(c, show, func() { Image(c, s.URL+"/gone").Style(ui.Style{Width: style.Px(40), Height: style.Px(40)}) })
+	tt := ui.NewTester(func() {
+		ui.Show(show, func() { Image(s.URL + "/gone").Style(ui.Style{Width: style.Px(40), Height: style.Px(40)}) })
 	}, 100, 100)
 	wait.For(t, "the download", arrived)
 	waiters := func() int {

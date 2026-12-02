@@ -20,22 +20,22 @@ func init() {
 	for i, a := range styles {
 		transitions[i] = &ui.Transition{Animation: a, Pose: true}
 	}
-	demo("motion", func(c *ui.Context) {
+	demo("motion", func() {
 		style, right := ui.NewSignal(1), ui.NewSignal(false)
 		const travel = 180
-		ui.Segmented(c, style, "Smooth", "Snappy", "Bouncy").Label("Spring")
-		ui.Box(c).Style(track).Children(func() {
-			ui.Box(c).Label("Card").Role(ui.RoleButton).Focusable().Style(func() ui.Style {
+		ui.Segmented(style, "Smooth", "Snappy", "Bouncy").Label("Spring")
+		ui.Box().Style(track).Children(func() {
+			ui.Box().Label("Card").Role(ui.RoleButton).Focusable().Style(func() ui.Style {
 				st := card.With(ui.Style{Transition: transitions[style.Get()]})
 				if right.Get() {
 					st = st.With(ui.Style{Pose: s.Pose{X: travel}})
 				}
 				return st
 			}).OnClick(func() { right.Set(!right.Peek()) }).Children(func() {
-				ui.Text(c, "Click me")
+				ui.Text("Click me")
 			})
 		})
-		status(c, "Click the card: throwing it waits for Draggable in MyGo 1.0")
+		status("Click the card: throwing it waits for Draggable in MyGo 1.0")
 	})
 
 	notYet("transforms", "Turns in 3D (RotateY, Perspective)")

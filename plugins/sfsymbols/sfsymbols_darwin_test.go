@@ -227,9 +227,9 @@ func TestFillVariant(t *testing.T) {
 // TestSymbolDraws checks that a Symbol paints the system's symbol in its
 // color.
 func TestSymbolDraws(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Symbol(c, "square.fill").Size(30).Color(style.RGB(0, 0, 255))
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+			Symbol("square.fill").Size(30).Color(style.RGB(0, 0, 255))
 		})
 	}, 40, 40)
 	tt.Frame()

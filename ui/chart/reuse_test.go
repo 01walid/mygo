@@ -15,12 +15,12 @@ func TestLineInto(t *testing.T) {
 	ys := []float32{.1, .5, .2, float32(math.NaN()), .4, .8}
 	var path ui.Path
 	for _, curve := range []Curve{CurveLinear, CurveMonotone, CurveStep, CurveStepBefore, CurveStepAfter} {
-		fresh := render(func(c *ui.Context) {
-			ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokePath(Line(r, xs, ys, curve), 2, style.RGB(30, 100, 240)) })
+		fresh := render(func() {
+			ui.Box().Style(fill).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokePath(Line(r, xs, ys, curve), 2, style.RGB(30, 100, 240)) })
 		}, 100, 100, 2)
 		path.MoveTo(0, 0).LineTo(90, 90).Trim(0, .1)
-		reused := render(func(c *ui.Context) {
-			ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
+		reused := render(func() {
+			ui.Box().Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
 				p.StrokePath(LineInto(&path, r, xs, ys, curve), 2, style.RGB(30, 100, 240))
 			})
 		}, 100, 100, 2)
@@ -35,7 +35,7 @@ func TestLineInto(t *testing.T) {
 }
 
 // render renders a view w×h DIPs at scale.
-func render(view func(c *ui.Context), w, h, scale float32) *image.RGBA {
+func render(view func(), w, h, scale float32) *image.RGBA {
 	tt := ui.NewTester(view, w, h)
 	tt.SetScale(scale)
 	return tt.Image()

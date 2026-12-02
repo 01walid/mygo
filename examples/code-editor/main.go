@@ -96,7 +96,7 @@ var (
 	centered = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 6}
 )
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
 	for _, f := range a.files {
 		f.modified = ui.NewMemo(func() bool {
 			f.editor.Version()
@@ -125,44 +125,44 @@ func (a *app) view(c *ui.Context) {
 			return struct{}{}
 		})
 	})
-	ui.Row(c).Style(page).Children(func() {
-		ui.Column(c).Style(side).Children(func() {
-			ui.Sidebar(c, a.selected, func() {
+	ui.Row().Style(page).Children(func() {
+		ui.Column().Style(side).Children(func() {
+			ui.Sidebar(a.selected, func() {
 				// A file's item says when it has unsaved edits.
-				ui.Dynamic(c, func() {
+				ui.Dynamic(func() {
 					for _, f := range a.files {
 						label := f.name
 						if f.modified.Get() {
 							label += " •"
 						}
-						ui.SidebarItem(c, f.name, nil, label)
+						ui.SidebarItem(f.name, nil, label)
 					}
 				})
 			}).Style(grow).Label("Files")
 		})
-		ui.Column(c).Style(content).Children(func() {
-			ui.Row(c).Style(toolbar).Children(func() {
-				ui.Segmented(c, a.page, "Editor", "Changes")
-				ui.Show(c, func() bool { return a.page.Get() == 1 }, func() {
-					ui.Segmented(c, a.layout, "Split", "Unified")
-					ui.Select(c, a.inline, []string{"Words", "Characters", "Off"}).Label("Inline changes")
+		ui.Column().Style(content).Children(func() {
+			ui.Row().Style(toolbar).Children(func() {
+				ui.Segmented(a.page, "Editor", "Changes")
+				ui.Show(func() bool { return a.page.Get() == 1 }, func() {
+					ui.Segmented(a.layout, "Split", "Unified")
+					ui.Select(a.inline, []string{"Words", "Characters", "Off"}).Label("Inline changes")
 				})
-				ui.Box(c).Style(grow)
-				ui.Show(c, func() bool { return a.page.Get() == 0 && isMarkdown(a.current()) }, func() {
-					ui.Text(c, "Preview").Style(muted)
-					ui.Switch(c, a.preview, "Live preview")
+				ui.Box().Style(grow)
+				ui.Show(func() bool { return a.page.Get() == 0 && isMarkdown(a.current()) }, func() {
+					ui.Text("Preview").Style(muted)
+					ui.Switch(a.preview, "Live preview")
 				})
-				ui.Text(c, "Wrap").Style(muted)
-				ui.Switch(c, a.wrap, "Soft wrap")
+				ui.Text("Wrap").Style(muted)
+				ui.Switch(a.wrap, "Soft wrap")
 			})
 			// The file's page, made anew for another file or page.
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				f, pg := a.current(), a.page.Get()
 				ui.Untrack(func() struct{} {
 					if pg == 0 {
-						a.editorPage(c, f)
+						a.editorPage(f)
 					} else {
-						a.diffPage(c, f)
+						a.diffPage(f)
 					}
 					return struct{}{}
 				})
@@ -171,7 +171,7 @@ func (a *app) view(c *ui.Context) {
 	})
 }
 
-func (a *app) editorPage(c *ui.Context, f *file) {
+func (a *app) editorPage(f *file) {
 	st := f.editor
 	st.OnCompletion = func(r editor.CompletionRequest) {
 		st.ShowCompletions(r.Offset-len(r.Prefix), wordsOf(st.Buffer, r.Prefix))
@@ -210,10 +210,10 @@ func (a *app) editorPage(c *ui.Context, f *file) {
 			return struct{}{}
 		})
 	})
-	editor.View(c, st).Style(fill).Focus()
+	editor.View(st).Style(fill).Focus()
 	// The status bar, following the carets and the edits.
-	ui.Row(c).Style(status).Children(func() {
-		ui.Text(c, func() string {
+	ui.Row().Style(status).Children(func() {
+		ui.Text(func() string {
 			pos := st.CursorPos()
 			s := fmt.Sprintf("Ln %d, Col %d", pos.Line+1, pos.Col+1)
 			if n := len(st.Selections()); n > 1 {
@@ -221,12 +221,12 @@ func (a *app) editorPage(c *ui.Context, f *file) {
 			}
 			return s
 		}).Style(small)
-		ui.Text(c, func() string {
+		ui.Text(func() string {
 			added, deleted := f.diff.Stats()
 			return fmt.Sprintf("+%d −%d", added, deleted)
 		}).Style(small)
-		ui.Box(c).Style(grow)
-		ui.Text(c, func() string {
+		ui.Box().Style(grow)
+		ui.Text(func() string {
 			st.Version()
 			lang := "Plain Text"
 			if l := st.Buffer.Language(); l != nil {
@@ -242,20 +242,20 @@ func isMarkdown(f *file) bool {
 	return l != nil && l.Name == "Markdown"
 }
 
-func (a *app) diffPage(c *ui.Context, f *file) {
+func (a *app) diffPage(f *file) {
 	d := f.diff
-	ui.Show(c, func() bool { return len(d.Hunks()) == 0 && !d.Comparing() }, func() {
-		ui.Column(c).Style(centered).Children(func() {
-			ui.Text(c, "No changes").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
-			ui.Text(c, "Edit "+f.name+" to see its changes here.").Style(muted)
+	ui.Show(func() bool { return len(d.Hunks()) == 0 && !d.Comparing() }, func() {
+		ui.Column().Style(centered).Children(func() {
+			ui.Text("No changes").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
+			ui.Text("Edit " + f.name + " to see its changes here.").Style(muted)
 		})
 	}, func() {
 		// Split or unified, made anew as the layout changes.
-		ui.Dynamic(c, func() {
+		ui.Dynamic(func() {
 			layout := editor.DiffLayout(a.layout.Get())
 			ui.Untrack(func() struct{} {
 				d.Layout = layout
-				editor.DiffView(c, d).Style(fill)
+				editor.DiffView(d).Style(fill)
 				return struct{}{}
 			})
 		})

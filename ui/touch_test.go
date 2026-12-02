@@ -28,9 +28,9 @@ func withOverscroll(t *testing.T, k overscroll) {
 func TestTouchPans(t *testing.T) {
 	var sv Element
 	clicks := 0
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box(c).Style(tall).OnClick(func() { clicks++ })
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(tall).OnClick(func() { clicks++ })
 		})
 	}, 200, 200)
 	// A tap clicks.
@@ -104,10 +104,10 @@ func TestTouchPans(t *testing.T) {
 // binding and lays out nothing.
 func TestTouchPanBudget(t *testing.T) {
 	var sv Element
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			for i := range 50 {
-				Textf(c, "row %d", i).Style(Style{Height: style.Px(40), NoShrink: true})
+				Textf("row %d", i).Style(Style{Height: style.Px(40), NoShrink: true})
 			}
 		})
 	}, 200, 200)
@@ -134,9 +134,9 @@ func TestTouchPanBudget(t *testing.T) {
 // The view lays out inside what covers the window's edges.
 func TestInsets(t *testing.T) {
 	var top Element
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			top = Box(c).Style(Style{Height: style.Px(20), NoShrink: true})
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			top = Box().Style(Style{Height: style.Px(20), NoShrink: true})
 		})
 	}, 200, 400)
 	tt.SetInsets(30, 0, 50, 10)
@@ -149,9 +149,9 @@ func TestInsets(t *testing.T) {
 // moving: a pan that starts sooner presses nothing.
 func TestTouchPressDelay(t *testing.T) {
 	var b Element
-	tt := NewTester(func(c *Context) {
-		ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			b = Box(c).Style(tall).OnClick(func() {})
+	tt := NewTester(func() {
+		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			b = Box().Style(tall).OnClick(func() {})
 		})
 	}, 200, 200)
 	pressed := func() bool { return tt.e.n(b.id).state&statePressed != 0 }
@@ -180,12 +180,12 @@ func TestTouchPressDelay(t *testing.T) {
 // across.
 func TestTouchLocksAxis(t *testing.T) {
 	var outer, inner Element
-	tt := NewTester(func(c *Context) {
-		outer = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			inner = Box(c).Style(Style{Overflow: style.ScrollX, Height: style.Px(100), NoShrink: true, Direction: style.Horizontal}).Children(func() {
-				Box(c).Style(Style{Width: style.Px(1000), Height: style.Px(100), NoShrink: true})
+	tt := NewTester(func() {
+		outer = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			inner = Box().Style(Style{Overflow: style.ScrollX, Height: style.Px(100), NoShrink: true, Direction: style.Horizontal}).Children(func() {
+				Box().Style(Style{Width: style.Px(1000), Height: style.Px(100), NoShrink: true})
 			})
-			Box(c).Style(tall)
+			Box().Style(tall)
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 50})
@@ -214,9 +214,9 @@ func TestTouchLocksAxis(t *testing.T) {
 func TestTouchOverscrolls(t *testing.T) {
 	withOverscroll(t, overscrollBounce)
 	var sv, row Element
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			row = Box(c).Style(tall).OnClick(func() {})
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			row = Box().Style(tall).OnClick(func() {})
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 50})
@@ -271,9 +271,9 @@ func TestTouchPansList(t *testing.T) {
 		items[i] = i
 	}
 	var l Element
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, func(i int) int { return i }, func(c *Context, i int, _ ListRow) {
-			Textf(c, "item %d", i)
+	tt := NewTester(func() {
+		l = List(items, func(i int) int { return i }, func(i int, _ ListRow) {
+			Textf("item %d", i)
 		}).Element.Style(Style{Width: style.Fill, Height: style.Fill})
 	}, 200, 200)
 	off := func() float64 { o, _, _ := tt.e.x(l.id).virt.bar(); return o }
@@ -312,8 +312,8 @@ func TestTouchPansList(t *testing.T) {
 // does not.
 func TestTouchLongPress(t *testing.T) {
 	long, clicks := 0, 0
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).OnClick(func() { clicks++ }).OnLongPress(func() { long++ })
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnClick(func() { clicks++ }).OnLongPress(func() { long++ })
 	}, 200, 200)
 	tt.FingerDown(Point{50, 50})
 	tt.Advance(400 * time.Millisecond)
@@ -352,14 +352,14 @@ func TestTouchLongPress(t *testing.T) {
 func TestTouchDragAcrossInScroll(t *testing.T) {
 	var sv Element
 	var moves []float32
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box(c).Style(Style{Height: style.Px(100), NoShrink: true}).OnPointer(func(ev PointerEvent) {
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(Style{Height: style.Px(100), NoShrink: true}).OnPointer(func(ev PointerEvent) {
 				if ev.Kind == PointerMove {
 					moves = append(moves, ev.X)
 				}
 			})
-			Box(c).Style(tall)
+			Box().Style(tall)
 		})
 	}, 200, 200)
 	// Down: the list.
@@ -391,9 +391,9 @@ func TestPullToRefresh(t *testing.T) {
 	refreshing := NewSignal(false)
 	fired := 0
 	var sv Element
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).PullToRefresh(refreshing, func() { fired++ }).Children(func() {
-			Box(c).Style(Style{Height: style.Px(50), NoShrink: true})
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).PullToRefresh(refreshing, func() { fired++ }).Children(func() {
+			Box().Style(Style{Height: style.Px(50), NoShrink: true})
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 20})
@@ -437,9 +437,9 @@ func TestTouchCancel(t *testing.T) {
 	withOverscroll(t, overscrollBounce)
 	clicks := 0
 	var sv Element
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box(c).Style(tall).OnClick(func() { clicks++ })
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(tall).OnClick(func() { clicks++ })
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 100})
@@ -464,8 +464,8 @@ func TestTouchCancel(t *testing.T) {
 // A finger lifting leaves nothing hovered.
 func TestTouchLeavesNoHover(t *testing.T) {
 	var b Element
-	tt := NewTester(func(c *Context) {
-		b = Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Hover: &Style{Background: style.Palette.Accent}}).OnClick(func() {})
+	tt := NewTester(func() {
+		b = Box().Style(Style{Width: style.Fill, Height: style.Fill, Hover: &Style{Background: style.Palette.Accent}}).OnClick(func() {})
 	}, 200, 200)
 	tt.FingerDown(Point{50, 50})
 	tt.FingerUp(Point{50, 50})
@@ -477,9 +477,9 @@ func TestTouchLeavesNoHover(t *testing.T) {
 // A finger near a small button, on nothing, takes it.
 func TestTouchReach(t *testing.T) {
 	clicks := 0
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(50)}).Children(func() {
-			Box(c).Style(Style{Width: style.Px(20), Height: style.Px(20)}).OnClick(func() { clicks++ })
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(50)}).Children(func() {
+			Box().Style(Style{Width: style.Px(20), Height: style.Px(20)}).OnClick(func() { clicks++ })
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{45, 60})
@@ -499,12 +499,12 @@ func TestTouchReach(t *testing.T) {
 func TestTouchEdgeSwipeBack(t *testing.T) {
 	withOverscroll(t, overscrollBounce)
 	r := NewRouter("/")
-	tt := NewTester(func(c *Context) {
-		r.View(c, func(rt *Route) {
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
 			if rt.Match("/") {
-				Text(c, "home")
+				Text("home")
 			} else {
-				Text(c, "next")
+				Text("next")
 			}
 		})
 	}, 200, 200)
@@ -531,8 +531,8 @@ func TestTouchEdgeSwipeBack(t *testing.T) {
 
 func TestScrollToTop(t *testing.T) {
 	var sv Element
-	tt := NewTester(func(c *Context) {
-		sv = ScrollView(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() { Box(c).Style(tall) })
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() { Box().Style(tall) })
 	}, 200, 200)
 	tt.e.enableTouch()
 	tt.Scroll(Point{100, 100}, 0, 500)

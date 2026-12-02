@@ -11,8 +11,8 @@ import (
 
 // tall is a block as high as what it holds, h.
 func tall(line int, above bool, h float32, label string) Block {
-	return Block{Line: line, Above: above, Label: label, Content: func(c *ui.Context, e ui.Element, b Block) {
-		e.Children(func() { ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Px(h)}) })
+	return Block{Line: line, Above: above, Label: label, Content: func(e ui.Element, b Block) {
+		e.Children(func() { ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Px(h)}) })
 	}}
 }
 
@@ -49,9 +49,9 @@ func TestBlocksMeasure(t *testing.T) {
 	ct := newEditorTest(t, "", "one\ntwo")
 	guess := tall(0, false, 0, "Under")
 	guess.Height = 200
-	guess.Content = func(c *ui.Context, e ui.Element, b Block) {
+	guess.Content = func(e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(h.Get())} })
+			ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(h.Get())} })
 		})
 	}
 	ct.st.SetBlocks([]Block{guess})
@@ -91,7 +91,7 @@ func TestBlocksOnlyInView(t *testing.T) {
 	built := 0
 	bs := make([]Block, 5000)
 	for i := range bs {
-		bs[i] = Block{Line: i, Height: 10, Content: func(*ui.Context, ui.Element, Block) { built++ }}
+		bs[i] = Block{Line: i, Height: 10, Content: func(ui.Element, Block) { built++ }}
 	}
 	ct.st.SetBlocks(bs)
 	ct.settle()
@@ -446,9 +446,9 @@ func TestBlocksStandInPaint(t *testing.T) {
 func TestBlocksScrollWithinTallBlock(t *testing.T) {
 	ct := newEditorTest(t, "", strings.Repeat("x\n", 400))
 	height := ui.NewSignal(float32(800))
-	ct.st.SetBlocks([]Block{{Line: 0, Content: func(c *ui.Context, e ui.Element, b Block) {
+	ct.st.SetBlocks([]Block{{Line: 0, Content: func(e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
+			ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
 		})
 	}}})
 	ct.settle()
@@ -474,8 +474,8 @@ func TestBlocksFitContent(t *testing.T) {
 	st := &State{Buffer: NewBuffer("one\ntwo"), FitContent: true}
 	st.SetBlocks([]Block{tall(0, false, 70, "Under")})
 	var view ui.Element
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() { view = View(c, st).Style(ui.Style{Width: style.Fill}) })
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() { view = View(st).Style(ui.Style{Width: style.Fill}) })
 	}, 600, 400)
 	tt.Frame()
 	for n := 0; tt.FramePending() && n < 10; n++ {
@@ -516,7 +516,7 @@ func TestBlocksStandInPage(t *testing.T) {
 		b.WriteString(": a :\n")
 		if i%4 == 0 {
 			rs = append(rs, hide(start, b.Len()))
-			bs = append(bs, Block{Line: i, Height: 20, Content: func(*ui.Context, ui.Element, Block) {}})
+			bs = append(bs, Block{Line: i, Height: 20, Content: func(ui.Element, Block) {}})
 		}
 	}
 	ct := newEditorTest(t, "", b.String())
@@ -640,7 +640,7 @@ func TestBlocksStandInWalkEnds(t *testing.T) {
 			last := min(lines-1, first+1+rng.IntN(3))
 			rs = append(rs, hide(buf.Offset(Pos{Line: first}), buf.Offset(Pos{Line: last})))
 			if rng.IntN(4) > 0 {
-				bs = append(bs, Block{Line: first, Height: 15, Content: func(*ui.Context, ui.Element, Block) {}})
+				bs = append(bs, Block{Line: first, Height: 15, Content: func(ui.Element, Block) {}})
 			}
 		}
 		ct.st.SetReplacements(rs)

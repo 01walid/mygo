@@ -293,9 +293,9 @@ func newEngine(h host) *engine {
 }
 
 // mount makes the view's elements under the root.
-func (e *engine) mount(view func(c *Context)) {
+func (e *engine) mount(view func()) {
 	e.owner = reactive.NewOwner()
-	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view(e.ctx) }) })
+	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view() }) })
 }
 
 // wake asks for a frame. During one, it only notes it: the frame asks
@@ -450,30 +450,66 @@ type Context struct {
 }
 
 // current holds the contexts of the windows whose views are being made or
-// whose handlers, effects or frames run, the innermost last: Current's.
-// Like the reactive owner, it is the main thread's alone.
-var current []*Context
+// whose handlers, effects or frames run, the innermost last, and top the
+// last, or outside when there is none: Current's. Like the reactive owner,
+// they are the main thread's alone.
+var (
+	current []*Context
+	top     = &outside
+)
+
+// outside is the context of no window, which has no parent.
+var outside Context
 
 // Current returns the context of the window whose view is being made, or
 // whose event handler, effect, timer, posted function or frame is running.
 // Outside those it panics: a goroutine takes the context before it starts,
 // and posts what it does with it (Context.Post).
 func Current() *Context {
-	if n := len(current); n > 0 {
-		return current[n-1]
+	if top == &outside {
+		panic("ui.Current called outside a window: call it while a view is made or while the window's handlers and effects run, and give goroutines the context they need")
 	}
-	panic("ui.Current called outside a window: call it while a view is made or while the window's handlers and effects run, and give goroutines the context they need")
+	return top
 }
 
-// enter makes c current until the function it returns runs, which also
-// takes away what a panic left above it.
-func (c *Context) enter() func() {
+// cur returns the current context for a function making elements, and
+// outside any window panics naming that function.
+func cur() *Context {
+	if top == &outside {
+		panic(madeOutside())
+	}
+	return top
+}
+
+// here returns the current context for a function whose first step is
+// to make an element (add): outside any window it is outside, on which
+// add panics naming the function. It calls nothing, so that the
+// constructors calling it stay small enough to inline.
+func here() *Context { return top }
+
+// push makes c current, and returns the depth to pop back to.
+func push(c *Context) int {
 	n := len(current)
 	current = append(current, c)
-	return func() {
-		clear(current[n:])
-		current = current[:n]
+	top = c
+	return n
+}
+
+// pop takes away the contexts made current above depth n, what a panic
+// left there too.
+func pop(n int) {
+	clear(current[n:])
+	current = current[:n]
+	top = &outside
+	if n > 0 {
+		top = current[n-1]
 	}
+}
+
+// enter makes c current until the function it returns runs.
+func (c *Context) enter() func() {
+	n := push(c)
+	return func() { pop(n) }
 }
 
 // handle runs an event handler of the window: with its context current,
@@ -551,13 +587,11 @@ func (c *Context) add(k kind) Element {
 // in runs fn with new elements going into id, before before.
 func (c *Context) in(id, before nodeID, fn func()) {
 	p, b := c.parent, c.before
-	n := len(current)
 	c.parent, c.before = id, before
-	current = append(current, c)
+	n := push(c)
 	defer func() {
 		c.parent, c.before = p, b
-		clear(current[n:])
-		current = current[:n]
+		pop(n)
 	}()
 	fn()
 }
@@ -863,15 +897,15 @@ func (el Element) Ref(r *Element) Element {
 }
 
 // Box returns an element that holds others, laid out in a column.
-func Box(c *Context) Element { return c.add(kindBox) }
+func Box() Element { return here().add(kindBox) }
 
 // Column returns an element laying its children out top to bottom.
-func Column(c *Context) Element { return c.add(kindBox) }
+func Column() Element { return here().add(kindBox) }
 
 // Row returns an element laying its children out side by side.
-func Row(c *Context) Element {
-	return c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center})
+func Row() Element {
+	return here().add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center})
 }
 
 // Spacer returns an element taking the room left in its parent.
-func Spacer(c *Context) Element { return c.add(kindBox).baseStyle(Style{Grow: 1}) }
+func Spacer() Element { return here().add(kindBox).baseStyle(Style{Grow: 1}) }

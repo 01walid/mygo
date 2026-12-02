@@ -43,11 +43,12 @@ import (
 // printed as text, or a file path with Options.OpenLink. Alt+click
 // (Option+click on macOS) on the input of a shell's prompt moves the
 // shell's cursor there, when the shell marks its prompt (OSC 133).
-func View(c *ui.Context, t *Terminal) ui.Element {
+func View(t *Terminal) ui.Element {
+	c := ui.Current()
 	v := t.viewOf(c)
 	// A terminal's grid is left to right in a right-to-left interface too:
 	// the view places its cells itself.
-	root := ui.Box(c).BaseStyle(ui.Style{Overflow: style.Clip}).Label("Terminal")
+	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Label("Terminal")
 	v.root = root
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
@@ -68,13 +69,13 @@ func View(c *ui.Context, t *Terminal) ui.Element {
 		}
 	})
 	root.Children(func() {
-		ui.For(c, v.rowList, func(y int) int { return y }, func(c *ui.Context, y int) {
-			el := ui.Box(c).BaseStyle(cover).Draw(func(p *ui.Painter, r ui.Rect) { v.drawRow(p, y, r) })
+		ui.For(v.rowList, func(y int) int { return y }, func(y int) {
+			el := ui.Box().BaseStyle(cover).Draw(func(p *ui.Painter, r ui.Rect) { v.drawRow(p, y, r) })
 			v.setRow(y, el)
 			ui.OnCleanup(func() { v.setRow(y, ui.Element{}) })
 		})
-		v.overlay = ui.Box(c).BaseStyle(cover).Draw(v.drawOverlay)
-		ui.Dynamic(c, v.prompt)
+		v.overlay = ui.Box().BaseStyle(cover).Draw(v.drawOverlay)
+		ui.Dynamic(v.prompt)
 	})
 	ui.OnCleanup(func() {
 		if t.v == v {
@@ -173,7 +174,7 @@ func cursorOf(shape int) style.Cursor {
 	return shapes[shape]
 }
 
-// viewOf returns the terminal's view state for a view made with c: the
+// viewOf returns the terminal's view state for a view made in c: the
 // last view's, its rows' caches kept, or a new one.
 func (t *Terminal) viewOf(c *ui.Context) *view {
 	v := t.v
@@ -844,7 +845,7 @@ func (v *view) prompt() {
 			v.finishPrompt(r, false)
 		}
 	})
-	ui.AlertDialog(v.c, open, tx.ClipboardRead(), v.readMessage(r),
+	ui.AlertDialog(open, tx.ClipboardRead(), v.readMessage(r),
 		ui.AlertButton{Label: tx.ClipboardReadDeny(), OnClick: func() { v.finishPrompt(r, false) }},
 		ui.AlertButton{Label: tx.ClipboardReadAllow(), OnClick: func() { v.finishPrompt(r, true) }})
 }

@@ -97,26 +97,26 @@ func (g *gallery) filter(query string) []entry {
 	return shown
 }
 
-func (g *gallery) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(toolbar).Children(func() {
-			ui.TextInput(c, g.query).Placeholder("Search").Label("Search symbols").Style(ui.Style{Width: s.Px(220)})
-			ui.Segmented(c, g.size, "16", "24", "32", "48").Label("Size")
-			ui.Segmented(c, g.color, "Text", "Accent", "Muted").Label("Color")
-			ui.Segmented(c, g.weight, "Light", "Regular", "Semibold", "Black").Label("Weight")
-			ui.Checkbox(c, g.fill, "Fill")
-			ui.Checkbox(c, g.natural, "Natural size")
-			ui.Text(c, func() string { return fmt.Sprintf("%d of %d symbols", len(g.shown.Get()), len(g.all)) }).Style(muted)
+func (g *gallery) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(toolbar).Children(func() {
+			ui.TextInput(g.query).Placeholder("Search").Label("Search symbols").Style(ui.Style{Width: s.Px(220)})
+			ui.Segmented(g.size, "16", "24", "32", "48").Label("Size")
+			ui.Segmented(g.color, "Text", "Accent", "Muted").Label("Color")
+			ui.Segmented(g.weight, "Light", "Regular", "Semibold", "Black").Label("Weight")
+			ui.Checkbox(g.fill, "Fill")
+			ui.Checkbox(g.natural, "Natural size")
+			ui.Text(func() string { return fmt.Sprintf("%d of %d symbols", len(g.shown.Get()), len(g.all)) }).Style(muted)
 			if !sfsymbols.Available() {
-				ui.Text(c, "This system has no SF Symbols").Style(muted)
+				ui.Text("This system has no SF Symbols").Style(muted)
 			}
 		})
-		ui.GridView(c, g.shown, func(e entry) entry { return e }, func(c *ui.Context, e entry, _ ui.ListRow) {
-			ui.Column(c).Style(cell).Tooltip(e.name).Children(func() {
-				ui.Column(c).Style(stage).Children(func() {
+		ui.GridView(g.shown, func(e entry) entry { return e }, func(e entry, _ ui.ListRow) {
+			ui.Column().Style(cell).Tooltip(e.name).Children(func() {
+				ui.Column().Style(stage).Children(func() {
 					// The symbol is made again as an option changes.
-					ui.Dynamic(c, func() {
-						s := sfsymbols.Symbol(c, e.name).Size(sizes[g.size.Get()]).Color(colors[g.color.Get()]).
+					ui.Dynamic(func() {
+						s := sfsymbols.Symbol(e.name).Size(sizes[g.size.Get()]).Color(colors[g.color.Get()]).
 							Weight(weights[g.weight.Get()]).Fallback(missing)
 						if g.fill.Get() {
 							s.Fill()
@@ -126,7 +126,7 @@ func (g *gallery) view(c *ui.Context) {
 						}
 					})
 				})
-				ui.Text(c, e.name).Style(caption)
+				ui.Text(e.name).Style(caption)
 			})
 		}).CellSize(132, 100).Style(grid)
 	})

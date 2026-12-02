@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // kittyImage returns the Kitty graphics sequence that transmits and
@@ -31,7 +30,7 @@ func TestImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	at := func(col, row int) style.Color {
 		x, y := cellCenter(term, col, row)
@@ -74,7 +73,7 @@ func TestImagePNG(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	src := image.NewNRGBA(image.Rect(0, 0, 3*term.v.cellW, 2*term.v.cellH))
 	draw.Draw(src, src.Bounds(), image.NewUniform(imagecolor.NRGBA{G: 255, A: 255}), image.Point{}, draw.Src)

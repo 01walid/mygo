@@ -223,17 +223,18 @@ var (
 	board   = ui.Style{Width: s.Fill, MaxWidth: s.Length(keyboardWidth), Radius: 4, Focused: &ui.Style{}}
 )
 
-func (p *piano) view(c *ui.Context) {
+func (p *piano) view() {
+	c := ui.Current()
 	p.c = c
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(buttons).Children(func() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(buttons).Children(func() {
 			for _, s := range songs {
-				ui.Button(c, s.name).OnClick(func() { p.play(s) })
+				ui.Button(s.name).OnClick(func() { p.play(s) })
 			}
-			ui.Button(c, "Stop").Disabled(func() bool { return p.song.Get() == nil }).OnClick(p.stop)
+			ui.Button("Stop").Disabled(func() bool { return p.song.Get() == nil }).OnClick(p.stop)
 		})
 		// As wide as it can be up to its size, keeping its shape.
-		p.kb = ui.Box(c).Style(board).Focusable().Label("Piano").
+		p.kb = ui.Box().Style(board).Focusable().Label("Piano").
 			Measure(func(maxW, _ float32) (float32, float32) {
 				w := min(maxW, keyboardWidth)
 				return w, w * keyboardHeight / keyboardWidth
@@ -243,11 +244,11 @@ func (p *piano) view(c *ui.Context) {
 			OnPointer(p.press).
 			Draw(p.draw)
 		p.kb.Focus()
-		ui.Text(c, func() string {
+		ui.Text(func() string {
 			return fmt.Sprintf("Keys Z–M and Q–I play from C%d · Space sustains · ← → change octaves", p.octave.Get())
 		}).Style(small)
 		if err := audio.Err(); err != nil {
-			ui.Text(c, err.Error()).Style(small)
+			ui.Text(err.Error()).Style(small)
 		}
 	})
 }

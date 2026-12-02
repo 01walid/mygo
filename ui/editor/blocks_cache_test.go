@@ -25,7 +25,7 @@ func syncBlockRows(ed *editor) []block {
 // Normalization, duplicate matching and folds cost no row rebuild or
 // allocation once both scratch buffers have been used.
 func TestBlocksSetEveryFrameStable(t *testing.T) {
-	content := func(*ui.Context, ui.Element, Block) {}
+	content := func(ui.Element, Block) {}
 	valid := Block{Line: 2, Height: 30, Content: content}
 	invalid := []Block{{Line: -1, Content: content}, {Line: 6, Content: content}, {Line: 2}}
 	for _, tc := range []struct {
@@ -127,7 +127,7 @@ func TestBlocksHeightSnapshot(t *testing.T) {
 
 func TestBlocksRowsGeometryChanges(t *testing.T) {
 	ed := blockModel()
-	b := Block{Line: 1, Height: 10, Content: func(*ui.Context, ui.Element, Block) {}}
+	b := Block{Line: 1, Height: 10, Content: func(ui.Element, Block) {}}
 	ed.setBlocks([]Block{b})
 	rows := syncBlockRows(ed)
 	id := rows[0].from
@@ -177,7 +177,7 @@ func TestBlocksRowsGeometryChanges(t *testing.T) {
 // for an already measured block must not invalidate its effective row.
 func TestBlocksRowsHeightInputs(t *testing.T) {
 	ed := blockModel()
-	b := Block{Line: 1, Content: func(*ui.Context, ui.Element, Block) {}}
+	b := Block{Line: 1, Content: func(ui.Element, Block) {}}
 	ed.setBlocks([]Block{b})
 	rows := syncBlockRows(ed)
 	if rows[0].height != ed.view.lineHeight {
@@ -204,7 +204,7 @@ func TestBlocksRowsHeightInputs(t *testing.T) {
 // merges replacements into, or the snapshot blockRows keeps of folds.
 func TestBlocksFoldCacheIsSeparate(t *testing.T) {
 	ed := blockModel()
-	ed.setBlocks([]Block{{Line: 2, Content: func(*ui.Context, ui.Element, Block) {}}})
+	ed.setBlocks([]Block{{Line: 2, Content: func(ui.Element, Block) {}}})
 	r := hide(ed.view.text.LineStart(1), ed.view.text.LineStart(4))
 	ed.setReplacements([]Replacement{r})
 	ed.folds = []fold{{0, 1}}

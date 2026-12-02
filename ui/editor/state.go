@@ -186,10 +186,10 @@ type State struct {
 	// them): each is given the element the editor places, as a toolbar
 	// over its top right corner or a list below the caret, to style and
 	// fill, and a handle to what the part shows and does.
-	RenderFindBar     func(c *ui.Context, bar ui.Element, f *FindBar)
-	RenderGoToLine    func(c *ui.Context, bar ui.Element, g *GoToLineBar)
-	RenderCompletions func(c *ui.Context, panel ui.Element, m *CompletionMenu)
-	RenderHover       func(c *ui.Context, panel ui.Element, h *HoverCard)
+	RenderFindBar     func(bar ui.Element, f *FindBar)
+	RenderGoToLine    func(bar ui.Element, g *GoToLineBar)
+	RenderCompletions func(panel ui.Element, m *CompletionMenu)
+	RenderHover       func(panel ui.Element, h *HoverCard)
 
 	ed editor
 }
@@ -679,7 +679,7 @@ func (st *State) ShowCompletions(start int, items []Completion) {
 
 // ShowHover shows what the text from start to end is: text in the
 // editor's font, and what build adds, as a hover of a language server.
-func (st *State) ShowHover(start, end int, text string, build func(c *ui.Context)) {
+func (st *State) ShowHover(start, end int, text string, build func()) {
 	st.ensure()
 	h := &st.ed.hover
 	h.shown, h.start, h.end, h.text, h.build = true, start, end, text, build

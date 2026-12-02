@@ -90,26 +90,26 @@ const (
 // size. Dragging the divider lays out the two panes, and what in them
 // follows their size.
 //
-//	ui.Split(c, app.sidebarWidth, app.files, app.editor).Style(ui.Style{Width: s.Fill, Height: s.Fill})
-func Split(c *Context, size *Signal[float32], first, second func()) *SplitElement {
-	return split(c, size, first, second, false, false)
+//	ui.Split(app.sidebarWidth, app.files, app.editor).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+func Split(size *Signal[float32], first, second func()) *SplitElement {
+	return split(cur(), size, first, second, false, false)
 }
 
 // SplitVertical is Split with first above second, size its height.
-func SplitVertical(c *Context, size *Signal[float32], first, second func()) *SplitElement {
-	return split(c, size, first, second, true, false)
+func SplitVertical(size *Signal[float32], first, second func()) *SplitElement {
+	return split(cur(), size, first, second, true, false)
 }
 
 // SplitPercent is Split with size the percentage of the room first takes,
 // from 0 to 100, so that both panes grow and shrink with the room, in
 // proportion.
-func SplitPercent(c *Context, size *Signal[float32], first, second func()) *SplitElement {
-	return split(c, size, first, second, false, true)
+func SplitPercent(size *Signal[float32], first, second func()) *SplitElement {
+	return split(cur(), size, first, second, false, true)
 }
 
 // SplitVerticalPercent is SplitPercent with first above second.
-func SplitVerticalPercent(c *Context, size *Signal[float32], first, second func()) *SplitElement {
-	return split(c, size, first, second, true, true)
+func SplitVerticalPercent(size *Signal[float32], first, second func()) *SplitElement {
+	return split(cur(), size, first, second, true, true)
 }
 
 // Reset makes a double click on the divider put the pane the size

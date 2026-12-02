@@ -180,27 +180,27 @@ func TestRouterView(t *testing.T) {
 	r := NewRouter("/")
 	var note string
 	made := 0
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Row(c).Children(func() {
-				BackButton(c, r)
-				ForwardButton(c, r)
-				Text(c, r.Title).Label("title")
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Row().Children(func() {
+				BackButton(r)
+				ForwardButton(r)
+				Text(r.Title).Label("title")
 			})
-			r.View(c, func(rt *Route) {
+			r.View(func(rt *Route) {
 				made++
 				switch {
 				case rt.Match("/"):
 					rt.Title("Home")
-					Text(c, "Welcome")
-					Link(c, "First note", "/notes/1")
-					Link(c, "Site", "https://example.com")
+					Text("Welcome")
+					Link("First note", "/notes/1")
+					Link("Site", "https://example.com")
 				case rt.Match("/notes/{id}"):
 					n := rt.Param("id")
 					note = n
 					rt.Title("Note " + n)
-					Text(c, "Note "+n)
-					Link(c, "Next "+n, fmt.Sprint(atoi(n)+1))
+					Text("Note " + n)
+					Link("Next "+n, fmt.Sprint(atoi(n)+1))
 					// Shown again, the page is the one made for it: its
 					// path is its own, which the app follows on showing.
 					Effect(func() {
@@ -209,7 +209,7 @@ func TestRouterView(t *testing.T) {
 						}
 					})
 				default:
-					Text(c, "Not found")
+					Text("Not found")
 				}
 			})
 		})
@@ -287,20 +287,20 @@ func TestRouterView(t *testing.T) {
 func TestRouterKeepsPages(t *testing.T) {
 	r := NewRouter("/list")
 	var scroll Element
-	tt := NewTester(func(c *Context) {
-		r.View(c, func(rt *Route) {
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
 			switch {
 			case rt.Match("/list"):
 				count := NewSignal(0)
-				scroll = ScrollView(c).Label("list").Children(func() {
+				scroll = ScrollView().Label("list").Children(func() {
 					for i := range 50 {
-						Textf(c, "Row %d", i)
+						Textf("Row %d", i)
 					}
 				})
-				Button(c, func() string { return fmt.Sprintf("Clicked %d", count.Get()) }).
+				Button(func() string { return fmt.Sprintf("Clicked %d", count.Get()) }).
 					OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
 			default:
-				Text(c, "Page "+rt.Path())
+				Text("Page " + rt.Path())
 			}
 		})
 	}, 400, 300)
@@ -348,27 +348,27 @@ func TestRouterKeepsPages(t *testing.T) {
 func TestRouterFocus(t *testing.T) {
 	r := NewRouter("/")
 	name := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			Column(c).Children(func() {
-				Button(c, "Open settings").OnClick(func() { r.Push("/settings") })
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			Column().Children(func() {
+				Button("Open settings").OnClick(func() { r.Push("/settings") })
 			})
-			r.View(c, func(rt *Route) {
+			r.View(func(rt *Route) {
 				switch {
 				case rt.Match("/"):
 					rt.Title("Home")
-					Button(c, "First")
-					Link(c, "Profile", "/profile")
+					Button("First")
+					Link("Profile", "/profile")
 				case rt.Match("/profile"):
 					rt.Title("Your profile")
-					TextInput(c, name).Label("Name").Focus()
+					TextInput(name).Label("Name").Focus()
 				case rt.Match("/settings"):
 					rt.Title("Settings")
-					Button(c, "Reset")
-					Link(c, "Fonts", "fonts")
+					Button("Reset")
+					Link("Fonts", "fonts")
 				case rt.Match("/fonts"):
 					rt.Title("Font settings")
-					Button(c, "Bigger")
+					Button("Bigger")
 				}
 			})
 		})
@@ -431,30 +431,30 @@ func TestRouterFocus(t *testing.T) {
 func TestRouterLayouts(t *testing.T) {
 	r := NewRouter("/settings/general")
 	layouts, general, fonts := 0, 0, 0
-	tt := NewTester(func(c *Context) {
-		r.View(c, func(rt *Route) {
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
 			switch {
 			case rt.Match("/settings/{section...}"):
 				layouts++
 				rt.Title("Settings")
 				count := NewSignal(0)
-				Button(c, func() string { return fmt.Sprintf("Layout %d", count.Get()) }).
+				Button(func() string { return fmt.Sprintf("Layout %d", count.Get()) }).
 					OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
-				Link(c, "To fonts", "/settings/fonts")
-				rt.View(c, func(in *Route) {
+				Link("To fonts", "/settings/fonts")
+				rt.View(func(in *Route) {
 					switch {
 					case in.Match("/general"):
 						general++
 						in.Title("General")
-						Text(c, "General page")
+						Text("General page")
 					case in.Match("/{name}"):
 						fonts++
 						in.Title("Section " + in.Param("name"))
-						Text(c, "Section "+in.Param("name")+" of "+in.Path())
+						Text("Section " + in.Param("name") + " of " + in.Path())
 					}
 				})
 			default:
-				Text(c, "Elsewhere")
+				Text("Elsewhere")
 			}
 		})
 	}, 400, 300)
@@ -482,10 +482,10 @@ func TestRouterLayouts(t *testing.T) {
 	q := ""
 	r2 := NewRouter("/search?q=a")
 	made := 0
-	tt = NewTester(func(c *Context) {
-		r2.View(c, func(rt *Route) {
+	tt = NewTester(func() {
+		r2.View(func(rt *Route) {
 			made++
-			Text(c, func() string { q = rt.Query("q"); return "Searching " + q })
+			Text(func() string { q = rt.Query("q"); return "Searching " + q })
 		})
 	}, 300, 200)
 	r2.Replace("?q=b")
@@ -499,16 +499,16 @@ func TestRouterLayouts(t *testing.T) {
 // beside it.
 func TestRouterSwitchBudget(t *testing.T) {
 	r := NewRouter("/a")
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			Column(c).Style(Style{Width: 150}).Children(func() {
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			Column().Style(Style{Width: 150}).Children(func() {
 				for i := range 200 {
-					Textf(c, "Item %d", i)
+					Textf("Item %d", i)
 				}
 			})
-			r.View(c, func(rt *Route) {
+			r.View(func(rt *Route) {
 				for i := range 5 {
-					Textf(c, "%s %d", rt.Path(), i)
+					Textf("%s %d", rt.Path(), i)
 				}
 			})
 		})

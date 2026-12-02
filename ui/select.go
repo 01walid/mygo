@@ -35,12 +35,13 @@ func selectStyle() Style {
 // further, as the system's pop-up menus do. options is a slice, or a
 // function, signal or memo giving one, read as the options open.
 //
-//	ui.Select(c, plan, []string{"Free", "Pro", "Team"}).Label("Plan")
+//	ui.Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
 //
 // The options show above the select where there is no room below it,
 // scroll when there are more than the window has room for, and give the
 // focus back to the select as they close.
-func Select[V ListValue[string]](c *Context, selected *Signal[string], options V) Element {
+func Select[V ListValue[string]](selected *Signal[string], options V) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(selectStyle()).Focusable().Role(RolePopUpButton)
 	id := el.id
@@ -55,8 +56,8 @@ func Select[V ListValue[string]](c *Context, selected *Signal[string], options V
 		}
 	})
 	el.Children(func() {
-		Text(c, selected).Style(Style{Grow: 1})
-		Text(c, "▾").Style(mutedStyle())
+		Text(selected).Style(Style{Grow: 1})
+		Text("▾").Style(mutedStyle())
 	})
 	show := func(keys bool) {
 		if dm != nil {
@@ -112,8 +113,9 @@ func Select[V ListValue[string]](c *Context, selected *Signal[string], options V
 // the choice again as it loses the focus. The field keeps the focus while
 // the user types and chooses.
 //
-//	ui.Combobox(c, font, fonts).Label("Font")
-func Combobox[V ListValue[string]](c *Context, selected *Signal[string], options V) *TextInputElement {
+//	ui.Combobox(font, fonts).Label("Font")
+func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInputElement {
+	c := cur()
 	e := c.e
 	text := NewSignal(selected.Peek())
 	open := NewSignal(false)
@@ -181,8 +183,8 @@ func Combobox[V ListValue[string]](c *Context, selected *Signal[string], options
 			dm.setHi(hi, true)
 		}
 	}
-	box := Box(c)
-	box.Children(func() { input = TextInput(c, text) })
+	box := Box()
+	box.Children(func() { input = TextInput(text) })
 	input.Role(RoleComboBox)
 	expands(input.Element, open.Get)
 	// What is typed shows the options matching it.

@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // halves returns the Kitty graphics sequence that transmits a w×h image,
@@ -38,7 +37,7 @@ func TestPlaceholders(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	at := func(col, row int) style.Color {
 		x, y := cellCenter(term, col, row)

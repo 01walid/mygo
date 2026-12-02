@@ -29,9 +29,9 @@ func fitDiff(t *testing.T, old, nw []string) (*DiffState, *tester) {
 	t.Helper()
 	d := &DiffState{Old: NewBuffer(strings.Join(old, "\n")), New: NewBuffer(strings.Join(nw, "\n")),
 		Layout: DiffUnified, ExpandUnchanged: true, FitContent: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			DiffView(c, d).Style(ui.Style{Width: style.Fill, NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			DiffView(d).Style(ui.Style{Width: style.Fill, NoShrink: true})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -44,9 +44,9 @@ func fitDiff(t *testing.T, old, nw []string) (*DiffState, *tester) {
 func fitEditor(t *testing.T, text string) (*State, *tester) {
 	t.Helper()
 	st := &State{Buffer: NewBuffer(text), FitContent: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			View(c, st).Style(ui.Style{NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			View(st).Style(ui.Style{NoShrink: true})
 		})
 	}, 600, 400)
 	tt.Frame()
@@ -205,11 +205,11 @@ func TestFitContentEditorStaysWhereTheUserPutIt(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
 	show := ui.NewSignal(false)
 	var spacer ui.Element
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			spacer = ui.Box(c).Style(ui.Style{Height: style.Px(2000), NoShrink: true})
-			ui.Show(c, show, func() {
-				View(c, st).Style(ui.Style{NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			spacer = ui.Box().Style(ui.Style{Height: style.Px(2000), NoShrink: true})
+			ui.Show(show, func() {
+				View(st).Style(ui.Style{NoShrink: true})
 			})
 		})
 	}, 600, 400)
@@ -254,9 +254,9 @@ func TestFitContentFindBarStaysInView(t *testing.T) {
 func TestFitContentFindBarFitsNarrowEditor(t *testing.T) {
 	for _, w := range []int{320, 420, 700} {
 		st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
-		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() {
-				View(c, st).Style(ui.Style{NoShrink: true})
+		tt := newTester(func() {
+			ui.ScrollView().Style(fillStyle).Children(func() {
+				View(st).Style(ui.Style{NoShrink: true})
 			})
 		}, w, 400)
 		tt.Frame()
@@ -360,10 +360,10 @@ func TestFitContentFindBarLeavesWithItsDiff(t *testing.T) {
 	b := a + "changed\n"
 	d1 := &DiffState{Old: NewBuffer(a), New: NewBuffer(b), FitContent: true, ExpandUnchanged: true}
 	d2 := &DiffState{Old: NewBuffer(a), New: NewBuffer(b), FitContent: true, ExpandUnchanged: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			DiffView(c, d1).Style(ui.Style{Width: style.Fill, NoShrink: true})
-			DiffView(c, d2).Style(ui.Style{Width: style.Fill, NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			DiffView(d1).Style(ui.Style{Width: style.Fill, NoShrink: true})
+			DiffView(d2).Style(ui.Style{Width: style.Fill, NoShrink: true})
 		})
 	}, 800, 400)
 	tt.Frame()

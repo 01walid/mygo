@@ -236,16 +236,16 @@ var (
 		Cursor: s.CursorText, Focused: &ui.Style{BorderColor: s.Palette.Focus}}
 )
 
-func (f *field) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Text(c, "Application-owned text input").Style(title)
-		ui.Text(c, "Click, type, compose with your input method, select with Shift, and use the Edit menu.").Style(muted)
-		f.el = ui.Box(c).Style(box).Label("Custom text field").Role(ui.RoleTextField).
+func (f *field) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Text("Application-owned text input").Style(title)
+		ui.Text("Click, type, compose with your input method, select with Shift, and use the Edit menu.").Style(muted)
+		f.el = ui.Box().Style(box).Label("Custom text field").Role(ui.RoleTextField).
 			Access(func(n *platform.AccessNode) { n.Value = f.text }).
 			TextInputClient(f).OnKey(f.key).OnPointer(f.pointer).Draw(f.draw)
 		f.el.Focus()
-		ui.Text(c, func() string { return fmt.Sprintf("%d characters", utf8.RuneCountInString(f.value.Get())) }).Style(muted)
-		ui.Text(c, "Storage, navigation, clipboard policy and rendering belong to this example; the primitive supplies native text services.").Style(muted)
+		ui.Text(func() string { return fmt.Sprintf("%d characters", utf8.RuneCountInString(f.value.Get())) }).Style(muted)
+		ui.Text("Storage, navigation, clipboard policy and rendering belong to this example; the primitive supplies native text services.").Style(muted)
 	})
 }
 

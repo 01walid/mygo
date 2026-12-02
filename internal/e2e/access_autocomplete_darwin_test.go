@@ -19,13 +19,13 @@ import (
 func TestAccessAutoComplete(t *testing.T) {
 	var frames atomic.Int32
 	city, word, note := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Combobox(c, city, []string{"Paris", "Prague"}).Label("City")
-			ui.TextInput(c, word).Label("Word").Access(func(n *platform.AccessNode) {
+	view := func() {
+		ui.Column().Style(ui.Style{Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Combobox(city, []string{"Paris", "Prague"}).Label("City")
+			ui.TextInput(word).Label("Word").Access(func(n *platform.AccessNode) {
 				n.Role, n.AutoComplete = platform.RoleComboBox, platform.AutoCompleteBoth
 			})
-			ui.TextInput(c, note).Label("Note")
+			ui.TextInput(note).Label("Note")
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Autocomplete", Width: 400, Height: 300, Content: ui.View(view)})

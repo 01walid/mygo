@@ -30,8 +30,8 @@ type file struct {
 }
 
 // fileTable is a table of files, sorted as sort says.
-func fileTable(files []file, sort *Signal[SortOrder], sel *Signal[int], cols []TableColumn) func(c *Context) {
-	return func(c *Context) {
+func fileTable(files []file, sort *Signal[SortOrder], sel *Signal[int], cols []TableColumn) func() {
+	return func() {
 		sorted := NewMemoFunc(func() []file {
 			s := sort.Get()
 			out := slices.Clone(files)
@@ -50,15 +50,15 @@ func fileTable(files []file, sort *Signal[SortOrder], sel *Signal[int], cols []T
 			})
 			return out
 		}, nil)
-		Column(c).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
-			Table(c, sorted, func(f file) int { return f.id }, cols, func(c *Context, f file, col int) {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+			Table(sorted, func(f file) int { return f.id }, cols, func(f file, col int) {
 				switch col {
 				case 0:
-					Text(c, f.name)
+					Text(f.name)
 				case 1:
-					Text(c, "Document")
+					Text("Document")
 				case 2:
-					Textf(c, "%d KB", f.size)
+					Textf("%d KB", f.size)
 				}
 			}).Sort(sort).Select(sel)
 		})
@@ -188,9 +188,9 @@ func TestTree(t *testing.T) {
 	sel := NewSignal("")
 	open := NewSet("lib")
 	activated := ""
-	tt := NewTester(func(c *Context) {
-		Tree(c, roots, func(n *tnode) string { return n.name }, func(n *tnode) []*tnode { return n.kids },
-			func(c *Context, n *tnode, r TreeRow) { Text(c, n.name) }).
+	tt := NewTester(func() {
+		Tree(roots, func(n *tnode) string { return n.name }, func(n *tnode) []*tnode { return n.kids },
+			func(n *tnode, r TreeRow) { Text(n.name) }).
 			Expanded(open).Select(sel).RowLabel(func(n *tnode) string { return n.name }).
 			OnActivate(func(n *tnode) { activated = n.name })
 	}, 400, 300)
@@ -274,9 +274,9 @@ func TestTreeOfMany(t *testing.T) {
 		keys = append(keys, d.name)
 	}
 	var tr *TreeElement[*tnode, string]
-	tt := NewTester(func(c *Context) {
-		tr = Tree(c, roots, func(n *tnode) string { return n.name }, func(n *tnode) []*tnode { return n.kids },
-			func(c *Context, n *tnode, r TreeRow) { Text(c, n.name) }).Expanded(NewSet(keys...)).RowHeight(24)
+	tt := NewTester(func() {
+		tr = Tree(roots, func(n *tnode) string { return n.name }, func(n *tnode) []*tnode { return n.kids },
+			func(n *tnode, r TreeRow) { Text(n.name) }).Expanded(NewSet(keys...)).RowHeight(24)
 	}, 400, 600)
 	if n := len(tr.items); n != 1_001_000 {
 		t.Fatalf("%d rows", n)
@@ -297,10 +297,10 @@ func TestGridView(t *testing.T) {
 	sel := NewSignal(-1)
 	opened, made := -1, 0
 	var g *GridElement[int, int]
-	tt := NewTester(func(c *Context) {
-		g = GridView(c, items, self, func(c *Context, i int, r ListRow) {
+	tt := NewTester(func() {
+		g = GridView(items, self, func(i int, r ListRow) {
 			made++
-			Textf(c, "Photo %d", i)
+			Textf("Photo %d", i)
 		}).CellSize(100, 80).Select(sel).OnActivate(func(i int) { opened = i }).
 			ItemLabel(func(i int) string { return fmt.Sprint("Photo ", i) }).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
@@ -350,8 +350,8 @@ func TestGridView(t *testing.T) {
 func TestGridViewResizes(t *testing.T) {
 	var g *GridElement[int, int]
 	sel := NewSignal(-1)
-	tt := NewTester(func(c *Context) {
-		g = GridView(c, ints(1000), self, func(c *Context, i int, r ListRow) { Textf(c, "Photo %d", i) }).
+	tt := NewTester(func() {
+		g = GridView(ints(1000), self, func(i int, r ListRow) { Textf("Photo %d", i) }).
 			CellSize(100, 80).Select(sel).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
 	g.ScrollTo(500, style.Start)
@@ -373,8 +373,8 @@ func TestGridViewResizes(t *testing.T) {
 
 func TestGridViewChoosesSeveral(t *testing.T) {
 	set := NewSet[int]()
-	tt := NewTester(func(c *Context) {
-		GridView(c, ints(100), self, func(c *Context, i int, r ListRow) { Textf(c, "Photo %d", i) }).
+	tt := NewTester(func() {
+		GridView(ints(100), self, func(i int, r ListRow) { Textf("Photo %d", i) }).
 			CellSize(100, 80).SelectMany(set).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
 	tt.Click("Photo 1")

@@ -21,8 +21,8 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 	var self atomic.Pointer[mygo.Window]
 	var root ui.Element // main thread only
 	blue := ui.NewSignal(false)
-	w := newWindow(t, mygo.WindowOptions{Title: "Drawables out of sight", Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-		root = ui.Box(c).Style(func() ui.Style {
+	w := newWindow(t, mygo.WindowOptions{Title: "Drawables out of sight", Width: 320, Height: 240, Content: ui.View(func() {
+		root = ui.Box().Style(func() ui.Style {
 			color := style.RGB(255, 0, 0)
 			if blue.Get() {
 				color = style.RGB(0, 0, 255)

@@ -10,9 +10,9 @@ import (
 func linkTester(t *testing.T, doc *Document, width int) (*ui.Tester, *[]string) {
 	t.Helper()
 	opened := new([]string)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			EditorBase(c, doc, EditorOptions{OnLink: func(url string) {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{OnLink: func(url string) {
 				*opened = append(*opened, url)
 			}})
 		})

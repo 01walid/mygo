@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestContrasted(t *testing.T) {
@@ -44,7 +43,7 @@ func TestMinimumContrastShapes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	gray := style.RGB(232, 233, 235)
 	term.Feed([]byte("\x1b[38;2;232;233;235m▄▀█\U0001fb82A"))
 	tt.Frame()

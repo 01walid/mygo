@@ -32,15 +32,15 @@ var (
 )
 
 // view shows the buffer of st, and what it holds, which follows the edits.
-func view(st *editor.State) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		ui.Column(c).Style(page).Children(func() {
-			ui.Text(c, "Indexed text input").Style(title)
-			ui.Text(c, func() string {
+func view(st *editor.State) func() {
+	return func() {
+		ui.Column().Style(page).Children(func() {
+			ui.Text("Indexed text input").Style(title)
+			ui.Text(func() string {
 				v := st.Version()
 				return fmt.Sprintf("%d lines · %d bytes · version %d", st.Buffer.LineCount(), st.Buffer.Len(), v)
 			})
-			editor.View(c, st).Style(area).Label("Document").Focus()
+			editor.View(st).Style(area).Label("Document").Focus()
 		})
 	}
 }

@@ -18,7 +18,8 @@ var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
 // Cmd+Enter runs OnSubmit.
 //
 // A key typed lays out again the paragraph it changes alone.
-func TextArea(c *Context, value *Signal[string]) *TextAreaElement {
+func TextArea(value *Signal[string]) *TextAreaElement {
+	c := here()
 	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, true)
 	return &TextAreaElement{Element: el, ed: ed}

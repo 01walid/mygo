@@ -209,14 +209,14 @@ func (el Element) PopoverMenuButton(build func(m *Menu)) Element {
 
 // MenuButton returns a button showing label that opens a menu below it,
 // which build fills (Element.Menu).
-func MenuButton(c *Context, label string, build func(m *Menu)) Element {
-	return Button(c, label+" ▾").Label(label).Menu(build)
+func MenuButton(label string, build func(m *Menu)) Element {
+	return Button(label + " ▾").Label(label).Menu(build)
 }
 
 // PopoverMenuButton returns a button showing label that opens a menu
 // drawn in the window below it (Element.PopoverMenuButton).
-func PopoverMenuButton(c *Context, label string, build func(m *Menu)) Element {
-	return Button(c, label+" ▾").Label(label).PopoverMenuButton(build)
+func PopoverMenuButton(label string, build func(m *Menu)) Element {
+	return Button(label + " ▾").Label(label).PopoverMenuButton(build)
 }
 
 // menuTrigger is an element opening a menu: its context menu, or the menu
@@ -460,8 +460,8 @@ func (dm *drawnMenu) rowsIn() {
 	dm.rows = make([]nodeID, len(dm.m.items))
 	for i, it := range dm.m.items {
 		if it.kind == platform.MenuItemSeparator {
-			Box(c).Style(Style{Padding: style.Pad(4, 0)}).Children(func() {
-				Box(c).Style(Style{Height: style.Px(1), Background: style.Palette.Border}).Role(RoleSeparator)
+			Box().Style(Style{Padding: style.Pad(4, 0)}).Children(func() {
+				Box().Style(Style{Height: style.Px(1), Background: style.Palette.Border}).Role(RoleSeparator)
 			})
 			continue
 		}
@@ -508,26 +508,26 @@ func (dm *drawnMenu) rowsIn() {
 				case it.checked:
 					mark = "✓"
 				}
-				Text(c, mark).Style(Style{Width: 12, NoShrink: true})
+				Text(mark).Style(Style{Width: 12, NoShrink: true})
 			}
-			Column(c).Style(Style{Grow: 1}).Children(func() {
+			Column().Style(Style{Grow: 1}).Children(func() {
 				lst := Style{}
 				if dm.m.maxWidth > 0 {
 					lst.MaxLines = 1
 				}
-				Text(c, it.label).Style(lst)
+				Text(it.label).Style(lst)
 				if it.subtitle != "" {
-					Text(c, it.subtitle).Style(menuMuted().With(Style{FontSize: e.theme.FontSize - 2}))
+					Text(it.subtitle).Style(menuMuted().With(Style{FontSize: e.theme.FontSize - 2}))
 				}
 			})
 			if it.trailing != "" {
-				Text(c, it.trailing).Style(menuMuted())
+				Text(it.trailing).Style(menuMuted())
 			}
 			if s := shortcutText(it.mods, it.key); s != "" {
-				Text(c, s).Style(menuMuted())
+				Text(s).Style(menuMuted())
 			}
 			if it.sub != nil {
-				Text(c, "›").Style(menuMuted())
+				Text("›").Style(menuMuted())
 			}
 		})
 	}

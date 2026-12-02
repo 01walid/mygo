@@ -73,18 +73,19 @@ type TableElement[T any, K comparable] struct {
 // order says. Select, SelectMany and OnActivate choose rows as a List's.
 //
 //	cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Size", Width: 90, Align: s.End}}
-//	ui.Table(c, files, func(f File) int { return f.ID }, cols, func(c *ui.Context, f File, col int) {
+//	ui.Table(files, func(f File) int { return f.ID }, cols, func(f File, col int) {
 //		switch col {
 //		case 0:
-//			ui.Text(c, f.Name)
+//			ui.Text(f.Name)
 //		case 1:
-//			ui.Text(c, f.Size())
+//			ui.Text(f.Size())
 //		}
 //	}).Sort(app.sort).Select(app.chosen)
-func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, columns []TableColumn, cell func(c *Context, item T, col int)) *TableElement[T, K] {
+func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn, cell func(item T, col int)) *TableElement[T, K] {
+	c := cur()
 	e := c.e
 	t := &TableElement[T, K]{sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b })}
-	t.Element = Column(c).baseStyle(tableStyle).Role(RoleTable)
+	t.Element = Column().baseStyle(tableStyle).Role(RoleTable)
 	x := e.x(t.id)
 	x.setSize = len(columns)
 	// The columns' widths, which the user changes, and the styles of
@@ -112,7 +113,7 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 		cellStyles[j] = tableCellStyle.With(Style{Align: col.Align})
 	}
 	t.Children(func() {
-		Row(c).baseStyle(tableHeaderStyle).Role(RoleRow).Children(func() {
+		Row().baseStyle(tableHeaderStyle).Role(RoleRow).Children(func() {
 			for j := range columns {
 				t.header(c, columns, j, widths[j], styles[j])
 			}
@@ -121,11 +122,11 @@ func Table[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T)
 		t.Rows.Role(RoleGroup)
 		t.Rows.v.fixed = 28
 		t.Rows.v.role = RoleRow
-		t.Rows.v.mount = func(c *Context, r *vrow[T, K]) {
+		t.Rows.v.mount = func(r *vrow[T, K]) {
 			t.Rows.mountRow(r)
 			for j := range columns {
 				el := c.add(kindBox).baseStyle(cellStyles[j]).Style(styles[j]).Role(RoleCell)
-				el.Children(func() { cell(c, r.item, j) })
+				el.Children(func() { cell(r.item, j) })
 			}
 		}
 		bindItems(items, t.Rows.setItems)
@@ -148,9 +149,9 @@ func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, wi
 	h := c.add(kindBox).baseStyle(tableHeadStyle.With(Style{Justify: justify})).Style(st).Role(RoleColumnHeader).Label(col.Title)
 	t.heads = append(t.heads, h.id)
 	h.Children(func() {
-		Text(c, col.Title)
+		Text(col.Title)
 		if col.Sortable {
-			Text(c, func() string {
+			Text(func() string {
 				order := t.sort.Get()
 				if order == nil {
 					return ""

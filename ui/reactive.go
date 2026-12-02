@@ -49,8 +49,7 @@ func NewSelector[K comparable](src Reader[K]) *Selector[K] { return reactive.New
 // with its properties instead. Made in a window, fn runs with the
 // window's context current (Current).
 func Effect(fn func()) {
-	if n := len(current); n > 0 {
-		c := current[n-1]
+	if c := top; c != &outside {
 		reactive.NewEffect(func() {
 			defer c.enter()()
 			fn()

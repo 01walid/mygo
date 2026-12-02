@@ -11,7 +11,8 @@ import (
 
 // Text returns an element showing text: a string, or a function, signal
 // or memo giving one, which it then follows.
-func Text[V StringValue](c *Context, v V) Element {
+func Text[V StringValue](v V) Element {
+	c := here()
 	el := c.add(kindText)
 	id, e := el.id, c.e
 	bindString(v, func(s string) { e.setText(id, s) })
@@ -21,7 +22,8 @@ func Text[V StringValue](c *Context, v V) Element {
 // Textf returns an element showing fmt.Sprintf(format, args...). Arguments
 // that are signals or memos are read for their values, and the text
 // follows them.
-func Textf(c *Context, format string, args ...any) Element {
+func Textf(format string, args ...any) Element {
+	c := here()
 	el := c.add(kindText)
 	id, e := el.id, c.e
 	reactive := false

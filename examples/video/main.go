@@ -95,17 +95,17 @@ var (
 )
 
 // view makes the interface, once: what changes follows the signals.
-func (a *app) view(c *ui.Context) {
-	ui.Box(c).Style(fill).Children(func() {
-		ui.Video(c, a.waves).Fit(ui.Cover).Style(fill)
+func (a *app) view() {
+	ui.Box().Style(fill).Children(func() {
+		ui.Video(a.waves).Fit(ui.Cover).Style(fill)
 		// Over the clip, which takes the window.
-		ui.Column(c).Style(overlay).Children(func() {
-			ui.Show(c, func() bool { return a.trailer.Get() != nil }, func() {
-				a.trailerView(c, a.trailer.Peek())
+		ui.Column().Style(overlay).Children(func() {
+			ui.Show(func() bool { return a.trailer.Get() != nil }, func() {
+				a.trailerView(a.trailer.Peek())
 			}, func() {
-				ui.Text(c, "Wavelength").Style(title)
-				ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
-					ui.Button(c, func() string {
+				ui.Text("Wavelength").Style(title)
+				ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+					ui.Button(func() string {
 						if a.waves.IsPlaying() {
 							return "Pause"
 						}
@@ -117,20 +117,20 @@ func (a *app) view(c *ui.Context) {
 							a.waves.Play()
 						}
 					})
-					ui.Button(c, "Watch the trailer").OnClick(a.watch)
+					ui.Button("Watch the trailer").OnClick(a.watch)
 				})
-				ui.Text(c, a.trailerErr).Style(ui.Style{TextColor: white})
+				ui.Text(a.trailerErr).Style(ui.Style{TextColor: white})
 			})
 		})
 	})
 }
 
 // trailerView shows the trailer and its controls.
-func (a *app) trailerView(c *ui.Context, p *ui.VideoPlayer) {
-	ui.Column(c).Style(panel).Children(func() {
-		ui.Box(c).Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Align: s.Center, Justify: s.Center}).Children(func() {
-			ui.Video(c, p).Fit(ui.Contain).Label("Trailer").Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Radius: 6})
-			ui.Text(c, func() string {
+func (a *app) trailerView(p *ui.VideoPlayer) {
+	ui.Column().Style(panel).Children(func() {
+		ui.Box().Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Align: s.Center, Justify: s.Center}).Children(func() {
+			ui.Video(p).Fit(ui.Contain).Label("Trailer").Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Radius: 6})
+			ui.Text(func() string {
 				switch err := p.Err(); {
 				case err != nil:
 					return err.Error()
@@ -140,8 +140,8 @@ func (a *app) trailerView(c *ui.Context, p *ui.VideoPlayer) {
 				return ""
 			}).Style(ui.Style{Position: s.Absolute, TextColor: white})
 		})
-		ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
-			ui.Button(c, func() string {
+		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Button(func() string {
 				if p.IsPlaying() {
 					return "Pause"
 				}
@@ -160,12 +160,12 @@ func (a *app) trailerView(c *ui.Context, p *ui.VideoPlayer) {
 					p.Seek(time.Duration(v * float64(time.Second)))
 				}
 			})
-			ui.Dynamic(c, func() {
+			ui.Dynamic(func() {
 				// Made again once the video's length is known.
-				ui.Slider(c, a.seek, 0, max(p.Duration().Seconds(), 0.001)).Label("Position").Style(ui.Style{Grow: 1})
+				ui.Slider(a.seek, 0, max(p.Duration().Seconds(), 0.001)).Label("Position").Style(ui.Style{Grow: 1})
 			})
-			ui.Text(c, func() string { return clock(p.Position()) + " / " + clock(p.Duration()) }).Style(ui.Style{TextColor: white})
-			ui.Button(c, func() string {
+			ui.Text(func() string { return clock(p.Position()) + " / " + clock(p.Duration()) }).Style(ui.Style{TextColor: white})
+			ui.Button(func() string {
 				if a.muted.Get() {
 					return "Unmute"
 				}
@@ -174,7 +174,7 @@ func (a *app) trailerView(c *ui.Context, p *ui.VideoPlayer) {
 				a.muted.Set(!a.muted.Peek())
 				p.SetMuted(a.muted.Peek())
 			})
-			ui.Button(c, "Close").OnClick(a.closeTrailer)
+			ui.Button("Close").OnClick(a.closeTrailer)
 		})
 	})
 }

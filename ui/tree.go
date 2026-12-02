@@ -82,9 +82,10 @@ type TreeElement[T any, K comparable] struct {
 // items are expanded is a Set of their keys, the tree's own unless
 // Expanded gives one.
 //
-//	ui.Tree(c, app.roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { return n.Kids },
-//		func(c *ui.Context, n *Node, r ui.TreeRow) { ui.Text(c, n.Name) }).Select(app.chosen)
-func Tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) K, children func(T) []T, row func(c *Context, item T, r TreeRow)) *TreeElement[T, K] {
+//	ui.Tree(app.roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { return n.Kids },
+//		func(n *Node, r ui.TreeRow) { ui.Text(n.Name) }).Select(app.chosen)
+func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow)) *TreeElement[T, K] {
+	c := cur()
 	e := c.e
 	t := &TreeElement[T, K]{expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b })}
 	t.ListElement = newList(c, func(en treeEntry[T]) K { return key(en.item) }, listStyle, treeRowStyle)
@@ -102,17 +103,17 @@ func Tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) 
 		}
 		e.mark(r.node, dirtyAccess)
 	}
-	l.v.mount = func(c *Context, r *vrow[treeEntry[T], K]) {
+	l.v.mount = func(r *vrow[treeEntry[T], K]) {
 		l.mountRow(r)
 		h := treeRow[T, K]{t, r}
 		// The indentation and the arrow, apart from the row's gap.
-		Row(c).Style(Style{NoShrink: true}).Children(func() {
+		Row().Style(Style{NoShrink: true}).Children(func() {
 			if d := r.item.depth; d > 0 {
-				Box(c).Style(Style{Width: style.Px(float32(d) * treeIndent)})
+				Box().Style(Style{Width: style.Px(float32(d) * treeIndent)})
 			}
 			treeArrow(c, t, r)
 		})
-		row(c, r.item.item, TreeRow{ListRow{h}, h})
+		row(r.item.item, TreeRow{ListRow{h}, h})
 	}
 	read := listReader[T](roots)
 	Effect(func() {
@@ -140,7 +141,7 @@ func Tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) 
 func treeArrow[T any, K comparable](c *Context, t *TreeElement[T, K], r *vrow[treeEntry[T], K]) Element {
 	e := c.e
 	h := treeRow[T, K]{t, r}
-	arrow := Text(c, func() string {
+	arrow := Text(func() string {
 		switch {
 		case !r.item.kids:
 			return ""

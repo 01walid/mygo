@@ -12,8 +12,8 @@ func TestLightDark(t *testing.T) {
 	if again := style.LightDark(style.Hex("#9a6700"), style.Hex("#d29922")); again != amber {
 		t.Error("the same pair made another color")
 	}
-	tt := NewTester(func(c *Context) {
-		Text(c, "warn").Style(Style{TextColor: amber})
+	tt := NewTester(func() {
+		Text("warn").Style(Style{TextColor: amber})
 	}, 100, 40)
 	if g := tt.scene().Glyphs[0].Color; g.R != 0x9a || g.G != 0x67 {
 		t.Errorf("light: the text is %v", g)
@@ -35,8 +35,9 @@ func TestLightDark(t *testing.T) {
 
 func TestAfterAndClipboard(t *testing.T) {
 	copied := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Button(c, func() string {
+	tt := NewTester(func() {
+		c := cur()
+		Button(func() string {
 			if copied.Get() {
 				return "Copied"
 			}
@@ -64,8 +65,8 @@ func TestAfterAndClipboard(t *testing.T) {
 
 func TestRichTextNewColorsKeepShape(t *testing.T) {
 	alpha := NewSignal(float32(0.2))
-	tt := NewTester(func(c *Context) {
-		RichText(c, func() []Span {
+	tt := NewTester(func() {
+		RichText(func() []Span {
 			return []Span{{Text: "Hello "}, {Text: "world", Style: Style{TextColor: style.RGB(0, 0, 0).Alpha(alpha.Get())}}}
 		})
 	}, 200, 40)

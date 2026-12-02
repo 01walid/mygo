@@ -109,13 +109,14 @@ const (
 
 // view makes the update window: its parts are made again as the view
 // changes, but for the progress, which its bar follows.
-func (w *window) view(c *ui.Context) {
+func (w *window) view() {
+	c := ui.Current()
 	c.SetThemes(theme(ui.LightTheme()), theme(ui.DarkTheme()))
-	w.keys(c)
+	w.keys()
 	page := ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(padTop, padSide, padBottom, padSide), Gap: footGap}
-	root := ui.Column(c).Style(page)
+	root := ui.Column().Style(page)
 	root.Children(func() {
-		ui.Dynamic(c, func() {
+		ui.Dynamic(func() {
 			v := w.cur.Get()
 			ui.Untrack(func() struct{} {
 				if v.Prompt != w.answered {
@@ -136,23 +137,23 @@ func (w *window) parts(c *ui.Context, v frontend.View) {
 	if v.Release {
 		top.Align = style.Stretch
 	}
-	w.row(c, top).Children(func() {
+	w.row(top).Children(func() {
 		if w.icon != nil {
-			ui.Image(c, w.icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize), NoShrink: true, AlignSelf: style.Start})
+			ui.Image(w.icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize), NoShrink: true, AlignSelf: style.Start})
 		}
-		w.body = ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { w.content(c, v) })
+		w.body = ui.Column().Style(ui.Style{Grow: 1}).Children(func() { w.content(c, v) })
 	})
 	w.shown = w.shown[:0]
 	foot := ui.Style{Gap: 10, NoShrink: true}
-	w.row(c, foot).Children(func() {
-		w.aside = w.row(c, foot).Children(func() { w.makeButtons(c, v, true) })
-		ui.Spacer(c)
-		w.buttons = w.row(c, foot).Children(func() { w.makeButtons(c, v, false) })
+	w.row(foot).Children(func() {
+		w.aside = w.row(foot).Children(func() { w.makeButtons(c, v, true) })
+		ui.Spacer()
+		w.buttons = w.row(foot).Children(func() { w.makeButtons(c, v, false) })
 	})
 }
 
 // row makes a row.
-func (w *window) row(c *ui.Context, s ui.Style) ui.Element { return ui.Row(c).Style(s) }
+func (w *window) row(s ui.Style) ui.Element { return ui.Row().Style(s) }
 
 // rem returns size, in parts of the 13 DIPs of the page's text, at the
 // theme's size of text.
@@ -168,32 +169,32 @@ func rem(c *ui.Context, size float32) float32 {
 // the view.
 func (w *window) content(c *ui.Context, v frontend.View) {
 	small := rem(c, 11)
-	ui.Text(c, v.Title).Style(ui.Style{FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
+	ui.Text(v.Title).Style(ui.Style{FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
 	if v.Message != "" {
-		ui.Text(c, v.Message).Style(ui.Style{Padding: style.Pad(0, 0, 6, 0)})
+		ui.Text(v.Message).Style(ui.Style{Padding: style.Pad(0, 0, 6, 0)})
 	}
 	if v.Bar {
-		ui.Box(c).Style(ui.Style{Padding: style.Pad(6, 0, 4, 0)}).Children(func() {
-			ui.ProgressBar(c, w.progress.Get).Label(v.Title)
+		ui.Box().Style(ui.Style{Padding: style.Pad(6, 0, 4, 0)}).Children(func() {
+			ui.ProgressBar(w.progress.Get).Label(v.Title)
 		})
 	}
 	if v.Detail != "" {
 		// All of it, however long: the window grows to fit it, and a
 		// tooltip would cover the title.
-		ui.Text(c, v.Detail).Style(ui.Style{FontSize: small, TextColor: style.Palette.TextMuted}).Selectable()
+		ui.Text(v.Detail).Style(ui.Style{FontSize: small, TextColor: style.Palette.TextMuted}).Selectable()
 	}
 	if len(v.Notes) > 0 {
-		ui.Column(c).Style(ui.Style{Grow: 1, Padding: style.Pad(6, 0, 0, 0)}).Children(func() {
-			ui.Text(c, w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
-			ui.ScrollView(c).Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: style.Palette.Border,
+		ui.Column().Style(ui.Style{Grow: 1, Padding: style.Pad(6, 0, 0, 0)}).Children(func() {
+			ui.Text(w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
+			ui.ScrollView().Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: style.Palette.Border,
 				Padding: style.Pad(8, 12)}).Children(func() {
 				notes(c, v.Notes)
 			})
 		})
 	}
 	if v.Checkbox {
-		w.row(c, ui.Style{Padding: style.Pad(10, 0, 0, 0)}).Children(func() {
-			ui.Checkbox(c, w.checked, w.texts.AutomaticDownloads)
+		w.row(ui.Style{Padding: style.Pad(10, 0, 0, 0)}).Children(func() {
+			ui.Checkbox(w.checked, w.texts.AutomaticDownloads)
 		})
 	}
 }
@@ -208,9 +209,9 @@ func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 		}
 		var e ui.Element
 		if b.Default {
-			e = ui.PrimaryButton(c, b.Label).Style(look)
+			e = ui.PrimaryButton(b.Label).Style(look)
 		} else {
-			e = ui.Button(c, b.Label).Style(look.With(ui.Style{Shadow: style.Shadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}}))
+			e = ui.Button(b.Label).Style(look.With(ui.Style{Shadow: style.Shadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}}))
 		}
 		prompt := v.Prompt
 		e.Disabled(b.Disabled).OnClick(func() { w.respond(prompt, b) })
@@ -220,7 +221,7 @@ func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 
 // keys answers with the button of Escape, and with that of Enter, or the
 // button with the focus.
-func (w *window) keys(c *ui.Context) {
+func (w *window) keys() {
 	press := func(pick func(frontend.Button) bool) {
 		v := w.cur.Peek()
 		for _, b := range v.Buttons {
@@ -230,8 +231,8 @@ func (w *window) keys(c *ui.Context) {
 			}
 		}
 	}
-	ui.Shortcut(c, 0, ui.KeyEscape, func() { press(func(b frontend.Button) bool { return b.Cancel }) })
-	ui.Shortcut(c, 0, ui.KeyEnter, func() {
+	ui.Shortcut(0, ui.KeyEscape, func() { press(func(b frontend.Button) bool { return b.Cancel }) })
+	ui.Shortcut(0, ui.KeyEnter, func() {
 		for _, sb := range w.shown {
 			if sb.el.Focused() {
 				w.respond(w.cur.Peek().Prompt, sb.b)

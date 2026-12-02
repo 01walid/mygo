@@ -31,16 +31,16 @@ var statusStyle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 // status shows what a demo did last, in muted text under it: a demo's
 // "Saved", "Chose Pear". It takes a string, or a function, signal or memo
 // giving one, which it follows.
-func status[V ui.StringValue](c *ui.Context, text V) ui.Element {
-	return ui.Text(c, text).Style(statusStyle)
+func status[V ui.StringValue](text V) ui.Element {
+	return ui.Text(text).Style(statusStyle)
 }
 
 // notYet is the note of a demo whose widgets are not in MyGo 1.0 yet,
 // naming them.
 func notYet(name, what string) {
-	demo(name, func(c *ui.Context) {
-		ui.Text(c, "Not yet in MyGo 1.0").Style(ui.Style{FontWeight: s.Semibold})
-		status(c, what+" come back with a later port of the retained ui.")
+	demo(name, func() {
+		ui.Text("Not yet in MyGo 1.0").Style(ui.Style{FontWeight: s.Semibold})
+		status(what + " come back with a later port of the retained ui.")
 	})
 }
 

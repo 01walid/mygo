@@ -18,9 +18,9 @@ func TestQuoteBarsJoin(t *testing.T) {
 		para("After"),
 	))
 	red := style.RGB(255, 0, 0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			EditorBase(c, doc, EditorOptions{FontSize: 10,
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{FontSize: 10,
 				Theme: &Theme{QuoteBar: red, QuoteBarWidth: 6, ParagraphSpacing: 0.8}})
 		})
 	}, 300, 200)

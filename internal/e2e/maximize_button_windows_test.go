@@ -19,10 +19,10 @@ func TestViewMaximizeButton(t *testing.T) {
 	var clicks atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 400, Height: 240,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-				ui.Spacer(c)
-				ui.Box(c).Style(ui.Style{Width: 40, Height: 30}).Role(ui.RoleButton).Label("Maximize").
+		Content: ui.View(func() {
+			ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+				ui.Spacer()
+				ui.Box().Style(ui.Style{Width: 40, Height: 30}).Role(ui.RoleButton).Label("Maximize").
 					OnClick(func() { clicks.Add(1) }).MaximizeButton()
 			})
 		})})

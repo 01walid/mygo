@@ -568,10 +568,10 @@ func TestCodeEditorEditRemote(t *testing.T) {
 	buf := NewBuffer(src)
 	buf.SetLanguage(LanguageNamed("go"))
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			focus(View(c, a).Style(ui.Style{Grow: 1}))
-			View(c, b).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(ui.Style{Grow: 1}))
+			View(b).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 300)
 	ret, fn := strings.Index(src, "return"), strings.Index(src, "f()")

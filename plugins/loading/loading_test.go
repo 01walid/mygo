@@ -14,9 +14,9 @@ var page = ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, 
 
 // tester shows the indicator s alone, named by its name, with o.
 func tester(s Spinner, o *Options) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(page).Children(func() {
-			s.New(c, *o).Label(s.Name)
+	return ui.NewTester(func() {
+		ui.Column().Style(page).Children(func() {
+			s.New(*o).Label(s.Name)
 		})
 	}, 64, 64)
 }
@@ -195,8 +195,8 @@ func TestColor(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	for _, color := range []style.Color{{}, red} {
 		text := ui.LightTheme().Text
-		img := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Style(page).Children(func() { Morph(c, Options{Size: 40, Color: color}) })
+		img := ui.NewTester(func() {
+			ui.Column().Style(page).Children(func() { Morph(Options{Size: 40, Color: color}) })
 		}, 64, 64).Image()
 		want := color
 		if want == (style.Color{}) {
@@ -215,7 +215,7 @@ func TestOneOptions(t *testing.T) {
 			t.Error("two Options did not panic")
 		}
 	}()
-	ui.NewTester(func(c *ui.Context) { Arc(c, Options{}, Options{}) }, 32, 32)
+	ui.NewTester(func() { Arc(Options{}, Options{}) }, 32, 32)
 }
 
 func TestBezier(t *testing.T) {
@@ -235,11 +235,11 @@ func TestBezier(t *testing.T) {
 func TestBudget(t *testing.T) {
 	o := Options{}
 	for _, s := range All() {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Style(page).Children(func() {
-				ui.Text(c, "Waiting")
-				s.New(c, o).Label(s.Name)
-				ui.Text(c, "for the network")
+		tt := ui.NewTester(func() {
+			ui.Column().Style(page).Children(func() {
+				ui.Text("Waiting")
+				s.New(o).Label(s.Name)
+				ui.Text("for the network")
 			})
 		}, 120, 120)
 		tt.Frame()

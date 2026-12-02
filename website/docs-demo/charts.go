@@ -68,18 +68,18 @@ var (
 )
 
 func init() {
-	demo("chart", func(c *ui.Context) {
+	demo("chart", func() {
 		kind := ui.NewSignal(0)
 		d := newChartData()
-		ui.Row(c).Style(ui.Style{Direction: s.Horizontal, Gap: 12}).Children(func() {
-			ui.Segmented(c, kind, "Bars", "Line", "Stacked", "Donut").Label("Chart")
-			ui.Show(c, func() bool { return kind.Get() < 3 }, func() {
-				ui.Button(c, "Shuffle").OnClick(d.shuffle)
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 12}).Children(func() {
+			ui.Segmented(kind, "Bars", "Line", "Stacked", "Donut").Label("Chart")
+			ui.Show(func() bool { return kind.Get() < 3 }, func() {
+				ui.Button("Shuffle").OnClick(d.shuffle)
 			})
 		})
-		ui.Column(c).Style(chartBox).Children(func() {
-			ui.TabPanels(c, kind, func() { chartBars(c, d) }, func() { chartLine(c, d) },
-				func() { chartStacked(c, d) }, func() { chartDonut(c) })
+		ui.Column().Style(chartBox).Children(func() {
+			ui.TabPanels(kind, func() { chartBars(d) }, func() { chartLine(d) },
+				func() { chartStacked(d) }, func() { chartDonut() })
 		})
 	})
 }
@@ -95,8 +95,8 @@ func chartGrid(area ui.Element, ticks []chart.Tick) {
 }
 
 // chartLabel is the demo's axis labels.
-func chartLabel(c *ui.Context) func(chart.Side, chart.Tick) {
-	return func(side chart.Side, tick chart.Tick) { ui.Text(c, tick.Label).Style(axisLabel) }
+func chartLabel() func(chart.Side, chart.Tick) {
+	return func(side chart.Side, tick chart.Tick) { ui.Text(tick.Label).Style(axisLabel) }
 }
 
 // chartScale is the y scale of values up to the largest of vs, rounded.
@@ -109,25 +109,25 @@ func chartScale(vs []float64) chart.Linear {
 // other ticks; their bars follow the data within a scale, moving to their
 // new heights.
 
-func chartBars(c *ui.Context, d *chartData) {
+func chartBars(d *chartData) {
 	x := chart.NewBand(chartMonths...).Padding(0.35, 0.2)
 	y := ui.NewMemoFunc(func() chart.Linear { return chartScale(d.search.Get()) }, nil)
 	hi := ui.NewMemo(func() float64 { return y.Get().Ticks(4)[len(y.Get().Ticks(4))-1].Value })
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		hi.Get()
 		y := ui.Untrack(y.Peek)
 		ticks := y.Ticks(4)
-		chart.Plot(c, chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(), Gap: 6}, func(area ui.Element) {
 			chartGrid(area, ticks)
 			for i := range chartMonths {
-				ui.Box(c).Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, d.search.Get()[i])).With(barStyle) }).
+				ui.Box().Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, d.search.Get()[i])).With(barStyle) }).
 					Tooltip(func() string { return fmt.Sprintf("%s: %.0f visits", chartMonths[i], d.search.Get()[i]) })
 			}
 		}).Label("Visits by month").Style(plotStyle)
 	})
 }
 
-func chartLine(c *ui.Context, d *chartData) {
+func chartLine(d *chartData) {
 	x := chart.NewTime(chartDay, chartDay.Add(24*time.Hour))
 	sel := ui.NewSignal(-1)
 	xs := make([]float32, 13)
@@ -137,7 +137,7 @@ func chartLine(c *ui.Context, d *chartData) {
 	describe := func(i int) string {
 		return fmt.Sprintf("%s: %.1f °C", chartDay.Add(time.Duration(i)*2*time.Hour).Format("15:04"), d.temps.Peek()[i])
 	}
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		temps := d.temps.Get()
 		lo, hi := chart.Extent(temps...)
 		y := chart.NewLinear(lo, hi).Nice(4)
@@ -146,7 +146,7 @@ func chartLine(c *ui.Context, d *chartData) {
 		for i, v := range temps {
 			ys[i] = y.At(v)
 		}
-		chart.Plot(c, chart.Axes{Left: ticks, Bottom: x.Ticks(6), Label: chartLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(6), Label: chartLabel(), Gap: 6}, func(area ui.Element) {
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				t := p.Theme()
 				for _, tick := range ticks {
@@ -156,36 +156,36 @@ func chartLine(c *ui.Context, d *chartData) {
 				p.FillPath(chart.Area(r, xs, nil, ys, chart.CurveMonotone), t.Accent.Alpha(0.15))
 				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, t.Accent)
 			})
-			chart.Select(c, area, chart.Selection{Index: sel, Xs: func() []float32 { return xs }, Label: "Temperature on March 5", Describe: describe})
-			ui.Dynamic(c, func() {
+			chart.Select(area, chart.Selection{Index: sel, Xs: func() []float32 { return xs }, Label: "Temperature on March 5", Describe: describe})
+			ui.Dynamic(func() {
 				i := sel.Get()
 				if i < 0 {
 					return
 				}
-				chart.RuleX(c, xs[i], 1).Style(rule)
-				chart.Point(c, xs[i], ys[i], 10, 10).Style(pointStyle)
+				chart.RuleX(xs[i], 1).Style(rule)
+				chart.Point(xs[i], ys[i], 10, 10).Style(pointStyle)
 				h := s.Start
 				if xs[i] > 0.5 {
 					h = s.End
 				}
-				chart.Anchor(c, xs[i], 1, h, s.Start, func() { ui.Text(c, describe(i)).Style(tip) })
+				chart.Anchor(xs[i], 1, h, s.Start, func() { ui.Text(describe(i)).Style(tip) })
 			})
 		}).Style(plotStyle)
 	})
 }
 
-func chartStacked(c *ui.Context, d *chartData) {
+func chartStacked(d *chartData) {
 	x := chart.NewBand(chartMonths...).Padding(0.35, 0.2)
 	colors := []s.Color{s.Palette.Accent, s.Palette.Accent.Alpha(0.45)}
 	names := []string{"Search", "Direct"}
 	stacked := ui.NewMemoFunc(func() [][]chart.Segment {
 		return chart.Stack([][]float64{d.search.Get(), d.direct.Get()}, chart.StackStandard)
 	}, nil)
-	ui.Row(c).Style(legend).Children(func() {
+	ui.Row().Style(legend).Children(func() {
 		for s, name := range names {
-			ui.Row(c).Style(row.With(ui.Style{Gap: 6})).Children(func() {
-				ui.Box(c).Style(swatch.With(ui.Style{Background: colors[s]}))
-				ui.Text(c, name).Style(small)
+			ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+				ui.Box().Style(swatch.With(ui.Style{Background: colors[s]}))
+				ui.Text(name).Style(small)
 			})
 		}
 	})
@@ -197,15 +197,15 @@ func chartStacked(c *ui.Context, d *chartData) {
 		return chart.NewLinear(0, hi).Nice(4)
 	}, nil)
 	top := ui.NewMemo(func() float64 { ts := y.Get().Ticks(4); return ts[len(ts)-1].Value })
-	ui.Dynamic(c, func() {
+	ui.Dynamic(func() {
 		top.Get()
 		y := ui.Untrack(y.Peek)
 		ticks := y.Ticks(4)
-		chart.Plot(c, chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(c), Gap: 6}, func(area ui.Element) {
+		chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(), Gap: 6}, func(area ui.Element) {
 			chartGrid(area, ticks)
 			for s := range names {
 				for i := range chartMonths {
-					ui.Box(c).Style(func() ui.Style {
+					ui.Box().Style(func() ui.Style {
 						seg := stacked.Get()[s][i]
 						return chart.RectStyle(x.Band(i), y.Span(seg.Lo, seg.Hi)).With(ui.Style{Background: colors[s], Transition: barMove})
 					}).Tooltip(func() string {
@@ -218,7 +218,7 @@ func chartStacked(c *ui.Context, d *chartData) {
 	})
 }
 
-func chartDonut(c *ui.Context) {
+func chartDonut() {
 	slices := chart.Pie(chartShares, 0.03)
 	colors := make([]s.Color, len(slices))
 	for i := range colors {
@@ -226,9 +226,9 @@ func chartDonut(c *ui.Context) {
 	}
 	const inner, outer = 52, 88
 	hovered := ui.NewSignal(-1)
-	ui.Row(c).Style(donutRow).Children(func() {
+	ui.Row().Style(donutRow).Children(func() {
 		var ring ui.Element
-		ring = ui.Box(c).Style(ui.Style{Width: 2 * outer, Height: 2 * outer}).Label("Users by platform").
+		ring = ui.Box().Style(ui.Style{Width: 2 * outer, Height: 2 * outer}).Label("Users by platform").
 			OnPointerMove(func(x, y float32) {
 				i, ok := chart.SliceAt(slices, x-outer, y-outer, inner, outer)
 				if !ok {
@@ -251,21 +251,21 @@ func chartDonut(c *ui.Context) {
 					p.FillPath(chart.Sector(cx, cy, inner, out, s), colors[i])
 				}
 			}).Children(func() {
-			ui.Column(c).Style(donutMid).Children(func() {
+			ui.Column().Style(donutMid).Children(func() {
 				i := func() int { return max(hovered.Get(), 0) }
-				ui.Text(c, func() string { return fmt.Sprintf("%.0f%%", chartShares[i()]) }).Style(share)
-				ui.Text(c, func() string { return chartNames[i()] }).Style(small)
+				ui.Text(func() string { return fmt.Sprintf("%.0f%%", chartShares[i()]) }).Style(share)
+				ui.Text(func() string { return chartNames[i()] }).Style(small)
 			})
 		})
 		ui.Effect(func() {
 			hovered.Get()
 			ring.Repaint()
 		})
-		ui.Column(c).Style(ui.Style{Gap: 6}).Children(func() {
+		ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
 			for i, name := range chartNames {
-				ui.Row(c).Style(row).Children(func() {
-					ui.Box(c).Style(swatch.With(ui.Style{Background: colors[i]}))
-					ui.Text(c, fmt.Sprintf("%s  %.0f%%", name, chartShares[i])).Style(ui.Style{FontSize: 12})
+				ui.Row().Style(row).Children(func() {
+					ui.Box().Style(swatch.With(ui.Style{Background: colors[i]}))
+					ui.Text(fmt.Sprintf("%s  %.0f%%", name, chartShares[i])).Style(ui.Style{FontSize: 12})
 				})
 			}
 		})

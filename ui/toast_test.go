@@ -12,9 +12,10 @@ func TestToast(t *testing.T) {
 	var ctx *Context
 	undone := 0
 	closed := 0
-	tt := NewTester(func(c *Context) {
+	tt := NewTester(func() {
+		c := cur()
 		ctx = c
-		Button(c, "Save").OnClick(func() { c.Toast("Saved") })
+		Button("Save").OnClick(func() { c.Toast("Saved") })
 	}, 400, 300)
 	tt.Click("Save")
 	if !tt.HasText("Saved") {
@@ -78,10 +79,11 @@ func TestToast(t *testing.T) {
 func TestToastLetsThePointerThrough(t *testing.T) {
 	clicks := 0
 	var ctx *Context
-	tt := NewTester(func(c *Context) {
+	tt := NewTester(func() {
+		c := cur()
 		ctx = c
-		Column(c).Style(Style{Height: style.Fill, Justify: style.End}).Children(func() {
-			Button(c, "Corner").Style(Style{AlignSelf: style.Start}).OnClick(func() { clicks++ })
+		Column().Style(Style{Height: style.Fill, Justify: style.End}).Children(func() {
+			Button("Corner").Style(Style{AlignSelf: style.Start}).OnClick(func() { clicks++ })
 		})
 	}, 400, 300)
 	ctx.Toast("Hello")

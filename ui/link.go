@@ -10,14 +10,15 @@ var linkStyle = Style{TextColor: style.Palette.Accent, Cursor: style.CursorPoint
 // the theme's accent, it is underlined while the pointer is on it. With
 // an empty url, it does what its OnClick says:
 //
-//	ui.Link(c, "Learn more", "https://example.com")
-//	ui.Link(c, "Undo", "").OnClick(undo)
+//	ui.Link("Learn more", "https://example.com")
+//	ui.Link("Undo", "").OnClick(undo)
 //
 // A url that is a path, as "/notes/42" or "edit", goes to that page of
 // the Router showing the link. A link within a sentence is a run of a
 // RichText (Span.Link).
-func Link[V StringValue](c *Context, label V, url string) Element {
-	el := Text(c, label).baseStyle(linkStyle).Focusable().Role(RoleLink)
+func Link[V StringValue](label V, url string) Element {
+	c := cur()
+	el := Text(label).baseStyle(linkStyle).Focusable().Role(RoleLink)
 	if url != "" {
 		e, id := c.e, el.id
 		el.OnClick(func() {

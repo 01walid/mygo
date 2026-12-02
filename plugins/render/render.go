@@ -6,8 +6,8 @@
 //
 //	comp := render.Composition{
 //		Width: 1920, Height: 1080, FPS: 30, Frames: 90,
-//		View: func(c *ui.Context, f render.Frame) {
-//			ui.Text(c, "Hello").Style(func() ui.Style {
+//		View: func(f render.Frame) {
+//			ui.Text("Hello").Style(func() ui.Style {
 //				return ui.Style{FontSize: 96, Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
 //			})
 //		},
@@ -64,7 +64,7 @@ type Composition struct {
 	// frame, and its bindings read the frame (Frame.Index, Interpolate…),
 	// running again as it changes. It must show the same frame the same
 	// way each time, and read what it shares, never change it.
-	View func(c *ui.Context, f Frame)
+	View func(f Frame)
 
 	// Background fills the frames behind the view; zero is the theme's
 	// background. Transparent leaves what the view does not paint
@@ -371,7 +371,8 @@ func newSession(comp Composition) *session {
 	view := comp.View
 	bg, transparent := comp.Background, comp.Transparent
 	frame := Frame{Count: comp.Frames, FPS: float64(s.num) / float64(s.den), s: s}
-	s.rec = ui.NewRecorder(func(c *ui.Context) {
+	s.rec = ui.NewRecorder(func() {
+		c := ui.Current()
 		if transparent || bg != (style.Color{}) {
 			t := *c.Theme()
 			t.Background = bg
@@ -380,7 +381,7 @@ func newSession(comp Composition) *session {
 			}
 			c.SetTheme(&t)
 		}
-		view(c, frame)
+		view(frame)
 	}, ui.RecorderOptions{
 		Width: comp.Width, Height: comp.Height, Scale: comp.Scale,
 		Dark: comp.Dark, Preferences: comp.Preferences, Locale: comp.Locale,

@@ -98,7 +98,7 @@ type DiffState struct {
 	// comments of a review, as high as each asks; the other side of a
 	// split view leaves the room empty.
 	Annotations      []DiffAnnotation
-	RenderAnnotation func(c *ui.Context, a DiffAnnotation)
+	RenderAnnotation func(a DiffAnnotation)
 	// OnView runs as a frame lays the diff out with its view elsewhere
 	// than the last told: scrolled (ScrollY), resized (ViewportHeight),
 	// or the diff grown or shrunk (LineTop of a side's count of lines),
@@ -114,13 +114,13 @@ type DiffState struct {
 	// the part shows and does. A separator is as wide as the viewer, less
 	// the room of the scroll bar's track while the viewer scrolls, and 32
 	// DIPs high.
-	RenderSeparator    func(c *ui.Context, sep ui.Element, s *DiffSeparator)
-	RenderHunkActions  func(c *ui.Context, bar ui.Element, a *DiffHunkActions)
-	RenderGutterButton func(c *ui.Context, btn ui.Element, line DiffLineRange)
+	RenderSeparator    func(sep ui.Element, s *DiffSeparator)
+	RenderHunkActions  func(bar ui.Element, a *DiffHunkActions)
+	RenderGutterButton func(btn ui.Element, line DiffLineRange)
 	// RenderFindBar and RenderGoToLine build the bars of the sides'
 	// editors, as State's.
-	RenderFindBar  func(c *ui.Context, bar ui.Element, f *FindBar)
-	RenderGoToLine func(c *ui.Context, bar ui.Element, g *GoToLineBar)
+	RenderFindBar  func(bar ui.Element, f *FindBar)
+	RenderGoToLine func(bar ui.Element, g *GoToLineBar)
 
 	model diffModel
 	// changes is bumped as the changes found change, for the bindings

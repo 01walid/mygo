@@ -185,7 +185,7 @@ func (t *tipState) show(id nodeID) {
 			FontSize: e.theme.FontSize - 1,
 			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
 		}).Role(RoleTooltip)
-		Text(c, t.text)
+		Text(t.text)
 	})
 }
 

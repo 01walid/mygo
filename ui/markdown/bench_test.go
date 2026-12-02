@@ -22,8 +22,8 @@ var scroller = ui.Style{Width: style.Fill, Height: style.Fill, Overflow: style.S
 // window of 800 by 1000, as nothing changes.
 func BenchmarkViewSteady(b *testing.B) {
 	src := llm(b)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(scroller).Children(func() { View(c, src, nil) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(scroller).Children(func() { View(src, nil) })
 	}, 800, 1000)
 	b.ReportAllocs()
 	for b.Loop() {
@@ -39,8 +39,8 @@ func BenchmarkViewStream(b *testing.B) {
 	o := &Options{Reveal: &Reveal{Unit: AtOnce}}
 	text := ui.NewSignal(src[:16])
 	n := 16
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(scroller).Children(func() { Stream(c, text, false, o) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(scroller).Children(func() { Stream(text, false, o) })
 	}, 800, 1000)
 	b.ReportAllocs()
 	for b.Loop() {

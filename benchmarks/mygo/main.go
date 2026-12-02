@@ -49,8 +49,9 @@ func env(name string, fallback int) int {
 // frames it is painted in: while the run wants more, it asks for the next
 // and has step take the scene's step before it (Context.Post), so that
 // every frame of the run shows a change.
-func (r *recorder) view(c *ui.Context, step func()) {
-	ui.Box(c).Style(ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Width: 1, Height: 1}).
+func (r *recorder) view(step func()) {
+	c := ui.Current()
+	ui.Box().Style(ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Width: 1, Height: 1}).
 		Draw(func(p *ui.Painter, _ ui.Rect) {
 			if r.tick() {
 				p.AnimationFrame()
@@ -117,14 +118,14 @@ var (
 )
 
 // counter: the smallest app, for starting and idling.
-func counter(c *ui.Context) {
+func counter() {
 	n := ui.NewSignal(0)
-	ui.Column(c).Style(center).Children(func() {
-		ui.Textf(c, "%d", n).Style(big)
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "−").Label("Decrement").Style(square).OnClick(func() { n.Update(dec) })
-			ui.Button(c, "Reset").OnClick(func() { n.Set(0) })
-			ui.Button(c, "+").Label("Increment").Style(square).OnClick(func() { n.Update(inc) })
+	ui.Column().Style(center).Children(func() {
+		ui.Textf("%d", n).Style(big)
+		ui.Row().Style(row).Children(func() {
+			ui.Button("−").Label("Decrement").Style(square).OnClick(func() { n.Update(dec) })
+			ui.Button("Reset").OnClick(func() { n.Set(0) })
+			ui.Button("+").Label("Increment").Style(square).OnClick(func() { n.Update(inc) })
 		})
 	})
 }
@@ -140,25 +141,25 @@ var (
 
 // list: 100,000 rows of text, scrolling 8 DIPs a frame. The list makes
 // only the rows in view, and as it scrolls, those that come into it.
-func list(rec *recorder) func(c *ui.Context) {
+func list(rec *recorder) func() {
 	items := make([]int, 100_000)
 	for i := range items {
 		items[i] = i
 	}
-	return func(c *ui.Context) {
+	return func() {
 		var l *ui.ListElement[int, int]
-		ui.Box(c).Style(fill).Children(func() {
-			l = ui.List(c, items, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
-				ui.Row(c).Style(listRow).Children(func() {
-					ui.Column(c).Style(grow).Children(func() {
-						ui.Textf(c, "Item %d", i).Style(itemText)
-						ui.Text(c, words(i+1, 6)).Style(itemSub)
+		ui.Box().Style(fill).Children(func() {
+			l = ui.List(items, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+				ui.Row().Style(listRow).Children(func() {
+					ui.Column().Style(grow).Children(func() {
+						ui.Textf("Item %d", i).Style(itemText)
+						ui.Text(words(i+1, 6)).Style(itemSub)
 					})
-					ui.Textf(c, "%.2f", cellValue(i, 0)).Style(itemText)
+					ui.Textf("%.2f", cellValue(i, 0)).Style(itemText)
 				})
 			}).RowHeight(40).RowStyle(listRows).Style(bare)
 		})
-		rec.view(c, func() { l.ScrollBy(8) })
+		rec.view(func() { l.ScrollBy(8) })
 	}
 }
 
@@ -174,23 +175,23 @@ var (
 // grid: 600 cells of a live dashboard, each changing every frame. Each
 // cell's text and color follow the frame's signal: a frame runs their
 // bindings, which change those two properties alone.
-func grid(rec *recorder) func(c *ui.Context) {
-	return func(c *ui.Context) {
+func grid(rec *recorder) func() {
+	return func() {
 		frame := ui.NewSignal(0)
-		ui.Column(c).Style(fill).Children(func() {
+		ui.Column().Style(fill).Children(func() {
 			for r := range 30 {
-				ui.Row(c).Style(cellRow).Children(func() {
+				ui.Row().Style(cellRow).Children(func() {
 					for col := range 20 {
 						i := r*20 + col
 						v := ui.NewMemo(func() float64 { return cellValue(i, frame.Get()) })
-						ui.Box(c).Style(func() ui.Style { return cellStyle(v.Get()) }).Children(func() {
-							ui.Textf(c, "%.2f", v).Style(cellText)
+						ui.Box().Style(func() ui.Style { return cellStyle(v.Get()) }).Children(func() {
+							ui.Textf("%.2f", v).Style(cellText)
 						})
 					}
 				})
 			}
 		})
-		rec.view(c, func() { frame.Update(inc) })
+		rec.view(func() { frame.Update(inc) })
 	}
 }
 
@@ -212,20 +213,20 @@ var (
 // document: 40 paragraphs wrapping to a width that changes every frame, as
 // when a window of text is resized. The column's width follows the frame;
 // its paragraphs keep their shaping and break their lines anew.
-func document(rec *recorder, paragraphs []string) func(c *ui.Context) {
-	return func(c *ui.Context) {
+func document(rec *recorder, paragraphs []string) func() {
+	return func() {
 		frame := ui.NewSignal(0)
-		ui.ScrollView(c).Style(fill).Children(func() {
-			ui.Column(c).Style(func() ui.Style {
+		ui.ScrollView().Style(fill).Children(func() {
+			ui.Column().Style(func() ui.Style {
 				width := float32(math.Round(600 + 150*math.Sin(float64(frame.Get())/30)))
 				return page.With(ui.Style{Width: s.Length(width)})
 			}).Children(func() {
 				for _, p := range paragraphs {
-					ui.Text(c, p).Style(paragraph)
+					ui.Text(p).Style(paragraph)
 				}
 			})
 		})
-		rec.view(c, func() { frame.Update(inc) })
+		rec.view(func() { frame.Update(inc) })
 	}
 }
 

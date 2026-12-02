@@ -35,29 +35,29 @@ var rows = func() []int {
 	return r
 }()
 
-func view(c *ui.Context) {
+func view() {
 	switch mode {
 	case "type":
 		text := ui.NewSignal(strings.Repeat("The quick brown fox jumps over the lazy dog. ", 40))
-		ui.Column(c).Style(padded).Children(func() {
-			ui.TextArea(c, text).Label("Text").Style(area).Focus()
+		ui.Column().Style(padded).Children(func() {
+			ui.TextArea(text).Label("Text").Style(area).Focus()
 		})
 	case "scroll":
-		ui.List(c, rows, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
-			ui.Row(c).Style(heights[i%3]).Children(func() {
-				ui.Textf(c, "Row %d", i).Style(grow)
-				ui.Text(c, "detail").Style(muted)
+		ui.List(rows, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+			ui.Row().Style(heights[i%3]).Children(func() {
+				ui.Textf("Row %d", i).Style(grow)
+				ui.Text("detail").Style(muted)
 			})
 		}).Label("Rows").Style(grow)
 	case "anim":
-		ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
 			// A box crossing the window every second, a frame each refresh.
 			x := float32(p.Now().UnixNano()%1e9) / 1e9 * (r.W - 80)
 			p.Fill(ui.Rect{X: r.X + x, Y: r.Y + 100, W: 80, H: 80}, p.Theme().Accent, 8)
 			p.AnimationFrame()
 		})
 	case "heavy":
-		ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
 			// The same with large boxes casting wide shadows, which keep
 			// the GPU busy several milliseconds a frame.
 			t := float32(p.Now().UnixNano()%1e9) / 1e9
@@ -73,13 +73,13 @@ func view(c *ui.Context) {
 		// The box follows the pointer that presses it by its pose, which
 		// moves what it paints without laying anything out.
 		var from, at ui.Point
-		ui.Box(c).Style(fill).Children(func() {
-			ui.Column(c).Style(fill).Children(func() {
+		ui.Box().Style(fill).Children(func() {
+			ui.Column().Style(fill).Children(func() {
 				for i := range 30 {
-					ui.Textf(c, "Row %d of the content under the box", i)
+					ui.Textf("Row %d of the content under the box", i)
 				}
 			})
-			ui.Box(c).Label("Box").Style(func() ui.Style {
+			ui.Box().Label("Box").Style(func() ui.Style {
 				o := offset.Get()
 				return box.With(ui.Style{Pose: style.Pose{X: o.X, Y: o.Y}})
 			}).OnPointer(func(ev ui.PointerEvent) {

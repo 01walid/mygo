@@ -10,19 +10,19 @@ import (
 
 // popoverApp is a view with a button toggling a popover, and others
 // around it.
-func popoverApp(open *Signal[bool], clicks *[]string) func(c *Context) {
-	return func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
-			Row(c).Style(Style{Gap: 200}).Children(func() {
-				more := Button(c, "More").OnClick(func() { open.Set(!open.Peek()) })
-				Popover(c, more, open, func(panel Element) {
-					Button(c, "Rename").OnClick(func() { *clicks = append(*clicks, "rename"); open.Set(false) })
-					Button(c, "Duplicate").OnClick(func() { *clicks = append(*clicks, "duplicate") })
+func popoverApp(open *Signal[bool], clicks *[]string) func() {
+	return func() {
+		Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+			Row().Style(Style{Gap: 200}).Children(func() {
+				more := Button("More").OnClick(func() { open.Set(!open.Peek()) })
+				Popover(more, open, func(panel Element) {
+					Button("Rename").OnClick(func() { *clicks = append(*clicks, "rename"); open.Set(false) })
+					Button("Duplicate").OnClick(func() { *clicks = append(*clicks, "duplicate") })
 				})
-				Button(c, "Other").OnClick(func() { *clicks = append(*clicks, "other") })
+				Button("Other").OnClick(func() { *clicks = append(*clicks, "other") })
 			})
 			for i := range 20 {
-				Text(c, "line "+string(rune('a'+i)))
+				Text("line " + string(rune('a'+i)))
 			}
 		})
 	}
@@ -96,12 +96,12 @@ func TestPopoverOnlyMakesItsNodes(t *testing.T) {
 
 func TestPopoverFlips(t *testing.T) {
 	open := NewSignal(true)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Height: style.Fill, Justify: style.End, Align: style.End}).Children(func() {
-			b := Button(c, "Anchor")
-			Popover(c, b, open, func(panel Element) {
+	tt := NewTester(func() {
+		Column().Style(Style{Height: style.Fill, Justify: style.End, Align: style.End}).Children(func() {
+			b := Button("Anchor")
+			Popover(b, open, func(panel Element) {
 				panel.Style(Style{Width: 200, Height: 100}).Label("Panel")
-				Text(c, "In the panel")
+				Text("In the panel")
 			})
 		})
 	}, 300, 300)
@@ -136,16 +136,16 @@ func TestPopoverTabAndFocusReturn(t *testing.T) {
 func TestDialog(t *testing.T) {
 	open := NewSignal(false)
 	var got []string
-	tt := NewTester(func(c *Context) {
-		Shortcut(c, 0, KeyN, func() { got = append(got, "n") })
-		Column(c).Children(func() {
-			Button(c, "Open").OnClick(func() { open.Set(true) })
-			Button(c, "Behind").OnClick(func() { got = append(got, "behind") })
+	tt := NewTester(func() {
+		Shortcut(0, KeyN, func() { got = append(got, "n") })
+		Column().Children(func() {
+			Button("Open").OnClick(func() { open.Set(true) })
+			Button("Behind").OnClick(func() { got = append(got, "behind") })
 		})
-		Dialog(c, open, func(panel Element) {
-			Text(c, "Rename")
-			Button(c, "One")
-			Button(c, "Two")
+		Dialog(open, func(panel Element) {
+			Text("Rename")
+			Button("One")
+			Button("Two")
 		})
 	}, 400, 400)
 	tt.Key(0, KeyTab)
@@ -186,8 +186,8 @@ func TestDialog(t *testing.T) {
 func TestAlertDialog(t *testing.T) {
 	open := NewSignal(true)
 	var got []string
-	tt := NewTester(func(c *Context) {
-		AlertDialog(c, open, "Delete?", "You can't undo this.",
+	tt := NewTester(func() {
+		AlertDialog(open, "Delete?", "You can't undo this.",
 			AlertButton{Label: "Cancel", OnClick: func() { got = append(got, "cancel") }},
 			AlertButton{Label: "Delete", Destructive: true, OnClick: func() { got = append(got, "delete") }})
 	}, 500, 400)
@@ -211,11 +211,11 @@ func TestAlertDialog(t *testing.T) {
 }
 
 func TestTooltip(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Padding: style.Pad(60, 20), Gap: 0, Align: style.Start}).Children(func() {
-			Button(c, "Save").Tooltip("Saves the file")
-			Button(c, "Open").Tooltip("Opens a file")
-			Button(c, "Plain")
+	tt := NewTester(func() {
+		Row().Style(Style{Padding: style.Pad(60, 20), Gap: 0, Align: style.Start}).Children(func() {
+			Button("Save").Tooltip("Saves the file")
+			Button("Open").Tooltip("Opens a file")
+			Button("Plain")
 		})
 	}, 400, 300)
 	tt.Hover("Save")
@@ -266,10 +266,10 @@ func TestTooltip(t *testing.T) {
 }
 
 func TestTooltipInnermostAndDisabled(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Tooltip("Outer tip").Children(func() {
-			Button(c, "Commit").Disabled(true).Tooltip("Stage changes to commit them")
-			Text(c, "plain text")
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Tooltip("Outer tip").Children(func() {
+			Button("Commit").Disabled(true).Tooltip("Stage changes to commit them")
+			Text("plain text")
 		})
 	}, 400, 300)
 	tt.Hover("Commit")
@@ -289,15 +289,16 @@ func TestTooltipInnermostAndDisabled(t *testing.T) {
 }
 
 func TestTooltipThemeDelayAndBudget(t *testing.T) {
-	tt := NewTester(func(c *Context) {
+	tt := NewTester(func() {
+		c := cur()
 		th := *c.Theme()
 		th.TooltipDelay = 200 * time.Millisecond
 		c.SetTheme(&th)
-		Column(c).Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
+		Column().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
 			for i := range 100 {
-				Button(c, "b"+string(rune('a'+i%26))+string(rune('a'+i/26)))
+				Button("b" + string(rune('a'+i%26)) + string(rune('a'+i/26)))
 			}
-			Button(c, "Save").Tooltip("Saves the file")
+			Button("Save").Tooltip("Saves the file")
 		})
 	}, 400, 4000)
 	tt.Hover("Save")
@@ -318,13 +319,13 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 
 func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
 	open := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(40)}).Children(func() {
-			Button(c, "row").Tooltip("A row's tooltip")
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(40)}).Children(func() {
+			Button("row").Tooltip("A row's tooltip")
 		})
-		Dialog(c, open, func(panel Element) {
-			Text(c, "A dialog")
-			TextInput(c, NewSignal("")).Placeholder("Field")
+		Dialog(open, func(panel Element) {
+			Text("A dialog")
+			TextInput(NewSignal("")).Placeholder("Field")
 		})
 	}, 640, 480)
 	tt.Hover("row")
@@ -350,11 +351,11 @@ func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
 func TestListInDialogFollowsItems(t *testing.T) {
 	q := NewSignal("")
 	open := NewSignal(true)
-	tt := NewTester(func(c *Context) {
-		Dialog(c, open, func(panel Element) {
+	tt := NewTester(func() {
+		Dialog(open, func(panel Element) {
 			shown := NewSignalFunc([]string{"a", "b", "c"}, nil)
-			List(c, shown, func(s string) string { return s }, func(c *Context, s string, r ListRow) {
-				Text(c, "row "+s)
+			List(shown, func(s string) string { return s }, func(s string, r ListRow) {
+				Text("row " + s)
 			}).Style(Style{Height: style.Px(200)})
 			Effect(func() {
 				if x := q.Get(); x != "" {

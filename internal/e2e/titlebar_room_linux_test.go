@@ -25,13 +25,14 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 480, Height: 220,
 		TitleBarStyle:  mygo.TitleBarHidden,
 		TitleBarHeight: 50,
-		Content: ui.View(func(c *ui.Context) {
+		Content: ui.View(func() {
+			c := ui.Current()
 			bar = c.TitleBar()
-			ui.Row(c).Style(func() ui.Style {
+			ui.Row().Style(func() ui.Style {
 				b := bar.Get()
 				return ui.Style{Height: style.Length(b.Height), NoShrink: true, Padding: style.Pad(0, b.Right+16, 0, b.Left+14), Align: style.Center}
 			}).DragWindow().Children(func() {
-				ui.Text(c, "room")
+				ui.Text("room")
 			})
 		}),
 	})

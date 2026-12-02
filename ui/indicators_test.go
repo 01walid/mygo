@@ -11,8 +11,8 @@ import (
 func TestBreadcrumbs(t *testing.T) {
 	path := NewSignalFunc([]string{"Macintosh HD", "Users", "ada", "Documents"}, slices.Equal)
 	chosen := -1
-	tt := NewTester(func(c *Context) {
-		Breadcrumbs(c, path, func(i int) {
+	tt := NewTester(func() {
+		Breadcrumbs(path, func(i int) {
 			chosen = i
 			path.Set(path.Peek()[:i+1])
 		}).Label("Path")
@@ -37,10 +37,10 @@ func TestBreadcrumbs(t *testing.T) {
 
 func TestStepper(t *testing.T) {
 	v := NewSignal(1.0)
-	tt := NewTester(func(c *Context) {
-		Row(c).Children(func() {
-			Textf(c, "%v", v)
-			Stepper(c, v, 0, 3, 1).Label("Copies")
+	tt := NewTester(func() {
+		Row().Children(func() {
+			Textf("%v", v)
+			Stepper(v, 0, 3, 1).Label("Copies")
 		})
 	}, 300, 100)
 	tt.Click("Increment")
@@ -67,10 +67,10 @@ func TestStepper(t *testing.T) {
 func TestMeterAndRating(t *testing.T) {
 	used := NewSignal(50.0)
 	stars := NewSignal(2)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Gap: 8, Align: style.Start}).Children(func() {
-			Meter(c, used, 0, 100, &MeterLevels{Warning: 80, Critical: 95}).Label("Disk").Style(Style{Width: 200})
-			Rating(c, stars, 5).Label("Stars")
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+			Meter(used, 0, 100, &MeterLevels{Warning: 80, Critical: 95}).Label("Disk").Style(Style{Width: 200})
+			Rating(stars, 5).Label("Stars")
 		})
 	}, 300, 100)
 	if c := (&MeterLevels{Warning: 80, Critical: 95}).color(90); c != style.Palette.Warning {
@@ -112,10 +112,10 @@ func TestMeterAndRating(t *testing.T) {
 }
 
 func TestAvatar(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Row(c).Children(func() {
-			Avatar(c, "Ada Lovelace", nil)
-			Avatar(c, "grace", nil)
+	tt := NewTester(func() {
+		Row().Children(func() {
+			Avatar("Ada Lovelace", nil)
+			Avatar("grace", nil)
 		})
 	}, 300, 100)
 	if !tt.HasText("AL") || !tt.HasText("G") {

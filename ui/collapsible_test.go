@@ -10,13 +10,13 @@ import (
 
 func TestCollapsible(t *testing.T) {
 	open := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Gap: 8}).Children(func() {
-			Collapsible(c, "Advanced", open, func() {
-				Text(c, "Inside")
-				Button(c, "Inner")
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 8}).Children(func() {
+			Collapsible("Advanced", open, func() {
+				Text("Inside")
+				Button("Inner")
 			})
-			Button(c, "After")
+			Button("After")
 		})
 	}, 400, 400)
 	if tt.HasText("Inside") {
@@ -50,11 +50,11 @@ func TestCollapsible(t *testing.T) {
 
 func TestAccordion(t *testing.T) {
 	general, privacy, advanced := NewSignal(true), NewSignal(false), NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Accordion(c, func() {
-			AccordionItem(c, "General", general, func() { Button(c, "Save") })
-			AccordionItem(c, "Privacy", privacy, func() { Text(c, "Tracking") })
-			AccordionItem(c, "Advanced", advanced, func() { Text(c, "Logs") })
+	tt := NewTester(func() {
+		Accordion(func() {
+			AccordionItem("General", general, func() { Button("Save") })
+			AccordionItem("Privacy", privacy, func() { Text("Tracking") })
+			AccordionItem("Advanced", advanced, func() { Text("Logs") })
 		})
 	}, 400, 400)
 	if !tt.HasText("Save") || tt.HasText("Tracking") {
@@ -102,11 +102,11 @@ func TestAccordion(t *testing.T) {
 // scroll to the one that gets the focus.
 func TestAccordionDisabledAndScroll(t *testing.T) {
 	shut := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Accordion(c, func() {
-			AccordionItem(c, "One", shut, func() {})
-			AccordionItem(c, "Two", shut, func() {}).Disabled(true)
-			AccordionItem(c, "Three", shut, func() {})
+	tt := NewTester(func() {
+		Accordion(func() {
+			AccordionItem("One", shut, func() {})
+			AccordionItem("Two", shut, func() {}).Disabled(true)
+			AccordionItem("Three", shut, func() {})
 		})
 	}, 200, 200)
 	tt.Click("Two")
@@ -120,12 +120,12 @@ func TestAccordionDisabledAndScroll(t *testing.T) {
 	}
 	var opens [20]*Signal[bool]
 	var sc Element
-	tt = NewTester(func(c *Context) {
-		sc = ScrollView(c).Style(Style{Height: 100, Width: 200}).Children(func() {
-			Accordion(c, func() {
+	tt = NewTester(func() {
+		sc = ScrollView().Style(Style{Height: 100, Width: 200}).Children(func() {
+			Accordion(func() {
 				for i := range opens {
 					opens[i] = NewSignal(false)
-					AccordionItem(c, fmt.Sprintf("Section %c", 'A'+i), opens[i], func() {})
+					AccordionItem(fmt.Sprintf("Section %c", 'A'+i), opens[i], func() {})
 				}
 			})
 		})
@@ -143,15 +143,15 @@ func TestAccordionDisabledAndScroll(t *testing.T) {
 
 func TestToolbar(t *testing.T) {
 	clicks := 0
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
-			Toolbar(c, func() {
-				Button(c, "Bold").OnClick(func() { clicks++ })
-				Button(c, "Italic")
-				Spacer(c)
-				Button(c, "Share").Style(Style{Background: style.Palette.Accent})
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Toolbar(func() {
+				Button("Bold").OnClick(func() { clicks++ })
+				Button("Italic")
+				Spacer()
+				Button("Share").Style(Style{Background: style.Palette.Accent})
 			}).Label("Format").Style(Style{Width: style.Fill})
-			Button(c, "After")
+			Button("After")
 		})
 	}, 500, 200)
 	tt.Click("Bold")

@@ -238,7 +238,7 @@ func TestTrayDark(t *testing.T) {
 func TestFlyoutBackgroundColor(t *testing.T) {
 	parent, _ := testWindow(t, WindowOptions{})
 	light, dark := platform.Color{R: 0xf6, G: 0xf7, B: 0xf9, A: 255}, platform.Color{R: 0x0f, G: 0x11, B: 0x15, A: 255}
-	_, fw := testFlyout(t, FlyoutOptions{Parent: parent, BackgroundColor: "light-dark(#f6f7f9, #0f1115)", Content: ui.View(func(c *ui.Context) {})})
+	_, fw := testFlyout(t, FlyoutOptions{Parent: parent, BackgroundColor: "light-dark(#f6f7f9, #0f1115)", Content: ui.View(func() {})})
 	if o := fw.Opts; o.Transparent || o.BackgroundColor == nil || *o.BackgroundColor != light {
 		t.Errorf("background options %+v, want opaque %v", o, light)
 	}
@@ -252,7 +252,7 @@ func TestFlyoutBackgroundColor(t *testing.T) {
 // TestFlyoutGlass passes a flyout's glass and corners to its window.
 func TestFlyoutGlass(t *testing.T) {
 	parent, _ := testWindow(t, WindowOptions{})
-	_, fw := testFlyout(t, FlyoutOptions{Parent: parent, Vibrancy: VibrancyGlassClear, CornerRadius: 12, Content: ui.View(func(c *ui.Context) {})})
+	_, fw := testFlyout(t, FlyoutOptions{Parent: parent, Vibrancy: VibrancyGlassClear, CornerRadius: 12, Content: ui.View(func() {})})
 	if o := fw.Opts; o.Vibrancy != "glass-clear" || o.Flyout == nil || o.Flyout.Radius != 12 {
 		t.Errorf("vibrancy %q, flyout %+v", o.Vibrancy, o.Flyout)
 	}
@@ -267,7 +267,7 @@ func TestFlyoutOptions(t *testing.T) {
 		Gap:       4,
 		Width:     150,
 		Focusable: true,
-		Content:   ui.View(func(c *ui.Context) {}),
+		Content:   ui.View(func() {}),
 	})
 	o := fw.Opts
 	want := platform.Flyout{Anchor: platform.Rect{X: 10, Y: 20, Width: 80, Height: 24}, Side: platform.SideRight, Align: platform.AlignEnd, Gap: 4, Focusable: true}
@@ -298,10 +298,10 @@ func TestFlyoutOptions(t *testing.T) {
 func TestFlyoutWebViewEscape(t *testing.T) {
 	parent, _ := testWindow(t, WindowOptions{})
 	view := ui.NewSignalFunc[*WebView](nil, nil)
-	fl, fw := testFlyout(t, FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {
-		ui.Dynamic(c, func() {
+	fl, fw := testFlyout(t, FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func() {
+		ui.Dynamic(func() {
 			if v := view.Get(); v != nil {
-				ui.WebView(c, v).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+				ui.WebView(v).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 			}
 		})
 	})})

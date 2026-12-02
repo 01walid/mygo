@@ -9,7 +9,7 @@ import (
 // blocks of code. What it leaves zero takes the value of DefaultTheme, so
 // that a theme sets only what it changes:
 //
-//	richtext.Editor(c, doc, richtext.EditorOptions{Theme: &richtext.Theme{Link: s.Hex("#7c3aed")}})
+//	richtext.Editor(doc, richtext.EditorOptions{Theme: &richtext.Theme{Link: s.Hex("#7c3aed")}})
 //
 // Its colors may be the window theme's (style.Palette), which follow its
 // appearance. Lengths in ems are times the editor's font size

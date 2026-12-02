@@ -15,7 +15,7 @@ import (
 )
 
 // renderView renders a view width×height DIPs at scale.
-func renderView(view func(c *Context), width, height int, scale float32) *image.RGBA {
+func renderView(view func(), width, height int, scale float32) *image.RGBA {
 	t := NewTester(view, float32(width), float32(height))
 	t.SetScale(scale)
 	return t.Image()
@@ -25,8 +25,8 @@ func renderView(view func(c *Context), width, height int, scale float32) *image.
 // twice the pixels, wider than the mask atlas: they draw from end to end.
 func TestPathsLargerThanAMaskDraw(t *testing.T) {
 	blue := style.RGB(20, 60, 230)
-	img := renderView(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	img := renderView(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var line, band Path
 			line.MoveTo(10, 20).LineTo(2490, 20)
 			p.StrokePath(&line, 4, blue)
@@ -48,8 +48,8 @@ func TestPathsLargerThanAMaskDraw(t *testing.T) {
 // TestTiledPathsMatchOneMask draws paths from one mask each, and again in
 func TestTiledPathsMatchOneMask(t *testing.T) {
 	blue, red := style.RGB(20, 60, 230), style.RGB(230, 40, 20)
-	view := func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	view := func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var star, ring, wave, frame Path
 			star.MoveTo(60, 8).LineTo(92, 110).LineTo(8, 46).LineTo(112, 46).LineTo(28, 110).Close()
 			p.FillPath(&star, blue)
@@ -81,7 +81,7 @@ func TestTiledPathsMatchOneMask(t *testing.T) {
 	}
 }
 
-func coverage(view func(c *Context), w, h int) *image.RGBA {
+func coverage(view func(), w, h int) *image.RGBA {
 	tt := NewTester(view, float32(w), float32(h))
 	tt.SetScale(2)
 	s := tt.h.last
@@ -94,8 +94,8 @@ func coverage(view func(c *Context), w, h int) *image.RGBA {
 // TestLargePathsDrawOnlyWhatShows draws paths tens of thousands of pixels
 func TestLargePathsDrawOnlyWhatShows(t *testing.T) {
 	blue := style.RGB(20, 60, 230)
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var square, line, diagonal Path
 			square.MoveTo(-9000, -9000).LineTo(9000, -9000).LineTo(9000, 9000).LineTo(-9000, 9000).Close()
 			p.FillPath(&square, style.RGB(230, 230, 230))
@@ -170,9 +170,9 @@ func TestStrokeStylesMatchSVG(t *testing.T) {
 	}
 	svg.WriteString(`</svg>`)
 	icon := MustParseSVG([]byte(svg.String()))
-	draw := func(viaSVG bool) func(c *Context) {
-		return func(c *Context) {
-			Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	draw := func(viaSVG bool) func() {
+		return func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 				if viaSVG {
 					p.Icon(icon, Rect{0, 0, float32(w), float32(h)}, style.RGB(0, 0, 0))
 					return
@@ -209,8 +209,8 @@ func TestStrokeStylesMatchSVG(t *testing.T) {
 // TestDashesStayAsTrimmed trims a dashed line, from its start and from its
 func TestDashesStayAsTrimmed(t *testing.T) {
 	var from, to float32 = 0, 1
-	view := func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	view := func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var line Path
 			line.MoveTo(10, 10).LineTo(110, 10).LineTo(110, 30).Dash(3, 7, 4).Cap(ButtCap).Trim(from, to)
 			p.StrokePath(&line, 4, style.RGB(0, 0, 0))
@@ -250,8 +250,8 @@ func TestDashesStayAsTrimmed(t *testing.T) {
 
 // TestStrokeStylesHaveMasksOfTheirOwn strokes a path at whole DIPs apart,
 func TestStrokeStylesHaveMasksOfTheirOwn(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 			for i, st := range []func(*Path){
 				func(*Path) {},
 				func(p *Path) { p.Cap(ButtCap) },
@@ -278,8 +278,8 @@ func TestStrokeStylesHaveMasksOfTheirOwn(t *testing.T) {
 
 // TestMiterLimitsOfOtherJoinsShareAMask strokes a path with round joins
 func TestMiterLimitsOfOtherJoinsShareAMask(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 			for i, join := range []LineJoin{RoundJoin, RoundJoin, BevelJoin, BevelJoin} {
 				var path Path
 				y := float32(10 + 30*i)
@@ -299,8 +299,8 @@ func TestMiterLimitsOfOtherJoinsShareAMask(t *testing.T) {
 
 // TestCapsOfLinesOfNoLength strokes subpaths of no length: a round cap
 func TestCapsOfLinesOfNoLength(t *testing.T) {
-	img := coverage(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	img := coverage(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var dot, square, none Path
 			dot.MoveTo(10, 10).LineTo(50, 10).MoveTo(30, 10).LineTo(30, 10)
 			p.StrokePath(&dot, 6, style.RGB(0, 0, 0))
@@ -327,8 +327,8 @@ func TestCapsOfLinesOfNoLength(t *testing.T) {
 
 // TestMiterMasksReachAsFarAsTheirPoints strokes a square with miter joins
 func TestMiterMasksReachAsFarAsTheirPoints(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 			var square Path
 			square.MoveTo(100, 100).LineTo(200, 100).LineTo(200, 200).LineTo(100, 200).Close()
 			p.StrokePath(square.Join(MiterJoin).MiterLimit(100), 10, style.RGB(20, 60, 230))
@@ -344,8 +344,8 @@ func TestMiterMasksReachAsFarAsTheirPoints(t *testing.T) {
 
 // TestDottedLines dashes lines with dashes of no length, which show as
 func TestDottedLines(t *testing.T) {
-	img := coverage(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	img := coverage(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var dots, gap Path
 			dots.MoveTo(10, 10).LineTo(90, 10).Dash(0, 0, 8)
 			p.StrokePath(&dots, 4, style.RGB(0, 0, 0))
@@ -375,8 +375,8 @@ func TestDashesTurnAroundClosedSubpaths(t *testing.T) {
 	square := func(p *Path, x float32) *Path {
 		return p.MoveTo(x+10, 10).LineTo(x+50, 10).LineTo(x+50, 50).LineTo(x+10, 50).Close().Cap(ButtCap).Join(MiterJoin)
 	}
-	img := coverage(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	img := coverage(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var through, long, whole Path
 			// 160 DIPs around, ten patterns: the first starts 4 into a
 			// dash, and the last ends there.
@@ -401,8 +401,8 @@ func TestDashesTurnAroundClosedSubpaths(t *testing.T) {
 func TestStrokesPastTheCutsDrawWhole(t *testing.T) {
 	defer func(most int) { strokeCutsMax = most }(strokeCutsMax)
 	strokeCutsMax = 10
-	img := coverage(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	img := coverage(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 			var lines Path
 			lines.MoveTo(10, 10).LineTo(90, 10).MoveTo(10, 30).LineTo(90, 30).Dash(0, 2, 2).Cap(ButtCap)
 			p.StrokePath(&lines, 4, style.RGB(0, 0, 0))
@@ -421,8 +421,8 @@ func TestStrokesPastTheCutsDrawWhole(t *testing.T) {
 
 // TestDashOffsetsAPatternApartShareAMask strokes a dashed line with
 func TestDashOffsetsAPatternApartShareAMask(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 			for i, offset := range []float32{1, 10, -8} {
 				var line Path
 				y := float32(10 + 20*i)
@@ -458,9 +458,9 @@ func TestFillRule(t *testing.T) {
 	blue := style.RGB(20, 60, 230)
 	isBlue := func(c color.RGBA) bool { return c.B > 180 && c.R < 120 }
 	isWhite := func(c color.RGBA) bool { return c.R > 240 && c.G > 240 && c.B > 240 }
-	view := func(rule FillRule) func(c *Context) {
-		return func(c *Context) {
-			Box(c).Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+	view := func(rule FillRule) func() {
+		return func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
 				var ring Path
 				ring.MoveTo(0, 0).LineTo(100, 0).LineTo(100, 100).LineTo(0, 100).Close()
 				ring.MoveTo(25, 25).LineTo(75, 25).LineTo(75, 75).LineTo(25, 75).Close()
@@ -549,8 +549,8 @@ func TestPathContains(t *testing.T) {
 }
 
 func polylineTester(points [][2]float32, fast bool, color style.Color, scale float32) *Tester {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 			p.Clip(Rect{X: 5, Y: 5, W: 190, H: 90}, 0, func() {
 				if fast {
 					saved := gpuLines
@@ -570,8 +570,8 @@ func TestStrokePolylineFallback(t *testing.T) {
 	points := [][2]float32{{10, 20}, {30, 70}, {60, 20}, {60, 20}, {80, 60}, {nan, nan}, {110, 25}, {170, 60}}
 	for _, color := range []style.Color{style.RGB(20, 60, 230), style.RGBA(20, 60, 230, .4)} {
 		got := polylineTester(points, false, color, 2)
-		want := NewTester(func(c *Context) {
-			Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+		want := NewTester(func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 				var path Path
 				move := true
 				for _, pt := range points {
@@ -694,8 +694,8 @@ func TestStrokePolylineOutline(t *testing.T) {
 func TestStrokePolylineAfterAStyledPath(t *testing.T) {
 	points := [][2]float32{{10, 20}, {30, 70}, {60, 20}, {float32(math.NaN()), 0}, {110, 25}, {170, 60}}
 	draw := func(styled bool) []byte {
-		tt := NewTester(func(c *Context) {
-			Box(c).Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+		tt := NewTester(func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
 				if styled {
 					var path Path
 					path.MoveTo(20, 90).LineTo(180, 90).Cap(ButtCap).Join(MiterJoin).Dash(0, 4, 4)

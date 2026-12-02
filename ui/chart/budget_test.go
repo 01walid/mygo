@@ -18,12 +18,12 @@ func TestStreamingRepaintsOnlyThePlot(t *testing.T) {
 	var xs []float32
 	strokes := 0
 	y := NewLinear(0, 1)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			for i := range 50 {
-				ui.Text(c, fmt.Sprintf("label %d", i))
+				ui.Text(fmt.Sprintf("label %d", i))
 			}
-			Plot(c, Axes{Left: y.Ticks(4), Gap: 4}, func(area ui.Element) {
+			Plot(Axes{Left: y.Ticks(4), Gap: 4}, func(area ui.Element) {
 				area.Draw(func(p *ui.Painter, r ui.Rect) {
 					ys := samples.Peek()
 					xs = xs[:0]

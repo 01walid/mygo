@@ -24,7 +24,7 @@ func self(i int) int { return i }
 func varied(i int) float32 { return float32(20 + (i*7)%23) }
 
 // textRow makes a row showing "Row i".
-func textRow(c *Context, i int, r ListRow) { Textf(c, "Row %d", i) }
+func textRow(i int, r ListRow) { Textf("Row %d", i) }
 
 // placed returns the rows of a list made, in the order of their indexes,
 // with their boxes in the window.
@@ -97,8 +97,8 @@ func rowBox[T any, K comparable](l *ListElement[T, K], i int) (Rect, bool) {
 
 func TestListMakesOnlyTheRowsInView(t *testing.T) {
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(1_000_000), self, textRow).RowHeight(20)
+	tt := NewTester(func() {
+		l = List(ints(1_000_000), self, textRow).RowHeight(20)
 	}, 300, 408) // a view of 400 within the padding: 20 rows
 	if n := len(l.v.rows); n != 20+virtualOverscan {
 		t.Errorf("%d rows made of a million, want the 20 in view and %d below", n, virtualOverscan)
@@ -118,12 +118,12 @@ func TestListMakesOnlyTheRowsInView(t *testing.T) {
 func TestListScrollMakesOnlyTheRowsComing(t *testing.T) {
 	var l *ListElement[int, int]
 	made := 0
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Height: style.Fill}).Children(func() {
-			Text(c, "Header")
-			l = List(c, ints(1_000_000), self, func(c *Context, i int, r ListRow) {
+	tt := NewTester(func() {
+		Column().Style(Style{Height: style.Fill}).Children(func() {
+			Text("Header")
+			l = List(ints(1_000_000), self, func(i int, r ListRow) {
 				made++
-				Textf(c, "Row %d", i)
+				Textf("Row %d", i)
 			}).RowHeight(20)
 		})
 	}, 300, 400)
@@ -172,9 +172,9 @@ func TestListScrollMakesOnlyTheRowsComing(t *testing.T) {
 
 func TestListVariableHeights(t *testing.T) {
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(10000), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
+	tt := NewTester(func() {
+		l = List(ints(10000), self, func(i int, r ListRow) {
+			Box().Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf("Row %d", i) })
 		}).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 10 {
@@ -213,9 +213,9 @@ func TestListFillsTheFirstFrame(t *testing.T) {
 	// Rows far smaller than the estimate: the list makes more as it lays
 	// out, and the first frame shows no gap.
 	var l *ListElement[int, int]
-	NewTester(func(c *Context) {
-		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: 3})
+	NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Box().Style(Style{Height: 3})
 		}).Style(Style{Padding: style.Pad(0)}).RowStyle(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 133 {
@@ -230,8 +230,8 @@ func TestListHugeScrollsByFractions(t *testing.T) {
 	const n = 50_000_000
 	items := ints(n)
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, func(c *Context, i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: style.Pad(0)})
+	tt := NewTester(func() {
+		l = List(items, self, func(i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	l.ScrollTo(n/2, style.Start)
 	tt.Frame()
@@ -262,9 +262,9 @@ func TestListHugeScrollsByFractions(t *testing.T) {
 
 func TestListScrollTo(t *testing.T) {
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: style.Px(varied(i))})
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Box().Style(Style{Height: style.Px(varied(i))})
 		}).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	for _, c := range []struct {
@@ -308,10 +308,10 @@ func TestListKeepsPlaceAsRowsComeAbove(t *testing.T) {
 	items := NewSignalFunc(ids, nil)
 	made := map[int]int{}
 	var l *ListElement[msg, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, func(m msg) int { return m.id }, func(c *Context, m msg, r ListRow) {
+	tt := NewTester(func() {
+		l = List(items, func(m msg) int { return m.id }, func(m msg, r ListRow) {
 			made[m.id]++
-			Box(c).Style(Style{Height: 30}).Children(func() { Textf(c, "Item %d", m.id) })
+			Box().Style(Style{Height: 30}).Children(func() { Textf("Item %d", m.id) })
 		})
 	}, 300, 400)
 	l.ScrollTo(100, style.Start)
@@ -354,9 +354,9 @@ func TestListKeepsPlaceAsRowsComeAbove(t *testing.T) {
 
 func TestListRowsFollowTheirIndexes(t *testing.T) {
 	items := NewSignalFunc([]string{"b", "c"}, nil)
-	tt := NewTester(func(c *Context) {
-		List(c, items, func(s string) string { return s }, func(c *Context, s string, r ListRow) {
-			Text(c, func() string { return fmt.Sprint(r.Index(), s) })
+	tt := NewTester(func() {
+		List(items, func(s string) string { return s }, func(s string, r ListRow) {
+			Text(func() string { return fmt.Sprint(r.Index(), s) })
 		})
 	}, 300, 400)
 	items.Set([]string{"a", "b", "c"})
@@ -370,9 +370,9 @@ func TestListSelection(t *testing.T) {
 	sel := NewSignal(-1)
 	activated := []int{}
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(500), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
+	tt := NewTester(func() {
+		l = List(ints(500), self, func(i int, r ListRow) {
+			Box().Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf("Row %d", i) })
 		}).Select(sel).OnActivate(func(i int) { activated = append(activated, i) })
 	}, 300, 400)
 	if err := tt.Click("Row 2"); err != nil {
@@ -436,8 +436,8 @@ func nodeOfRow[T any, K comparable](l *ListElement[T, K], i int) nodeID {
 func TestListSelectionChangesTwoRows(t *testing.T) {
 	sel := NewSignal(10)
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(1_000_000), self, textRow).RowHeight(20).Select(sel)
+	tt := NewTester(func() {
+		l = List(ints(1_000_000), self, textRow).RowHeight(20).Select(sel)
 	}, 300, 600)
 	tt.Focus("Row 0")
 	before := tt.Stats()
@@ -459,8 +459,8 @@ func TestListSelectionChangesTwoRows(t *testing.T) {
 func TestListSelectMany(t *testing.T) {
 	set := NewSet[int]()
 	sel := NewSignal(-1)
-	tt := NewTester(func(c *Context) {
-		List(c, ints(100), self, textRow).RowHeight(20).Select(sel).SelectMany(set)
+	tt := NewTester(func() {
+		List(ints(100), self, textRow).RowHeight(20).Select(sel).SelectMany(set)
 	}, 300, 600)
 	has := func(want ...int) {
 		t.Helper()
@@ -529,8 +529,8 @@ func clickWith(tt *Tester, s string, mods Modifiers) {
 func TestListTypeToChoose(t *testing.T) {
 	names := []string{"apple", "banana", "blueberry", "cherry", "cranberry", "date"}
 	sel := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		List(c, names, func(s string) string { return s }, func(c *Context, s string, r ListRow) { Text(c, s) }).
+	tt := NewTester(func() {
+		List(names, func(s string) string { return s }, func(s string, r ListRow) { Text(s) }).
 			Select(sel).RowLabel(func(s string) string { return s })
 	}, 300, 400)
 	tt.Click("apple")
@@ -556,8 +556,8 @@ func TestListTypeToChoose(t *testing.T) {
 
 func TestListAccessibility(t *testing.T) {
 	sel := NewSignal(3)
-	tt := NewTester(func(c *Context) {
-		List(c, ints(1000), self, textRow).RowHeight(20).Select(sel).Label("Rows").
+	tt := NewTester(func() {
+		List(ints(1000), self, textRow).RowHeight(20).Select(sel).Label("Rows").
 			RowLabel(func(i int) string { return fmt.Sprint("Item ", i) })
 	}, 300, 400)
 	tree := tt.Access()
@@ -590,9 +590,9 @@ func TestListAccessibility(t *testing.T) {
 func TestListSizedByItsRows(t *testing.T) {
 	items := NewSignalFunc(ints(3), nil)
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, textRow).RowHeight(20).Style(Style{Grow: -1, Padding: style.Pad(0)})
-		Text(c, "After")
+	tt := NewTester(func() {
+		l = List(items, self, textRow).RowHeight(20).Style(Style{Grow: -1, Padding: style.Pad(0)})
+		Text("After")
 	}, 300, 400)
 	if r := l.Bounds(); r.H != 60 {
 		t.Errorf("a list of 3 rows of 20 is %v high", r.H)
@@ -616,8 +616,8 @@ func TestListEmpty(t *testing.T) {
 	items := NewSignalFunc[[]int](nil, nil)
 	sel := NewSignal(0)
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, textRow).Select(sel)
+	tt := NewTester(func() {
+		l = List(items, self, textRow).Select(sel)
 	}, 300, 400)
 	tt.Focus("")
 	tt.e.setFocus(l.id, true)
@@ -640,9 +640,9 @@ func TestListEmpty(t *testing.T) {
 
 func TestListKeepsTheFocusedRow(t *testing.T) {
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
-			Button(c, fmt.Sprint("Open ", i))
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Button(fmt.Sprint("Open ", i))
 		}).RowHeight(30)
 	}, 300, 400)
 	if err := tt.Focus("Open 1"); err != nil {
@@ -670,10 +670,10 @@ func TestListShowSwitch(t *testing.T) {
 	on := NewSignal(true)
 	runs := 0
 	label := NewSignal("x")
-	tt := NewTester(func(c *Context) {
-		Show(c, on, func() {
-			List(c, ints(100), self, func(c *Context, i int, r ListRow) {
-				Text(c, func() string { runs++; return label.Get() })
+	tt := NewTester(func() {
+		Show(on, func() {
+			List(ints(100), self, func(i int, r ListRow) {
+				Text(func() string { runs++; return label.Get() })
 			}).RowHeight(20)
 		})
 	}, 300, 400)
@@ -689,8 +689,8 @@ func TestListShowSwitch(t *testing.T) {
 func TestListRowsGoAway(t *testing.T) {
 	items := NewSignalFunc(ints(1000), nil)
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, textRow).RowHeight(20)
+	tt := NewTester(func() {
+		l = List(items, self, textRow).RowHeight(20)
 	}, 300, 400)
 	l.ScrollTo(999, style.End)
 	tt.Frame()
@@ -707,9 +707,9 @@ func TestListRowsGoAway(t *testing.T) {
 
 func TestListKeepsPlaceAcrossResizes(t *testing.T) {
 	var l *ListElement[int, int]
-	tt := NewTester(func(c *Context) {
-		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
-			Text(c, fmt.Sprintf("Row %d: %s", i, "a line long enough to wrap when the list is narrow"))
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Text(fmt.Sprintf("Row %d: %s", i, "a line long enough to wrap when the list is narrow"))
 		}).Style(Style{Padding: style.Pad(0)})
 	}, 600, 400)
 	l.ScrollTo(500, style.Start)
@@ -735,9 +735,9 @@ func nodeLabel(tt *Tester, i int) string {
 
 func TestListInAnUnboundedParent(t *testing.T) {
 	var l *ListElement[int, int]
-	NewTester(func(c *Context) {
-		ScrollView(c).Children(func() {
-			l = List(c, ints(1_000_000), self, textRow).RowHeight(20)
+	NewTester(func() {
+		ScrollView().Children(func() {
+			l = List(ints(1_000_000), self, textRow).RowHeight(20)
 		})
 	}, 300, 400)
 	if n := len(l.v.rows); n > virtualMaxRows+2*virtualOverscan {

@@ -113,11 +113,12 @@ var colors = [3]s.Color{s.RGB(40, 140, 240), s.RGB(240, 100, 70), s.RGB(50, 190,
 // frame is how often the chart takes in new samples and repaints.
 const frame = time.Second / 60
 
-func (w *waveform) view(c *ui.Context) {
+func (w *waveform) view() {
+	c := ui.Current()
 	x := chart.NewLinear(-float64(w.samples)/1000, 0)
 	y := chart.NewLinear(0, 1)
 	grid := y.Ticks(5)
-	chart.Plot(c, chart.Axes{Left: grid, Bottom: x.Ticks(5), Gap: 8}, func(area ui.Element) {
+	chart.Plot(chart.Axes{Left: grid, Bottom: x.Ticks(5), Gap: 8}, func(area ui.Element) {
 		area.Label("Three live waveforms")
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			for _, tick := range grid {

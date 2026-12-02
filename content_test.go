@@ -22,7 +22,7 @@ import (
 )
 
 // contentWindow creates a window showing view and draws its first frame.
-func contentWindow(t *testing.T, view func(c *ui.Context)) (*Window, *fake.Window, *fake.Surface) {
+func contentWindow(t *testing.T, view func()) (*Window, *fake.Window, *fake.Surface) {
 	t.Helper()
 	w := NewWindow(WindowOptions{Width: 300, Height: 200, Content: ui.View(view)})
 	t.Cleanup(w.Destroy)
@@ -47,7 +47,7 @@ func frame(s *fake.Surface) {
 // build is up.
 func TestContentReadyToShow(t *testing.T) {
 	n := ui.NewSignal(0)
-	w := NewWindow(WindowOptions{Width: 300, Height: 200, Content: ui.View(func(c *ui.Context) { ui.Textf(c, "%d", n) })})
+	w := NewWindow(WindowOptions{Width: 300, Height: 200, Content: ui.View(func() { ui.Textf("%d", n) })})
 	t.Cleanup(w.Destroy)
 	ready := make(chan struct{}, 2)
 	w.OnReadyToShow(func() { ready <- struct{}{} })
@@ -80,13 +80,13 @@ func TestContentViewRunsAfterNewWindow(t *testing.T) {
 	t.Cleanup(func() { onMain(func() { fb.FramesOnShow = false }) })
 	newWindow := func(opts WindowOptions, titles *[]string) (*Window, *fake.Window) {
 		var w *Window
-		opts.Content = ui.View(func(c *ui.Context) {
+		opts.Content = ui.View(func() {
 			if w == nil {
 				*titles = append(*titles, "<nil>")
 				return
 			}
 			*titles = append(*titles, w.Title())
-			ui.Text(c, w.Title())
+			ui.Text(w.Title())
 		})
 		w = NewWindow(opts)
 		t.Cleanup(w.Destroy)
@@ -138,9 +138,9 @@ func TestContentViewRunsAfterNewWindow(t *testing.T) {
 
 func TestContentDrawsAndHandlesInput(t *testing.T) {
 	clicks := 0
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 0, 0)}).Children(func() {
-			ui.Button(c, "Press").Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 100, Height: 40}).
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 0, 0)}).Children(func() {
+			ui.Button("Press").Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 100, Height: 40}).
 				OnClick(func() { clicks++ })
 		})
 	}
@@ -193,7 +193,7 @@ func TestContentDrawsAndHandlesInput(t *testing.T) {
 // nothing changed asks for a frame that draws nothing new.
 func TestContentInvalidateAndUpdate(t *testing.T) {
 	n := ui.NewSignal(0)
-	view := func(c *ui.Context) { ui.Textf(c, "n = %d", n) }
+	view := func() { ui.Textf("n = %d", n) }
 	w, _, s := contentWindow(t, view)
 	before := s.Frames()
 	w.Update(func() { n.Set(5) })
@@ -232,7 +232,8 @@ func (w *contentTitleBarWindow) Zoom() float64 {
 func testContentTitleBar(t *testing.T, style TitleBarStyle) {
 	t.Helper()
 	var bar ui.TitleBar
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		b := c.TitleBar()
 		ui.Effect(func() { bar = b.Get() })
 	}
@@ -288,8 +289,8 @@ func testContentTitleBar(t *testing.T, style TitleBarStyle) {
 // listeners.
 func TestContentFileDrop(t *testing.T) {
 	var zone []string
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: 100, Height: 50}).OnFileDrop(func(files []string) { zone = files })
+	view := func() {
+		ui.Box().Style(ui.Style{Width: 100, Height: 50}).OnFileDrop(func(files []string) { zone = files })
 	}
 	w, _, s := contentWindow(t, view)
 	send := func(ev platform.SurfaceEvent) (taken bool) {
@@ -321,8 +322,8 @@ func TestContentFileDrop(t *testing.T) {
 
 func TestContentTextInputTurnsOnIME(t *testing.T) {
 	name := ui.NewSignal("")
-	view := func(c *ui.Context) {
-		ui.TextInput(c, name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
+	view := func() {
+		ui.TextInput(name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
 	}
 	_, _, s := contentWindow(t, view)
 	onMain(func() {
@@ -348,7 +349,10 @@ func TestContentTextInputTurnsOnIME(t *testing.T) {
 // draws itself take no room of the system's.
 func TestContentHiddenWindowButtons(t *testing.T) {
 	var bar ui.TitleBar
-	view := func(c *ui.Context) { bar = c.TitleBar().Peek() }
+	view := func() {
+		c := ui.Current()
+		bar = c.TitleBar().Peek()
+	}
 	w := NewWindow(WindowOptions{Width: 300, Height: 200, TitleBarStyle: TitleBarHidden, HideWindowButtons: true, Content: ui.View(view)})
 	t.Cleanup(w.Destroy)
 	fw := fakeWindow(w)
@@ -369,11 +373,11 @@ func TestContentHiddenWindowButtons(t *testing.T) {
 // it shows none once the button goes.
 func TestContentMaximizeButton(t *testing.T) {
 	shown := ui.NewSignal(true)
-	view := func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			ui.Spacer(c)
-			ui.Show(c, shown, func() {
-				ui.Box(c).Style(ui.Style{Width: 40, Height: 30}).Label("Maximize").OnClick(func() {}).MaximizeButton()
+	view := func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+			ui.Spacer()
+			ui.Show(shown, func() {
+				ui.Box().Style(ui.Style{Width: 40, Height: 30}).Label("Maximize").OnClick(func() {}).MaximizeButton()
 			})
 		})
 	}
@@ -450,8 +454,8 @@ type shotState struct {
 	win *Window
 }
 
-func (st *shotState) view(c *ui.Context) {
-	ui.Box(c).Style(ui.Style{Width: 300, Height: 200}).
+func (st *shotState) view() {
+	ui.Box().Style(ui.Style{Width: 300, Height: 200}).
 		OnClick(func() { st.win.Close() }).
 		Draw(func(p *ui.Painter, r ui.Rect) { p.Image(st.bitmap, r, ui.FillBox) })
 }
@@ -469,7 +473,7 @@ func TestBackgroundShowsWindowsInactive(t *testing.T) {
 		onMain(func() {
 			opts := WindowOptions{Title: title}
 			if content {
-				opts.Content = ui.View(func(c *ui.Context) { ui.Text(c, title) })
+				opts.Content = ui.View(func() { ui.Text(title) })
 			}
 			w := NewWindow(opts)
 			t.Cleanup(w.Destroy)
@@ -509,14 +513,14 @@ func TestContentFirstFrameWaits(t *testing.T) {
 	runs := 0
 	var fw *fake.Window
 	onMain(func() {
-		w := NewWindow(WindowOptions{Title: "Waits", Content: ui.View(func(c *ui.Context) {
+		w := NewWindow(WindowOptions{Title: "Waits", Content: ui.View(func() {
 			runs++
 			// A read that returns once what the main loop queued before
 			// it has run, as a keychain read of some milliseconds does.
 			release := make(chan struct{})
 			postMain(func() { close(release) })
 			offMain(func() int { <-release; return 0 })
-			ui.Text(c, "hello")
+			ui.Text("hello")
 		})})
 		t.Cleanup(w.Destroy)
 		fw = fakeWindow(w)
@@ -539,8 +543,8 @@ func TestContentFirstFrameWaits(t *testing.T) {
 func TestContentFollowsPreferences(t *testing.T) {
 	var reduce bool
 	var box ui.Element
-	w, _, s := contentWindow(t, func(c *ui.Context) {
-		box = ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
+	w, _, s := contentWindow(t, func() {
+		box = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
 	})
 	t.Cleanup(func() { onMain(func() { fb.SetPreferences(platform.Preferences{}) }) })
 	onMain(func() {
@@ -557,8 +561,8 @@ func TestContentFollowsPreferences(t *testing.T) {
 
 func TestContentMenuRoles(t *testing.T) {
 	name := ui.NewSignal("Ada")
-	view := func(c *ui.Context) {
-		ui.TextInput(c, name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
+	view := func() {
+		ui.TextInput(name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
 	}
 	w, fw, s := contentWindow(t, view)
 	onMain(func() {

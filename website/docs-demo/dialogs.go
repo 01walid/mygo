@@ -27,42 +27,42 @@ var (
 )
 
 func init() {
-	demo("dialog", func(c *ui.Context) {
+	demo("dialog", func() {
 		name, renaming, draft := ui.NewSignal("Notes"), ui.NewSignal(false), ui.NewSignal("")
 		rename := func() {
 			name.Set(draft.Peek())
 			renaming.Set(false)
 		}
-		ui.Button(c, "Rename…").OnClick(func() {
+		ui.Button("Rename…").OnClick(func() {
 			draft.Set(name.Peek())
 			renaming.Set(true)
 		})
-		ui.Dialog(c, renaming, func(panel ui.Element) {
-			ui.Text(c, "Rename").Style(bold)
-			ui.TextInput(c, draft).OnSubmit(rename).Label("Name").Focus()
-			ui.Row(c).Style(dialogButtons).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { renaming.Set(false) })
-				ui.PrimaryButton(c, "Rename").OnClick(rename)
+		ui.Dialog(renaming, func(panel ui.Element) {
+			ui.Text("Rename").Style(bold)
+			ui.TextInput(draft).OnSubmit(rename).Label("Name").Focus()
+			ui.Row().Style(dialogButtons).Children(func() {
+				ui.Button("Cancel").OnClick(func() { renaming.Set(false) })
+				ui.PrimaryButton("Rename").OnClick(rename)
 			})
 		})
-		status(c, func() string { return "The folder is “" + name.Get() + "”" })
+		status(func() string { return "The folder is “" + name.Get() + "”" })
 	})
 
 	// The page's first example; the gallery shows a destructive one.
-	demo("alert-dialog", func(c *ui.Context) {
+	demo("alert-dialog", func() {
 		asking, trashed, canceled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-		ui.Show(c, trashed, func() {
-			ui.Button(c, "Put Back").OnClick(func() { trashed.Set(false) })
+		ui.Show(trashed, func() {
+			ui.Button("Put Back").OnClick(func() { trashed.Set(false) })
 		}, func() {
-			ui.Button(c, "Move to Trash").OnClick(func() {
+			ui.Button("Move to Trash").OnClick(func() {
 				asking.Set(true)
 				canceled.Set(true) // unless a button says otherwise
 			})
 		})
-		ui.AlertDialog(c, asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
+		ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
 			ui.AlertButton{Label: "Cancel"},
 			ui.AlertButton{Label: "Move to Trash", OnClick: func() { trashed.Set(true); canceled.Set(false) }})
-		status(c, func() string {
+		status(func() string {
 			switch {
 			case trashed.Get():
 				return "Moved “Notes” to the Trash"
@@ -75,26 +75,26 @@ func init() {
 
 	// The popover starts open, so that the page shows its panel: the
 	// dimensions of a layer, which the layer beside follows.
-	demo("popover", func(c *ui.Context) {
+	demo("popover", func() {
 		open := ui.NewSignal(true)
 		width, height, radius := ui.NewSignal(160.0), ui.NewSignal(96.0), ui.NewSignal(12.0)
-		ui.Row(c).Style(popoverStage).Children(func() {
+		ui.Row().Style(popoverStage).Children(func() {
 			var b ui.Element
-			b = ui.Button(c, "").Label("Dimensions").OnClick(func() { open.Set(!open.Peek()) }).Children(func() {
-				ui.Icon(c, dialogsRuler)
-				ui.Text(c, "Dimensions").Style(noWrap)
+			b = ui.Button("").Label("Dimensions").OnClick(func() { open.Set(!open.Peek()) }).Children(func() {
+				ui.Icon(dialogsRuler)
+				ui.Text("Dimensions").Style(noWrap)
 			})
-			ui.Popover(c, b, open, func(panel ui.Element) {
-				ui.Column(c).Style(dims).Children(func() {
-					ui.Column(c).Style(ui.Style{Gap: 2}).Children(func() {
-						ui.Text(c, "Dimensions").Style(bold)
-						ui.Text(c, "Set the size of the layer.").Style(small)
+			ui.Popover(b, open, func(panel ui.Element) {
+				ui.Column().Style(dims).Children(func() {
+					ui.Column().Style(ui.Style{Gap: 2}).Children(func() {
+						ui.Text("Dimensions").Style(bold)
+						ui.Text("Set the size of the layer.").Style(small)
 					})
 					field := func(label string, value *ui.Signal[float64], lo, hi float64) {
-						ui.Row(c).Style(dimRow).Children(func() {
-							ui.Text(c, label).Style(dimLabel)
-							ui.Slider(c, value, lo, hi).Label(label).Style(grow)
-							ui.Text(c, func() string { return fmt.Sprintf("%.0f", value.Get()) }).Style(dimValue)
+						ui.Row().Style(dimRow).Children(func() {
+							ui.Text(label).Style(dimLabel)
+							ui.Slider(value, lo, hi).Label(label).Style(grow)
+							ui.Text(func() string { return fmt.Sprintf("%.0f", value.Get()) }).Style(dimValue)
 						})
 					}
 					field("Width", width, 40, 260)
@@ -102,27 +102,27 @@ func init() {
 					field("Radius", radius, 0, 48)
 				})
 			})
-			ui.Column(c).Style(layerStage).Children(func() {
-				ui.Column(c).Style(func() ui.Style {
+			ui.Column().Style(layerStage).Children(func() {
+				ui.Column().Style(func() ui.Style {
 					return layer.With(ui.Style{Width: s.Length(width.Get()), Height: s.Length(height.Get()), Radius: float32(radius.Get())})
 				}).Children(func() {
-					ui.Text(c, func() string { return fmt.Sprintf("%.0f × %.0f", width.Get(), height.Get()) })
+					ui.Text(func() string { return fmt.Sprintf("%.0f × %.0f", width.Get(), height.Get()) })
 				})
 			})
 		})
 	})
 
-	demo("tooltip", func(c *ui.Context) {
+	demo("tooltip", func() {
 		tipped := ui.NewSignal("")
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "").Label("Share").Tooltip("Share with others").OnClick(func() { tipped.Set("Shared") }).
-				Children(func() { ui.Icon(c, dialogsShare) })
-			ui.Button(c, "").Label("Bookmark").Tooltip("Add a bookmark").Children(func() { ui.Icon(c, dialogsBookmark) })
-			ui.Button(c, "").Label("Settings").Tooltip("Settings").Children(func() { ui.Icon(c, iconGear) })
-			ui.Button(c, "").Label("Save").Tooltip("Save the note  " + ui.ShortcutText(ui.Cmd, ui.KeyS)).
-				OnClick(func() { tipped.Set("Saved") }).Children(func() { ui.Icon(c, iconSave) })
+		ui.Row().Style(row).Children(func() {
+			ui.Button("").Label("Share").Tooltip("Share with others").OnClick(func() { tipped.Set("Shared") }).
+				Children(func() { ui.Icon(dialogsShare) })
+			ui.Button("").Label("Bookmark").Tooltip("Add a bookmark").Children(func() { ui.Icon(dialogsBookmark) })
+			ui.Button("").Label("Settings").Tooltip("Settings").Children(func() { ui.Icon(iconGear) })
+			ui.Button("").Label("Save").Tooltip("Save the note  " + ui.ShortcutText(ui.Cmd, ui.KeyS)).
+				OnClick(func() { tipped.Set("Saved") }).Children(func() { ui.Icon(iconSave) })
 		})
-		status(c, func() string {
+		status(func() string {
 			if t := tipped.Get(); t != "" {
 				return t
 			}
@@ -130,28 +130,29 @@ func init() {
 		})
 	})
 
-	demo("toast", func(c *ui.Context) {
+	demo("toast", func() {
+		c := ui.Current()
 		notes, uploading := ui.NewSignal(3), ui.NewSignal("")
-		ui.Column(c).Style(top).Children(func() {
-			ui.Row(c).Style(row).Children(func() {
-				ui.Button(c, "Save").OnClick(func() { c.Toast("Saved") })
-				ui.Button(c, "Delete a note").Disabled(func() bool { return notes.Get() == 0 }).OnClick(func() {
+		ui.Column().Style(top).Children(func() {
+			ui.Row().Style(row).Children(func() {
+				ui.Button("Save").OnClick(func() { c.Toast("Saved") })
+				ui.Button("Delete a note").Disabled(func() bool { return notes.Get() == 0 }).OnClick(func() {
 					notes.Update(func(n int) int { return n - 1 })
 					c.ToastAction("Note deleted", "Undo", func() { notes.Update(inc) })
 				})
-				ui.Show(c, func() bool { return uploading.Get() == "" }, func() {
-					ui.Button(c, "Upload").OnClick(func() {
+				ui.Show(func() bool { return uploading.Get() == "" }, func() {
+					ui.Button("Upload").OnClick(func() {
 						uploading.Set(c.AddToast(ui.Toast{Title: "Uploading", Description: "report.pdf", Timeout: -1}))
 					})
 				}, func() {
-					ui.PrimaryButton(c, "Finish upload").OnClick(func() {
+					ui.PrimaryButton("Finish upload").OnClick(func() {
 						c.CloseToast(uploading.Peek())
 						uploading.Set("")
 						c.Toast("Uploaded report.pdf")
 					})
 				})
 			})
-			status(c, func() string { return fmt.Sprintf("%d notes", notes.Get()) })
+			status(func() string { return fmt.Sprintf("%d notes", notes.Get()) })
 		})
 	})
 }

@@ -25,7 +25,8 @@ import (
 // it is typed in and the carets; scrolling makes the lines coming into
 // view and replays what the others painted, moved. A buffer of a million
 // lines scrolls and edits as one of ten.
-func View(c *ui.Context, st *State) ui.Element {
+func View(st *State) ui.Element {
+	c := ui.Current()
 	if st.Buffer == nil {
 		st.Buffer = NewBuffer("")
 	}
@@ -72,7 +73,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	default:
 		label = ed.texts.CodeEditor()
 	}
-	root := ui.Box(c).Style(ui.Style{Overflow: style.Clip, Cursor: style.CursorText}).Role(ui.RoleTextField).Label(label)
+	root := ui.Box().Style(ui.Style{Overflow: style.Clip, Cursor: style.CursorText}).Role(ui.RoleTextField).Label(label)
 	// A read-only editor is a client too, which input methods leave
 	// (ReadOnly), for the pointer's cursor (PointerCursor).
 	root.TextInputClient(ed)
@@ -90,12 +91,12 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	root.Children(func() {
 		// The lines and the app's elements, under the carets and the
 		// scroll bars, under the parts.
-		ed.content = ui.Box(c).Placer(placedByEditor{})
+		ed.content = ui.Box().Placer(placedByEditor{})
 		ed.content.Children(func() {
-			ed.lines = ui.Box(c).Placer(placedByEditor{})
-			ed.elemBox = ui.Box(c).Placer(placedByEditor{})
+			ed.lines = ui.Box().Placer(placedByEditor{})
+			ed.elemBox = ui.Box().Placer(placedByEditor{})
 		})
-		ed.overlay = ui.Box(c).Draw(ed.paintOverlay)
+		ed.overlay = ui.Box().Draw(ed.paintOverlay)
 		ed.mountParts(c)
 	})
 	root.Placer(ed)
@@ -441,7 +442,7 @@ func (ed *editor) autoscrolling() bool {
 func (ed *editor) makeRow(line int) *rowNode {
 	r := &rowNode{line: line}
 	ed.lines.Children(func() {
-		r.el = ui.Box(ed.c).Draw(func(p *ui.Painter, box ui.Rect) { ed.paintRow(p, box, r.line) })
+		r.el = ui.Box().Draw(func(p *ui.Painter, box ui.Rect) { ed.paintRow(p, box, r.line) })
 	})
 	ed.rows[line] = r
 	return r

@@ -19,9 +19,9 @@ import (
 // boxes returned.
 func proseTester(t *testing.T, doc *Document, th *Theme, h int) (*ui.Tester, *[]ParagraphBox) {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			EditorBase(c, doc, EditorOptions{FontSize: 10, Theme: th, Label: "Prose"})
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{FontSize: 10, Theme: th, Label: "Prose"})
 		})
 	}, 300, float32(h))
 	if err := tt.Focus("Prose"); err != nil {

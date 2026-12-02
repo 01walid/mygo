@@ -84,7 +84,7 @@ func save(t *testing.T, tt *tester, name string) {
 func TestTypeInShell(t *testing.T) {
 	loadLib(t)
 	term := shell(t, Options{})
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 480, 240)
+	tt := newTester(func() { show(term) }, 480, 240)
 	waitFor(t, tt, "the prompt", func() bool { return strings.Contains(term.Text(), "$") })
 	for _, r := range "echo hi there" {
 		tt.Type(string(r))
@@ -188,7 +188,7 @@ func TestPaint(t *testing.T) {
 	b.WriteString("└──┴──┘      ╚══╩══╝\r\n")
 	b.WriteString("ligatures? -> => != === <= >=  www  fi fl")
 	term.Feed([]byte(b.String()))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 640, 280)
+	tt := newTester(func() { show(term) }, 640, 280)
 	tt.SetScale(2)
 	save(t, tt, "paint")
 }
@@ -204,7 +204,7 @@ func TestScrollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -244,7 +244,7 @@ func TestScrollbarDrag(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -343,7 +343,7 @@ func TestSearchWrappedMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	cols, _ := term.Size()
 	term.Feed([]byte(lines(0, 50, "line ") + strings.Repeat("x", cols-3) + "needle\r\n" + lines(0, 50, "after ")))
@@ -378,7 +378,7 @@ func TestSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		if i%10 == 5 {
@@ -561,7 +561,7 @@ func TestSelectAndCopy(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("hello world\r\nsecond line"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	copyMods := ui.Ctrl | ui.Shift
 	if runtime.GOOS == "darwin" {
 		copyMods = ui.Super
@@ -603,7 +603,7 @@ func TestSelectAndCopy(t *testing.T) {
 func TestPaste(t *testing.T) {
 	loadLib(t)
 	term := shell(t, Options{Command: []string{"/bin/cat"}})
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboard("pasted text")
 	pasteMods := ui.Ctrl | ui.Shift
 	if runtime.GOOS == "darwin" {
@@ -622,7 +622,7 @@ func TestKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	key := func(mods ui.Modifiers, k ui.Key, text, want string) {
 		t.Helper()
 		if text != "" {
@@ -674,7 +674,7 @@ func TestComposition(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	term.Feed([]byte("abc"))
 	tt.Frame()
 	caret, ok := tt.TextCaret()
@@ -702,7 +702,7 @@ func TestMouse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	term.Feed([]byte("\x1b[?1002h\x1b[?1006h"))
 	tt.Frame()
 	x, y := cellCenter(term, 2, 3)
@@ -739,7 +739,7 @@ func TestKilledJobModes(t *testing.T) {
 		return term.term.MouseTracking()
 	}
 	term := shell(t, Options{Command: []string{"/bin/sh", "-i"}})
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 300, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 300, 200)
 	waitFor(t, tt, "the prompt", func() bool { return strings.Contains(term.Text(), "$") })
 	term.Send([]byte("sh -c 'printf \"\\033[?1000h\\033[?1006h\"; read x; kill -9 $$'\r"))
 	waitFor(t, tt, "the mouse's reports", func() bool { return tracking(term) })
@@ -747,7 +747,7 @@ func TestKilledJobModes(t *testing.T) {
 	waitFor(t, tt, "the mouse's reports to end", func() bool { return !tracking(term) })
 
 	own := shell(t, Options{Command: []string{"/bin/sh", "-c", "printf '\\033[?1000h'; echo done; sleep 30"}})
-	tt = newTester(func(c *ui.Context) { View(c, own).Style(fill) }, 300, 200)
+	tt = newTester(func() { View(own).Style(fill) }, 300, 200)
 	waitFor(t, tt, "done", func() bool { return strings.Contains(own.Text(), "done") })
 	if !tracking(own) {
 		t.Error("the terminal's program lost the mouse's reports")
@@ -828,7 +828,7 @@ func TestMenus(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("some text"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	// The Edit menu's roles.
 	tt.Command("selectAll")
 	tt.Command("copy")
@@ -870,7 +870,7 @@ func TestCopyOnSelect(t *testing.T) {
 			t.Fatal(err)
 		}
 		term.Feed([]byte("hello world"))
-		tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+		tt := newTester(func() { show(term) }, 400, 200)
 		x0, y0 := cellCenter(term, 0, 0)
 		x1, y1 := cellCenter(term, 4, 0)
 		tt.Press(x0-2, y0)
@@ -911,7 +911,7 @@ func TestOnCopy(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("hello world"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	x0, y0 := cellCenter(term, 0, 0)
 	x1, y1 := cellCenter(term, 4, 0)
 	tt.Press(x0-2, y0)
@@ -938,7 +938,7 @@ func TestSetCopyOnSelect(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("hello world"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	sel := func(from, to int) {
 		x0, y0 := cellCenter(term, from, 0)
 		x1, y1 := cellCenter(term, to, 0)
@@ -975,7 +975,7 @@ func TestCopyAndPasteKeys(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("some text"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	// Control-C copies a selection and lets go of it; without one it
 	// interrupts.
 	tt.Command("selectAll")
@@ -1041,7 +1041,7 @@ func TestUnboundKeys(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("some text"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Command("selectAll")
 	tt.SetClipboard("clipboard")
 	tt.Key(ui.Ctrl, ui.KeyC)
@@ -1126,7 +1126,7 @@ func TestKeybindActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -1202,7 +1202,7 @@ func TestOnClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -1274,7 +1274,7 @@ func TestAppearance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	bg := func() [3]uint8 {
 		c := tt.Image().RGBAAt(200, 190)
 		return [3]uint8{c.R, c.G, c.B}
@@ -1314,7 +1314,7 @@ func TestThemes(t *testing.T) {
 	defer term.Close()
 	// A block under the cursor, and two below it, before a space.
 	term.Feed([]byte("\x1b[2;1H██ x\x1b[1;1H█\x1b[D"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	at := func(x, y float32) style.Color {
 		s := term.v.scale
 		c := tt.Image().RGBAAt(int(x*s), int(y*s))
@@ -1366,7 +1366,7 @@ func TestFont(t *testing.T) {
 		}
 		defer term.Close()
 		term.Feed([]byte("MMMMMMMMMM\r\n"))
-		tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 120)
+		tt := newTester(func() { View(term).Style(fill) }, 400, 120)
 		tt.SetScale(2)
 		v := term.v
 		img := tt.Image()
@@ -1437,7 +1437,7 @@ func TestCJKPunctuationKeepsItsPlace(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 120)
+			tt := newTester(func() { View(term).Style(fill) }, 400, 120)
 			term.Feed([]byte(in))
 			tt.Frame()
 			term.mu.Lock()
@@ -1481,7 +1481,7 @@ func TestWindowsShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 640, 300)
+	tt := newTester(func() { View(term).Style(fill) }, 640, 300)
 	select {
 	case <-term.Done():
 	case <-time.After(time.Minute): // a hang guard
@@ -1496,7 +1496,7 @@ func TestWindowsShell(t *testing.T) {
 func TestStartsAtTheViewsSize(t *testing.T) {
 	loadLib(t)
 	term := shell(t, Options{Command: []string{"/bin/sh", "-c", "stty size; sleep 5"}})
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 300, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 300, 200)
 	cols, rows := term.Size()
 	want := fmt.Sprintf("%d %d", rows, cols)
 	waitFor(t, tt, "stty", func() bool { return strings.Contains(term.Text(), " ") })
@@ -1513,7 +1513,7 @@ func TestKeyWithoutText(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	// A key that types text, whose text never comes, goes alone when
 	// released.
 	tt.Key(0, ui.KeyB)
@@ -1537,7 +1537,7 @@ func TestOptionAsAltDropsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	v := term.v
 	// press presses key with mods as macOS does, its text coming from
@@ -1597,7 +1597,7 @@ func TestAltGrTypesText(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	v := term.v
 	// press presses key with mods as Windows does, the text it types, if
@@ -1645,7 +1645,7 @@ func TestAltGrTypesText(t *testing.T) {
 func TestCloseKillsWhatIgnoresHangups(t *testing.T) {
 	loadLib(t)
 	term := shell(t, Options{Command: []string{"/bin/sh", "-c", "trap '' HUP; echo ready; sleep 30"}})
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 300, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 300, 200)
 	waitFor(t, tt, "the program", func() bool { return strings.Contains(term.Text(), "ready") })
 	term.Close()
 	select {
@@ -1669,7 +1669,7 @@ func TestCommandClickLinks(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("see src/app.go:12 or https://x.org\r\nplain words"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	for _, col := range []int{6, 24} {
 		x, y := cellCenter(term, col, 0)
@@ -1700,7 +1700,7 @@ func TestCommandClickWrappedLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	cols := term.v.cols
 	url := "https://example.com/" + strings.Repeat("a", cols)
@@ -1754,7 +1754,7 @@ func TestCommandHoverFilePath(t *testing.T) {
 			}
 			defer term.Close()
 			term.Feed([]byte("write(" + path + ")\r\n"))
-			tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 800, 200)
+			tt := newTester(func() { View(term).Style(fill) }, 800, 200)
 			tt.Frame()
 			x, y := cellCenter(term, 8, 0)
 			tt.Move(x, y)
@@ -1790,7 +1790,7 @@ func TestCommandClickLinkWithoutOpenLink(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("\x1b]8;;vscode://file/a.go\x1b\\edit\x1b]8;;\x1b\\ src/app.go:12"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	x, y := cellCenter(term, 1, 0)
 	tt.Move(x, y)
@@ -1854,7 +1854,7 @@ func TestOnPasteTakesAPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboard("hello")
 	tt.Frame()
 	paste := ui.Super
@@ -1902,7 +1902,7 @@ func TestModifierKeyAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	tt.Key(ui.Shift, ui.KeyUnknown)
 	tt.Frame()
@@ -1931,7 +1931,7 @@ func TestOnKeyTakesAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyV)
 	tt.Key(0, ui.KeyTab)
@@ -1961,7 +1961,7 @@ func TestOnScrollTakesTheWheel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -2036,7 +2036,7 @@ func TestPasteImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.Text, []byte("some text")), transfer.Bytes(transfer.PNG, image))))
 	pasteMods := ui.Ctrl | ui.Shift
 	if runtime.GOOS == "darwin" {
@@ -2177,7 +2177,7 @@ func TestWheelNotchScrollsThreeRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	for _, dy := range []float32{hostNotch(), hostNotch(), -hostNotch()} {
 		term.v.scroll(ui.ScrollEvent{DY: dy})
@@ -2202,7 +2202,7 @@ func TestScrollMultiplier(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	ch := float32(term.v.cellH) / term.v.scale
 	term.v.scroll(ui.ScrollEvent{DY: hostNotch()})
@@ -2256,7 +2256,7 @@ func TestOnZoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	zoomMod := ui.Cmd
 	wheel := func(mods ui.Modifiers, dy float32, precise bool) {
@@ -2333,7 +2333,7 @@ func TestOnZoomIgnoresMomentum(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	var b strings.Builder
 	for i := range 100 {
 		b.WriteString("line " + itoa(i) + "\r\n")
@@ -2366,12 +2366,12 @@ func TestHorizontalScrollPassesToOuterHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(fill).OnScroll(func(ev ui.ScrollEvent) bool {
+	tt := newTester(func() {
+		ui.Box().Style(fill).OnScroll(func(ev ui.ScrollEvent) bool {
 			outer = append(outer, ev)
 			return true
 		}).Children(func() {
-			View(c, term).Style(fill).Focus()
+			View(term).Style(fill).Focus()
 		})
 	}, 400, 200)
 	tt.Frame()
@@ -2422,12 +2422,12 @@ func TestHorizontalWheelReportsToMouseProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(fill).OnScroll(func(ev ui.ScrollEvent) bool {
+	tt := newTester(func() {
+		ui.Box().Style(fill).OnScroll(func(ev ui.ScrollEvent) bool {
 			outer = append(outer, ev)
 			return true
 		}).Children(func() {
-			View(c, term).Style(fill).Focus()
+			View(term).Style(fill).Focus()
 		})
 	}, 400, 200)
 	term.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
@@ -2470,7 +2470,7 @@ func TestOnZoomKeepsMomentumOfZoomGesture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	term.v.scroll(ui.ScrollEvent{DY: -40, Mods: ui.Cmd, Precise: true})
 	term.v.scroll(ui.ScrollEvent{DY: -40, Mods: ui.Cmd, Precise: true, Momentum: true})
@@ -2488,7 +2488,7 @@ func TestZoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	cols, _ := term.Size()
 	size := func() float32 { tt.Frame(); return term.v.font.size }
@@ -2602,7 +2602,7 @@ func TestNoClipboardWrite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+		tt := newTester(func() { show(term) }, 400, 200)
 		term.Feed([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("copied")) + "\x1b\\"))
 		tt.Frame()
 		want := "copied"
@@ -2627,7 +2627,7 @@ func TestClipboardReadAllow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboard("hello")
 	term.Feed([]byte("\x1b]52;c;?\x1b\\"))
 	tt.Frame()
@@ -2648,7 +2648,7 @@ func TestClipboardReadDeny(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+		tt := newTester(func() { show(term) }, 400, 200)
 		tt.SetClipboard("secret")
 		term.Feed([]byte("\x1b]52;c;?\x1b\\"))
 		tt.Frame()
@@ -2691,7 +2691,7 @@ func TestClipboardReadAsk(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+		tt := newTester(func() { show(term) }, 400, 200)
 		tt.SetClipboard("hello")
 		term.Feed([]byte("\x1b]52;c;?\x1b\\"))
 		tt.Frame()
@@ -2732,7 +2732,7 @@ func TestClipboardReadOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboard("hello")
 	term.Feed([]byte("\x1b]52;c;?\x1b\\\x1b]52;p;?\x1b\\"))
 	tt.Frame()
@@ -2766,7 +2766,7 @@ func TestClipboardReadPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.SetClipboard("hello")
 	term.Feed([]byte("\x1b]52;c;?\x1b\\"))
 	tt.Frame() // the prompt opens
@@ -2802,7 +2802,7 @@ func TestClipboardReadKitty(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+		tt := newTester(func() { show(term) }, 400, 200)
 		tt.SetClipboard("hello")
 		term.Feed([]byte("\x1b[?5522h"))
 		term.Feed([]byte(read))
@@ -2837,7 +2837,7 @@ func TestPadding(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+		tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 		// At the view's size: row 0 red across, as a full-width bar; row
 		// 1 green in its first two cells only, as a shell's highlight.
 		term.Feed([]byte("\x1b[41m\x1b[2K\x1b[0m\x1b[2;1H\x1b[42mab\x1b[0m\x1b[5;1H"))
@@ -2891,7 +2891,7 @@ func TestPointerShape(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("hello"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	tt.Move(cellCenter(term, 1, 0))
 	step := func(feed string, mods ui.Modifiers, want style.Cursor, why string) {
@@ -2936,7 +2936,7 @@ func TestResizeByConn(t *testing.T) {
 	}
 	defer term.Close()
 	term.Resize(30, 10)
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	tt.Frame()
 	var asked [2]int
@@ -3003,7 +3003,7 @@ func TestResizePixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	select {
 	case s := <-client.sizes:
@@ -3056,7 +3056,7 @@ func TestUseTheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	select {
 	case th := <-client.themes:
@@ -3086,7 +3086,7 @@ func TestPaddingPartialRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	pad := strings.Repeat(" ", term.v.cols)
 	term.Feed([]byte("\x1b[?1049h\x1b[H \x1b[44m Current \x1b[0m \x1b[47m Gists \x1b[0m\x1b[3;1H┃\x1b[47m" + pad[1:] + "\x1b[0m"))
@@ -3141,7 +3141,7 @@ func TestColorSchemeChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	term.Feed([]byte("\x1b[?2031h"))
 	tt.Frame()
 	tt.SetDark(true)
@@ -3160,8 +3160,8 @@ func TestTransparentProgramBackground(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 0, 255)}).Children(func() { View(c, term).Style(fill) })
+	tt := newTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 0, 255)}).Children(func() { View(term).Style(fill) })
 	}, 400, 200)
 	at := func() style.Color {
 		c := tt.Image().RGBAAt(int(300*term.v.scale), int(150*term.v.scale))
@@ -3273,7 +3273,7 @@ func TestDropFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	paths := []string{"/Users/me/My Shots/shot (1).png", "/tmp/a&b.txt"}
 	want := []string{`/Users/me/My\ Shots/shot\ \(1\).png /tmp/a\&b.txt`, `/tmp/a\&b.txt`}
@@ -3312,7 +3312,7 @@ func TestOnDrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
 	tt.Frame()
 	tt.DropFiles(100, 100, "/tmp/shot.png")
 	tt.Frame()

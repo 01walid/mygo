@@ -34,13 +34,13 @@ func automationApp() {
 		{Label: "Reset", Click: func(*mygo.MenuItem, *mygo.Window) { count.Set(0) }},
 		{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	}}}))
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
-			ui.Textf(c, "Count: %d", count)
-			ui.Button(c, "Add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
-			ui.TextInput(c, name).Label("Name")
-			ui.Show(c, func() bool { return name.Get() != "" }, func() {
-				ui.Text(c, func() string { return "Hello, " + name.Get() })
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
+			ui.Textf("Count: %d", count)
+			ui.Button("Add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+			ui.TextInput(name).Label("Name")
+			ui.Show(func() bool { return name.Get() != "" }, func() {
+				ui.Text(func() string { return "Hello, " + name.Get() })
 			})
 		})
 	}

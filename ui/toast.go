@@ -42,7 +42,7 @@ const (
 // three showing while older ones wait hidden, their time running. Their
 // time stops while the pointer rests on them or the focus is in them.
 //
-//	ui.Button(c, "Save").OnClick(func() {
+//	ui.Button("Save").OnClick(func() {
 //		app.save()
 //		c.Toast("Saved")
 //	})
@@ -109,7 +109,7 @@ func (c *Context) toaster() *toaster {
 	e.toasts = ts
 	c.pushLayer(&ts.l, func(root Element) {
 		root.baseStyle(Style{Justify: style.End, Align: style.Center, Padding: style.Pad(16)})
-		Column(c).Style(Style{Gap: 8, Align: style.Center}).OnHover(func(in bool) {
+		Column().Style(Style{Gap: 8, Align: style.Center}).OnHover(func(in bool) {
 			ts.hover = in
 			ts.timers()
 		}).Children(func() {
@@ -117,14 +117,14 @@ func (c *Context) toaster() *toaster {
 				l := ts.list.Get()
 				return l[max(len(l)-toastsShown, 0):]
 			}
-			For(c, shown, func(t *toastEntry) *toastEntry { return t }, ts.row)
+			For(shown, func(t *toastEntry) *toastEntry { return t }, ts.row)
 		})
 	})
 	return ts
 }
 
 // row makes a toast.
-func (ts *toaster) row(c *Context, t *toastEntry) {
+func (ts *toaster) row(t *toastEntry) {
 	st := Style{
 		Direction: style.Horizontal, Align: style.Center, Gap: 12, Padding: style.Pad(8, 14), Radius: 8, MaxWidth: 480,
 		Background: style.Palette.Text, TextColor: style.Palette.Background,
@@ -134,15 +134,15 @@ func (ts *toaster) row(c *Context, t *toastEntry) {
 		st.Background = style.Palette.Danger
 		st.TextColor = style.Palette.AccentText
 	}
-	Row(c).Style(st).Role(RoleStatus).Label(t.Title).Children(func() {
-		Column(c).Style(Style{Grow: 1, Gap: 2}).Children(func() {
-			Text(c, t.Title).Style(Style{FontWeight: style.Medium})
+	Row().Style(st).Role(RoleStatus).Label(t.Title).Children(func() {
+		Column().Style(Style{Grow: 1, Gap: 2}).Children(func() {
+			Text(t.Title).Style(Style{FontWeight: style.Medium})
 			if t.Description != "" {
-				Text(c, t.Description).Style(Style{Opacity: style.Frac(0.75)})
+				Text(t.Description).Style(Style{Opacity: style.Frac(0.75)})
 			}
 		})
 		if t.Action != "" {
-			b := Button(c, t.Action).Style(Style{
+			b := Button(t.Action).Style(Style{
 				Background: style.RGBA(255, 255, 255, 0.15), BorderColor: style.RGBA(255, 255, 255, 0.3), TextColor: style.Palette.Background,
 				Hover: &Style{Background: style.RGBA(255, 255, 255, 0.25)}, Pressed: &Style{Background: style.RGBA(255, 255, 255, 0.3)},
 			})

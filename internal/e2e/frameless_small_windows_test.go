@@ -18,9 +18,9 @@ import (
 func TestFramelessWindowSmallerThanCaption(t *testing.T) {
 	for _, panel := range []bool{false, true} {
 		w := newWindow(t, mygo.WindowOptions{Panel: panel, Frameless: true, Transparent: true, DisableShadow: true, DisableResize: true,
-			X: 100, Y: 100, Width: 32, Height: 32, UseContentSize: true, Content: ui.View(func(c *ui.Context) {
-				clearBackground(c)
-				ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Radius: 16, Background: style.RGB(220, 40, 40)})
+			X: 100, Y: 100, Width: 32, Height: 32, UseContentSize: true, Content: ui.View(func() {
+				clearBackground()
+				ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Radius: 16, Background: style.RGB(220, 40, 40)})
 			})})
 		eventually(t, "the window shown", w.IsVisible)
 		eventually(t, "a window of 32 by 32", func() bool { b := w.Bounds(); return b.Width == 32 && b.Height == 32 })
@@ -67,8 +67,8 @@ func TestFramelessWindowShadowTakenInFullScreen(t *testing.T) {
 
 // redFill is native UI filling its window in red, on a clear root.
 func redFill() *ui.Content {
-	return ui.View(func(c *ui.Context) {
-		clearBackground(c)
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 40, 40)})
+	return ui.View(func() {
+		clearBackground()
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 40, 40)})
 	})
 }

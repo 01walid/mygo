@@ -22,7 +22,7 @@ type Block struct {
 	// what Content puts in it. Style and fill it as the editor's parts
 	// (RenderFindBar). b is the block as edits since it was set moved it.
 	// A press on it goes to the text, unless Interactive.
-	Content func(c *ui.Context, e ui.Element, b Block)
+	Content func(e ui.Element, b Block)
 	// Height is how high it is taken to be until it has shown, as only
 	// those in view are laid out: a row when 0. Its element then says.
 	Height float32

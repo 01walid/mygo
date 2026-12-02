@@ -31,8 +31,8 @@ func TestGLDamageWayland(t *testing.T) {
 	var lit atomic.Bool
 	box := ui.Rect{X: 300, Y: 200, W: 40, H: 30}
 	var root ui.Element // main thread only
-	view := func(c *ui.Context) {
-		root = ui.Box(c).Style(whiteFill).Draw(func(pt *ui.Painter, r ui.Rect) {
+	view := func() {
+		root = ui.Box().Style(whiteFill).Draw(func(pt *ui.Painter, r ui.Rect) {
 			frames.Add(1)
 			color := style.RGB(200, 200, 200)
 			if lit.Load() {

@@ -64,8 +64,9 @@ func (c *nativeInputClient) IndexForPoint(p ui.Point) (int, bool) {
 func TestContentWindowTextInputPrimitive(t *testing.T) {
 	var frames atomic.Int32
 	client := &nativeInputClient{text: "A😀cafe", selection: ui.TextInputSelection{Range: ui.TextInputRange{Start: 7, End: 7}}}
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: 350, Height: 70}).TextInputClient(client).Label("Application text").Role(ui.RoleTextField).
+	view := func() {
+		c := ui.Current()
+		ui.Box().Style(ui.Style{Width: 350, Height: 70}).TextInputClient(client).Label("Application text").Role(ui.RoleTextField).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				p.Text(c.ShapeText(client.text, ui.Style{FontSize: 18}, 0), r.X+8, r.Y+8, style.Palette.Text)
 				frames.Add(1)

@@ -89,17 +89,17 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 
 // table makes a table: rows of cells as wide as their columns, scrolling
 // sideways when wider than the view.
-func (st *viewState) table(c *ui.Context, r *blockRow) {
+func (st *viewState) table(r *blockRow) {
 	th := &st.th
 	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
-	ui.Column(c).Style(ui.Style{Overflow: style.ScrollX, Align: style.Start}).Children(func() {
-		grid := ui.Column(c).Style(ui.Style{BorderWidth: 1, BorderColor: border, Radius: th.em(0.3), Overflow: style.Clip, NoShrink: true}).Role(ui.RoleTable)
+	ui.Column().Style(ui.Style{Overflow: style.ScrollX, Align: style.Start}).Children(func() {
+		grid := ui.Column().Style(ui.Style{BorderWidth: 1, BorderColor: border, Radius: th.em(0.3), Overflow: style.Clip, NoShrink: true}).Role(ui.RoleTable)
 		grid.Children(func() {
-			ui.For(c, r.kids, rowKey, func(c *ui.Context, row *blockRow) {
+			ui.For(r.kids, rowKey, func(row *blockRow) {
 				header := row.key.header
-				el := ui.Row(c).Role(ui.RoleRow).Style(func() ui.Style {
+				el := ui.Row().Role(ui.RoleRow).Style(func() ui.Style {
 					s := ui.Style{Align: style.Stretch}
 					if header {
 						s.Background = th.TableHeader
@@ -115,12 +115,12 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 					}
 				})
 				el.Children(func() {
-					ui.For(c, row.kids, rowKey, func(c *ui.Context, cell *blockRow) {
+					ui.For(row.kids, rowKey, func(cell *blockRow) {
 						role := ui.RoleCell
 						if header {
 							role = ui.RoleColumnHeader
 						}
-						box := ui.Column(c).Role(role).Style(func() ui.Style {
+						box := ui.Column().Role(role).Style(func() ui.Style {
 							k := cell.number.Get()
 							s := ui.Style{Padding: style.Pad(padY, padX), NoShrink: true}
 							if w := ts.widths.Get(); k < len(w) {
@@ -148,7 +148,7 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 							if header {
 								s.FontWeight = th.StrongWeight
 							}
-							st.text(c, cell, s)
+							st.text(cell, s)
 						})
 					})
 				})

@@ -16,7 +16,7 @@ import (
 // only paint; while the desktop asks for less motion, the texts only
 // fade.
 //
-//	ui.Textf(c, "%d", count).ContentTransition(ui.ContentTransition{Numeric: true})
+//	ui.Textf("%d", count).ContentTransition(ui.ContentTransition{Numeric: true})
 type ContentTransition struct {
 	Numeric   bool
 	Animation Animation

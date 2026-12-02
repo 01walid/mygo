@@ -16,54 +16,54 @@ import (
 // landmarksAndLiveRegions shows a region, a search landmark, an article,
 // a log, a timer, an alert, a tab panel, the main, banner, content information, complementary and form landmarks, a toolbar's rule and a table's row header, labelled to be found but for
 // the rule, which is the toolbar's only child but its buttons.
-func landmarksAndLiveRegions(frames *atomic.Int32) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(frames)).Children(func() {
-			ui.Column(c).Role(platform.RoleRegion).Label("Activity").Children(func() {
-				ui.Text(c, "Ann joined")
+func landmarksAndLiveRegions(frames *atomic.Int32) func() {
+	return func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(frames)).Children(func() {
+			ui.Column().Role(platform.RoleRegion).Label("Activity").Children(func() {
+				ui.Text("Ann joined")
 			})
-			ui.Row(c).Role(platform.RoleSearch).Label("Site search").Children(func() {
-				ui.Button(c, "Go")
+			ui.Row().Role(platform.RoleSearch).Label("Site search").Children(func() {
+				ui.Button("Go")
 			})
-			ui.Column(c).Role(platform.RoleArticle).Label("Post by Ann").Children(func() {
-				ui.Text(c, "Shipped the beta")
+			ui.Column().Role(platform.RoleArticle).Label("Post by Ann").Children(func() {
+				ui.Text("Shipped the beta")
 			})
-			ui.Column(c).Role(platform.RoleLog).Label("Messages").Children(func() {
-				ui.Text(c, "Hi")
+			ui.Column().Role(platform.RoleLog).Label("Messages").Children(func() {
+				ui.Text("Hi")
 			})
-			ui.Row(c).Role(platform.RoleTimer).Label("Time left").Children(func() {
-				ui.Text(c, "5:00")
+			ui.Row().Role(platform.RoleTimer).Label("Time left").Children(func() {
+				ui.Text("5:00")
 			})
-			ui.Column(c).Role(platform.RoleAlert).Label("Error").Children(func() {
-				ui.Text(c, "Name is required")
+			ui.Column().Role(platform.RoleAlert).Label("Error").Children(func() {
+				ui.Text("Name is required")
 			})
-			ui.Row(c).Role(ui.RoleToolbar).Label("Format").Style(ui.Style{Height: 24, Gap: 4}).Children(func() {
-				ui.Button(c, "Bold")
-				ui.Divider(c).Role(ui.RoleSeparator)
-				ui.Button(c, "Left")
+			ui.Row().Role(ui.RoleToolbar).Label("Format").Style(ui.Style{Height: 24, Gap: 4}).Children(func() {
+				ui.Button("Bold")
+				ui.Divider().Role(ui.RoleSeparator)
+				ui.Button("Left")
 			})
-			ui.Row(c).Role(platform.RoleBanner).Label("Top bar").Children(func() {
-				ui.Text(c, "Mail")
+			ui.Row().Role(platform.RoleBanner).Label("Top bar").Children(func() {
+				ui.Text("Mail")
 			})
-			ui.Column(c).Role(platform.RoleMain).Label("Messages area").Children(func() {
-				ui.Text(c, "Hello")
+			ui.Column().Role(platform.RoleMain).Label("Messages area").Children(func() {
+				ui.Text("Hello")
 			})
-			ui.Column(c).Role(platform.RoleComplementary).Label("Folders").Children(func() {
-				ui.Text(c, "Inbox")
+			ui.Column().Role(platform.RoleComplementary).Label("Folders").Children(func() {
+				ui.Text("Inbox")
 			})
-			ui.Row(c).Role(platform.RoleContentInfo).Label("Footer").Children(func() {
-				ui.Text(c, "3 unread")
+			ui.Row().Role(platform.RoleContentInfo).Label("Footer").Children(func() {
+				ui.Text("3 unread")
 			})
-			ui.Column(c).Role(platform.RoleForm).Label("Sign in").Children(func() {
-				ui.Text(c, "Password")
+			ui.Column().Role(platform.RoleForm).Label("Sign in").Children(func() {
+				ui.Text("Password")
 			})
-			ui.Column(c).Role(ui.RoleTabPanel).Label("Settings panel").Children(func() {
-				ui.Text(c, "Volume")
+			ui.Column().Role(ui.RoleTabPanel).Label("Settings panel").Children(func() {
+				ui.Text("Volume")
 			})
-			ui.Column(c).Role(ui.RoleTable).Label("Prices").Children(func() {
-				ui.Row(c).Role(ui.RoleRow).Children(func() {
-					ui.Text(c, "Apples").Role(platform.RoleRowHeader)
-					ui.Text(c, "3").Role(ui.RoleCell)
+			ui.Column().Role(ui.RoleTable).Label("Prices").Children(func() {
+				ui.Row().Role(ui.RoleRow).Children(func() {
+					ui.Text("Apples").Role(platform.RoleRowHeader)
+					ui.Text("3").Role(ui.RoleCell)
 				})
 			})
 		})
@@ -118,10 +118,10 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 // and the new one, on each platform.
 func TestAccessDeletionInsertion(t *testing.T) {
 	var frames atomic.Int32
-	view := func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 6}).Draw(countFrames(&frames)).Children(func() {
-			ui.Text(c, "$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
-			ui.Text(c, "$30").Role(ui.RoleInsertion)
+	view := func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 6}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
+			ui.Text("$30").Role(ui.RoleInsertion)
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Deletion and insertion", Width: 300, Height: 200, Content: ui.View(view)})

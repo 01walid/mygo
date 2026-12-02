@@ -46,17 +46,18 @@ const swipeActionWidth = 80
 // Leading as it goes right. A finger going down the list scrolls the list
 // instead. s keeps how it rests, nil for the row's own.
 //
-//	mobile.SwipeRow(c, nil, mobile.SwipeOptions{
+//	mobile.SwipeRow(nil, mobile.SwipeOptions{
 //		Trailing: []mobile.SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { app.remove(id) }}},
-//	}, func() { ui.Text(c, title) })
-func SwipeRow(c *ui.Context, s *SwipeState, o SwipeOptions, content func()) ui.Element {
+//	}, func() { ui.Text(title) })
+func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
+	c := ui.Current()
 	if s == nil {
 		s = &SwipeState{}
 	}
 	rest := s.offset()
 	trailing := float32(len(o.Trailing)) * swipeActionWidth
 	leading := float32(len(o.Leading)) * swipeActionWidth
-	box := ui.Box(c).BaseStyle(ui.Style{Width: style.Fill, Overflow: style.Clip})
+	box := ui.Box().BaseStyle(ui.Style{Width: style.Fill, Overflow: style.Clip})
 	d := newDrag(c, style.Horizontal)
 	box.Children(func() {
 		actions := func(list []SwipeAction, end bool) {
@@ -69,7 +70,7 @@ func SwipeRow(c *ui.Context, s *SwipeState, o SwipeOptions, content func()) ui.E
 			} else {
 				st.Left = style.Px(0)
 			}
-			ui.Row(c).Style(st).Children(func() {
+			ui.Row().Style(st).Children(func() {
 				for _, a := range list {
 					bg := a.Color
 					if !bg.IsSet() {
@@ -78,14 +79,14 @@ func SwipeRow(c *ui.Context, s *SwipeState, o SwipeOptions, content func()) ui.E
 							bg = style.Palette.Danger
 						}
 					}
-					ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Width: style.Px(swipeActionWidth), Align: style.Center, Justify: style.Center, Background: bg}).
+					ui.Row().Style(ui.Style{Direction: style.Horizontal, Width: style.Px(swipeActionWidth), Align: style.Center, Justify: style.Center, Background: bg}).
 						Role(ui.RoleButton).Label(a.Label).OnClick(func() {
 						s.Close()
 						if a.OnTap != nil {
 							a.OnTap()
 						}
 					}).Children(func() {
-						ui.Text(c, a.Label).Style(ui.Style{TextColor: style.RGB(255, 255, 255), FontSize: 14, TextAlign: style.Center})
+						ui.Text(a.Label).Style(ui.Style{TextColor: style.RGB(255, 255, 255), FontSize: 14, TextAlign: style.Center})
 					})
 				}
 			})
@@ -93,7 +94,7 @@ func SwipeRow(c *ui.Context, s *SwipeState, o SwipeOptions, content func()) ui.E
 		actions(o.Leading, false)
 		actions(o.Trailing, true)
 		// The content, over them.
-		face := ui.Box(c).Style(func() ui.Style {
+		face := ui.Box().Style(func() ui.Style {
 			return ui.Style{Width: style.Fill, Background: style.Palette.Background,
 				Pose: style.Pose{X: rest.Get() + d.at.Get(), Scale: 1}, Transition: d.transition()}
 		})

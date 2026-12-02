@@ -13,7 +13,7 @@ import (
 
 // inspected returns a tester of view whose window has an inspector, as a
 // window whose developer tools are on does.
-func inspected(view func(c *Context)) (*Tester, *inspector) {
+func inspected(view func()) (*Tester, *inspector) {
 	tt := NewTester(view, 1000, 600)
 	in := newInspector(tt.e)
 	in.untrackedFrom = tt.from
@@ -30,8 +30,8 @@ func openInspector(tt *Tester, in *inspector) {
 func contentWidth(tt *Tester) float32 { return tt.e.n(tt.e.root).w }
 
 func TestInspectorOpensAndCloses(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() { Text(c, "Hello") })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Hello") })
 	})
 	tt.Key(0, KeyF12)
 	if !in.open {
@@ -89,7 +89,7 @@ func TestInspectorOpensAndCloses(t *testing.T) {
 }
 
 func TestInspectorNarrowWindow(t *testing.T) {
-	tt, in := inspected(func(c *Context) { Text(c, "Hello") })
+	tt, in := inspected(func() { Text("Hello") })
 	tt.Resize(400, 300)
 	openInspector(tt, in)
 	if w := contentWidth(tt); w != 200 {
@@ -102,11 +102,11 @@ func TestInspectorNarrowWindow(t *testing.T) {
 }
 
 func TestInspectorFollowsTheContent(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(0)
-		Column(c).Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 		})
 	})
 	openInspector(tt, in)
@@ -125,9 +125,9 @@ func TestInspectorFollowsTheContent(t *testing.T) {
 
 func TestInspectorPicksAndDescribes(t *testing.T) {
 	clicks := 0
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Button(c, "Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Button("Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
 		})
 	})
 	openInspector(tt, in)
@@ -171,12 +171,12 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 }
 
 func TestInspectorTree(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Row(c).Key("toolbar").Children(func() {
-				Row(c).Children(func() { Text(c, "Deep"); Text(c, "Deeper") })
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Row().Key("toolbar").Children(func() {
+				Row().Children(func() { Text("Deep"); Text("Deeper") })
 			})
-			Text(c, "Inside")
+			Text("Inside")
 		})
 	})
 	openInspector(tt, in)
@@ -215,9 +215,9 @@ func TestInspectorTree(t *testing.T) {
 
 func TestInspectorEditsStyles(t *testing.T) {
 	var box Element
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Box(c).Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: style.Hex("#ffffff")})
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Box().Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: style.Hex("#ffffff")})
 		})
 	})
 	openInspector(tt, in)
@@ -326,8 +326,8 @@ func TestInspectorEditsStyles(t *testing.T) {
 func TestInspectorEditsOutlastBindings(t *testing.T) {
 	var box Element
 	dark := NewSignal(false)
-	tt, in := inspected(func(c *Context) {
-		Box(c).Ref(&box).Style(func() Style {
+	tt, in := inspected(func() {
+		Box().Ref(&box).Style(func() Style {
 			if dark.Get() {
 				return Style{Width: 100, Height: 20, Background: style.Hex("#000000")}
 			}
@@ -350,9 +350,9 @@ func TestInspectorEditsOutlastBindings(t *testing.T) {
 
 func TestInspectorForcesStates(t *testing.T) {
 	var b Element
-	tt, in := inspected(func(c *Context) {
-		Row(c).Children(func() {
-			b = Button(c, "Hover me").Style(Style{Hover: &Style{Background: style.Hex("#ff0000")}})
+	tt, in := inspected(func() {
+		Row().Children(func() {
+			b = Button("Hover me").Style(Style{Hover: &Style{Background: style.Hex("#ff0000")}})
 		})
 	})
 	openInspector(tt, in)
@@ -375,11 +375,11 @@ func TestInspectorForcesStates(t *testing.T) {
 
 func TestInspectorLayoutOverlay(t *testing.T) {
 	var row Element
-	tt, in := inspected(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-			row = Row(c).Style(Style{Gap: 40, Height: 40}).Children(func() {
-				Box(c).Style(Style{Width: 40, Height: 40})
-				Box(c).Style(Style{Width: 40, Height: 40})
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			row = Row().Style(Style{Gap: 40, Height: 40}).Children(func() {
+				Box().Style(Style{Width: 40, Height: 40})
+				Box().Style(Style{Width: 40, Height: 40})
 			})
 		})
 	})
@@ -404,13 +404,13 @@ func TestInspectorLayoutOverlay(t *testing.T) {
 }
 
 func TestInspectorPerformance(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(0)
-		Column(c).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 			for range 50 {
-				Text(c, "Row")
+				Text("Row")
 			}
 		})
 	})
@@ -442,12 +442,12 @@ func TestInspectorPerformance(t *testing.T) {
 }
 
 func TestInspectorIssues(t *testing.T) {
-	tt, in := inspected(func(c *Context) {
+	tt, in := inspected(func() {
 		n := NewSignal(3)
-		Column(c).Children(func() {
-			Textf(c, "%d", n.Get()) // read once, untracked
-			Box(c).Key("a")
-			Box(c).Key("a")
+		Column().Children(func() {
+			Textf("%d", n.Get()) // read once, untracked
+			Box().Key("a")
+			Box().Key("a")
 		})
 	})
 	openInspector(tt, in)
@@ -470,11 +470,11 @@ func TestInspectorIssues(t *testing.T) {
 // The inspector costs a window nothing while it is closed: a change does
 // the same work as in a window without it.
 func TestInspectorClosedCostsNothing(t *testing.T) {
-	view := func(c *Context) {
+	view := func() {
 		n := NewSignal(0)
-		Column(c).Children(func() {
-			Textf(c, "Count %d", n)
-			Button(c, "Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Children(func() {
+			Textf("Count %d", n)
+			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 		})
 	}
 	work := func(tt *Tester) Stats {

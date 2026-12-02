@@ -24,8 +24,8 @@ import (
 func TestNativeUIFramelessEdges(t *testing.T) {
 	var frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 480, Height: 360, Frameless: true, AlwaysOnTop: true,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(180, 20, 20)}).Draw(countFrames(&frames))
+		Content: ui.View(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(180, 20, 20)}).Draw(countFrames(&frames))
 		})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
 	red := func(c [3]uint8) bool {

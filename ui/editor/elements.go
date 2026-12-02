@@ -42,7 +42,7 @@ func (ed *editor) placeElements(w, h float32) {
 					continue
 				}
 				b := &v.blocks[p.blockIndex]
-				n := ed.elem(elemKey{true, b.id}, b.Label, b.Interactive, func(c *ui.Context, e ui.Element) { b.Content(c, e, b.Block) })
+				n := ed.elem(elemKey{true, b.id}, b.Label, b.Interactive, func(e ui.Element) { b.Content(e, b.Block) })
 				x := ed.textX - ed.gutterW
 				_, bh := n.el.MeasureWithin(p.rect.W, 1e30)
 				if bh > 0 && b.rowHeight(v.lineHeight) != bh {
@@ -57,7 +57,7 @@ func (ed *editor) placeElements(w, h float32) {
 			if !ok || r.Content == nil {
 				continue
 			}
-			n := ed.elem(elemKey{false, r.Start}, r.Label, r.Interactive, func(c *ui.Context, e ui.Element) { r.Content(c, e, r) })
+			n := ed.elem(elemKey{false, r.Start}, r.Label, r.Interactive, func(e ui.Element) { r.Content(e, r) })
 			n.el.Place(ed.textX+p.rect.X-ed.scrollX, float32(float64(p.rect.Y)-ed.scrollY), p.rect.W, p.rect.H)
 		}
 		if remeasure {
@@ -74,15 +74,14 @@ func (ed *editor) placeElements(w, h float32) {
 }
 
 // elem returns the element of k, made with content if it is not.
-func (ed *editor) elem(k elemKey, label string, interactive bool, content func(c *ui.Context, e ui.Element)) *elemNode {
+func (ed *editor) elem(k elemKey, label string, interactive bool, content func(e ui.Element)) *elemNode {
 	n := ed.elems[k]
 	if n == nil {
 		n = &elemNode{}
-		c := ed.c
 		ed.elemBox.Children(func() {
-			n.el = ui.Box(c)
+			n.el = ui.Box()
 			ed.describeElement(n.el, label, interactive)
-			n.el.Children(func() { content(c, n.el) })
+			n.el.Children(func() { content(n.el) })
 		})
 		ed.elems[k] = n
 	}

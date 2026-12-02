@@ -10,7 +10,7 @@ import (
 // UISwitch on Cupertino, green when on, and Material's, whose knob grows
 // as it turns on, on Material. A tap turns it, with a light tap of the
 // haptics.
-func Switch(c *ui.Context, on *ui.Signal[bool], label string) ui.Element {
+func Switch(on *ui.Signal[bool], label string) ui.Element {
 	cupertino := Current() == Cupertino
 	w, h := float32(51), float32(31)
 	onColor := style.RGB(0x34, 0xC7, 0x59)
@@ -18,7 +18,7 @@ func Switch(c *ui.Context, on *ui.Signal[bool], label string) ui.Element {
 		w, h = 52, 32
 		onColor = style.Palette.Accent
 	}
-	sw := ui.Box(c).Style(func() ui.Style {
+	sw := ui.Box().Style(func() ui.Style {
 		bg := style.Palette.Border
 		if on.Get() {
 			bg = onColor
@@ -30,7 +30,7 @@ func Switch(c *ui.Context, on *ui.Signal[bool], label string) ui.Element {
 		mygo.Haptics.Light()
 	})
 	sw.Children(func() {
-		ui.Box(c).Style(func() ui.Style {
+		ui.Box().Style(func() ui.Style {
 			in, d := float32(2), h-4
 			if !cupertino {
 				d = 16

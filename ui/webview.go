@@ -19,9 +19,9 @@ type NativeWebView = surface.WebView
 // stretches across its container (AlignSelf Stretch), and takes the room
 // along it with Grow or a size:
 //
-//	ui.Row(c).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-//		sidebar(c)
-//		ui.WebView(c, app.docs).Style(ui.Style{Grow: 1})
+//	ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+//		sidebar()
+//		ui.WebView(app.docs).Style(ui.Style{Grow: 1})
 //	})
 //
 // The web view shows while its element is in the window and not hidden,
@@ -44,8 +44,9 @@ type NativeWebView = surface.WebView
 //
 //	v, _ := win.NewWebView(mygo.WebViewOptions{})
 //	ui.OnCleanup(func() { v.Destroy() })
-//	ui.WebView(c, v)
-func WebView(c *Context, v NativeWebView) Element {
+//	ui.WebView(v)
+func WebView(v NativeWebView) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(Style{AlignSelf: style.Stretch})
 	if v != nil {
 		c.e.webs().show(el.id, v)
@@ -60,8 +61,8 @@ func WebView(c *Context, v NativeWebView) Element {
 // paints after it shows over it, its children first. Make the view once,
 // outside the view function, and show it from there:
 //
-//	ui.NativeView(c, app.player).Style(fill).Children(func() {
-//		ui.Text(c, caption).Style(caption)
+//	ui.NativeView(app.player).Style(fill).Children(func() {
+//		ui.Text(caption).Style(caption)
 //	})
 //
 // The view takes the pointer where it shows, and the keyboard once
@@ -74,7 +75,8 @@ func WebView(c *Context, v NativeWebView) Element {
 // returned errors.ErrUnsupported: the element is then a plain box, which
 // paints its background and children, so a view can show something else
 // in the view's place.
-func NativeView(c *Context, v PlatformView) Element {
+func NativeView(v PlatformView) Element {
+	c := cur()
 	var h uintptr
 	if v != nil {
 		h = v.NativeView()

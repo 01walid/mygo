@@ -40,7 +40,7 @@ var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: t
 // RichText returns a text made of runs in looks of their own, which wrap
 // together as one paragraph, or several at newlines:
 //
-//	ui.RichText(c, ui.Spans{
+//	ui.RichText(ui.Spans{
 //		{Text: "Read "},
 //		{Text: "the guide", Link: "https://example.com/guide"},
 //		{Text: " to start, ", Style: ui.Style{FontWeight: s.Bold}},
@@ -49,7 +49,8 @@ var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: t
 //
 // A function, signal or memo of spans makes the text follow them. The
 // element's Style is the text's, which the spans' styles go over.
-func RichText[V SpansValue](c *Context, spans V) Element {
+func RichText[V SpansValue](spans V) Element {
+	c := here()
 	el := c.add(kindText)
 	e, id := c.e, el.id
 	tn := e.textNode(id)

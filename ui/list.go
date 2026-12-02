@@ -88,14 +88,15 @@ type ListElement[T any, K comparable] struct {
 // rows: give it a parent that bounds it, not a ScrollView, where it would
 // be as high as all its rows and make them all, up to 4,096.
 //
-//	ui.List(c, app.files, func(f File) int { return f.ID }, func(c *ui.Context, f File, r ui.ListRow) {
-//		ui.Text(c, f.Name)
+//	ui.List(app.files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
+//		ui.Text(f.Name)
 //	}).Select(app.chosen).RowLabel(func(f File) string { return f.Name })
-func List[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, row func(c *Context, item T, r ListRow)) *ListElement[T, K] {
+func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T, r ListRow)) *ListElement[T, K] {
+	c := cur()
 	l := newList(c, key, listStyle, listRowStyle)
-	l.v.mount = func(c *Context, r *vrow[T, K]) {
+	l.v.mount = func(r *vrow[T, K]) {
 		l.mountRow(r)
-		row(c, r.item, ListRow{r})
+		row(r.item, ListRow{r})
 	}
 	l.Role(RoleList)
 	bindItems(items, l.setItems)

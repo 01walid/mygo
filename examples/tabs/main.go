@@ -67,15 +67,15 @@ var (
 )
 
 // homeView lists the fruits; choosing one pushes its window.
-func (a *app) homeView(c *ui.Context) {
-	ui.ScrollView(c).Style(fill).Children(func() {
-		ui.Column(c).Style(list).Children(func() {
-			ui.Text(c, "Choose a fruit: its page slides in over this one, with a back button.").Style(muted)
+func (a *app) homeView() {
+	ui.ScrollView().Style(fill).Children(func() {
+		ui.Column().Style(list).Children(func() {
+			ui.Text("Choose a fruit: its page slides in over this one, with a back button.").Style(muted)
 			for i, name := range fruits {
-				ui.Row(c).Style(item).Label(name).Role(ui.RoleButton).Focusable().OnClick(func() { a.open(i) }).Children(func() {
-					ui.Text(c, name).Style(grow)
-					ui.Show(c, func() bool { return a.liked.Has(i) }, func() { ui.Text(c, "♥").Style(heart) })
-					ui.Text(c, "›").Style(chevron)
+				ui.Row().Style(item).Label(name).Role(ui.RoleButton).Focusable().OnClick(func() { a.open(i) }).Children(func() {
+					ui.Text(name).Style(grow)
+					ui.Show(func() bool { return a.liked.Has(i) }, func() { ui.Text("♥").Style(heart) })
+					ui.Text("›").Style(chevron)
 				})
 			}
 		})
@@ -83,12 +83,12 @@ func (a *app) homeView(c *ui.Context) {
 }
 
 // detailView is fruit i's page.
-func (a *app) detailView(i int, full func()) func(c *ui.Context) {
-	return func(c *ui.Context) {
+func (a *app) detailView(i int, full func()) func() {
+	return func() {
 		// The navigation bar shows the window's title.
-		ui.Column(c).Style(pageStyle).Children(func() {
-			ui.Textf(c, "Fruit number %d of %d.", i+1, len(fruits)).Style(muted)
-			ui.PrimaryButton(c, func() string {
+		ui.Column().Style(pageStyle).Children(func() {
+			ui.Textf("Fruit number %d of %d.", i+1, len(fruits)).Style(muted)
+			ui.PrimaryButton(func() string {
 				if a.liked.Has(i) {
 					return "Unlike"
 				}
@@ -97,7 +97,7 @@ func (a *app) detailView(i int, full func()) func(c *ui.Context) {
 				a.liked.Toggle(i)
 				a.updateBadge()
 			})
-			ui.Button(c, "Full screen").OnClick(full)
+			ui.Button("Full screen").OnClick(full)
 		})
 	}
 }
@@ -121,10 +121,10 @@ func (a *app) fullScreen(w *mygo.Window, name string, depth int) {
 		Title:              fmt.Sprintf("%s, level %d", name, depth),
 		Hidden:             true,
 		HideTabsWhenPushed: depth == 1,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Column(c).Style(pageStyle).Children(func() {
-				ui.Text(c, "No bar of tabs here: this page has the whole height.").Style(muted)
-				ui.Button(c, "Deeper").OnClick(func() { a.fullScreen(page, name, depth+1) })
+		Content: ui.View(func() {
+			ui.Column().Style(pageStyle).Children(func() {
+				ui.Text("No bar of tabs here: this page has the whole height.").Style(muted)
+				ui.Button("Deeper").OnClick(func() { a.fullScreen(page, name, depth+1) })
 			})
 		}),
 	})
@@ -145,64 +145,64 @@ func (a *app) updateBadge() {
 
 // settingsView shows the settings tab's pages with a router, under a back
 // button while there is a page to go back to.
-func (a *app) settingsView(c *ui.Context) {
+func (a *app) settingsView() {
 	ui.Effect(func() { a.themed(a.dark.Get()) })
-	ui.Column(c).Style(fill).Children(func() {
-		ui.Show(c, a.router.CanGoBack, func() {
-			ui.Row(c).Style(bar).Children(func() {
-				ui.Button(c, "‹ Back").Style(back).OnClick(a.router.Back)
+	ui.Column().Style(fill).Children(func() {
+		ui.Show(a.router.CanGoBack, func() {
+			ui.Row().Style(bar).Children(func() {
+				ui.Button("‹ Back").Style(back).OnClick(a.router.Back)
 			})
 		})
-		a.router.View(c, func(r *ui.Route) {
+		a.router.View(func(r *ui.Route) {
 			switch {
 			case r.Match("/"):
 				r.Title("Settings")
-				a.settingsList(c)
+				a.settingsList()
 			case r.Match("/about"):
 				r.Title("About")
-				a.aboutView(c)
+				a.aboutView()
 			case r.Match("/about/licenses"):
 				r.Title("Licenses")
-				ui.Column(c).Style(pageStyle).Children(func() {
-					ui.Text(c, "The pages pushed over the about page keep the bar of tabs as it left it.").Style(muted)
+				ui.Column().Style(pageStyle).Children(func() {
+					ui.Text("The pages pushed over the about page keep the bar of tabs as it left it.").Style(muted)
 				})
 			}
 		})
 	})
 }
 
-func (a *app) settingsList(c *ui.Context) {
+func (a *app) settingsList() {
 	setting := func(label string, on *ui.Signal[bool]) {
-		ui.Row(c).Style(setting).Children(func() {
-			ui.Text(c, label).Style(grow)
-			ui.Switch(c, on, "").Label(label)
+		ui.Row().Style(setting).Children(func() {
+			ui.Text(label).Style(grow)
+			ui.Switch(on, "").Label(label)
 		})
 	}
-	ui.ScrollView(c).Style(fill).Children(func() {
-		ui.Column(c).Style(list).Children(func() {
+	ui.ScrollView().Style(fill).Children(func() {
+		ui.Column().Style(list).Children(func() {
 			setting("Notifications", a.notify)
 			setting("Wi-Fi", a.wifi)
 			setting("Dark appearance", a.dark)
 			setting("Full-screen about page", a.fullAbout)
-			ui.Row(c).Style(item).Label("About").Role(ui.RoleButton).Focusable().
+			ui.Row().Style(item).Label("About").Role(ui.RoleButton).Focusable().
 				OnClick(func() { a.router.Push("/about") }).Children(func() {
-				ui.Text(c, "About").Style(grow)
-				ui.Text(c, "›").Style(chevron)
+				ui.Text("About").Style(grow)
+				ui.Text("›").Style(chevron)
 			})
 		})
 	})
 }
 
 // aboutView would have the whole height when the settings ask for it.
-func (a *app) aboutView(c *ui.Context) {
-	ui.Column(c).Style(pageStyle).Children(func() {
-		ui.Text(c, func() string {
+func (a *app) aboutView() {
+	ui.Column().Style(pageStyle).Children(func() {
+		ui.Text(func() string {
 			if a.fullAbout.Get() {
 				return "This page asks for the whole height; the router of 1.0 cannot hide the bar of tabs yet."
 			}
 			return "The bar of tabs shows here: turn on \"Full-screen about page\" in the settings to hide it."
 		}).Style(muted)
-		ui.Button(c, "Licenses").OnClick(func() { a.router.Push("/about/licenses") })
+		ui.Button("Licenses").OnClick(func() { a.router.Push("/about/licenses") })
 	})
 }
 

@@ -221,7 +221,8 @@ type imageState struct {
 // Image returns an element showing a bitmap or an SVG in its own colors,
 // at its own size in DIPs unless its style sizes it, fitted as Fit says
 // (Contain by default). src may be a signal of one, which it follows.
-func Image(c *Context, src ImageSource) *ImageElement {
+func Image(src ImageSource) *ImageElement {
+	c := here()
 	el := c.add(kindBox).Role(RoleImage)
 	e := c.e
 	id := el.id
@@ -257,7 +258,8 @@ func (i *ImageElement) Fit(f Fit) *ImageElement {
 // text, which it inherits as text does, whatever colors the SVG has. It is
 // as high as the font size, keeping the SVG's aspect ratio, unless its
 // style sizes it.
-func Icon(c *Context, s *SVG) Element {
+func Icon(s *SVG) Element {
+	c := here()
 	el := c.add(kindBox)
 	e := c.e
 	id := el.id

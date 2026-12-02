@@ -52,18 +52,18 @@ var (
 	clear  = ui.Style{Background: s.Transparent}
 )
 
-func (a *app) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Row(c).Style(row).Children(func() {
-			ui.Box(c).Style(func() ui.Style { return swatch.With(ui.Style{Background: colors[a.color.Get()].color}) })
+func (a *app) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(row).Children(func() {
+			ui.Box().Style(func() ui.Style { return swatch.With(ui.Style{Background: colors[a.color.Get()].color}) })
 			var b ui.Element
-			b = ui.Button(c, func() string { return colors[a.color.Get()].name + " ▾" }).
+			b = ui.Button(func() string { return colors[a.color.Get()].name + " ▾" }).
 				OnClick(func() { a.toggleList(b.Bounds()) })
 		})
 		var note, about ui.Element
-		note = ui.Button(c, "Edit note…").OnClick(func() { a.openEditor(note.Bounds()) })
-		about = ui.Button(c, "About").OnClick(func() { a.openAbout(about.Bounds()) })
-		ui.Text(c, func() string {
+		note = ui.Button("Edit note…").OnClick(func() { a.openEditor(note.Bounds()) })
+		about = ui.Button("About").OnClick(func() { a.openAbout(about.Bounds()) })
+		ui.Text(func() string {
 			if n := a.note.Get(); n != "" {
 				return n
 			}
@@ -98,16 +98,17 @@ var (
 	dot         = ui.Style{Width: 12, Height: 12, Radius: 6}
 )
 
-func (a *app) listView(c *ui.Context) {
+func (a *app) listView() {
+	c := ui.Current()
 	n := len(colors)
-	ui.Shortcut(c, 0, ui.KeyDown, func() { a.hover.Set((a.hover.Peek() + 1) % n) })
-	ui.Shortcut(c, 0, ui.KeyUp, func() { a.hover.Set((a.hover.Peek() + n - 1) % n) })
-	ui.Shortcut(c, 0, ui.KeyEnter, func() { a.choose(a.hover.Peek()) })
+	ui.Shortcut(0, ui.KeyDown, func() { a.hover.Set((a.hover.Peek() + 1) % n) })
+	ui.Shortcut(0, ui.KeyUp, func() { a.hover.Set((a.hover.Peek() + n - 1) % n) })
+	ui.Shortcut(0, ui.KeyEnter, func() { a.choose(a.hover.Peek()) })
 	c.Root().Style(clear)
 	hovered := ui.NewSelector[int](a.hover)
-	panel(c).Style(ui.Style{Padding: s.Pad(6)}).Children(func() {
+	panel().Style(ui.Style{Padding: s.Pad(6)}).Children(func() {
 		for i, col := range colors {
-			ui.Row(c).Style(func() ui.Style {
+			ui.Row().Style(func() ui.Style {
 				if hovered.Is(i) {
 					return colorChosen
 				}
@@ -120,8 +121,8 @@ func (a *app) listView(c *ui.Context) {
 				}).
 				OnClick(func() { a.choose(i) }).
 				Children(func() {
-					ui.Box(c).Style(dot.With(ui.Style{Background: col.color}))
-					ui.Text(c, col.name)
+					ui.Box().Style(dot.With(ui.Style{Background: col.color}))
+					ui.Text(col.name)
 				})
 		}
 	})
@@ -154,12 +155,13 @@ func (a *app) openEditor(button ui.Rect) {
 	a.editor.OnClosed(func() { a.editor = nil })
 }
 
-func (a *app) editorView(c *ui.Context) {
+func (a *app) editorView() {
+	c := ui.Current()
 	c.Root().Style(clear)
-	panel(c).Style(ui.Style{Padding: s.Pad(12), Gap: 8}).Children(func() {
-		ui.Text(c, "Note").Style(ui.Style{FontWeight: s.Bold})
+	panel().Style(ui.Style{Padding: s.Pad(12), Gap: 8}).Children(func() {
+		ui.Text("Note").Style(ui.Style{FontWeight: s.Bold})
 		// The input has the focus and takes Enter itself.
-		ui.TextInput(c, a.note).Placeholder("Write something").OnSubmit(func() { a.editor.Close() }).
+		ui.TextInput(a.note).Placeholder("Write something").OnSubmit(func() { a.editor.Close() }).
 			Label("Note text").Focus()
 	})
 }
@@ -184,19 +186,20 @@ func (a *app) openAbout(button ui.Rect) {
 	a.about.OnClosed(func() { a.about = nil })
 }
 
-func (a *app) aboutView(c *ui.Context) {
+func (a *app) aboutView() {
+	c := ui.Current()
 	c.Root().Style(clear)
 	vibrant := c.Vibrancy()
 	box := ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 4}
 	// Over the popover's material, or in a panel where there is none.
-	ui.Column(c).Style(func() ui.Style {
+	ui.Column().Style(func() ui.Style {
 		if vibrant.Get() {
 			return box
 		}
 		return panelStyle().With(box)
 	}).Children(func() {
-		ui.Text(c, "Flyout").Style(ui.Style{FontWeight: s.Bold})
-		ui.Text(c, "Windows owned by their parent, placed next to an anchor.").Style(muted)
+		ui.Text("Flyout").Style(ui.Style{FontWeight: s.Bold})
+		ui.Text("Windows owned by their parent, placed next to an anchor.").Style(muted)
 	})
 }
 
@@ -215,7 +218,7 @@ func panelStyle() ui.Style {
 	return box
 }
 
-func panel(c *ui.Context) ui.Element { return ui.Column(c).BaseStyle(panelStyle()) }
+func panel() ui.Element { return ui.Column().BaseStyle(panelStyle()) }
 
 func anchor(r ui.Rect) mygo.Rectangle {
 	return mygo.Rectangle{X: int(r.X), Y: int(r.Y), Width: int(r.W), Height: int(r.H)}

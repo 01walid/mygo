@@ -35,17 +35,17 @@ func TestConsumeActivationClick(t *testing.T) {
 							nativeUps.Add(1)
 						}
 					}
-					opts.Content = ui.View(func(c *ui.Context) {
-						root := ui.Box(c).Style(fill).Draw(countFrames(&frames))
+					opts.Content = ui.View(func() {
+						root := ui.Box().Style(fill).Draw(countFrames(&frames))
 						if kind == "native" {
 							root.Children(func() {
-								ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-									ui.Box(c).Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { clicks.Add(1) })
-									ui.Box(c).Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { pressesAtSecondClick.Store(clicks.Add(1)) })
+								ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+									ui.Box().Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { clicks.Add(1) })
+									ui.Box().Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { pressesAtSecondClick.Store(clicks.Add(1)) })
 								})
 							})
 						} else {
-							root.Children(func() { webViewSlot(c, view, fill) })
+							root.Children(func() { webViewSlot(view, fill) })
 						}
 					})
 				}
@@ -71,7 +71,7 @@ func TestConsumeActivationClick(t *testing.T) {
 						<script>window.presses=0; window.ups=0; window.clicks=0; window.keys=0</script>`, "")
 					waitForPage(t, page, "window.presses === 0")
 				}
-				other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 150, X: 400, Y: 40, Content: ui.View(func(c *ui.Context) { ui.Text(c, "Other") })})
+				other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 150, X: 400, Y: 40, Content: ui.View(func() { ui.Text("Other") })})
 				other.Focus()
 				requireForeground(t, other)
 				eventually(t, "the other window focused", other.IsFocused)

@@ -76,7 +76,7 @@ type materialAttacher interface {
 // Material fills the element with m in place of a background, shaped by
 // its Radius; nil paints its Background again:
 //
-//	ui.Row(c).Style(bar).Material(glass.Glass{})
+//	ui.Row().Style(bar).Material(glass.Glass{})
 //
 // What the element and its children read of it paints, and lays out
 // nothing.

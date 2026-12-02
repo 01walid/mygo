@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // What a language server gives an editor, as Zed shows it: completions,
@@ -340,7 +339,7 @@ type hover struct {
 	shown   bool
 	start   int
 	end     int
-	build   func(c *ui.Context)
+	build   func()
 	text    string
 	asked   int // the offset a request was made for
 	restAt  time.Time

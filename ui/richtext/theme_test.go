@@ -82,9 +82,10 @@ func TestThemeLook(t *testing.T) {
 func TestThemeChangeShows(t *testing.T) {
 	doc := NewDocument(ParseMarkdown("# Title\n\nSome `code` and a [link](https://x)."))
 	var ctx *ui.Context
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		ctx = c
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(c, doc) })
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(doc) })
 	}, 400, 200)
 	shot := func() []byte {
 		tt.Frame()

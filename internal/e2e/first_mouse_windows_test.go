@@ -29,8 +29,8 @@ func TestConsumeActivationClickInactiveInput(t *testing.T) {
 		var frames atomic.Int32
 		other := newWindow(t, mygo.WindowOptions{
 			Width: 200, Height: 150, X: 400, Y: 40,
-			Content: ui.View(func(c *ui.Context) {
-				ui.Text(c, "Other").Draw(countFrames(&frames))
+			Content: ui.View(func() {
+				ui.Text("Other").Draw(countFrames(&frames))
 			}),
 		})
 		eventually(t, "the other native frame built", func() bool { return frames.Load() > 0 })
@@ -49,9 +49,9 @@ func TestConsumeActivationClickInactiveInput(t *testing.T) {
 		w := newWindow(t, mygo.WindowOptions{
 			Width: 300, Height: 200, X: 40, Y: 40,
 			ConsumeActivationClick: true,
-			Content: ui.View(func(c *ui.Context) {
-				ui.ScrollView(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
-					content = ui.Box(c).Style(ui.Style{Width: 300, Height: 600}).
+			Content: ui.View(func() {
+				ui.ScrollView().Style(fill).Draw(countFrames(&frames)).Children(func() {
+					content = ui.Box().Style(ui.Style{Width: 300, Height: 600}).
 						OnHover(func(in bool) {
 							if in {
 								hovered.Store(1)
@@ -91,8 +91,8 @@ func TestConsumeActivationClickInactiveInput(t *testing.T) {
 		w := newWindow(t, mygo.WindowOptions{
 			Width: 300, Height: 200, X: 40, Y: 40,
 			ConsumeActivationClick: true,
-			Content: ui.View(func(c *ui.Context) {
-				ui.Box(c).Style(fill).Draw(countFrames(&frames)).Children(func() { webViewSlot(c, view, fill) })
+			Content: ui.View(func() {
+				ui.Box().Style(fill).Draw(countFrames(&frames)).Children(func() { webViewSlot(view, fill) })
 			}),
 		})
 		v, err := w.NewWebView(mygo.WebViewOptions{})

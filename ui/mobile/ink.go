@@ -21,7 +21,8 @@ var inkGrowing, inkFading *ui.Transition
 // from where the finger went down, and returns it. It hears the element's
 // presses with OnPointer, which it takes; the element clips the ripple to
 // its box, cut to radius.
-func Ink(c *ui.Context, el ui.Element) ui.Element {
+func Ink(el ui.Element) ui.Element {
+	c := ui.Current()
 	if inkGrowing == nil {
 		inkGrowing = &ui.Transition{Animation: ui.Animation{Duration: inkGrow, Ease: ui.EaseOut}, Pose: true}
 		inkFading = &ui.Transition{Animation: ui.Animation{Duration: inkFade}, Opacity: true}
@@ -33,8 +34,8 @@ func Ink(c *ui.Context, el ui.Element) ui.Element {
 	}
 	s := ui.NewSignal(ripple{})
 	el.Children(func() {
-		ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Overflow: style.Clip}).Children(func() {
-			ui.Box(c).Style(func() ui.Style {
+		ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Overflow: style.Clip}).Children(func() {
+			ui.Box().Style(func() ui.Style {
 				r := s.Get()
 				st := ui.Style{Position: style.Absolute, Left: style.Px(r.x - r.r), Top: style.Px(r.y - r.r), Width: style.Px(2 * r.r), Height: style.Px(2 * r.r),
 					Radius: r.r, Background: style.RGBA(128, 128, 128, 0.2), Pose: style.Pose{Scale: 0.01}, Opacity: style.Frac(0)}

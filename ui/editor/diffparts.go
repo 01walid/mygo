@@ -55,12 +55,13 @@ func (s *DiffSeparator) Theme() *Theme { return s.theme }
 // Pierre's: a bar with chevrons expanding the lines up and down, or all
 // of them when they are few, and "N unmodified lines", which expands them
 // all; or a hunk's header. Shift expands all the lines from any button.
-func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
+	c := ui.Current()
 	tx := l10n.In("")
 	ct := s.Theme()
 	const pad = 4
 	sep.Style(ui.Style{Padding: style.Pad(pad)})
-	bar := ui.Row(c).Style(ui.Style{
+	bar := ui.Row().Style(ui.Style{
 		Grow: 1, Height: style.Fill, Align: style.Center, Gap: 4, Padding: style.Pad(0, 12), Radius: 6,
 		Background: mixLab(ct.Background, ct.Text, 0.06),
 	})
@@ -71,7 +72,7 @@ func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
 				// Cut at the line between the sides.
 				st.MaxWidth = style.Px(max(s.oldWidth-pad-24, 1))
 			}
-			ui.Text(c, s.Header).Style(st)
+			ui.Text(s.Header).Style(st)
 			return
 		}
 		expand := func(fn func()) func() {
@@ -83,7 +84,7 @@ func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
 			}
 		}
 		chevron := func(dir int, label string, fn func()) {
-			ui.Box(c).Label(label).Tooltip(label).Style(ui.Style{
+			ui.Box().Label(label).Tooltip(label).Style(ui.Style{
 				Width: style.Px(20), Height: style.Px(20), Radius: 4, Cursor: style.CursorPointer,
 				Hover: &ui.Style{Background: ct.Text.Alpha(0.08)},
 			}).OnClick(expand(fn)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -112,9 +113,9 @@ func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
 			chevron(-1, tx.ExpandUp(), s.ExpandUp)
 		}
 		label := tx.UnmodifiedLines(s.Lines)
-		ui.Box(c).Label(tx.Expand(label)).Style(ui.Style{Padding: style.Pad(2, 4), Radius: 4, Cursor: style.CursorPointer}).
+		ui.Box().Label(tx.Expand(label)).Style(ui.Style{Padding: style.Pad(2, 4), Radius: 4, Cursor: style.CursorPointer}).
 			OnClick(s.ExpandAll).Children(func() {
-			ui.Text(c, label).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted})
+			ui.Text(label).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted})
 		})
 	})
 }
@@ -140,7 +141,7 @@ func (a *DiffHunkActions) Keep()   { a.d.Accept(a.Index) }
 
 // DefaultHunkActions builds the viewer's own actions into bar: Revert and
 // Keep buttons.
-func DefaultHunkActions(c *ui.Context, bar ui.Element, a *DiffHunkActions) {
+func DefaultHunkActions(bar ui.Element, a *DiffHunkActions) {
 	lh := a.d.eds[1].view.lineHeight
 	tx := l10n.In("")
 	bar.Style(ui.Style{Direction: style.Horizontal, Gap: 4})
@@ -148,14 +149,14 @@ func DefaultHunkActions(c *ui.Context, bar ui.Element, a *DiffHunkActions) {
 		label string
 		fn    func()
 	}{{tx.Revert(), a.Revert}, {tx.Keep(), a.Keep}} {
-		ui.Button(c, act.label).Label(tx.HunkAction(act.label)).
+		ui.Button(act.label).Label(tx.HunkAction(act.label)).
 			Style(ui.Style{Padding: style.Pad(0, 8), Height: style.Px(lh - 4), MinHeight: style.Px(lh - 4), FontSize: 11}).OnClick(act.fn)
 	}
 }
 
 // DefaultGutterButton builds the viewer's own gutter button into btn: a
 // + on the accent color.
-func DefaultGutterButton(c *ui.Context, btn ui.Element, r DiffLineRange) {
+func DefaultGutterButton(btn ui.Element, r DiffLineRange) {
 	btn.Style(ui.Style{Radius: 4, Background: style.Palette.Accent}).Label(l10n.In("").Line(r.Start + 1))
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := p.Theme()

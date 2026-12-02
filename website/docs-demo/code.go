@@ -43,12 +43,12 @@ var (
 
 func init() {
 	golang := editor.LanguageFor("greeter.go")
-	demo("code-editor", func(c *ui.Context) {
+	demo("code-editor", func() {
 		code := editor.NewBuffer(demoGreeter)
 		code.SetLanguage(golang)
 		st := &editor.State{Buffer: code, Label: "greeter.go", WrapGuides: []int{80}}
-		ui.Box(c).Style(codeBox).Children(func() {
-			editor.View(c, st).Style(fill)
+		ui.Box().Style(codeBox).Children(func() {
+			editor.View(st).Style(fill)
 		})
 		// The TODO comments are warnings, as a linter's would be.
 		todos := ui.NewMemoFunc(func() []editor.Diagnostic {
@@ -56,7 +56,7 @@ func init() {
 			return todosOf(code)
 		}, nil)
 		ui.Effect(func() { st.SetDiagnostics(code.Version(), todos.Get()) })
-		status(c, func() string {
+		status(func() string {
 			pos := st.CursorPos()
 			carets := ""
 			if n := len(st.Selections()); n > 1 {
@@ -66,13 +66,13 @@ func init() {
 		})
 	})
 
-	demo("diff-viewer", func(c *ui.Context) {
+	demo("diff-viewer", func() {
 		before, after := editor.NewBuffer(demoGreeter), editor.NewBuffer(demoGreeterEdited)
 		before.SetLanguage(golang)
 		after.SetLanguage(golang)
 		diff := &editor.DiffState{Old: before, New: after, Editable: true, HunkActions: true}
-		editor.DiffView(c, diff).Style(diffBox)
-		status(c, func() string {
+		editor.DiffView(diff).Style(diffBox)
+		status(func() string {
 			added, deleted := diff.Stats()
 			return fmt.Sprintf("+%d −%d · edit the right side, or revert and keep its changes", added, deleted)
 		})

@@ -11,8 +11,8 @@ import (
 // translated, and the frame shows the same pixels as one painted anew.
 func TestScrollReplaysMovedRows(t *testing.T) {
 	items := ints(10000)
-	view := func(c *Context) {
-		List(c, items, self, textRow).RowHeight(20)
+	view := func() {
+		List(items, self, textRow).RowHeight(20)
 	}
 	tt := NewTester(view, 300, 400)
 	tt.SetScale(2)
@@ -44,10 +44,10 @@ func TestScrollReplaysMovedRows(t *testing.T) {
 // A row painted while partly out of view paints anew as it comes into
 // it: what was left out of it is not replayed.
 func TestCulledRowsPaintAnew(t *testing.T) {
-	view := func(c *Context) {
-		ScrollView(c).Style(Style{Height: style.Px(100)}).Children(func() {
-			Box(c).Style(Style{Height: style.Px(400)}).Children(func() {
-				Text(c, "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen\nfourteen\nfifteen\nsixteen\nseventeen\neighteen")
+	view := func() {
+		ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
+			Box().Style(Style{Height: style.Px(400)}).Children(func() {
+				Text("one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen\nfourteen\nfifteen\nsixteen\nseventeen\neighteen")
 			})
 		})
 	}

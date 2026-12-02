@@ -10,10 +10,10 @@ import (
 func TestSelect(t *testing.T) {
 	plan := NewSignal("Free")
 	other := 0
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Padding: style.Pad(20), Gap: 100, Align: style.Start}).Children(func() {
-			Select(c, plan, []string{"Free", "Pro", "Team"}).Label("Plan")
-			Button(c, "Other").OnClick(func() { other++ })
+	tt := NewTester(func() {
+		Row().Style(Style{Padding: style.Pad(20), Gap: 100, Align: style.Start}).Children(func() {
+			Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
+			Button("Other").OnClick(func() { other++ })
 		})
 	}, 400, 400)
 	tt.Click("Plan")
@@ -62,9 +62,9 @@ func TestSelectPopupFitsTheWindow(t *testing.T) {
 		opts = append(opts, "Option "+string(rune('A'+i%26))+string(rune('a'+i/26)))
 	}
 	v := NewSignal(opts[0])
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Select(c, v, opts).Label("Pick")
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Select(v, opts).Label("Pick")
 		})
 	}, 300, 300)
 	tt.Click("Pick")
@@ -82,10 +82,10 @@ func TestSelectPopupFitsTheWindow(t *testing.T) {
 func TestCombobox(t *testing.T) {
 	font := NewSignal("Helvetica")
 	fonts := []string{"Arial", "Courier", "Helvetica", "Times", "Comic Sans"}
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
-			Combobox(c, font, fonts).Label("Font")
-			Button(c, "Elsewhere")
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+			Combobox(font, fonts).Label("Font")
+			Button("Elsewhere")
 		})
 	}, 400, 400)
 	tt.Focus("Font")

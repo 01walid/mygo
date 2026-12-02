@@ -97,10 +97,10 @@ func TestReviewMapOffsetInsertions(t *testing.T) {
 func TestReviewSelectionBias(t *testing.T) {
 	buf := NewBuffer("hello world")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			View(c, a).Style(ui.Style{Grow: 1})
-			View(c, b).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			View(a).Style(ui.Style{Grow: 1})
+			View(b).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 300)
 	tt.Frame()
@@ -153,10 +153,10 @@ func TestReviewScrollAnchorMoves(t *testing.T) {
 	}
 	buf := NewBuffer(strings.Join(lines, "\n"))
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			focus(View(c, a).Style(ui.Style{Grow: 1}))
-			View(c, b).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(ui.Style{Grow: 1}))
+			View(b).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 300)
 	tt.Frame()
@@ -193,11 +193,11 @@ func TestReviewFarBehindEditor(t *testing.T) {
 	buf := NewBuffer("hello world\nsecond\n")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
 	showB := true
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			focus(View(c, a).Style(ui.Style{Grow: 1}))
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(ui.Style{Grow: 1}))
 			if showB {
-				View(c, b).Style(ui.Style{Grow: 1})
+				View(b).Style(ui.Style{Grow: 1})
 			}
 		})
 	}, 800, 300)

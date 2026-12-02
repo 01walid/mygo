@@ -16,7 +16,7 @@ import (
 // frame as it follows signals: what it shows of the frame it reads in a
 // binding, which runs again for each frame made.
 //
-//	ui.Text(c, "Hello").Style(func() ui.Style {
+//	ui.Text("Hello").Style(func() ui.Style {
 //		return ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
 //	})
 //
@@ -158,10 +158,10 @@ func (f Frame) Loop(count int) Frame {
 // less lasts to the end of f's. view runs as the sequence starts showing,
 // and what it made goes as it stops; the layer stays in the layout
 // meanwhile, empty.
-func (f Frame) Sequence(c *ui.Context, from, count int, view func(f Frame)) {
+func (f Frame) Sequence(from, count int, view func(f Frame)) {
 	g := f.Shift(from, count)
-	Layer(c).Children(func() {
-		ui.Show(c, g.Shows, func() { view(g) })
+	Layer().Children(func() {
+		ui.Show(g.Shows, func() { view(g) })
 	})
 }
 
@@ -171,8 +171,8 @@ var layer = ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px
 // Layer returns a box filling its parent, laid out apart from its
 // siblings, over those before it: for what overlaps, as the layers of a
 // video.
-func Layer(c *ui.Context) ui.Element {
-	return ui.Box(c).BaseStyle(layer)
+func Layer() ui.Element {
+	return ui.Box().BaseStyle(layer)
 }
 
 // Interpolate maps f.Exact() from the frames in to the values out, as the

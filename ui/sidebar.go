@@ -73,19 +73,20 @@ func (s *sidebarSection) describe(n *platform.AccessNode) {
 // do Home, End and typing the first letters of an item. It is one stop of
 // Tab. Give it a width:
 //
-//	ui.Sidebar(c, app.mailbox, func() {
-//		ui.SidebarSection(c, "Mailboxes", app.mailboxesOpen, func() {
-//			ui.SidebarItem(c, "inbox", inboxIcon, "Inbox").Children(func() {
-//				ui.Badge(c, "12")
+//	ui.Sidebar(app.mailbox, func() {
+//		ui.SidebarSection("Mailboxes", app.mailboxesOpen, func() {
+//			ui.SidebarItem("inbox", inboxIcon, "Inbox").Children(func() {
+//				ui.Badge("12")
 //			})
-//			ui.SidebarItem(c, "sent", sentIcon, "Sent")
+//			ui.SidebarItem("sent", sentIcon, "Sent")
 //		})
 //	}).Style(ui.Style{Width: 220})
 //
 // Choosing an item changes two items' looks: the one chosen and the one
 // it leaves. Assistive technology sees a tree, whose sections hold their
 // items.
-func Sidebar(c *Context, selected *Signal[string], fn func()) Element {
+func Sidebar(selected *Signal[string], fn func()) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().sidebarStyle).Focusable().Role(RoleTree)
 	st := &sidebarState{selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
@@ -188,7 +189,8 @@ func keyLetter(k Key) rune {
 // items fn makes while open is true, as Finder's: a click on the title
 // shows and hides them, as does its arrow, which shows as the pointer
 // rests on the title. A nil open keeps the section open.
-func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Element {
+func SidebarSection(title string, open *Signal[bool], fn func()) Element {
+	c := cur()
 	e := c.e
 	st := sidebarLooksOf().sectionStyle
 	if e.n(c.parent).first != 0 {
@@ -200,7 +202,7 @@ func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Ele
 		e.x(head.id).widget = &sidebarSection{open: open}
 		hovered := NewSignal(false)
 		head.Children(func() {
-			Text(c, title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: style.Semibold,
+			Text(title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: style.Semibold,
 				TextColor: style.Palette.TextMuted, Grow: 1, NoWrap: true})
 			if open != nil {
 				arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
@@ -224,14 +226,15 @@ func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Ele
 		head.OnHover(func(in bool) { hovered.Set(in) })
 		head.OnClick(func() { open.Set(!open.Peek()) })
 		Effect(func() { open.Get(); e.mark(head.id, dirtyAccess) })
-		Show(c, open, fn)
+		Show(open, fn)
 	})
 	return sec
 }
 
 // SidebarItem returns an item of a Sidebar choosing id, showing label
 // after icon, nil for none. Add to it with Children, as a Badge.
-func SidebarItem(c *Context, id string, icon *SVG, label string) Element {
+func SidebarItem(id string, icon *SVG, label string) Element {
+	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem).Label(label)
 	it := &sidebarItem{id: id, label: label, level: 1}
@@ -270,14 +273,14 @@ func SidebarItem(c *Context, id string, icon *SVG, label string) Element {
 	}
 	el.Children(func() {
 		if icon != nil {
-			Icon(c, icon).Style(func() Style {
+			Icon(icon).Style(func() Style {
 				if chosen() && sb.focused.Get() {
 					return Style{Width: 16, Height: 16, TextColor: style.Palette.AccentText}
 				}
 				return Style{Width: 16, Height: 16, TextColor: style.Palette.Accent}
 			})
 		}
-		Text(c, label).Style(Style{Grow: 1})
+		Text(label).Style(Style{Grow: 1})
 	})
 	return el
 }
@@ -285,10 +288,11 @@ func SidebarItem(c *Context, id string, icon *SVG, label string) Element {
 // Badge returns a short text in a pill, as a count of unread messages
 // beside a sidebar's item: a string, or a function, signal or memo giving
 // one.
-func Badge[V StringValue](c *Context, text V) Element {
+func Badge[V StringValue](text V) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().badgeStyle)
 	el.Children(func() {
-		Text(c, text).Style(Style{FontSize: max(c.e.theme.FontSize-2, 1)})
+		Text(text).Style(Style{FontSize: max(c.e.theme.FontSize-2, 1)})
 	})
 	return el
 }

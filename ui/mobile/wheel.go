@@ -16,9 +16,10 @@ const wheelRow = 36
 // UIPickerView, choosing value's item, with a tick of the haptics as the
 // choice changes.
 //
-//	mobile.Wheel(c, app.size, []string{"S", "M", "L", "XL"})
-func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
-	box := ui.Box(c).BaseStyle(ui.Style{Height: style.Px(wheelRow * 5), Grow: 1, Overflow: style.Clip}).Role(ui.RoleSlider).Focusable()
+//	mobile.Wheel(app.size, []string{"S", "M", "L", "XL"})
+func Wheel(value *ui.Signal[int], items []string) ui.Element {
+	c := ui.Current()
+	box := ui.Box().BaseStyle(ui.Style{Height: style.Px(wheelRow * 5), Grow: 1, Overflow: style.Clip}).Role(ui.RoleSlider).Focusable()
 	n := len(items)
 	if n == 0 {
 		return box
@@ -45,9 +46,9 @@ func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
 	d := newDrag(c, style.Vertical)
 	box.Children(func() {
 		// The band of the choice.
-		ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: style.Px(4), Right: style.Px(4), Top: style.Px(wheelRow * 2), Height: style.Px(wheelRow),
+		ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(4), Right: style.Px(4), Top: style.Px(wheelRow * 2), Height: style.Px(wheelRow),
 			Radius: 8, Background: style.Palette.Surface})
-		track := ui.Column(c).Style(func() ui.Style {
+		track := ui.Column().Style(func() ui.Style {
 			return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Px(wheelRow * 2),
 				Pose: style.Pose{Y: -float32(cur())*wheelRow + d.at.Get(), Scale: 1}, Transition: d.transition()}
 		})
@@ -62,11 +63,11 @@ func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
 		}
 		track.Children(func() {
 			for i, item := range items {
-				ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Height: style.Px(wheelRow), NoShrink: true, Align: style.Center, Justify: style.Center}).
+				ui.Row().Style(ui.Style{Direction: style.Horizontal, Height: style.Px(wheelRow), NoShrink: true, Align: style.Center, Justify: style.Center}).
 					OnClick(func() { set(i) }).Children(func() {
 					// Only the items near the choice show their text.
-					ui.Show(c, func() bool { return abs(float32(cur()-i)) <= 4 }, func() {
-						ui.Text(c, item).Style(func() ui.Style {
+					ui.Show(func() bool { return abs(float32(cur()-i)) <= 4 }, func() {
+						ui.Text(item).Style(func() ui.Style {
 							dist := abs(float32(cur() - i))
 							return ui.Style{NoWrap: true, TextColor: style.Palette.Text.Alpha(max(0.2, 1-dist*0.35))}
 						})
@@ -89,7 +90,7 @@ func numbers(lo, hi int, format string) []string {
 
 // TimePicker shows wheels of hours and minutes choosing value's time of
 // day, which keeps its date, as UIDatePicker's time mode, of 24 hours.
-func TimePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
+func TimePicker(value *ui.Signal[time.Time]) ui.Element {
 	hour, minute := ui.NewSignal(value.Peek().Hour()), ui.NewSignal(value.Peek().Minute())
 	ui.Effect(func() {
 		v := value.Get()
@@ -106,16 +107,17 @@ func TimePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
 			return struct{}{}
 		})
 	})
-	return ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
-		Wheel(c, hour, numbers(0, 23, "%02d")).Label("Hour")
-		Wheel(c, minute, numbers(0, 59, "%02d")).Label("Minute")
+	return ui.Row().Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
+		Wheel(hour, numbers(0, 23, "%02d")).Label("Hour")
+		Wheel(minute, numbers(0, 59, "%02d")).Label("Minute")
 	})
 }
 
 // DatePicker shows wheels of month, day and year choosing value's date,
 // which keeps its time of day, as UIDatePicker's wheels, the months named
 // in the window's language.
-func DatePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
+func DatePicker(value *ui.Signal[time.Time]) ui.Element {
+	c := ui.Current()
 	v0 := value.Peek()
 	year0 := v0.Year() - 100
 	month, day, year := ui.NewSignal(int(v0.Month())-1), ui.NewSignal(v0.Day()-1), ui.NewSignal(v0.Year()-year0)
@@ -138,13 +140,13 @@ func DatePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
 		})
 	})
 	names := i18n.Months(c.Locale(), i18n.Wide, true)
-	return ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
-		Wheel(c, month, names[:]).Label("Month").Style(ui.Style{Grow: 2})
-		ui.Dynamic(c, func() {
+	return ui.Row().Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
+		Wheel(month, names[:]).Label("Month").Style(ui.Style{Grow: 2})
+		ui.Dynamic(func() {
 			// The days of the month chosen.
 			last := time.Date(year0+year.Get(), time.Month(month.Get()+2), 0, 0, 0, 0, 0, time.UTC).Day()
-			Wheel(c, day, numbers(1, last, "%d")).Label("Day")
+			Wheel(day, numbers(1, last, "%d")).Label("Day")
 		})
-		Wheel(c, year, numbers(year0, year0+200, "%d")).Label("Year")
+		Wheel(year, numbers(year0, year0+200, "%d")).Label("Year")
 	})
 }

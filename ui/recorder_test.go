@@ -15,7 +15,7 @@ func TestRecorderSize(t *testing.T) {
 		w, h  int
 		scale float32
 	}{{1920, 1080, 1}, {1920, 1080, 2}, {1920, 1080, 1.5}, {1080, 1920, 3}, {1001, 777, 1.25}, {7, 3, 2.5}} {
-		r := NewRecorder(func(c *Context) { Box(c).Style(Style{Width: style.Fill, Height: style.Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
+		r := NewRecorder(func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
 		s := r.Frame(0, nil)
 		if s.Width != c.w || s.Height != c.h {
 			t.Errorf("%d×%d at scale %v: a frame of %d×%d", c.w, c.h, c.scale, s.Width, s.Height)
@@ -33,9 +33,9 @@ func TestRecorderClock(t *testing.T) {
 	runs := 0
 	show := NewSignal(false)
 	var box Element
-	r := NewRecorder(func(c *Context) {
+	r := NewRecorder(func() {
 		runs++
-		box = Box(c).Style(func() Style {
+		box = Box().Style(func() Style {
 			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
 				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
 			if show.Get() {
@@ -71,8 +71,8 @@ func TestRecorderClock(t *testing.T) {
 	}
 	// The same frames, made again.
 	again := NewSignal(false)
-	r2 := NewRecorder(func(c *Context) {
-		Box(c).Style(func() Style {
+	r2 := NewRecorder(func() {
+		Box().Style(func() Style {
 			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
 				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
 			if again.Get() {
@@ -94,8 +94,9 @@ func TestRecorderClock(t *testing.T) {
 // frame's time, within the frame.
 func TestRecorderSettles(t *testing.T) {
 	label := NewSignal("before")
-	r := NewRecorder(func(c *Context) {
-		Textf(c, "%s", label)
+	r := NewRecorder(func() {
+		c := cur()
+		Textf("%s", label)
 		c.After(0, func() { label.Set("after") })
 	}, RecorderOptions{Width: 100, Height: 50})
 	defer r.Close()
@@ -112,7 +113,7 @@ func TestRecorderSettles(t *testing.T) {
 }
 
 func TestRecorderClose(t *testing.T) {
-	r := NewRecorder(func(c *Context) { Text(c, "x") }, RecorderOptions{Width: 50, Height: 50})
+	r := NewRecorder(func() { Text("x") }, RecorderOptions{Width: 50, Height: 50})
 	r.Frame(0, nil)
 	r.Close()
 	r.Close()

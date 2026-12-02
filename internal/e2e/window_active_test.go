@@ -21,8 +21,8 @@ func TestWindowActive(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, X: 40, Y: 40})
 	w.Page().LoadHTML(`<body>page</body>`, "")
 	waitFor(t, w, "document.body")
-	native := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, X: 400, Y: 40, Content: ui.View(func(c *ui.Context) {
-		ui.Text(c, "native")
+	native := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, X: 400, Y: 40, Content: ui.View(func() {
+		ui.Text("native")
 	})})
 
 	native.Focus()

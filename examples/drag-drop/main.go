@@ -48,22 +48,22 @@ var (
 	bold    = ui.Style{FontWeight: s.Bold}
 )
 
-func (p *pane) view(c *ui.Context) {
-	ui.Column(c).Style(page).Children(func() {
-		ui.Text(c, p.name).Style(title)
-		ui.Text(c, "Drag a card to the other window, a text editor, or Finder/Explorer. Drop files, text, and URLs here.").Style(muted)
-		ui.For(c, p.notes, func(n *note) int { return n.ID }, func(c *ui.Context, n *note) { p.card(c, n) })
+func (p *pane) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Text(p.name).Style(title)
+		ui.Text("Drag a card to the other window, a text editor, or Finder/Explorer. Drop files, text, and URLs here.").Style(muted)
+		ui.For(p.notes, func(n *note) int { return n.ID }, func(n *note) { p.card(n) })
 		url, _ := transfer.URLData("https://mygo.egoist.dev")
-		ui.Box(c).Style(source).DragData(url, transfer.DragOptions{Done: p.completed}).Children(func() {
-			ui.Text(c, "Drag the MyGo website URL")
+		ui.Box().Style(source).DragData(url, transfer.DragOptions{Done: p.completed}).Children(func() {
+			ui.Text("Drag the MyGo website URL")
 		})
 		files, _ := transfer.FileData(p.file)
-		ui.Box(c).Style(source).DragData(files, transfer.DragOptions{Done: p.completed}).Children(func() {
-			ui.Text(c, "Drag a sample .txt file")
+		ui.Box().Style(source).DragData(files, transfer.DragOptions{Done: p.completed}).Children(func() {
+			ui.Text("Drag a sample .txt file")
 		})
 		over := ui.NewSignal(false)
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}, Operations: transfer.Copy | transfer.Move}
-		ui.Box(c).
+		ui.Box().
 			Style(func() ui.Style {
 				if over.Get() {
 					return zoneHot
@@ -72,16 +72,16 @@ func (p *pane) view(c *ui.Context) {
 			}).
 			OnDataDragOver(func(_ transfer.Offer, in bool) { over.Set(in) }).
 			OnDataDrop(opts, p.receive).
-			Children(func() { ui.Text(c, "Drop here").Style(bold) })
-		ui.Text(c, p.status).Style(small)
+			Children(func() { ui.Text("Drop here").Style(bold) })
+		ui.Text(p.status).Style(small)
 	})
 }
 
 // card shows a note, which drags as its Go value to the windows of this
 // app, and as text and JSON to other apps.
-func (p *pane) card(c *ui.Context, n *note) {
+func (p *pane) card(n *note) {
 	dragging := ui.NewSignal(false)
-	ui.Box(c).
+	ui.Box().
 		Style(func() ui.Style {
 			if dragging.Get() {
 				return card.With(ui.Style{Opacity: s.Frac(0.5)})
@@ -104,7 +104,7 @@ func (p *pane) card(c *ui.Context, n *note) {
 			}
 		}}).
 		OnDragging(dragging.Set).
-		Children(func() { ui.Text(c, n.Title) })
+		Children(func() { ui.Text(n.Title) })
 }
 
 func (p *pane) completed(r transfer.Result) {

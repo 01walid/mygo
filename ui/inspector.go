@@ -228,7 +228,7 @@ func (in *inspector) show() {
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
 		root.baseStyle(Style{Align: style.End})
-		in.buildPanel(e.ctx)
+		in.buildPanel()
 	})
 	in.panel.panel = in.panelEl.id
 	in.refresh()

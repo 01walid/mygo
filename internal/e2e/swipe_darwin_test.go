@@ -18,9 +18,9 @@ func TestRouterSwipe(t *testing.T) {
 	var frames atomic.Int32
 	r := ui.NewRouter("/a")
 	mygo.RunOnMain(func() { r.Push("/b") })
-	view := func(c *ui.Context) {
-		r.View(c, func(rt *ui.Route) {
-			ui.Text(c, rt.Path())
+	view := func() {
+		r.View(func(rt *ui.Route) {
+			ui.Text(rt.Path())
 		}).Draw(countFrames(&frames))
 	}
 	path := func() string { return onMain(r.Path) }

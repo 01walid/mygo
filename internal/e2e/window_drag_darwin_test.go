@@ -37,10 +37,10 @@ func TestDragRegionMovesWindow(t *testing.T) {
 		t.Run(c.name+"/native UI", func(t *testing.T) {
 			var frames atomic.Int32
 			opts := c.opts
-			opts.Content = ui.View(func(c *ui.Context) {
-				ui.Column(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
-					ui.Box(c).Style(ui.Style{Height: 40, NoShrink: true}).DragWindow()
-					ui.Text(c, "Drag the top")
+			opts.Content = ui.View(func() {
+				ui.Column().Style(fill).Draw(countFrames(&frames)).Children(func() {
+					ui.Box().Style(ui.Style{Height: 40, NoShrink: true}).DragWindow()
+					ui.Text("Drag the top")
 				})
 			})
 			w := newWindow(t, opts)

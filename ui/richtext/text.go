@@ -108,7 +108,7 @@ type Attachment struct {
 	//
 	// An attachment that is not alone in its paragraph is shown as an
 	// image or a drawing is, and its element is not made.
-	Element func(c *ui.Context, width float32) ui.Element
+	Element func(width float32) ui.Element
 	// Data is the app's.
 	Data any
 }

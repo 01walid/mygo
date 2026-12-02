@@ -56,13 +56,13 @@ func greenish(r, g, b uint8) bool { return g > 150 && r < 80 && b < 80 }
 func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var panel ui.Element // main thread only
-	w := newWindow(t, mygo.WindowOptions{Title: "Web view rounded", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		clearBackground(c)
+	w := newWindow(t, mygo.WindowOptions{Title: "Web view rounded", Width: 400, Height: 300, Content: ui.View(func() {
+		clearBackground()
 		// A patch of native UI, where the display is read to tell it can
 		// be.
-		ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: style.RGB(0, 200, 0)})
-		panel = ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200}).Children(func() {
-			webViewSlot(c, view, ui.Style{Grow: 1, Radius: 40})
+		ui.Box().Style(ui.Style{Position: style.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: style.RGB(0, 200, 0)})
+		panel = ui.Box().Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200}).Children(func() {
+			webViewSlot(view, ui.Style{Grow: 1, Radius: 40})
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{})
@@ -188,14 +188,14 @@ requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true })
 // page itself fades, showing the window behind it through, instead of
 // covering it at full strength.
 func TestContentWindowWebViewFades(t *testing.T) {
-	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func(c *ui.Context) {
-		setBackground(c, style.RGB(0, 0, 255))
+	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func() {
+		setBackground(style.RGB(0, 0, 255))
 	})})
 	view := ui.NewSignal[*mygo.WebView](nil)
-	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(func(c *ui.Context) {
-		clearBackground(c)
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
-			webViewSlot(c, view, ui.Style{Grow: 1})
+	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(func() {
+		clearBackground()
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
+			webViewSlot(view, ui.Style{Grow: 1})
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{})

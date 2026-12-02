@@ -30,19 +30,20 @@ type symbol struct {
 // Image(systemName:): at the theme's font size and in its text color,
 // drawn sharp at the display's scale, and named for assistive technology.
 //
-//	sfsymbols.Symbol(c, "gearshape")
-//	sfsymbols.Symbol(c, "trash").Size(20).Color(s.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
-//	sfsymbols.Symbol(c, "sparkles").Fallback(sparkles) // an SVG where the system has none
+//	sfsymbols.Symbol("gearshape")
+//	sfsymbols.Symbol("trash").Size(20).Color(s.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
+//	sfsymbols.Symbol("sparkles").Fallback(sparkles) // an SVG where the system has none
 //
 // Where the system has no symbol of that name, on another OS or a macOS
 // without it, it draws its Fallback, or nothing, at the same size.
-func Symbol(c *ui.Context, name string) SymbolElement {
+func Symbol(name string) SymbolElement {
+	c := ui.Current()
 	s := &symbol{name: name, color: style.Palette.Text}
 	size := c.Theme().FontSize
 	if size <= 0 {
 		size = 13
 	}
-	e := ui.Box(c).BaseStyle(box(size)).Role(ui.RoleImage).Label(name)
+	e := ui.Box().BaseStyle(box(size)).Role(ui.RoleImage).Label(name)
 	e.Draw(s.paint)
 	return SymbolElement{Element: e, s: s}
 }

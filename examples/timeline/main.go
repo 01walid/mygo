@@ -58,7 +58,8 @@ var (
 )
 
 // view arranges the intro on one timeline, and its controls.
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
 	tl := newTimeline()
 	ms := 450 * time.Millisecond
 	slide := tl.tween(tween{From: -420, To: 0, Duration: ms})
@@ -77,23 +78,23 @@ func (a *app) view(c *ui.Context) {
 
 	// Each moving element's style reads the playhead: as it plays, these
 	// bindings alone run, and the frames only paint.
-	ui.Column(c).Style(page).Children(func() {
-		ui.Column(c).Style(func() ui.Style {
+	ui.Column().Style(page).Children(func() {
+		ui.Column().Style(func() ui.Style {
 			return cardStyle.With(ui.Style{Pose: s.Pose{X: slide() + bounce(), Scale: grow()}})
 		}).Children(func() {
-			ui.Text(c, "A timeline").Style(func() ui.Style {
+			ui.Text("A timeline").Style(func() ui.Style {
 				f := fade()
 				return titleText.With(ui.Style{Opacity: s.Frac(f), Pose: s.Pose{Y: (1 - f) * 12}})
 			})
 			for i, name := range names {
-				ui.Row(c).Style(func() ui.Style {
+				ui.Row().Style(func() ui.Style {
 					r := rows[i]()
 					return rowStyle.With(ui.Style{Opacity: s.Frac(r), Pose: s.Pose{Y: (1 - r) * 14}})
-				}).Children(func() { ui.Text(c, name) })
+				}).Children(func() { ui.Text(name) })
 			}
 		})
-		ui.Row(c).Style(controls).Children(func() {
-			ui.PrimaryButton(c, "Restart").OnClick(func() {
+		ui.Row().Style(controls).Children(func() {
+			ui.PrimaryButton("Restart").OnClick(func() {
 				a.runs++
 				if a.reverse.Peek() {
 					p.seek(tl.duration())
@@ -101,11 +102,11 @@ func (a *app) view(c *ui.Context) {
 					p.seek(0)
 				}
 			})
-			ui.Button(c, "Pause").Disabled(a.paused).OnClick(func() { a.paused.Set(true); p.start() })
-			ui.Button(c, "Play").Disabled(func() bool { return !a.paused.Get() }).OnClick(func() { a.paused.Set(false); p.start() })
-			ui.Button(c, "Reverse").OnClick(func() { a.reverse.Set(!a.reverse.Peek()); p.start() })
+			ui.Button("Pause").Disabled(a.paused).OnClick(func() { a.paused.Set(true); p.start() })
+			ui.Button("Play").Disabled(func() bool { return !a.paused.Get() }).OnClick(func() { a.paused.Set(false); p.start() })
+			ui.Button("Reverse").OnClick(func() { a.reverse.Set(!a.reverse.Peek()); p.start() })
 		})
-		ui.Row(c).Style(scrubRow).Children(func() {
+		ui.Row().Style(scrubRow).Children(func() {
 			// The scrubber shows the playhead, and moving it puts the
 			// playhead there, from where the intro goes on.
 			scrub := ui.NewSignal(0.0)
@@ -118,8 +119,8 @@ func (a *app) view(c *ui.Context) {
 					p.seek(at)
 				}
 			})
-			ui.Slider(c, scrub, 0, 1).Label("Playhead").Style(ui.Style{Grow: 1})
-			ui.Text(c, func() string {
+			ui.Slider(scrub, 0, 1).Label("Playhead").Style(ui.Style{Grow: 1})
+			ui.Text(func() string {
 				return fmt.Sprintf("%d / %d ms", tl.at.Get().Milliseconds(), tl.duration().Milliseconds())
 			}).Style(timeText)
 		})

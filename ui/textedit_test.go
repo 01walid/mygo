@@ -41,8 +41,8 @@ func TestTextInputBackspaceMarks(t *testing.T) {
 		{"🇹🇭", ""},
 	} {
 		v := NewSignal("")
-		tt := NewTester(func(ctx *Context) {
-			TextInput(ctx, v).Label("field").Style(Style{Width: 400})
+		tt := NewTester(func() {
+			TextInput(v).Label("field").Style(Style{Width: 400})
 		}, 500, 120)
 		tt.Focus("field")
 		tt.Type(c.s)
@@ -59,9 +59,9 @@ func TestTextInputWords(t *testing.T) {
 	typed := func(s string) (*Tester, *Signal[string]) {
 		t.Helper()
 		v := NewSignal("")
-		tt := NewTester(func(c *Context) {
-			Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
-				TextInput(c, v).Label("field").Style(Style{Width: 400})
+		tt := NewTester(func() {
+			Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+				TextInput(v).Label("field").Style(Style{Width: 400})
 			})
 		}, 500, 120)
 		tt.Focus("field")
@@ -116,7 +116,7 @@ func TestTextInputWords(t *testing.T) {
 
 func TestTextInputPasteIsOneLine(t *testing.T) {
 	v := NewSignal("")
-	tt := NewTester(func(c *Context) { TextInput(c, v).Label("field") }, 300, 100)
+	tt := NewTester(func() { TextInput(v).Label("field") }, 300, 100)
 	tt.Focus("field")
 	tt.SetClipboard("a\r\nb\nc")
 	tt.Key(Cmd, KeyV)
@@ -127,7 +127,7 @@ func TestTextInputPasteIsOneLine(t *testing.T) {
 
 func TestTextInputComposition(t *testing.T) {
 	v := NewSignal("ab")
-	tt := NewTester(func(c *Context) { TextInput(c, v).Label("field") }, 300, 100)
+	tt := NewTester(func() { TextInput(v).Label("field") }, 300, 100)
 	tt.Focus("field")
 	tt.Key(0, KeyLeft)
 	tt.Compose("ni", 2)
@@ -164,7 +164,7 @@ func TestTextInputComposition(t *testing.T) {
 
 func TestTextInputReadOnly(t *testing.T) {
 	v := NewSignal("fixed")
-	tt := NewTester(func(c *Context) { TextInput(c, v).ReadOnly(true).Label("field") }, 300, 100)
+	tt := NewTester(func() { TextInput(v).ReadOnly(true).Label("field") }, 300, 100)
 	tt.Focus("field")
 	tt.Type("x")
 	tt.Key(0, KeyBackspace)
@@ -177,8 +177,8 @@ func TestTextInputReadOnly(t *testing.T) {
 
 func TestTextAreaLines(t *testing.T) {
 	v := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		TextArea(c, v).Label("notes").Style(Style{Width: 300})
+	tt := NewTester(func() {
+		TextArea(v).Label("notes").Style(Style{Width: 300})
 	}, 400, 400)
 	tt.Focus("notes")
 	tt.Type("first")
@@ -228,8 +228,8 @@ func TestTextAreaLines(t *testing.T) {
 // scrolls them past its MaxHeight.
 func TestTextAreaGrows(t *testing.T) {
 	v := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		TextArea(c, v).Label("notes").Style(Style{Width: 300, MaxHeight: 200})
+	tt := NewTester(func() {
+		TextArea(v).Label("notes").Style(Style{Width: 300, MaxHeight: 200})
 	}, 400, 600)
 	h0 := box(t, tt, "notes").H
 	if h0 != 80 {
@@ -250,7 +250,7 @@ func TestTextAreaGrows(t *testing.T) {
 
 func TestTextAreaUndo(t *testing.T) {
 	s := NewSignal("first line\nsecond line\nthird")
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
 	tt.Focus("area")
 	ed := editOf(t, tt, "area")
 	rng := rand.New(rand.NewPCG(5, 6))
@@ -297,7 +297,7 @@ func TestTextAreaUndo(t *testing.T) {
 // and that a move of the caret starts another step.
 func TestTextAreaTypingJoins(t *testing.T) {
 	s := NewSignal("")
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area") }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area") }, 400, 300)
 	tt.Focus("area")
 	for _, r := range "hello" {
 		tt.Type(string(r))
@@ -318,8 +318,8 @@ func TestTextAreaTypingJoins(t *testing.T) {
 // step, which undo takes back with it, as a log appended to.
 func TestTextAreaUndoAppChanges(t *testing.T) {
 	s := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		TextArea(c, s).Label("area")
+	tt := NewTester(func() {
+		TextArea(s).Label("area")
 		Effect(func() { s.Set(strings.ToUpper(s.Get())) })
 	}, 400, 300)
 	tt.Focus("area")
@@ -349,7 +349,7 @@ func TestTextAreaUndoAppChanges(t *testing.T) {
 func TestTextAreaSelectsAsWholeText(t *testing.T) {
 	s := "A paragraph long enough to wrap in the text area, twice over.\n\nshort\n\nlast one"
 	v := NewSignal(s)
-	tt := NewTester(func(c *Context) { TextArea(c, v).Label("area").Style(Style{Width: style.Fill}) }, 260, 2000)
+	tt := NewTester(func() { TextArea(v).Label("area").Style(Style{Width: style.Fill}) }, 260, 2000)
 	ed := editOf(t, tt, "area")
 	whole := tt.e.text.Layout(ed.params(s))
 	n := utf8.RuneCountInString(s)
@@ -389,7 +389,7 @@ func TestTextAreaScrolls(t *testing.T) {
 		b.WriteByte('\n')
 	}
 	s := NewSignal(b.String())
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Focus("area")
 	inView := func(what string) {
@@ -430,8 +430,8 @@ func TestTextAreaScrolls(t *testing.T) {
 // stay on the line pressed on.
 func TestTextAreaLineEnds(t *testing.T) {
 	s := NewSignal("the quick brown fox jumps over the lazy dog and keeps running")
-	tt := NewTester(func(c *Context) {
-		TextArea(c, s).Label("area").Style(Style{Width: 160})
+	tt := NewTester(func() {
+		TextArea(s).Label("area").Style(Style{Width: 160})
 	}, 200, 400)
 	ed := editOf(t, tt, "area")
 	l := ed.paras[0].l
@@ -454,8 +454,8 @@ func TestTextAreaLineEnds(t *testing.T) {
 
 func TestTextAreaPointer(t *testing.T) {
 	s := NewSignal("alpha beta gamma\nsecond paragraph here")
-	tt := NewTester(func(c *Context) {
-		TextArea(c, s).Label("area").Style(Style{Width: 300})
+	tt := NewTester(func() {
+		TextArea(s).Label("area").Style(Style{Width: 300})
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	r := box(t, tt, "area")
@@ -499,10 +499,10 @@ func TestTextAreaPointer(t *testing.T) {
 // the window lays out the text area and its ancestors.
 func TestTextAreaTypingShapesOneParagraph(t *testing.T) {
 	s := NewSignal(strings.Repeat("a paragraph of the text\n", 300))
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
-			Box(c).Style(Style{Height: 20, Background: style.Palette.Surface})
-			TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: 300})
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+			Box().Style(Style{Height: 20, Background: style.Palette.Surface})
+			TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: 300})
 		})
 	}, 400, 500)
 	tt.Focus("area")
@@ -536,12 +536,12 @@ func TestTextAreaTypingShapesOneParagraph(t *testing.T) {
 // input: its own node, and no layout.
 func TestTextInputTypingBudget(t *testing.T) {
 	s := NewSignal("")
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
+	tt := NewTester(func() {
+		Column().Children(func() {
 			for range 20 {
-				Text(c, "label")
+				Text("label")
 			}
-			TextInput(c, s).Label("field")
+			TextInput(s).Label("field")
 		})
 	}, 400, 800)
 	tt.Focus("field")
@@ -558,7 +558,7 @@ func TestTextInputTypingBudget(t *testing.T) {
 
 func TestTextAreaIME(t *testing.T) {
 	s := NewSignal("one\ntwo")
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area") }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area") }, 400, 300)
 	tt.Focus("area")
 	in := tt.TextInputState()
 	if !in.Active || in.Text != "two" || in.Start != 3 || !in.Traits.Multiline {

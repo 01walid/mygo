@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // mirrored is a terminal and another showing its Mirror's frames.
@@ -720,7 +719,7 @@ func TestMirrorMouse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := newTester(func(c *ui.Context) { show(c, dst) }, 400, 200)
+		tt := newTester(func() { show(dst) }, 400, 200)
 		src.Feed([]byte(c.modes))
 		f, _ := m.Frame()
 		dst.Feed(f)

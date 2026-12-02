@@ -914,18 +914,18 @@ func TestNativeGlassOverWebView(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var clicks atomic.Int32
 	show := ui.NewSignal(true)
-	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		clearBackground(c)
-		ui.Box(c).Style(fill).Children(func() {
-			ui.Dynamic(c, func() {
+	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func() {
+		clearBackground()
+		ui.Box().Style(fill).Children(func() {
+			ui.Dynamic(func() {
 				if v := view.Get(); v != nil {
-					ui.WebView(c, v).Style(fill)
+					ui.WebView(v).Style(fill)
 				}
 			})
-			ui.Show(c, show, func() {
-				ui.Row(c).Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Right: style.Px(0), Height: 60, Radius: 18,
+			ui.Show(show, func() {
+				ui.Row().Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Right: style.Px(0), Height: 60, Radius: 18,
 					Padding: style.Pad(0, 16), Align: style.Center}).NativeGlass(ui.NativeGlassSpec{Tint: style.RGBA(255, 0, 0, 0.5)}).Children(func() {
-					ui.Button(c, "On glass").Style(ui.Style{Width: 100}).OnClick(func() { clicks.Add(1) })
+					ui.Button("On glass").Style(ui.Style{Width: 100}).OnClick(func() { clicks.Add(1) })
 				})
 			})
 		})
@@ -1123,7 +1123,7 @@ func TestWindowButtonsTheme(t *testing.T) {
 	mygo.Theme.SetSource(mygo.ThemeLight)
 	defer mygo.Theme.SetSource(mygo.ThemeSystem)
 	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 300, Height: 150, TitleBarStyle: mygo.TitleBarHidden,
-		Content: ui.View(func(c *ui.Context) { setBackground(c, style.RGB(0x80, 0x80, 0x80)) })})
+		Content: ui.View(func() { setBackground(style.RGB(0x80, 0x80, 0x80)) })})
 	light := func() (light, ok bool) {
 		r, _, _, ok := titleButtonColor(w, "minimize")
 		return r > 0x80, ok && r != 0x80
@@ -1268,8 +1268,8 @@ func TestRestoreMaximizedCaptionless(t *testing.T) {
 		t.Skip("MyGo fits the client area of maximized windows without a caption on Windows only")
 	}
 	for i, d := range mygo.Screen.Displays() {
-		w := newWindow(t, mygo.WindowOptions{TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(func(c *ui.Context) {
-			ui.Text(c, "Maximized")
+		w := newWindow(t, mygo.WindowOptions{TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(func() {
+			ui.Text("Maximized")
 		})})
 		w.SetBounds(mygo.Rectangle{X: d.WorkArea.X + 40, Y: d.WorkArea.Y + 40, Width: 600, Height: 400})
 		w.Maximize()
@@ -1661,7 +1661,7 @@ func TestMenuLetters(t *testing.T) {
 	prev := mygo.App.Menu()
 	defer mygo.App.SetMenu(prev)
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "App", Submenu: []*mygo.MenuItem{{Label: "Item"}}}}))
-	view := func(c *ui.Context) { ui.Box(c).Style(fill) }
+	view := func() { ui.Box().Style(fill) }
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, FullScreen: true, Content: ui.View(view)})
 	eventually(t, "the window in full screen", w.IsFullScreen)
 	if shown, _ := menuBarShown(w); shown {
@@ -1897,8 +1897,8 @@ func TestCloseInFrame(t *testing.T) {
 	defer mygo.App.SetPath(mygo.PathUserData, "")
 	var self atomic.Pointer[mygo.Window]
 	var frames, closes, closeFrame atomic.Int32
-	w := newWindow(t, mygo.WindowOptions{StateKey: "e2e-close-" + run, Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
+	w := newWindow(t, mygo.WindowOptions{StateKey: "e2e-close-" + run, Width: 320, Height: 240, Content: ui.View(func() {
+		ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
 			if n := frames.Add(1); n >= 2 {
 				if w := self.Load(); w != nil {
 					closeFrame.CompareAndSwap(0, n)
@@ -1919,8 +1919,8 @@ func TestCloseInFrame(t *testing.T) {
 	}
 
 	var later atomic.Int32
-	other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 150, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(fill).Draw(func(*ui.Painter, ui.Rect) { later.Add(1) })
+	other := newWindow(t, mygo.WindowOptions{Width: 200, Height: 150, Content: ui.View(func() {
+		ui.Box().Style(fill).Draw(func(*ui.Painter, ui.Rect) { later.Add(1) })
 	})})
 	eventually(t, "a frame of another window", func() bool { return later.Load() > 0 })
 	other.Destroy()
@@ -1940,8 +1940,8 @@ func TestHideInFrame(t *testing.T) {
 	var self atomic.Pointer[mygo.Window]
 	var frames, step atomic.Int32
 	var hidden, shown atomic.Bool // what IsVisible reported in the frame
-	w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
+	w := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func() {
+		ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
 			frames.Add(1)
 			if w := self.Load(); w != nil {
 				switch step.Load() {
@@ -3351,10 +3351,10 @@ func TestContentWindowTextSelection(t *testing.T) {
 func TestContentWindowEditMenuEnabled(t *testing.T) {
 	var frames atomic.Int32
 	value := ui.NewSignal("hello")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(c, value).Label("field")
-			ui.Box(c).Style(ui.Style{Width: 200, Height: 40}).Focusable().Label("list")
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(value).Label("field")
+			ui.Box().Style(ui.Style{Width: 200, Height: 40}).Focusable().Label("list")
 		})
 	}
 	minimize := &mygo.MenuItem{Role: mygo.RoleMinimize, Disabled: true}
@@ -3446,8 +3446,8 @@ func TestContentWindowEditMenuEnabled(t *testing.T) {
 func TestContentWindowInputMethod(t *testing.T) {
 	var frames atomic.Int32
 	name := ui.NewSignal("cafe")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() { ui.TextInput(c, name) })
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() { ui.TextInput(name) })
 	}
 	text := func() string { return onMain(name.Peek) }
 	w := newWindow(t, mygo.WindowOptions{Title: "Input method", Width: 400, Height: 200, Content: ui.View(view)})
@@ -3483,9 +3483,9 @@ func TestContentWindowInputMethod(t *testing.T) {
 func TestContentWindowTextAreaInputMethod(t *testing.T) {
 	var frames atomic.Int32
 	notes := ui.NewSignal("first\ncafe")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextArea(c, notes).Style(ui.Style{Height: 120})
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextArea(notes).Style(ui.Style{Height: 120})
 		})
 	}
 	text := func() string { return onMain(notes.Peek) }
@@ -3519,8 +3519,8 @@ func TestContentWindowTextAreaInputMethod(t *testing.T) {
 func TestContentWindowFileDrop(t *testing.T) {
 	var frames atomic.Int32
 	var zone atomic.Pointer[[]string]
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(200, 200, 200)}).Draw(countFrames(&frames)).
+	view := func() {
+		ui.Box().Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(200, 200, 200)}).Draw(countFrames(&frames)).
 			OnFileDrop(func(files []string) { zone.Store(&files) })
 	}
 	got := func() []string {
@@ -3571,13 +3571,13 @@ type accessNode struct{ role, label, value string }
 func TestContentWindowAccessibility(t *testing.T) {
 	var frames, count atomic.Int32
 	agree, name, volume := ui.NewSignal(false), ui.NewSignal("Ada"), ui.NewSignal(30.0)
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Text(c, "Settings")
-			ui.Button(c, "Save").OnClick(func() { count.Add(1) })
-			ui.Checkbox(c, agree, "Agree")
-			ui.TextInput(c, name).Label("Name")
-			ui.Slider(c, volume, 0, 100).Label("Volume")
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("Settings")
+			ui.Button("Save").OnClick(func() { count.Add(1) })
+			ui.Checkbox(agree, "Agree")
+			ui.TextInput(name).Label("Name")
+			ui.Slider(volume, 0, 100).Label("Volume")
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Accessibility", Width: 400, Height: 300, Content: ui.View(view)})
@@ -3648,13 +3648,13 @@ func TestContentWindowAccessHidden(t *testing.T) {
 func TestContentWindowObserved(t *testing.T) {
 	var frames atomic.Int32
 	name, notes := ui.NewSignal("Ada"), ui.NewSignal("Read only")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Text(c, "Settings")
-			ui.TextInput(c, name).Label("Name")
-			ui.TextInput(c, notes).ReadOnly(true).Label("Notes")
-			ui.Column(c).Role(ui.RoleMenu).Label("Edit menu").Children(func() {
-				ui.Text(c, "Bold").Role(ui.RoleMenuItemCheckBox).Checked(true)
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("Settings")
+			ui.TextInput(name).Label("Name")
+			ui.TextInput(notes).ReadOnly(true).Label("Notes")
+			ui.Column().Role(ui.RoleMenu).Label("Edit menu").Children(func() {
+				ui.Text("Bold").Role(ui.RoleMenuItemCheckBox).Checked(true)
 			})
 		})
 	}
@@ -3717,10 +3717,10 @@ func TestContentWindowObserved(t *testing.T) {
 func TestContentWindowValueText(t *testing.T) {
 	var frames atomic.Int32
 	volume, steps := ui.NewSignal(30.0), ui.NewSignal(3.0)
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.Slider(c, volume, 0, 100).Label("Volume").Access(func(n *platform.AccessNode) { n.Value = "30 percent" })
-			ui.Slider(c, steps, 0, 10).Label("Steps")
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+			ui.Slider(volume, 0, 100).Label("Volume").Access(func(n *platform.AccessNode) { n.Value = "30 percent" })
+			ui.Slider(steps, 0, 10).Label("Steps")
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Value text", Width: 400, Height: 200, Content: ui.View(view)})
@@ -3749,9 +3749,9 @@ func TestContentWindowListAccessibility(t *testing.T) {
 	for i := range items {
 		items[i] = i
 	}
-	view := func(c *ui.Context) {
-		ui.List(c, items, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
-			ui.Textf(c, "Item %d", i).Style(ui.Style{Padding: style.Pad(6, 10)})
+	view := func() {
+		ui.List(items, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+			ui.Textf("Item %d", i).Style(ui.Style{Padding: style.Pad(6, 10)})
 		}).Select(chosen).Label("Items").Style(fill).Draw(countFrames(&frames))
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "List accessibility", Width: 300, Height: 300, Content: ui.View(view)})
@@ -3787,9 +3787,9 @@ func TestContentWindowListTypeToChoose(t *testing.T) {
 	for i := range items {
 		items[i] = i
 	}
-	view := func(c *ui.Context) {
-		ui.List(c, items, func(i int) int { return i }, func(c *ui.Context, i int, _ ui.ListRow) {
-			ui.Text(c, label(i)).Style(ui.Style{Padding: style.Pad(6, 10)})
+	view := func() {
+		ui.List(items, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+			ui.Text(label(i)).Style(ui.Style{Padding: style.Pad(6, 10)})
 		}).Select(chosen).RowLabel(label).Style(fill).Draw(countFrames(&frames))
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Type to choose", Width: 300, Height: 300, Content: ui.View(view)})
@@ -3813,9 +3813,9 @@ func TestContentWindowListTypeToChoose(t *testing.T) {
 func TestContentWindowTyping(t *testing.T) {
 	var frames atomic.Int32
 	name := ui.NewSignal("")
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(c, name)
+	view := func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(name)
 		})
 	}
 	text := func() string { return onMain(name.Peek) }
@@ -3836,11 +3836,11 @@ func TestContentWindowTyping(t *testing.T) {
 func TestContentWindowComposingKeys(t *testing.T) {
 	var frames, submitted atomic.Int32
 	open, name := ui.NewSignal(true), ui.NewSignal("")
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(fill).Draw(countFrames(&frames))
+	view := func() {
+		ui.Box().Style(fill).Draw(countFrames(&frames))
 		// A dialog gives the focus to its first element that takes it.
-		ui.Dialog(c, open, func(ui.Element) {
-			ui.TextInput(c, name).OnSubmit(func() { submitted.Add(1) })
+		ui.Dialog(open, func(ui.Element) {
+			ui.TextInput(name).OnSubmit(func() { submitted.Add(1) })
 		})
 	}
 	state := func() (o bool, s int, n string) {
@@ -3875,9 +3875,9 @@ func TestContentWindowComposingReturn(t *testing.T) {
 	var frames atomic.Int32
 	draft := ui.NewSignal("")
 	var sent []string // on the main thread
-	view := func(c *ui.Context) {
-		ui.Column(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(c, draft).OnSubmit(func() {
+	view := func() {
+		ui.Column().Style(fill).Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(draft).OnSubmit(func() {
 				sent = append(sent, draft.Peek())
 				draft.Set("")
 			}).Focus()
@@ -3944,13 +3944,13 @@ func TestContentWindowTextKeys(t *testing.T) {
 func TestContentWindow(t *testing.T) {
 	var frames, clicks, rightClicks atomic.Int32
 	label := ui.NewSignal("before")
-	view := func(c *ui.Context) {
-		bg := ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(30, 144, 255)}).Draw(countFrames(&frames))
+	view := func() {
+		bg := ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(30, 144, 255)}).Draw(countFrames(&frames))
 		bg.Children(func() {
-			ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(255, 0, 0)}).
+			ui.Box().Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(255, 0, 0)}).
 				OnClick(func() { clicks.Add(1) }).
 				ContextMenu(func(*ui.Menu) { rightClicks.Add(1) })
-			ui.Text(c, label)
+			ui.Text(label)
 		})
 		// The background paints again as the label changes, to count the
 		// frame.
@@ -4052,14 +4052,14 @@ func TestContentWindowVibrancy(t *testing.T) {
 // cover what is behind.
 func TestContentWindowTransparent(t *testing.T) {
 	var frames atomic.Int32
-	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func(c *ui.Context) {
-		setBackground(c, style.RGB(0, 0, 255))
+	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func() {
+		setBackground(style.RGB(0, 0, 255))
 	})})
-	view := func(c *ui.Context) {
-		clearBackground(c)
-		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: 200})
-			ui.Box(c).Style(ui.Style{Grow: 1, Background: style.RGB(255, 0, 0)})
+	view := func() {
+		clearBackground()
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+			ui.Box().Style(ui.Style{Width: 200})
+			ui.Box().Style(ui.Style{Grow: 1, Background: style.RGB(255, 0, 0)})
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(view)})
@@ -4105,10 +4105,10 @@ func TestContentWindowRepaintsWhatChanged(t *testing.T) {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Label: "App", Submenu: []*mygo.MenuItem{{Label: "Item"}}}}))
 	var frames atomic.Int32
 	red := ui.NewSignal(0)
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20, Background: style.RGB(30, 144, 255)}).Draw(countFrames(&frames)).Children(func() {
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20, Background: style.RGB(30, 144, 255)}).Draw(countFrames(&frames)).Children(func() {
 			for i := range 3 {
-				ui.Box(c).Style(func() ui.Style {
+				ui.Box().Style(func() ui.Style {
 					color := style.RGB(255, 255, 255)
 					if i == red.Get() {
 						color = style.RGB(255, 0, 0)
@@ -4161,9 +4161,9 @@ func TestContentWindowMenuButton(t *testing.T) {
 	var frames atomic.Int32
 	var chosen atomic.Value
 	chosen.Store("")
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.MenuButton(c, "Export", func(m *ui.Menu) {
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.MenuButton("Export", func(m *ui.Menu) {
 				for _, label := range []string{"As PDF", "As PNG"} {
 					m.Item(label).OnClick(func() { chosen.Store(label) })
 				}
@@ -4203,9 +4203,9 @@ func TestContentWindowPopoverMenuButton(t *testing.T) {
 	// built counts the runs of the menu's function, which runs as the
 	// menu opens.
 	var built atomic.Int32
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.PopoverMenuButton(c, "Export", func(m *ui.Menu) {
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			ui.PopoverMenuButton("Export", func(m *ui.Menu) {
 				built.Add(1)
 				for _, label := range []string{"As PDF", "As PNG"} {
 					m.Item(label).OnClick(func() { chosen.Store(label) })
@@ -4258,9 +4258,9 @@ func TestRouterSideButtons(t *testing.T) {
 	var frames atomic.Int32
 	r := ui.NewRouter("/a")
 	mygo.RunOnMain(func() { r.Push("/b") })
-	view := func(c *ui.Context) {
-		r.View(c, func(rt *ui.Route) {
-			ui.Text(c, rt.Path())
+	view := func() {
+		r.View(func(rt *ui.Route) {
+			ui.Text(rt.Path())
 		}).Draw(countFrames(&frames))
 	}
 	path := func() string { return onMain(r.Path) }
@@ -4278,9 +4278,9 @@ func TestContentWindowContextMenu(t *testing.T) {
 	var frames atomic.Int32
 	var chosen atomic.Value
 	chosen.Store("")
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(fill).Draw(countFrames(&frames)).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(255, 0, 0)}).ContextMenu(func(m *ui.Menu) {
+	view := func() {
+		ui.Box().Style(fill).Draw(countFrames(&frames)).Children(func() {
+			ui.Box().Style(ui.Style{Width: 200, Height: 100, Background: style.RGB(255, 0, 0)}).ContextMenu(func(m *ui.Menu) {
 				for _, label := range []string{"First", "Second"} {
 					m.Item(label).OnClick(func() { chosen.Store(label) })
 				}

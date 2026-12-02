@@ -138,43 +138,43 @@ var (
 )
 
 func init() {
-	demo("progress", func(c *ui.Context) {
+	demo("progress", func() {
 		done, total := ui.NewSignal(2), 5
-		ui.Column(c).Style(progressBox).Children(func() {
-			ui.Text(c, func() string { return fmt.Sprintf("Uploaded %d of %d files", done.Get(), total) }).Style(ui.Style{FontSize: 12})
-			ui.ProgressBar(c, func() float64 { return float64(done.Get()) / float64(total) }).Label("Uploading")
+		ui.Column().Style(progressBox).Children(func() {
+			ui.Text(func() string { return fmt.Sprintf("Uploaded %d of %d files", done.Get(), total) }).Style(ui.Style{FontSize: 12})
+			ui.ProgressBar(func() float64 { return float64(done.Get()) / float64(total) }).Label("Uploading")
 		})
-		ui.Row(c).Style(row).Children(func() {
-			ui.Button(c, "Upload a file").Disabled(func() bool { return done.Get() == total }).OnClick(func() { done.Update(inc) })
-			ui.Button(c, "Reset").Disabled(func() bool { return done.Get() == 0 }).OnClick(func() { done.Set(0) })
+		ui.Row().Style(row).Children(func() {
+			ui.Button("Upload a file").Disabled(func() bool { return done.Get() == total }).OnClick(func() { done.Update(inc) })
+			ui.Button("Reset").Disabled(func() bool { return done.Get() == 0 }).OnClick(func() { done.Set(0) })
 		})
-		status(c, "A bar of unknown progress is not yet in MyGo 1.0")
+		status("A bar of unknown progress is not yet in MyGo 1.0")
 	})
 
 	notYet("spinner", "Spinner")
 
-	demo("meter", func(c *ui.Context) {
+	demo("meter", func() {
 		const size = 500
 		used, battery := ui.NewSignal(430.0), ui.NewSignal(64.0)
-		ui.Column(c).Style(meterBox).Children(func() {
-			ui.Row(c).Style(meterHead).Children(func() {
-				ui.Text(c, "Disk").Style(ui.Style{FontSize: 12})
-				ui.Spacer(c)
-				ui.Text(c, func() string { return fmt.Sprintf("%.0f of %d GB", used.Get(), size) }).Style(small)
+		ui.Column().Style(meterBox).Children(func() {
+			ui.Row().Style(meterHead).Children(func() {
+				ui.Text("Disk").Style(ui.Style{FontSize: 12})
+				ui.Spacer()
+				ui.Text(func() string { return fmt.Sprintf("%.0f of %d GB", used.Get(), size) }).Style(small)
 			})
-			ui.Meter(c, used, 0, size, &ui.MeterLevels{Warning: 0.8 * size, Critical: 0.95 * size}).Label("Disk")
-			ui.Slider(c, used, 0, size).Label("Disk used")
-			ui.Row(c).Style(meterHead).Children(func() {
-				ui.Text(c, "Battery").Style(ui.Style{FontSize: 12})
-				ui.Spacer(c)
-				ui.Text(c, func() string { return fmt.Sprintf("%.0f%%", battery.Get()) }).Style(small)
+			ui.Meter(used, 0, size, &ui.MeterLevels{Warning: 0.8 * size, Critical: 0.95 * size}).Label("Disk")
+			ui.Slider(used, 0, size).Label("Disk used")
+			ui.Row().Style(meterHead).Children(func() {
+				ui.Text("Battery").Style(ui.Style{FontSize: 12})
+				ui.Spacer()
+				ui.Text(func() string { return fmt.Sprintf("%.0f%%", battery.Get()) }).Style(small)
 			})
-			ui.Meter(c, battery, 0, 100, &ui.MeterLevels{Warning: 20, Critical: 10}).Label("Battery")
-			ui.Slider(c, battery, 0, 100).Label("Battery charge")
+			ui.Meter(battery, 0, 100, &ui.MeterLevels{Warning: 20, Critical: 10}).Label("Battery")
+			ui.Slider(battery, 0, 100).Label("Battery charge")
 		})
 	})
 
-	demo("badge", func(c *ui.Context) {
+	demo("badge", func() {
 		mailbox, unread := ui.NewSignal("drafts"), ui.NewSignal(3)
 		// Opening the inbox reads its messages.
 		ui.Effect(func() {
@@ -182,23 +182,23 @@ func init() {
 				unread.Set(0)
 			}
 		})
-		ui.Row(c).Style(row.With(ui.Style{Gap: 24})).Children(func() {
-			ui.Sidebar(c, mailbox, func() {
-				ui.SidebarSection(c, "Mailboxes", nil, func() {
-					ui.SidebarItem(c, "inbox", statusInbox, "Inbox").Children(func() {
-						ui.Show(c, func() bool { return unread.Get() > 0 }, func() {
-							ui.Badge(c, func() string { return fmt.Sprint(unread.Get()) })
+		ui.Row().Style(row.With(ui.Style{Gap: 24})).Children(func() {
+			ui.Sidebar(mailbox, func() {
+				ui.SidebarSection("Mailboxes", nil, func() {
+					ui.SidebarItem("inbox", statusInbox, "Inbox").Children(func() {
+						ui.Show(func() bool { return unread.Get() > 0 }, func() {
+							ui.Badge(func() string { return fmt.Sprint(unread.Get()) })
 						})
 					})
-					ui.SidebarItem(c, "drafts", statusDraft, "Drafts").Children(func() {
-						ui.Badge(c, "New").Style(newBadge)
+					ui.SidebarItem("drafts", statusDraft, "Drafts").Children(func() {
+						ui.Badge("New").Style(newBadge)
 					})
-					ui.SidebarItem(c, "sent", statusSend, "Sent")
+					ui.SidebarItem("sent", statusSend, "Sent")
 				})
 			}).Label("Mailboxes").Style(mailboxes)
-			ui.Column(c).Style(actions).Children(func() {
-				ui.Button(c, "Receive a message").OnClick(func() { unread.Update(inc) })
-				status(c, func() string {
+			ui.Column().Style(actions).Children(func() {
+				ui.Button("Receive a message").OnClick(func() { unread.Update(inc) })
+				status(func() string {
 					if n := unread.Get(); n > 0 {
 						return fmt.Sprintf("%d unread: open the inbox to read them", n)
 					}
@@ -209,52 +209,52 @@ func init() {
 	})
 
 	fits := []ui.Fit{ui.Contain, ui.Cover, ui.FillBox, ui.ScaleDown, ui.NaturalSize}
-	demo("image", func(c *ui.Context) {
+	demo("image", func() {
 		fit := ui.NewSignal(0)
-		ui.Row(c).Style(row.With(ui.Style{Gap: 20})).Children(func() {
-			ui.Image(c, statusLogoBitmap).Fit(ui.Contain).Style(logo)
-			ui.Box(c).Style(photoBox).Children(func() {
-				ui.Dynamic(c, func() {
-					ui.Image(c, statusPhotoBitmap).Fit(fits[fit.Get()]).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+		ui.Row().Style(row.With(ui.Style{Gap: 20})).Children(func() {
+			ui.Image(statusLogoBitmap).Fit(ui.Contain).Style(logo)
+			ui.Box().Style(photoBox).Children(func() {
+				ui.Dynamic(func() {
+					ui.Image(statusPhotoBitmap).Fit(fits[fit.Get()]).Style(ui.Style{Width: s.Fill, Height: s.Fill})
 				})
 			})
-			ui.Image(c, statusArt).Style(art)
+			ui.Image(statusArt).Style(art)
 		})
-		ui.Segmented(c, fit, "Contain", "Cover", "Fill box", "Scale down", "Natural size").Label("Fit")
+		ui.Segmented(fit, "Contain", "Cover", "Fill box", "Scale down", "Natural size").Label("Fit")
 	})
 
 	notYet("video", "Video and VideoPlayer (package ui/video)")
 
-	demo("icon", func(c *ui.Context) {
-		ui.Row(c).Style(row.With(ui.Style{Gap: 6})).Children(func() {
-			ui.Icon(c, iconSave)
-			ui.Text(c, "Save")
+	demo("icon", func() {
+		ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+			ui.Icon(iconSave)
+			ui.Text("Save")
 		})
-		ui.Row(c).Style(row.With(ui.Style{Gap: 16})).Children(func() {
-			ui.Icon(c, iconSave).Style(big.With(ui.Style{TextColor: s.Palette.Danger}))
-			ui.Icon(c, iconStar).Style(big.With(ui.Style{TextColor: s.Palette.Warning}))
-			ui.Icon(c, statusHeart).Style(big.With(ui.Style{TextColor: s.Palette.Accent}))
-			ui.Icon(c, iconBell).Style(big.With(ui.Style{TextColor: s.Palette.Success}))
+		ui.Row().Style(row.With(ui.Style{Gap: 16})).Children(func() {
+			ui.Icon(iconSave).Style(big.With(ui.Style{TextColor: s.Palette.Danger}))
+			ui.Icon(iconStar).Style(big.With(ui.Style{TextColor: s.Palette.Warning}))
+			ui.Icon(statusHeart).Style(big.With(ui.Style{TextColor: s.Palette.Accent}))
+			ui.Icon(iconBell).Style(big.With(ui.Style{TextColor: s.Palette.Success}))
 		})
-		ui.PrimaryButton(c, "").Label("Save").Children(func() {
-			ui.Icon(c, iconSave)
-			ui.Text(c, "Save").Style(noWrap)
+		ui.PrimaryButton("").Label("Save").Children(func() {
+			ui.Icon(iconSave)
+			ui.Text("Save").Style(noWrap)
 		})
 	})
 
 	people := []string{"Grace Hopper", "Alan Turing", "Margaret Hamilton", "Linus"}
-	demo("avatar", func(c *ui.Context) {
+	demo("avatar", func() {
 		name := ui.NewSignal("Ada Lovelace")
-		ui.Row(c).Style(row).Children(func() {
-			ui.Avatar(c, "Katherine Johnson", statusPortraitBitmap)
+		ui.Row().Style(row).Children(func() {
+			ui.Avatar("Katherine Johnson", statusPortraitBitmap)
 			for _, p := range people {
-				ui.Avatar(c, p, nil)
+				ui.Avatar(p, nil)
 			}
 		})
-		ui.Row(c).Style(row).Children(func() {
+		ui.Row().Style(row).Children(func() {
 			// The avatar's initials and color follow the name.
-			ui.Dynamic(c, func() { ui.Avatar(c, name.Get(), nil) })
-			ui.TextInput(c, name).Placeholder("A name").Label("Name").Style(ui.Style{Width: 200})
+			ui.Dynamic(func() { ui.Avatar(name.Get(), nil) })
+			ui.TextInput(name).Placeholder("A name").Label("Name").Style(ui.Style{Width: 200})
 		})
 	})
 }

@@ -13,7 +13,7 @@ import (
 // updater. Their text is selectable, and links open in the browser.
 func notes(c *ui.Context, blocks []markdown.Block) {
 	n := &notesStyle{rtl: notesRightToLeft(blocks), small: rem(c, 12)}
-	ui.Column(c).Children(func() { n.blocks(c, blocks, false, 0) })
+	ui.Column().Children(func() { n.blocks(c, blocks, false, 0) })
 }
 
 // notesStyle is how release notes look. Like the page's notes, whose dir
@@ -77,7 +77,7 @@ func (n *notesStyle) blocks(c *ui.Context, blocks []markdown.Block, tight bool, 
 		default:
 			gap = 8
 		}
-		ui.Box(c).Style(ui.Style{Padding: style.Pad(gap, 0, 0, 0)}).Children(func() { n.block(c, b, depth) })
+		ui.Box().Style(ui.Style{Padding: style.Pad(gap, 0, 0, 0)}).Children(func() { n.block(c, b, depth) })
 	}
 }
 
@@ -89,45 +89,45 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) {
 	switch b.Kind {
 	case markdown.Heading:
 		size := headingSizes[min(b.Level, len(headingSizes))-1]
-		n.paragraph(c, b.Inlines, ui.Style{FontSize: rem(c, size), FontWeight: style.Bold})
+		n.paragraph(b.Inlines, ui.Style{FontSize: rem(c, size), FontWeight: style.Bold})
 	case markdown.List:
-		ui.Column(c).Children(func() {
+		ui.Column().Children(func() {
 			for i, item := range b.Items {
-				ui.Row(c).Style(ui.Style{Align: style.Start}).Children(func() {
+				ui.Row().Style(ui.Style{Align: style.Start}).Children(func() {
 					marker := bullet(depth)
 					if b.Ordered {
 						marker = strconv.Itoa(i+1) + "."
 					}
 					// The marker ends next to the item.
-					ui.Text(c, marker).Style(ui.Style{Width: style.Px(20), NoShrink: true, TextAlign: style.End, Padding: style.Pad(0, 6, 0, 0)})
-					ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, item, true, depth+1) })
+					ui.Text(marker).Style(ui.Style{Width: style.Px(20), NoShrink: true, TextAlign: style.End, Padding: style.Pad(0, 6, 0, 0)})
+					ui.Column().Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, item, true, depth+1) })
 				})
 			}
 		})
 	case markdown.Quote:
-		ui.Row(c).Style(ui.Style{Align: style.Stretch, Gap: 10, TextColor: style.Palette.TextMuted}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: style.Px(3), Background: style.Palette.Border})
-			ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, b.Blocks, false, depth) })
+		ui.Row().Style(ui.Style{Align: style.Stretch, Gap: 10, TextColor: style.Palette.TextMuted}).Children(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(3), Background: style.Palette.Border})
+			ui.Column().Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, b.Blocks, false, depth) })
 		})
 	case markdown.Code:
-		ui.Box(c).Style(ui.Style{Background: track, Radius: 3, Overflow: style.Clip}).Children(func() {
-			ui.Text(c, b.Text).Style(ui.Style{Font: "monospace", FontSize: n.small, NoWrap: true, Padding: style.Pad(6, 8)}).Selectable()
+		ui.Box().Style(ui.Style{Background: track, Radius: 3, Overflow: style.Clip}).Children(func() {
+			ui.Text(b.Text).Style(ui.Style{Font: "monospace", FontSize: n.small, NoWrap: true, Padding: style.Pad(6, 8)}).Selectable()
 		})
 	case markdown.Rule:
-		ui.Divider(c)
+		ui.Divider()
 	default:
-		n.paragraph(c, b.Inlines, ui.Style{})
+		n.paragraph(b.Inlines, ui.Style{})
 	}
 }
 
 // paragraph makes the text of a paragraph or heading, which the user may
 // select.
-func (n *notesStyle) paragraph(c *ui.Context, inlines []markdown.Inline, st ui.Style) {
+func (n *notesStyle) paragraph(inlines []markdown.Inline, st ui.Style) {
 	align := style.Start
 	if n.rtl {
 		align = style.End
 	}
-	ui.RichText(c, n.spans(nil, inlines, ui.Style{})).Style(st.With(ui.Style{TextAlign: align})).Selectable()
+	ui.RichText(n.spans(nil, inlines, ui.Style{})).Style(st.With(ui.Style{TextAlign: align})).Selectable()
 }
 
 // bullet returns the marker of the items of a list in depth lists, as

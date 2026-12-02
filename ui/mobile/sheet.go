@@ -33,10 +33,11 @@ const closing = 400 * time.Millisecond
 // outside it and back (Android's, and Escape). What it holds that scrolls
 // scrolls first.
 //
-//	mobile.Sheet(c, app.filters, mobile.SheetOptions{Detents: []float32{0.5, 0.92}}, func() {
-//		ui.Text(c, "Filters")
+//	mobile.Sheet(app.filters, mobile.SheetOptions{Detents: []float32{0.5, 0.92}}, func() {
+//		ui.Text("Filters")
 //	})
-func Sheet(c *ui.Context, open *ui.Signal[bool], o SheetOptions, content func()) {
+func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
+	c := ui.Current()
 	detents := o.Detents
 	if len(detents) == 0 {
 		detents = []float32{0.5}
@@ -88,11 +89,11 @@ func Sheet(c *ui.Context, open *ui.Signal[bool], o SheetOptions, content func())
 		}
 	}
 	d := newDrag(c, style.Vertical)
-	ui.Show(c, shown, func() {
-		ui.Overlay(c, func() {
-			ui.Shortcut(c, 0, ui.KeyEscape, dismiss)
+	ui.Show(shown, func() {
+		ui.Overlay(func() {
+			ui.Shortcut(0, ui.KeyEscape, dismiss)
 			var panel ui.Element
-			back := ui.Box(c).Style(func() ui.Style {
+			back := ui.Box().Style(func() ui.Style {
 				frac := 1 - rest(detent.Get())/100
 				if h := ui.Untrack(panel.Bounds).H; h > 0 {
 					frac -= d.at.Get() / h
@@ -101,7 +102,7 @@ func Sheet(c *ui.Context, open *ui.Signal[bool], o SheetOptions, content func())
 					Background: scrim(frac), Transition: d.transition()}
 			}).OnClick(dismiss)
 			back.Children(func() {
-				panel = ui.Column(c).Style(func() ui.Style {
+				panel = ui.Column().Style(func() ui.Style {
 					return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Percent(tall * 100),
 						Background: bg, Radius: overlayRadius(), Shadow: style.Shadow{Y: -2, Blur: 16, Color: style.RGBA(0, 0, 0, 0.18)},
 						Pose: style.Pose{Y: d.at.Get(), YPercent: rest(detent.Get()), Scale: 1}, Transition: d.transition()}
@@ -140,11 +141,11 @@ func Sheet(c *ui.Context, open *ui.Signal[bool], o SheetOptions, content func())
 				}
 				panel.Children(func() {
 					if !o.NoGrabber {
-						ui.Box(c).Style(ui.Style{Width: style.Px(36), Height: style.Px(5), Radius: 2.5, Background: style.Palette.TextMuted.Alpha(0.35),
+						ui.Box().Style(ui.Style{Width: style.Px(36), Height: style.Px(5), Radius: 2.5, Background: style.Palette.TextMuted.Alpha(0.35),
 							AlignSelf: style.Center, NoShrink: true, Top: style.Px(8)})
-						ui.Box(c).Style(ui.Style{Height: style.Px(12), NoShrink: true})
+						ui.Box().Style(ui.Style{Height: style.Px(12), NoShrink: true})
 					}
-					ui.Column(c).Style(ui.Style{Grow: 1}).Children(content)
+					ui.Column().Style(ui.Style{Grow: 1}).Children(content)
 				})
 			})
 		})
@@ -173,55 +174,55 @@ type ActionSheetOptions struct {
 // window while open is true: iOS's action sheet on Cupertino, a bottom
 // sheet's list on Material. Choosing one, or going back, sets open to
 // false.
-func ActionSheet(c *ui.Context, open *ui.Signal[bool], o ActionSheetOptions, actions ...Action) {
+func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action) {
 	if o.Cancel == "" {
 		o.Cancel = "Cancel"
 	}
 	if Current() == Cupertino {
-		Sheet(c, open, SheetOptions{Detents: []float32{0.6}, NoGrabber: true, Background: style.Transparent, Label: o.Title}, func() {
-			ui.Column(c).Style(ui.Style{Padding: style.Pad(0, 8, 8, 8), Gap: 8, Grow: 1, Justify: style.End}).Children(func() {
-				ui.Column(c).Style(ui.Style{Background: style.Palette.Surface, Radius: 14, Overflow: style.Clip}).Children(func() {
+		Sheet(open, SheetOptions{Detents: []float32{0.6}, NoGrabber: true, Background: style.Transparent, Label: o.Title}, func() {
+			ui.Column().Style(ui.Style{Padding: style.Pad(0, 8, 8, 8), Gap: 8, Grow: 1, Justify: style.End}).Children(func() {
+				ui.Column().Style(ui.Style{Background: style.Palette.Surface, Radius: 14, Overflow: style.Clip}).Children(func() {
 					if o.Title != "" || o.Message != "" {
-						ui.Column(c).Style(ui.Style{Padding: style.Pad(14, 16), Align: style.Center, Gap: 2}).Children(func() {
+						ui.Column().Style(ui.Style{Padding: style.Pad(14, 16), Align: style.Center, Gap: 2}).Children(func() {
 							if o.Title != "" {
-								ui.Text(c, o.Title).Style(ui.Style{FontSize: 13, FontWeight: style.Bold, TextColor: style.Palette.TextMuted})
+								ui.Text(o.Title).Style(ui.Style{FontSize: 13, FontWeight: style.Bold, TextColor: style.Palette.TextMuted})
 							}
 							if o.Message != "" {
-								ui.Text(c, o.Message).Style(ui.Style{FontSize: 13, TextColor: style.Palette.TextMuted, TextAlign: style.Center})
+								ui.Text(o.Message).Style(ui.Style{FontSize: 13, TextColor: style.Palette.TextMuted, TextAlign: style.Center})
 							}
 						})
-						ui.Divider(c)
+						ui.Divider()
 					}
 					for i, a := range actions {
 						if i > 0 {
-							ui.Divider(c)
+							ui.Divider()
 						}
-						actionRow(c, a, open, 57, true)
+						actionRow(a, open, 57, true)
 					}
 				})
-				cancel := ui.Row(c).BaseStyle(ui.Style{Direction: style.Horizontal, Height: style.Px(57), Align: style.Center, Justify: style.Center,
+				cancel := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Height: style.Px(57), Align: style.Center, Justify: style.Center,
 					Background: style.Palette.Surface, Radius: 14, Pressed: pressStyle()}).Role(ui.RoleButton).Label(o.Cancel).
 					OnClick(func() { open.Set(false) })
 				cancel.Children(func() {
-					ui.Text(c, o.Cancel).Style(ui.Style{FontWeight: style.Bold, TextColor: style.Palette.Accent, FontSize: 20})
+					ui.Text(o.Cancel).Style(ui.Style{FontWeight: style.Bold, TextColor: style.Palette.Accent, FontSize: 20})
 				})
 			})
 		})
 		return
 	}
-	Sheet(c, open, SheetOptions{Detents: []float32{0.5}, Label: o.Title}, func() {
-		ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() {
+	Sheet(open, SheetOptions{Detents: []float32{0.5}, Label: o.Title}, func() {
+		ui.Column().Style(ui.Style{Grow: 1}).Children(func() {
 			if o.Title != "" {
-				ui.Text(c, o.Title).Style(ui.Style{TextColor: style.Palette.TextMuted, Padding: style.Pad(12, 24)})
+				ui.Text(o.Title).Style(ui.Style{TextColor: style.Palette.TextMuted, Padding: style.Pad(12, 24)})
 			}
 			for _, a := range actions {
-				actionRow(c, a, open, 52, false)
+				actionRow(a, open, 52, false)
 			}
 		})
 	})
 }
 
-func actionRow(c *ui.Context, a Action, open *ui.Signal[bool], height float32, centered bool) {
+func actionRow(a Action, open *ui.Signal[bool], height float32, centered bool) {
 	color := style.Palette.Accent
 	size := float32(20)
 	justify := style.Center
@@ -231,7 +232,7 @@ func actionRow(c *ui.Context, a Action, open *ui.Signal[bool], height float32, c
 	if a.Destructive {
 		color = style.Palette.Danger
 	}
-	row := ui.Row(c).BaseStyle(ui.Style{Direction: style.Horizontal, Height: style.Px(height), Align: style.Center, Justify: justify,
+	row := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Height: style.Px(height), Align: style.Center, Justify: justify,
 		Padding: style.Pad(0, 24), Pressed: pressStyle(), Disabled: &ui.Style{Opacity: style.Frac(0.4)}}).
 		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).OnClick(func() {
 		open.Set(false)
@@ -239,6 +240,6 @@ func actionRow(c *ui.Context, a Action, open *ui.Signal[bool], height float32, c
 			a.OnTap()
 		}
 	})
-	row.Children(func() { ui.Text(c, a.Label).Style(ui.Style{TextColor: color, FontSize: size}) })
-	press(c, row)
+	row.Children(func() { ui.Text(a.Label).Style(ui.Style{TextColor: color, FontSize: size}) })
+	press(row)
 }

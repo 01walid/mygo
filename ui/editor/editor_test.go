@@ -33,8 +33,8 @@ func newEditorTest(t *testing.T, lang, text string) *editorTest {
 		st.Buffer.SetLanguage(LanguageNamed(lang))
 	}
 	ct := &editorTest{t: t, st: st}
-	ct.tt = newTester(func(c *ui.Context) {
-		focus(View(c, st).Style(fillStyle))
+	ct.tt = newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	if len(sels) > 0 {
 		st.SetSelections(sels...)
@@ -358,7 +358,7 @@ func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 	st := &State{Buffer: NewBuffer(nw.String()), DiffBase: NewBuffer(old.String())}
 	track := style.RGB(0, 0, 255)
 	st.Scrollbar = ScrollbarStyle{TrackWidth: 14, ThumbWidth: 10, Track: track}
-	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 800, 500)
+	tt := newTester(func() { View(st).Style(fillStyle) }, 800, 500)
 	tt.SetScale(1)
 	tt.Frame()
 	ed := st.ed
@@ -1110,10 +1110,10 @@ func TestCodeEditorBracketsFar(t *testing.T) {
 func TestCodeEditorSharedBuffer(t *testing.T) {
 	buf := NewBuffer("hello world")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Style(fillStyle).Children(func() {
-			focus(View(c, a).Style(ui.Style{Grow: 1}))
-			View(c, b).Style(ui.Style{Grow: 1})
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(ui.Style{Grow: 1}))
+			View(b).Style(ui.Style{Grow: 1})
 		})
 	}, 800, 300)
 	b.Select(6, 11)
@@ -1130,8 +1130,8 @@ func TestCodeEditorSharedBuffer(t *testing.T) {
 
 func TestCodeEditorGutterDigits(t *testing.T) {
 	st := &State{Buffer: NewBuffer("")}
-	tt := newTester(func(c *ui.Context) {
-		View(c, st).Style(fillStyle)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	textOrigin := func(lines int) float32 {
 		st.Buffer.Set(strings.Repeat("x\n", lines-1) + "x")
@@ -1450,12 +1450,12 @@ func TestFindRevealsTheWholeMatchSideways(t *testing.T) {
 	text := long + "\n" + "needle closeDate tail\n"
 	for _, fit := range []bool{false, true} {
 		st := &State{Buffer: NewBuffer(text), FitContent: fit}
-		tt := newTester(func(c *ui.Context) {
+		tt := newTester(func() {
 			if fit {
-				ui.ScrollView(c).Style(fillStyle).Children(func() { View(c, st).Style(ui.Style{NoShrink: true}) })
+				ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(ui.Style{NoShrink: true}) })
 				return
 			}
-			View(c, st).Style(fillStyle)
+			View(st).Style(fillStyle)
 		}, 600, 400)
 		tt.Frame()
 		ed := &st.ed
@@ -1576,10 +1576,10 @@ func TestCodeEditorWrapLanguageChange(t *testing.T) {
 // takes the focus, not its first line.
 func TestFitContentFocusRevealsCaret(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
-	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			ui.Box(c).Style(ui.Style{Height: style.Px(400), NoShrink: true})
-			View(c, st).Style(ui.Style{NoShrink: true})
+	tt := newTester(func() {
+		ui.ScrollView().Style(fillStyle).Children(func() {
+			ui.Box().Style(ui.Style{Height: style.Px(400), NoShrink: true})
+			View(st).Style(ui.Style{NoShrink: true})
 		})
 	}, 600, 400)
 	tt.Frame()

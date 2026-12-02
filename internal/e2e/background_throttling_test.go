@@ -50,10 +50,10 @@ func throttlingPageIn(t *testing.T, webView bool, throttling mygo.BackgroundThro
 		return w, w.Page()
 	}
 	view := ui.NewSignal[*mygo.WebView](nil)
-	opts.Content = ui.View(func(c *ui.Context) {
-		ui.Dynamic(c, func() {
+	opts.Content = ui.View(func() {
+		ui.Dynamic(func() {
 			if v := view.Get(); v != nil {
-				ui.WebView(c, v).Style(fill)
+				ui.WebView(v).Style(fill)
 			}
 		})
 	})
@@ -136,7 +136,7 @@ func TestBackgroundThrottling(t *testing.T) {
 			d := mygo.Screen.PrimaryDisplay()
 			cover := mygo.NewWindow(mygo.WindowOptions{Title: "Cover", Frameless: true,
 				X: d.Bounds.X, Y: d.Bounds.Y, Width: d.Bounds.Width, Height: d.Bounds.Height, AlwaysOnTop: true,
-				Content: ui.View(func(c *ui.Context) { ui.Text(c, "Cover") })})
+				Content: ui.View(func() { ui.Text("Cover") })})
 			cover.Focus()
 			eventually(t, "the cover focused", cover.IsFocused)
 			return cover.Destroy

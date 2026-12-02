@@ -101,7 +101,7 @@ func TestNewPluginView(t *testing.T) {
 		t.Errorf("NewPluginView on a page window = %v, want %v", err, errNoContent)
 	}
 
-	uiWin := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func(*ui.Context) {})})
+	uiWin := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func() {})})
 	t.Cleanup(uiWin.Destroy)
 	if _, err := NewPluginView(uiWin, "map", map[string]int{"zoom": 10}); !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("NewPluginView on a desktop surface = %v, want %v", err, errors.ErrUnsupported)

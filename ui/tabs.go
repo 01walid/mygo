@@ -60,11 +60,12 @@ func (ch *ChoiceElement) Choice(i int) Element {
 // past the tabs disabled. Show the chosen tab's content with TabPanels:
 //
 //	tab := ui.NewSignal(0)
-//	ui.Tabs(c, tab, "General", "Appearance", "Advanced")
-//	ui.TabPanels(c, tab, app.general, app.appearance, app.advanced)
+//	ui.Tabs(tab, "General", "Appearance", "Advanced")
+//	ui.TabPanels(tab, app.general, app.appearance, app.advanced)
 //
 // Assistive technology sees a tab list, whose tab chosen is checked.
-func Tabs(c *Context, selected *Signal[int], labels ...string) *ChoiceElement {
+func Tabs(selected *Signal[int], labels ...string) *ChoiceElement {
+	c := cur()
 	l := choiceLooksOf()
 	ch := choices(c, selected, labels, l.tabList, l.tab, RoleTabList, RoleTab)
 	e := c.e
@@ -83,10 +84,10 @@ func Tabs(c *Context, selected *Signal[int], labels ...string) *ChoiceElement {
 // TabPanels shows panels[i] for the index i that selected holds, as the
 // content of Tabs: when the choice changes, the elements of the panel
 // shown go and those of the one chosen are made.
-func TabPanels(c *Context, selected Reader[int], panels ...func()) Element {
-	el := Column(c).baseStyle(Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Role(RoleTabPanel)
+func TabPanels(selected Reader[int], panels ...func()) Element {
+	el := Column().baseStyle(Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Role(RoleTabPanel)
 	el.Children(func() {
-		Dynamic(c, func() {
+		Dynamic(func() {
 			i := selected.Get()
 			if i >= 0 && i < len(panels) {
 				reactive.Untrack(func() struct{} { panels[i](); return struct{}{} })
@@ -102,8 +103,9 @@ func TabPanels(c *Context, selected Reader[int], panels ...func()) Element {
 // technology sees a radio group; name it with Label. FillEqually makes it
 // as wide as its parent, its segments sharing the width.
 //
-//	ui.Segmented(c, app.view, "List", "Grid").Label("View")
-func Segmented(c *Context, selected *Signal[int], labels ...string) *ChoiceElement {
+//	ui.Segmented(app.view, "List", "Grid").Label("View")
+func Segmented(selected *Signal[int], labels ...string) *ChoiceElement {
+	c := cur()
 	l := choiceLooksOf()
 	return choices(c, selected, labels, l.segmented, l.segment, RoleRadioGroup, RoleRadio)
 }
@@ -146,7 +148,7 @@ func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemS
 			item := c.add(kindBox).baseStyle(itemStyle).Focusable().Role(itemRole).Label(label).
 				Checked(func() bool { return sel.Is(i) })
 			item.OnClick(func() { choose(i, 1, false) })
-			item.Children(func() { Text(c, label) })
+			item.Children(func() { Text(label) })
 			ch.items = append(ch.items, item)
 		}
 	})

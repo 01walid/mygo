@@ -20,11 +20,11 @@ func TestPinchZooms(t *testing.T) {
 	var got atomic.Pointer[zoom]
 	var drawn atomic.Bool
 	var missed atomic.Pointer[zoom] // a pinch outside the element
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(fill).OnPinch(func(p ui.Pinch) {
+	view := func() {
+		ui.Box().Style(fill).OnPinch(func(p ui.Pinch) {
 			missed.Store(&zoom{p.X, p.Y, p.Scale})
 		}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 40, Top: 30, Width: 200, Height: 120}).OnPinch(func(p ui.Pinch) {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: 30, Width: 200, Height: 120}).OnPinch(func(p ui.Pinch) {
 				z := zoom{p.X, p.Y, p.Scale}
 				if last := got.Load(); last != nil {
 					z.scale *= last.scale

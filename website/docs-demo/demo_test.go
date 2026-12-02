@@ -62,7 +62,7 @@ func TestDemosBuild(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			view := demos[name]
-			tt := ui.NewTester(func(c *ui.Context) { preview(c, view) }, 680, 320)
+			tt := ui.NewTester(func() { preview(view) }, 680, 320)
 			for range 3 {
 				tt.Frame()
 			}
@@ -108,7 +108,7 @@ func TestShots(t *testing.T) {
 		if h == 0 {
 			h = 240
 		}
-		tt := ui.NewTester(func(c *ui.Context) { preview(c, view) }, 720, float32(h))
+		tt := ui.NewTester(func() { preview(view) }, 720, float32(h))
 		tt.SetScale(2)
 		tt.SetDark(os.Getenv("DEMO_DARK") == "1")
 		for range 3 {
@@ -128,7 +128,7 @@ func TestShots(t *testing.T) {
 // demoTester makes a demo in a Tester, as its page's frame shows it.
 func demoTester(name string) *ui.Tester {
 	view := demos[name]
-	return ui.NewTester(func(c *ui.Context) { preview(c, view) }, 680, 320)
+	return ui.NewTester(func() { preview(view) }, 680, 320)
 }
 
 // The demos do what their statuses say.

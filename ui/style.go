@@ -3,7 +3,9 @@ package ui
 import "github.com/egoist/mygo/style"
 
 // Style is how an element looks and lays out: one value, set with
-// Element.Style, shared between elements and compared as a whole. The zero
+// Element.Style, shared between elements and compared as a whole. The
+// values of its fields are in package style (imported as s):
+// ui.Style{Width: s.Fill, Align: s.Center, Padding: s.Pad(16)}. The zero
 // value of every field means "not set", so that a literal names only what
 // it sets and Style.With merges styles field by field. Text properties
 // (Font, FontSize, FontWeight, Italic, TextColor, LineHeight, TextAlign,

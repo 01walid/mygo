@@ -55,10 +55,10 @@ func disabled(tt *Tester, s string) bool {
 }
 
 func numberTester(v *Signal[float64], lo, hi, step float64) *Tester {
-	return NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
-			NumberInput(c, v, lo, hi, step).Label("Count")
-			TextInput(c, NewSignal("")).Label("Note")
+	return NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+			NumberInput(v, lo, hi, step).Label("Count")
+			TextInput(NewSignal("")).Label("Note")
 		})
 	}, 400, 120)
 }
@@ -176,10 +176,10 @@ func TestNumberInputShowsWhatTheAppSets(t *testing.T) {
 }
 
 func decimalTester(v *Signal[string], lo, hi, step string) *Tester {
-	return NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
-			DecimalInput(c, v, lo, hi, step).Label("Amount")
-			TextInput(c, NewSignal("")).Label("Note")
+	return NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+			DecimalInput(v, lo, hi, step).Label("Amount")
+			TextInput(NewSignal("")).Label("Note")
 		})
 	}, 400, 120)
 }

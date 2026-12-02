@@ -192,11 +192,12 @@ var (
 		Width: trackW, Height: trackH + 12, Cursor: s.CursorPointer}
 )
 
-func (st *slider) view(c *ui.Context) {
+func (st *slider) view() {
+	c := ui.Current()
 	st.c = c
 	c.Root().Style(ui.Style{Background: pageColor})
-	ui.Box(c).Style(page).Children(func() {
-		st.card = ui.Box(c).Style(stage).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(page).Children(func() {
+		st.card = ui.Box().Style(stage).Draw(func(p *ui.Painter, r ui.Rect) {
 			// On whole DIPs so that the card's edges are crisp.
 			ox := float32(math.Round(float64(r.X + (windowW-cardW)/2)))
 			oy := float32(math.Round(float64(r.Y + cardY)))
@@ -204,14 +205,14 @@ func (st *slider) view(c *ui.Context) {
 				p.AnimationFrame()
 			}
 		}).Children(func() {
-			ui.Box(c).Style(track).Focusable().Role(ui.RoleSlider).Label("Effort").
+			ui.Box().Style(track).Focusable().Role(ui.RoleSlider).Label("Effort").
 				Access(func(n *platform.AccessNode) { n.Value = levels[st.level] }).
 				OnKey(st.key).OnPointer(st.pointer)
 		})
 	})
 	// The title bar, under the window controls, drags the window.
 	bar := c.TitleBar()
-	ui.Box(c).Style(func() ui.Style {
+	ui.Box().Style(func() ui.Style {
 		return titleBar.With(ui.Style{Height: s.Px(max(bar.Get().Height, 32))})
 	}).DragWindow()
 }

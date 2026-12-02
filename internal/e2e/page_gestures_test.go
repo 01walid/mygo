@@ -26,12 +26,12 @@ func TestPageGestures(t *testing.T) {
 
 	views := ui.NewSignal[[2]*mygo.WebView]([2]*mygo.WebView{})
 	var frames atomic.Int32
-	host := newWindow(t, mygo.WindowOptions{Title: "Web views' gestures", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
-			ui.Dynamic(c, func() {
+	host := newWindow(t, mygo.WindowOptions{Title: "Web views' gestures", Width: 400, Height: 300, Content: ui.View(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+			ui.Dynamic(func() {
 				if v := views.Get(); v[0] != nil {
-					ui.WebView(c, v[0]).Style(ui.Style{Grow: 1})
-					ui.WebView(c, v[1]).Style(ui.Style{Grow: 1})
+					ui.WebView(v[0]).Style(ui.Style{Grow: 1})
+					ui.WebView(v[1]).Style(ui.Style{Grow: 1})
 				}
 			})
 		})

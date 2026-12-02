@@ -20,11 +20,11 @@ func box(t *testing.T, tt *Tester, s string) Rect {
 }
 
 func TestLayoutRowGrowAndGap(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
-			Box(c).Label("a").Style(Style{Width: 50, Height: 20})
-			Box(c).Label("b").Style(Style{Grow: 1, Height: 20})
-			Box(c).Label("c").Style(Style{Width: 30, Height: 40})
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
+			Box().Label("a").Style(Style{Width: 50, Height: 20})
+			Box().Label("b").Style(Style{Grow: 1, Height: 20})
+			Box().Label("c").Style(Style{Width: 30, Height: 40})
 		})
 	}, 300, 200)
 	a, b, cc := box(t, tt, "a"), box(t, tt, "b"), box(t, tt, "c")
@@ -41,10 +41,10 @@ func TestLayoutRowGrowAndGap(t *testing.T) {
 }
 
 func TestLayoutColumnStretchAndJustify(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: 200, Height: 100, Justify: style.End}).Children(func() {
-			Box(c).Label("a").Style(Style{Height: 20})
-			Box(c).Label("b").Style(Style{Height: 30, Width: 50, AlignSelf: style.Center})
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 200, Height: 100, Justify: style.End}).Children(func() {
+			Box().Label("a").Style(Style{Height: 20})
+			Box().Label("b").Style(Style{Height: 30, Width: 50, AlignSelf: style.Center})
 		})
 	}, 300, 200)
 	a, b := box(t, tt, "a"), box(t, tt, "b")
@@ -57,11 +57,11 @@ func TestLayoutColumnStretchAndJustify(t *testing.T) {
 }
 
 func TestLayoutAbsoluteAndPercent(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: 200, Height: 100}).Children(func() {
-			Box(c).Label("half").Style(Style{Width: style.Percent(50), Height: 10})
-			Box(c).Label("corner").Style(Style{Position: style.Absolute, Right: 5, Bottom: 5, Width: 10, Height: 10})
-			Box(c).Label("spread").Style(Style{Position: style.Absolute, Left: 10, Right: 10, Top: 40, Height: 5})
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100}).Children(func() {
+			Box().Label("half").Style(Style{Width: style.Percent(50), Height: 10})
+			Box().Label("corner").Style(Style{Position: style.Absolute, Right: 5, Bottom: 5, Width: 10, Height: 10})
+			Box().Label("spread").Style(Style{Position: style.Absolute, Left: 10, Right: 10, Top: 40, Height: 5})
 		})
 	}, 300, 200)
 	if r := box(t, tt, "half"); r.W != 100 {
@@ -77,9 +77,9 @@ func TestLayoutAbsoluteAndPercent(t *testing.T) {
 
 func TestShrinkWrapsText(t *testing.T) {
 	long := "the quick brown fox jumps over the lazy dog again and again"
-	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: 150, Align: style.Start}).Children(func() {
-			Text(c, long).Label("long")
+	tt := NewTester(func() {
+		Row().Style(Style{Width: 150, Align: style.Start}).Children(func() {
+			Text(long).Label("long")
 		})
 	}, 300, 200)
 	r := box(t, tt, "long")
@@ -90,9 +90,9 @@ func TestShrinkWrapsText(t *testing.T) {
 
 func TestBoundText(t *testing.T) {
 	name := NewSignal("world")
-	tt := NewTester(func(c *Context) {
-		Text(c, func() string { return "hello " + name.Get() })
-		Textf(c, "%s!", name)
+	tt := NewTester(func() {
+		Text(func() string { return "hello " + name.Get() })
+		Textf("%s!", name)
 	}, 200, 100)
 	name.Set("there")
 	tt.Frame()
@@ -104,12 +104,12 @@ func TestBoundText(t *testing.T) {
 func TestShow(t *testing.T) {
 	on := NewSignal(true)
 	made := 0
-	tt := NewTester(func(c *Context) {
-		Show(c, on, func() {
+	tt := NewTester(func() {
+		Show(on, func() {
 			made++
-			Text(c, "on")
-		}, func() { Text(c, "off") })
-		Text(c, "after")
+			Text("on")
+		}, func() { Text("off") })
+		Text("after")
 	}, 200, 100)
 	if got := tt.Texts(); !slices.Equal(got, []string{"on", "after"}) {
 		t.Errorf("texts %q", got)
@@ -130,9 +130,9 @@ func TestShowDisposesBranch(t *testing.T) {
 	on := NewSignal(true)
 	count := NewSignal(0)
 	runs := 0
-	tt := NewTester(func(c *Context) {
-		Show(c, on, func() {
-			Text(c, func() string { runs++; return strconv.Itoa(count.Get()) })
+	tt := NewTester(func() {
+		Show(on, func() {
+			Text(func() string { runs++; return strconv.Itoa(count.Get()) })
 		})
 	}, 200, 100)
 	on.Set(false)
@@ -152,10 +152,10 @@ type todo struct {
 func TestForKeepsRows(t *testing.T) {
 	items := NewSignalFunc([]todo{{1, "a"}, {2, "b"}, {3, "c"}}, nil)
 	made := map[int]int{}
-	tt := NewTester(func(c *Context) {
-		For(c, items, func(t todo) int { return t.id }, func(c *Context, t todo) {
+	tt := NewTester(func() {
+		For(items, func(t todo) int { return t.id }, func(t todo) {
 			made[t.id]++
-			Text(c, t.title)
+			Text(t.title)
 		})
 	}, 200, 200)
 	items.Set([]todo{{3, "c"}, {1, "a"}, {4, "d"}})
@@ -181,10 +181,10 @@ func TestForKeepsRows(t *testing.T) {
 
 func TestDynamic(t *testing.T) {
 	n := NewSignal(2)
-	tt := NewTester(func(c *Context) {
-		Dynamic(c, func() {
+	tt := NewTester(func() {
+		Dynamic(func() {
 			for i := range n.Get() {
-				Textf(c, "%d", i)
+				Textf("%d", i)
 			}
 		})
 	}, 200, 200)
@@ -198,8 +198,8 @@ func TestDynamic(t *testing.T) {
 func TestClickAndDisabled(t *testing.T) {
 	clicks := 0
 	off := NewSignal(false)
-	tt := NewTester(func(c *Context) {
-		Button(c, "Go").Disabled(off).OnClick(func() { clicks++ })
+	tt := NewTester(func() {
+		Button("Go").Disabled(off).OnClick(func() { clicks++ })
 	}, 200, 100)
 	tt.Click("Go")
 	off.Set(true)
@@ -212,9 +212,9 @@ func TestClickAndDisabled(t *testing.T) {
 
 func TestKeyboard(t *testing.T) {
 	var got []string
-	tt := NewTester(func(c *Context) {
-		Button(c, "One").OnClick(func() { got = append(got, "one") })
-		Button(c, "Two").OnClick(func() { got = append(got, "two") })
+	tt := NewTester(func() {
+		Button("One").OnClick(func() { got = append(got, "one") })
+		Button("Two").OnClick(func() { got = append(got, "two") })
 	}, 200, 100)
 	tt.Key(0, KeyTab)
 	tt.Key(0, KeyTab)
@@ -228,9 +228,9 @@ func TestKeyboard(t *testing.T) {
 
 func TestCheckboxAndSwitch(t *testing.T) {
 	a, b := NewSignal(false), NewSignal(true)
-	tt := NewTester(func(c *Context) {
-		Checkbox(c, a, "Agree")
-		Switch(c, b, "Wi-Fi")
+	tt := NewTester(func() {
+		Checkbox(a, "Agree")
+		Switch(b, "Wi-Fi")
 	}, 300, 100)
 	tt.Click("Agree")
 	tt.Click("Wi-Fi")
@@ -242,8 +242,8 @@ func TestCheckboxAndSwitch(t *testing.T) {
 func TestTextInput(t *testing.T) {
 	s := NewSignal("")
 	submitted := ""
-	tt := NewTester(func(c *Context) {
-		TextInput(c, s).Placeholder("Name").OnSubmit(func() { submitted = s.Peek() })
+	tt := NewTester(func() {
+		TextInput(s).Placeholder("Name").OnSubmit(func() { submitted = s.Peek() })
 	}, 300, 100)
 	if err := tt.Focus("Name"); err != nil {
 		t.Fatal(err)
@@ -269,8 +269,8 @@ func TestTextInput(t *testing.T) {
 
 func TestSlider(t *testing.T) {
 	v := NewSignal(0.0)
-	tt := NewTester(func(c *Context) {
-		Slider(c, v, 0, 100).Label("Volume").Style(Style{Width: 200})
+	tt := NewTester(func() {
+		Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200})
 	}, 300, 100)
 	r := box(t, tt, "Volume")
 	tt.ClickAt(Point{r.X + r.W*0.25, r.Y + r.H/2})
@@ -284,10 +284,10 @@ func TestSlider(t *testing.T) {
 }
 
 func TestScroll(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		ScrollView(c).Label("list").Style(Style{Height: 100}).Children(func() {
+	tt := NewTester(func() {
+		ScrollView().Label("list").Style(Style{Height: 100}).Children(func() {
 			for i := range 20 {
-				Box(c).Label(fmt.Sprint("row ", i)).Style(Style{Height: 20})
+				Box().Label(fmt.Sprint("row ", i)).Style(Style{Height: 20})
 			}
 		})
 	}, 200, 100)
@@ -302,10 +302,10 @@ func TestScroll(t *testing.T) {
 }
 
 func TestHoverStyleRepaintsOnly(t *testing.T) {
-	tt := NewTester(func(c *Context) {
-		Column(c).Children(func() {
+	tt := NewTester(func() {
+		Column().Children(func() {
 			for i := range 50 {
-				Button(c, fmt.Sprint("b", i))
+				Button(fmt.Sprint("b", i))
 			}
 		})
 	}, 300, 2000)
@@ -323,9 +323,9 @@ func TestHoverStyleRepaintsOnly(t *testing.T) {
 
 func TestUntrackedRead(t *testing.T) {
 	n := NewSignal(1)
-	tt := NewTester(func(c *Context) {
-		Textf(c, "%d", n.Get()) // read once: reported
-		Textf(c, "%d", n)       // bound
+	tt := NewTester(func() {
+		Textf("%d", n.Get()) // read once: reported
+		Textf("%d", n)       // bound
 	}, 200, 100)
 	if u := tt.Untracked(); len(u) != 1 {
 		t.Errorf("untracked reads %v, want 1", u)
@@ -347,10 +347,10 @@ func diff(a, b Stats) Stats {
 func TestRelayoutInsideShow(t *testing.T) {
 	shown, on := NewSignal(false), NewSignal(false)
 	var knob Element
-	tt := NewTester(func(c *Context) {
-		Show(c, shown, func() {
-			Box(c).Style(Style{Width: style.Px(40), Height: style.Px(20)}).Children(func() {
-				knob = Box(c).Style(func() Style {
+	tt := NewTester(func() {
+		Show(shown, func() {
+			Box().Style(Style{Width: style.Px(40), Height: style.Px(20)}).Children(func() {
+				knob = Box().Style(func() Style {
 					if on.Get() {
 						return Style{Position: style.Absolute, Left: style.Px(20), Width: style.Px(10), Height: style.Px(10)}
 					}

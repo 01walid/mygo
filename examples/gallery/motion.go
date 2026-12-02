@@ -33,89 +33,88 @@ var (
 		Hover: &ui.Style{Pose: s.Pose{Y: -4, Scale: 1.05}, Shadow: s.Shadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}}}
 )
 
-func (g *gallery) motion(c *ui.Context) {
-	ui.Text(c, "Transitions move elements where the layout puts them, and in and out as they come and go, in frames that only paint.").Style(muted)
-	columns(c,
-		func() {
-			card(c, "A list that moves", func() {
-				items := ui.NewSignalFunc([]motionItem{{1, "Item 1"}, {2, "Item 2"}, {3, "Item 3"}}, nil)
-				next := 3
-				ui.Row(c).Style(row).Children(func() {
-					ui.Button(c, "Add").OnClick(func() {
-						next++
-						is := slices.Clone(items.Peek())
-						at := rand.IntN(len(is) + 1)
-						items.Set(slices.Insert(is, at, motionItem{next, fmt.Sprintf("Item %d", next)}))
-					})
-					ui.Button(c, "Shuffle").Disabled(func() bool { return len(items.Get()) < 2 }).OnClick(func() {
-						is := slices.Clone(items.Peek())
-						rand.Shuffle(len(is), func(i, j int) { is[i], is[j] = is[j], is[i] })
-						items.Set(is)
-					})
-					ui.Button(c, "Sort").Disabled(func() bool { return len(items.Get()) < 2 }).OnClick(func() {
-						is := slices.Clone(items.Peek())
-						slices.SortFunc(is, func(a, b motionItem) int { return a.id - b.id })
-						items.Set(is)
-					})
+func (g *gallery) motion() {
+	ui.Text("Transitions move elements where the layout puts them, and in and out as they come and go, in frames that only paint.").Style(muted)
+	columns(func() {
+		card("A list that moves", func() {
+			items := ui.NewSignalFunc([]motionItem{{1, "Item 1"}, {2, "Item 2"}, {3, "Item 3"}}, nil)
+			next := 3
+			ui.Row().Style(row).Children(func() {
+				ui.Button("Add").OnClick(func() {
+					next++
+					is := slices.Clone(items.Peek())
+					at := rand.IntN(len(is) + 1)
+					items.Set(slices.Insert(is, at, motionItem{next, fmt.Sprintf("Item %d", next)}))
 				})
-				ui.Column(c).Style(itemsBox).Children(func() {
-					ui.For(c, items, func(it motionItem) int { return it.id }, func(c *ui.Context, it motionItem) {
-						ui.Row(c).Style(itemRow).Children(func() {
-							ui.Box(c).Style(dot.With(ui.Style{Background: motionColors[it.id%len(motionColors)]}))
-							ui.Text(c, it.name).Style(grow)
-							ui.Button(c, "Remove").Label("Remove " + it.name).OnClick(func() {
-								items.Set(slices.DeleteFunc(slices.Clone(items.Peek()), func(o motionItem) bool { return o.id == it.id }))
-							})
+				ui.Button("Shuffle").Disabled(func() bool { return len(items.Get()) < 2 }).OnClick(func() {
+					is := slices.Clone(items.Peek())
+					rand.Shuffle(len(is), func(i, j int) { is[i], is[j] = is[j], is[i] })
+					items.Set(is)
+				})
+				ui.Button("Sort").Disabled(func() bool { return len(items.Get()) < 2 }).OnClick(func() {
+					is := slices.Clone(items.Peek())
+					slices.SortFunc(is, func(a, b motionItem) int { return a.id - b.id })
+					items.Set(is)
+				})
+			})
+			ui.Column().Style(itemsBox).Children(func() {
+				ui.For(items, func(it motionItem) int { return it.id }, func(it motionItem) {
+					ui.Row().Style(itemRow).Children(func() {
+						ui.Box().Style(dot.With(ui.Style{Background: motionColors[it.id%len(motionColors)]}))
+						ui.Text(it.name).Style(grow)
+						ui.Button("Remove").Label("Remove " + it.name).OnClick(func() {
+							items.Set(slices.DeleteFunc(slices.Clone(items.Peek()), func(o motionItem) bool { return o.id == it.id }))
 						})
 					})
 				})
-				ui.Show(c, func() bool { return len(items.Get()) == 0 }, func() { ui.Text(c, "No items: add some.").Style(muted) })
 			})
-		},
+			ui.Show(func() bool { return len(items.Get()) == 0 }, func() { ui.Text("No items: add some.").Style(muted) })
+		})
+	},
 		func() {
-			card(c, "A panel that opens", func() {
+			card("A panel that opens", func() {
 				open := ui.NewSignal(true)
-				ui.Button(c, "Toggle the panel").OnClick(func() { open.Set(!open.Peek()) })
-				ui.Row(c).Style(panelStage).Children(func() {
-					ui.Column(c).Style(func() ui.Style {
+				ui.Button("Toggle the panel").OnClick(func() { open.Set(!open.Peek()) })
+				ui.Row().Style(panelStage).Children(func() {
+					ui.Column().Style(func() ui.Style {
 						if open.Get() {
 							return panelOpen
 						}
 						return panelShut
 					}).Children(func() {
 						for _, p := range pages[:3] {
-							ui.Row(c).Style(row).Children(func() {
-								ui.Icon(c, pageIcons[p]).Style(ui.Style{FontSize: 18, NoShrink: true})
-								ui.Text(c, p).Style(noWrap)
+							ui.Row().Style(row).Children(func() {
+								ui.Icon(pageIcons[p]).Style(ui.Style{FontSize: 18, NoShrink: true})
+								ui.Text(p).Style(noWrap)
 							})
 						}
 					})
-					ui.Column(c).Style(ui.Style{Grow: 1, Padding: s.Pad(12)}).Children(func() {
-						ui.Text(c, "The content beside the panel.").Style(muted)
+					ui.Column().Style(ui.Style{Grow: 1, Padding: s.Pad(12)}).Children(func() {
+						ui.Text("The content beside the panel.").Style(muted)
 					})
 				})
 			})
 		},
 		func() {
-			card(c, "Counters and lifts", func() {
-				ui.Text(c, "Digits roll as they change, and tiles lift as the pointer rests on them, in frames that only paint.").Style(small)
+			card("Counters and lifts", func() {
+				ui.Text("Digits roll as they change, and tiles lift as the pointer rests on them, in frames that only paint.").Style(small)
 				n := ui.NewSignal(0)
-				ui.Row(c).Style(row.With(ui.Style{Gap: 16})).Children(func() {
-					ui.Button(c, "−").Label("Count down").OnClick(func() { n.Update(dec) })
-					ui.Textf(c, "%d", n).Style(counter).ContentTransition(ui.ContentTransition{Numeric: true})
-					ui.Button(c, "+").Label("Count up").OnClick(func() { n.Update(inc) })
+				ui.Row().Style(row.With(ui.Style{Gap: 16})).Children(func() {
+					ui.Button("−").Label("Count down").OnClick(func() { n.Update(dec) })
+					ui.Textf("%d", n).Style(counter).ContentTransition(ui.ContentTransition{Numeric: true})
+					ui.Button("+").Label("Count up").OnClick(func() { n.Update(inc) })
 				})
-				ui.Row(c).Style(row.With(ui.Style{Gap: 10})).Children(func() {
+				ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
 					for _, col := range motionColors {
-						ui.Box(c).Style(tile.With(ui.Style{Background: col}))
+						ui.Box().Style(tile.With(ui.Style{Background: col}))
 					}
 				})
 			})
 		},
 		func() {
-			card(c, "Springs, keyframes, flings and shared elements", func() {
-				ui.Text(c, "Springs that retarget, keyframe sequences, cards thrown and landing, tiles flying into a detail view, and cards turning over in 3D.").Style(small)
-				notYet(c, "keyframes and timelines, Draggable, shared elements (Match, Fly), and turns in 3D")
+			card("Springs, keyframes, flings and shared elements", func() {
+				ui.Text("Springs that retarget, keyframe sequences, cards thrown and landing, tiles flying into a detail view, and cards turning over in 3D.").Style(small)
+				notYet("keyframes and timelines, Draggable, shared elements (Match, Fly), and turns in 3D")
 			})
 		},
 	)

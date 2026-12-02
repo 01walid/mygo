@@ -1,8 +1,8 @@
 // Package command builds a searchable command palette on ui's public API.
 //
 //	pal := command.NewState()
-//	ui.Shortcut(c, ui.Cmd|ui.Shift, ui.KeyP, func() { pal.Open.Set(true) })
-//	command.Palette(c, pal, app.commands, func(id string) { app.run(id) })
+//	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() { pal.Open.Set(true) })
+//	command.Palette(pal, app.commands, func(id string) { app.run(id) })
 package command
 
 import (
@@ -66,14 +66,15 @@ func NewState() *State {
 //
 // A choice closes the palette, then calls choose with the item's ID.
 // Invalid (empty or duplicate) IDs panic when items change.
-func Palette[V ui.ListValue[Item]](c *ui.Context, s *State, items V, choose func(id string)) {
+func Palette[V ui.ListValue[Item]](s *State, items V, choose func(id string)) {
+	c := ui.Current()
 	read := reader[Item](items)
 	ui.Effect(func() {
 		if !s.Open.Get() {
 			ui.Untrack(func() struct{} { s.Query.Set(""); return struct{}{} })
 		}
 	})
-	ui.Dialog(c, s.Open, func(panel ui.Element) { palette(c, s, read, panel, choose) })
+	ui.Dialog(s.Open, func(panel ui.Element) { palette(c, s, read, panel, choose) })
 }
 
 // reader returns a function reading a ListValue.
@@ -148,9 +149,9 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		r.focus = true
 		sync()
 	}
-	field := ui.Box(c)
+	field := ui.Box()
 	field.Children(func() {
-		in := ui.TextInput(c, s.Query).Placeholder(placeholder).OnSubmit(func() {
+		in := ui.TextInput(s.Query).Placeholder(placeholder).OnSubmit(func() {
 			if id := r.chosenID(); id != "" {
 				pick(id)
 			}
@@ -176,12 +177,12 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		}
 		return true
 	})
-	list = ui.List(c, shown, func(it Item) string { return it.ID }, func(c *ui.Context, it Item, row ui.ListRow) {
+	list = ui.List(shown, func(it Item) string { return it.ID }, func(it Item, row ui.ListRow) {
 		row.Element().OnClick(func() { pick(it.ID) }).Disabled(it.Disabled)
-		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-			ui.Text(c, it.Title).Style(ui.Style{FontWeight: style.Medium, NoWrap: true, MaxLines: 1})
+		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+			ui.Text(it.Title).Style(ui.Style{FontWeight: style.Medium, NoWrap: true, MaxLines: 1})
 			if it.Detail != "" {
-				ui.Text(c, it.Detail).Style(func() ui.Style {
+				ui.Text(it.Detail).Style(func() ui.Style {
 					st := ui.Style{FontSize: 12, NoWrap: true, MaxLines: 1}
 					if !row.Selected() {
 						st.TextColor = style.Palette.TextMuted
@@ -191,7 +192,7 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			}
 		})
 		if it.Shortcut.Key != ui.KeyUnknown {
-			ui.Text(c, ui.ShortcutText(it.Shortcut.Mods, it.Shortcut.Key)).Style(ui.Style{FontSize: 12})
+			ui.Text(ui.ShortcutText(it.Shortcut.Mods, it.Shortcut.Key)).Style(ui.Style{FontSize: 12})
 		}
 	}).Select(chosen).RowHeight(rowHeight).RowLabel(func(it Item) string { return it.Title }).
 		RowStyle(ui.Style{Direction: style.Horizontal, Align: style.Center, Gap: 12, Padding: style.Pad(5, 10), Radius: 6,
@@ -199,8 +200,8 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			Disabled: &ui.Style{Opacity: style.Frac(0.45)},
 			Checked:  &ui.Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}})
 	list.Label(label).Style(ui.Style{Height: style.Px(height), MinHeight: style.Px(0), Padding: style.Pad(0)})
-	ui.Show(c, func() bool { return len(shown.Get()) == 0 }, func() {
-		ui.Text(c, empty).Role(ui.RoleStatus).Style(ui.Style{Padding: style.Pad(12), TextColor: style.Palette.TextMuted})
+	ui.Show(func() bool { return len(shown.Get()) == 0 }, func() {
+		ui.Text(empty).Role(ui.RoleStatus).Style(ui.Style{Padding: style.Pad(12), TextColor: style.Palette.TextMuted})
 	})
 	ui.Effect(func() {
 		items, q := items(), s.Query.Get()

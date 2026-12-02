@@ -32,8 +32,8 @@ func TestContentWindowCloakedUntilFirstFrame(t *testing.T) {
 	var atBuild atomic.Int32
 	var ready atomic.Bool
 	mygo.RunOnMain(func() {
-		nw := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-			setBackground(c, style.RGB(30, 30, 30))
+		nw := newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func() {
+			setBackground(style.RGB(30, 30, 30))
 			if atBuild.Load() != 0 {
 				return
 			}
@@ -85,10 +85,10 @@ func TestShownFlyoutCloakedUntilComposed(t *testing.T) {
 	var composed bool
 	mygo.RunOnMain(func() {
 		release = win.TestHoldReveal()
-		fl = mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Hidden: true, Shadow: true, Width: 220, Height: 240, Content: ui.View(func(c *ui.Context) {
-			setBackground(c, style.RGB(30, 30, 30))
+		fl = mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Hidden: true, Shadow: true, Width: 220, Height: 240, Content: ui.View(func() {
+			setBackground(style.RGB(30, 30, 30))
 			for i := range 10 {
-				ui.Text(c, "Row "+strconv.Itoa(i))
+				ui.Text("Row " + strconv.Itoa(i))
 			}
 		})})
 		fl.Show()

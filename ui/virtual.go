@@ -100,7 +100,7 @@ type virtual[T any, K comparable] struct {
 	// gen counts the changes of the items.
 	gen uint32
 	// mount makes the content of a row in its node.
-	mount func(c *Context, r *vrow[T, K])
+	mount func(r *vrow[T, K])
 	// placed, when set, is told of a row's index, as it is made and when
 	// it changes, for what assistive technology reads of it.
 	placed func(r *vrow[T, K])
@@ -338,7 +338,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	x.owner = r.owner
 	x.key = k
 	x.role = v.role
-	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(v.c, r) }) })
+	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
 	if v.placed != nil {
 		v.placed(r)
 	}

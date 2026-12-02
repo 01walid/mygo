@@ -17,7 +17,7 @@ func TestShiftClickExtendsSelection(t *testing.T) {
 	}
 	defer term.Close()
 	term.Feed([]byte("hello world\r\nsecond line\r\nthird line"))
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	x, y := cellCenter(term, 0, 0)
 	tt.Press(x-2, y)
 	x, y = cellCenter(term, 4, 0)
@@ -57,7 +57,7 @@ func TestShiftClickKeepsSelectionAnchor(t *testing.T) {
 			}
 			defer term.Close()
 			term.Feed([]byte("hello world\r\nsecond line\r\nthird line"))
-			tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+			tt := newTester(func() { show(term) }, 400, 200)
 			x, y := cellCenter(term, 0, 0)
 			want := "hello world\nsecond"
 			switch mode {
@@ -128,7 +128,7 @@ func TestShiftClickDragAutoscroll(t *testing.T) {
 	for row := range 40 {
 		term.Feed(fmt.Appendf(nil, "row%02d\r\n", row))
 	}
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	term.mu.Lock()
 	term.term.ScrollToTop()
 	term.mu.Unlock()

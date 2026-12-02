@@ -3,11 +3,11 @@
 // UI: arcs, dots, bars and blocks that MyGo draws itself, each a ui
 // element that moves as long as it shows.
 //
-//	loading.Arc(c)
-//	loading.Ring(c, loading.Options{Size: 32, Color: s.Palette.Accent, Easing: loading.EaseInOut})
-//	ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
-//		loading.BouncingDots(c, loading.Options{Size: 12})
-//		ui.Text(c, "Thinking")
+//	loading.Arc()
+//	loading.Ring(loading.Options{Size: 32, Color: s.Palette.Accent, Easing: loading.EaseInOut})
+//	ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+//		loading.BouncingDots(loading.Options{Size: 12})
+//		ui.Text("Thinking")
 //	})
 //
 // An indicator is Options.Size DIPs high, 20 unless set, and as wide, or
@@ -125,7 +125,7 @@ type Spinner struct {
 	// Name is the indicator's name, as loading.dev's: "Arc", "Bouncing dots".
 	Name string
 	// New creates the indicator, as the function of its name does.
-	New func(c *ui.Context, o ...Options) ui.Element
+	New func(o ...Options) ui.Element
 }
 
 // All returns the indicators, by name.
@@ -182,7 +182,7 @@ func show(c *ui.Context, s *spec, opts []Options) ui.Element {
 		cycle = o.Duration
 	}
 	// A progress indicator of unknown length.
-	e := ui.Box(c).BaseStyle(ui.Style{Width: style.Px(size * s.aspect), Height: style.Px(size), NoShrink: true}).Role(ui.RoleProgress)
+	e := ui.Box().BaseStyle(ui.Style{Width: style.Px(size * s.aspect), Height: style.Px(size), NoShrink: true}).Role(ui.RoleProgress)
 	k := &timer{start: c.Now()}
 	pause := false
 	if o.Paused != nil {

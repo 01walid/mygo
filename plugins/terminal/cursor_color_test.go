@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // A theme's see-through cursor stays see-through, as Ghostty's
@@ -18,7 +17,7 @@ func TestSeeThroughCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
+	tt := newTester(func() { show(term) }, 400, 200)
 	cursor := func(name string, want style.Color) {
 		t.Helper()
 		tt.Frame()

@@ -97,8 +97,8 @@ func TestBlurWanted(t *testing.T) {
 
 // stripes paints black columns period/2 DIPs wide, period apart, over
 // white: what blurs to gray.
-func stripes(c *ui.Context, period float32) {
-	ui.Box(c).Style(filled(style.RGB(255, 255, 255))).Draw(func(p *ui.Painter, r ui.Rect) {
+func stripes(period float32) {
+	ui.Box().Style(filled(style.RGB(255, 255, 255))).Draw(func(p *ui.Painter, r ui.Rect) {
 		for x := float32(0); x < r.W; x += period {
 			p.Fill(ui.Rect{X: r.X + x, Y: r.Y, W: period / 2, H: r.H}, style.RGB(0, 0, 0), 0)
 		}
@@ -117,10 +117,10 @@ func contrast(img *image.RGBA, y, x0, x1 int) int {
 }
 
 func TestBlurBlursWhatIsBehind(t *testing.T) {
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			stripes(c, 2)
-			ui.Box(c).Style(at(0, 0, 200, 30, 0)).Material(Blur{Radius: 4})
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			stripes(2)
+			ui.Box().Style(at(0, 0, 200, 30, 0)).Material(Blur{Radius: 4})
 		})
 	}
 	tt := ui.NewTester(view, 200, 60)
@@ -138,10 +138,10 @@ func TestBlurBlursWhatIsBehind(t *testing.T) {
 }
 
 func TestProgressiveBlur(t *testing.T) {
-	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			stripes(c, 8)
-			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(10), Right: style.Px(0), Height: style.Px(80)}).
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			stripes(8)
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(10), Right: style.Px(0), Height: style.Px(80)}).
 				Material(Blur{Radius: 6, Mask: &ui.LinearGradient{From: style.RGB(0, 0, 0), To: style.Transparent, Angle: 180}})
 		})
 	}

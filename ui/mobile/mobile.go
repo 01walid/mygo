@@ -239,9 +239,9 @@ func pressStyle() *ui.Style {
 }
 
 // press gives a row or a button the look of a press of the current look.
-func press(c *ui.Context, el ui.Element) ui.Element {
+func press(el ui.Element) ui.Element {
 	if Current() == Material {
-		return Ink(c, el)
+		return Ink(el)
 	}
 	return el
 }

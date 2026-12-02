@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestPreloadAllFrames(t *testing.T) {
@@ -331,7 +330,7 @@ func TestPageAutoplay(t *testing.T) {
 		}
 		w.Destroy()
 	}
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	for _, autoplay := range []Autoplay{AutoplayAllow, AutoplayUserGesture} {
 		if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{Autoplay: autoplay}}); err != nil {
 			t.Fatal(err)
@@ -357,7 +356,7 @@ func TestPageBackgroundThrottling(t *testing.T) {
 		}
 		w.Destroy()
 	}
-	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	w, _, s := contentWindow(t, func() {})
 	for _, throttling := range []BackgroundThrottling{ThrottlingOff, ThrottlingOn} {
 		if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{BackgroundThrottling: throttling}}); err != nil {
 			t.Fatal(err)

@@ -12,7 +12,7 @@ import (
 
 // devTester is a Tester whose window keeps what it shows across
 // restarts, taking back data, what the last run wrote.
-func devTester(view func(c *Context), data []byte) *Tester {
+func devTester(view func(), data []byte) *Tester {
 	h := &testHost{native: true}
 	e := newEngine(h)
 	e.width, e.height = 300, 200
@@ -25,16 +25,16 @@ func devTester(view func(c *Context), data []byte) *Tester {
 }
 
 // devView is a router showing a page that scrolls.
-func devView(r *Router) func(c *Context) {
-	return func(c *Context) {
-		r.View(c, func(rt *Route) {
+func devView(r *Router) func() {
+	return func() {
+		r.View(func(rt *Route) {
 			switch {
 			case rt.Match("/"):
-				Text(c, "Home")
+				Text("Home")
 			case rt.Match("/notes"):
-				ScrollView(c).Style(Style{Height: style.Px(150)}).Label("Notes").Children(func() {
+				ScrollView().Style(Style{Height: style.Px(150)}).Label("Notes").Children(func() {
 					for i := range 50 {
-						Text(c, fmt.Sprintf("Note %d", i))
+						Text(fmt.Sprintf("Note %d", i))
 					}
 				})
 			}

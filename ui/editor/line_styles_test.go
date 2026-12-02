@@ -70,8 +70,8 @@ func TestLineStylesWrapAndReplacements(t *testing.T) {
 	ct := newEditorTest(t, "", "first\n"+strings.Repeat("heading ", 30)+"\nlast")
 	ct.st.SoftWrap = true
 	ct.st.SetLineStyles([]LineStyle{{Line: 1, Font: Font{Size: 30}}})
-	ct.st.SetReplacements([]Replacement{{Start: 6, End: 13, Content: func(c *ui.Context, e ui.Element, _ Replacement) {
-		e.Children(func() { ui.Text(c, "H") })
+	ct.st.SetReplacements([]Replacement{{Start: 6, End: 13, Content: func(e ui.Element, _ Replacement) {
+		e.Children(func() { ui.Text("H") })
 	}}})
 	ct.styledFrames()
 	v := &ct.st.ed.view

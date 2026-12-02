@@ -25,25 +25,26 @@ var (
 )
 
 // Button returns a button showing label. Set what it does with OnClick.
-func Button[V StringValue](c *Context, label V) Element {
-	return button(c, label, buttonStyle)
+func Button[V StringValue](label V) Element {
+	return button(here(), label, buttonStyle)
 }
 
 // PrimaryButton returns a button for the main action of a view, in the
 // theme's accent.
-func PrimaryButton[V StringValue](c *Context, label V) Element {
-	return button(c, label, primaryStyle)
+func PrimaryButton[V StringValue](label V) Element {
+	return button(here(), label, primaryStyle)
 }
 
 func button[V StringValue](c *Context, label V, st Style) Element {
 	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleButton)
-	el.Children(func() { Text(c, label) })
+	el.Children(func() { Text(label) })
 	return el.Label(label)
 }
 
 // Checkbox returns a check box showing label, which turns checked on and
 // off.
-func Checkbox(c *Context, checked *Signal[bool], label string) Element {
+func Checkbox(checked *Signal[bool], label string) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
 		Focusable().Role(RoleCheckBox).Label(label).Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
@@ -69,14 +70,15 @@ func Checkbox(c *Context, checked *Signal[bool], label string) Element {
 		})
 		Effect(func() { checked.Get(); box.Repaint() })
 		if label != "" {
-			Text(c, label)
+			Text(label)
 		}
 	})
 	return el
 }
 
 // Switch returns a switch, which turns on on and off.
-func Switch(c *Context, on *Signal[bool], label string) Element {
+func Switch(on *Signal[bool], label string) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).
 		Focusable().Role(RoleSwitch).Label(label).Checked(on)
 	el.OnClick(func() { on.Set(!on.Peek()) })
@@ -99,14 +101,15 @@ func Switch(c *Context, on *Signal[bool], label string) Element {
 			})
 		})
 		if label != "" {
-			Text(c, label)
+			Text(label)
 		}
 	})
 	return el
 }
 
 // Slider returns a slider setting value between lo and hi.
-func Slider(c *Context, value *Signal[float64], lo, hi float64) Element {
+func Slider(value *Signal[float64], lo, hi float64) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(Style{Height: 20, MinWidth: 80, Justify: style.Center}).
 		Focusable().Role(RoleSlider)
 	e := c.e
@@ -159,7 +162,8 @@ func Slider(c *Context, value *Signal[float64], lo, hi float64) Element {
 }
 
 // ProgressBar returns a bar showing value, from 0 to 1.
-func ProgressBar[V FloatValue](c *Context, value V) Element {
+func ProgressBar[V FloatValue](value V) Element {
+	c := here()
 	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40}).
 		Role(RoleProgress)
 	e := c.e
@@ -185,11 +189,11 @@ func ProgressBar[V FloatValue](c *Context, value V) Element {
 
 // Divider returns a thin line between parts of a view, across its
 // parent's direction.
-func Divider(c *Context) Element {
-	return c.add(kindBox).baseStyle(Style{MinHeight: 1, MinWidth: 1, Background: style.Palette.Border, AlignSelf: style.Stretch})
+func Divider() Element {
+	return here().add(kindBox).baseStyle(Style{MinHeight: 1, MinWidth: 1, Background: style.Palette.Border, AlignSelf: style.Stretch})
 }
 
 // ScrollView returns an element that scrolls its children vertically.
-func ScrollView(c *Context) Element {
-	return c.add(kindBox).baseStyle(Style{Overflow: style.Scroll, Grow: 1}).Role(RoleScroll)
+func ScrollView() Element {
+	return here().add(kindBox).baseStyle(Style{Overflow: style.Scroll, Grow: 1}).Role(RoleScroll)
 }

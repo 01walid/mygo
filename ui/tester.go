@@ -138,12 +138,12 @@ var untrackedReads []string
 
 // NewTester makes view in a window of width×height DIPs, and lays out and
 // paints its first frame.
-func NewTester(view func(c *Context), width, height float32) *Tester {
+func NewTester(view func(), width, height float32) *Tester {
 	return newTesterWith(nil, view, width, height)
 }
 
 // newTesterWith is NewTester with setup changing the window's host first.
-func newTesterWith(setup func(h *testHost), view func(c *Context), width, height float32) *Tester {
+func newTesterWith(setup func(h *testHost), view func(), width, height float32) *Tester {
 	reactive.UntrackedRead = reportUntracked
 	h := &testHost{native: true}
 	if setup != nil {

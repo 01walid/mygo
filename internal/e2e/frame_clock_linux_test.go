@@ -24,8 +24,8 @@ func TestFrameClockFollowsMonitor(t *testing.T) {
 	var moving atomic.Bool
 	moving.Store(true)
 	defer moving.Store(false)
-	w := newWindow(t, mygo.WindowOptions{Title: "Frame clock", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
+	w := newWindow(t, mygo.WindowOptions{Title: "Frame clock", Width: 400, Height: 300, Content: ui.View(func() {
+		ui.Box().Style(whiteFill).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if moving.Load() {
 				p.AnimationFrame()
 			}
