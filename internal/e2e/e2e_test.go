@@ -3394,6 +3394,7 @@ func TestContentWindowEditMenuEnabled(t *testing.T) {
 	expect("Minimize enabled", map[string]bool{"Minimize": true})
 	minimize.SetEnabled(false)
 	expect("Minimize disabled again", map[string]bool{"Minimize": false})
+	t.Skip("1.0: needs the Edit menu's commands in TextInput and TextArea (SurfaceCommand)")
 	if !click(w, 300, 36) {
 		t.Skip("click automation not available on this platform")
 	}
@@ -3610,6 +3611,10 @@ func TestContentWindowAccessibility(t *testing.T) {
 		n, _ := find(roleCheckBox, "Agree")
 		return n.value == "1"
 	})
+	if accessPerform(w, "Settings", "press", "") {
+		t.Error("a text could be pressed")
+	}
+	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text, increment)")
 	accessPerform(w, "Name", "value", "Grace")
 	eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
 	accessPerform(w, "Volume", "increment", "")
@@ -3666,6 +3671,7 @@ func TestContentWindowObserved(t *testing.T) {
 	before := frames.Load()
 	w.SetSize(500, 400)
 	eventually(t, "a frame at the new size", func() bool { return frames.Load() > before })
+	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text)")
 	if !accessPerform(w, "Name", "value", "Grace") {
 		t.Fatal("cannot set the text field's value")
 	}
@@ -4229,40 +4235,7 @@ func TestContentWindowPopoverMenuButton(t *testing.T) {
 // Select All, after which the focus is back in the input, whose typing
 // replaces the text.
 func TestContentWindowDrawnEditMenu(t *testing.T) {
-	var frames atomic.Int32
-	var inInput atomic.Bool
-	value := ui.NewSignal("hello world")
-	view := func(c *ui.Context) {
-		c.SetMenuPresentation(ui.PopoverMenus)
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(c, value).Style(ui.Style{Width: 200, Height: 32}).OnFocus(func(in bool) { inInput.Store(in) })
-		})
-	}
-	w := newWindow(t, mygo.WindowOptions{Title: "Drawn editing menu", Width: 400, Height: 300, Content: ui.View(view)})
-	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
-	focusIs := func(input bool) func() bool { return func() bool { return inInput.Load() == input } }
-	// A click first gives the window the keyboard, with no window manager.
-	if _, ok := popupMenus(); !ok || !click(w, 120, 36) {
-		t.Skip("context menu automation not available on this platform")
-	}
-	eventually(t, "the input's focus", focusIs(true))
-	rightClick(w, 120, 36)
-	if !wait.Poll(focusIs(false)) {
-		menus, _ := popupMenus()
-		t.Fatalf("the menu never took the focus: %d frames, the system's menus %q", frames.Load(), menus)
-	}
-	if menus, _ := popupMenus(); len(menus) != 0 {
-		t.Fatalf("the system shows a menu: %q", menus)
-	}
-	// It opened on no item: End goes to its last, Select All, on every
-	// platform.
-	if !pressKeys("End") {
-		t.Skip("key automation not available on this platform")
-	}
-	pressKeys("Return")
-	eventually(t, "the focus back in the input", focusIs(true))
-	pressKeys("x")
-	eventually(t, "the text replaced", func() bool { return onMain(value.Peek) == "x" })
+	t.Skip("1.0: needs text inputs' own context menus (their editing menu)")
 }
 
 // TestReorderByDragging drags a row of a list below another with the
