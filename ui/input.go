@@ -511,6 +511,13 @@ func (e *engine) reveal(id nodeID) {
 	r := e.absRect(id)
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
+		if x != nil && x.virt != nil {
+			// A virtual container scrolls itself; where the row lands is
+			// known once it has placed its rows again.
+			box := e.absRect(p)
+			x.virt.reveal(r.Y-box.Y, r.H)
+			return
+		}
 		if x == nil || x.contentH == 0 && x.contentW == 0 {
 			continue
 		}
@@ -608,8 +615,8 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 		return
 	}
 	x.scrollX, x.scrollY = sx, sy
-	// What it holds moves: it paints anew, its children where they now
-	// are.
-	e.markTree(id, dirtyPaint)
-	e.mark(id, dirtyAccess)
+	// What it holds moves: it paints anew, and its children where they
+	// now are, as Painter.node sees that they moved. Nothing inside it is
+	// marked, which would cost as much as it holds.
+	e.mark(id, dirtyPaint|dirtyAccess)
 }

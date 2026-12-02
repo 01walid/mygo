@@ -442,6 +442,12 @@ const (
 	// dirtyInherit says the text properties its descendants inherit
 	// changed.
 	dirtyInherit
+	// dirtyWindow says a virtual container (virtual.go) must place its
+	// rows again: it scrolled, its items changed, or a row in it laid out
+	// anew. Unlike dirtyLayout it does not climb as layout, as the
+	// container's own size does not follow its rows': its ancestors get
+	// only the high bit, which leads the layout pass down to it.
+	dirtyWindow
 )
 
 // styleDiff returns what the element must do again when its style goes

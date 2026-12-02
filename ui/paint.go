@@ -187,6 +187,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.popClip()
 		if xe := e.ext[id]; xe != nil {
 			p.scrollbars(id, box, xe)
+			if xe.virt != nil {
+				p.virtualBar(box, xe.virt)
+			}
 		}
 	}
 	p.focusRing(id, box, st)
@@ -221,6 +224,19 @@ func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt) {
 		xx := box.X + (box.W-wd)*x.scrollX/(x.contentW-box.W)
 		p.Fill(Rect{xx, box.Y + box.H - w - inset, wd, w}, c, w/2)
 	}
+}
+
+// virtualBar paints the thumb of a virtual container, from where it is
+// among its rows.
+func (p *Painter) virtualBar(box Rect, v virtualLayout) {
+	off, content, view := v.bar()
+	if content <= view+0.5 || view <= 0 {
+		return
+	}
+	const w, inset = 6, 2
+	h := max(float64(box.H)*view/content, 24)
+	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
+	p.Fill(Rect{box.X + box.W - w - inset, float32(y), w, float32(h)}, p.e.theme.Scrollbar, w/2)
 }
 
 // add appends an op.

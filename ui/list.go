@@ -1,0 +1,290 @@
+package ui
+
+import (
+	"reflect"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+)
+
+const (
+	macKeys          = platform.MacKeys
+	accessSelectable = platform.AccessSelectable
+	accessSelected   = platform.AccessSelected
+)
+
+// Set is a set of keys whose readers follow only the keys they ask
+// about: Has(k) follows whether k is in it, so that choosing a row wakes
+// that row alone. It holds the rows chosen of a list whose user chooses
+// several (SelectMany), and the items open in a tree (Expanded).
+type Set[K comparable] = reactive.Set[K]
+
+// NewSet returns a set holding keys.
+func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
+
+// The look of lists' rows, under the app's RowStyle.
+var (
+	listStyle    = Style{Overflow: Scroll, Grow: 1, Padding: Pad(4)}
+	listRowStyle = Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(4, 8), Radius: 5}
+	// Chosen in a collection without the focus, and with it.
+	chosenDim   = Style{Background: Palette.SurfacePressed}
+	chosenFocus = Style{Background: Palette.Accent, TextColor: Palette.AccentText}
+)
+
+// ListRow is a row of a List, as its row function makes it: what it shows
+// may follow the row's index and whether it is chosen.
+type ListRow struct{ r rowHandle }
+
+type rowHandle interface {
+	index() int
+	selected() bool
+	element() Element
+}
+
+// Index returns the index of the row's item among the items, which
+// changes as items come and go above it: a binding reading it follows it.
+func (r ListRow) Index() int { return r.r.index() }
+
+// Selected reports whether the row is chosen, and a binding reading it
+// follows that alone.
+func (r ListRow) Selected() bool { return r.r.selected() }
+
+// Element returns the row's element, to give it handlers or a label.
+// Style the rows with the list's RowStyle: the style of a chosen row is
+// the list's.
+func (r ListRow) Element() Element { return r.r.element() }
+
+// ListElement is a List.
+type ListElement[T any, K comparable] struct {
+	Element
+	v  *virtual[T, K]
+	ch *choice[K]
+	// items are the items shown.
+	items []T
+	// label names an item, for assistive technology and typing.
+	label    func(T) string
+	focus    *Signal[bool]
+	styles   chosenStyles
+	rowStyle Style
+	activate func(T)
+}
+
+// List returns a vertical list of items, a row for each made with row,
+// keyed by key: only the rows in view, and a couple beyond each edge, are
+// made, as the list scrolls, so a list of a million items costs as much as
+// one of a hundred. A row is made once while it shows: as the items
+// change, the rows of the keys that stay are kept, and a row whose item
+// changed under its key is made anew, as For does (keep what changes of an
+// item in signals of its own to change only what shows it). Keys must be
+// unique.
+//
+// Rows are measured, unless RowHeight gives them all one height, which is
+// cheaper for lists of millions. With Select a click or the arrow keys
+// choose a row, with SelectMany several; OnActivate hears Enter and
+// double clicks. The list is one stop of Tab.
+//
+// It grows to the room its parent leaves (Grow 1), or is as high as its
+// rows: give it a parent that bounds it, not a ScrollView, where it would
+// be as high as all its rows and make them all, up to 4,096.
+//
+//	ui.List(c, app.files, func(f File) int { return f.ID }, func(c *ui.Context, f File, r ui.ListRow) {
+//		ui.Text(c, f.Name)
+//	}).Select(app.chosen).RowLabel(func(f File) string { return f.Name })
+func List[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K, row func(c *Context, item T, r ListRow)) *ListElement[T, K] {
+	l := newList(c, key, listStyle, listRowStyle)
+	l.v.mount = func(c *Context, r *vrow[T, K]) {
+		l.mountRow(r)
+		row(c, r.item, ListRow{r})
+	}
+	l.Role(RoleList)
+	bindItems(items, l.setItems)
+	return l
+}
+
+// newList makes a list without its rows' content.
+func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Style) *ListElement[T, K] {
+	v, el := newVirtual(c, key, style)
+	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
+	if reflect.TypeFor[T]().Comparable() {
+		v.same = func(a, b T) bool { return any(a) == any(b) }
+	}
+	v.at = func(i int) T { return l.items[i] }
+	l.ch = &choice[K]{
+		e:     c.e,
+		count: func() int { return len(l.items) },
+		key:   func(i int) K { return key(l.items[i]) },
+		show:  func(i int) { v.show(i, 0) },
+	}
+	l.ch.step = stepList(l.ch.count, v.page)
+	v.selected = l.ch.chosen
+	v.placed = func(r *vrow[T, K]) {
+		x := c.e.x(r.node)
+		x.posInSet, x.setSize = r.i+1, v.n
+		if l.label != nil {
+			x.label = l.label(r.item)
+		}
+		c.e.mark(r.node, dirtyAccess)
+	}
+	l.setRowStyle(rowStyle)
+	el.OnFocus(func(on bool) { l.focus.Set(on) })
+	el.OnKey(func(k KeyEvent) bool { return l.ch.keyDown(k) || v.pageKeys(k) })
+	return l
+}
+
+// setRowStyle sets the styles of the rows, chosen or not.
+func (l *ListElement[T, K]) setRowStyle(s Style) {
+	t := &l.c.e.styles
+	l.styles = chosenStyles{t.intern(s), t.intern(s.With(chosenDim)), t.intern(s.With(chosenFocus))}
+	l.v.rowStyle = l.styles[0]
+}
+
+// mountRow gives a row being made what makes it a row of the list: its
+// handlers and whether it is chosen.
+func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
+	e := l.c.e
+	id := r.node
+	e.n(id).flags |= flagClickable
+	x := e.x(id)
+	x.onPointer = func(ev PointerEvent) {
+		if ev.Kind != PointerPress || ev.Button != 0 {
+			return
+		}
+		l.ch.click(r.i, ev.Mods)
+		if ev.Clicks == 2 && l.ch.activate != nil {
+			l.ch.activate(r.i)
+		}
+	}
+	if l.ch.sel != nil || l.ch.set != nil {
+		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
+	}
+}
+
+// setItems shows list.
+func (l *ListElement[T, K]) setItems(list []T) {
+	l.items = list
+	l.v.setItems(len(list))
+	x := l.c.e.x(l.id)
+	x.setSize = len(list)
+}
+
+// bindItems calls set with items now and as they change.
+func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
+	follow := func(get func() []T) {
+		reactive.NewEffect(func() {
+			list := get()
+			reactive.Untrack(func() struct{} { set(list); return struct{}{} })
+		})
+	}
+	switch x := any(items).(type) {
+	case []T:
+		set(x)
+	case func() []T:
+		follow(x)
+	case *Signal[[]T]:
+		follow(x.Get)
+	case *Memo[[]T]:
+		follow(x.Get)
+	}
+}
+
+// RowHeight gives every row the height h, which spares measuring them:
+// the way to show millions of rows.
+func (l *ListElement[T, K]) RowHeight(h float32) *ListElement[T, K] {
+	l.v.fixed = max(h, 0)
+	l.c.e.mark(l.id, dirtyLayout)
+	return l
+}
+
+// EstimatedRowHeight is how high the list takes rows it has not measured
+// to be, until it has measured some: the height of a typical row.
+func (l *ListElement[T, K]) EstimatedRowHeight(h float32) *ListElement[T, K] {
+	l.v.hs.def = float64(h)
+	return l
+}
+
+// Overscan makes n rows beyond each edge of the view, 2 by default, for
+// Tab to reach and assistive technology to read.
+func (l *ListElement[T, K]) Overscan(n int) *ListElement[T, K] {
+	l.v.overscan = max(n, 0)
+	return l
+}
+
+// RowStyle styles the rows, over the list's own row style. Chosen rows
+// show the theme's accent over it while the list has the focus, and a
+// gray otherwise. Set it before the list shows.
+func (l *ListElement[T, K]) RowStyle(s Style) *ListElement[T, K] {
+	l.setRowStyle(l.rowStyle.With(s))
+	return l
+}
+
+// RowLabel names the items: assistive technology reads a row's name, and
+// typing the first letters of a name while the list has the focus chooses
+// its row.
+func (l *ListElement[T, K]) RowLabel(fn func(T) string) *ListElement[T, K] {
+	l.label = fn
+	l.ch.label = func(i int) string { return fn(l.items[i]) }
+	return l
+}
+
+// Select lets the user choose a row: a click, or Up, Down, Home and End
+// (and Page Up and Page Down but on macOS, where they scroll) while the
+// list has the focus. sel holds the key of the row chosen, which the app
+// may set too: a key no row has chooses none. With SelectMany, it is the
+// row the keys move from and Shift chooses from.
+func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
+	l.ch.sel, l.ch.appSel = sel, true
+	if l.ch.set == nil {
+		l.ch.selector = NewSelector[K](sel)
+	}
+	return l
+}
+
+// SelectMany lets the user choose several rows, held by their keys in
+// set: a click chooses one, Cmd-click (Ctrl-click on Linux and Windows)
+// adds a row or takes it out, Shift-click and Shift with the keys choose
+// those from the row last chosen, and Cmd+A all of them. On Linux and
+// Windows, Ctrl with the keys moves without choosing, and Ctrl+Space
+// chooses the row there or takes it out.
+func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
+	l.ch.set, l.ch.selector = set, nil
+	if l.ch.sel == nil {
+		var zero K
+		l.ch.sel = reactive.NewSignal(zero)
+	}
+	x := l.c.e.x(l.id)
+	x.states |= platform.AccessMultiselectable
+	return l
+}
+
+// OnActivate runs fn with the item of a row double clicked, or chosen
+// when Enter is pressed.
+func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
+	l.activate = fn
+	l.ch.activate = func(i int) { fn(l.items[i]) }
+	return l
+}
+
+// ScrollTo scrolls the list to show the row of index i at align: Start
+// at the top, End at the bottom, Center in the middle, and 0 as little as
+// shows it whole.
+func (l *ListElement[T, K]) ScrollTo(i int, align Align) {
+	if l.Valid() {
+		l.v.show(i, align)
+	}
+}
+
+// Visible returns the rows the list showed in its last frame, from first
+// up to last, not included.
+func (l *ListElement[T, K]) Visible() (first, last int) { return l.v.first, l.v.last }
+
+// Style sets the list's style, as Element.Style does.
+func (l *ListElement[T, K]) Style[V StyleValue](v V) *ListElement[T, K] {
+	l.Element.Style(v)
+	return l
+}
+
+// Label names the list for assistive technology, as Element.Label does.
+func (l *ListElement[T, K]) Label[V StringValue](v V) *ListElement[T, K] {
+	l.Element.Label(v)
+	return l
+}

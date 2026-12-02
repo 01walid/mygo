@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
@@ -160,4 +161,11 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	e.stats.Shaped++
 	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
 	return l
+}
+
+// lineHeight returns the height of a line of the theme's text, rounded up
+// to a whole DIP.
+func lineHeight(e *engine) float32 {
+	_, _, lh := e.text.Metrics(text.Style{Family: e.theme.Font, Size: e.theme.FontSize})
+	return float32(math.Ceil(float64(lh)))
 }

@@ -37,7 +37,9 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
-	painter Painter
+	// windowing is the virtual container placing its rows, 0 for none.
+	windowing nodeID
+	painter   Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image
 

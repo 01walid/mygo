@@ -72,6 +72,9 @@ const (
 	flagDisabled
 	// flagTip says the node has a tooltip (desc).
 	flagTip
+	// flagVirtual says the node lays its children out itself, as a
+	// virtual list does its rows: x.virt.
+	flagVirtual
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -105,10 +108,15 @@ type nodeExt struct {
 	key any
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
-	// desc describes the node to assistive technology, as its tooltip;
-	// states are the states it tells beyond its flags, as expanded.
-	desc   string
-	states platform.AccessStates
+	// desc describes the node to assistive technology, as its tooltip.
+	desc string
+	// virt lays out the children of a flagVirtual node.
+	virt virtualLayout
+	// What assistive technology reads of a row of a collection: its
+	// place in its set and the set's size, its level in a tree; and the
+	// states a node tells beyond its flags (selected, expanded).
+	posInSet, setSize, level int
+	states                   platform.AccessStates
 }
 
 // textCache is what a text node shaped.
@@ -156,6 +164,15 @@ func (e *engine) x(id nodeID) *nodeExt {
 
 // insert links id into parent before before (0 for at the end).
 func (e *engine) insert(parent, id, before nodeID) {
+	e.link(parent, id, before)
+	// Up: the parent lays out again, and paints, and every ancestor paints.
+	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.mark(id, e.n(id).dirty)
+}
+
+// link links id into parent before before, marking nothing: a virtual
+// container, which places its rows itself, links them so.
+func (e *engine) link(parent, id, before nodeID) {
 	n := e.n(id)
 	p := e.n(parent)
 	n.parent = parent
@@ -177,17 +194,22 @@ func (e *engine) insert(parent, id, before nodeID) {
 		}
 		b.prev = id
 	}
-	// Up: the parent lays out again, and paints, and every ancestor paints.
-	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
-	e.mark(id, n.dirty)
 }
 
 // unlink takes id out of its parent.
 func (e *engine) unlink(id nodeID) {
+	if parent := e.detach(id); parent != 0 {
+		e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	}
+}
+
+// detach takes id out of its parent, marking nothing, and returns the
+// parent.
+func (e *engine) detach(id nodeID) nodeID {
 	n := e.n(id)
 	parent := n.parent
 	if parent == 0 {
-		return
+		return 0
 	}
 	p := e.n(parent)
 	if n.prev != 0 {
@@ -201,7 +223,7 @@ func (e *engine) unlink(id nodeID) {
 		p.last = n.prev
 	}
 	n.parent, n.prev, n.next = 0, 0, 0
-	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	return parent
 }
 
 // remove takes id and its subtree out of the tree. The nodes are freed
@@ -261,6 +283,20 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	lay := bits & dirtyLayout
 	for p := n.parent; p != 0; p = e.nodes[p].parent {
 		pn := &e.nodes[p]
+		if lay != 0 && pn.flags&flagVirtual != 0 {
+			// A virtual container places its rows itself, at sizes that
+			// do not follow theirs: a row laid out anew has it place its
+			// rows again (dirtyWindow), and its ancestors do not lay out.
+			// While it is placing them, it lays out what changes then.
+			lay = 0
+			up &^= dirtyLayout << 16
+			pn.dirty |= up
+			if p != e.windowing {
+				pn.dirty |= dirtyWindow
+				up |= dirtyWindow << 16
+			}
+			continue
+		}
 		if pn.dirty&up == up && pn.dirty&lay == lay {
 			break
 		}
@@ -311,11 +347,34 @@ func (e *engine) restyle(id nodeID) {
 	if a.Opacity != b.Opacity {
 		e.markTree(id, dirtyPaint)
 	}
-	if d&dirtyInherit != 0 && n.kind != kindText {
+	if d&dirtyInherit != 0 && d&dirtyText == 0 {
+		// Only the color of text changed, which the texts inside paint
+		// in without shaping anew, as a chosen row's.
+		e.recolor(id)
+		if n.kind != kindText {
+			e.markTree(id, dirtyPaint)
+			return
+		}
+	} else if d&dirtyInherit != 0 && n.kind != kindText {
 		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
 		return
 	}
 	e.mark(id, d&^dirtyInherit)
+}
+
+// recolor updates the color the texts in id's subtree keep with their
+// shaping, after the color they inherit changed.
+func (e *engine) recolor(id nodeID) {
+	n := e.n(id)
+	if n.kind == kindText {
+		if tc := &e.tcache[id]; tc.ok {
+			tc.color = e.textStyleOf(id).color
+		}
+		return
+	}
+	for c := n.first; c != 0; c = e.n(c).next {
+		e.recolor(c)
+	}
 }
 
 // setState turns states of id on or off.

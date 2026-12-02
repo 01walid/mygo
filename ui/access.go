@@ -34,6 +34,13 @@ const (
 	RoleComboBox         = platform.RoleComboBox
 	RoleSeparator        = platform.RoleSeparator
 	RoleStatus           = platform.RoleStatus
+	RoleTable            = platform.RoleTable
+	RoleRow              = platform.RoleRow
+	RoleCell             = platform.RoleCell
+	RoleColumnHeader     = platform.RoleColumnHeader
+	RoleTree             = platform.RoleTree
+	RoleTreeItem         = platform.RoleTreeItem
+	RoleGrid             = platform.RoleGrid
 )
 
 // accessTree describes the window to assistive technology: the nodes
@@ -52,7 +59,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if x := e.ext[id]; x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
-				an.Description, an.States = x.desc, x.states
+				an.Description = x.desc
+				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
+				an.States |= x.states
 			}
 			if n.kind == kindText {
 				an.Role = platform.RoleText
