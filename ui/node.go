@@ -49,7 +49,13 @@ type node struct {
 	mw, mh     float32
 	// mpass is the layout pass that measured it, 0 for none.
 	mpass uint32
-	laid  bool
+	// The measure before the last, at other bounds: a flex container
+	// measures a child at its own bounds, then at the size it gives it,
+	// and keeps measuring both from frame to frame.
+	maxW2, maxH2 float32
+	mw2, mh2     float32
+	mpass2       uint32
+	laid         bool
 
 	// What the node and its subtree painted in the last scene, and where:
 	// where its ops, glyphs and stops start, from where its parent's do,

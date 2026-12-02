@@ -140,6 +140,9 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	if n.mpass != 0 && (!layoutDirty(n) || n.mpass == e.pass) && n.maxW == maxW && n.maxH == maxH {
 		return n.mw, n.mh
 	}
+	if n.mpass2 != 0 && (!layoutDirty(n) || n.mpass2 == e.pass) && n.maxW2 == maxW && n.maxH2 == maxH {
+		return n.mw2, n.mh2
+	}
 	e.stats.Measured++
 	s := e.style(id)
 	w, hasW := s.Width.resolve(maxW)
@@ -201,6 +204,12 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
 	h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
 	n = e.n(id)
+	if n.mpass == e.pass || !layoutDirty(n) {
+		// The last measure stays good beside this one.
+		n.maxW2, n.maxH2, n.mw2, n.mh2, n.mpass2 = n.maxW, n.maxH, n.mw, n.mh, n.mpass
+	} else {
+		n.mpass2 = 0
+	}
 	n.maxW, n.maxH, n.mw, n.mh, n.mpass = maxW, maxH, w, h, e.pass
 	return w, h
 }
