@@ -27,7 +27,7 @@ func View(c *ui.Context, st *State) ui.Element {
 	if st.Buffer == nil {
 		st.Buffer = NewBuffer("")
 	}
-	return st.ed.mount(c, st)
+	return st.ed.mount(c, st, st.Buffer, st.options)
 }
 
 // rowNode is the element of a line in view.
@@ -46,15 +46,16 @@ var hashSeed = maphash.MakeSeed()
 // mountHook, in tests, hears of the States mounted.
 var mountHook func(st *State)
 
-// mount makes the editor's elements.
-func (ed *editor) mount(c *ui.Context, st *State) ui.Element {
-	if mountHook != nil {
+// mount makes the elements of an editor of buf, whose options opts
+// gives as they are: a State's, or a side's of a diff (st nil).
+func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() options) ui.Element {
+	if mountHook != nil && st != nil {
 		mountHook(st)
 	}
-	ed.c, ed.st = c, st
+	ed.c, ed.st, ed.opts = c, st, opts
 	ed.texts = l10n.In("")
 	ed.uiTheme = c.Theme()
-	ed.init(st.Buffer, st.options(), c.Theme())
+	ed.init(buf, opts(), c.Theme())
 	ed.sync()
 	ed.rows = map[int]*rowNode{}
 	ed.frameNow = c.Now()
@@ -90,7 +91,7 @@ func (ed *editor) mount(c *ui.Context, st *State) ui.Element {
 		ed.mountParts(c)
 	})
 	root.Placer(ed)
-	ed.unwatch = st.Buffer.watch(ed.watchBuffer)
+	ed.unwatch = buf.watch(ed.watchBuffer)
 	ui.OnCleanup(func() {
 		if ed.unwatch != nil {
 			ed.unwatch()
@@ -180,8 +181,14 @@ func (ed *editor) Place(w, h float32) {
 		ed.startBlink()
 	}
 	v := &ed.view
-	ed.r = ui.Rect{W: w, H: h}
+	// Where the editor is in the window, as tests and a diff read it.
+	ed.r = ed.root.Bounds()
+	ed.r.W, ed.r.H = w, h
 	ed.layout(w, h, ed.scaleOr1())
+	if ed.beforePlace != nil {
+		// A diff's side: the diff lays itself out around it.
+		ed.beforePlace(w, h)
+	}
 	more := !v.measureWraps(ed.anchorLine, 4*time.Millisecond)
 	if ed.goTo.open {
 		ed.previewGoTo()
@@ -254,6 +261,9 @@ func (ed *editor) Place(w, h float32) {
 	}
 	ed.placeParts(w, h)
 	ed.syncParts()
+	if ed.afterPlace != nil {
+		ed.afterPlace()
+	}
 	if v.approx || more {
 		// The highlighter or the wraps have more to do: another frame
 		// shows what they find.
@@ -261,6 +271,8 @@ func (ed *editor) Place(w, h float32) {
 	}
 	if ed.gesture.active && ed.autoscrolling() {
 		ed.later(16*time.Millisecond, ed.autoscrollTick)
+	} else {
+		ed.autoAt = time.Time{}
 	}
 	ed.keepShapes(first, last)
 	v.endFrame()
@@ -381,8 +393,8 @@ func (ed *editor) lineY(g lineGeometry) float32 {
 // window's theme: a change of how the editor looks has every row and the
 // overlay paint again (lookGen).
 func (ed *editor) followOptions() {
-	if ed.st != nil {
-		ed.o = ed.st.options()
+	if ed.opts != nil {
+		ed.o = ed.opts()
 	}
 	if ed.c == nil {
 		return
@@ -550,8 +562,8 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 		h.int(int(t.Kind))
 	}
 	h.f32(l.rowHeight)
+	// Offsets relative to the line's start, which an edit above moves.
 	a, z := l.start, l.start+len(l.text)
-	h.int(a)
 	// The gutter: the number, the caret's line, marks, folds, changes.
 	cur := v.text.LineOf(ed.primary().head)
 	n := line + 1
@@ -594,22 +606,22 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	// link on the line.
 	for _, s := range ed.sels {
 		if !s.empty() && s.end() >= a && s.start() <= z {
-			h.int(max(s.start(), a-1))
-			h.int(min(s.end(), z+1))
+			h.int(max(s.start(), a-1) - a)
+			h.int(min(s.end(), z+1) - a)
 		}
 	}
 	if ed.markedActive {
 		for _, m := range ed.marked {
 			if m.End > a && m.Start < z {
-				h.int(m.Start)
-				h.int(m.End)
+				h.int(m.Start - a)
+				h.int(m.End - a)
 			}
 		}
 	}
 	for _, m := range f.matches {
 		if m.end >= a && m.start <= z {
-			h.int(m.start)
-			h.int(m.end)
+			h.int(m.start - a)
+			h.int(m.end - a)
 			h.bool(m == f.current)
 		}
 	}
@@ -617,28 +629,28 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	if f.bracketsOK {
 		for _, b := range f.brackets {
 			if b.Start >= a && b.Start < z {
-				h.int(b.Start)
-				h.int(b.End)
+				h.int(b.Start - a)
+				h.int(b.End - a)
 			}
 		}
 	}
 	for _, d := range ed.diags {
 		if d.End >= a && d.Start <= z {
-			h.int(d.Start)
-			h.int(d.End)
+			h.int(d.Start - a)
+			h.int(d.End - a)
 			h.int(int(d.Severity))
 		}
 	}
 	for _, b := range f.texts {
 		if b.End > a && b.Start < z {
-			h.int(b.Start)
-			h.int(b.End)
+			h.int(b.Start - a)
+			h.int(b.End - a)
 			h.color(b.Color)
 		}
 	}
 	if ed.link[1] > ed.link[0] && ed.link[0] >= a && ed.link[1] <= z {
-		h.int(ed.link[0])
-		h.int(ed.link[1])
+		h.int(ed.link[0] - a)
+		h.int(ed.link[1] - a)
 	}
 	if ed.o.indentGuides {
 		h.int(ed.lineIndent(line))
@@ -783,6 +795,9 @@ func (ed *editor) onFocus(on bool) {
 		return
 	}
 	ed.focused = on
+	if ed.focusHook != nil {
+		ed.focusHook(on)
+	}
 	ed.blinkStart = ed.now()
 	if on {
 		ed.caretsOn = true
@@ -790,7 +805,14 @@ func (ed *editor) onFocus(on bool) {
 	} else {
 		ed.stopBlink()
 		ed.caretsOn = false
-		ed.complete.close()
+		// A press on a completion takes the focus as it chooses it: the
+		// list closes after, if the editor has not the keyboard again.
+		ed.c.Post(func() {
+			if !ed.focused && ed.complete.open() {
+				ed.complete.close()
+				ed.update()
+			}
+		})
 		ed.gesture.active = false
 		if ed.markedActive {
 			ed.UnmarkText()

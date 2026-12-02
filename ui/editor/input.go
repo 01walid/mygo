@@ -909,6 +909,15 @@ func (ed *editor) autoscroll() bool {
 	}
 	dy := past(ed.pointer.Y, 0, ed.viewH)
 	before := ed.scrollX
+	// As far as the time since the last step goes, in frames of 60 Hz:
+	// the speed is a frame's, however far apart the steps.
+	now := ed.now()
+	frames := float32(1)
+	if !ed.autoAt.IsZero() {
+		frames = max(0, min(float32(now.Sub(ed.autoAt).Seconds()*60), 60))
+	}
+	ed.autoAt = now
+	edgeSpeed := func(d float32) float32 { return edgeSpeed(d) * frames }
 	// A drag of the editor's owner (startDrag) scrolls only up and down.
 	if !ed.view.wrap && ed.gesture.drag == nil {
 		// The vertical scroll bar's column counts as past the right edge, so

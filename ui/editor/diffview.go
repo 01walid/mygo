@@ -150,6 +150,22 @@ type DiffState struct {
 	// endMark marks a last line without a final newline, in the
 	// window's language (markEnds).
 	endMark string
+
+	// The retained view (diffmount.go): the window's context, the
+	// viewer's element and its size, the sides' elements, the line
+	// between them, and the elements over the lines, by what they show,
+	// with the pass that placed them last.
+	c             *ui.Context
+	root, divider ui.Element
+	grip, over    ui.Element
+	bars          [2]ui.Element
+	held          *ui.Signal[bool]
+	move          func(dx float32)
+	unwatch       func()
+	sideEls       [2]ui.Element
+	width, height float32
+	elems         map[string]*elemNode
+	partsPass     int
 }
 
 // DiffLayout is how a diff viewer lays out its two texts.
@@ -303,6 +319,7 @@ func (d *DiffState) Comparing() bool {
 
 // Revert puts the old lines of hunk i back in New.
 func (d *DiffState) Revert(i int) {
+	defer d.update()
 	d.ensure()
 	d.model.revert(i)
 }
@@ -310,6 +327,7 @@ func (d *DiffState) Revert(i int) {
 // Accept makes the new lines of hunk i Old's, so it is no longer a
 // change.
 func (d *DiffState) Accept(i int) {
+	defer d.update()
 	d.ensure()
 	d.model.accept(i)
 }
@@ -317,11 +335,13 @@ func (d *DiffState) Accept(i int) {
 // ExpandAll shows every unchanged line; CollapseAll collapses them again
 // into separators.
 func (d *DiffState) ExpandAll() {
+	defer d.update()
 	d.ensure()
 	d.ExpandUnchanged = true
 }
 
 func (d *DiffState) CollapseAll() {
+	defer d.update()
 	d.ExpandUnchanged = false
 	d.revealed = nil
 	d.expandV++
@@ -347,6 +367,7 @@ func (d *DiffState) DraggingLines() bool {
 // SetSelectedLines selects lines, as clicking their numbers does; ok
 // false clears the selection.
 func (d *DiffState) SetSelectedLines(r DiffLineRange, ok bool) {
+	defer d.update()
 	if r.End < r.Start {
 		r.Start, r.End = r.End, r.Start
 	}
@@ -356,6 +377,7 @@ func (d *DiffState) SetSelectedLines(r DiffLineRange, ok bool) {
 // GoToHunk puts the caret of the active side (ActiveSide) at the start
 // of hunk i and scrolls it to the middle of the view.
 func (d *DiffState) GoToHunk(i int) {
+	defer d.update()
 	d.ensure()
 	if i < 0 || i >= len(d.model.hunks) {
 		return
@@ -376,6 +398,7 @@ func (d *DiffState) GoToHunk(i int) {
 // viewer is next built, so that its caret shows, as after GoToHunk from
 // a button.
 func (d *DiffState) Focus() {
+	defer d.update()
 	d.editorOf(d.ActiveSide()).refocus = true
 }
 
@@ -388,6 +411,7 @@ func (d *DiffState) Focus() {
 func (d *DiffState) ScrollY() float64 { return d.eds[1].scrollY }
 
 func (d *DiffState) SetScrollY(y float64) {
+	defer d.update()
 	ed := d.editorOf(DiffNew)
 	// The position asked for stands, as State.SetScrollY's does, though
 	// the sides are there already or not laid out yet.
@@ -510,6 +534,7 @@ func (d *DiffState) deletedTop(line int) float64 {
 // its key would, and reports whether it did something: Find opens its
 // find bar, as an app's menu item does.
 func (d *DiffState) Run(cmd Command) bool {
+	defer d.update()
 	ed := d.editorOf(d.ActiveSide())
 	return ed.retry(func() bool { return ed.run(cmd) })
 }
@@ -517,6 +542,7 @@ func (d *DiffState) Run(cmd Command) bool {
 // Find opens the find bar of the active side's editor (ActiveSide) with
 // query, and selects its first match after the caret.
 func (d *DiffState) Find(query string) {
+	defer d.update()
 	ed := d.editorOf(d.ActiveSide())
 	f := &ed.find
 	f.open, f.query, f.stale = true, query, true
@@ -530,6 +556,7 @@ func (d *DiffState) FindQuery() FindQuery { return d.eds[d.ActiveSide()].find.qu
 // SetFindQuery sets what FindNext and FindPrevious search for on both
 // sides, without opening a find bar or moving the selection.
 func (d *DiffState) SetFindQuery(q FindQuery) {
+	defer d.update()
 	for i := range d.eds {
 		d.eds[i].find.setQuery(q)
 	}
@@ -624,10 +651,6 @@ func (d *DiffState) sideOptions(old bool) options {
 	return o
 }
 
-func DiffView(c *ui.Context, d *DiffState) ui.Element {
-	return ui.Box(c)
-}
-
 // diffSplit is how a split view shares its width between its sides.
 type diffSplit struct {
 	// width is the view's as the last frame drew it, which the build
@@ -692,6 +715,7 @@ func (d *DiffState) fit() {
 // expand reveals lines of the gap starting at old line a: at its top,
 // below the change before it (dir 1), at its bottom (dir -1), or all.
 func (d *DiffState) expand(a int, dir int, all bool) {
+	defer d.update()
 	for _, g := range d.gapList {
 		if g.a != a || g.hidden == 0 {
 			continue
@@ -736,6 +760,7 @@ func (d *DiffState) revealedBefore(a int) int {
 // selectLine selects a line by its number, or extends the selection to
 // it from its nearer end.
 func (d *DiffState) selectLine(side DiffSide, line int, extend bool) {
+	defer d.update()
 	switch {
 	case extend && d.hasSel && d.selected.Side == side:
 		if line < d.selected.Start {
@@ -758,6 +783,7 @@ func (d *DiffState) selectLine(side DiffSide, line int, extend bool) {
 // other side, as the added lines below deleted ones in a unified view,
 // leave it as it is.
 func (d *DiffState) dragLine(side DiffSide, line int) {
+	defer d.update()
 	if !d.hasSel || side != d.selected.Side {
 		return
 	}

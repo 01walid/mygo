@@ -801,6 +801,8 @@ func (st *State) ensure() {
 			ed.unwatch = st.Buffer.watch(ed.watchBuffer)
 		}
 		ed.init(st.Buffer, st.options(), t)
+	} else if ed.opts != nil {
+		ed.o = ed.opts()
 	} else {
 		ed.o = st.options()
 	}

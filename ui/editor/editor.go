@@ -96,7 +96,10 @@ type sharedScroll struct {
 
 func (s *sharedScroll) setX(x float32) {
 	for _, ed := range s.eds {
-		ed.scrollX = max(0, min(x, ed.maxScrollX()))
+		if to := max(0, min(x, ed.maxScrollX())); to != ed.scrollX {
+			ed.scrollX = to
+			ed.update()
+		}
 	}
 }
 
@@ -107,7 +110,10 @@ func (s *sharedScroll) set(y float64) {
 	}
 	s.y = max(0, min(y, m))
 	for _, ed := range s.eds {
-		ed.scrollY = s.y
+		if ed.scrollY != s.y {
+			ed.scrollY = s.y
+			ed.update()
+		}
 	}
 }
 
@@ -238,6 +244,16 @@ type editor struct {
 	// overlay and the element painted last, and the frame they read.
 	c              *ui.Context
 	st             *State
+	opts           func() options
+	// beforePlace and afterPlace are a diff's, around its side's Place.
+	beforePlace func(w, h float32)
+	afterPlace  func()
+	// barsIn holds the bars in place of the editor's element: a diff's
+	// box over its side, above what it shows over its lines.
+	barsIn    ui.Element
+	barsLater bool
+	// focusHook hears the editor take the focus and lose it: a diff's.
+	focusHook func(on bool)
 	uiTheme        *ui.Theme
 	root, content  ui.Element
 	lines, elemBox ui.Element
@@ -264,6 +280,8 @@ type editor struct {
 	blinkCancel func()
 	laterSet    bool
 	nextSet     bool
+	// autoAt is when a drag held past the edges last scrolled.
+	autoAt time.Time
 	chord       *Binding
 	pointer     ui.Point
 	pointerIn   bool

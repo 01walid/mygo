@@ -62,16 +62,16 @@ func TestDiffSeparatorsKeepRoomOnlyForScrollbars(t *testing.T) {
 		{"scrolling", false, 800 - scrollbarWidth},
 	} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), FitContent: tc.fit}
-		var right float32
+		var sepEl ui.Element
 		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
-			// A frame's bounds are the last frame's, which the second Frame reads.
-			b := sep.Bounds()
-			right = b.X + b.W
-			sep.Children(func() { ui.Text(c, "separator") })
+			sepEl = sep
+			ui.Text(c, "separator")
 		}
 		tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
 		tt.Frame()
 		tt.Frame()
+		b := sepEl.Bounds()
+		right := b.X + b.W
 		if right != tc.want {
 			t.Errorf("%s: separators end at %v, want %v", tc.name, right, tc.want)
 		}
@@ -110,17 +110,15 @@ func TestDiffFitContentFoldsBeforeDrawn(t *testing.T) {
 	nw := strings.Join(lines, "\n")
 	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
 		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
-		var h float32
+		var view ui.Element
 		tt := newTester(func(c *ui.Context) {
 			ui.ScrollView(c).Style(fillStyle).Children(func() {
 				ui.Box(c).Style(ui.Style{Height: ui.Px(5000)})
-				// A frame's bounds are the last frame's.
-				h = DiffView(c, d).Style(ui.Style{Width: ui.Fill}).Bounds().H
+				view = DiffView(c, d).Style(ui.Style{Width: ui.Fill})
 			})
 		}, 800, 600)
 		tt.Frame()
-		tt.Frame()
-		tt.Frame()
+		h := view.Bounds().H
 		if max := float32(40 * d.eds[1].view.lineHeight); h <= 0 || h > max {
 			t.Errorf("layout %v: the diff not yet drawn is %v high, want at most %v", layout, h, max)
 		}

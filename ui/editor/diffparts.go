@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,13 +55,72 @@ func (s *DiffSeparator) Theme() *Theme { return s.theme }
 // of them when they are few, and "N unmodified lines", which expands them
 // all; or a hunk's header. Shift expands all the lines from any button.
 func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+	tx := l10n.In("")
+	ct := s.Theme()
+	const pad = 4
+	sep.Style(ui.Style{Padding: ui.Pad(pad)})
+	bar := ui.Row(c).Style(ui.Style{
+		Grow: 1, Height: ui.Fill, Align: ui.Center, Gap: 4, Padding: ui.Pad(0, 12), Radius: 6,
+		Background: mixLab(ct.Background, ct.Text, 0.06),
+	})
+	bar.Children(func() {
+		if s.Lines == 0 {
+			st := ui.Style{Font: s.Font().Family, FontSize: s.Font().Size - 1, TextColor: ui.Palette.TextMuted, NoWrap: true}
+			if s.oldWidth > 0 {
+				// Cut at the line between the sides.
+				st.MaxWidth = ui.Px(max(s.oldWidth-pad-24, 1))
+			}
+			ui.Text(c, s.Header).Style(st)
+			return
+		}
+		expand := func(fn func()) func() {
+			return func() {
+				if c.Modifiers()&ui.Shift != 0 {
+					fn = s.ExpandAll
+				}
+				fn()
+			}
+		}
+		chevron := func(dir int, label string, fn func()) {
+			ui.Box(c).Label(label).Tooltip(label).Style(ui.Style{
+				Width: ui.Px(20), Height: ui.Px(20), Radius: 4, Cursor: ui.CursorPointer,
+				Hover: &ui.Style{Background: ct.Text.Alpha(0.08)},
+			}).OnClick(expand(fn)).Draw(func(p *ui.Painter, r ui.Rect) {
+				cx, cy, d := r.X+r.W/2, r.Y+r.H/2, float32(3.5)
+				col := p.Theme().TextMuted
+				switch dir {
+				case 1:
+					polyline(p, []ui.Point{{X: cx - d, Y: cy - d/2}, {X: cx, Y: cy + d/2}, {X: cx + d, Y: cy - d/2}}, 1.5, col)
+				case -1:
+					polyline(p, []ui.Point{{X: cx - d, Y: cy + d/2}, {X: cx, Y: cy - d/2}, {X: cx + d, Y: cy + d/2}}, 1.5, col)
+				default:
+					polyline(p, []ui.Point{{X: cx - d, Y: cy - 2}, {X: cx, Y: cy - 2 - d}, {X: cx + d, Y: cy - 2}}, 1.5, col)
+					polyline(p, []ui.Point{{X: cx - d, Y: cy + 2}, {X: cx, Y: cy + 2 + d}, {X: cx + d, Y: cy + 2}}, 1.5, col)
+				}
+			})
+		}
+		switch {
+		case s.First:
+			chevron(-1, tx.ExpandUp(), s.ExpandUp)
+		case s.Last:
+			chevron(1, tx.ExpandDown(), s.ExpandDown)
+		case s.Lines <= s.Step:
+			chevron(0, tx.ExpandAll(), s.ExpandAll)
+		default:
+			chevron(1, tx.ExpandDown(), s.ExpandDown)
+			chevron(-1, tx.ExpandUp(), s.ExpandUp)
+		}
+		label := tx.UnmodifiedLines(s.Lines)
+		ui.Box(c).Label(tx.Expand(label)).Style(ui.Style{Padding: ui.Pad(2, 4), Radius: 4, Cursor: ui.CursorPointer}).
+			OnClick(s.ExpandAll).Children(func() {
+			ui.Text(c, label).Style(ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted})
+		})
+	})
 }
 
 // buildSeparators places the separators in view across the viewer, both
 // sides of a split one, over the room the lines leave them, and builds
 // them.
-func (d *DiffState) buildSeparators(c *ui.Context, ct *Theme) {
-}
 
 // DiffHunkActions are the actions on a change of a diff, as
 // RenderHunkActions builds them: reverting it, or keeping it.
@@ -80,9 +140,26 @@ func (a *DiffHunkActions) Keep()   { a.d.Accept(a.Index) }
 // DefaultHunkActions builds the viewer's own actions into bar: Revert and
 // Keep buttons.
 func DefaultHunkActions(c *ui.Context, bar ui.Element, a *DiffHunkActions) {
+	lh := a.d.eds[1].view.lineHeight
+	tx := l10n.In("")
+	bar.Style(ui.Style{Direction: ui.Horizontal, Gap: 4})
+	for _, act := range []struct {
+		label string
+		fn    func()
+	}{{tx.Revert(), a.Revert}, {tx.Keep(), a.Keep}} {
+		ui.Button(c, act.label).Label(tx.HunkAction(act.label)).
+			Style(ui.Style{Padding: ui.Pad(0, 8), Height: ui.Px(lh - 4), MinHeight: ui.Px(lh - 4), FontSize: 11}).OnClick(act.fn)
+	}
 }
 
 // DefaultGutterButton builds the viewer's own gutter button into btn: a
 // + on the accent color.
 func DefaultGutterButton(c *ui.Context, btn ui.Element, r DiffLineRange) {
+	btn.Style(ui.Style{Radius: 4, Background: ui.Palette.Accent}).Label(l10n.In("").Line(r.Start + 1))
+	btn.Draw(func(p *ui.Painter, r ui.Rect) {
+		t := p.Theme()
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		p.Line(cx-4, cy, cx+4, cy, 1.5, t.AccentText)
+		p.Line(cx, cy-4, cx, cy+4, 1.5, t.AccentText)
+	})
 }

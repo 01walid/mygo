@@ -805,7 +805,7 @@ func (t *Tester) Animating() bool { return len(t.e.moving) > 0 }
 
 // FrameRequested reports whether the window asked for a frame after its
 // last one: while something moves, and never at rest.
-func (t *Tester) FrameRequested() bool { return t.h.asked }
+func (t *Tester) FrameRequested() bool { return t.h.asked || t.h.pending() }
 
 // SetReduceMotion says whether the desktop asks for less motion, as
 // Preferences.ReduceMotion does.

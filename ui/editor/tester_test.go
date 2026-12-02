@@ -14,6 +14,7 @@ type tester struct {
 	// states are the editors' States mounted in it, whose options a frame
 	// shows (Frame).
 	states       []*State
+	diffs        []*DiffState
 	lastX, lastY float32
 	clicks       int
 	idle         time.Duration
@@ -22,6 +23,7 @@ type tester struct {
 func newTester[N int | float32 | float64](view func(c *ui.Context), width, height N) *tester {
 	t := &tester{}
 	mountHook = func(st *State) { t.states = append(t.states, st) }
+	diffMountHook = func(d *DiffState) { t.diffs = append(t.diffs, d) }
 	t.Tester = ui.NewTester(view, float32(width), float32(height))
 	return t
 }
@@ -32,6 +34,11 @@ func (t *tester) Frame() {
 	for _, st := range t.states {
 		if st.ed.c != nil {
 			st.Refresh()
+		}
+	}
+	for _, d := range t.diffs {
+		if d.c != nil {
+			d.Refresh()
 		}
 	}
 	t.Tester.Frame()
@@ -73,7 +80,14 @@ func (t *tester) Advance(d time.Duration) {
 func (t *tester) Scroll(x, y, dx, dy float32) { t.Tester.Scroll(ui.Point{X: x, Y: y}, dx, dy) }
 func (t *tester) Wheel(x, y, dx, dy float32)  { t.Tester.Scroll(ui.Point{X: x, Y: y}, dx, dy) }
 func (t *tester) SetSize(w, h int)            { t.Resize(float32(w), float32(h)) }
-func (t *tester) FramePending() bool          { return t.FrameRequested() }
+func (t *tester) FramePending() bool {
+	for _, st := range t.states {
+		if st.ed.nextSet || st.ed.laterSet {
+			return true
+		}
+	}
+	return t.FrameRequested()
+}
 
 // focus gives el the keyboard focus, as the old AutoFocus.
 func focus(el ui.Element) ui.Element {

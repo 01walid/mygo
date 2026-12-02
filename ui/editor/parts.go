@@ -117,29 +117,12 @@ func (ed *editor) mountParts(c *ui.Context) {
 		})
 	})
 
+	// The bars over the text: in the editor, or, for a diff's side, over
+	// what the diff shows over its sides (mountBarsIn).
+	if !ed.barsLater {
+		ed.mountBars(c)
+	}
 	tx := ed.texts
-	p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: ui.CursorDefault}).
-		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.findOpen.Get() })
-	p.findBar.Children(func() {
-		ui.Show(c, p.findOpen, func() {
-			render := ed.o.renderFindBar
-			if render == nil {
-				render = DefaultFindBar
-			}
-			render(c, p.findBar, &FindBar{c: c, ed: ed})
-		})
-	})
-	p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: ui.CursorDefault}).
-		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.goOpen.Get() })
-	p.goBar.Children(func() {
-		ui.Show(c, p.goOpen, func() {
-			render := ed.o.renderGoToLine
-			if render == nil {
-				render = DefaultGoToLine
-			}
-			render(c, p.goBar, &GoToLineBar{c: c, ed: ed})
-		})
-	})
 	// The anchors the popovers attach to: a box a DIP wide at the text.
 	anchor := func() ui.Element { return ui.Box(c) }
 	p.caretAnchor, p.hoverAnchor, p.popupAnchor = anchor(), anchor(), anchor()
@@ -191,6 +174,40 @@ func (ed *editor) mountParts(c *ui.Context) {
 			})
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: ui.Start, Offset: 2})
+}
+
+// mountBars makes the find and go to line bars.
+func (ed *editor) mountBars(c *ui.Context) {
+	p := &ed.parts
+	tx := ed.texts
+	p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: ui.CursorDefault}).
+		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.findOpen.Get() })
+	p.findBar.Children(func() {
+		ui.Show(c, p.findOpen, func() {
+			render := ed.o.renderFindBar
+			if render == nil {
+				render = DefaultFindBar
+			}
+			render(c, p.findBar, &FindBar{c: c, ed: ed})
+		})
+	})
+	p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: ui.CursorDefault}).
+		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.goOpen.Get() })
+	p.goBar.Children(func() {
+		ui.Show(c, p.goOpen, func() {
+			render := ed.o.renderGoToLine
+			if render == nil {
+				render = DefaultGoToLine
+			}
+			render(c, p.goBar, &GoToLineBar{c: c, ed: ed})
+		})
+	})
+}
+
+// mountBarsIn makes the bars in el, a diff's box over the side.
+func (ed *editor) mountBarsIn(c *ui.Context, el ui.Element) {
+	ed.barsIn = el
+	el.Children(func() { ed.mountBars(c) })
 }
 
 // barKey takes the keys the bars' fields leave: Escape closes the bar,
@@ -311,6 +328,9 @@ func (ed *editor) placeParts(w, h float32) {
 		return
 	}
 	p.findSize.Set(findBarSize(w))
+	if !p.findBar.Valid() {
+		return
+	}
 	if ed.find.open {
 		bw, bh := p.findBar.Measure(max(w-ed.trackWidth()-16, 0), h)
 		p.findBar.Place(max(w-ed.trackWidth()-bw-8, 4), 6, bw, bh)
@@ -734,6 +754,7 @@ func (m *CompletionMenu) Choose(i int) {
 	if i >= 0 && i < len(ed.complete.filtered) {
 		ed.complete.selected = i
 		ed.retry(func() bool { return ed.acceptCompletion() })
+		ed.refocus = true
 		ed.update()
 	}
 }
