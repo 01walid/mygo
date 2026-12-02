@@ -153,6 +153,9 @@ func (ed *editor) notifyChanges() {
 		// A diff's side: the changes follow its edits.
 		ds.d.notifyChanges()
 	}
+	if ed.view.buf != nil {
+		ed.view.buf.notifyEdits()
+	}
 	if ed.changes == nil || ed.view.buf == nil {
 		return
 	}

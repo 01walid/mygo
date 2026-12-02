@@ -889,6 +889,13 @@ func (d *DiffState) track() {
 		d.changes = reactive.NewSignal(uint64(0))
 	}
 	d.changes.Get()
+	// The texts' edits, as other editors make them too.
+	if d.Old != nil {
+		d.Old.track()
+	}
+	if d.New != nil {
+		d.New.track()
+	}
 }
 
 // notifyChanges runs the bindings following the changes when they
