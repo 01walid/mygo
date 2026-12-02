@@ -1,0 +1,105 @@
+package ui
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+)
+
+func TestSidebar(t *testing.T) {
+	place := NewSignal("recents")
+	locations := NewSignal(true)
+	tt := NewTester(func(c *Context) {
+		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
+			Sidebar(c, place, func() {
+				SidebarSection(c, "Favorites", nil, func() {
+					SidebarItem(c, "recents", nil, "Recents")
+					SidebarItem(c, "desktop", nil, "Desktop").Children(func() { Badge(c, "3") })
+					SidebarItem(c, "documents", nil, "Documents")
+				})
+				SidebarSection(c, "Locations", locations, func() {
+					SidebarItem(c, "mac", nil, "Macintosh HD")
+				})
+			}).Style(Style{Width: 200})
+			Button(c, "Other")
+		})
+	}, 500, 400)
+	tt.Click("Desktop")
+	if place.Peek() != "desktop" || !tt.Checked("Desktop") || tt.Checked("Recents") {
+		t.Fatalf("a click: %q", place.Peek())
+	}
+	// The keys choose among the items, across sections.
+	for _, step := range []struct {
+		key  Key
+		want string
+	}{{KeyDown, "documents"}, {KeyDown, "mac"}, {KeyDown, "mac"}, {KeyUp, "documents"}, {KeyHome, "recents"}, {KeyEnd, "mac"}} {
+		tt.Key(0, step.key)
+		if place.Peek() != step.want {
+			t.Fatalf("%v chose %q", step.key, place.Peek())
+		}
+	}
+	// Typing the first letters.
+	tt.Key(0, KeyD)
+	if place.Peek() != "desktop" {
+		t.Fatalf("d chose %q", place.Peek())
+	}
+	tt.Key(0, KeyO)
+	if place.Peek() != "documents" {
+		t.Fatalf("do chose %q", place.Peek())
+	}
+	// The same letter again goes to the next item starting with it, round,
+	// once typing paused: the frames' clock goes on.
+	for range int(2*typePause/(16e6)) + 1 {
+		tt.Frame()
+	}
+	for i, want := range []string{"desktop", "documents", "desktop", "documents"} {
+		tt.Key(0, KeyD)
+		if place.Peek() != want {
+			t.Fatalf("d typed %d times chose %q, want %q", i+1, place.Peek(), want)
+		}
+	}
+	// Choosing an item changes the look of two.
+	before := tt.Stats()
+	tt.Key(0, KeyUp)
+	if d := diff(tt.Stats(), before); d.Bindings > 8 || d.Measured != 0 || d.Painted > 10 {
+		t.Errorf("Up: %+v", d)
+	}
+	tt.Key(0, KeyDown)
+	// One stop of Tab.
+	tt.Key(0, KeyTab)
+	if !focused(tt, "Other") {
+		t.Fatal("Tab did not leave the sidebar")
+	}
+	tt.Key(Shift, KeyTab)
+	if f := tt.e.focused; f == 0 || tt.e.ext[f] == nil || tt.e.ext[f].role != RoleTree {
+		t.Fatal("Shift+Tab did not go back to the sidebar")
+	}
+	// A click on a section's title hides its items, which the keys skip.
+	tt.Click("Locations")
+	if locations.Peek() || tt.HasText("Macintosh HD") {
+		t.Fatal("a click on the title left the section open")
+	}
+	tt.Key(0, KeyEnd)
+	if place.Peek() != "documents" {
+		t.Errorf("End with Locations hidden chose %q", place.Peek())
+	}
+	// Assistive technology: a tree of items.
+	tree := tt.Access()
+	side := accessNode(t, tree, platform.RoleTree, "")
+	docs := accessNode(t, tree, platform.RoleTreeItem, "Documents")
+	if side.States&platform.AccessSelectable == 0 || docs.Level != 2 || docs.States&platform.AccessChecked == 0 {
+		t.Errorf("the sidebar %+v, Documents %+v", side, docs)
+	}
+	head := accessNode(t, tree, platform.RoleTreeItem, "Locations")
+	if head.States&(platform.AccessExpandable|platform.AccessExpanded) != platform.AccessExpandable || head.Level != 1 {
+		t.Errorf("Locations: %+v", head)
+	}
+	tt.e.accessAction(head.ID, platform.AccessExpand)
+	tt.Frame()
+	if !locations.Peek() || !tt.HasText("Macintosh HD") {
+		t.Error("expanding Locations")
+	}
+	if got := tt.Untracked(); len(got) != 0 {
+		t.Errorf("untracked reads: %q", got)
+	}
+}

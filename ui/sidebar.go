@@ -1,0 +1,293 @@
+package ui
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/internal/platform"
+)
+
+// sidebarLooks are the looks of the widgets of this file, under the app's, made
+// as the first is.
+type sidebarLooks struct{ sidebarStyle, sectionStyle, sectionHead, itemStyle, itemChosenFocused, itemChosen, badgeStyle Style }
+
+var sidebarLooksMade *sidebarLooks
+
+func sidebarLooksOf() *sidebarLooks {
+	return looks(&sidebarLooksMade, func() *sidebarLooks {
+		return &sidebarLooks{
+			sidebarStyle: Style{Overflow: Scroll, Padding: Pad(10), Gap: 2, Background: Palette.Surface, NoShrink: true},
+			sectionStyle: Style{Gap: 2, NoShrink: true},
+			sectionHead:  Style{Direction: Horizontal, Align: Center, Padding: Pad(4, 8), Radius: 6, NoShrink: true},
+			itemStyle: Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(6, 8), Radius: 6, NoShrink: true,
+				NoWrap: true, Hover: &Style{Background: Palette.SurfaceHover}},
+			// An item chosen: in the accent while the sidebar has the focus, in
+			// gray otherwise, as AppKit's.
+			itemChosenFocused: Style{Background: Palette.Accent, TextColor: Palette.AccentText,
+				Hover: &Style{Background: Palette.Accent}},
+			itemChosen: Style{Background: Palette.SurfacePressed, Hover: &Style{Background: Palette.SurfacePressed}},
+			badgeStyle: Style{Padding: Pad(0, 6), Radius: 999, Background: Palette.Text.Alpha(0.1), NoShrink: true, NoWrap: true},
+		}
+	})
+}
+
+// sidebarState is a sidebar's: the ID of its item chosen, whether it has
+// the focus, and what was typed of an item's first letters, when.
+type sidebarState struct {
+	selected *Signal[string]
+	sel      *Selector[string]
+	focused  *Signal[bool]
+	typed    string
+	typedAt  time.Time
+}
+
+func (s *sidebarState) describe(n *platform.AccessNode) { n.States |= platform.AccessSelectable }
+
+// sidebarItem is an item's: its ID, its label and how deep it is.
+type sidebarItem struct {
+	id, label string
+	level     int
+}
+
+func (it *sidebarItem) describe(n *platform.AccessNode) { n.Level = it.level }
+
+// sidebarSection is a section's header: whether it is open, nil for
+// always.
+type sidebarSection struct{ open *Signal[bool] }
+
+func (s *sidebarSection) describe(n *platform.AccessNode) {
+	n.Level = 1
+	if s.open != nil {
+		n.States |= platform.AccessExpandable
+		if s.open.Peek() {
+			n.States |= platform.AccessExpanded
+		}
+	}
+}
+
+// Sidebar returns a sidebar of the sections and the items that fn makes
+// (SidebarSection, SidebarItem), as Finder's and Mail's, scrolling when
+// they do not fit: a click chooses an item, whose ID selected holds, and
+// while the sidebar has the focus, Up and Down choose among its items, as
+// do Home, End and typing the first letters of an item. It is one stop of
+// Tab. Give it a width:
+//
+//	ui.Sidebar(c, app.mailbox, func() {
+//		ui.SidebarSection(c, "Mailboxes", app.mailboxesOpen, func() {
+//			ui.SidebarItem(c, "inbox", inboxIcon, "Inbox").Children(func() {
+//				ui.Badge(c, "12")
+//			})
+//			ui.SidebarItem(c, "sent", sentIcon, "Sent")
+//		})
+//	}).Style(ui.Style{Width: 220})
+//
+// Choosing an item changes two items' looks: the one chosen and the one
+// it leaves. Assistive technology sees a tree, whose sections hold their
+// items.
+func Sidebar(c *Context, selected *Signal[string], fn func()) Element {
+	e := c.e
+	el := c.add(kindBox).baseStyle(sidebarLooksOf().sidebarStyle).Focusable().Role(RoleTree)
+	st := &sidebarState{selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
+	e.x(el.id).widget = st
+	el.OnFocus(func(on bool) { st.focused.Set(on) })
+	el.OnKey(func(k KeyEvent) bool { return st.key(e, el.id, k) })
+	el.Children(fn)
+	return el
+}
+
+// items returns the items of the sidebar shown, in order.
+func (s *sidebarState) items(e *engine, id nodeID) []*sidebarItem {
+	var out []*sidebarItem
+	e.eachShown(id, func(n nodeID) {
+		if x := e.ext[n]; x != nil {
+			if it, ok := x.widget.(*sidebarItem); ok {
+				out = append(out, it)
+			}
+		}
+	})
+	return out
+}
+
+// key chooses among the items with the arrows, Home, End and the first
+// letters of an item, and leaves the sidebar with Tab.
+func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
+	if k.Key == KeyTab && k.Mods&^Shift == 0 {
+		e.focusPast(id, k.Mods&Shift != 0)
+		return true
+	}
+	if k.Mods&^Shift != 0 {
+		return false
+	}
+	items := s.items(e, id)
+	at := -1
+	for i, it := range items {
+		if it.id == s.selected.Peek() {
+			at = i
+		}
+	}
+	to := -1
+	switch k.Key {
+	case KeyDown:
+		to = min(at+1, len(items)-1)
+	case KeyUp:
+		to = max(at-1, 0)
+	case KeyHome:
+		to = 0
+	case KeyEnd:
+		to = len(items) - 1
+	default:
+		ch := keyLetter(k.Key)
+		if ch == 0 || len(items) == 0 {
+			return false
+		}
+		now := time.Now()
+		if !e.now.IsZero() {
+			now = e.now
+		}
+		if now.Sub(s.typedAt) > typePause {
+			s.typed = ""
+		}
+		s.typed += string(ch)
+		s.typedAt = now
+		// From the item after the one chosen, round to it: the same letter
+		// again goes to the next item starting with it.
+		typed, start := s.typed, at
+		if strings.Count(typed, typed[:1]) == len(typed) {
+			typed = typed[:1]
+		} else {
+			start = at - 1
+		}
+		for d := 1; d <= len(items); d++ {
+			j := (start + d + len(items)) % len(items)
+			if strings.HasPrefix(strings.ToLower(items[j].label), typed) {
+				to = j
+				break
+			}
+		}
+	}
+	if to >= 0 && to < len(items) {
+		s.selected.Set(items[to].id)
+	}
+	return true
+}
+
+// keyLetter returns the letter or digit a key types, lowercase, 0 for
+// other keys.
+func keyLetter(k Key) rune {
+	switch {
+	case k >= KeyA && k <= KeyZ:
+		return 'a' + rune(k-KeyA)
+	case k >= Key0 && k <= Key9:
+		return '0' + rune(k-Key0)
+	}
+	return 0
+}
+
+// SidebarSection returns a section of a Sidebar under title, holding the
+// items fn makes while open is true, as Finder's: a click on the title
+// shows and hides them, as does its arrow, which shows as the pointer
+// rests on the title. A nil open keeps the section open.
+func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Element {
+	e := c.e
+	st := sidebarLooksOf().sectionStyle
+	if e.n(c.parent).first != 0 {
+		st.Padding = Pad(12, 0, 0, 0)
+	}
+	sec := c.add(kindBox).baseStyle(st)
+	sec.Children(func() {
+		head := c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
+		e.x(head.id).widget = &sidebarSection{open: open}
+		hovered := NewSignal(false)
+		head.Children(func() {
+			Text(c, title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: Semibold,
+				TextColor: Palette.TextMuted, Grow: 1, NoWrap: true})
+			if open != nil {
+				arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
+				arrow.Draw(func(p *Painter, r Rect) {
+					if !hovered.Peek() {
+						return
+					}
+					dir := chevronRight
+					if open.Peek() {
+						dir = chevronDown
+					}
+					p.Icon(navIcon(dir), r, Palette.TextMuted)
+				})
+				Effect(func() { open.Get(); hovered.Get(); arrow.Repaint() })
+			}
+		})
+		if open == nil {
+			fn()
+			return
+		}
+		head.OnHover(func(in bool) { hovered.Set(in) })
+		head.OnClick(func() { open.Set(!open.Peek()) })
+		Effect(func() { open.Get(); e.mark(head.id, dirtyAccess) })
+		Show(c, open, fn)
+	})
+	return sec
+}
+
+// SidebarItem returns an item of a Sidebar choosing id, showing label
+// after icon, nil for none. Add to it with Children, as a Badge.
+func SidebarItem(c *Context, id string, icon *SVG, label string) Element {
+	e := c.e
+	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem).Label(label)
+	it := &sidebarItem{id: id, label: label, level: 1}
+	e.x(el.id).widget = it
+	sb, _ := widgetOf[*sidebarState](e, c.parent)
+	for p := c.parent; p != 0; p = e.n(p).parent {
+		if x := e.ext[p]; x != nil {
+			if _, ok := x.widget.(*sidebarState); ok {
+				break
+			}
+		}
+		// The sections around it, by their headers.
+		for k := e.n(p).first; k != 0; k = e.n(k).next {
+			if x := e.ext[k]; x != nil {
+				if _, ok := x.widget.(*sidebarSection); ok {
+					it.level++
+					break
+				}
+			}
+		}
+	}
+	chosen := func() bool { return false }
+	if sb != nil {
+		chosen = func() bool { return sb.sel.Is(id) }
+		el.OnClick(func() { sb.selected.Set(id) })
+		el.Checked(chosen)
+		el.Style(func() Style {
+			if !sb.sel.Is(id) {
+				return Style{}
+			}
+			if sb.focused.Get() {
+				return sidebarLooksOf().itemChosenFocused
+			}
+			return sidebarLooksOf().itemChosen
+		})
+	}
+	el.Children(func() {
+		if icon != nil {
+			Icon(c, icon).Style(func() Style {
+				if chosen() && sb.focused.Get() {
+					return Style{Width: 16, Height: 16, TextColor: Palette.AccentText}
+				}
+				return Style{Width: 16, Height: 16, TextColor: Palette.Accent}
+			})
+		}
+		Text(c, label).Style(Style{Grow: 1})
+	})
+	return el
+}
+
+// Badge returns a short text in a pill, as a count of unread messages
+// beside a sidebar's item: a string, or a function, signal or memo giving
+// one.
+func Badge[V StringValue](c *Context, text V) Element {
+	el := c.add(kindBox).baseStyle(sidebarLooksOf().badgeStyle)
+	el.Children(func() {
+		Text(c, text).Style(Style{FontSize: max(c.e.theme.FontSize-2, 1)})
+	})
+	return el
+}

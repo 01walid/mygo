@@ -1,0 +1,723 @@
+package ui
+
+import (
+	"net/url"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+)
+
+// Router keeps the history of the pages of a window, or of a part of one,
+// as a browser does for a tab: the page shown, those before it that Back
+// returns to, and those after it that Forward goes to again. A page is a
+// path, as "/notes/42?tab=info", and View makes the one shown. Make a
+// router once, in the app's state, and show its pages in the view:
+//
+//	app := &notesApp{router: ui.NewRouter("/notes")}
+//
+//	func (app *notesApp) view(c *ui.Context) {
+//		app.router.View(c, func(r *ui.Route) {
+//			switch {
+//			case r.Match("/notes"):
+//				r.Title("Notes")
+//				app.notes(c)
+//			case r.Match("/notes/{id}"):
+//				r.Title("Note")
+//				app.note(c, r.Param("id"))
+//			default:
+//				ui.Text(c, "Not found")
+//			}
+//		})
+//	}
+//
+// The function given to View runs once for each page, as the router first
+// shows it, and makes its elements: a page's path does not change, and
+// what changes in it follows signals, as anywhere in a view. Push goes to
+// a page and Back comes back, as do Cmd+[ and Cmd+] on macOS, Alt+Left and
+// Alt+Right elsewhere, the back and forward buttons of a mouse,
+// BackButton and ForwardButton, and Links to paths in its pages.
+//
+// A page can be a layout around the pages of the rest of the path, which
+// Route.View shows: the layout stays, keeping its state, as they change
+// inside it.
+//
+// A page keeps its elements while it is near the one shown in the
+// history (ten pages either way), hidden: going back to one finds it
+// scrolled where it was, with what was typed, and the keyboard focus
+// where it was. Going to a page moves the focus into it, unless the focus
+// is outside the router, as in a sidebar choosing the pages, where it
+// stays. Showing a page lays out and paints only the router's box.
+//
+// The zero Router shows "/". Its methods that read where it is (Path,
+// Location, Query, Title, CanGoBack, CanGoForward) are read as signals
+// are: a binding reading them follows the router. Change it on the main
+// thread: from another goroutine, in Context.Post.
+type Router struct {
+	entries []*routeEntry
+	at      int
+	// base numbers entries[0] among all the entries the history had, as
+	// the oldest go.
+	base  int
+	pages uint64
+	// rev changes as the router does, waking what reads it, and made as
+	// it makes and drops pages.
+	rev, made *reactive.Signal[uint64]
+	// live are the pages made, by id, at every level; layouts the parts
+	// of the path the pages holding a Route.View take.
+	live    map[uint64]*routePage
+	layouts map[uint64]int
+}
+
+// routeEntry is an entry of the history: a location of a page.
+type routeEntry struct {
+	loc string // the path, escaped, and the query
+	// pages are the pages showing the entry: View's, then those of each
+	// Route.View inside, given as they are first shown. An entry pushed
+	// shares the pages of the layouts whose part of the path it keeps,
+	// and all of them for the same path with another query.
+	pages []uint64
+}
+
+const (
+	// maxHistory is how many entries a history holds, and keptPages how
+	// many pages of it besides the one shown keep their elements.
+	maxHistory = 100
+	keptPages  = 10
+)
+
+// NewRouter returns a router showing the page at path.
+func NewRouter(path string) *Router {
+	r := &Router{}
+	r.Replace(path)
+	return r
+}
+
+// signal returns the signal that changes with the router.
+func (r *Router) signal() *reactive.Signal[uint64] {
+	if r.rev == nil {
+		r.rev = reactive.NewSignal[uint64](0)
+	}
+	return r.rev
+}
+
+// madeSignal returns the signal that changes as pages are made and
+// dropped, which titles follow.
+func (r *Router) madeSignal() *reactive.Signal[uint64] {
+	if r.made == nil {
+		r.made = reactive.NewSignal[uint64](0)
+	}
+	return r.made
+}
+
+// track subscribes what is being bound to the router's changes.
+func (r *Router) track() { r.signal().Get() }
+
+// changed wakes what follows the router.
+func (r *Router) changed() {
+	s := r.signal()
+	s.Set(s.Peek() + 1)
+}
+
+// current returns the entry shown, "/" for the zero Router.
+func (r *Router) current() *routeEntry {
+	if len(r.entries) == 0 {
+		r.entries, r.at = []*routeEntry{{loc: "/"}}, 0
+	}
+	return r.entries[r.at]
+}
+
+// pageAt returns the page showing entry e at a level, giving it one the
+// first time.
+func (r *Router) pageAt(e *routeEntry, level int) uint64 {
+	for len(e.pages) <= level {
+		r.pages++
+		e.pages = append(e.pages, r.pages)
+	}
+	return e.pages[level]
+}
+
+// resolve returns the location of target, relative to the page shown as
+// a link in a web page is: its path made absolute and clean, and its
+// query. p is the path, escaped.
+func (r *Router) resolve(target string) (loc, p string, ok bool) {
+	ref, err := url.Parse(target)
+	if err != nil {
+		return "", "", false
+	}
+	base := &url.URL{Path: "/"}
+	if len(r.entries) > 0 {
+		base, _ = url.Parse(r.entries[r.at].loc)
+	}
+	u := base.ResolveReference(ref)
+	p = path.Clean("/" + escapeParts(u.EscapedPath()))
+	loc = p
+	if u.RawQuery != "" {
+		loc += "?" + u.RawQuery
+	}
+	return loc, p, true
+}
+
+// escapeParts escapes each part of an escaped path anew, all the same way
+// however they were, an escaped slash staying one.
+func escapeParts(escaped string) string {
+	parts := strings.Split(escaped, "/")
+	for i, s := range parts {
+		if s, err := url.PathUnescape(s); err == nil {
+			u := url.URL{Path: "/" + s}
+			parts[i] = strings.ReplaceAll(u.EscapedPath()[1:], "/", "%2F")
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// shared returns the pages of entry e that an entry of path p, escaped,
+// shares: all of them for the same path, else those of the layouts whose
+// part of the path p keeps.
+func (r *Router) shared(e *routeEntry, p string) []uint64 {
+	if p == escapedPathOf(e.loc) {
+		return slices.Clone(e.pages)
+	}
+	parts, from := pathParts(p), pathParts(escapedPathOf(e.loc))
+	n := 0
+	for n < len(e.pages) {
+		k, ok := r.layouts[e.pages[n]]
+		if !ok || k > len(parts) || k > len(from) || !slices.Equal(parts[:k], from[:k]) {
+			break
+		}
+		n++
+	}
+	return slices.Clone(e.pages[:n])
+}
+
+// Push goes to the page at target, after the page shown, whose later
+// pages it forgets: an absolute path, as "/notes/42", or one relative to
+// the page shown, as a link in a web page, as "?tab=info" or "../". Going
+// to the page shown does nothing. The same path with another query is
+// the same page, keeping its elements, in another entry of the history,
+// and layouts whose part of the path stays stay too.
+func (r *Router) Push(target string) {
+	cur := r.current()
+	loc, p, ok := r.resolve(target)
+	if !ok || loc == cur.loc {
+		return
+	}
+	e := &routeEntry{loc: loc, pages: r.shared(cur, p)}
+	r.entries = append(r.entries[:r.at+1], e)
+	if n := len(r.entries) - maxHistory; n > 0 {
+		r.entries = r.entries[n:]
+		r.base += n
+	}
+	r.at = len(r.entries) - 1
+	r.changed()
+}
+
+// Replace shows the page at target in place of the page shown, in its
+// entry of the history, as after a page moved: Back does not return to
+// the page replaced. The same path with another query is the same page,
+// keeping its elements, as a search page following what is typed.
+func (r *Router) Replace(target string) {
+	loc, p, ok := r.resolve(target)
+	if !ok || len(r.entries) > 0 && r.entries[r.at].loc == loc {
+		return
+	}
+	e := &routeEntry{loc: loc}
+	if len(r.entries) == 0 {
+		r.entries = []*routeEntry{e}
+	} else {
+		e.pages = r.shared(r.entries[r.at], p)
+		r.entries[r.at] = e
+	}
+	r.changed()
+}
+
+// Back shows the page before, if any.
+func (r *Router) Back() { r.Go(-1) }
+
+// Forward shows the page after, which Back left, if any.
+func (r *Router) Forward() { r.Go(1) }
+
+// Go moves n pages through the history: back for a negative n, forward
+// for a positive one, as far as it goes.
+func (r *Router) Go(n int) {
+	r.current()
+	at := max(0, min(r.at+n, len(r.entries)-1))
+	if at != r.at {
+		r.at = at
+		r.changed()
+	}
+}
+
+// CanGoBack reports whether there is a page to go back to, and
+// CanGoForward one to go forward to.
+func (r *Router) CanGoBack() bool { r.track(); return r.at > 0 }
+
+func (r *Router) CanGoForward() bool { r.track(); return r.at < len(r.entries)-1 }
+
+// Path returns the path of the page shown, as "/notes/42", without its
+// query.
+func (r *Router) Path() string { r.track(); return pathOf(r.current().loc) }
+
+// Location returns the path and the query of the page shown, as
+// "/notes/42?tab=info", which Push and Replace take, to show the page
+// again when the app starts.
+func (r *Router) Location() string { r.track(); return r.current().loc }
+
+// Query returns the value of the query parameter name of the page shown,
+// "" if it has none.
+func (r *Router) Query(name string) string { r.track(); return queryOf(r.current().loc, name) }
+
+// Title returns the title of the page shown, as its Route set it: of the
+// innermost page inside layouts that has one.
+func (r *Router) Title() string {
+	r.track()
+	return r.titleOf(r.current())
+}
+
+// titleOf returns the title of entry e.
+func (r *Router) titleOf(e *routeEntry) string {
+	r.madeSignal().Get()
+	for i := len(e.pages) - 1; i >= 0; i-- {
+		if pg := r.live[e.pages[i]]; pg != nil {
+			if t := pg.title.Get(); t != "" {
+				return t
+			}
+		}
+	}
+	return ""
+}
+
+// isPath reports whether a link's target is a path within the app, as
+// "/notes/42", "edit" or "?tab=info", rather than a URL with a scheme.
+func isPath(target string) bool {
+	u, err := url.Parse(target)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == ""
+}
+
+// pathOf returns the path of a location, unescaped.
+func pathOf(loc string) string {
+	if u, err := url.Parse(loc); err == nil {
+		return u.Path
+	}
+	return loc
+}
+
+// escapedPathOf returns the path of a location, escaped.
+func escapedPathOf(loc string) string {
+	if u, err := url.Parse(loc); err == nil {
+		return u.EscapedPath()
+	}
+	return loc
+}
+
+// segmentsOf returns the parts of the path of a location, each unescaped,
+// so that an escaped slash stays inside its part.
+func segmentsOf(loc string) []string {
+	u, err := url.Parse(loc)
+	if err != nil {
+		return nil
+	}
+	parts := pathParts(u.EscapedPath())
+	for i, s := range parts {
+		if p, err := url.PathUnescape(s); err == nil {
+			parts[i] = p
+		}
+	}
+	return parts
+}
+
+// queryOf returns the value of a query parameter of a location.
+func queryOf(loc, name string) string {
+	if u, err := url.Parse(loc); err == nil {
+		return u.Query().Get(name)
+	}
+	return ""
+}
+
+// pathParts returns the parts of a path between slashes.
+func pathParts(p string) []string {
+	p = strings.Trim(p, "/")
+	if p == "" {
+		return nil
+	}
+	return strings.Split(p, "/")
+}
+
+// Route is a page a Router's View makes: Match tells its path apart and
+// Param reads the parts of the path the pattern matched.
+type Route struct {
+	router *Router
+	page   *routePage
+	view   *routeView
+	level  int
+	// segments are the parts of the path, unescaped, from part offset of
+	// the whole path for the pages of a Route.View. params are what the
+	// last pattern matched took, base what the patterns of the layouts
+	// around took, and rest where its {name...} started, -1 without one.
+	segments     []string
+	offset       int
+	params, base [][2]string
+	rest         int
+}
+
+// Path returns the path of the page, as "/notes/42"; in a Route.View, the
+// part of the path its layout leaves, as "/fonts" of "/settings/fonts".
+func (r *Route) Path() string { return "/" + strings.Join(r.segments, "/") }
+
+// Match reports whether the page's path matches pattern, whose parts
+// between slashes are either the same as the path's or wildcards: {name}
+// takes any one part, and {name...}, at the end, the rest of the path,
+// which may be empty. Param returns what they took. A slash at the end of
+// the path or the pattern makes no difference.
+//
+//	case r.Match("/notes/{id}"):        // "/notes/42"
+//	case r.Match("/files/{path...}"):   // "/files", "/files/docs/a.txt"
+func (r *Route) Match(pattern string) bool {
+	parts := pathParts(pattern)
+	var params [][2]string
+	for i, p := range parts {
+		if len(p) < 2 || p[0] != '{' || p[len(p)-1] != '}' {
+			if i >= len(r.segments) || r.segments[i] != p {
+				return false
+			}
+			continue
+		}
+		name := p[1 : len(p)-1]
+		if rest, ok := strings.CutSuffix(name, "..."); ok {
+			if i != len(parts)-1 {
+				panic("ui: {" + name + "} does not end the pattern " + pattern)
+			}
+			params = append(params, [2]string{rest, strings.Join(r.segments[min(i, len(r.segments)):], "/")})
+			r.params, r.rest = params, min(i, len(r.segments))
+			return true
+		}
+		if i >= len(r.segments) {
+			return false
+		}
+		params = append(params, [2]string{name, r.segments[i]})
+	}
+	if len(parts) != len(r.segments) {
+		return false
+	}
+	r.params, r.rest = params, -1
+	return true
+}
+
+// Param returns what the wildcard name of the pattern Match last matched
+// took, unescaped, or of a layout's around, "" if none has it.
+func (r *Route) Param(name string) string {
+	for _, ps := range [2][][2]string{r.params, r.base} {
+		for i := len(ps) - 1; i >= 0; i-- {
+			if ps[i][0] == name {
+				return ps[i][1]
+			}
+		}
+	}
+	return ""
+}
+
+// Query returns the value of the query parameter name of the entry
+// showing the page, "" if it has none. It is read as a signal is: the
+// same page shows the entries of its path with any query, and a binding
+// reading Query follows them.
+func (r *Route) Query(name string) string { return queryOf(r.page.loc.Get(), name) }
+
+// Title names the page: a string, or a function, signal or memo giving
+// one. Router.Title returns it, BackButton and ForwardButton list it, and
+// assistive technology reads it as the page's name. Inside a layout, the
+// title of the page inside names the entry of the history.
+func (r *Route) Title[V StringValue](v V) {
+	bindString(v, func(s string) { r.page.title.Set(s) })
+}
+
+// Page returns the element holding the page, a column filling the router,
+// for its style.
+func (r *Route) Page() Element { return r.page.el }
+
+// routeView shows the pages at a level: the router's, or those inside a
+// layout's page.
+type routeView struct {
+	r      *Router
+	c      *Context
+	box    Element
+	level  int
+	parent *Route
+	fn     func(*Route)
+	// pages are the pages made, shown the one of id shown, the others
+	// hidden.
+	pages map[uint64]*routePage
+	shown uint64
+}
+
+// routePage is a page a view made: its element, what owns its bindings,
+// the location of the entry it last showed and its title, and the element
+// with the keyboard focus as it went out of sight.
+type routePage struct {
+	id       uint64
+	view     *routeView
+	el       Element
+	owner    *reactive.Owner
+	loc      *reactive.Signal[string]
+	title    *reactive.Signal[string]
+	focus    nodeID
+	focusGen uint32
+}
+
+// pageStyle returns the style of the element holding a page.
+func pageStyle() Style { return Style{Grow: 1, AlignSelf: Stretch, MinWidth: Px(0), MinHeight: Px(0)} }
+
+// View shows the page shown with fn, in a column taking the room it is
+// given, and returns the column. fn runs once for each page, as it first
+// shows, making its elements in the page's own column.
+func (r *Router) View(c *Context, fn func(r *Route)) Element {
+	linkNavigate = routeLink
+	box := Column(c).baseStyle(pageStyle())
+	r.keys(c)
+	newRouteView(c, r, box, nil, fn)
+	return box
+}
+
+// View shows the pages of the rest of the path, which the {name...}
+// wildcard of the pattern Match matched last took, with fn, in a column
+// taking the room it is given, and returns the column: the page holding
+// it is a layout, as a page of settings with a list of its sections
+// around the section shown. The layout stays as the pages inside change,
+// keeping its elements, and they keep theirs in the history and take the
+// focus as the router's pages do. Their patterns match the rest of the
+// path, and Param returns the wildcards of the layout's pattern too:
+//
+//	case r.Match("/settings/{section...}"):
+//		app.settingsSidebar(c)
+//		r.View(c, func(r *ui.Route) {
+//			switch {
+//			case r.Match("/general"):
+//				app.general(c)
+//			case r.Match("/fonts"):
+//				app.fonts(c)
+//			}
+//		})
+//
+// View panics when the pattern Match matched last has no {name...}.
+func (r *Route) View(c *Context, fn func(r *Route)) Element {
+	if r.rest < 0 {
+		panic("ui: Route.View with no {name...} in the pattern matched")
+	}
+	rt := r.router
+	if rt.layouts == nil {
+		rt.layouts = map[uint64]int{}
+	}
+	rt.layouts[r.page.id] = r.offset + r.rest
+	box := Column(c).baseStyle(pageStyle())
+	newRouteView(c, rt, box, r, fn)
+	return box
+}
+
+// newRouteView shows the pages of a level in box, following the router.
+func newRouteView(c *Context, r *Router, box Element, parent *Route, fn func(*Route)) {
+	v := &routeView{r: r, c: c, box: box, parent: parent, fn: fn, pages: map[uint64]*routePage{}}
+	if parent != nil {
+		v.level = parent.level + 1
+	}
+	reactive.OnCleanup(func() {
+		for _, pg := range v.pages {
+			v.drop(pg)
+		}
+	})
+	reactive.NewEffect(func() {
+		r.track()
+		reactive.Untrack(func() struct{} { v.update(); return struct{}{} })
+	})
+}
+
+// update shows the page of the entry shown, if the view shows it: a
+// layout's view only while its layout shows.
+func (v *routeView) update() {
+	r, e := v.r, v.c.e
+	cur := r.current()
+	if v.parent != nil && (len(cur.pages) < v.level || cur.pages[v.level-1] != v.parent.page.id) {
+		return
+	}
+	id := r.pageAt(cur, v.level)
+	if pg := v.pages[id]; pg != nil && id == v.shown {
+		pg.loc.Set(cur.loc)
+		return
+	}
+	old := v.pages[v.shown]
+	// The focus moves into the page that shows when it was in the view or
+	// nowhere; outside, as in a sidebar choosing the pages, it stays.
+	moving := e.focused == 0 || e.within(e.focused, v.box.id)
+	if old != nil {
+		if e.focused != 0 && e.within(e.focused, old.el.id) {
+			old.focus, old.focusGen = e.focused, e.n(e.focused).gen
+		}
+		old.el.Hidden(true)
+	}
+	pg := v.pages[id]
+	if pg == nil {
+		pg = v.make(id, cur)
+	} else {
+		pg.loc.Set(cur.loc)
+		pg.el.Hidden(false)
+	}
+	v.shown = id
+	v.keep(cur)
+	if old == nil || !moving {
+		// The first page shows as the view does: the focus is the app's.
+		return
+	}
+	switch f := pg.focus; {
+	case f != 0 && int(f) < len(e.nodes) && e.n(f).gen == pg.focusGen && e.n(f).flags&flagRemoved == 0 && e.within(f, pg.el.id):
+		e.setFocus(f, e.focusVisible)
+	case e.focused != 0 && e.within(e.focused, pg.el.id):
+		// An element of the page took it as the page was made.
+	default:
+		e.setFocus(pg.el.id, false)
+	}
+}
+
+// make makes the page id, showing entry cur.
+func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
+	r, c, e := v.r, v.c, v.c.e
+	pg := &routePage{id: id, view: v, owner: reactive.NewRoot(),
+		loc: reactive.NewSignal(cur.loc), title: reactive.NewSignal("")}
+	route := &Route{router: r, page: pg, view: v, level: v.level, rest: -1}
+	if p := v.parent; p != nil {
+		route.offset = p.offset + p.rest
+		route.base = append(slices.Clip(p.base), p.params...)
+	}
+	segments := segmentsOf(cur.loc)
+	route.segments = segments[min(route.offset, len(segments)):]
+	v.pages[id] = pg
+	if r.live == nil {
+		r.live = map[uint64]*routePage{}
+	}
+	r.live[id] = pg
+	defer func() { m := r.madeSignal(); m.Set(m.Peek() + 1) }()
+	pg.owner.Run(func() {
+		c.in(v.box.id, 0, func() {
+			pg.el = Column(c).baseStyle(pageStyle())
+			e.x(pg.el.id).widget = pg
+			pg.el.Label(pg.title).OnKey(func(k KeyEvent) bool { return v.tab(pg, k) })
+			pg.el.Children(func() { v.fn(route) })
+		})
+	})
+	return pg
+}
+
+// tab moves the focus from the page itself, which takes it as it shows:
+// Tab goes into it, Shift+Tab before it.
+func (v *routeView) tab(pg *routePage, k KeyEvent) bool {
+	e := v.c.e
+	if k.Key != KeyTab || k.Mods&^Shift != 0 || e.focused != pg.el.id {
+		return false
+	}
+	order, start, _ := e.tabOrder(pg.el.id)
+	if len(order) == 0 {
+		return true
+	}
+	to := start // the first inside, or after it
+	if k.Mods&Shift != 0 {
+		to = start - 1
+	}
+	to = (to + len(order)) % len(order)
+	e.setFocus(order[to], true)
+	e.reveal(order[to])
+	return true
+}
+
+// keep keeps the pages of the entries nearest the one shown, up to
+// keptPages besides it, and drops the others: of a layout's view, those
+// inside the same layout.
+func (v *routeView) keep(cur *routeEntry) {
+	r := v.r
+	kept := map[uint64]bool{v.shown: true}
+	n := 0
+	for d := 1; n < keptPages && (r.at-d >= 0 || r.at+d < len(r.entries)); d++ {
+		for _, i := range [2]int{r.at - d, r.at + d} {
+			if i < 0 || i >= len(r.entries) || n == keptPages {
+				continue
+			}
+			e := r.entries[i]
+			if len(e.pages) <= v.level || v.level > 0 && e.pages[v.level-1] != cur.pages[v.level-1] {
+				continue
+			}
+			if p := e.pages[v.level]; !kept[p] {
+				kept[p] = true
+				n++
+			}
+		}
+	}
+	for id, pg := range v.pages {
+		if !kept[id] {
+			v.drop(pg)
+		}
+	}
+}
+
+// drop removes a page and what it made.
+func (v *routeView) drop(pg *routePage) {
+	pg.owner.Dispose()
+	if pg.el.Valid() {
+		v.c.e.remove(pg.el.id)
+	}
+	delete(v.pages, pg.id)
+	if v.r.live[pg.id] == pg {
+		delete(v.r.live, pg.id)
+	}
+	delete(v.r.layouts, pg.id)
+}
+
+// keys goes back and forward with the keys that do, anywhere in the
+// window but in an element that takes them.
+func (r *Router) keys(c *Context) {
+	back, forward := [2]Key{KeyBack, KeyLeft}, [2]Key{KeyForward, KeyRight}
+	mods := Alt
+	if platform.MacKeys {
+		back[1], forward[1], mods = KeyBracketLeft, KeyBracketRight, Super
+	}
+	Shortcut(c, 0, back[0], r.Back)
+	Shortcut(c, mods, back[1], r.Back)
+	Shortcut(c, 0, forward[0], r.Forward)
+	Shortcut(c, mods, forward[1], r.Forward)
+}
+
+// linkNavigate goes to url in the router whose page holds the link id, and
+// reports whether there is one: a Link to a path goes through it. It is
+// set as a router first shows, so that apps without one do without it.
+var linkNavigate func(e *engine, id nodeID, url string) bool
+
+// routeLink is linkNavigate.
+func routeLink(e *engine, id nodeID, target string) bool {
+	if !isPath(target) {
+		return false
+	}
+	pg, _ := widgetOf[*routePage](e, id)
+	if pg == nil {
+		return false
+	}
+	pg.view.r.Push(target)
+	return true
+}
+
+// BackButton returns a button going back in r's history, disabled at its
+// start, as in the toolbar of Finder or a browser. ForwardButton goes
+// forward again.
+func BackButton(c *Context, r *Router) Element { return historyButton(c, r, -1) }
+
+// ForwardButton returns a button going forward in r's history, as
+// BackButton goes back.
+func ForwardButton(c *Context, r *Router) Element { return historyButton(c, r, 1) }
+
+func historyButton(c *Context, r *Router, d int) Element {
+	label, can, dir := "Back", r.CanGoBack, chevronLeft
+	if d > 0 {
+		label, can, dir = "Forward", r.CanGoForward, chevronRight
+	}
+	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
+	b.Disabled(func() bool { return !can() })
+	b.OnClick(func() { r.Go(d) })
+	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })
+	return b
+}

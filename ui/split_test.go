@@ -1,0 +1,142 @@
+package ui
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+)
+
+// splitPanes returns the boxes of a split's panes, labeled a and b.
+func splitPanes(t *testing.T, tt *Tester) (Rect, Rect) {
+	t.Helper()
+	return box(t, tt, "a"), box(t, tt, "b")
+}
+
+func TestSplit(t *testing.T) {
+	size := NewSignal[float32](120)
+	var sp *SplitElement
+	tt := NewTester(func(c *Context) {
+		sp = Split(c, size,
+			func() { Box(c).Label("a").Style(Style{Width: Fill, Height: Fill}) },
+			func() {
+				Box(c).Label("b").Style(Style{Width: Fill, Height: Fill}).Children(func() {
+					for i := range 30 {
+						Textf(c, "Line %d", i)
+					}
+				})
+			})
+		sp.Style(Style{Width: Fill, Height: Fill})
+		sp.Reset(200)
+	}, 500, 300)
+	tt.Frame()
+	a, b := splitPanes(t, tt)
+	if a.W != 120 || b.X != 121 || b.W != 379 {
+		t.Fatalf("panes %v and %v", a, b)
+	}
+	// Dragging the divider resizes the panes; the texts in the second are
+	// not shaped again (their width changes, their lines don't).
+	before := tt.Stats()
+	tt.Drag(Point{120.5, 150}, Point{180.5, 150})
+	tt.Frame()
+	if size.Peek() != 180 {
+		t.Fatalf("dragged 60 to %v", size.Peek())
+	}
+	a, b = splitPanes(t, tt)
+	if a.W != 180 || b.X != 181 {
+		t.Fatalf("after the drag, panes %v and %v", a, b)
+	}
+	if d := diff(tt.Stats(), before); d.Made != 0 || d.Painted > 50 {
+		t.Errorf("a drag: %+v", d)
+	}
+	// It stops 40 DIPs from either edge.
+	tt.Drag(Point{180.5, 150}, Point{490, 150})
+	tt.Frame()
+	if size.Peek() != 500-1-40 {
+		t.Errorf("dragged to the end: %v", size.Peek())
+	}
+	// The arrows move it, once it has the focus, as a press gives it.
+	tt.Key(0, KeyLeft)
+	if size.Peek() != 449 {
+		t.Errorf("Left: %v", size.Peek())
+	}
+	// A double click puts it back where Reset says.
+	r := box(t, tt, "a")
+	tt.ClickCount(Point{r.W + 0.5, 150}, 2)
+	tt.Frame()
+	if size.Peek() != 200 {
+		t.Errorf("double click: %v", size.Peek())
+	}
+	// With less room, the first pane gives way, keeping the size.
+	tt.Resize(150, 300)
+	tt.Frame()
+	a, b = splitPanes(t, tt)
+	if a.W != 150-1-40 || b.W != 40 || size.Peek() != 200 {
+		t.Errorf("narrow: panes %v and %v, size %v", a, b, size.Peek())
+	}
+	tt.Resize(500, 300)
+	tt.Frame()
+	if a, _ := splitPanes(t, tt); a.W != 200 {
+		t.Errorf("wide again: %v", a)
+	}
+	n := accessNode(t, tt.Access(), platform.RoleSplitter, "Divider")
+	if n.Now != 200 || n.Min != 40 || n.Max != 459 {
+		t.Errorf("the divider for assistive technology: %+v", n)
+	}
+}
+
+func TestSplitOptions(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		make  func(c *Context, size *Signal[float32], first, second func()) *SplitElement
+		size  float32
+		apply func(*SplitElement)
+		a, b  Rect
+	}{
+		{"second", Split, 100, func(s *SplitElement) { s.Second() }, Rect{0, 0, 399, 200}, Rect{400, 0, 100, 200}},
+		{"gap", Split, 100, func(s *SplitElement) { s.Gap(8) }, Rect{0, 0, 100, 200}, Rect{108, 0, 392, 200}},
+		{"flush", Split, 100, func(s *SplitElement) { s.Gap(0) }, Rect{0, 0, 100, 200}, Rect{100, 0, 400, 200}},
+		{"percent", SplitPercent, 25, func(*SplitElement) {}, Rect{0, 0, 124.75, 200}, Rect{125.75, 0, 374.25, 200}},
+		{"vertical", SplitVertical, 50, func(*SplitElement) {}, Rect{0, 0, 500, 50}, Rect{0, 51, 500, 149}},
+		{"vertical percent", SplitVerticalPercent, 50, func(*SplitElement) {}, Rect{0, 0, 500, 99.5}, Rect{0, 100.5, 500, 99.5}},
+		{"first max", Split, 300, func(s *SplitElement) { s.Limits(SplitLimits{FirstMax: 200}) }, Rect{0, 0, 200, 200}, Rect{201, 0, 299, 200}},
+		{"second max", Split, 100, func(s *SplitElement) { s.Limits(SplitLimits{SecondMax: 250}) }, Rect{0, 0, 249, 200}, Rect{250, 0, 250, 200}},
+		{"second min", Split, 450, func(s *SplitElement) { s.Limits(SplitLimits{SecondMin: 100}) }, Rect{0, 0, 399, 200}, Rect{400, 0, 100, 200}},
+	} {
+		size := NewSignal(c.size)
+		tt := NewTester(func(cx *Context) {
+			s := c.make(cx, size,
+				func() { Box(cx).Label("a").Style(Style{Width: Fill, Height: Fill}) },
+				func() { Box(cx).Label("b").Style(Style{Width: Fill, Height: Fill}) },
+			)
+			s.Style(Style{Width: Fill, Height: Fill})
+			c.apply(s)
+		}, 500, 200)
+		tt.Frame()
+		if a, b := splitPanes(t, tt); a != c.a || b != c.b {
+			t.Errorf("%s: panes %v and %v, want %v and %v", c.name, a, b, c.a, c.b)
+		}
+	}
+	_ = fmt.Sprint
+}
+
+func TestSplitSecondDrag(t *testing.T) {
+	size := NewSignal[float32](100)
+	tt := NewTester(func(c *Context) {
+		Split(c, size,
+			func() { Box(c).Label("a").Style(Style{Width: Fill, Height: Fill}) },
+			func() { Box(c).Label("b").Style(Style{Width: Fill, Height: Fill}) },
+		).Second().Style(Style{Width: Fill, Height: Fill})
+	}, 500, 200)
+	tt.Frame()
+	// Toward the end, the second pane, which the size measures, shrinks.
+	tt.Drag(Point{399.5, 100}, Point{429.5, 100})
+	tt.Frame()
+	if size.Peek() != 70 {
+		t.Errorf("dragged 30 toward the end: %v", size.Peek())
+	}
+	tt.Key(0, KeyLeft)
+	if size.Peek() != 80 {
+		t.Errorf("Left: %v", size.Peek())
+	}
+}

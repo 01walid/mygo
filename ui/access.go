@@ -41,6 +41,18 @@ const (
 	RoleTree             = platform.RoleTree
 	RoleTreeItem         = platform.RoleTreeItem
 	RoleGrid             = platform.RoleGrid
+	// The roles of navigation and structure.
+	RoleTabList    = platform.RoleTabList
+	RoleTab        = platform.RoleTab
+	RoleTabPanel   = platform.RoleTabPanel
+	RoleRadioGroup = platform.RoleRadioGroup
+	RoleRadio      = platform.RoleRadio
+	RoleSplitter   = platform.RoleSplitter
+	RoleToolbar    = platform.RoleToolbar
+	RoleDisclosure = platform.RoleDisclosure
+	RoleNavigation = platform.RoleNavigation
+	RoleMeter      = platform.RoleMeter
+	RoleStepper    = platform.RoleStepper
 )
 
 // accessTree describes the window to assistive technology: the nodes
@@ -77,6 +89,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			if n.state&stateChecked != 0 {
 				an.States |= platform.AccessChecked
+			}
+			if x := e.ext[id]; x != nil {
+				if d, ok := x.widget.(accessDescriber); ok {
+					d.describe(&an)
+				}
 			}
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1

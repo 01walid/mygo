@@ -61,7 +61,14 @@ Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 textedit.go, a paragraph at a time), `RichText` with `Spans`,
 `Element.Selectable` (within one text), `Link`, `NumberInput`,
 `DecimalInput`, `ScrollView`, `Divider`, `Spacer`; `Image`, `Icon`,
-`Bitmap`, `SVG`; `examples/counter-native`;
+`Bitmap`, `SVG`; navigation and
+structure: `Router` (history, params, layouts with `Route.View`, pages
+kept hidden near the one shown, focus, Links to paths), `BackButton`,
+`ForwardButton`, `Tabs` with `TabPanels`, `Segmented`, `Sidebar` with
+`SidebarSection`, `SidebarItem` and `Badge`, `Split` (and its vertical
+and percent kinds, `Reset`, `Second`, `Gap`, `Limits`), `Toolbar`,
+`Collapsible`, `Accordion`, `Breadcrumbs`, `Stepper`, `Meter`, `Rating`,
+`Avatar`; `examples/counter-native`;
 `native/internal/roundtrip/app`. Overlays: the engine's layers
 (`ui/layer.go`: anchored and window-filling roots above the view, modal
 ones holding the pointer, the focus, the shortcuts and assistive
@@ -105,8 +112,16 @@ To port, in waves:
    submenu; enter and exit motion (with Motion); toasts read out by
    screen readers.
 2. **Motion**: transitions and springs of style properties, content
-   transitions, presence (exits that animate). **Navigation**: `Router`,
-   tabs, sidebar, split, toolbar, breadcrumbs. **Drawing**: paths, gradients, per-corner radii, transforms,
+   transitions, presence (exits that animate). **Navigation**, what
+   the first port left: the router's transitions (slide, fade, match)
+   and its phones' system stack (`SystemStack`, `HideTabs`, swipe back),
+   the browser's history (router_js.go), announcing a page's title to
+   screen readers as it shows, the history buttons' menu of pages, a
+   toolbar's overflow menu (it waits for menus), a sidebar's item
+   chosen as assistive technology focuses it, collapsibles opening and
+   closing with motion, a stepper repeating while held, the bases
+   without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
+   `AccordionBase`), and right to left. **Drawing**: paths, gradients, per-corner radii, transforms,
    shadows, materials, the web view in native UI, drag and drop, file
    drops.
 3. The subpackages (`ui/editor`, `ui/richtext`, `ui/markdown`,
