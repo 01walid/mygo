@@ -303,6 +303,21 @@ farm's sprites take no tint (images have none in the scene): the night
 is a shade over the world. `Input.Focused` turns false when another
 element takes the keyboard, not when the window loses it.
 
+- The vocabulary of looks moves to package `style`
+  (`github.com/egoist/mygo/style`, imported as `s` in examples and docs)
+  (2026-12-03, user): `Style`, lengths (`Fill`, `Auto`, `Px`,
+  `Percent`), `Pad`/`Edges`, `Shadow`, `Pose`, `Frac`, `Horizontal`
+  and `Vertical`, positions, overflows, weights, cursors, colors
+  (`Color`, `RGB`, `Hex`, `LightDark`, `Transparent`) and themes
+  (`Theme`, `LightTheme`, `DarkTheme`, `Palette`). One alignment type
+  serves `Align`, `Justify`, `AlignSelf` and `TextAlign`: `Start`,
+  `Center`, `End`, `Stretch`, `SpaceBetween`, `SpaceAround`,
+  `SpaceEvenly`, a value that means nothing for a field acting as
+  `Start`. `Transition` stays in `ui` (`Transition: &ui.Transition{}`),
+  so that apps without one do not link the code that animates. `ui`
+  does not alias the names that moved. Done once the ports under way
+  land, by one rewrite of everything.
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
