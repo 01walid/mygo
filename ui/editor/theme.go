@@ -196,7 +196,8 @@ func mixLab(a, b ui.Color, t float32) ui.Color {
 		v = gamut.Encode(max(0, min(v, 1)))
 		return uint8(v*255 + 0.5)
 	}
-	return ui.Color{R: enc(r), G: enc(g), B: enc(bb), A: uint8(float32(a.A)*(1-t) + float32(b.A)*t + 0.5)}
+	// A color made with RGBA, which styles take as set.
+	return ui.RGBA(enc(r), enc(g), enc(bb), (float32(a.A)*(1-t)+float32(b.A)*t)/255)
 }
 
 // diffColors are the tints of changes over a background.

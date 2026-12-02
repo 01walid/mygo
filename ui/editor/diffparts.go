@@ -65,7 +65,7 @@ func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
 	})
 	bar.Children(func() {
 		if s.Lines == 0 {
-			st := ui.Style{Font: s.Font().Family, FontSize: s.Font().Size - 1, TextColor: ui.Palette.TextMuted, NoWrap: true}
+			st := ui.Style{Font: s.Font().Family, FontSize: s.Font().Size - 1, TextColor: ui.Palette.TextMuted, MaxLines: 1}
 			if s.oldWidth > 0 {
 				// Cut at the line between the sides.
 				st.MaxWidth = ui.Px(max(s.oldWidth-pad-24, 1))

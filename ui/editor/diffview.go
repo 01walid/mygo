@@ -98,6 +98,12 @@ type DiffState struct {
 	// split view leaves the room empty.
 	Annotations      []DiffAnnotation
 	RenderAnnotation func(c *ui.Context, a DiffAnnotation)
+	// OnView runs as a frame lays the diff out with its view elsewhere
+	// than the last told: scrolled (ScrollY), resized (ViewportHeight),
+	// or the diff grown or shrunk (LineTop of a side's count of lines),
+	// as a minimap beside it follows it by painting again. It runs as the
+	// frame lays out, before it paints.
+	OnView func()
 
 	// RenderSeparator, RenderHunkActions and RenderGutterButton build the
 	// viewer's separators, the actions on a change and the gutter's
@@ -172,6 +178,9 @@ type DiffState struct {
 	width, height float32
 	elems         map[string]*elemNode
 	partsPass     int
+	// viewed is the view OnView was last told of: ScrollY,
+	// ViewportHeight and the height of the whole diff.
+	viewed [3]float64
 }
 
 // DiffLayout is how a diff viewer lays out its two texts.

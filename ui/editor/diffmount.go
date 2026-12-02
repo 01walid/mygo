@@ -62,7 +62,9 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	}
 	root.Children(func() {
 		// The sides, what is over their lines, their bars, and the
-		// divider's handle, from the bottom up.
+		// divider's handle, from the bottom up: the handle draws the line
+		// again over the separators, which span the sides, as the line
+		// crosses them. The line comes between the sides, for Tab.
 		if d.Layout == DiffUnified {
 			d.oldView.setBuffer(d.Old)
 			d.oldView.sync(nil)
@@ -91,8 +93,13 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 			continue
 		}
 		ed.beforePlace = func(w, h float32) { d.placing(ed, w, h) }
-		ed.afterPlace = func() { d.placeParts() }
 		old := i == 0
+		ed.afterPlace = func() {
+			d.placeParts()
+			if !old {
+				d.tellView()
+			}
+		}
 		ed.focusHook = func(on bool) {
 			if on {
 				d.oldActive = old
@@ -122,6 +129,23 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 		d.elems = nil
 	})
 	return root
+}
+
+// tellView runs OnView when the view moved since it last ran.
+func (d *DiffState) tellView() {
+	if d.OnView == nil {
+		return
+	}
+	h := d.eds[1].view.heights.total()
+	if d.Layout != DiffUnified {
+		h = max(h, d.eds[0].view.heights.total())
+	}
+	v := [3]float64{d.ScrollY(), d.ViewportHeight(), h}
+	if v == d.viewed {
+		return
+	}
+	d.viewed = v
+	d.OnView()
 }
 
 // diffMountHook, in tests, hears of the viewers mounted.
@@ -316,7 +340,19 @@ func (d *DiffState) mountDivider(c *ui.Context) ui.Element {
 func (d *DiffState) mountGrip(c *ui.Context) ui.Element {
 	var grab float32
 	held, move, div := d.held, d.move, d.divider
-	return ui.Box(c).Style(ui.Style{Cursor: ui.CursorResizeEW}).OnPointer(func(ev ui.PointerEvent) {
+	grip := ui.Box(c).Style(ui.Style{Cursor: ui.CursorResizeEW})
+	grip.Children(func() {
+		// The line, over the separators spanning the sides, as the
+		// divider is under them.
+		ui.Box(c).Style(func() ui.Style {
+			bg := ui.Palette.Border
+			if held.Get() {
+				bg = ui.Palette.Accent
+			}
+			return ui.Style{Position: ui.Absolute, Left: ui.Px((dividerGrip - 1) / 2), Top: ui.Px(0), Bottom: ui.Px(0), Width: ui.Px(1), Background: bg}
+		})
+	})
+	return grip.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			grab = ev.Window.X
@@ -418,7 +454,9 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 			key = fmt.Sprint("separator ", g.a, " ", s.Lines, " ", s.First, s.Last)
 		case blockHeader:
 			s.Header, _ = b.id.(string)
-			key = fmt.Sprint("header ", b.hunk, " ", s.Header)
+			// Made again as the line between the sides moves, which cuts
+			// its text.
+			key = fmt.Sprint("header ", b.hunk, " ", s.Header, " ", s.oldWidth)
 		default:
 			return
 		}
