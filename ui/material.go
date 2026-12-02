@@ -28,6 +28,9 @@ func (c *Context) Vibrancy() Reader[bool] {
 	h, ok := e.host.(materialHost)
 	m := reactive.NewSignal(ok && h.vibrancy())
 	e.material = m
+	if ok {
+		h.watchMaterial(e.materialChanged)
+	}
 	return m
 }
 
@@ -55,6 +58,8 @@ func (c *Context) Root() Element {
 // a material.
 type materialHost interface {
 	vibrancy() bool
+	// watchMaterial has fn run when the material may have changed.
+	watchMaterial(fn func())
 }
 
 func (h *windowHost) vibrancy() bool {
@@ -62,7 +67,18 @@ func (h *windowHost) vibrancy() bool {
 	return ok && s.ShowsMaterial()
 }
 
-func (h *testHost) vibrancy() bool { return h.plat.material }
+// watchMaterial looks again at the material as the window is invalidated,
+// as mygo.Window.SetVibrancy does.
+func (h *windowHost) watchMaterial(fn func()) {
+	e := h.e
+	h.conn.Changed = func() {
+		fn()
+		e.wake()
+	}
+}
+
+func (h *testHost) vibrancy() bool       { return h.plat.material }
+func (h *testHost) watchMaterial(func()) {}
 
 // SetVibrancy says whether the window shows its material where the view
 // draws no background (Context.Vibrancy), as a window made with one does.
