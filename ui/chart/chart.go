@@ -1,0 +1,361 @@
+// Package chart builds charts in native UI without a look of their own,
+// as headless libraries do on the web: scales that map data onto a plot
+// and pick round ticks, a plot with axes around it, marks that are
+// elements you style as any other, paths of lines, areas and pie slices
+// for Draw functions, stacking, downsampling, and a selection that the
+// pointer and the keyboard move.
+//
+//	x := chart.NewBand(months...).Padding(0.3, 0.15)
+//	y := chart.NewLinear(0, 120).Nice(4)
+//	chart.Plot(c, chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(), Gap: 6}, func(area ui.Element) {
+//		for i, v := range sales {
+//			chart.Rect(c, x.Band(i), y.Span(0, v)).Style(ui.Style{Background: ui.Palette.Accent, Radius: 4})
+//		}
+//	}).Style(ui.Style{Height: ui.Px(200)})
+//
+// Positions along a plot are fractions of it, from 0 to 1: along x from its
+// left edge, and along y from its bottom up, the way values grow. Marks
+// place themselves in percentages of the plot, so they follow it as it
+// resizes without being made again; Draw functions get the plot's box,
+// and X and Y turn fractions into points in it.
+//
+// Data that changes often, as a stream of samples, draws best in the
+// area's Draw function, with Line, Area or Painter.StrokePolyline: have
+// the area repaint as the data changes, which paints the plot alone.
+//
+//	area.Draw(func(p *ui.Painter, r ui.Rect) { p.StrokePath(chart.Line(r, xs, ys, chart.CurveLinear), 2, blue) })
+//	ui.Effect(func() { samples.Get(); area.Repaint() })
+package chart
+
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Side is a side of a plot, where an axis goes.
+type Side int
+
+const (
+	Left Side = iota
+	Right
+	Top
+	Bottom
+)
+
+// Axes are the ticks along the sides of a plot, whose labels go beside it:
+// a scale's Ticks, or ticks of your own.
+type Axes struct {
+	Left, Right, Top, Bottom []Tick
+	// Label makes the label of a tick on a side, centered on the tick;
+	// nil shows its Label as text on one line. Labels of the top and
+	// bottom axes are as high as their first.
+	Label func(side Side, t Tick)
+	// Gap is the room between the labels and the area, in DIPs.
+	Gap float32
+}
+
+// Plot makes a plot with the axes around it, and returns it to style, as
+// with a height: build makes what goes in its area, the middle of it,
+// which it gets to style too, as with a background or a Draw function
+// painting grid lines, and to add marks to.
+//
+//	chart.Plot(c, chart.Axes{Left: y.Ticks(5), Gap: 8}, func(area ui.Element) {
+//		area.Draw(func(p *ui.Painter, r ui.Rect) {
+//			for _, tick := range y.Ticks(5) {
+//				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, ui.Palette.Border)
+//			}
+//		})
+//	}).Style(ui.Style{Height: ui.Px(160)})
+//
+// Name the plot's area for assistive technology with Label.
+func Plot(c *ui.Context, axes Axes, build func(area ui.Element)) ui.Element {
+	label, ghostLabel := axes.Label, axes.Label
+	if label == nil {
+		label = func(_ Side, t Tick) { ui.Text(c, t.Label).Style(ui.Style{NoWrap: true}) }
+		// A line of the labels' text, without words to read.
+		ghostLabel = func(Side, Tick) { ui.Text(c, "\u00a0").Style(ui.Style{NoWrap: true}) }
+	}
+	// A row of the left axis, the middle and the right axis. The axes'
+	// columns leave room above and below them as high as the top and
+	// bottom axes, with a ghost of their first label.
+	root := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Align: ui.Stretch, Gap: axes.Gap})
+	root.Children(func() { plotRow(c, axes, label, ghostLabel, build) })
+	return root
+}
+
+// plotRow makes the axes and the area of a plot.
+func plotRow(c *ui.Context, axes Axes, label, ghostLabel func(Side, Tick), build func(area ui.Element)) {
+	gap := axes.Gap
+	side := func(s Side, ticks []Tick) {
+		ui.Column(c).Style(ui.Style{Gap: gap}).Children(func() {
+			ghost(c, axes.Top, Top, ghostLabel)
+			axis(c, s, ticks, label).Style(ui.Style{Grow: 1})
+			ghost(c, axes.Bottom, Bottom, ghostLabel)
+		})
+	}
+	if len(axes.Left) > 0 {
+		side(Left, axes.Left)
+	}
+	ui.Column(c).Style(ui.Style{Grow: 1, Gap: gap, MinWidth: ui.Px(0)}).Children(func() {
+		if len(axes.Top) > 0 {
+			axis(c, Top, axes.Top, label)
+		}
+		area := ui.Box(c).BaseStyle(ui.Style{Grow: 1, MinHeight: ui.Px(0)})
+		area.Children(func() { build(area) })
+		if len(axes.Bottom) > 0 {
+			axis(c, Bottom, axes.Bottom, label)
+		}
+	})
+	if len(axes.Right) > 0 {
+		side(Right, axes.Right)
+	}
+}
+
+// ghost makes the room a top or bottom axis takes beside the left and
+// right ones: an invisible copy of its first label, or of a line of text
+// for labels of text.
+func ghost(c *ui.Context, ticks []Tick, s Side, label func(Side, Tick)) {
+	if len(ticks) == 0 {
+		return
+	}
+	ui.Column(c).Style(ui.Style{Width: ui.Px(0), Opacity: ui.Frac(0)}).Children(func() {
+		label(s, ticks[0])
+	})
+}
+
+// axis lays out the labels of ticks along a side of the plot: each in a
+// box of no width (or height) at its tick, which centers it there, with
+// spaces between them that grow by the fractions of the plot between the
+// ticks. The labels stay in the layout, so the axis is as wide (or as
+// high) as they need.
+func axis(c *ui.Context, side Side, ticks []Tick, label func(Side, Tick)) ui.Element {
+	vertical := side == Left || side == Right
+	// Where each tick is from the axis's start: the left, or the top.
+	pos := func(t Tick) float32 {
+		if vertical {
+			return 1 - t.At
+		}
+		return t.At
+	}
+	sorted := slices.Clone(ticks)
+	slices.SortStableFunc(sorted, func(a, b Tick) int {
+		switch pa, pb := pos(a), pos(b); {
+		case pa < pb:
+			return -1
+		case pa > pb:
+			return 1
+		}
+		return 0
+	})
+	const eps = 1e-4
+	var e ui.Element
+	if vertical {
+		e = ui.Column(c)
+	} else {
+		e = ui.Row(c)
+	}
+	// What is beside the area takes the size of its labels; what grows
+	// is the spaces between them, which shrink to nothing at once.
+	space := func(grow float32) {
+		ui.Box(c).Style(ui.Style{Grow: max(grow, 1e-6), Width: ui.Px(0), Height: ui.Px(0)})
+	}
+	return e.Children(func() {
+		prev := float32(0)
+		for _, t := range sorted {
+			p := pos(t)
+			if p < -eps || p > 1+eps {
+				continue
+			}
+			p = max(prev, min(1, p))
+			space(p - prev)
+			var slot ui.Style
+			switch side {
+			case Left:
+				slot = ui.Style{Direction: ui.Horizontal, Height: ui.Px(0), Align: ui.Center, Justify: ui.JustifyEnd, NoShrink: true}
+			case Right:
+				slot = ui.Style{Direction: ui.Horizontal, Height: ui.Px(0), Align: ui.Center, NoShrink: true}
+			case Top:
+				slot = ui.Style{Width: ui.Px(0), Align: ui.Center, Justify: ui.JustifyEnd, NoShrink: true}
+			default:
+				slot = ui.Style{Width: ui.Px(0), Align: ui.Center, NoShrink: true}
+			}
+			ui.Box(c).Style(slot).Children(func() { label(side, t) })
+			prev = p
+		}
+		space(1 - prev)
+	})
+}
+
+// percent turns a fraction into a percentage of the plot.
+func percent(f float32) ui.Length { return ui.Percent(100 * f) }
+
+// RectStyle is the style placing a mark over the stretch x along the plot
+// and y up it, as Rect places it: return it from a function of signals,
+// with a look merged over it, for a mark that follows them.
+//
+//	ui.Box(c).Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, v.Get())).With(bar) })
+func RectStyle(x, y Span) ui.Style {
+	x0, x1 := min(x.Lo, x.Hi), max(x.Lo, x.Hi)
+	y0, y1 := min(y.Lo, y.Hi), max(y.Lo, y.Hi)
+	return ui.Style{Position: ui.Absolute, Left: percent(x0), Width: percent(x1 - x0),
+		Top: percent(1 - y1), Height: percent(y1 - y0)}
+}
+
+// Rect places a mark over the stretch x along the plot and y up it, as a
+// bar, a band of a range or a cell of a heat map: an element in the plot's
+// area, which you style as any other, and name for assistive technology.
+// Make it in the function of Plot.
+//
+//	chart.Rect(c, x.Band(i), y.Span(0, v)).Style(ui.Style{Background: ui.Palette.Accent, Radius: 4}).Tooltip(label)
+func Rect(c *ui.Context, x, y Span) ui.Element {
+	return ui.Box(c).BaseStyle(RectStyle(x, y))
+}
+
+// Anchor makes what build makes at the point at x along the plot and y up
+// it, of any size, as a label over a bar: h and v place it. Center
+// centers it on the point, Start puts its left (h) or top (v) edge there,
+// and End its right or bottom edge, so that End, End shows it above and to
+// the left of the point. It returns the element holding what build makes.
+//
+//	chart.Anchor(c, x.At(i), y.At(v), ui.Center, ui.End, func() {
+//		ui.Text(c, label).Style(ui.Style{NoWrap: true})
+//	})
+func Anchor(c *ui.Context, x, y float32, h, v ui.Align, build func()) ui.Element {
+	var inner ui.Element
+	// A box of no size at the point, which places its content across
+	// both ways: across the row for v, across the column for h.
+	ui.Row(c).Style(ui.Style{Position: ui.Absolute, Left: percent(x), Top: percent(1 - y),
+		Width: ui.Px(0), Height: ui.Px(0), Align: v}).Children(func() {
+		inner = ui.Column(c).Style(ui.Style{Width: ui.Px(0), Align: h, NoShrink: true}).Children(build)
+	})
+	return inner
+}
+
+// Point places a mark of w by h DIPs centered on the point at x along the
+// plot and y up it, as a dot of a scatter plot or the point a selection is
+// on, and returns it to style.
+//
+//	chart.Point(c, x.At(v.Weight), y.At(v.Height), 8, 8).Style(ui.Style{Radius: 4, Background: ui.Palette.Accent})
+func Point(c *ui.Context, x, y, w, h float32) ui.Element {
+	var mark ui.Element
+	Anchor(c, x, y, ui.Center, ui.Center, func() {
+		mark = ui.Box(c).BaseStyle(ui.Style{Width: ui.Px(w), Height: ui.Px(h), NoShrink: true})
+	})
+	return mark
+}
+
+// RuleX places a vertical line of width DIPs across the plot at x along
+// it, as a threshold or the selection of a line chart, and returns it to
+// color with a Background; RuleY a horizontal one at y up it.
+func RuleX(c *ui.Context, x, width float32) ui.Element {
+	var rule ui.Element
+	ui.Column(c).Style(ui.Style{Position: ui.Absolute, Left: percent(x), Top: ui.Px(0), Bottom: ui.Px(0),
+		Width: ui.Px(0), Align: ui.Center}).Children(func() {
+		rule = ui.Box(c).BaseStyle(ui.Style{Width: ui.Px(width), Height: ui.Fill})
+	})
+	return rule
+}
+
+// RuleY places a horizontal line of height DIPs across the plot at y up
+// it.
+func RuleY(c *ui.Context, y, height float32) ui.Element {
+	var rule ui.Element
+	ui.Row(c).Style(ui.Style{Position: ui.Absolute, Top: percent(1 - y), Left: ui.Px(0), Right: ui.Px(0),
+		Height: ui.Px(0), Align: ui.Center}).Children(func() {
+		rule = ui.Box(c).BaseStyle(ui.Style{Height: ui.Px(height), Width: ui.Fill})
+	})
+	return rule
+}
+
+// Selection is what Select chooses from, and where it keeps the choice.
+type Selection struct {
+	// Index is the point chosen, -1 for none.
+	Index *ui.Signal[int]
+	// Xs returns where the points are, fractions along the plot in
+	// ascending order.
+	Xs func() []float32
+	// Label names the plot's area for assistive technology while no point
+	// is chosen, and Describe tells of a point, "March: 42 sales", which
+	// names it while that point is chosen.
+	Label    string
+	Describe func(i int) string
+}
+
+// Select makes the plot's area choose one of the points of s: the one
+// nearest the pointer while it is over the area, and none once it leaves.
+// The area takes the keyboard focus, as one stop of Tab, where the left
+// and right arrows, Home and End move the choice, and Escape clears it.
+// Show the choice with marks that follow s.Index, as a rule, a point and
+// a label by it:
+//
+//	sel := ui.NewSignal(-1)
+//	chart.Select(c, area, chart.Selection{Index: sel, Xs: func() []float32 { return xs }, Describe: describe})
+//	ui.Dynamic(c, func() {
+//		if i := sel.Get(); i >= 0 {
+//			chart.RuleX(c, xs[i], 1).Style(ui.Style{Background: ui.Palette.Border})
+//		}
+//	})
+func Select(c *ui.Context, area ui.Element, s Selection) ui.Element {
+	index := s.Index
+	n := func() int { return len(s.Xs()) }
+	move := func(i int) {
+		if k := n(); k > 0 {
+			index.Set(max(0, min(k-1, i)))
+		}
+	}
+	// keys tells that the keys moved the choice since the pointer did: the
+	// pointer chooses again as it moves, not while it rests.
+	keys := false
+	area.Focusable().OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || n() == 0 {
+			return false
+		}
+		i := index.Peek()
+		switch k.Key {
+		case ui.KeyRight:
+			if i < 0 {
+				move(0)
+			} else {
+				move(i + 1)
+			}
+		case ui.KeyLeft:
+			if i < 0 {
+				move(n() - 1)
+			} else {
+				move(i - 1)
+			}
+		case ui.KeyHome:
+			move(0)
+		case ui.KeyEnd:
+			move(n() - 1)
+		case ui.KeyEscape:
+			if i < 0 {
+				return false
+			}
+			index.Set(-1)
+		default:
+			return false
+		}
+		keys = true
+		return true
+	})
+	area.OnPointerMove(func(x, _ float32) {
+		keys = false
+		if w := area.Bounds().W; w > 0 && n() > 0 {
+			index.Set(Nearest(s.Xs(), x/w))
+		}
+	})
+	area.OnHover(func(in bool) {
+		if !in && !keys {
+			index.Set(-1)
+		}
+	})
+	area.Label(func() string {
+		if i := index.Get(); i >= 0 && s.Describe != nil && i < n() {
+			return s.Describe(i)
+		}
+		return s.Label
+	})
+	return area
+}

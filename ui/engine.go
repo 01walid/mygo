@@ -321,6 +321,12 @@ func (el Element) baseStyle(s Style) Element {
 	return el
 }
 
+// BaseStyle sets the element's own style, which Style merges over, as a
+// widget's: for a component outside package ui that makes an element its
+// caller styles, as a chart's plot and its area. Set it first: it
+// replaces what Style set before it.
+func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
+
 // Children makes the elements inside this one: fn runs once, now, with
 // the elements it makes going into this one.
 func (el Element) Children(fn func()) Element {
@@ -436,6 +442,18 @@ func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).onPointer = fn
 		el.c.e.n(id).flags |= flagClickable
+	}
+	return el
+}
+
+// OnPointerMove runs fn as the pointer moves over the element, or over
+// what is inside it, without a press, with where it is in the element's
+// box: a chart choosing the point nearest the pointer. OnHover tells when
+// it leaves.
+func (el Element) OnPointerMove(fn func(x, y float32)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onMove = fn
+		el.c.e.n(id).flags |= flagHovers
 	}
 	return el
 }

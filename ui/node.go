@@ -97,6 +97,8 @@ type nodeExt struct {
 	onKey     func(KeyEvent) bool
 	onHover   func(bool)
 	onPointer func(PointerEvent)
+	// onMove hears the pointer move over it, not pressed.
+	onMove func(x, y float32)
 	onFocus   func(bool)
 	onScroll  func(dx, dy float32) bool
 	// onMenu opens the node's context menu at a point of the window.
