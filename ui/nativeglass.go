@@ -23,6 +23,11 @@ func (c *Context) NativeGlassSupported() bool {
 	return ok && h.nativeGlass()
 }
 
+// NativeGlassSupported reports whether the window's surface draws the
+// system's glass, as Context.NativeGlassSupported does: a material asking
+// for it (Element.NativeGlass) paints nothing of its own where it does.
+func (p *Painter) NativeGlassSupported() bool { return p.e.ctx.NativeGlassSupported() }
+
 // NativeGlass shows the system's glass in the element's box, rounded as
 // its Radius, where the window's surface draws it (NativeGlassSupported):
 // the element leaves a hole in the frame, after its background, and the

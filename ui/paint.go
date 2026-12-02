@@ -97,6 +97,9 @@ type Painter struct {
 	// copying says the painter paints a copy of an element elsewhere, as
 	// one a drag shows under the pointer.
 	copying bool
+	// id is the element being painted, whose drawing or material reads
+	// its states (Hovered) and asks to paint again (RepaintNext).
+	id nodeID
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -211,11 +214,18 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 	p.s.Stops = append(p.s.Stops, p.prev.Stops[st0:st0+n.stN]...)
 	base := len(p.s.Ops)
 	p.s.Ops = append(p.s.Ops, p.prev.Ops[op0:op0+n.opN]...)
-	if dGl == 0 && dSt == 0 {
+	// Effects (Painter.Effect) are only in frames that paint them.
+	effects := len(p.prev.Effects) > 0
+	if dGl == 0 && dSt == 0 && !effects {
 		return
 	}
 	for i := base; i < len(p.s.Ops); i++ {
 		op := &p.s.Ops[i]
+		if effects && op.Kind == scene.OpEffect {
+			p.s.Effects = append(p.s.Effects, p.prev.Effects[op.Start])
+			op.Start = int32(len(p.s.Effects) - 1)
+			continue
+		}
 		if op.Kind == scene.OpGlyphs {
 			op.Start += dGl
 			op.End += dGl
@@ -233,8 +243,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	n := e.n(id)
 	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
-	saved, savedXF, savedClip := p.opacity, p.xf, p.clip
-	defer func() { p.opacity, p.xf, p.clip = saved, savedXF, savedClip }()
+	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
+	defer func() { p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID }()
+	p.id = id
 	if st.Opacity.set {
 		p.opacity *= st.Opacity.v
 	}
@@ -248,12 +259,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if sh := st.Shadow; sh.Color.set && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
 		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
 	}
-	bg := st.Background.resolve(e.theme)
-	if bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.set {
+	xe := e.ext[id]
+	if xe != nil && xe.material != nil {
+		// The material in place of the background, under the border.
+		xe.material.PaintMaterial(p, box, scene.Uniform(st.Radius))
+		if st.BorderWidth > 0 && st.BorderColor.set {
+			p.fill(box, st.Radius, Transparent, st.BorderWidth, st.BorderColor.resolve(e.theme))
+		}
+	} else if bg := st.Background.resolve(e.theme); bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.set {
 		p.fill(box, st.Radius, bg, st.BorderWidth, st.BorderColor.resolve(e.theme))
 	}
-	if x := e.ext[id]; x != nil && x.draw != nil {
-		x.draw(p, box)
+	if xe != nil && xe.draw != nil {
+		xe.draw(p, box)
 	}
 	if n.kind == kindText {
 		l, t, _, _ := st.edges()

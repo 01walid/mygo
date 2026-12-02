@@ -161,6 +161,11 @@ type nodeExt struct {
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
+	// material fills the node in place of its background
+	// (Element.Material); paintStates says that what it paints read its
+	// hover or press (Painter.Hovered), which then repaint it.
+	material    Material
+	paintStates bool
 }
 
 // textCache is what a text node shaped.
@@ -464,6 +469,9 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 		return
 	}
 	n.state = s
+	if states&(stateHover|statePressed) != 0 {
+		e.statesRead(id, states)
+	}
 	e.restyle(id)
 }
 

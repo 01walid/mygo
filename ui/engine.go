@@ -96,6 +96,11 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// prefs are the desktop's other settings (Preferences), and again
+	// the nodes whose drawings asked to paint in the next frame
+	// (Painter.RepaintNext).
+	prefs           Preferences
+	again, againBuf []movingRef
 	resized      bool
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
@@ -245,7 +250,7 @@ func (e *engine) wake() {
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
 	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	for _, l := range e.layers {
@@ -280,6 +285,9 @@ func (e *engine) frame(now time.Time) {
 	// painting what it shows.
 	if e.motion != nil {
 		e.motion.tick(e, now)
+	}
+	if len(e.again) > 0 {
+		e.repaintAgain()
 	}
 	if !e.dirty() && e.prev.Width > 0 {
 		return
