@@ -1,6 +1,7 @@
 # RFC: a retained `ui` with signals for MyGo 1.0
 
-Status: draft, for the maintainer's decision (2026-12-03).
+Status: accepted direction, in progress on branch
+`t3/retained-mode-rewrite-1-0` (2026-12-03).
 
 ## Why
 
@@ -29,7 +30,9 @@ measured the same thing across nine frameworks, from input to GPU fence:
   elements, a hover costs as much as sorting the table.
 - Retained frameworks with fine-grained signals (zgui, Freya, Solid in
   Tauri) stay almost flat. Hover costs 1.7 ms at 33k elements in zgui, a
-  slope of 0.03 ms per 1,000.
+  slope of 0.03 ms per 1,000. zgui is the only framework within budget on
+  hover, typing, scrolling and animation at 33k elements, and sorts 33k
+  elements fastest (16 ms).
 - Signals alone are not enough. Floem and Vizia track dependencies
   precisely but walk the whole tree in other passes, and lose to egui.
   Floem uses 376 KB per row.
@@ -43,8 +46,9 @@ how big the window is**, while creating a tree stays cheap.
 
 ## What changes, and what does not
 
-The rewrite is of the toolkit's engine and its widgets (`ui` and its
-subpackages). These layers stay as they are, with their tests:
+The rewrite replaces the toolkit's engine and widgets (`ui` and its
+subpackages). It is the only engine in 1.0: nothing of today's engine
+stays beside it. These layers stay as they are, with their tests:
 
 - `internal/scene` and its damage diff (`scene.Differ`).
 - The renderers: `internal/gpu` (Metal, D3D11, GL/WebGL) and
@@ -56,10 +60,10 @@ subpackages). These layers stay as they are, with their tests:
 - `mygo` itself: the app, windows, menus, IPC, and the web view side.
   Web pages gain nothing from a retained toolkit.
 
-Most of the `ui` code that is not the engine is behavior worth keeping
-(text editing, IME, selection, scroll physics, accessibility roles, menus,
-the editor's buffer, rich text's document model). It moves to the new
-engine; it is not thrown away.
+Much of today's `ui` beyond the engine is behavior worth keeping: text
+editing, IME, selection, scroll physics, accessibility roles, menus, the
+editor's buffer and rich text's document model. Its code on `main` is the
+reference that widgets are ported from, with their tests.
 
 ## What the other frameworks teach
 
@@ -80,6 +84,8 @@ full traversal anywhere", checked in CI by counts with zero tolerance.
   times cheaper. A resize reshapes nothing.
 - Paint is replayed per fragment: an unchanged fragment copies its range of
   last frame's ops, translated if it only moved.
+- Computed styles are shared, and lowering a style to paint is memoised by
+  its identity: a thousand identical buttons lower a handful of styles.
 - Damage is at most 6 rectangles drawn into a persistent target. Scrolling
   shifts the existing pixels and draws only the band that comes into view.
 - The hit test is an R-tree that layout keeps up to date, moved rather than
@@ -110,128 +116,202 @@ Worth copying:
 message, so `view` does not run for them. That kept Iced flat on hover
 despite being an Elm-style rebuild.
 
-## The proposal
+## The model: fine-grained signals, components run once
 
-### State: signals
+There are three ways a retained toolkit can react to state:
 
-State that the interface shows lives in signals:
+1. **Run once, fine-grained** (Solid, Leptos, zgui). A component runs once
+   and makes its nodes. What changes is bound: a binding reads signals and
+   writes one property of one node when they change. Structure that
+   changes is a node of its own (`Show`, `For`, `Switch`, `Dynamic`).
+2. **Restart scopes** (Jetpack Compose, Vue per component, Dioxus). A
+   closure that read a changed signal runs again, and its output is
+   matched with the nodes it made before.
+3. **The view runs again and is diffed** (Elm, rune, Iced).
+
+**1.0 uses the first**, chosen on what it costs and how it fails, not on
+what is closest to today's API:
+
+- **Updates do the least work.** A change runs exactly the bindings that
+  read it and writes exactly the properties that changed. Restart scopes
+  run the smallest closure around the read and compare everything it
+  makes. A rerun view compares everything unless memos are added by hand,
+  which is where rune ended up.
+- **Go cannot skip unchanged children of a rerun.** Compose skips a child
+  whose arguments are unchanged, using stability its compiler infers. Go
+  cannot compare closures, and props holding slices, maps or funcs are not
+  comparable, so a scope that runs again in Go runs every scope inside it.
+  A coarse read degrades a restart-scope toolkit toward what we have today.
+- **Updates allocate nothing.** A binding computes a value and compares it.
+  A rerun scope allocates its children's closures and handlers again each
+  time, garbage that Go's collector has to find.
+- **Its pitfall can be caught exactly.** Reading a signal in a component's
+  body, outside any binding, reads it once. The runtime knows when that
+  happens (a read with an owner but no observer) and development builds
+  and `Tester` report it with the caller's position. A plain Go field read
+  in a restart scope is silently stale, and no runtime can tell.
+- **The evidence.** The fastest framework zortax measured is of this kind.
+  Frameworks of the second kind (Dioxus, Freya) were good on hover but
+  slower on sorting and mounting.
+
+What it costs, and how the API pays it back:
+
+- **Structure that changes needs nodes**: `ui.Show(c, cond, then)`,
+  `ui.For(c, items, key, row)`, `ui.Switch`. A plain `if` or `for` in a
+  component runs once. `ui.Dynamic(c, func() { … })` runs plain Go again
+  when what it read changes, and matches its children by key, as a restart
+  scope does, for the rare view that is easier written that way.
+- **Closures for derived values.** Properties take a value, a signal or a
+  function, checked by the compiler. Go 1.27's generic methods with
+  constraints such as `~bool | func() bool | *ui.Signal[bool] |
+  *ui.Memo[bool]` let `Disabled(true)`, `Disabled(isEmpty)` and
+  `Disabled(func() bool { return n.Get() == 0 })` all compile, and a
+  constant makes no binding at all. `ui.Textf(c, "%d items", count)`
+  tracks the signals among its arguments, with no closure.
+- **Mounting.** A row makes its nodes and one binding per dynamic property.
+  Constants and shared styles make none, nodes and bindings come from
+  slabs without an allocation each, and their records hold no Go pointers
+  where they can avoid it (see "The engine").
+- **Hot reload** runs a patched component again and adopts the signals it
+  makes, by their order, from its last run, as React Fast Refresh keeps
+  hooks. Signals in the app's model are untouched.
+
+### State
 
 ```go
-count := ui.NewSignal(0)    // in an app's model: lasts as long as you keep it
-count.Get()                 // reads it, and subscribes the scope that is running
-count.Set(5)                // from any goroutine; off the main thread it is posted
+count := ui.NewSignal(0)    // lasts as long as you keep it
+count.Get()                 // reads it, and subscribes the binding that runs
+count.Set(5)                // from any goroutine: off the main thread it is posted
 count.Update(func(n int) int { return n + 1 })
 count.Peek()                // reads it without subscribing
 
-total := ui.Computed(func() int { return price.Get() * qty.Get() }) // cached, lazy
-ui.Effect(c, func() { save(doc.Get()) })                          // runs after changes, owned by a scope
+total := ui.NewMemo(func() int { return price.Get() * qty.Get() }) // cached, lazy
+ui.Effect(c, func() { save(doc.Get()) })                          // owned by the component
 ```
 
-- Writes in one handler are batched, and run once before the next frame.
-- A write that does not change the value (`==` for comparable types, or
-  an `Equal` the type gives) wakes nothing.
-- `ui.State(c, init)` is local state kept in the running scope, as React's
-  `useState` or Compose's `remember`. It is matched by its order in the
-  scope, which a `Key` narrows.
+- Writes in one handler are batched and applied before the next frame, in
+  one pass ordered by depth, so nothing runs twice or sees half an update.
+- A write that does not change the value (`==` for comparable types, an
+  `Equal` method otherwise) wakes nothing.
+- Every binding, memo and effect has an owner: the component, `Show`
+  branch or `For` row that made it. Disposing the owner disposes them, and
+  runs `ui.OnCleanup` functions.
 
-### Views: scopes that run again
-
-This is the one decision that matters most. There are three models:
-
-1. **Run once, fine-grained** (Solid, Leptos, zgui). A component runs once,
-   and every dynamic property is a closure: `ui.Text(c, func() string {
-   return fmt.Sprint(count.Get()) })`. It is the fastest, but Go has no
-   short lambdas, and its `if`/`for` cannot be used for what changes. That
-   needs `Show` and `For` components. Hot reload has to re-create
-   components, which loses state that closures captured.
-2. **The view runs again and is diffed** (Elm, rune, Iced). It reads
-   plainly, but rune shows it is slow at scale unless memos and regions
-   are added by hand.
-3. **Restart scopes** (Jetpack Compose's model, and Vue's per component).
-   Every `Children` closure, and every component, is a scope that runs
-   again on its own when a signal it read changes. Its output is matched to
-   the retained nodes it made before.
-
-**The proposal is 3.** It keeps today's builder API and plain Go control
-flow, it re-runs the smallest closure that read the changed signal, and
-it is what Compose does at the scale of Android apps. A label changing in
-row 2,000 of 3,000 runs one closure that makes two nodes, and compares
-them with what they were. Nothing else runs.
+### Views
 
 ```go
+var (
+	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.Center, Gap: 16}
+	big    = ui.Style{FontSize: 56, FontWeight: ui.Bold}
+	square = ui.Style{Width: ui.Px(44)}
+	muted  = ui.Style{FontSize: 12, TextColor: ui.Theme.TextMuted}
+)
+
 func counter(c *ui.Context) {
-	n := ui.State(c, 0)
-	ui.Column(c).Fill().Center().Gap(16).Children(func() {
-		ui.Textf(c, "%d", n.Get()).FontSize(56).Bold() // only this closure runs again
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Button(c, "−").Label("Decrement").OnClick(func() { n.Update(dec) })
-			ui.Button(c, "Reset").Disabled(n.Get() == 0).OnClick(func() { n.Set(0) })
-			ui.PrimaryButton(c, "+").Label("Increment").OnClick(func() { n.Update(inc) })
+	n := ui.NewSignal(0)
+	ui.Shortcut(c, ui.KeyUp, func() { n.Update(inc) })
+	ui.Shortcut(c, ui.KeyDown, func() { n.Update(dec) })
+	ui.Column(c).Style(page).Children(func() {
+		ui.Textf(c, "%d", n).Style(big) // the only node that changes
+		ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Button(c, "−").Label("Decrement").Style(square).OnClick(func() { n.Update(dec) })
+			ui.Button(c, "Reset").Disabled(func() bool { return n.Get() == 0 }).OnClick(func() { n.Set(0) })
+			ui.PrimaryButton(c, "+").Label("Increment").Style(square).OnClick(func() { n.Update(inc) })
+		})
+		ui.Text(c, "↑ and ↓ count too").Style(muted)
+	})
+}
+
+func todos(c *ui.Context, app *model) {
+	ui.Column(c).Style(list).Children(func() {
+		ui.For(c, app.todos, func(t *Todo) int { return t.ID }, func(c *ui.Context, t *Todo) {
+			ui.Checkbox(c, t.Done).Text(t.Title) // t.Done and t.Title are signals
+		})
+		ui.Show(c, func() bool { return len(app.todos.Get()) == 0 }, func() {
+			ui.Text(c, "Nothing to do").Style(muted)
 		})
 	})
 }
 ```
 
-How a scope runs again:
-
-- **It reads its closure from its last run.** When a child scope runs
-  alone, its parent did not run, so the values its closure captured are
-  still the current ones. That is why this is sound where skipping clean
-  subtrees of a fresh build was not (see "Frame cost of native UI").
-- **A parent that runs again runs its children's scopes again.** Go cannot
-  compare closures. A component with comparable props
-  (`ui.Component(c, props, fn)`) is skipped when its props are `==`. This
-  is Compose's skipping, and the boundary apps draw for big rows.
-- **Children are matched by key, then by position and kind.** Keyed lists
-  use the plan zgui uses (keep, move, create, from the end, so a suffix
-  already in place never moves). A removed keyed node can stay mounted
-  while it animates out, as in rune.
-- **Constructors compare and write.** `FontSize(56)` on a node that had 56
-  writes nothing and marks nothing. A changed text marks only reshaping
-  that node.
-- **Order:** dirty scopes run from the top down once per frame, so a scope
-  whose parent ran this frame is not run twice.
-
-Events become handlers (`OnClick`, `OnChange`, `OnSubmit`) that run between
-frames, instead of `Clicked()` answered during a build. Binding a
-`*string` stays possible through a signal (`ui.TextInput(c, draft)` with a
-`*Signal[string]`).
-
-**Hot reload** works better than today. A patched function's scopes run
-again, and `ui.State` keeps its values by order, as React Fast Refresh
-does. Signals in the app's model are untouched. This answers rune's
-objection to signals.
-
-**Stale reads.** A plain Go field read in a scope is not tracked, so it
-will not update. Two checks catch it: `mygo vet` can flag fields of a model
-that holds signals read in a scope, and development builds and `Tester`
-can run every scope again after a frame and report any node that differs
-from the retained one, naming its scope. Today's whole rebuild becomes the
-oracle.
+- Components are plain functions that take `*ui.Context`. Children
+  closures run once, as their parent mounts.
+- Events are handlers (`OnClick`, `OnChange`, `OnSubmit`, `ui.Shortcut`)
+  that run between frames, in a batch. Nothing is answered during a build
+  any more: `Clicked()` and bound `*string`s go, and inputs bind signals
+  (`ui.TextInput(c, draft)` with a `*ui.Signal[string]`).
+- `For` matches rows by key with zgui's plan (keep, move, create, from the
+  end, so a suffix already in place never moves). A row is made once per
+  key and disposed when its key goes, after its exit animation, as in rune.
+  When an item changes under the same key, the row's item signal changes
+  and only the bindings that read it run. `ui.Selector` lets each row ask
+  "am I selected" so that a selection change runs two bindings, not one
+  per row.
+- Virtual lists make only the rows in view and, on scroll, only the rows
+  that come into it.
 
 ### Widgets keep their own state
 
 Hover, press, focus, caret, selection, scroll positions, open menus and
 animations live on retained nodes and change them directly. They never run
-the app's scopes. `hovered` styles become a state the node resolves as it
-paints, as zgui's pseudo-classes do. A scope that asks
-`ui.Hovered(handle)` subscribes to it, like any signal.
+the app's bindings unless one asked for them: `ui.Hovered(ref)` is a signal
+like any other. Styles name these states (`Hover`, `Pressed`, `Focused`,
+`Disabled`, `Selected`), and the engine resolves them as it paints, as
+zgui's pseudo-classes do.
 
-### The engine: cost proportional to change
+## Styling: one `Style` value instead of fluent methods
 
-- **Node store.** Nodes live in a chunked arena whose addresses never move,
+Today an element has 370 fluent methods (`Width`, `Padding`,
+`Background`, `Radius`, …), generated with a facade that checks the
+handle on every call. Each call costs about 3.5 ns on an M5: 8 calls add
+about 28 ns, about a tenth of a plain box's build. In a retained toolkit
+that cost is paid once, at mount, so speed alone does not decide it.
+What decides it is what a style becomes when it is a value:
+
+- **It changes as one value.** A dynamic style is one binding,
+  `.Style(func() ui.Style { … })`, not a closure per property. The engine
+  compares the new style with the old field by field and marks only what
+  the differences need: a color repaints, a width lays out, a font size
+  reshapes.
+- **It is shared.** The engine interns styles: 3,000 rows with the same
+  style keep one entry and a 4-byte id each, and the paint and layout data
+  lowered from it are computed once. Comparing two interned styles is
+  comparing two ids.
+- **States are data.** `ui.Style{Background: …, Hover: &ui.Style{Background:
+  …}}` needs no code in the app and no binding.
+- **Themes and variants are values** that apps define, merge
+  (`base.With(override)`) and pass around. Text properties are inherited by
+  the text inside, as in CSS.
+- **The API is smaller.** Visual properties are fields of one documented
+  type. The methods left on elements are about behavior and meaning:
+  `Key`, `Label`, `Disabled`, `On…`, `Children`, `Ref`.
+
+The zero value of every field means "not set", so that a literal names
+only what it sets. Fields whose meaningful zero differs from "not set" use
+small types: `ui.Length` (`ui.Px(0)`, `ui.Percent`, `ui.Fill`, `ui.Auto`),
+`ui.Color` with a set bit (`ui.Transparent` is set), and `ui.Fraction` for
+opacity.
+
+Stylesheets with selectors (zgui's Stylo) are not proposed: a cascade
+engine costs binary size and a matching pass, and Go values share styles
+already.
+
+## The engine: cost proportional to change
+
+- **Node store.** Nodes live in chunked slabs whose addresses never move,
   reached by 8-byte generational handles. The hot record is at most 128
-  bytes: links, box, flags, dirty word and the kind. Everything optional
-  goes in side tables per slot (text, style details, handlers,
-  accessibility, effects). Today a node and its state take 4.4 KB.
-  Removed nodes are recycled after the frame.
+  bytes and holds no Go pointers: links are indices, the style is an id,
+  text and closures sit in side tables per slot. Go's collector then does
+  not scan the tree, which matters once tens of thousands of nodes live for
+  the whole session. Today a node and its state take 4.4 KB. Removed nodes
+  are recycled after the frame.
 - **Dirty bits** as zgui's: the node's own bits and its subtree's union in
   one word. Stages skip clean subtrees and clear only their own bits.
-- **Layout.** Today's semantics (flex, grid, absolute, `layout.md`) on a
-  retained cache per node. Invalidation climbs to the root and stops at an
-  ancestor whose answers did not change. When nothing is dirty and the
-  size is the same, layout does not run. Text keeps its shaping and only
-  breaks lines again when its width changes.
+- **Layout.** Today's semantics (flex, grid, absolute; docs/ui/layout.md)
+  on a retained cache per node. Invalidation climbs to the root and stops
+  at an ancestor whose answers did not change. When nothing is dirty and
+  the size is the same, layout does not run. Text keeps its shaping and
+  only breaks lines again when its width changes.
 - **Paint.** Every node keeps its range of ops in the scene and replays it
   when it is clean, translated if it only moved. The existing
   `scene.Differ` and partial redraws of every renderer draw only what
@@ -239,29 +319,26 @@ paints, as zgui's pseudo-classes do. A scope that asks
 - **Hit testing** from retained boxes, kept up to date as layout changes
   them, instead of being rebuilt every frame.
 - **Accessibility** built only while a client listens, and sent per node
-  that changed (`AccessTree` gains updates).
+  that changed.
 - **Animation below the view.** Motion and transitions animate retained
   properties between targets. A running animation paints, and may lay out,
-  but never runs a scope.
-- **Virtual lists** create only the rows in view, and on scroll make only
-  the rows that enter it, keeping the rest.
-- **Threading as today.** Everything above runs on the main thread. No
-  render thread.
+  but never runs a binding.
+- **Threading as today.** Everything above runs on the main thread.
 
-### Budgets, checked by counts
+## Budgets, checked by counts
 
 Tests never time anything ("Waiting in tests"), so the budgets are counts,
-as zgui's CI gates are: scopes run, nodes made, nodes relaid out, glyph
+as zgui's CI gates are: bindings run, nodes made, nodes relaid out, glyph
 runs shaped, ops emitted and hit entries rebuilt per step. On the
-frame-cost fixture:
+frame-cost fixture of 3,000 rows:
 
 | Step | Today | Budget |
 |---|---|---|
-| One label of 3,000 rows changes | every element built | 1 scope, 0 reshapes beyond the label, relayout of one row's ancestors |
-| Hover across rows | 0 builds | 0 scopes, repaint of 2 rows |
-| A key typed in the input | 2 builds | 1 scope |
+| One label changes | every element built | 1 binding, 1 reshape, relayout of one row's ancestors |
+| Hover across rows | 0 builds | 0 bindings, repaint of 2 rows |
+| A key typed in the input | 2 builds | the input's own node |
 | Idle | 0 frames | 0 frames |
-| Mounting 3,000 rows | — | measured, with a budget per element |
+| Mounting the rows | — | a budget per element, in nodes, bindings and allocations |
 
 The benchmarks (`scripts/bench.ts`, `/benchmarks`) keep wall-clock numbers,
 and gain zortax's dashboard scene so MyGo can be compared with the
@@ -269,34 +346,28 @@ frameworks it measured.
 
 ## How we get there
 
-The rewrite happens beside today's `ui` on `main`, not on a long-lived
-branch: `main` takes dozens of commits a day, and a branch would rot.
+The rewrite happens on its own branch, `t3/retained-mode-rewrite-1-0`.
+It does not follow `main`: when it is done, what `main` gained in the
+meantime that the new engine needs is ported onto it, and then it lands.
 
-0. **Spike** (`ui/next`, a working name). The signal core (signals,
-   computed values, effects, scopes, batching, ownership and cleanup),
-   with tests and benchmarks of its own costs. Then the counter, a to-do
-   list and the frame-cost fixture written against it, to settle the API in
-   Go before the engine is built.
-1. **The engine.** The node store, scopes, keyed matching, layout cache,
-   paint replay, hit testing, input routing, focus and accessibility,
-   drawing to today's surfaces and renderers, with `Tester`.
-2. **Widgets, in tiers.** First text, button, input, layout and scroll.
-   Then lists, tables and virtualization; then overlays, menus and
-   tooltips; then `editor`, `richtext`, `markdown`, `chart` and `mobile`.
-   Each widget is ported with its tests.
-3. **Examples, plugins and benchmarks** move over. `counter-native` must
-   not grow because of the new engine.
-4. **1.0.** `ui/next` becomes `ui`, the old engine is deleted, and `mygo
-   migrate-ui` (`internal/uimigrate`) rewrites what it can: `Clicked()` to
-   `OnClick`, bound pointers to signals.
-
-## Open questions for the maintainer
-
-1. **The model**: restart scopes (proposed), or run once fine-grained,
-   which is faster still but needs closures for every dynamic property in
-   Go.
-2. **Migration**: beside today's `ui` on `main` (proposed), or a branch.
-3. **Styling**: keep the fluent Go builders and themes (proposed), or
-   stylesheets with selectors as zgui does, which cost binary size and a
-   cascade engine.
-4. **The web view side** stays as it is in 1.0 (proposed).
+0. **The reactive core** (`internal/reactive`, done): signals, memos,
+   effects, bindings, selectors, owners and cleanup, batching, push-pull
+   with links reused in order. On an M5, with 3,000 rows each binding its
+   own label: changing one runs one binding in about 30 ns with no
+   allocation; mounting and disposing the rows costs about 110 ns and 5
+   allocations a row; moving a selection through a `Selector` runs two
+   rows' bindings in about 240 ns.
+1. **The engine**: the node store, styles, `Show`/`For`/`Dynamic`, layout
+   cache, paint replay, hit testing, input routing, focus and
+   accessibility, drawing to today's surfaces and renderers, with `Tester`.
+   Today's `ui` is removed from the branch here, along with what imports
+   it, and each package comes back as it is ported, so the branch always
+   builds.
+2. **Widgets, in tiers**, each with its tests: text, button, input, layout
+   and scroll; then lists, tables and virtualization; then overlays, menus
+   and tooltips; then `editor`, `richtext`, `markdown`, `chart` and
+   `mobile`.
+3. **Examples, plugins and benchmarks** come back. `counter-native` is
+   measured against today's.
+4. **Landing.** Port what `main` gained, write the migration guide and
+   what `mygo migrate-ui` can rewrite, release 1.0.
