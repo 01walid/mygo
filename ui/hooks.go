@@ -97,14 +97,48 @@ func (c textClient) inputState() platform.TextInputState {
 // it has it (OnKey hears the keys). A tc with a method PointerCursor(x, y
 // float32) Cursor tells the cursor where the pointer is over the element
 // or what is in it, at (x, y) in the element's box, 0 for the element's
-// own: a hand over a link.
+// own: a hand over a link. One with a method Command(name string, run
+// bool) bool takes the commands of the Edit and Format menus while it has
+// the focus ("copy", "paste", "bold", "alignCenter"…, as
+// platform.SurfaceCommand names them), which on macOS take their keys
+// before OnKey hears them: it reports whether the command acts now, for
+// the menu to enable its item, and does it when run is set.
 func (el Element) TextClient(tc TextClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.x(id).widget = textClient{tc}
 		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
+		if _, ok := tc.(commander); ok && e.events[platform.SurfaceCommand] == nil {
+			e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
+			e.on(platform.SurfaceCommandEnabled, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, false) })
+		}
 	}
 	return el
+}
+
+// commander is a TextClient that takes the menus' commands.
+type commander interface {
+	Command(name string, run bool) bool
+}
+
+// command has the focused TextClient take a menu's command.
+func (e *engine) command(name string, run bool) bool {
+	ed := e.editor()
+	c, ok := ed.(textClient)
+	if !ok {
+		return false
+	}
+	cm, ok := c.tc.(commander)
+	if !ok {
+		return false
+	}
+	took := false
+	if run {
+		handle(func() { took = cm.Command(name, true) })
+	} else {
+		took = cm.Command(name, false)
+	}
+	return took
 }
 
 // Focused reports whether the element has the keyboard focus.
@@ -206,3 +240,15 @@ func (p *Painter) Decorate(l *text.Layout, x, y float32, from, to int, c Color, 
 // over it, as it does over a widget's of this package. Call it as the
 // element is made, before Style.
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
+
+// ShapeText lays text out in a style, wrapping at width (0 for none),
+// outside any window, in the system's font unless the style names one:
+// for what an app sizes before it shows, as a chip drawn in a rich text.
+// Paint it with Painter.Text.
+func ShapeText(s string, st Style, width float32) *text.Layout {
+	ts := text.Style{Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight), Italic: st.Italic, LineHeight: st.LineHeight}
+	if ts.Size == 0 {
+		ts.Size = defaultFontSize()
+	}
+	return text.Shared().Layout(text.Params{Text: s, Style: ts, Width: width})
+}

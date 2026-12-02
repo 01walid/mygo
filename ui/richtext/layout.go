@@ -83,12 +83,13 @@ type paraContext struct {
 	header  bool
 }
 
-// paintKey is what a row painted of the selection and the caret, which
-// show while the editor has the focus.
+// paintKey is what a row painted of the selection and the caret: the
+// caret shows while the editor has the focus, and the selection in gray
+// while it does not.
 type paintKey struct {
 	selA, selB int
 	caret      int
-	nl         bool
+	nl, dim    bool
 }
 
 // runLook is how a run of a paragraph paints, from its start up to end,

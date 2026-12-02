@@ -65,3 +65,12 @@ func (t *Tester) Release(p Point) {
 
 // Cursor returns the pointer's shape the window shows.
 func (t *Tester) Cursor() Cursor { return t.h.cursor }
+
+// Command performs a command of the Edit or Format menu ("copy", "bold"…)
+// as the menu bar does, and reports whether the element with the focus
+// took it.
+func (t *Tester) Command(name string) bool {
+	took := t.e.event(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: name})
+	t.Frame()
+	return took
+}

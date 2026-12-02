@@ -28,13 +28,17 @@ func (ed *editor) draw(id uint64, p *ui.Painter, r ui.Rect) {
 	}
 	// The selection.
 	if k := pv.shown; k.selA < k.selB || k.nl {
+		sel := lk.Selection
+		if k.dim {
+			sel = ui.Palette.Text.Alpha(0.12)
+		}
 		for _, s := range pv.t.selection(k.selA, k.selB) {
-			p.Fill(ui.Rect{X: x + s.X, Y: y + s.Y, W: s.W, H: s.H}, lk.Selection, 0)
+			p.Fill(ui.Rect{X: x + s.X, Y: y + s.Y, W: s.W, H: s.H}, sel, 0)
 		}
 		if k.nl {
 			// The newline selected, as a space after the line.
 			cx, cy, ch := pv.t.caretAt(text.CaretPosition{Index: ed.displayLen(i, pv), Affinity: text.Upstream})
-			p.Fill(ui.Rect{X: x + cx, Y: y + cy, W: lk.size * 0.35, H: ch}, lk.Selection, 0)
+			p.Fill(ui.Rect{X: x + cx, Y: y + cy, W: lk.size * 0.35, H: ch}, sel, 0)
 		}
 	}
 	// The runs' backgrounds, code's pills and highlights.
@@ -105,9 +109,12 @@ func (ed *editor) paintKeyOf(i int, pv *paraView) paintKey {
 	a, z := ed.selection()
 	ps := ed.text.paraStart(i)
 	pe := ps + seqAt(ed.text.seq(), i).n
-	if a != z && a <= pe && z >= ps && (ed.focused || ed.opts.ReadOnly) {
+	if a != z && a <= pe && z >= ps {
 		k.selA, k.selB = ed.display(i, max(a, ps)-ps), ed.display(i, min(z, pe)-ps)
 		k.nl = z > pe && i < ed.text.ParagraphCount()-1
+		// Without the focus, as a toolbar's button takes it, the
+		// selection shows in gray.
+		k.dim = !ed.focused
 	}
 	if ed.focused && !ed.opts.ReadOnly && a == z && ed.caretPara() == i {
 		k.caret = ed.caret - ps

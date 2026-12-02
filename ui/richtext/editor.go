@@ -46,6 +46,11 @@ type EditorOptions struct {
 	Theme *Theme
 	// Menu builds the context menu in place of the editor's own.
 	Menu func(m *ui.Menu)
+	// OnCommand is asked about a command of the Edit and Format menus
+	// ("paste", "copy", "bold"…) before the editor does it, as OnKey is
+	// about a key: a Mac's menu bar takes ⌘V and sends "paste", which
+	// OnKey never sees. true takes the command.
+	OnCommand func(name string) bool
 	// OnKey is asked about a key pressed in the editor before the editor
 	// acts on it, as an app's popup over the text (a list of completions)
 	// takes the arrows, Enter and Escape: true takes the key, and the

@@ -643,6 +643,61 @@ func (ed *editor) tableEnter() {
 	ed.addRow(p)
 }
 
+// Command takes a command of the Edit or Format menu, as ui.TextClient's
+// commander: it reports whether it acts now, and does it when run is set.
+func (ed *editor) Command(name string, run bool) bool {
+	if ed.opts.OnCommand != nil && run && ed.opts.OnCommand(name) {
+		return true
+	}
+	a, z := ed.selection()
+	switch name {
+	case "copy":
+		if !run {
+			return a != z
+		}
+	case "cut", "delete":
+		if !run {
+			return a != z && !ed.opts.ReadOnly
+		}
+	case "paste", "pasteAndMatchStyle":
+		if !run {
+			return !ed.opts.ReadOnly
+		}
+	case "undo":
+		if !run {
+			return !ed.opts.ReadOnly && ed.doc.CanUndo()
+		}
+	case "redo":
+		if !run {
+			return !ed.opts.ReadOnly && ed.doc.CanRedo()
+		}
+	case "selectAll":
+		if !run {
+			return true
+		}
+	default:
+		if !run {
+			return !ed.opts.ReadOnly && knownCommand(name)
+		}
+	}
+	ed.sync()
+	took := ed.editCommand(name)
+	ed.sync()
+	return took
+}
+
+// knownCommand reports whether name is a command of the Format menu the
+// editor runs.
+func knownCommand(name string) bool {
+	switch name {
+	case "bold", "italic", "underline", "strikethrough", "code", "bullets", "numbers", "tasks", "indent", "outdent",
+		"alignLeft", "alignCenter", "alignRight", "quote", "codeBlock", "link":
+		return true
+	}
+	level, ok := strings.CutPrefix(name, "heading")
+	return ok && len(level) == 1 && level[0] >= '0' && level[0] <= '6'
+}
+
 // The ui.TextClient methods: what input methods type and compose.
 
 // InsertText types s, or puts it in place of the runes from to to of the
