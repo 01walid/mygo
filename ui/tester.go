@@ -32,6 +32,8 @@ type testHost struct {
 	access *platform.AccessTree
 	posted []func()
 	clip   testClipboard
+	// opened are the URLs links opened.
+	opened []string
 }
 
 func (h *testHost) requestFrame()                              { h.asked = true }
