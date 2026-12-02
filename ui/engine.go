@@ -119,6 +119,21 @@ type engine struct {
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn any
 	gesture                                        pointerGesture
+	// touch is what fingers do on a touch screen (touch.go): panning and
+	// flinging what scrolls, long presses, pulls to refresh. It is nil
+	// where no touch screen is (newTouch), on desktops, which link none
+	// of it. fingersMove says that what the fingers left going still
+	// moves, which the frames move on. stack is the window's Router shown
+	// as the system's stack of screens, a *routerStack (router_stack.go).
+	touch       toucher
+	fingersMove bool
+	stack       any
+	// insets are how far in the system covers the window's edges, as a
+	// phone's bars and keyboard: the root lays out inside them;
+	// revealFocus says the keyboard came up, which the next layout scrolls
+	// the input with the focus into view for.
+	insets      platform.Insets
+	revealFocus bool
 
 	access   bool
 	asked    bool
@@ -147,6 +162,25 @@ type pointerGesture interface {
 	// paint paints over the frame.
 	paint(p *Painter)
 }
+
+// toucher is what fingers do on a touch screen (touch.go).
+type toucher interface {
+	// pointer handles a pointer event of a finger, which it may move to
+	// what the finger nearly touches, and reports whether it took it,
+	// which the engine then does nothing more with.
+	pointer(ev *platform.SurfaceEvent) bool
+	// tick moves on what fingers left going to the frame's time, and
+	// reports whether something still moves.
+	tick(now time.Time) bool
+	// paint paints what fingers show of a container that clips, inside
+	// its clip; bars returns how much its scroll bars show, from 0 to 1.
+	paint(p *Painter, id nodeID, box Rect)
+	bars(id nodeID) float32
+}
+
+// newTouch makes what fingers do in a window, where the platform has
+// touch screens (enableTouch): nil elsewhere.
+var newTouch func(e *engine) toucher
 
 // host is what the engine draws on: a window's surface, or a Tester's.
 type host interface {
@@ -235,7 +269,7 @@ func (e *engine) wake() {
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
 	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || e.fingersMove || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	for _, l := range e.layers {
@@ -271,6 +305,9 @@ func (e *engine) frame(now time.Time) {
 	if e.motion != nil {
 		e.motion.tick(e, now)
 	}
+	if e.touch != nil {
+		e.fingersMove = e.touch.tick(now)
+	}
 	if !e.dirty() && e.prev.Width > 0 {
 		return
 	}
@@ -280,6 +317,14 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	if e.revealFocus {
+		// The keyboard came up: what it covers of the input in use shows.
+		e.revealFocus = false
+		if e.focused != 0 {
+			e.reveal(e.focused)
+			e.layout()
+		}
+	}
 	e.paint()
 	e.host.present(e.prev)
 	for _, fn := range e.framed {
