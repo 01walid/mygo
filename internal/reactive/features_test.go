@@ -94,3 +94,86 @@ func TestWritableMemo(t *testing.T) {
 		t.Errorf("effect saw %v, want %v", seen, want)
 	}
 }
+
+// What a watch's apply makes is the watch's: it goes before apply runs
+// again, stays while compute's value does not change, and goes with
+// the watch.
+func TestWatchOwnsWhatApplyMakes(t *testing.T) {
+	s := NewSignal(0)
+	other := NewSignal(0)
+	var cleaned []int
+	var inner []int
+	var owner *Owner
+	root(t, func() {
+		owner = NewOwner()
+		owner.Run(func() {
+			NewWatch(func() int { return s.Get() / 2 }, func(v, _ int) {
+				OnCleanup(func() { cleaned = append(cleaned, v) })
+				NewEffect(func() { inner = append(inner, v*100+other.Get()) })
+			}, func(a, b int) bool { return a == b })
+		})
+	})
+	s.Set(1) // still 0: what apply made stays
+	if len(cleaned) != 0 {
+		t.Errorf("cleaned %v after an equal value", cleaned)
+	}
+	other.Set(1)
+	s.Set(2)
+	other.Set(2)
+	if want := []int{0}; !slices.Equal(cleaned, want) {
+		t.Errorf("cleaned %v, want %v", cleaned, want)
+	}
+	if want := []int{0, 1, 101, 102}; !slices.Equal(inner, want) {
+		t.Errorf("inner effect ran %v, want %v", inner, want)
+	}
+	owner.Dispose()
+	other.Set(3)
+	if want := []int{0, 1}; !slices.Equal(cleaned, want) {
+		t.Errorf("cleaned %v after dispose, want %v", cleaned, want)
+	}
+	if len(inner) != 4 {
+		t.Errorf("the inner effect ran after the watch was disposed: %v", inner)
+	}
+}
+
+// A write in apply runs what it wakes once apply is done, not in the
+// middle of it.
+func TestWatchApplyWritesAfter(t *testing.T) {
+	s := NewSignal(0)
+	out := NewSignal(0)
+	var log []string
+	root(t, func() {
+		NewEffect(func() { log = append(log, "effect "+string(rune('0'+out.Get()))) })
+		NewWatch(s.Get, func(v, _ int) {
+			out.Set(v)
+			log = append(log, "applied "+string(rune('0'+v)))
+		}, nil)
+	})
+	log = nil
+	Batch(func() { s.Set(1) })
+	if want := []string{"applied 1", "effect 1"}; !slices.Equal(log, want) {
+		t.Errorf("log %v, want %v", log, want)
+	}
+}
+
+// Throw gives an error to the owners that take errors, and panics with it
+// when none does.
+func TestThrow(t *testing.T) {
+	var caught []any
+	var inner *Owner
+	root(t, func() {
+		b := NewOwner()
+		b.OnError(func(err any) { caught = append(caught, err) })
+		b.Run(func() { inner = NewOwner() })
+	})
+	inner.Throw("boom")
+	if !slices.Equal(caught, []any{"boom"}) {
+		t.Errorf("caught %v", caught)
+	}
+	defer func() {
+		if r := recover(); r != "lost" {
+			t.Errorf("recovered %v, want lost", r)
+		}
+	}()
+	NewRoot().Throw("lost")
+}

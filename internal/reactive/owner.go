@@ -99,6 +99,16 @@ func NewRoot() *Owner {
 // and runs again when what it read changes.
 func (o *Owner) OnError(fn func(err any)) { o.catch = fn }
 
+// Throw gives err to the innermost owner from o up that takes errors
+// (OnError), as a panic of a memo or effect o owns, and panics with it
+// when none does: for a panic caught elsewhere, as in the body of a
+// component, that belongs to o's error boundary.
+func (o *Owner) Throw(err any) {
+	if !handleError(o, err) {
+		panic(err)
+	}
+}
+
 // handleError gives err to the innermost owner from o up that takes
 // errors, and reports whether one did.
 func handleError(o *Owner, err any) bool {
