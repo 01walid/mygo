@@ -1,6 +1,8 @@
 package richtext
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/ui"
 )
@@ -120,7 +122,11 @@ type editor struct {
 
 	numbers   map[int]int
 	numbersOf Text
-	tables    []tableSpan
+	// tables are the tables' columns worked out, and tableAt those of
+	// the rows of tableText.
+	tables    []*tableSpan
+	tableText Text
+	tableAt   map[int]*tableSpan
 	natural   map[uint64]naturalCells
 
 	// stats counts the paragraphs laid out and painted, for tests.
@@ -217,6 +223,12 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if madeEditor != nil {
 		madeEditor(ed)
 	}
+	doc.shown = ed
+	ui.OnCleanup(func() {
+		if doc.shown == ed {
+			doc.shown = nil
+		}
+	})
 	// The editor follows its document.
 	ui.Effect(func() {
 		doc.track()
@@ -607,4 +619,72 @@ func (ed *editor) moveTo(i int, affinity text.Affinity, extend bool) {
 		anchor = ed.anchor
 	}
 	ed.setSel(anchor, i, affinity)
+}
+
+// ParagraphBox is where a paragraph's lines are in an editor.
+type ParagraphBox struct {
+	// Index is the paragraph's, from 0, and Start the rune it starts at.
+	Index, Start int
+	// Top and Height are those of its lines, in DIPs from the top of the
+	// editor's element, scrolled: the room above and below the paragraph
+	// (a heading's margins, the spacing between paragraphs) is left out,
+	// so that a mark at Top lines up with its first line.
+	Top, Height float32
+}
+
+// VisibleParagraphs returns the paragraphs the editor showing the document
+// made rows of, in view or just beyond its edges, where its last frame
+// laid them out, in order: an app lines up a gutter beside the editor
+// with them. It returns nil before an editor showed the document.
+func (d *Document) VisibleParagraphs() []ParagraphBox {
+	ed := d.shown
+	if ed == nil {
+		return nil
+	}
+	ed.sync()
+	eb := ed.el.Bounds()
+	var out []ParagraphBox
+	for _, pv := range ed.rows {
+		i, ok := ed.index(pv.id)
+		if !ok || !pv.el.Valid() || pv.t == nil && !pv.block {
+			continue
+		}
+		b := pv.el.Bounds()
+		out = append(out, ParagraphBox{Index: i, Start: ed.text.paraStart(i), Top: b.Y - eb.Y + pv.above, Height: max(b.H-pv.above-pv.below, 0)})
+	}
+	slices.SortFunc(out, func(a, b ParagraphBox) int { return a.Index - b.Index })
+	return out
+}
+
+// CaretRect returns the caret of the editor showing the document, where
+// its last frame laid it out, focused or not: a line as high as the
+// caret's, in DIPs from the top left of the editor's element. Place a
+// popup at its bottom, as completions under what is typed after a "/" or
+// an "@". ok is false before an editor showed the document, and while the
+// caret is out of view.
+func (d *Document) CaretRect() (r ui.Rect, ok bool) {
+	ed := d.shown
+	if ed == nil {
+		return ui.Rect{}, false
+	}
+	ed.sync()
+	i := ed.caretPara()
+	if pv := ed.rows[seqAt(ed.text.seq(), i).id]; pv == nil || !pv.el.Valid() || pv.t == nil && !pv.block {
+		return ui.Rect{}, false
+	}
+	c := ed.caretRect()
+	eb := ed.el.Bounds()
+	c.X, c.Y = c.X-eb.X, c.Y-eb.Y
+	return c, c.Y+c.H > 0 && c.Y < eb.H
+}
+
+// ScrollToParagraph scrolls the editor showing the document to paragraph
+// i (from 0) at align: ui.Start at the top, ui.End at the bottom,
+// ui.Center in the middle, and 0 as little as shows it. It leaves the
+// caret where it is.
+func (d *Document) ScrollToParagraph(i int, align ui.Align) {
+	if ed := d.shown; ed != nil {
+		ed.sync()
+		ed.list.ScrollTo(max(0, min(i, ed.text.ParagraphCount()-1)), align)
+	}
 }

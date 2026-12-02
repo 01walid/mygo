@@ -45,6 +45,9 @@ type Document struct {
 	sig   *reactive.Signal[uint64]
 	at    docState
 	depth int
+	// shown is the editor made last that shows the document, for
+	// CaretRect and VisibleParagraphs.
+	shown *editor
 }
 
 // docState is what of a document its readers follow.

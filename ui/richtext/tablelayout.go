@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/ui"
@@ -31,10 +32,12 @@ const measuredRows = 100
 // cells cells has.
 func rowColumns(st ParagraphStyle, cells int) int { return max(len(st.Columns), cells, 1) }
 
-// tableSpan is a table's columns, for the text and width they were worked
-// out in.
+// tableSpan is a table's columns, for its rows and the width they were
+// worked out in: first is its first row's id, sig the signature of its
+// rows (tableSig), a and z its rows as last found.
 type tableSpan struct {
-	text   Text
+	first  uint64
+	sig    uint64
 	width  float32
 	gen    uint32
 	a, z   int
@@ -56,6 +59,27 @@ func tableOf(t Text, p int) (int, int) {
 	return a, z
 }
 
+// tableSig returns a signature of the rows a to z of a table: how many
+// they are, and the ids, runs and styles of those its columns are worked
+// out from, which change as they are edited.
+func tableSig(t Text, a, z int) uint64 {
+	h := uint64(14695981039346656037)
+	mix := func(v uint64) { h = (h ^ v) * 1099511628211 }
+	mix(uint64(z - a))
+	seqEach(t.seq(), a, func(i int, p *richPara) bool {
+		runs, n := fingerprint(p)
+		mix(p.id)
+		mix(uint64(uintptr(unsafe.Pointer(runs))))
+		mix(uint64(n))
+		for _, c := range p.style.Columns {
+			mix(uint64(c))
+		}
+		mix(uint64(p.style.Row))
+		return i < min(z, a+measuredRows-1)
+	})
+	return h
+}
+
 // tableKey returns the widths of the columns of row p's table, encoded, at
 // the width the editor lays out at.
 func (ed *editor) tableKey(t Text, p int) string {
@@ -70,21 +94,53 @@ func (ed *editor) tableKey(t Text, p int) string {
 // table out: each column as wide as its widest cell unwrapped, as wide as
 // that when it fits; when that's wider than width, the columns narrower
 // than an equal share keep their width and the others share what's left,
-// wrapping.
+// wrapping. They are worked out once for a table's rows and the width,
+// whatever changes elsewhere, and found once for each version of the text.
 func (ed *editor) tableWidths(t Text, p int, width float32) *tableSpan {
 	if width <= 0 {
 		return nil
 	}
-	for i := range ed.tables {
-		ts := &ed.tables[i]
-		if p >= ts.a && p <= ts.z && ts.text.Same(t) && ts.width == width && ts.gen == ed.lookGen {
-			return ts
-		}
+	if !ed.tableText.Same(t) || ed.tableAt == nil {
+		ed.tableText = t
+		ed.tableAt = map[int]*tableSpan{}
 	}
-	if len(ed.tables) > 16 {
-		ed.tables = ed.tables[:0]
+	if ts := ed.tableAt[p]; ts != nil && ts.width == width && ts.gen == ed.lookGen {
+		return ts
 	}
 	a, z := tableOf(t, p)
+	first := seqAt(t.seq(), a).id
+	sig := tableSig(t, a, z)
+	var found *tableSpan
+	for _, ts := range ed.tables {
+		if ts.first == first && ts.sig == sig && ts.width == width && ts.gen == ed.lookGen {
+			found = ts
+			break
+		}
+	}
+	if found == nil {
+		found = ed.workColumns(t, p, a, z, width)
+		found.first, found.sig = first, sig
+		// The table's columns as they were go.
+		kept := ed.tables[:0]
+		for _, ts := range ed.tables {
+			if ts.first != first {
+				kept = append(kept, ts)
+			}
+		}
+		ed.tables = append(kept, found)
+		if len(ed.tables) > 64 {
+			ed.tables = ed.tables[1:]
+		}
+	}
+	found.a, found.z = a, z
+	for q := a; q <= z; q++ {
+		ed.tableAt[q] = found
+	}
+	return found
+}
+
+// workColumns works out the columns of the table of rows a to z, of row p.
+func (ed *editor) workColumns(t Text, p, a, z int, width float32) *tableSpan {
 	lk := &ed.look
 	var want []float32
 	for q := a; q <= min(z, a+measuredRows-1); q++ {
@@ -135,8 +191,7 @@ func (ed *editor) tableWidths(t Text, p int, width float32) *tableSpan {
 		key.WriteString(strconv.FormatFloat(float64(w), 'f', 2, 32))
 		key.WriteByte(' ')
 	}
-	ed.tables = append(ed.tables, tableSpan{text: t, width: width, gen: ed.lookGen, a: a, z: z, widths: out, key: key.String()})
-	return &ed.tables[len(ed.tables)-1]
+	return &tableSpan{width: width, gen: ed.lookGen, widths: out, key: key.String()}
 }
 
 // naturalWidths returns the width of each of row q's cells on one line,

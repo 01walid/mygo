@@ -156,10 +156,15 @@ func (ed *editor) linkAt(p ui.Point, i int) string {
 	}
 	x, y := p.X-b.X-pv.left, p.Y-b.Y-pv.above
 	ps := ed.text.paraStart(pi)
+	cl, cn := ed.composing(pi)
 	start := 0
 	for k := range pv.runs {
 		rl := &pv.runs[k]
 		a := ed.text.AttributesAt(ps + ed.undisplay(pi, start))
+		if cl >= 0 && start >= cl && rl.end <= cl+cn {
+			// What is composed is not the link's yet.
+			a.Link = ""
+		}
 		if a.Link != "" && start < rl.end {
 			for _, r := range pv.t.selection(start, rl.end) {
 				if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {

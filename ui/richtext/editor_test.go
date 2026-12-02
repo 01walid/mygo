@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,3 +113,5 @@ func TestEditorShowsSelection(t *testing.T) {
 	tt.Compose("nihao", 5)
 	snapshot(t, tt, "compose")
 }
+
+func near(a, b float32) bool { return math.Abs(float64(a-b)) < 0.01 }
