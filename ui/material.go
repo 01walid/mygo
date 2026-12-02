@@ -53,6 +53,20 @@ func (e *engine) setPreferences(pr Preferences) {
 // change of the system's does: the next frame paints with them.
 func (t *Tester) SetPreferences(pr Preferences) { t.e.setPreferences(pr) }
 
+// SetDark shows the window in the dark appearance, or the light one, as
+// a change of the system's does, unless the view set a theme, and makes a
+// frame.
+func (t *Tester) SetDark(on bool) {
+	if !t.e.themeSet {
+		if on {
+			t.e.setTheme(darkTheme)
+		} else {
+			t.e.setTheme(lightTheme)
+		}
+	}
+	t.Frame()
+}
+
 // Material is what Element.Material fills an element with in place of a
 // background: a look a package paints, as the glass plugin's Liquid Glass
 // (github.com/egoist/mygo/plugins/glass), commonly with Painter.Effect,
@@ -122,7 +136,15 @@ func (e *engine) setMaterial(id nodeID, m Material) {
 // Hovered reports whether the pointer is over the element being painted,
 // or over what is inside it; Pressed whether it, or what is inside it, is
 // pressed. An element that read either paints again as it changes.
-func (p *Painter) Hovered() bool { return p.reads() && p.e.n(p.id).state&stateHover != 0 }
+func (p *Painter) Hovered() bool {
+	if !p.reads() {
+		return false
+	}
+	// The pointer's moves find it, as an element with OnHover.
+	n := p.e.n(p.id)
+	n.flags |= flagHovers
+	return n.state&stateHover != 0
+}
 
 // Pressed: see Hovered.
 func (p *Painter) Pressed() bool {
