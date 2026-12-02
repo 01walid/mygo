@@ -13,11 +13,44 @@ func (e *engine) layout() {
 		e.mark(e.root, dirtyLayout)
 		e.laidW, e.laidH = e.width, e.height
 	}
-	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
+	// A virtual container placing its rows may find that its content's
+	// height changed its own, and lay it out anew: a few rounds settle it.
+	for range 4 {
+		root := e.n(e.root)
+		switch {
+		case layoutDirty(root):
+			e.pass++
+			e.arrange(e.root, e.width, e.height)
+		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
+			// Only virtual containers place rows again: scrolled, or a row
+			// in them laid out anew. Nothing around them lays out.
+			e.pass++
+			e.window(e.root)
+		default:
+			return
+		}
+	}
+}
+
+// window has the virtual containers marked dirtyWindow in id's subtree
+// place their rows again.
+func (e *engine) window(id nodeID) {
+	n := e.n(id)
+	if n.dirty&dirtyWindow != 0 {
+		n.dirty &^= dirtyWindow
+		if x := e.ext[id]; x != nil && x.virt != nil && n.laid {
+			x.virt.layout(false)
+		}
+	}
+	if n = e.n(id); n.dirty&(dirtyWindow<<16) == 0 {
 		return
 	}
-	e.pass++
-	e.arrange(e.root, e.width, e.height)
+	n.dirty &^= dirtyWindow << 16
+	for c := n.first; c != 0; c = e.n(c).next {
+		if e.n(c).dirty&(dirtyWindow|dirtyWindow<<16) != 0 {
+			e.window(c)
+		}
+	}
 }
 
 // layoutDirty reports whether id or a node inside it lays out again.
@@ -121,7 +154,9 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		}
 		if n.kind == kindText {
 			if n.dirty&dirtyText != 0 {
+				// Shaped anew here, which arranging it need not do again.
 				e.tcache[id].ok = false
+				n.dirty &^= dirtyText
 			}
 			tl := e.shape(id, iw)
 			cw, ch = tl.Width, tl.Height
@@ -141,6 +176,9 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		h = ch + t + b
 	}
 	sx, sy := s.scrolls()
+	if n.flags&flagVirtual != 0 {
+		sy = true
+	}
 	if sx && maxW < inf && !hasW {
 		w = min(w, maxW)
 	}
@@ -157,6 +195,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 // content returns the size of the children of id laid out in its content
 // box of iw×ih.
 func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32) {
+	if e.n(id).flags&flagVirtual != 0 {
+		// What a virtual container holds is as high as its rows, known or
+		// estimated: it does not measure them.
+		return e.ext[id].virt.contentSize()
+	}
 	row := s.Direction == Horizontal
 	sx, sy := s.scrolls()
 	if sx {
@@ -212,6 +255,11 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		return
 	}
 	e.stats.Arranged++
+	if n.flags&flagVirtual != 0 {
+		n.dirty &^= dirtyWindow
+		e.ext[id].virt.layout(true)
+		return
+	}
 	s := e.style(id)
 	l, t, r, b := s.edges()
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
@@ -432,6 +480,8 @@ func (e *engine) clampScroll(id nodeID) {
 	sy := max(min(x.scrollY, x.contentH-n.h), 0)
 	if sx != x.scrollX || sy != x.scrollY {
 		x.scrollX, x.scrollY = sx, sy
-		e.markTree(id, dirtyPaint)
+		// What it holds paints anew where it moved to (Painter.node sees
+		// that they moved): nothing inside it needs marking.
+		e.mark(id, dirtyPaint)
 	}
 }

@@ -1,0 +1,1067 @@
+package ui
+
+import (
+	"slices"
+
+	"github.com/egoist/mygo/internal/reactive"
+)
+
+// A virtual container makes only the rows in its view, and a few beyond
+// its edges (overscan): of a million rows, a few dozen are nodes. It lays
+// them out itself (flagVirtual), as the engine's flex layout would lay out
+// a column of them, but from where it is scrolled to rather than from its
+// first row, and places them in its own box rather than in a content box
+// that scrolls: its offset among millions of rows is a float64, which a
+// float32 offset of the engine's could not tell apart by the DIP.
+//
+// It keeps its place by a row, its anchor, and how far the anchor's top
+// is above its view's, rather than by an offset into its content: rows
+// above may change height as they are measured, and rows may come and go,
+// while those in view stay where they are. Scrolling moves the anchor and
+// marks the container dirtyWindow, which neither lays out nor marks
+// anything else: the layout pass then places the rows in view again,
+// makes those coming into it and drops those leaving it. A row is made
+// once while it shows, keyed: when the items change, the rows of the keys
+// that stay are kept.
+
+// virtualLayout is what lays out the children of a flagVirtual node.
+type virtualLayout interface {
+	// contentSize returns the size of what the container holds, known or
+	// estimated, without measuring its rows.
+	contentSize() (w, h float32)
+	// layout places the rows in view in the node's box, as laid out,
+	// making and dropping rows; full says the node itself laid out anew.
+	layout(full bool)
+	// reveal scrolls to show the part of the content at y, h high, in the
+	// node's box.
+	reveal(y, h float32)
+	// bar returns where the view is in the content, how high the content
+	// is, and how high the view, for the scroll bar.
+	bar() (off, content, view float64)
+}
+
+// virtualOverscan is how many rows a virtual container makes beyond each
+// edge of its view, for Tab to reach and assistive technology to read.
+const virtualOverscan = 2
+
+// virtualMaxRows bounds the rows a virtual container makes, against a
+// view as high as all its rows, in a parent that does not bound it.
+const virtualMaxRows = 4096
+
+// vrow is a row a virtual container made.
+type vrow[T any, K comparable] struct {
+	v     *virtual[T, K]
+	key   K
+	item  T
+	i     int
+	node  nodeID
+	owner *reactive.Owner
+	// idx is the row's index for those reading it, made as one does.
+	idx *reactive.Signal[int]
+	// pass is the layout that last placed it, made the generation of the
+	// items it was made or kept from.
+	pass, made uint32
+}
+
+func (r *vrow[T, K]) index() int {
+	if r.idx == nil {
+		r.idx = reactive.NewSignal(r.i)
+	}
+	return r.idx.Get()
+}
+
+func (r *vrow[T, K]) selected() bool {
+	if r.v.selected == nil {
+		return false
+	}
+	return r.v.selected(r.key)
+}
+
+func (r *vrow[T, K]) element() Element {
+	return Element{c: r.v.c, id: r.node, gen: r.v.e.n(r.node).gen}
+}
+
+// virtual is a virtual container of rows of items of type T keyed by K.
+type virtual[T any, K comparable] struct {
+	e  *engine
+	c  *Context
+	id nodeID
+	// owner is the component's, which the rows' owners are made under.
+	owner *reactive.Owner
+
+	// n is how many rows there are, at returns the item of one and keyOf
+	// its key; same reports whether two items show the same, nil when the
+	// row of an item is made anew whenever the items change.
+	n     int
+	at    func(i int) T
+	keyOf func(T) K
+	same  func(a, b T) bool
+	// gen counts the changes of the items.
+	gen uint32
+	// mount makes the content of a row in its node.
+	mount func(c *Context, r *vrow[T, K])
+	// placed, when set, is told of a row's index, as it is made and when
+	// it changes, for what assistive technology reads of it.
+	placed func(r *vrow[T, K])
+	// sized, when set, is told of the width of the view before the rows
+	// are placed, as GridView fits its columns to it.
+	sized func(w float32)
+	// selected reports whether the row of a key is chosen, following it.
+	selected func(K) bool
+	// rowStyle is the base style of a row's node, and role its role.
+	rowStyle uint32
+	role     AccessRole
+
+	// fixed is every row's height, 0 for rows measured; hs holds the
+	// heights measured.
+	fixed    float32
+	hs       rowHeights
+	overscan int
+
+	// The place: the anchor row, of anchorKey when keyed, and how far its
+	// top is above the view's.
+	anchor    int
+	off       float64
+	anchorKey K
+	keyed     bool
+	// want is a row to show, at align (0 for as little scrolling as
+	// shows it), -1 for none.
+	want      int
+	wantAlign Align
+	// stale says the items changed since the rows were placed.
+	stale bool
+
+	rows  map[K]*vrow[T, K]
+	order []*vrow[T, K]
+	pass  uint32
+	// What the last layout found: the rows in view, the size of the view,
+	// the gap between rows, the height of the content, and whether the
+	// view shows the end.
+	first, last int
+	w, h, gap   float32
+	content     float64
+	atEnd       bool
+	laid        bool
+}
+
+// newVirtual makes a virtual container in c, of no rows yet.
+func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style Style) (*virtual[T, K], Element) {
+	el := c.add(kindBox).baseStyle(style).Focusable()
+	e := c.e
+	v := &virtual[T, K]{
+		e: e, c: c, id: el.id, owner: reactive.CurrentOwner(), keyOf: keyOf,
+		rows: map[K]*vrow[T, K]{}, want: -1, overscan: virtualOverscan, role: RoleListItem,
+	}
+	v.hs.def = float64(lineHeight(e) + 8)
+	e.n(el.id).flags |= flagVirtual
+	x := e.x(el.id)
+	x.virt = v
+	x.onScroll = v.scroll
+	reactive.OnCleanup(func() {
+		for _, r := range v.rows {
+			r.owner.Dispose()
+		}
+	})
+	return v, el
+}
+
+// setItems shows n rows, whose items at gives.
+func (v *virtual[T, K]) setItems(n int) {
+	v.count(n)
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+}
+
+// count makes it n rows, to be placed as they are next.
+func (v *virtual[T, K]) count(n int) {
+	v.n = n
+	v.gen++
+	v.stale = true
+}
+
+// total returns the height of the content.
+func (v *virtual[T, K]) total() float64 {
+	if v.n == 0 {
+		return 0
+	}
+	if v.fixed > 0 {
+		return float64(v.n)*float64(v.fixed+v.gap) - float64(v.gap)
+	}
+	v.hs.n = v.n
+	return v.hs.top(v.n, float64(v.gap)) - float64(v.gap)
+}
+
+// top returns where row i starts in the content.
+func (v *virtual[T, K]) top(i int) float64 {
+	if v.fixed > 0 {
+		return float64(i) * float64(v.fixed+v.gap)
+	}
+	return v.hs.top(i, float64(v.gap))
+}
+
+// height returns the height of row i, known or estimated.
+func (v *virtual[T, K]) height(i int) float64 {
+	if v.fixed > 0 {
+		return float64(v.fixed)
+	}
+	return v.hs.height(i)
+}
+
+// rowAt returns the row at y in the content.
+func (v *virtual[T, K]) rowAt(y float64) int {
+	if v.n == 0 {
+		return 0
+	}
+	if v.fixed > 0 {
+		return max(0, min(int(y/float64(v.fixed+v.gap)), v.n-1))
+	}
+	return max(0, min(v.hs.rowAt(y, float64(v.gap)), v.n-1))
+}
+
+func (v *virtual[T, K]) contentSize() (float32, float32) {
+	return 0, float32(v.total())
+}
+
+func (v *virtual[T, K]) bar() (float64, float64, float64) {
+	return v.top(v.anchor) + v.off, v.total(), float64(v.h)
+}
+
+// moveTo puts the top of the view at y in the content.
+func (v *virtual[T, K]) moveTo(y float64) {
+	y = max(y, 0)
+	v.anchor = v.rowAt(y)
+	v.off = max(y-v.top(v.anchor), 0)
+	v.keyed = false
+}
+
+// scrollBy moves the view by dy, as far as the content goes as known.
+func (v *virtual[T, K]) scrollBy(dy float64) bool {
+	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
+		return false
+	}
+	gap := float64(v.gap)
+	if dy > float64(v.h)*4 || -dy > float64(v.h)*4 {
+		// Far: from the offsets known and estimated.
+		v.moveTo(v.top(v.anchor) + v.off + dy)
+	} else {
+		// Near: row by row from the anchor, so that rows measured since
+		// they were estimated do not move the view.
+		v.off += dy
+		for v.off < 0 && v.anchor > 0 {
+			v.anchor--
+			v.off += v.height(v.anchor) + gap
+		}
+		for v.anchor < v.n-1 && v.off >= v.height(v.anchor)+gap {
+			v.off -= v.height(v.anchor) + gap
+			v.anchor++
+		}
+		v.off = max(v.off, 0)
+		v.keyed = false
+	}
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+	return true
+}
+
+// scroll is the container's wheel: it scrolls, and reports whether it
+// could, so that what is around it scrolls at its ends.
+func (v *virtual[T, K]) scroll(dx, dy float32) bool { return v.scrollBy(float64(dy)) }
+
+func (v *virtual[T, K]) reveal(y, h float32) {
+	switch {
+	case y < 0:
+		v.scrollBy(float64(y))
+	case y+h > v.h:
+		v.scrollBy(float64(min(y+h-v.h, y)))
+	}
+}
+
+// show scrolls to row i at align when the rows are next placed: Start
+// shows it at the top, End at the bottom, Center in the middle, and 0 as
+// little scrolling as shows it.
+func (v *virtual[T, K]) show(i int, align Align) {
+	v.want, v.wantAlign = i, align
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+}
+
+// row returns the row of index i, made if it is not, and kept in this
+// layout; nil for a second row of a key, which shows nothing.
+func (v *virtual[T, K]) row(i int) *vrow[T, K] {
+	it := v.at(i)
+	k := v.keyOf(it)
+	r := v.rows[k]
+	if r != nil && r.pass == v.pass && r.i != i {
+		return nil // keys must be unique: the first wins
+	}
+	if r != nil && r.made != v.gen && (v.same == nil || !v.same(r.item, it)) {
+		// Its item changed under its key: the row is made anew.
+		v.drop(r)
+		r = nil
+	}
+	if r == nil {
+		r = v.make(i, k, it)
+	}
+	r.item, r.made = it, v.gen
+	if r.i != i {
+		r.i = i
+		if r.idx != nil {
+			r.idx.Set(i)
+		}
+		if v.placed != nil {
+			v.placed(r)
+		}
+	}
+	r.pass = v.pass
+	return r
+}
+
+// make makes the row of item it, index i.
+func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
+	e := v.e
+	id := e.alloc(kindBox)
+	n := e.n(id)
+	n.base = v.rowStyle
+	e.setStyle(id, v.rowStyle)
+	e.link(v.id, id, 0)
+	r := &vrow[T, K]{v: v, key: k, item: it, i: i, node: id, made: v.gen}
+	run := func() { r.owner = reactive.NewRoot() }
+	if v.owner != nil {
+		// Under the component's owner, for the depth that orders effects.
+		v.owner.Run(run)
+	} else {
+		run()
+	}
+	x := e.x(id)
+	x.owner = r.owner
+	x.key = k
+	x.role = v.role
+	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(v.c, r) }) })
+	if v.placed != nil {
+		v.placed(r)
+	}
+	e.mark(id, e.n(id).dirty)
+	v.rows[k] = r
+	return r
+}
+
+// drop takes a row away, and disposes what it made.
+func (v *virtual[T, K]) drop(r *vrow[T, K]) {
+	e := v.e
+	if v.rows[r.key] == r {
+		delete(v.rows, r.key)
+	}
+	if e.n(r.node).gen == 0 || e.n(r.node).flags&flagRemoved != 0 {
+		return
+	}
+	e.detach(r.node)
+	e.retire(r.node)
+	e.mark(v.id, dirtyPaint|dirtyAccess)
+}
+
+// size returns the height row r takes at the view's width.
+func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
+	if v.fixed > 0 {
+		return v.fixed
+	}
+	_, h := v.e.measure(r.node, v.w, inf)
+	v.hs.set(r.i, h)
+	return h
+}
+
+// put places row r at y in the view, h high.
+func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32) {
+	v.e.place(r.node, x0, y0+float32(y))
+	v.e.arrange(r.node, v.w, h)
+}
+
+// holdsFocus reports whether the focus is in row r, which is then kept
+// while it scrolls away.
+func (v *virtual[T, K]) holdsFocus(r *vrow[T, K]) bool {
+	e := v.e
+	for id := e.focused; id != 0; id = e.n(id).parent {
+		if id == r.node {
+			return true
+		}
+		if id == v.id {
+			return false
+		}
+	}
+	return false
+}
+
+// sync follows a change of the items: the anchor stays on its item.
+func (v *virtual[T, K]) sync() {
+	v.stale = false
+	if v.fixed == 0 {
+		// The heights known were of the rows at those indexes before. The
+		// rows kept are measured again as they are placed.
+		v.hs.clear()
+	}
+	v.hs.resize(v.n)
+	if v.keyed && v.n > 0 {
+		// Near where it was: rows came or went above, as older messages
+		// load. Sorted far away, the view stays where it was.
+		if i, ok := v.find(v.anchorKey, v.anchor, false); ok {
+			v.anchor = i
+		}
+	}
+	// A row holding the focus finds its item again, wherever it went; the
+	// others are found by their keys as the rows in view are placed.
+	for _, r := range v.rows {
+		if r.i >= 0 && r.i < v.n && v.keyOf(v.at(r.i)) == r.key || !v.holdsFocus(r) {
+			continue
+		}
+		if i, ok := v.find(r.key, r.i, true); ok {
+			r.i = i
+		} else {
+			r.i = -1
+		}
+	}
+}
+
+// find returns the index of the item of key k, looking near i first, and
+// then among all with all.
+func (v *virtual[T, K]) find(k K, i int, all bool) (int, bool) {
+	const near = 1000
+	for d := 0; d <= near; d++ {
+		if j := i + d; j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+			return j, true
+		}
+		if j := i - d; d > 0 && j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+			return j, true
+		}
+	}
+	for j := range v.n {
+		if !all {
+			break
+		}
+		if v.keyOf(v.at(j)) == k {
+			return j, true
+		}
+	}
+	return 0, false
+}
+
+// layout places the rows in view.
+func (v *virtual[T, K]) layout(full bool) {
+	e := v.e
+	n := e.n(v.id)
+	st := e.style(v.id)
+	l, t, r, b := st.edges()
+	w, h := max(n.w-l-r, 0), max(n.h-t-b, 0)
+	if w != v.w && v.sized != nil {
+		v.sized(w)
+	}
+	before := v.content
+	v.w, v.h, v.gap = w, h, st.Gap
+	saved := e.windowing
+	e.windowing = v.id
+	defer func() { e.windowing = saved }()
+	v.pass++
+	if v.stale {
+		v.sync()
+	}
+	if v.n == 0 {
+		v.anchor, v.off = 0, 0
+	} else {
+		v.anchor = max(0, min(v.anchor, v.n-1))
+	}
+	if v.want >= 0 && v.want < v.n {
+		v.scrollTo(v.want, v.wantAlign, l, t)
+	}
+	v.want = -1
+	v.pass++
+	gap := float64(v.gap)
+	H := float64(h)
+	// Down from the anchor, to fill the view and the rows beyond it.
+	var end int
+	for range 3 {
+		y := -v.off
+		i := v.anchor
+		below := 0
+		v.last = v.anchor
+		for ; i < v.n && i-v.anchor < virtualMaxRows; i++ {
+			if y >= H {
+				if below >= v.overscan {
+					break
+				}
+				below++
+			} else {
+				v.last = i + 1
+			}
+			row := v.row(i)
+			if row == nil {
+				continue
+			}
+			rh := v.size(row)
+			v.put(row, l, t, y, rh)
+			y += float64(rh) + gap
+		}
+		end = i
+		bottom := y - gap
+		if end == v.n && below == 0 && bottom < H-0.01 && (v.anchor > 0 || v.off > 0) {
+			// The end is above the bottom of the view: back to show it at
+			// the bottom, measuring the rows above as they come.
+			v.off -= H - bottom
+			for v.off < 0 && v.anchor > 0 {
+				v.anchor--
+				if row := v.row(v.anchor); row != nil {
+					v.off += float64(v.size(row)) + gap
+				}
+			}
+			v.off = max(v.off, 0)
+			continue
+		}
+		v.atEnd = end == v.n && bottom <= H+0.01
+		break
+	}
+	// Above the anchor, beyond the top of the view.
+	y := -v.off
+	v.first = v.anchor
+	for i := v.anchor - 1; i >= 0 && v.anchor-i <= v.overscan; i-- {
+		row := v.row(i)
+		if row == nil {
+			continue
+		}
+		rh := v.size(row)
+		y -= float64(rh) + gap
+		v.put(row, l, t, y, rh)
+	}
+	// The rows not placed go, but for one holding the focus, kept where it
+	// would be.
+	v.order = v.order[:0]
+	for _, row := range v.rows {
+		switch {
+		case row.pass == v.pass:
+		case row.i >= 0 && row.i < v.n && v.holdsFocus(row):
+			row.pass = v.pass
+			rh := v.size(row)
+			v.put(row, l, t, v.top(row.i)-v.top(v.anchor)-v.off, rh)
+		default:
+			v.drop(row)
+			continue
+		}
+		v.order = append(v.order, row)
+	}
+	// In the order of their items, for Tab and assistive technology.
+	slices.SortFunc(v.order, func(a, b *vrow[T, K]) int { return a.i - b.i })
+	var next nodeID
+	for i := len(v.order) - 1; i >= 0; i-- {
+		id := v.order[i].node
+		if e.n(id).next != next {
+			e.detach(id)
+			e.link(v.id, id, next)
+			e.mark(v.id, dirtyPaint|dirtyAccess)
+		}
+		next = id
+	}
+	if v.n > 0 {
+		v.anchorKey, v.keyed = v.keyOf(v.at(v.anchor)), true
+	}
+	v.content = v.total()
+	v.laid = true
+	n = e.n(v.id)
+	n.dirty &^= dirtyWindow
+	// A container as high as its rows lays out again when they change
+	// height.
+	if v.content != before && n.mpass != 0 {
+		if _, fixed := st.Height.resolve(n.maxH); !fixed {
+			want := float32(v.content) + t + b
+			if n.maxH < inf {
+				want = min(want, n.maxH)
+			}
+			if clampSize(want, st.MinHeight, st.MaxHeight, n.maxH) != n.mh {
+				e.mark(v.id, dirtyLayout)
+			}
+		}
+	}
+}
+
+// scrollTo moves the anchor to show row i at align.
+func (v *virtual[T, K]) scrollTo(i int, align Align, l, t float32) {
+	H := float64(v.h)
+	gap := float64(v.gap)
+	// The height of row i and those above it, measured, up to past
+	// what the view takes.
+	measure := func(j int) float64 {
+		if v.fixed > 0 {
+			return float64(v.fixed)
+		}
+		row := v.row(j)
+		if row == nil {
+			return 0
+		}
+		return float64(v.size(row))
+	}
+	if align == 0 {
+		// As little as shows it.
+		y := v.top(i) - v.top(v.anchor) - v.off
+		if row := v.rows[v.keyOf(v.at(i))]; row != nil && row.pass != 0 && v.fixed == 0 {
+			y = float64(v.e.n(row.node).y - t)
+		}
+		hi := measure(i)
+		switch {
+		case i < v.anchor || i == v.anchor && v.off > 0 || y < 0:
+			align = Start
+		case y+hi > H:
+			align = End
+		default:
+			return
+		}
+	}
+	switch align {
+	case Start:
+		v.anchor, v.off = i, 0
+	case End, Center:
+		room := H
+		if align == Center {
+			room = (H + measure(i)) / 2
+		}
+		acc := measure(i)
+		j := i
+		for acc < room && j > 0 {
+			j--
+			acc += measure(j) + gap
+		}
+		v.anchor, v.off = j, max(acc-room, 0)
+	}
+	v.keyed = false
+}
+
+// choice is what a collection's user chooses among its items, by key:
+// one (Select) or several (SelectMany), and the item the keys move from.
+// It is the rows' of a List or a Table, the items' of a GridView.
+type choice[K comparable] struct {
+	e *engine
+	// count returns how many items there are, key the key of one.
+	count func() int
+	key   func(i int) K
+	// label returns the text of an item, for typing its first letters;
+	// nil for none.
+	label func(i int) string
+	// show scrolls to item i; activate does what Enter or a double click
+	// does to it, when set.
+	show     func(i int)
+	activate func(i int)
+	// step returns where key moves from item i, n for nowhere, -1 when the
+	// key does not move.
+	step func(i int, k Key) int
+
+	// sel is the item chosen, or where the keys move from, given by the
+	// app or the choice's own; set the items chosen with SelectMany.
+	sel    *reactive.Signal[K]
+	appSel bool
+	set    *reactive.Set[K]
+	// selector tells each row whether it is chosen, waking two when the
+	// choice moves.
+	selector *reactive.Selector[K]
+	// at is where sel's key was last found, ok whether it is among the
+	// items.
+	at    int
+	atKey K
+	ok    bool
+	// pivot is the item Shift chooses from, span how far it last chose.
+	pivot, span int
+	// typed is what was typed to choose an item, as of when.
+	typed   string
+	typedAt int64
+}
+
+// chosen reports whether the item of key k is chosen, following it.
+func (ch *choice[K]) chosen(k K) bool {
+	if ch.set != nil {
+		return ch.set.Has(k)
+	}
+	if ch.selector != nil {
+		return ch.selector.Is(k)
+	}
+	return false
+}
+
+// cursor returns the index of the item the keys move from.
+func (ch *choice[K]) cursor() (int, bool) {
+	if ch.sel == nil {
+		return 0, false
+	}
+	n := ch.count()
+	k := ch.sel.Peek()
+	if ch.ok && k == ch.atKey && ch.at < n && ch.key(ch.at) == k {
+		return ch.at, true
+	}
+	if !ch.appSel && !ch.ok {
+		return 0, false
+	}
+	// Look for it, near where it was first.
+	from := max(0, min(ch.at, n-1))
+	ch.ok = false
+	for d := 0; d < n; d++ {
+		if j := from + d; j < n && ch.key(j) == k {
+			ch.at, ch.atKey, ch.ok = j, k, true
+			break
+		}
+		if j := from - d; d > 0 && j >= 0 && ch.key(j) == k {
+			ch.at, ch.atKey, ch.ok = j, k, true
+			break
+		}
+		if from+d >= n && from-d < 0 {
+			break
+		}
+	}
+	return ch.at, ch.ok
+}
+
+// lead makes item i the one the keys move from, and with pivot the one
+// Shift chooses from, and shows it.
+func (ch *choice[K]) lead(i int, pivot bool) {
+	k := ch.key(i)
+	ch.at, ch.atKey, ch.ok = i, k, true
+	if ch.sel != nil {
+		ch.sel.Set(k)
+	}
+	if pivot {
+		ch.pivot, ch.span = i, 0
+	}
+	if ch.show != nil {
+		ch.show(i)
+	}
+}
+
+// choose makes item i the choice, alone.
+func (ch *choice[K]) choose(i int) {
+	if s := ch.set; s != nil {
+		k := ch.key(i)
+		if s.PeekLen() != 1 || !s.PeekHas(k) {
+			reactive.Batch(func() {
+				s.Clear()
+				s.Add(k)
+			})
+		}
+	}
+	ch.lead(i, true)
+}
+
+// toggle adds item i to the choice or takes it out.
+func (ch *choice[K]) toggle(i int) {
+	ch.set.Toggle(ch.key(i))
+	ch.lead(i, true)
+}
+
+// extend chooses the items from the pivot to i, as Shift does: on macOS
+// in place of those it last chose, elsewhere in place of all others
+// unless keep.
+func (ch *choice[K]) extend(i int, keep bool) {
+	n, s := ch.count(), ch.set
+	p := ch.pivot
+	if p < 0 || p >= n {
+		ch.choose(i)
+		return
+	}
+	lo, hi := min(p, i), max(p, i)
+	reactive.Batch(func() {
+		switch {
+		case macKeys:
+			last := max(0, min(p+ch.span, n-1))
+			for j := min(p, last); j <= max(p, last); j++ {
+				if j < lo || j > hi {
+					s.Delete(ch.key(j))
+				}
+			}
+		case !keep:
+			in := 0
+			for j := lo; j <= hi; j++ {
+				if s.PeekHas(ch.key(j)) {
+					in++
+				}
+			}
+			if s.PeekLen() > in {
+				s.Clear()
+			}
+		}
+		for j := lo; j <= hi; j++ {
+			s.Add(ch.key(j))
+		}
+	})
+	ch.span = i - p
+	ch.lead(i, false)
+}
+
+// all chooses every item.
+func (ch *choice[K]) all() {
+	n := ch.count()
+	keys := make([]K, n)
+	for j := range n {
+		keys[j] = ch.key(j)
+	}
+	ch.set.Replace(keys...)
+}
+
+// click chooses item i as a click with mods does.
+func (ch *choice[K]) click(i int, mods Modifiers) {
+	switch {
+	case ch.sel == nil && ch.set == nil:
+	case ch.set == nil:
+		ch.choose(i)
+	case mods&Shift != 0:
+		ch.extend(i, mods&Cmd != 0)
+	case mods&Cmd != 0:
+		ch.toggle(i)
+	default:
+		ch.choose(i)
+	}
+}
+
+// key moves the choice with the keys, and reports whether it took k.
+func (ch *choice[K]) keyDown(k KeyEvent) bool {
+	if ch.sel == nil && ch.set == nil && ch.activate == nil {
+		return false
+	}
+	n := ch.count()
+	if n == 0 {
+		return false
+	}
+	multi := ch.set != nil
+	cur, in := ch.cursor()
+	switch {
+	case k.Key == KeyEnter && k.Mods == 0:
+		if in && ch.activate != nil {
+			ch.activate(cur)
+			return true
+		}
+		return false
+	case k.Key == KeyA && k.Mods == Cmd && multi:
+		ch.all()
+		return true
+	case k.Key == KeySpace && k.Mods == Ctrl && multi && !macKeys:
+		if in {
+			ch.toggle(cur)
+		}
+		return true
+	}
+	if ch.sel == nil {
+		return false
+	}
+	const (
+		move = iota + 1
+		extend
+		cursor
+	)
+	how := 0
+	switch {
+	case k.Mods == 0:
+		how = move
+	case k.Mods == Shift && multi:
+		how = extend
+	case k.Mods == Ctrl && multi && !macKeys:
+		how = cursor
+	}
+	if how != 0 {
+		from := cur
+		if !in {
+			from = -1
+		}
+		to := ch.step(from, k.Key)
+		if to == -1 {
+			if how == move {
+				return ch.typeAhead(k, cur, in)
+			}
+			return false
+		}
+		switch {
+		case to < 0 || to >= n:
+			// Nowhere further: the choice shows again, if it scrolled away.
+			if in && ch.show != nil {
+				ch.show(cur)
+			}
+		case how == move:
+			ch.choose(to)
+		case how == extend:
+			ch.extend(to, false)
+		default:
+			ch.lead(to, false)
+		}
+		return true
+	}
+	return ch.typeAhead(k, cur, in)
+}
+
+// typeAhead chooses the item whose label starts with the letters typed.
+func (ch *choice[K]) typeAhead(k KeyEvent, cur int, in bool) bool {
+	r := keyRune(k.Key)
+	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 {
+		return false
+	}
+	now := ch.e.now.UnixMilli()
+	if now-ch.typedAt > 1000 {
+		ch.typed = ""
+	}
+	ch.typedAt = now
+	ch.typed += string(r)
+	if j := ch.find(ch.typed, cur, in); j >= 0 {
+		ch.choose(j)
+	}
+	return true
+}
+
+// find returns the item whose label starts with text, from the one the
+// keys move from on, or -1: the same letter again goes to the next item
+// starting with it.
+func (ch *choice[K]) find(text string, cur int, in bool) int {
+	n := ch.count()
+	from := 0
+	if in {
+		from = cur
+	}
+	if allSame(text) {
+		text = text[:1]
+		if in {
+			from = cur + 1
+		}
+	}
+	for d := range n {
+		i := (from + d) % n
+		if l := ch.label(i); len(l) >= len(text) && equalFold(l[:len(text)], text) {
+			return i
+		}
+	}
+	return -1
+}
+
+func allSame(s string) bool {
+	for i := 1; i < len(s); i++ {
+		if s[i] != s[0] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
+}
+
+// keyRune returns the letter or digit a key types, 0 for others.
+func keyRune(k Key) rune {
+	switch {
+	case k >= KeyA && k <= KeyZ:
+		return 'a' + rune(k-KeyA)
+	case k >= Key0 && k <= Key9:
+		return '0' + rune(k-Key0)
+	}
+	return 0
+}
+
+// stepList is how the keys move through the rows of a list: page says
+// where a page from row i is.
+func stepList(n func() int, page func(i, d int) int) func(i int, k Key) int {
+	return func(i int, k Key) int {
+		count := n()
+		switch k {
+		case KeyDown:
+			if i < 0 {
+				return 0
+			}
+			return i + 1
+		case KeyUp:
+			if i < 0 {
+				return 0
+			}
+			return i - 1
+		case KeyHome:
+			return 0
+		case KeyEnd:
+			return count - 1
+		case KeyPageDown, KeyPageUp:
+			if macKeys {
+				return -1
+			}
+			d := 1
+			if k == KeyPageUp {
+				d = -1
+			}
+			if i < 0 {
+				return 0
+			}
+			return page(i, d)
+		}
+		return -1
+	}
+}
+
+// page returns the row a page from row i (down for d 1, up for -1): the
+// last row in view, or a page further from there.
+func (v *virtual[T, K]) page(i, d int) int {
+	if v.n == 0 {
+		return 0
+	}
+	switch {
+	case d > 0 && i >= v.first && i < v.last-1:
+		return v.last - 1
+	case d < 0 && i > v.first && i < v.last:
+		return v.first
+	}
+	return v.rowAt(max(0, v.top(i)+float64(d)*float64(v.h)))
+}
+
+// pageKeys scrolls a list a page, as Page Up and Page Down do on macOS,
+// where they leave the choice where it is.
+func (v *virtual[T, K]) pageKeys(k KeyEvent) bool {
+	if !macKeys || k.Mods != 0 {
+		return false
+	}
+	switch k.Key {
+	case KeyPageDown:
+		v.scrollBy(float64(v.h))
+	case KeyPageUp:
+		v.scrollBy(-float64(v.h))
+	default:
+		return false
+	}
+	return true
+}
+
+// chosenStyles are the styles of a row or cell: not chosen, chosen in a
+// collection without the focus, and chosen in one with it.
+type chosenStyles [3]uint32
+
+// bindChosen shows on node id whether the item of key k is chosen, in
+// the accent while the collection has the focus and in gray otherwise:
+// one binding, which reads the focus only while the item is chosen.
+func bindChosen[K comparable](e *engine, id nodeID, k K, chosen func(K) bool, focus *Signal[bool], styles *chosenStyles) {
+	reactive.Bind(func() uint8 {
+		if !chosen(k) {
+			return 0
+		}
+		if focus.Get() {
+			return 2
+		}
+		return 1
+	}, func(s uint8) {
+		n := e.n(id)
+		if n.flags&flagRemoved != 0 {
+			return
+		}
+		e.setStyle(id, styles[s])
+		e.setState(id, stateChecked, s > 0)
+		x := e.x(id)
+		x.states |= accessSelectable
+		if s > 0 {
+			x.states |= accessSelected
+		} else {
+			x.states &^= accessSelected
+		}
+		e.mark(id, dirtyAccess)
+	})
+}

@@ -20,6 +20,13 @@ machine).
   no binding.
 - Structure that changes: `ui.Show`, `ui.For` (keyed rows, kept and
   moved), `ui.Dynamic` (plain Go, made again when what it read changes).
+- Collections: `ui.List`, `ui.Table`, `ui.Tree`, `ui.GridView` take
+  items (a slice, or a function, signal or memo of one), a key and a
+  row function, and make only the rows in view, keyed. Selection is a
+  `*ui.Signal[K]` (`Select`) or a `*ui.Set[K]` (`SelectMany`, made with
+  `ui.NewSet`), whose readers follow only their own keys. A widget of
+  its own lays out its children with a virtual container (`virtual.go`,
+  `flagVirtual`): see the comment at the top of that file.
 - Looks are one value, `ui.Style`, set with `Element.Style`. Its zero
   fields are unset; `Style.With` merges. Colors of the theme are
   `ui.Palette.X` tokens, resolved at paint. A widget gives its element a
@@ -51,16 +58,28 @@ machine).
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 `Slider`, `ProgressBar`, `TextInput` (one line), `ScrollView`,
-`Divider`, `Spacer`; `examples/counter-native`;
+`Divider`, `Spacer`; the collections: `List` (virtual, fixed or
+measured rows, keyboard, single and multiple selection, type to
+choose), `Table` (headers, widths the user drags, sort order), `Tree`
+(expand and collapse, by keys too), `GridView`; `examples/counter-native`;
 `native/internal/roundtrip/app`.
+
+Left of the collections, from the old `ListState`: following the end
+(`FollowEnd`, its animation), rows that glide as they move
+(`MoveAnimation`), sticky section headers, reordering and dragging rows
+out, drag to choose, a Table's cells chosen as a block (`CellSelect`),
+its columns moved by dragging, sorting by several columns, frozen and
+virtual columns, header and cell menus, the right-click that chooses,
+editable text in rows, and horizontal scrolling. Scrolling repaints the
+rows in view, which move: replaying their ops translated is the paint
+side of the RFC still to do.
 
 To port, in waves:
 
 1. **Text and input**: `TextArea` (many lines), selectable text, spans
    (rich text) in `Text`, `Link`, number, decimal, date and time inputs,
    `Form`, the input method client (`text_input_client.go`).
-   **Collections**: the virtual `List`, `Table`, `Tree`, `GridView`,
-   with keyboard navigation and selection. **Overlays**: layers above the
+   **Overlays**: layers above the
    view (popover, tooltip, dialog, alert dialog, menu, context menu,
    toast, select, combobox, autocomplete), with focus and Escape.
 2. **Motion**: transitions and springs of style properties, content

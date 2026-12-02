@@ -37,7 +37,9 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
-	painter Painter
+	// windowing is the virtual container placing its rows, 0 for none.
+	windowing nodeID
+	painter   Painter
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
