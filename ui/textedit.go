@@ -399,6 +399,23 @@ func (ed *textEdit) unitAt(i, unit int) (int, int) {
 	return i, i
 }
 
+// accessEdit does what assistive technology asks of the text: select a
+// range of runes, replace it all, or type at the selection.
+func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
+	switch ev.Action {
+	case platform.AccessSelectText:
+		n := len(ed.runes)
+		ed.anchor, ed.caret = max(0, min(ev.From, n)), max(0, min(ev.To, n))
+		ed.composing = ""
+		ed.moved()
+	case platform.AccessSetValue:
+		ed.anchor, ed.caret = 0, len(ed.runes)
+		ed.insert(ev.Text, false, 0, 0)
+	case platform.AccessInsertText:
+		ed.insert(ev.Text, false, 0, 0)
+	}
+}
+
 func (ed *textEdit) sel() (int, int) {
 	return min(ed.caret, ed.anchor), max(ed.caret, ed.anchor)
 }

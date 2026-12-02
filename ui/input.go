@@ -195,7 +195,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.access = true
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
-		e.accessAction(ev.ID, ev.Action)
+		e.accessAction(ev)
 	default:
 		// What a feature the view uses handles (platform.go): files and
 		// data dragged over, web views' keys, fingers.

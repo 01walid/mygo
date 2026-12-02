@@ -25,16 +25,58 @@ type automated struct{ h *windowHost }
 // frame, and the keys of the rows of For and the collections, by element.
 func (a automated) AutomationTree() (*platform.AccessTree, map[uint64]any) {
 	e := a.h.e
-	keys := map[uint64]any{}
 	if e.closed {
-		return &platform.AccessTree{}, keys
+		return &platform.AccessTree{}, map[uint64]any{}
+	}
+	t := e.accessTree()
+	return t, e.automationKeys(t)
+}
+
+// automationKeys returns the keys of the elements of t, by ID: an
+// element's own (Element.Key), or that of the row of a For or a
+// collection whose first element it is, as rows are groups that
+// assistive technology does not see.
+func (e *engine) automationKeys(t *platform.AccessTree) map[uint64]any {
+	keys := map[uint64]any{}
+	seen := make(map[uint64]bool, len(t.Nodes))
+	for _, n := range t.Nodes {
+		seen[n.ID] = true
+	}
+	// The first element inside id that t has, in tree order, with no key
+	// of its own.
+	var first func(id nodeID) nodeID
+	first = func(id nodeID) nodeID {
+		for c := e.n(id).first; c != 0; c = e.n(c).next {
+			if e.n(c).flags&(flagHidden|flagExiting|flagRemoved) != 0 {
+				continue
+			}
+			if x := e.ext[c]; x != nil && x.key != nil {
+				continue
+			}
+			if seen[uint64(c)] {
+				return c
+			}
+			if f := first(c); f != 0 {
+				return f
+			}
+		}
+		return 0
 	}
 	for id, x := range e.ext {
-		if x != nil && x.key != nil && e.nodes[id].flags&flagRemoved == 0 {
-			keys[uint64(id)] = x.key
+		if x == nil || x.key == nil || e.nodes[id].flags&flagRemoved != 0 {
+			continue
+		}
+		at := nodeID(id)
+		if !seen[uint64(at)] {
+			if at = first(at); at == 0 {
+				continue
+			}
+		}
+		if _, ok := keys[uint64(at)]; !ok || at == nodeID(id) {
+			keys[uint64(at)] = x.key
 		}
 	}
-	return e.accessTree(), keys
+	return keys
 }
 
 // FramePending reports whether the content asked for a frame that has not

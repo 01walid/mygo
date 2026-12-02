@@ -140,17 +140,103 @@ func rectF(r Rect) platform.RectF {
 	return platform.RectF{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}
 }
 
-// accessAction does what assistive technology asked of a node, as the
-// pointer or keyboard would.
-func (e *engine) accessAction(id uint64, a platform.AccessActionKind) {
-	n := nodeID(id)
-	if int(n) >= len(e.nodes) || n == 0 || e.n(n).flags&flagRemoved != 0 {
+// Key names the element for plugins/automation, whose clients find it by
+// it (key=add) across runs, as they find the rows of For and of the
+// collections by theirs. Keys are compared as JSON writes them.
+func (el Element) Key(k any) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).key = k
+	}
+	return el
+}
+
+// accessEditor is a widget whose text assistive technology edits: a text
+// input's editor, reached through this interface so that apps without
+// one link none of it.
+type accessEditor interface {
+	// accessEdit selects (AccessSelectText), replaces (AccessSetValue) or
+	// types (AccessInsertText) as ev asks.
+	accessEdit(ev platform.SurfaceEvent)
+}
+
+// accessAction does what assistive technology, or plugins/automation,
+// asked of a node, as the pointer or keyboard would.
+func (e *engine) accessAction(ev platform.SurfaceEvent) {
+	id := nodeID(ev.ID)
+	if int(id) >= len(e.nodes) || id == 0 || e.n(id).flags&flagRemoved != 0 {
 		return
 	}
-	switch a {
+	n := e.n(id)
+	if n.flags&flagDisabled != 0 {
+		// What is unavailable takes the focus, is scrolled to and has its
+		// text selected, but is neither pressed nor edited.
+		switch ev.Action {
+		case platform.AccessFocus, platform.AccessScrollIntoView, platform.AccessSelectText:
+		default:
+			return
+		}
+	}
+	x := e.ext[id]
+	var ed accessEditor
+	if x != nil {
+		ed, _ = x.widget.(accessEditor)
+	}
+	switch ev.Action {
 	case platform.AccessFocus:
-		e.setFocus(n, true)
+		e.setFocus(id, true)
+		e.reveal(id)
+	case platform.AccessScrollIntoView:
+		e.reveal(id)
+	case platform.AccessIncrement, platform.AccessDecrement:
+		// Sliders step right and left, steppers up and down, as their keys
+		// do while they have the focus.
+		e.setFocus(id, true)
+		up, down := KeyRight, KeyLeft
+		if x != nil && x.role == platform.RoleStepper {
+			up, down = KeyUp, KeyDown
+		}
+		k := up
+		if ev.Action == platform.AccessDecrement {
+			k = down
+		}
+		e.key(KeyEvent{Key: k})
+	case platform.AccessExpand, platform.AccessCollapse:
+		if x == nil {
+			return
+		}
+		// What it tells of itself, as the tree does.
+		an := platform.AccessNode{States: x.states}
+		if d, ok := x.widget.(accessDescriber); ok {
+			d.describe(&an)
+		}
+		if x.access != nil {
+			handle(func() { x.access(&an) })
+		}
+		open := ev.Action == platform.AccessExpand
+		if (an.States&platform.AccessExpanded != 0) == open || e.activate(id) || x.role != platform.RoleTreeItem {
+			return
+		}
+		// A tree opens and closes its items by the arrows.
+		e.setFocus(id, true)
+		k := KeyLeft
+		if open {
+			k = KeyRight
+		}
+		e.key(KeyEvent{Key: k})
+	case platform.AccessSelectText:
+		if ed != nil {
+			handle(func() { ed.accessEdit(ev) })
+		}
+	case platform.AccessSetValue, platform.AccessInsertText:
+		if ed == nil {
+			e.activate(id)
+			return
+		}
+		e.setFocus(id, true)
+		handle(func() { ed.accessEdit(ev) })
 	default:
-		e.activate(n)
+		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
+			e.setFocus(id, true)
+		}
 	}
 }
