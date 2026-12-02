@@ -58,6 +58,14 @@ func message() string { return "v1" }
 //go:noinline
 func stress() string { return "no stress in v1" }
 
+// imaged calls inImage, which an edit may remove and add back.
+//
+//go:noinline
+func imaged() string { return inImage() }
+
+//go:noinline
+func inImage() string { return "in the image" }
+
 func main() {
 	addr := os.Getenv("MYGO_HOT")
 	var ready sync.WaitGroup
@@ -102,6 +110,8 @@ func main() {
 				fmt.Println(lib.Name(), lib.Version)
 			case "stress":
 				fmt.Println(stress())
+			case "imaged":
+				fmt.Println(imaged())
 			case "held":
 				fmt.Println(held())
 			case "state":

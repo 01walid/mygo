@@ -35,7 +35,7 @@ type linker struct {
 	placed    map[string]*placed
 	order     [numSections][]*placed
 	replaced  map[string]bool // functions the edit changed
-	changedRO map[string]bool // read-only data the edit changed
+	changedRO map[string]bool // what to place anew rather than take from the program (change.ro)
 
 	queue []*placed
 

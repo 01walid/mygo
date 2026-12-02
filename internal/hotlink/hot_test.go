@@ -464,3 +464,65 @@ func TestItabsAreThePrograms(t *testing.T) {
 	}
 	r.want("stress", "true true 7")
 }
+
+// A function an edit removed and a later one adds back is the new one, not
+// what the program last had of it, wherever that is: an earlier patch or the
+// image.
+func TestReaddedFunction(t *testing.T) {
+	r := start(t)
+	r.edit(`return "no stress in v1"`, `return helper()`, `func main() {`, `func helper() string { return "helper 1" }
+
+func main() {`)
+	r.want("stress", "helper 1")
+	if _, err := r.edit(`"helper 1"`, `"helper 2"`); err != nil {
+		t.Fatal(err)
+	}
+	r.want("stress", "helper 2")
+	if _, err := r.edit(`return helper()`, `return "no helper"`, `func helper() string { return "helper 2" }
+`, ``); err != nil {
+		t.Fatal(err)
+	}
+	r.want("stress", "no helper")
+	if _, err := r.edit(`return "no helper"`, `return helper()`, `func main() {`, `func helper() string { return "helper 3" }
+
+func main() {`); err != nil {
+		t.Fatal(err)
+	}
+	r.want("stress", "helper 3")
+
+	// One the image has.
+	r.want("imaged", "in the image")
+	if _, err := r.edit(`return inImage()`, `return "removed"`, `//go:noinline
+func inImage() string { return "in the image" }
+`, ``); err != nil {
+		t.Fatal(err)
+	}
+	r.want("imaged", "removed")
+	if _, err := r.edit(`return "removed"`, `return inImage()`, `func main() {`, `func inImage() string { return "added back" }
+
+func main() {`); err != nil {
+		t.Fatal(err)
+	}
+	r.want("imaged", "added back")
+}
+
+// A variable an edit removed and a later one adds back is a new one, with its
+// initial value, though the program still has the old one, of another size.
+func TestReaddedVariable(t *testing.T) {
+	r := start(t)
+	r.edit(`return "no stress in v1"`, `return extra`, `func main() {`, `var extra = "extra 1"
+
+func main() {`)
+	r.want("stress", "extra 1")
+	if _, err := r.edit(`return extra`, `return "no extra"`, `var extra = "extra 1"
+`, ``); err != nil {
+		t.Fatal(err)
+	}
+	r.want("stress", "no extra")
+	if _, err := r.edit(`return "no extra"`, `return extra[2]`, `func main() {`, `var extra = [3]string{"a", "b", "extra 2"}
+
+func main() {`); err != nil {
+		t.Fatal(err)
+	}
+	r.want("stress", "extra 2")
+}

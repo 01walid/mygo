@@ -111,6 +111,14 @@ func catches() (out string) {
 	return "not reached"
 }
 
+// imaged calls inImage, which an edit may remove and add back.
+//
+//go:noinline
+func imaged() string { return inImage() }
+
+//go:noinline
+func inImage() string { return "in the image" }
+
 //go:noinline
 func stress() string {
 	var out []string
@@ -234,6 +242,8 @@ func main() {
 				fmt.Println(lib.Name(), lib.Version)
 			case "stress":
 				fmt.Println(stress())
+			case "imaged":
+				fmt.Println(imaged())
 			case "held":
 				fmt.Println(held())
 			case "state":

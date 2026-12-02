@@ -556,9 +556,9 @@ const (
 
 // Change is what a recompiled package changed.
 type change struct {
-	funcs []uint32 // changed functions to replace (not closures)
-	data  []uint32 // variables whose initial value changed
-	ro    map[string]bool
+	funcs []uint32        // changed functions to replace (not closures)
+	data  []uint32        // variables whose initial value changed
+	ro    map[string]bool // what new code must have placed anew, not the program's: changed read-only data, changed closures, and what the program has of symbols an edit removed and another added back
 }
 
 // diff compares a package's new object with the one the program runs.
@@ -596,22 +596,31 @@ func (s *Session) diff(old, cur *object) (*change, error) {
 		if had && oldFP.of(oi) == newFP.of(i) {
 			continue
 		}
+		// A symbol the last compile did not have, but the program does, is one
+		// an earlier edit removed: what the program has of it is the old one.
+		readded := !had && s.has(key, name, cur.symABI(i))
 		switch kind {
 		case kindText, kindTextFIPS:
 			if err := checkRunsOnce(name, cur, i); err != nil {
 				return nil, err
 			}
 			switch {
-			case had && isClosure(name):
+			case (had || readded) && isClosure(name):
 				c.ro[key] = true // its new code, for the new code to refer to
-			case had:
+			case had || readded:
 				c.funcs = append(c.funcs, i)
 			}
 		case kindRodata, kindRodataFIPS:
-			if had {
+			if had || readded {
 				c.ro[key] = true
 			}
 		case kindData, kindDataFIPS, kindNoptrData, kindNoptrDataFIPS, kindBSS, kindNoptrBSS:
+			if readded {
+				// A new variable, with its initial value: the old one may not
+				// even have its size.
+				c.ro[key] = true
+				continue
+			}
 			if !had {
 				continue
 			}
@@ -622,6 +631,21 @@ func (s *Session) diff(old, cur *object) (*change, error) {
 		}
 	}
 	return c, nil
+}
+
+// has reports whether the running program has a symbol, in its image or in
+// a patch.
+func (s *Session) has(key, name string, abi uint16) bool {
+	if _, ok := s.latest[key]; ok {
+		return true
+	}
+	if abi == 0 {
+		if _, ok := s.host.syms[name+".abi0"]; ok {
+			return true
+		}
+	}
+	_, ok := s.host.syms[name]
+	return ok
 }
 
 // initFunc matches what runs as a package initializes: its init functions,
