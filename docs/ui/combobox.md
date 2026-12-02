@@ -2,55 +2,42 @@
 
 <!-- preview combobox 280 -->
 
-`ui.Combobox` creates a combobox choosing a `*string` among options: a
-field showing the choice, whose text filters the options below it as the
-user types, those starting with it first, while a click or Down shows them
-all; a click showing them selects the choice, for typing to replace. Up
-and Down move among them and Enter chooses, as does a click; Escape closes
-them, and the text goes back to the choice when the field loses the focus.
-`Changed` reports a new choice.
+`ui.Combobox` makes a text field choosing a `*ui.Signal[string]` among
+options: the field shows the current choice, and typing filters the options
+below it, those starting with what was typed first and those containing it
+after. A click on the field, or Up or Down while closed, shows all options.
+Up and Down move among them, Enter or a click chooses one, Escape closes
+the list, and the field shows the choice again when it loses the focus.
 
 ```go
-ui.Combobox(c, &app.font, fonts).Label("Font")
+font := ui.NewSignal("Georgia")
+fonts := []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman"}
+
+ui.Combobox(font, fonts).Label("Font").Style(ui.Style{Width: 240})
 ```
 
-The field keeps the keyboard focus while the user types and picks.
-`Placeholder` shows a text in it while its text is empty.
+`options` is a `[]string`, or a function, `*ui.Signal[[]string]` or
+`*ui.Memo[[]string]` giving one, read as the options open or filter. The
+field keeps the keyboard focus while the user types and chooses, and
+updates if the app sets `selected` to another value.
 
-For a text that may be anything, with suggestions, use
-[autocomplete](autocomplete.md); for a short list without typing, a
-[select](select.md).
-
-## Without a look
-
-`ui.ComboboxBase` is a combobox without a look: an `Input` whose text
-filters the `Item`s of a `Popup` below it, which the arrows highlight and
-Enter or a click chooses (`Chosen`): see [custom widgets](custom-widgets.md).
-When the options are those matching what was typed, as here, tell
-assistive technology with
-[`cb.Input.AutoComplete(ui.AutoCompleteList)`](accessibility.md#suggestions).
-
-A popup without options hides, unless it holds something else to read, as
-a row saying that nothing matches, which then shows in their place:
+`ui.Combobox` returns a `*ui.TextInputElement`, so `Placeholder`,
+`ReadOnly`, `OnSubmit`, `Disabled`, `Label` and `Style` work on it as on a
+[text input](text-input.md):
 
 ```go
-cb.Popup(func(panel ui.Element) {
-	panel.Padding(4).Background(t.Background).Border(1, t.Border)
-	matches := app.matching(app.query)
-	for _, f := range matches {
-		cb.Item(f).Padding(6, 10).Children(func() { ui.Text(c, f) })
-	}
-	if len(matches) == 0 {
-		ui.Text(c, "No matches found").Padding(6, 10).TextColor(t.TextMuted)
-	}
-})
+ui.Combobox(font, fonts).Placeholder("Choose a font").Label("Font")
 ```
+
+To react to a new choice, read the signal in a binding, `ui.Watch` or
+`ui.Effect`.
+
+For a short list without typing, use a [select](select.md).
 
 ## Accessibility
 
-Assistive technology sees a combo box named by its `Label`, editable as a
-text field, which expands, and whose options complete what was typed
-(`aria-autocomplete="list"`); the option the arrows are on has the focus
-for it, and reads as which of how many it is. With no options, the focus stays
-in the field, and a popup showing a row in their place is read out as it
-appears.
+Assistive technology sees a combo box (`ui.RoleComboBox`) named by its
+`Label` (or `Placeholder`), editable as a text field, that expands while
+its options are open. While open, the options appear as a list
+(`ui.RoleList`) of list items (`ui.RoleListItem`), with the current choice
+marked selected and checked.

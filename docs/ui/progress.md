@@ -2,34 +2,38 @@
 
 <!-- preview progress 180 -->
 
-`ui.Progress` creates a progress bar filled to a value between 0 and 1; a
-negative value shows activity of unknown length, a segment sliding across.
+`ui.ProgressBar` makes a bar filled to a value between 0 and 1. The value
+is a `float64`, or a signal, a memo or a function giving one, which the
+bar follows, repainting only itself as it changes:
 
 ```go
-ui.Progress(c, float64(app.done)/float64(app.total)).Label("Uploading")
-ui.Progress(c, -1).Label("Connecting")
+done := ui.NewSignal(2)
+const total = 5
+ui.ProgressBar(func() float64 {
+	return float64(done.Get()) / float64(total)
+}).Label("Uploading")
 ```
 
-`Reverse` fills it from the right, for interfaces laid out from right to
-left. It stretches across its column; give it a `Width` in a row.
+Values below 0 or `NaN` draw empty; values above 1 draw full. The bar
+stretches across its column and has a minimum width of 40 DIPs; give it a
+`Width` in `Style` inside a row.
 
-It fills in the theme's accent color, over a track in its `Border` color.
-For a bar in a product's colors, `TextColor` gives it a fill of its own and
-`Background` a track; a bar of unknown length slides in that color too:
+It fills in the theme's `Accent` color over a track in `s.Palette.Border`.
+Use `Style` to change its track color, height or corner radius:
 
 ```go
-ui.Progress(c, app.synced/app.total).TextColor(brand).Background(brandTrack).Label("Syncing")
+ui.ProgressBar(progress).Style(ui.Style{
+	Height:     8,
+	Radius:     4,
+	Background: s.Palette.Surface,
+}).Label("Syncing")
 ```
 
-A bar of unknown length moves only while it is in view, and costs only its
-painting: the window paints the last frame again at the display's rate,
-without running the view.
-
-For a spinning indicator that takes less room, use a
-[spinner](spinner.md); for a level that is no progress, as a disk's use, a
+An indeterminate progress bar for work of unknown length is not yet in
+1.0. For a level that is not progress, as a disk's use, use a
 [meter](meter.md).
 
 ## Accessibility
 
-Assistive technology sees a progress indicator of the value, or of unknown
-length, named by its `Label`.
+Assistive technology sees a progress indicator of the value from 0 to 1,
+named by its `Label`.

@@ -58,14 +58,14 @@ it inherits and the element they come from, its box and what assistive
 technology sees of it.
 
 Click a value to type another, in Go, as you would write it in a
-`ui.Style` literal: `120`, `ui.Fill`, `ui.Percent(50)`, `ui.Pad(8, 16)`,
-`ui.Hex("#fde68a")`, `ui.Palette.Accent.Alpha(0.5)`, `ui.Center`. The
-package may be left out (`Fill`, `Center`), and a few shorthands read
-too: `50%`, `8 16` for padding, `#fde68a`. The window follows as you
-type; Enter or clicking away keeps the value, Escape goes back. `Up` and
-`Down` move its first number by 1, with `Shift` by 10 and with `Alt` by
-0.1. A value that does not read shows struck through, and the field is
-the view's meanwhile.
+`ui.Style` literal: `120`, `s.Fill`, `s.Percent(50)`, `s.Pad(8, 16)`,
+`s.Hex("#fde68a")`, `s.Palette.Accent.Alpha(0.5)`, `s.Center`. The
+package may be written `s.`, `style.`, `ui.`, or left out (`Fill`,
+`Center`), and a few shorthands read too: `50%`, `8 16` for padding,
+`#fde68a`. The window follows as you type; Enter or clicking away keeps
+the value, Escape goes back. `Up` and `Down` move its first number by 1,
+with `Shift` by 10 and with `Alt` by 0.1. A value that does not read
+shows struck through, and the field is the view's meanwhile.
 
 - The box before a field turns it off and on.
 - The `+` of a style adds a field, typed as `Opacity: 0.5`.
@@ -80,7 +80,7 @@ and the fields to remove:
 
 ```go
 // Column key="box", in Root > Column
-.Style(ui.Style{Width: 180, Background: ui.Palette.Accent, Opacity: ui.Frac(0.5)})
+.Style(ui.Style{Width: 180, Background: s.Palette.Accent, Opacity: s.Frac(0.5)})
 // Remove Radius (10)
 ```
 
@@ -118,3 +118,9 @@ and paints it and its ancestors. The inspector's own work is left out.
   purpose. Windows with developer tools log each place once.
 - Two elements under one parent given the same `Key`: automation finds
   one of them by it.
+
+## Not yet in 1.0
+
+Recording each element's source `file:line` (`MYGO_EDITOR`), finding
+elements in the tree with Cmd+F, live editing of `Shadow`, `Pose` and
+`Transition` fields, and the RTL toggle are not yet in 1.0.

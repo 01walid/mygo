@@ -2,65 +2,46 @@
 
 <!-- preview slider 180 -->
 
-`ui.Slider` creates a slider setting a `*float64` between a low and a high
-value: dragging the knob, or a press on the track, sets it, as do the
-arrows, Page Up and Page Down (a tenth of the range), Home and End while
-it has the keyboard focus. `Changed` reports a new value.
+`ui.Slider` makes a slider setting a `*ui.Signal[float64]` between a low
+and a high value: dragging the knob or pressing on the track sets it, and
+the arrow keys step by one twentieth of the range while it has the
+keyboard focus.
 
 ```go
-ui.Slider(c, &app.volume, 0, 100).Label("Volume")
+volume := ui.NewSignal(35.0)
+
+ui.Slider(volume, 0, 100).Label("Volume").Style(ui.Style{Width: 280})
+ui.Textf("Volume: %.0f", volume)
 ```
 
-## Steps
+The slider updates the signal directly as the user drags or steps it. To
+react to changes, read the signal in a binding, `ui.Watch` or `ui.Effect`.
 
-`ui.StepSlider` snaps the value to the low value and multiples of a step
-from it, with a tick mark at each, as AppKit's sliders with tick marks:
-dragging snaps to them, and the arrows step by step.
+## Snapping to steps
 
-```go
-ui.StepSlider(c, &app.quality, 0, 100, 25).Label("Quality")
-```
-
-For a low and a high value at once, as a price range, use a
-[range slider](range-slider.md); for exact numbers, a
-[number input](number-input.md) or a [stepper](stepper.md).
-
-## Without a look
-
-`ui.SliderBase` is a slider without a look: dragging across its content
-box, within its padding, sets the value. Draw its track and thumb where
-`(value-lo)/(hi-lo)` puts them, and pad it by half the thumb's width to
-keep the thumb inside it. [Right to left](right-to-left.md), the low
-value is at the right, as a `Slider` draws it, and the arrows move the
-thumb the way they point: draw it mirrored when `c.Direction()` is
-`ui.RightToLeft`:
+To restrict a slider to discrete steps, snap the signal in a `ui.Effect`:
 
 ```go
-s := ui.SliderBase(c, &app.volume, 0, 100).Height(24).PaddingX(12)
-at := float32(app.volume / 100)
-if c.Direction() == ui.RightToLeft {
-	at = 1 - at
-}
-s.Draw(func(p *ui.Painter, r ui.Rect) {
-	x := r.X + 12 + (r.W-24)*at
-	p.Fill(ui.Rect{X: r.X + 12, Y: r.Y + 10, W: r.W - 24, H: 4}, gray, 2)
-	p.Fill(ui.Rect{X: x - 12, Y: r.Y, W: 24, H: 24}, blue, 12)
+quality := ui.NewSignal(75.0)
+ui.Effect(func() {
+	quality.Set(math.Round(quality.Get()/25) * 25)
 })
+
+ui.Slider(quality, 0, 100).Label("Quality").Style(ui.Style{Width: 280})
 ```
 
-`Step` snaps its values to the low value and multiples of a step, which
-the arrows move between, rather than by a hundredth of the range, and
-`Vertical` makes it go up, from the low value at the bottom of its content
-box; pad it by half the thumb's height then:
+For exact numbers, use a [number input](number-input.md) or a
+[stepper](stepper.md).
 
-```go
-ui.SliderBase(c, &app.level, 0, 10).Step(1).Vertical().Size(24, 120).PaddingY(12).Draw(drawLevel)
-```
+## Style
 
-See [custom widgets](custom-widgets.md).
+A slider defaults to 20 DIPs tall and at least 80 DIPs wide; `Style` merges
+over that look (`Width`, `Grow`), and `Disabled` takes a bool, signal, memo
+or function giving one. For a slider of your own design, build on `ui.Box`
+with `OnPointer`, `OnKey` and `Draw`: see [custom widgets](custom-widgets.md).
 
 ## Accessibility
 
-Assistive technology sees a slider of its range and value, named by its
-`Label`, horizontal or vertical, which it increments and decrements as the
-arrows do.
+Assistive technology sees a slider (`ui.RoleSlider`) of its range and
+value, named by its `Label`, which it increments and decrements as the
+arrow keys do.

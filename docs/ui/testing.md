@@ -1,206 +1,151 @@
 # Testing
 
 `ui.NewTester` runs a view without a window, as fast as a unit test: it
-renders frames in memory, finds elements by their text, and clicks, types,
-scrolls and presses keys.
+mounts the view once, lays out and paints frames in memory, finds
+elements by their text or `Label`, and clicks, types, scrolls and presses
+keys.
 
 ```go
 func TestCounter(t *testing.T) {
-	app := &counter{}
-	tt := ui.NewTester(app.view, 320, 240)
+	count := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Textf("%d", count)
+			ui.Button("Increment").OnClick(func() {
+				count.Update(func(n int) int { return n + 1 })
+			})
+		})
+	}, 320, 240)
 	if err := tt.Click("Increment"); err != nil {
 		t.Fatal(err)
 	}
-	if app.n != 1 || !tt.HasText("1") {
-		t.Errorf("count %d, texts %q", app.n, tt.Texts())
+	if count.Peek() != 1 || !tt.HasText("1") {
+		t.Errorf("count %d, texts %q", count.Peek(), tt.Texts())
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
 	}
 }
 ```
 
-Elements are found by their text, or by their `Label` for those without,
-as an icon button: `tt.Click("Close")`, `tt.Find("Volume")`,
-`tt.Focused("Name")`.
-
-`Click`, `ClickWith` and `RightClick` check the first matching element
-before sending input. They return an error if it has no visible area or
-the center of that area would reach another control or nothing. They do
-not scroll it into view or search for another uncovered point. On an
-element without a context menu of its own, as a list's row, `RightClick`
-opens the menu of the content the element holds at that point, as a
-right-click there does; a control inside it that takes clicks or input
-of its own is another control. `Find`
-still returns a matching clipped box, which may have zero width or height;
-`ClickAt` sends input at the given coordinates without a named target.
-
-Two elements given the same `Key` under one parent share one state, so
-that a click or the focus meant for one goes to the other: a tester
-panics where the second key was given, as apps only log it.
+Elements are found by their `Label`, or by their text for text elements:
+`tt.Click("Close")`, `tt.Find("Volume")`, `tt.Focused("Name")`. Lookups
+search layers on top (dialogs, popovers, menus) before the main view,
+skipping hidden and exiting elements. `Click`, `Hover`, `Focus` and
+`RightClick` target the center of `Find(s)` and return an error if no
+matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
+`Release` send input at explicit `ui.Point` coordinates.
 
 ## What a tester does
 
-- **Pointer.** `tt.Click`, `tt.ClickAt`, `tt.ClickWith(ui.Shift, "Row 3")`,
-  `tt.Press`, `tt.Move` and `tt.Release`, `tt.PressButton` and
-  `tt.ReleaseButton` for another button, as `tt.PressButton(1, x, y)` for
-  a right-button drag, `tt.CancelPress`, which ends the press as the
-  system cancels one, with no click, `tt.Scroll`, which scrolls at
-  once as a touchpad does, and `tt.Wheel`, a notch of a mouse wheel, which
-  glides there as the clock advances (`tt.Advance`). `tt.DropFiles`
-  drops files from another app, and `tt.DragFiles` holds them over a
-  point without dropping, to check a drop zone's `FileDragOver`, until
-  `tt.DragFilesOut` drags them out of the window.
-  `tt.UsePointer(ui.PointerPen, 0.6)` has the presses and moves after it
-  come from a pen pressing that hard, or a finger (`ui.PointerTouch`).
-- **Keyboard.** `tt.Key(ui.Cmd, ui.KeyS)` presses a key, `tt.KeyRepeat` presses
-  it again as its auto-repeat does while it is held, `tt.TypeKey` a key
-  with the text it types, and `tt.Type` types text into the focused
-  element. `tt.Compose` shows the composition of an input method,
-  `tt.Command` performs an edit command of the menus, such as `"copy"`, and
-  `tt.TextCaret` returns where input methods would compose.
-- **Menus.** `tt.RightClick` opens a context menu, which `tt.Menu` lists and
-  `tt.ChooseMenuItem("Move to", "Archive")` chooses from, and `tt.CloseMenu`
-  closes: the system's, or one [drawn in the
-  window](context-menu.md#drawn-in-the-window), so a test passes with
-  either.
-- **The window.** `tt.SetSize`, `tt.SetScale`, `tt.SetZoom` (the content's
-  [zoom](windows.md#zoom), as `Context.SetZoom`; the tester's coordinates,
-  of `Find`, `ClickAt`, `Move` and `TextCaret`, stay the window's), `tt.SetDark`,
-  `tt.SetPreferences` and `tt.SetDirection` (lay it out
-  [right to left](right-to-left.md)) change the window and the desktop's
-  settings; `ui.NewTesterWith(view, w, h, ui.TesterOptions{Preferences: p,
-  Dark: true})` starts with the desktop's, which the first frame follows,
-  as Media Queries 5 has the user's preferences apply from the first time
-  styles resolve: a view mounted under reduced motion starts no animation
-  in its first frames, which `NewTester` settles before a `SetPreferences`
-  can come;
-  `tt.SetFocused` takes the keyboard from the window and gives it back,
-  and `tt.SetWindowActive` draws it as inactive and active again, as
-  another window taking the user's input does
-  ([inactive windows](windows.md#active-and-inactive-windows)), and
-  `tt.SetWindowHidden` hides all of it from sight and shows it again
-  ([hidden windows](windows.md#hidden-windows)).
-- **What it shows.** `tt.Texts`, `tt.HasText`, `tt.Find` (the box of a
-  text), `tt.Focused`, `tt.Cursor`, `tt.Clipboard`, `tt.OpenedURLs` and
-  `tt.Announcements`, what the view asked screen readers to read out
-  ([live regions](#live-regions-and-announcements));
-  `tt.FailOpenURL` makes the links it opens fail, as those no app opens,
-  and `tt.FailClipboard` its writes of text to the clipboard, as a
-  browser refuses them (`WriteClipboardThen`).
-- **What assistive technology sees.** `tt.Access` and `tt.AccessByRole`
-  read an element's role, name, value and states, and `tt.AccessAll`
-  every element's ([below](#what-assistive-technology-sees)).
-- **Frames.** `tt.Frame` draws a frame, for what changed outside the view,
-  and `tt.Image()` is the last frame, for snapshots; `ui.Render` draws a
-  view once at a given scale. Inputs and `tt.Frame` run the frames the
-  view asks for until it asks for no more, or 20 of them:
-  `tt.FramePending` tells whether it still asks, as a view that animates
-  or never settles does.
-- **Time.** A tester has a clock of its own, `tt.Now()`, which stands
-  still until `tt.Advance(d)` moves it on by `d`, running the frames due
-  meanwhile at their times: one each refresh while something moves, and
-  those of `c.After` and `Painter.After` when they come due. What depends
-  on time follows it: animations, `Context.After`, `Context.Now`, the
-  clicks that make a double click, the typing that undoes in one step,
-  the caret's blinking, tooltips and toasts. So a test reads the same on
-  a busy machine as on a fast one: never sleep to let something happen,
-  advance the clock. `Advance` runs only the frames the view asks for:
-  after changing what the view shows from outside it, call `tt.Frame`
-  first. The undo steps of an `editor.Buffer` and a `richtext.Document`
-  use the system's clock. The clock starts at the system's time, or at
-  `ui.TesterOptions{Now: t}` given to `NewTesterWith`, the same in every
-  run, so that a drawing that reads the time (`Painter.Now`) draws the
-  same pixels each time.
+- **Pointer.** `tt.Click`, `tt.ClickAt(p)`, `tt.ClickCount(p, clicks)` (2
+  for a double click, 3 for a triple click), `tt.RightClick`,
+  `tt.RightClickAt(p)`, `tt.Hover`, `tt.MoveTo(p)`, `tt.Press(p, mods)`
+  and `tt.Release(p)`, `tt.PressButton(p, button, clicks)` and
+  `tt.ReleaseButton(p, button)` (button 0 primary, 1 secondary),
+  `tt.HoldModifiers(mods)` for modifier keys held during pointer events,
+  `tt.Drag(from, to)`, `tt.Scroll(p, dx, dy)` (precise touchpad scroll),
+  `tt.Wheel(p, dx, dy, precise, mods)` (precise DIPs or mouse wheel lines
+  of 40 DIPs each), and `tt.Pinch(p, scale)`.
+- **Touch.** `tt.FingerDown(p)`, `tt.FingerMove(p)`, `tt.FingerUp(p)`,
+  `tt.FingerCancel()` (panning, flinging and overscroll, as on phones),
+  `tt.FingersMoving()` (whether a fling or bounce is still running), and
+  `tt.Touch(id, phase, p)` for multi-touch `OnTouch` handlers.
+- **Drag and drop.** `tt.DragFiles(p)`, `tt.DragFilesOut()`,
+  `tt.DropFiles(p, paths...)`, `tt.DragData(p, data, ops)`,
+  `tt.DragDataOut()`, `tt.DropData(p, data, ops)`, `tt.DataDrag()` and
+  `tt.FinishDataDrag(result)`.
+- **Keyboard and text.** `tt.Key(mods, key)`, `tt.KeyUp(mods, key)`,
+  `tt.KeyPress(mods, key)` and `tt.KeyRelease(mods, key)` (setting
+  `KeyEvent.Physical`), `tt.Type(s)` (commits text into the focused
+  element), `tt.Compose(s, caret)` (IME preedit composition),
+  `tt.Command(name)` (Edit/Format menu commands such as `"copy"` or
+  `"bold"`), `tt.Focus(s)`, `tt.Focused(s)`, `tt.TextInputState()`,
+  `tt.Clipboard()`, `tt.SetClipboard(s)`, `tt.ClipboardData()` and
+  `tt.SetClipboardData(d)`.
+- **Menus.** `tt.RightClick` opens a context menu; `tt.Menu()` lists the
+  labels of the showing system menu (`"-"` for separators),
+  `tt.SystemMenu()` returns it, `tt.ChooseMenuItem("Move to", "Archive")`
+  activates an item, and `tt.CloseMenu()` dismisses it.
+  `tt.SetSystemMenus(false)` switches to menus drawn in the window, as in
+  browsers.
+- **The window.** `tt.Resize(w, h)`, `tt.SetScale(s)`, `tt.SetDark(dark)`,
+  `tt.SetPreferences(pr)`, `tt.SetReduceMotion(on)`, `tt.SetLocale(tag)`,
+  `tt.SetFocused(on)` (window gaining or losing keyboard focus),
+  `tt.SetTitleBar(bar)`, `tt.SetVibrancy(on)`, `tt.SetNativeGlass(on)`,
+  `tt.SetInsets(top, right, bottom, left)`, `tt.WindowDrags()`,
+  `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
+  `tt.DragRegionAt(p)`.
+- **What it shows.** `tt.Texts()`, `tt.HasText(s)`, `tt.Find(s)`,
+  `tt.Checked(s)`, `tt.Cursor()`, `tt.OpenedURLs()`, `tt.Access()` (the
+  accessibility tree), `tt.Image()` (renders the last frame to an
+  `*image.RGBA` on the CPU), and `ui.Render(view, w, h, scale)` (renders
+  a single frame without keeping a tester).
+- **Frames and time.** `tt.Frame()` drains posted callbacks (`c.Post`),
+  runs due timers (`c.After`), and lays out and paints a frame. A tester
+  has a virtual clock that stands still until `tt.Advance(d)` moves it
+  forward by `d` and runs a frame: never sleep in tests, advance the
+  clock instead. `tt.Animating()` reports whether transitions are moving
+  and `tt.FrameRequested()` whether the last frame asked for another (or
+  callbacks were posted):
 
   ```go
-  tt := ui.NewTester(app.view, 320, 240)
+  tt := ui.NewTester(panelView, 320, 240)
   tt.Click("More")
-  tt.Advance(100 * time.Millisecond) // half way through a 200 ms animation
-  tt.Advance(time.Second)            // and done
-  if tt.FramePending() {
+  tt.Advance(100 * time.Millisecond) // mid-transition
+  tt.Advance(time.Second)            // settled
+  if tt.Animating() || tt.FrameRequested() {
   	t.Error("the panel keeps asking for frames")
   }
   ```
 
-## Live regions and announcements
+## Work budgets and untracked reads
 
-`tt.Announcements()` returns what the view asked screen readers to read
-out with `c.Announce`, and forgets it. To test what live regions read, turn
-a screen reader on with `tt.UseScreenReader()`: from then on every frame's
-accessibility tree goes to it, and, as in ARIA, a `RoleStatus` text that
-changes and what is added to a `RoleLog` are read politely, once, in
-`tt.Announcements()` with the `c.Announce` texts, while a `RoleAlert` is
-read at once, in `tt.Alerts()`. What showed before the screen reader was
-on is not read, as when a real one attaches.
+Because 1.0 views are retained and driven by signals, tests can assert
+both correctness and frame cost by counts rather than wall-clock time.
+
+`tt.Stats()` returns a `ui.Stats` with cumulative counts for the tester:
+`Frames`, `Made` (nodes created), `Measured`, `Arranged`, `Shaped` (texts
+shaped), `Painted`, `Reused` (subtrees copied from the last frame),
+`Moved` (subtrees copied translated), and `Bindings` (bindings and
+effects run). Snapshot `tt.Stats()` before and after an action to check
+that a change only touches what it should:
 
 ```go
-tt := ui.NewTester(view, 400, 300)
-tt.UseScreenReader()
-tt.Click("Save")
-if got := tt.Announcements(); !slices.Equal(got, []string{"Saved 2 files"}) {
-	t.Errorf("read out %q", got)
+before := tt.Stats()
+count.Set(2)
+tt.Frame()
+after := tt.Stats()
+if after.Made != before.Made {
+	t.Errorf("updating text made %d nodes", after.Made-before.Made)
 }
 ```
 
-## What assistive technology sees
+`tt.Untracked()` returns file and line locations where a signal was read
+in a view body outside any binding or effect since the tester was
+created — reads that run once and never update. Checking `tt.Untracked()`
+at the end of a test catches forgotten closures or missing `Peek()` calls.
 
-`tt.AccessByRole(role, name)` returns what screen readers get of the
-first element of the last frame with that role and accessible name (any
-name for `""`), as Testing Library's `getByRole(role, { name })` and
-Playwright's find it, and `tt.Access(name)` the first with that name
-whatever its role. The `ui.AccessInfo` they return has the role, the
-name, the value, the description and the `RoleDescription`, and the
-states, as [accessibility](accessibility.md#states) lists them:
-`Checked` and `Mixed` (`aria-checked`, `aria-pressed`), `Selected`
-(`aria-selected`, the tab, tree item, row or grid cell chosen, with
-`Selected` or `AccessSelected`),
-`Expanded`, `HasPopup`, `Busy`, `Current`,
-`AutoComplete` (`aria-autocomplete`), `Sort` (a column header's
-`ui.SortDirection`), `Disabled`, `Invalid`, `Focused` (the element or
-option the focus is on, `ActiveDescendant` included), `Controls` (the
-names of the elements it controls, which `Access` finds), `DescribedBy`
-and `ErrorMessage` (the names of the elements describing it and holding
-its error), `Vertical` and `Horizontal` (`aria-orientation`), `Level`,
-`PosInSet` and `SetSize` (`aria-posinset`, `aria-setsize`, as
-`PositionInSet` gives them), `Multiselectable`, `RowCount`,
-`ColumnCount`, `RowIndex` and `ColumnIndex` (of a
-[grid](accessibility.md#grids)), `RowSpan` and `ColumnSpan` (of its
-cells), `Min`, `Max` and `Now` of a range, and its `Bounds` (the visible
-box in the window's DIPs, clipped as `Find`'s is). So a test checks
-that a state reaches assistive technology, not only that the view set
-it:
+## Accessibility
 
-```go
-tt := ui.NewTester(app.view, 320, 240)
-reply, ok := tt.AccessByRole(ui.RoleStatus, "Reply")
-if !ok || !reply.Busy {
-	t.Errorf("Reply while streaming: %+v, found %v", reply, ok)
-}
-if docs, _ := tt.AccessByRole(ui.RoleLink, "Docs"); docs.Current != ui.CurrentPage {
-	t.Errorf("Docs is not the current page: %+v", docs)
-}
-```
-
-`tt.AccessAll()` returns the same of every element of the last frame,
-in the order screen readers read them, for checks over a whole view, as
-that no control is left without a name:
-
-```go
-for _, a := range tt.AccessAll() {
-	if a.Role == ui.RoleButton && a.Name == "" {
-		t.Errorf("a button at %v has no name", a.Bounds)
-	}
-}
-```
-
-The role is the one the element was given, by its widget or `Role`, or
-the one found from what it does: a text, a button, a group. The tree is
-built as screen readers would get it, whether or not one reads the
-window, and reading it changes nothing: it builds no frame.
+`tt.Access()` returns the `*platform.AccessTree` built for assistive
+technology from the current element tree, with each node's role, name,
+value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.) and
+bounds. Reading it does not run a frame.
 
 ## Testing the built app
 
 A tester runs a view inside `go test`. To test the app as built, with its
 real windows, from another process, as an end-to-end test runner or an
 agent does, import the [automation plugin](../plugins/automation.md) into
-a test build: it reads the elements of every window as a tester's
-`Find` does, by their labels or by their `Key`, acts on them, sends
-input, and waits for frames as `FramePending` tells.
+a test build: it reads the elements of every window by their labels or
+their `Element.Key`, acts on them, and drives the app over its socket.
+
+## Not yet in 1.0
+
+- `NewTesterWith` / `TesterOptions` (configure settings on the tester
+  with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
+- `AccessByRole`, `AccessAll`, `AccessInfo`, and live-region helpers
+  (`UseScreenReader`, `Announcements`, `Alerts`).
+- `SetZoom`, `SetDirection`, `SetWindowActive`, `SetWindowHidden`,
+  `UsePointer`, `FailOpenURL`, `FailClipboard`, and `WebViewAt`.

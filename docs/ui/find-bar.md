@@ -2,36 +2,51 @@
 
 <!-- preview find-bar 200 -->
 
-`ui.FindBar` creates a bar for finding text while a `*bool` is true, as
-Safari's and Xcode's: a field of the query, which takes the focus as the
-bar opens with the last query selected, how many matches there are,
-previous and next buttons choosing the current match, and Done.
+A standalone `ui.FindBar` widget is not yet in MyGo 1.0.
+
+The [code editor](code-editor.md) and [diff viewer](diff-viewer.md) in
+package `ui/editor` have their own built-in find and replace bar, opened
+with Cmd+F (Ctrl+F elsewhere), which you can customize through
+`State.RenderFindBar` and `editor.DefaultFindBar`.
+
+For search in your own views, build a bar with `ui.Show`, `ui.TextInput`,
+and `ui.Shortcut`:
 
 ```go
-if c.Shortcut(ui.Cmd, ui.KeyF) {
-	app.finding = true
+finding := ui.NewSignal(false)
+query := ui.NewSignal("")
+match := ui.NewSignal(0)
+matches := ui.NewMemoFunc(func() []int { return findMatches(query.Get()) }, nil)
+
+step := func(d int) {
+	n := len(matches.Peek())
+	if n > 0 {
+		match.Set((match.Peek() + d + n) % n)
+	}
 }
-matches := app.find(app.query) // the app counts them
-ui.FindBar(c, &app.finding, &app.query, len(matches), &app.match)
-if app.finding && len(matches) > 0 {
-	app.show(matches[app.match])
-}
+
+ui.Shortcut(ui.Cmd, ui.KeyF, func() { finding.Set(true) })
+ui.Show(finding, func() {
+	ui.Row().Role(ui.RoleToolbar).Label("Find").Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+		ui.TextInput(query).Placeholder("Find").Label("Find").
+			OnSubmit(func() { step(1) }).
+			OnKey(func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyEscape && k.Mods == 0 {
+					finding.Set(false)
+					return true
+				}
+				return false
+			}).Focus()
+		ui.Text(func() string {
+			n := len(matches.Get())
+			if n == 0 {
+				return "No matches"
+			}
+			return fmt.Sprintf("%d of %d", match.Get()+1, n)
+		}).Style(ui.Style{TextColor: s.Palette.TextMuted, NoWrap: true})
+		ui.Button("Previous").OnClick(func() { step(-1) })
+		ui.Button("Next").OnClick(func() { step(1) })
+		ui.Button("Done").OnClick(func() { finding.Set(false) })
+	})
+})
 ```
-
-The app finds: it counts the matches of the query and shows the current
-one, which `Changed` reports moving.
-
-## Keyboard
-
-Enter in the field goes to the next match, Shift+Enter to the previous, as
-do Cmd+G and Shift+Cmd+G on macOS, F3 and Shift+F3 elsewhere, round the
-ends; Escape and Done close the bar.
-
-While closed, it returns an element that shows nothing.
-
-## Accessibility
-
-Assistive technology sees a toolbar named "Find", holding a search field,
-and hears the count of matches as it changes. Its names, its count ("3 of
-12", "No matches") and Done are in the window's language
-([MyGo's own strings](../i18n.md#mygos-own-strings)).
