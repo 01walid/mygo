@@ -317,7 +317,8 @@ func (ed *editor) mount(c *ui.Context, k rowKey, r ui.ListRow) {
 	if k.block {
 		if i, ok := ed.index(k.id); ok {
 			if at := blockAttachment(seqAt(ed.text.seq(), i)); at != nil {
-				at.Element(c, ed.width)
+				pv.block = true
+				pv.blockEl = at.Element(c, ed.width)
 			}
 		}
 		el.Draw(func(p *ui.Painter, r ui.Rect) { ed.drawBlock(k.id, p, r) })
@@ -632,9 +633,9 @@ type ParagraphBox struct {
 	Top, Height float32
 }
 
-// VisibleParagraphs returns the paragraphs the editor showing the document
-// made rows of, in view or just beyond its edges, where its last frame
-// laid them out, in order: an app lines up a gutter beside the editor
+// VisibleParagraphs returns the paragraphs in view in the editor showing
+// the document, those partly in view included, where its last frame laid
+// them out, in order: an app lines up a gutter beside the editor
 // with them. It returns nil before an editor showed the document.
 func (d *Document) VisibleParagraphs() []ParagraphBox {
 	ed := d.shown
@@ -650,6 +651,9 @@ func (d *Document) VisibleParagraphs() []ParagraphBox {
 			continue
 		}
 		b := pv.el.Bounds()
+		if b.Y+b.H <= eb.Y || b.Y >= eb.Y+eb.H {
+			continue // beyond the edges of the view
+		}
 		out = append(out, ParagraphBox{Index: i, Start: ed.text.paraStart(i), Top: b.Y - eb.Y + pv.above, Height: max(b.H-pv.above-pv.below, 0)})
 	}
 	slices.SortFunc(out, func(a, b ParagraphBox) int { return a.Index - b.Index })

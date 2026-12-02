@@ -7,9 +7,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// The tests' clock stands still: typing joins the step of undo typing
+// made, however long a test takes.
+func init() {
+	start := time.Unix(1_000_000, 0)
+	clock = func() time.Time { return start }
+}
 
 // editorTester shows an editor of doc filling a window of w×h.
 func editorTester(t *testing.T, doc *Document, w, h float32, opts ...EditorOptions) (*ui.Tester, *ui.Element) {

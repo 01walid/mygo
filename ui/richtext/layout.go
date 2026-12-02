@@ -35,9 +35,11 @@ type look struct {
 // or while the keys move through it: its layout and how it was made.
 type paraView struct {
 	id uint64
-	// el is the row's element while it is made.
-	el    ui.Element
-	block bool
+	// el is the row's element while it is made, and blockEl the
+	// attachment's element it shows, for a block.
+	el      ui.Element
+	blockEl ui.Element
+	block   bool
 	// key is what the layout was made of; t the layout, runs the looks of
 	// its runs, in display runes.
 	key  layKey

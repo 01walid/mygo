@@ -419,6 +419,15 @@ var emacsKeys = map[ui.Key]ui.Key{ui.KeyB: ui.KeyLeft, ui.KeyF: ui.KeyRight, ui.
 // key handles a key pressed while the editor has the focus, and reports
 // whether it took it.
 func (ed *editor) key(k ui.KeyEvent) bool {
+	if !ed.el.Focused() {
+		// A key the element of a block let go: Escape brings the focus
+		// back to the text, and the others are not the text's.
+		if k.Key == ui.KeyEscape && k.Mods == 0 {
+			ed.el.Focus()
+			return true
+		}
+		return false
+	}
 	if ed.opts.OnKey != nil && ed.opts.OnKey(k.Key, k.Mods) {
 		return true
 	}
@@ -649,6 +658,9 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 			return false
 		}
 		ed.commitCompose()
+		if ed.focusBlock() {
+			return true
+		}
 		ed.enter()
 		return true
 	case ui.KeyTab:
@@ -669,6 +681,20 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		return false
 	}
 	return false
+}
+
+// focusBlock gives the focus to the element of the block the caret is
+// on, as Enter does to a card, and reports whether there was one.
+func (ed *editor) focusBlock() bool {
+	if a, z := ed.selection(); a != z && z-a != 1 {
+		return false
+	}
+	pv := ed.rows[seqAt(ed.text.seq(), ed.caretPara()).id]
+	if pv == nil || !pv.block || !pv.blockEl.Valid() {
+		return false
+	}
+	pv.blockEl.Focus()
+	return true
 }
 
 // visualFrom returns the grapheme's edge after i (dir > 0) or before it

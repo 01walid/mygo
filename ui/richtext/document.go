@@ -442,10 +442,14 @@ func (d *Document) Edit(fn func(e *Edit)) {
 	d.edit(false, fn)
 }
 
+// clock is the time typing's steps of undo are joined by: the wall
+// clock's, or a test's.
+var clock = time.Now
+
 // edit runs fn as a step of undo, joined to the last one when join is set
 // and the last edit was typing a moment ago.
 func (d *Document) edit(join bool, fn func(e *Edit)) {
-	now := time.Now()
+	now := clock()
 	var step *undoStep
 	if join && d.coalesce && now.Sub(d.lastEdit) < time.Second && len(d.undo) > 0 {
 		step = &d.undo[len(d.undo)-1]
