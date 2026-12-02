@@ -18,17 +18,24 @@ import (
 
 // parts are the signals and elements of an editor's parts.
 type parts struct {
-	findOpen, replacing                   *ui.Signal[bool]
-	query, replacement                    *ui.Signal[string]
-	caseSens, wholeWord, regex, inSel     *ui.Signal[bool]
-	status                                *ui.Signal[string]
-	invalid                               *ui.Signal[bool]
-	findSize                              *ui.Signal[int]
-	goOpen                                *ui.Signal[bool]
-	goText, goStatus, goRange             *ui.Signal[string]
-	compOpen, hoverOpen, popupOpen        *ui.Signal[bool]
-	compGen, compSel, hoverGen, popupGen  *ui.Signal[int]
-	findBar, goBar                        ui.Element
+	findOpen, replacing                  *ui.Signal[bool]
+	query, replacement                   *ui.Signal[string]
+	caseSens, wholeWord, regex, inSel    *ui.Signal[bool]
+	status                               *ui.Signal[string]
+	invalid                              *ui.Signal[bool]
+	findSize                             *ui.Signal[int]
+	goOpen                               *ui.Signal[bool]
+	goText, goStatus, goRange            *ui.Signal[string]
+	compOpen, hoverOpen, popupOpen       *ui.Signal[bool]
+	compGen, compSel, hoverGen, popupGen *ui.Signal[int]
+	findBar, goBar                       ui.Element
+	// findBox and goBox hold the bars, over the part of the text that
+	// shows: a bar sits in its box's flow, at the top right or the top
+	// middle, unless its render function places it from the box's edges
+	// (Position Absolute). barPad is the room right of the find bar, the
+	// scroll bar's.
+	findBox, goBox                        ui.Element
+	barPad                                *ui.Signal[float32]
 	queryIn, goIn                         ui.Element
 	caretAnchor, hoverAnchor, popupAnchor ui.Element
 	popupPanel                            ui.Element
@@ -180,26 +187,36 @@ func (ed *editor) mountParts(c *ui.Context) {
 func (ed *editor) mountBars(c *ui.Context) {
 	p := &ed.parts
 	tx := ed.texts
-	p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: ui.CursorDefault}).
-		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.findOpen.Get() })
-	p.findBar.Children(func() {
-		ui.Show(c, p.findOpen, func() {
-			render := ed.o.renderFindBar
-			if render == nil {
-				render = DefaultFindBar
-			}
-			render(c, p.findBar, &FindBar{c: c, ed: ed})
+	p.barPad = ui.NewSignal(ed.trackWidth() + 8)
+	p.findBox = ui.Box(c).Style(func() ui.Style {
+		return ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyEnd, Align: ui.Start, Padding: ui.Pad(6, p.barPad.Get(), 6, 4)}
+	}).Hidden(func() bool { return !p.findOpen.Get() })
+	p.findBox.Children(func() {
+		p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: ui.CursorDefault}).
+			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
+		p.findBar.Children(func() {
+			ui.Show(c, p.findOpen, func() {
+				render := ed.o.renderFindBar
+				if render == nil {
+					render = DefaultFindBar
+				}
+				render(c, p.findBar, &FindBar{c: c, ed: ed})
+			})
 		})
 	})
-	p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: ui.CursorDefault}).
-		OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey).Hidden(func() bool { return !p.goOpen.Get() })
-	p.goBar.Children(func() {
-		ui.Show(c, p.goOpen, func() {
-			render := ed.o.renderGoToLine
-			if render == nil {
-				render = DefaultGoToLine
-			}
-			render(c, p.goBar, &GoToLineBar{c: c, ed: ed})
+	p.goBox = ui.Box(c).Style(ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyCenter, Align: ui.Start, Padding: ui.Pad(6, 8)}).
+		Hidden(func() bool { return !p.goOpen.Get() })
+	p.goBox.Children(func() {
+		p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: ui.CursorDefault}).
+			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
+		p.goBar.Children(func() {
+			ui.Show(c, p.goOpen, func() {
+				render := ed.o.renderGoToLine
+				if render == nil {
+					render = DefaultGoToLine
+				}
+				render(c, p.goBar, &GoToLineBar{c: c, ed: ed})
+			})
 		})
 	})
 }
@@ -328,28 +345,34 @@ func (ed *editor) placeParts(w, h float32) {
 		return
 	}
 	p.findSize.Set(findBarSize(w))
-	if !p.findBar.Valid() {
+	if !p.findBox.Valid() {
 		return
 	}
+	// The boxes of the bars over the part of the text that shows: all of
+	// the editor, or what the window shows of one as high as its lines.
+	top, vh := float32(0), h
+	if ed.o.fitContent {
+		top = float32(ed.shownY[0])
+		vh = max(float32(ed.shownY[1]-ed.shownY[0]), 0)
+	}
+	p.barPad.Set(ed.trackWidth() + 8)
 	if ed.find.open {
-		bw, bh := p.findBar.MeasureWithin(max(w-ed.trackWidth()-16, 0), h)
-		p.findBar.Place(max(w-ed.trackWidth()-bw-8, 4), 6, bw, bh)
+		p.findBox.Place(0, top, w, vh)
 		if ed.find.focusQuery && p.queryIn.Valid() {
 			ed.find.focusQuery = false
 			p.queryIn.Focus()
 		}
 	} else {
-		p.findBar.Place(0, 0, 0, 0)
+		p.findBox.Place(0, 0, 0, 0)
 	}
 	if ed.goTo.open {
-		bw, bh := p.goBar.MeasureWithin(max(w-16, 0), h)
-		p.goBar.Place(max((w-bw)/2, 4), 6, bw, bh)
+		p.goBox.Place(0, top, w, vh)
 		if ed.goTo.focus && p.goIn.Valid() {
 			ed.goTo.focus = false
 			p.goIn.Focus()
 		}
 	} else {
-		p.goBar.Place(0, 0, 0, 0)
+		p.goBox.Place(0, 0, 0, 0)
 	}
 	at := func(a ui.Element, off int, open bool) {
 		if !open {

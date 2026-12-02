@@ -362,7 +362,10 @@ func (d *DiffState) placeParts() {
 	}
 	d.placeAnnotations(ed, newX, false)
 	d.placeHunkActions(ed, newX)
-	d.placeGutterButton(ed, newX)
+	if d.Layout != DiffUnified && d.eds[0].c != nil {
+		d.placeGutterButton(&d.eds[0], 0, DiffOld)
+	}
+	d.placeGutterButton(ed, newX, DiffNew)
 	for k, n := range d.elems {
 		if n.pass != d.partsPass {
 			n.el.Remove()
@@ -582,9 +585,12 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 }
 
 // placeGutterButton places the gutter's button on the line under the
-// pointer.
-func (d *DiffState) placeGutterButton(ed *editor, x float32) {
+// pointer, of the side ed shows, whose box starts at x.
+func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 	s := &d.sides[1]
+	if side == DiffOld {
+		s = &d.sides[0]
+	}
 	v := &ed.view
 	if d.OnGutterButton == nil || s.empty() || !ed.pointerIn || ed.hoverLine < 0 || ed.hoverLine >= v.text.LineCount() || ed.pointer.X >= ed.gutterW+40 {
 		return
@@ -593,12 +599,12 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32) {
 	if g.hidden {
 		return
 	}
-	line := DiffLineRange{Side: DiffNew, Start: ed.hoverLine, End: ed.hoverLine}
+	line := DiffLineRange{Side: side, Start: ed.hoverLine, End: ed.hoverLine}
 	render := d.RenderGutterButton
 	if render == nil {
 		render = DefaultGutterButton
 	}
-	n := d.elem(fmt.Sprint("gutter button ", ed.hoverLine), func(c *ui.Context, e ui.Element) {
+	n := d.elem(fmt.Sprint("gutter button ", side, " ", ed.hoverLine), func(c *ui.Context, e ui.Element) {
 		e.Style(ui.Style{Cursor: ui.CursorPointer}).OnClick(func() { d.OnGutterButton(line) })
 		render(c, e, line)
 	})
