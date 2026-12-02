@@ -1,0 +1,936 @@
+// Package markdown shows Markdown in native UI: CommonMark with GitHub's
+// extensions (tables, task lists, strikethrough, autolinks, alerts),
+// footnotes and math, parsed by its own parser (package parser), themed
+// with Theme, and, for a language model's replies, streamed: the
+// half-written end shows what it most likely becomes, and new text comes
+// in at an even pace, fading in.
+//
+//	markdown.View(c, readme, &app.md)
+//	markdown.Stream(c, msg.Text, msg.Done, &app.md)
+//
+// A view is made of its blocks, each made once and keyed by where it
+// starts in the source: as a reply grows by a token, only the block the
+// token went into changes, and the blocks before it are neither made,
+// shaped nor painted again.
+package markdown
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+)
+
+// Options are how views show Markdown: their theme, what links and images
+// do, how blocks show, and how text being written comes in. Keep one in
+// the app's state and give it to every view of a kind, as the messages of
+// a chat. A view reads them as it shows a block: change them before the
+// views are made.
+type Options struct {
+	// Theme is the look: DefaultTheme of the window's theme when nil,
+	// whose values those the theme leaves zero take.
+	Theme *Theme
+	// Extensions is the syntax read beyond CommonMark: Default when zero.
+	Extensions parser.Extensions
+
+	// OnLink, when set, handles a click on a link, given its destination.
+	// Without it, links to http, https and mailto addresses open in the
+	// browser, and others do nothing.
+	OnLink func(url string)
+	// LinkColor, when set, colors the text of a link to dest, a
+	// mention's, a reference's and code's included, in place of
+	// Theme.Link when it returns true: a citation, or an aside, in a
+	// muted color. A link still being written has none yet.
+	LinkColor func(dest string) (Color, bool)
+	// OnTask, when set, makes the check boxes of task list items controls
+	// of the app's: a click on one, or Space or Enter while it has the
+	// focus, calls it with the item's line in the view's source, from 1,
+	// and the state asked for, the other one. The box keeps showing what
+	// the source says, so the app writes the change into its Markdown,
+	// which the view then shows. Without it, the boxes only show whether
+	// their tasks are done.
+	OnTask func(line int, checked bool)
+	// Resolve, when set, makes mentions (@octocat) and references to
+	// issues and pull requests (#123) links: it returns where one goes,
+	// or false to leave it text. Without it, they show as text. It is
+	// asked as their paragraph shows, and again as it changes.
+	Resolve func(in parser.Inline) (dest string, ok bool)
+	// CodeLink, when set, makes code within text a link where it returns
+	// one: a chat links `src/app.go:12` to the file it names.
+	CodeLink func(code string) (dest string, ok bool)
+	// LoadImage loads the image at url, on a goroutine of its own, for the
+	// views to show; until it has, they show its description. Without
+	// it, images show as their descriptions. FileImages loads files.
+	LoadImage func(url string) (ui.ImageSource, error)
+
+	// CodeBlock, when set, makes code blocks in place of DefaultCodeBlock,
+	// which it can call to wrap it; Code makes the code blocks of the
+	// languages it lists, as "mermaid", in place of either. They run once,
+	// as the block shows: read the block's Code and Open in bindings to
+	// follow it as it is written.
+	CodeBlock func(c *ui.Context, b *CodeBlockView)
+	Code      map[string]func(c *ui.Context, b *CodeBlockView)
+	// WrapCode wraps the lines of code blocks rather than scrolling them
+	// sideways.
+	WrapCode bool
+	// Math, when set, makes blocks of display math from their TeX, which
+	// show as their TeX without it, and again as the TeX changes; math
+	// within text shows as its TeX.
+	Math func(c *ui.Context, tex string)
+	// HTML, when set, makes HTML blocks from their HTML, which show as
+	// their HTML without it, and again as it changes; within text, the
+	// tags of formatting (<b>, <i>, <code>, <br>, <mark>, <sub>, …)
+	// apply, and other tags show as text.
+	HTML func(c *ui.Context, html string)
+
+	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
+	Reveal *Reveal
+
+	images sync.Map // url → *imageEntry
+}
+
+// ViewElement is a view View or Stream made.
+type ViewElement struct {
+	ui.Element
+	revealed *ui.Signal[bool]
+}
+
+// Revealed reports whether the view shows all of its source, done fading
+// in, as a signal: a chat shows a reply's time and actions once its reply
+// is done and revealed, not as its last bytes arrive, while words still
+// come in.
+//
+//	md := markdown.Stream(c, msg.Text, msg.Done, &app.md)
+//	ui.Show(c, func() bool { return msg.Done.Get() && md.Revealed().Get() }, func() {
+//		ui.Text(c, msg.Time)
+//	})
+//
+// Text that shows at once (AtOnce, a View, an edit) is revealed as it
+// comes; without a fade (Reveal.Fade negative) once its last unit shows.
+// It turns false again when more text comes. Of a Stream, it tells only
+// that the text that came so far shows: text held back for a sentence, a
+// line or a paragraph to end keeps it false until the stream is done.
+func (v *ViewElement) Revealed() ui.Reader[bool] { return v.revealed }
+
+// View shows src, finished Markdown, as it reads: CommonMark and what
+// Options.Extensions add. src may be a string, or a function, signal or
+// memo of one, which the view follows, parsing again only what changed.
+// Its paragraphs can be selected. o may be nil.
+//
+//	markdown.View(c, app.readme, &app.md)
+func View[V ui.StringValue](c *ui.Context, src V, o *Options) *ViewElement {
+	return build(c, stringReader(src), func() bool { return false }, o)
+}
+
+// Stream shows src, Markdown still being written until done is true, as
+// a language model's reply: text appended to src is parsed alone, the end
+// shows what its half-written syntax will most likely become (see
+// Document.SetStreaming), and text comes in as Options.Reveal says,
+// smoothly, fading in. Once done, it shows src as View does; what is
+// still being revealed then still comes in.
+//
+//	markdown.Stream(c, msg.Text, msg.Done, &app.md)
+func Stream[V ui.StringValue, D ui.BoolValue](c *ui.Context, src V, done D, o *Options) *ViewElement {
+	d := boolReader(done)
+	return build(c, stringReader(src), func() bool { return !d() }, o)
+}
+
+// stringReader returns a function reading a StringValue.
+func stringReader[V ui.StringValue](v V) func() string {
+	switch x := any(v).(type) {
+	case func() string:
+		return x
+	case *ui.Signal[string]:
+		return x.Get
+	case *ui.Memo[string]:
+		return x.Get
+	}
+	s := reflect.ValueOf(v).String()
+	return func() string { return s }
+}
+
+// boolReader returns a function reading a BoolValue.
+func boolReader[V ui.BoolValue](v V) func() bool {
+	switch x := any(v).(type) {
+	case func() bool:
+		return x
+	case *ui.Signal[bool]:
+		return x.Get
+	case *ui.Memo[bool]:
+		return x.Get
+	}
+	b := reflect.ValueOf(v).Bool()
+	return func() bool { return b }
+}
+
+// viewState is what a view keeps.
+type viewState struct {
+	c   *ui.Context
+	o   *Options
+	doc *parser.Document
+	ext parser.Extensions
+	th  Theme
+	// gen counts the documents the view showed: their blocks' rows are
+	// not another's.
+	gen    int
+	reveal revealState
+	sb     spanBuilder
+	fade   func(src int) float32
+	notes  map[string]int
+	// root holds the rows of the document's blocks, and notes those of
+	// its footnotes.
+	root, footnotes *blockRow
+	revealed        *ui.Signal[bool]
+	// tick makes the view step its reveal again, ticking a timer that is
+	// set.
+	tick    *ui.Signal[int]
+	ticking bool
+	// pass counts the syncs, which mark the rows they keep.
+	pass int
+}
+
+func build(c *ui.Context, src func() string, streaming func() bool, o *Options) *ViewElement {
+	if o == nil {
+		o = &defaultOptions
+	}
+	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0)}
+	st.th = resolve(o.Theme, DefaultTheme(c.Theme()))
+	ext := o.Extensions
+	if ext == 0 {
+		ext = parser.Default
+	}
+	st.doc, st.ext = parser.New(ext), ext
+	st.root = newRow(blockKey{kind: parser.Root})
+	st.footnotes = newRow(blockKey{kind: parser.Root})
+	th := &st.th
+	style := ui.Style{FontSize: th.FontSize, LineHeight: th.LineHeight, TextColor: th.Text, Font: th.Font}
+	root := ui.Column(c).BaseStyle(style)
+	root.Children(func() {
+		st.blocks(c, st.root)
+		ui.Show(c, func() bool { return len(st.footnotes.kids.Get()) > 0 }, func() {
+			ui.Column(c).Style(ui.Style{Padding: ui.Pad(th.em(1.2), 0, 0, 0)}).Children(func() {
+				ui.Box(c).Style(ui.Style{Height: ui.Px(1), Background: th.Rule})
+			})
+			ui.For(c, st.footnotes.kids, rowKey, func(c *ui.Context, r *blockRow) { st.footnote(c, r) })
+		})
+	})
+	ui.Effect(func() {
+		text, on := src(), streaming()
+		st.tick.Get()
+		ui.Untrack(func() struct{} { st.update(text, on); return struct{}{} })
+	})
+	return &ViewElement{Element: root, revealed: st.revealed}
+}
+
+var defaultOptions Options
+
+// update shows text, being written while streaming: as much of it as the
+// reveal shows by now.
+func (st *viewState) update(text string, streaming bool) {
+	now := st.c.Now()
+	if st.reveal.last.IsZero() {
+		// Text comes in from the next tick on, a unit per frame, not as
+		// it arrives and at the frame after.
+		st.reveal.last = now
+	}
+	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
+	st.doc.SetStreaming(streaming || revealing)
+	if !strings.HasPrefix(text[:shown], st.doc.Source()) {
+		// Another text, not more of it: blocks where blocks were show
+		// other text.
+		st.gen++
+	}
+	st.doc.Set(text[:shown])
+	st.fade = st.reveal.fadeAt(now, false, st.o.Reveal)
+	st.numberNotes()
+	st.pass++
+	st.syncKids(st.root, 0, false, spanStyle{})
+	st.syncFootnotes()
+	st.revealed.Set(st.reveal.revealed())
+	if !revealing && !st.reveal.fading() {
+		// Idle: the next text to reveal starts a step of its own, not
+		// one as long as the wait.
+		st.reveal.last = time.Time{}
+	} else if !st.ticking {
+		st.ticking = true
+		st.c.After(16*time.Millisecond, func() {
+			st.ticking = false
+			st.tick.Update(func(n int) int { return n + 1 })
+		})
+	}
+}
+
+// blockKey names a block of the document by where it starts and what it
+// is: a block that stays keeps its row, and one that becomes another
+// thing, as a paragraph that a line of dashes makes a heading, has a new
+// one.
+type blockKey struct {
+	gen, start int
+	kind       parser.Kind
+	level      int
+	ordered    bool
+	header     bool
+	alert      parser.Alert
+	images     bool
+	// lang is a code block's language, which hooks of the options may
+	// make another way.
+	lang string
+}
+
+// blockRow is what shows a block: its elements follow its signals, which
+// the view sets as the block changes.
+type blockRow struct {
+	key blockKey
+	// i is the block's index in the document now, and pass the sync that
+	// last saw it.
+	i, pass int
+	// top is the room above it, alpha how far it faded in: blocks but text
+	// fade as a whole.
+	top, alpha *ui.Signal[float32]
+	// The text of a paragraph, a heading or a cell: what it was made of,
+	// and its spans.
+	rev   uint32
+	end   int
+	base  spanStyle
+	built bool
+	para  para
+	dests []string
+	spans *ui.Signal[[]ui.Span]
+	// The blocks inside it, and their rows by key.
+	kids   *ui.Signal[[]*blockRow]
+	kidMap map[blockKey]*blockRow
+	// An item's number and check box, and the name of its check box.
+	number *ui.Signal[int]
+	task   *ui.Signal[parser.Task]
+	label  *ui.Signal[string]
+	line   int
+	// A list's markers' width.
+	width *ui.Signal[float32]
+	// The text of HTML and math blocks.
+	text *ui.Signal[string]
+	code *codeState
+	tab  *tableState
+	imgs *ui.Signal[[]imageRef]
+}
+
+func newRow(k blockKey) *blockRow {
+	return &blockRow{key: k, top: ui.NewSignal(float32(0)), alpha: ui.NewSignal(float32(1)),
+		kids: ui.NewSignalFunc[[]*blockRow](nil, slices.Equal), kidMap: map[blockKey]*blockRow{}}
+}
+
+func rowKey(r *blockRow) *blockRow { return r }
+
+// keyOf returns the key of block i.
+func (st *viewState) keyOf(i int) blockKey {
+	b := st.doc.Block(i)
+	k := blockKey{gen: st.gen, start: b.Start, kind: b.Kind, level: b.Level, ordered: b.Ordered, header: b.Header, alert: b.Alert}
+	switch b.Kind {
+	case parser.Paragraph:
+		k.images = imagesOnly(st.doc.Inlines(i))
+	case parser.CodeBlock:
+		k.lang = b.Language()
+	}
+	return k
+}
+
+// shows reports whether block j shows where it is: footnotes show at the
+// end, an alert's marker and front matter not at all.
+func (st *viewState) shows(j int) bool {
+	b := st.doc.Block(j)
+	switch {
+	case b.Kind == parser.FootnoteDefinition, b.Kind == parser.Frontmatter:
+		return false
+	case b.Kind == parser.Paragraph && st.doc.LineCount(j) == 0:
+		return false
+	}
+	return true
+}
+
+// syncKids makes the rows of the blocks inside block parent follow them;
+// tight tells the items of a tight list.
+func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyle) {
+	d := st.doc
+	th := &st.th
+	kids := make([]*blockRow, 0, len(r.kids.Peek())+1)
+	first := true
+	prevHeading := 0
+	for j := parent + 1; j < d.Block(parent).Next; j = d.Block(j).Next {
+		if !st.shows(j) {
+			continue
+		}
+		b := d.Block(j)
+		top := float32(0)
+		if !first {
+			top = th.em(th.BlockSpacing)
+			if tight {
+				top = th.em(th.ItemSpacing)
+			}
+			if prevHeading > 0 {
+				top = th.em(th.Headings[prevHeading-1].Bottom)
+			}
+			if b.Kind == parser.Heading {
+				top = max(top, th.em(th.Headings[b.Level-1].Top))
+			}
+		}
+		row := st.rowOf(r, j)
+		row.top.Set(top)
+		st.syncRow(row, j, tight, base)
+		kids = append(kids, row)
+		prevHeading = 0
+		if b.Kind == parser.Heading {
+			prevHeading = b.Level
+		}
+		first = false
+	}
+	st.setKids(r, kids)
+}
+
+// rowOf returns the row of block j in r's, made if it has none.
+func (st *viewState) rowOf(r *blockRow, j int) *blockRow {
+	k := st.keyOf(j)
+	row := r.kidMap[k]
+	if row == nil {
+		row = newRow(k)
+		r.kidMap[k] = row
+	}
+	row.i, row.pass = j, st.pass
+	return row
+}
+
+// setKids makes kids r's rows, letting go of those it no longer has.
+func (st *viewState) setKids(r *blockRow, kids []*blockRow) {
+	for k, row := range r.kidMap {
+		if row.pass != st.pass {
+			delete(r.kidMap, k)
+		}
+	}
+	r.kids.Set(kids)
+}
+
+// syncRow makes row follow block j.
+func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
+	d := st.doc
+	th := &st.th
+	b := d.Block(j)
+	switch b.Kind {
+	case parser.Paragraph, parser.Heading, parser.List, parser.Quote:
+	default:
+		a := float32(1)
+		if st.fade != nil {
+			a = st.fade(b.Start)
+		}
+		r.alpha.Set(a)
+	}
+	switch b.Kind {
+	case parser.Paragraph:
+		if r.key.images {
+			st.syncImages(r, j)
+			return
+		}
+		st.syncPara(r, j, base)
+	case parser.Heading:
+		h := th.Headings[b.Level-1]
+		s := base
+		s.weight, s.size, s.color = h.Weight, th.em(h.Size), h.Color
+		st.syncPara(r, j, s)
+	case parser.CodeBlock:
+		st.syncCode(r, j)
+	case parser.HTMLBlock, parser.MathBlock:
+		if r.text == nil {
+			r.text = ui.NewSignal("")
+		}
+		r.text.Set(strings.TrimRight(d.Lines(j), "\n"))
+	case parser.Quote:
+		s := base
+		if b.Alert == parser.NoAlert {
+			s.color = th.QuoteText
+		}
+		st.syncKids(r, j, false, s)
+	case parser.List:
+		st.syncList(r, j, base)
+	case parser.Table:
+		st.syncTable(r, j, base)
+	case parser.FootnoteDefinition:
+		st.syncKids(r, j, false, base)
+	}
+}
+
+// syncPara makes the spans of the text of block j anew where it changed.
+func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
+	d := st.doc
+	b := d.Block(j)
+	d.Inlines(j) // their revision
+	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
+	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
+		return
+	}
+	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
+	var p para
+	var dests []string
+	sb := &st.sb
+	sb.d, sb.th, sb.block = d, &st.th, j
+	sb.fade = st.fade
+	sb.notes = st.noteNumber
+	sb.base = st.th.FontSize
+	if base.size != 0 {
+		sb.base = base.size
+	}
+	sb.linkColor = nil
+	if st.o.LinkColor != nil {
+		sb.linkColor = st.o.linkColor
+	}
+	sb.resolve, sb.resolvers = nil, st.o.resolvers()
+	if sb.resolvers != 0 {
+		sb.resolve = st.o.resolveInline
+	}
+	sb.link = func(sp *ui.Span, in *parser.Inline, dest string) {
+		st.linkSpan(sp, dest)
+		for len(dests) < len(p.spans) {
+			dests = append(dests, "")
+		}
+		dests = append(dests, dest)
+	}
+	sb.build(&p, base)
+	for len(dests) < len(p.spans) {
+		dests = append(dests, "")
+	}
+	same := r.spans != nil && slices.Equal(dests, r.dests) && slices.EqualFunc(p.spans, r.para.spans, sameSpan)
+	r.para, r.dests = p, dests
+	if r.spans == nil {
+		r.spans = ui.NewSignalFunc[[]ui.Span](p.spans, nil)
+	} else if !same {
+		r.spans.Set(p.spans)
+	}
+}
+
+// sameSpan reports whether two spans look and do alike, their links' ends
+// told apart by the paragraph's destinations.
+func sameSpan(a, b ui.Span) bool {
+	return a.Text == b.Text && a.Style == b.Style && a.Link == b.Link && (a.OnClick == nil) == (b.OnClick == nil)
+}
+
+// linkSpan makes sp a link to dest: Options.OnLink's, else one opening it
+// in the browser if it is safe to, else one doing nothing.
+func (st *viewState) linkSpan(sp *ui.Span, dest string) {
+	switch {
+	case st.o.OnLink != nil:
+		on := st.o.OnLink
+		sp.OnClick = func() { on(dest) }
+	case linkAllowed(dest):
+		sp.Link = dest
+	default:
+		sp.OnClick = func() {}
+	}
+}
+
+// linkAllowed reports whether a link's destination opens in the browser
+// without OnLink: http, https and mailto addresses.
+func linkAllowed(dest string) bool {
+	if strings.ContainsAny(dest, "\\\x00") {
+		return false
+	}
+	i := strings.IndexByte(dest, ':')
+	if i < 0 {
+		return false
+	}
+	switch strings.ToLower(dest[:i]) {
+	case "http", "https", "mailto":
+		return true
+	}
+	return false
+}
+
+// resolvers says which of Resolve and CodeLink are set, as bits.
+func (o *Options) resolvers() uint8 {
+	var r uint8
+	if o.Resolve != nil {
+		r |= 1
+	}
+	if o.CodeLink != nil {
+		r |= 2
+	}
+	return r
+}
+
+// resolveInline asks where an inline goes: Resolve for a mention or a
+// reference, CodeLink for code.
+func (o *Options) resolveInline(in parser.Inline) (string, bool) {
+	switch in.Kind {
+	case parser.Mention, parser.Reference:
+		if o.Resolve != nil {
+			return o.Resolve(in)
+		}
+	case parser.Code:
+		if o.CodeLink != nil {
+			return o.CodeLink(in.Text)
+		}
+	}
+	return "", false
+}
+
+// linkColor returns the color LinkColor gives a link to dest, or none.
+func (o *Options) linkColor(dest string) Color {
+	if c, ok := o.LinkColor(dest); ok && c.IsSet() && c.A > 0 {
+		return c
+	}
+	return Color{}
+}
+
+// sameResolved reports whether the mentions, references and code of block
+// i resolve where they did as p was built, and whether its links take the
+// colors they did.
+func (st *viewState) sameResolved(i int, p *para) bool {
+	if (st.o.LinkColor != nil) != p.linkColor {
+		return false
+	}
+	for _, l := range p.colored {
+		if st.o.linkColor(l.dest) != l.color {
+			return false
+		}
+	}
+	if len(p.refs) == 0 {
+		return true
+	}
+	if st.o.resolvers() != p.resolvers {
+		return false
+	}
+	in := st.doc.Inlines(i)
+	for k, x := range p.refs {
+		dest, ok := st.o.resolveInline(in[x])
+		if !ok {
+			dest = ""
+		}
+		if dest != p.resolved[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// blocks makes the blocks of r.
+func (st *viewState) blocks(c *ui.Context, r *blockRow) {
+	ui.For(c, r.kids, rowKey, func(c *ui.Context, r *blockRow) { st.block(c, r) })
+}
+
+// block makes the elements of a block: a box holding the room above it,
+// fading as a whole where it does, and what it shows.
+func (st *viewState) block(c *ui.Context, r *blockRow) {
+	box := ui.Column(c).Style(func() ui.Style {
+		s := ui.Style{Padding: ui.Pad(r.top.Get(), 0, 0, 0)}
+		if a := r.alpha.Get(); a < 1 {
+			s.Opacity = ui.Frac(a)
+		}
+		return s
+	})
+	box.Children(func() { st.content(c, r) })
+}
+
+// content makes what a block shows.
+func (st *viewState) content(c *ui.Context, r *blockRow) {
+	th := &st.th
+	switch r.key.kind {
+	case parser.Paragraph:
+		if r.key.images {
+			st.images(c, r)
+			return
+		}
+		st.text(c, r, ui.Style{})
+	case parser.Heading:
+		h := th.Headings[r.key.level-1]
+		s := ui.Style{FontSize: th.em(h.Size), FontWeight: h.Weight, TextColor: h.Color}
+		if !h.Rule {
+			st.text(c, r, s)
+			return
+		}
+		ui.Column(c).Style(ui.Style{Gap: th.em(0.3)}).Children(func() {
+			st.text(c, r, s)
+			ui.Box(c).Style(ui.Style{Height: ui.Px(1), Background: th.Rule})
+		})
+	case parser.ThematicBreak:
+		ui.Column(c).Style(ui.Style{Padding: ui.Pad(th.em(0.25), 0)}).Children(func() {
+			ui.Box(c).Style(ui.Style{Height: ui.Px(1), Background: th.Rule})
+		})
+	case parser.CodeBlock:
+		st.codeBlock(c, r)
+	case parser.HTMLBlock:
+		if st.o.HTML != nil {
+			ui.Dynamic(c, func() { st.o.HTML(c, r.text.Get()) })
+			return
+		}
+		ui.Text(c, r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted}).Selectable()
+	case parser.MathBlock:
+		if st.o.Math != nil {
+			ui.Dynamic(c, func() { st.o.Math(c, r.text.Get()) })
+			return
+		}
+		ui.Column(c).Style(ui.Style{Overflow: ui.ScrollX, Align: ui.Center}).Children(func() {
+			ui.Text(c, r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted, NoWrap: true}).Selectable()
+		})
+	case parser.Quote:
+		if r.key.alert != parser.NoAlert {
+			st.alert(c, r)
+			return
+		}
+		ui.Row(c).Style(ui.Style{Align: ui.Stretch}).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: ui.Px(th.QuoteBarWidth), Background: th.QuoteBar, NoShrink: true})
+			ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0), Padding: ui.Pad(0, 0, 0, th.em(0.85)), TextColor: th.QuoteText}).Children(func() {
+				st.blocks(c, r)
+			})
+		})
+	case parser.List:
+		st.list(c, r)
+	case parser.Table:
+		st.table(c, r)
+	}
+}
+
+// text makes the text of a paragraph, a heading or a cell, in style s.
+func (st *viewState) text(c *ui.Context, r *blockRow, s ui.Style) ui.Element {
+	return ui.RichText(c, r.spans).Style(s).Selectable()
+}
+
+// alert makes a GitHub alert: a quote whose bar, icon and title take its
+// kind's color, its text the color of text.
+func (st *viewState) alert(c *ui.Context, r *blockRow) {
+	th := &st.th
+	a := r.key.alert
+	color := th.Alerts[a-1]
+	ui.Row(c).Style(ui.Style{Align: ui.Stretch}).Children(func() {
+		ui.Box(c).Style(ui.Style{Width: ui.Px(th.QuoteBarWidth), Background: color, NoShrink: true})
+		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0), Padding: ui.Pad(0, 0, 0, th.em(0.85))}).Children(func() {
+			ui.Row(c).Style(ui.Style{Align: ui.Center, Gap: th.em(0.5), TextColor: color,
+				Padding: ui.Pad(0, 0, th.em(th.ItemSpacing*2), 0)}).Children(func() {
+				if icon := alertIcon(a); icon != nil {
+					ui.Icon(c, icon)
+				}
+				ui.Text(c, a.String()).Style(ui.Style{FontWeight: th.StrongWeight})
+			})
+			st.blocks(c, r)
+		})
+	})
+}
+
+// syncList makes the rows of a list's items follow them.
+func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
+	d := st.doc
+	th := &st.th
+	b := d.Block(j)
+	if r.width == nil {
+		r.width = ui.NewSignal(th.em(th.ListIndent))
+	}
+	items := make([]*blockRow, 0, len(r.kids.Peek())+1)
+	n := b.Number
+	for k := j + 1; k < b.Next; k = d.Block(k).Next {
+		item := st.rowOf(r, k)
+		if item.number == nil {
+			item.number, item.task, item.label = ui.NewSignal(0), ui.NewSignal(parser.NoTask), ui.NewSignal("")
+		}
+		top := float32(0)
+		if len(items) > 0 {
+			gap := th.BlockSpacing
+			if b.Tight {
+				gap = th.ItemSpacing
+			}
+			top = th.em(gap)
+		}
+		item.top.Set(top)
+		ib := d.Block(k)
+		item.number.Set(n)
+		item.task.Set(ib.Task)
+		item.line = lineAt(d.Source(), ib.Start)
+		if ib.Task != parser.NoTask {
+			item.label.Set(st.taskName(k))
+		}
+		st.syncKids(item, k, b.Tight, base)
+		items = append(items, item)
+		n++
+	}
+	st.setKids(r, items)
+	if b.Ordered {
+		last := b.Number + max(0, len(items)-1)
+		l := st.c.ShapeText(itoa(last)+string(b.Marker), ui.Style{Font: th.Font, FontSize: th.FontSize}, 0)
+		r.width.Set(max(th.em(th.ListIndent), l.Width+th.em(0.5)))
+	}
+}
+
+// taskName returns the name of the check box of item j: the text of its
+// first paragraph.
+func (st *viewState) taskName(j int) string {
+	d := st.doc
+	k := j + 1
+	if k >= d.Block(j).Next || d.Block(k).Kind != parser.Paragraph {
+		return ""
+	}
+	return parser.PlainText(d.Inlines(k))
+}
+
+// list makes a list.
+func (st *viewState) list(c *ui.Context, r *blockRow) {
+	depth := 0
+	for p := st.doc.Block(r.i).Parent; p > 0; p = st.doc.Block(p).Parent {
+		if st.doc.Block(p).Kind == parser.List {
+			depth++
+		}
+	}
+	ordered, marker := r.key.ordered, st.doc.Block(r.i).Marker
+	ui.Column(c).Role(ui.RoleList).Children(func() {
+		ui.For(c, r.kids, rowKey, func(c *ui.Context, item *blockRow) {
+			ui.Row(c).Role(ui.RoleListItem).Style(func() ui.Style {
+				return ui.Style{Align: ui.Start, Padding: ui.Pad(item.top.Get(), 0, 0, 0)}
+			}).Children(func() {
+				st.marker(c, r, item, ordered, marker, depth)
+				ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0)}).Children(func() { st.blocks(c, item) })
+			})
+		})
+	})
+}
+
+// marker makes the marker of an item: a bullet, its number, or its check
+// box.
+func (st *viewState) marker(c *ui.Context, list, item *blockRow, ordered bool, marker byte, depth int) {
+	th := &st.th
+	box := ui.Row(c).Style(func() ui.Style {
+		return ui.Style{Width: ui.Px(list.width.Get()), NoShrink: true}
+	})
+	box.Children(func() {
+		ui.Dynamic(c, func() {
+			task := item.task.Get()
+			switch {
+			case task != parser.NoTask:
+				st.checkBox(c, item, task == parser.Checked)
+			case ordered:
+				ui.Textf(c, "%d%c", item.number, marker).Style(func() ui.Style {
+					return ui.Style{TextColor: th.Muted, Width: ui.Px(list.width.Get() - th.em(0.4)), TextAlign: ui.AlignEnd}
+				})
+			default:
+				bullets := [...]string{"•", "◦", "▪"}
+				ui.Text(c, bullets[min(depth, 2)]).Style(ui.Style{TextColor: th.Muted, Width: ui.Px(th.em(th.ListIndent) - th.em(0.5)), TextAlign: ui.AlignCenter})
+			}
+		})
+	})
+}
+
+// checkBox makes the check box of a task, which Options.OnTask makes a
+// control.
+func (st *viewState) checkBox(c *ui.Context, item *blockRow, checked bool) {
+	th := &st.th
+	size := th.em(0.95)
+	lineH := th.FontSize * th.LineHeight
+	s := ui.Style{Width: ui.Px(size), Height: ui.Px(size), Radius: max(3, size/5), NoShrink: true,
+		Padding: ui.Pad(max(0, (lineH-size)/2-1), 0, 0, 0)}
+	// The box itself sits below the room that centers it on the line.
+	ui.Column(c).Style(ui.Style{Padding: ui.Pad(max(0, (lineH-size)/2-1), 0, 0, 0), NoShrink: true}).Children(func() {
+		s.Padding = ui.Edges{}
+		if checked {
+			s.Background = th.Checkbox
+		} else {
+			s.BorderWidth, s.BorderColor = 1.5, th.Muted
+		}
+		cb := ui.Box(c).Style(s).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
+		if checked {
+			cb.Draw(func(p *ui.Painter, r ui.Rect) {
+				var path ui.Path
+				path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
+				path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
+				path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
+				p.StrokePath(&path, max(1.5, r.W/9), ui.RGB(255, 255, 255))
+			})
+		}
+		if onTask := st.o.OnTask; onTask != nil {
+			// A control, which asks the app for the other state: the
+			// source decides what it shows.
+			cb.Focusable().OnClick(func() { onTask(item.line, !checked) })
+		}
+	})
+}
+
+// lineAt returns the line of src that byte off is on, from 1. Lines end
+// with \n, \r\n or \r, as CommonMark's do.
+func lineAt(src string, off int) int {
+	s := src[:off]
+	n := 1 + strings.Count(s, "\n")
+	if strings.IndexByte(s, '\r') >= 0 {
+		n += strings.Count(s, "\r") - strings.Count(s, "\r\n")
+		if s[len(s)-1] == '\r' && off < len(src) && src[off] == '\n' {
+			n-- // off is within the line's end
+		}
+	}
+	return n
+}
+
+// numberNotes numbers the footnotes by the order of their definitions.
+func (st *viewState) numberNotes() {
+	clear(st.notes)
+	n := 0
+	for i := 1; i < st.doc.Len(); i++ {
+		if b := st.doc.Block(i); b.Kind == parser.FootnoteDefinition {
+			if st.notes == nil {
+				st.notes = map[string]int{}
+			}
+			key := parser.NormalizeLabel(b.Label())
+			if _, ok := st.notes[key]; !ok {
+				n++
+				st.notes[key] = n
+			}
+		}
+	}
+}
+
+func (st *viewState) noteNumber(label string) int { return st.notes[parser.NormalizeLabel(label)] }
+
+// syncFootnotes makes the rows of the footnotes follow their
+// definitions, in order: a label defined again shows its first.
+func (st *viewState) syncFootnotes() {
+	d := st.doc
+	r := st.footnotes
+	var rows []*blockRow
+	for i := 1; i < d.Len(); i++ {
+		b := d.Block(i)
+		if b.Kind != parser.FootnoteDefinition {
+			continue
+		}
+		if first, _ := d.Footnote(b.Label()); first != i {
+			continue
+		}
+		row := st.rowOf(r, i)
+		if row.number == nil {
+			row.number = ui.NewSignal(0)
+		}
+		row.number.Set(st.notes[parser.NormalizeLabel(b.Label())])
+		row.top.Set(st.th.em(0.25))
+		st.syncKids(row, i, false, spanStyle{color: st.th.Muted, size: st.th.em(0.875)})
+		rows = append(rows, row)
+	}
+	st.setKids(r, rows)
+}
+
+// footnote makes a footnote: its number, then its blocks.
+func (st *viewState) footnote(c *ui.Context, r *blockRow) {
+	th := &st.th
+	ui.Row(c).Style(ui.Style{Align: ui.Start, Padding: ui.Pad(th.em(0.25), 0, 0, 0)}).Children(func() {
+		ui.Textf(c, "%d.", r.number).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875), Width: ui.Px(th.em(1.6)), NoShrink: true})
+		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0), TextColor: th.Muted, FontSize: th.em(0.875)}).Children(func() {
+			st.blocks(c, r)
+		})
+	})
+}
+
+// Slug returns the anchor of a heading of text, as GitHub makes it: in
+// lower case, spaces as hyphens, without punctuation.
+func Slug(text string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(text)) {
+		switch {
+		case r == ' ':
+			b.WriteByte('-')
+		case r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
