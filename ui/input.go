@@ -588,8 +588,18 @@ func (e *engine) reveal(id nodeID) {
 			}
 		}
 	}
+	e.revealRect(id, r)
+}
+
+// revealRect scrolls the scroll containers around id to show r, in
+// window DIPs.
+func (e *engine) revealRect(id nodeID, r Rect) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
+		if pa, ok := x.virtual().(placesAlone); ok && pa.placesAlone() {
+			// A Placer's element does not scroll: those around it do.
+			continue
+		}
 		if x != nil && x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.

@@ -903,16 +903,21 @@ func (ed *editor) restoreScroll() {
 // exceeds the width already known. When clamping reduces scrollX, it saves
 // the requested offset in unclampedX so paint can re-clamp against the new
 // box width if the editor shrinks in the same frame.
+// viewRange is the part of the content in view: the view's, or what the
+// window showed of an editor as high as its content as it was placed.
+func (ed *editor) viewRange() (y0, y1 float64) {
+	if ed.o.fitContent {
+		return ed.shownY[0], ed.shownY[1]
+	}
+	return ed.scrollY, ed.scrollY + float64(ed.viewH)
+}
+
 func (ed *editor) clampScrollX() {
 	ed.unclampedX = 0
 	if ed.r.W <= 0 || ed.scrollX <= ed.maxScrollX() {
 		return
 	}
-	y0, y1 := ed.scrollY, ed.scrollY+float64(ed.viewH)
-	if ed.o.fitContent {
-		y0, y1 = ed.shownY[0], ed.shownY[1]
-	}
-	first, last := ed.visibleLines(y0, y1)
+	first, last := ed.visibleLines(ed.viewRange())
 	for line := first; line <= last; line++ {
 		if !ed.view.heights.isHidden(line) {
 			ed.view.line(line)

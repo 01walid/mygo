@@ -378,3 +378,415 @@ func TestCodeEditorMultiCursorModifier(t *testing.T) {
 		}
 	}
 }
+
+// TestCodeEditorParts builds the find bar, the go to line bar, the
+// completions and the hover with the app's render functions, which
+// replace the editor's own and use their handles.
+func TestCodeEditorParts(t *testing.T) {
+	ct := newEditorTest(t, "", "|cat dog cat\ncat")
+	st := ct.st
+	st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *FindBar) {
+		bar.Style(ui.Style{Direction: ui.Horizontal})
+		f.QueryInput(ui.TextInput(c, f.Query())).Label("Search")
+		ui.Text(c, func() string { return "found " + f.Status().Get() })
+		ui.Button(c, "Onward").OnClick(f.Next)
+		ui.Button(c, "Every").OnClick(f.SelectAll)
+	}
+	ct.tt.Frame()
+	st.Find("cat")
+	ct.tt.Frame()
+	if !ct.tt.HasText("found 1 of 3") || shows(ct.tt, "Match case") {
+		t.Fatalf("custom find bar not built in place of the default: %q", ct.tt.Texts())
+	}
+	if err := ct.tt.Click("Onward"); err != nil {
+		t.Fatal(err)
+	}
+	if _, cur := st.FindMatches(); cur != 1 {
+		t.Fatalf("current match %d after Onward", cur)
+	}
+	if err := ct.tt.Click("Every"); err != nil {
+		t.Fatal(err)
+	}
+	ct.want("[cat] dog [cat]\n[cat]")
+
+	// Going to a line with a bar of the app's.
+	ct = newEditorTest(t, "", "|a\nb\nc\nd")
+	ct.st.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *GoToLineBar) {
+		g.Input(ui.TextInput(c, g.Text())).Label("Line")
+		ui.Text(c, "of "+strconv.Itoa(g.LineCount()))
+	}
+	ct.tt.Frame()
+	ct.run(GoToLine)
+	if !ct.tt.HasText("of 4") {
+		t.Fatalf("custom go to line bar not built: %q", ct.tt.Texts())
+	}
+	ct.tt.Type("3")
+	ct.key(0, ui.KeyEnter)
+	ct.want("a\nb\n|c\nd")
+
+	// Completions in a list of the app's, chosen by a click.
+	ct = newEditorTest(t, "go", "|")
+	ct.st.OnCompletion = func(r CompletionRequest) {
+		ct.st.ShowCompletions(r.Offset-len(r.Prefix), []Completion{{Label: "alpha"}, {Label: "alpine"}, {Label: "beta"}})
+	}
+	ct.st.RenderCompletions = func(c *ui.Context, panel ui.Element, m *CompletionMenu) {
+		for i, it := range m.Items() {
+			m.Item(i).Children(func() { ui.Text(c, "→ "+it.Label) })
+		}
+	}
+	ct.tt.Frame()
+	ct.typ("al")
+	if !ct.tt.HasText("→ alpine") || ct.tt.HasText("→ beta") {
+		t.Fatalf("custom completions: %q", ct.tt.Texts())
+	}
+	if err := ct.tt.Click("→ alpine"); err != nil {
+		t.Fatal(err)
+	}
+	ct.want("alpine|")
+
+	// A hover of the app's, wrapping the default.
+	ct = newEditorTest(t, "go", "|x := 1")
+	ct.st.RenderHover = func(c *ui.Context, panel ui.Element, h *HoverCard) {
+		DefaultHover(c, panel, h)
+		panel.Style(ui.Style{Background: ui.RGB(255, 255, 200)})
+	}
+	ct.tt.Frame()
+	ct.st.ShowHover(0, 1, "x is an int", nil)
+	ct.tt.Frame()
+	if !ct.tt.HasText("x is an int") {
+		t.Fatalf("hover not built: %q", ct.tt.Texts())
+	}
+}
+
+// The default find bar stays within an editor beside a sidebar as the
+// window narrows, while replacing, leaving out the count of matches, then
+// all but the fields and the ⇄ and close buttons, as the editor passes
+// widths; replacing still turns off in the narrowest.
+func TestCodeEditorFindBarFitsNarrowEditor(t *testing.T) {
+	st := &State{Buffer: NewBuffer("cat dog cat\ncat\n")}
+	tt := newTester(func(c *ui.Context) {
+		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: ui.Px(200)})
+			View(c, st).Style(ui.Style{Grow: 1})
+		})
+	}, 900, 400)
+	tt.Frame()
+	st.Find("cat")
+	st.ed.find.replacing = true
+	tt.Frame()
+	for _, tc := range []struct {
+		w                 int
+		count, toggles, x bool
+	}{
+		{900, true, true, true},
+		{680, false, true, true},
+		{500, false, false, true},
+		{330, false, false, true},
+	} {
+		tt.SetSize(tc.w, 400)
+		tt.Frame()
+		got := [3]bool{shows(tt, "1 of 3"), shows(tt, "Match case") && shows(tt, "Next match") && shows(tt, "Replace All"), shows(tt, "Replace") && shows(tt, "Close")}
+		if want := [3]bool{tc.count, tc.toggles, tc.x}; got != want {
+			t.Errorf("width %d: count, toggles and buttons, replace and close shown %v, want %v: %q", tc.w, got, want, tt.Texts())
+		}
+		b := st.ed.parts.findBar.Bounds()
+		if b.W <= 0 || b.X < 200 || b.X+b.W > float32(tc.w) {
+			t.Errorf("width %d: the find bar spans %v to %v, outside the editor's 200 to %d", tc.w, b.X, b.X+b.W, tc.w)
+		}
+	}
+	if err := tt.Click("Replace"); err != nil {
+		t.Fatal(err)
+	}
+	if st.ed.find.replacing {
+		t.Error("replacing stayed on after ⇄ in the narrowest bar")
+	}
+}
+
+// TestCodeDiffParts builds the separators, the actions on changes and
+// the gutter's button with the app's render functions, and checks the
+// default separators expand from their buttons.
+func TestCodeDiffParts(t *testing.T) {
+	lines := make([]string, 60)
+	for i := range lines {
+		lines[i] = "line " + strconv.Itoa(i)
+	}
+	old := strings.Join(lines, "\n")
+	lines[30] = "changed"
+	nw := strings.Join(lines, "\n")
+
+	// The default separators: before the change, and after it.
+	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
+	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt.Frame()
+	tt.Frame()
+	if !shows(tt, "Expand 27 unmodified lines") || !shows(tt, "Expand 26 unmodified lines") {
+		t.Fatalf("default separators: %q", tt.Texts())
+	}
+	if err := tt.Click("Expand 27 unmodified lines"); err != nil {
+		t.Fatal(err)
+	}
+	// Gone with the frames the click brings, not a frame later.
+	if shows(tt, "Expand 27 unmodified lines") {
+		t.Fatal("the separator stayed after expanding its lines")
+	}
+
+	// The app's.
+	var commented []DiffLineRange
+	d = &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), HunkActions: true, Editable: true,
+		OnGutterButton: func(r DiffLineRange) { commented = append(commented, r) }}
+	d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+		ui.Button(c, "Show "+strconv.Itoa(s.Lines)).OnClick(s.ExpandAll)
+	}
+	d.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *DiffHunkActions) {
+		ui.Button(c, "Undo change "+strconv.Itoa(a.Index)).OnClick(a.Revert)
+	}
+	d.RenderGutterButton = func(c *ui.Context, btn ui.Element, line DiffLineRange) {
+		btn.Label("Comment")
+	}
+	tt = newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 800, 600)
+	tt.Frame()
+	tt.Frame()
+	if !shows(tt, "Show 26") || shows(tt, "Expand 26 unmodified lines") {
+		t.Fatalf("custom separators: %q", tt.Texts())
+	}
+	// The actions show on the change under the pointer.
+	ed := &d.eds[1]
+	tt.Move(600, float32(ed.view.heights.geometry(30).rows-ed.scrollY)+ed.view.lineHeight/2)
+	tt.Frame()
+	if err := tt.Click("Undo change 0"); err != nil {
+		t.Fatalf("%v: %q", err, tt.Texts())
+	}
+	tt.Frame()
+	if d.New.String() != old || len(d.Hunks()) != 0 {
+		t.Fatal("the custom action did not revert the change")
+	}
+	// The gutter's button, on the line under the pointer, of the old side
+	// on the left.
+	y := float32(ed.view.heights.geometry(28).rows-ed.scrollY) + ed.view.lineHeight/2
+	tt.Move(ed.gutterW/2, y)
+	tt.Frame()
+	if err := tt.Click("Comment"); err != nil {
+		t.Fatalf("%v: %q", err, tt.Texts())
+	}
+	if len(commented) != 1 || commented[0] != (DiffLineRange{Side: DiffOld, Start: 28, End: 28}) {
+		t.Fatalf("gutter button reported %+v", commented)
+	}
+}
+
+// TestCodeEditorHoverLeave checks that the pointer passing over words on
+// its way out of the editor asks for no hover, and that leaving closes
+// the hover it asked for, as in examples/code-editor with its sidebar.
+func TestCodeEditorHoverLeave(t *testing.T) {
+	st := &State{Buffer: NewBuffer("// Package server serves greetings.\nfunc main() {}\n")}
+	var asked []int
+	st.OnHover = func(r HoverRequest) {
+		asked = append(asked, r.Offset)
+		st.ShowHover(r.Offset, r.Offset+1, "word", nil)
+	}
+	tt := newTester(func(c *ui.Context) {
+		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: ui.Px(200)}).Label("Sidebar")
+			View(c, st).Style(ui.Style{Grow: 1})
+		})
+	}, 800, 400)
+	tt.Frame()
+	rest := func() { tt.Advance(time.Hour) }
+	// Over a word, then out to the sidebar before resting: no hover.
+	tt.Move(400, 10)
+	tt.Move(100, 10)
+	rest()
+	if len(asked) != 0 || st.ed.hover.shown {
+		t.Fatalf("hover asked for %v after the pointer left", asked)
+	}
+	// Resting on a word asks; leaving closes the hover.
+	tt.Move(400, 10)
+	rest()
+	if len(asked) != 1 || !st.ed.hover.shown {
+		t.Fatalf("no hover after resting: asked %v", asked)
+	}
+	tt.Move(100, 10)
+	tt.Frame()
+	if !st.ed.hover.shown {
+		t.Fatal("the hover went at once as the pointer left the editor, not after a grace")
+	}
+	tt.Advance(hoverHideDelay)
+	if st.ed.hover.shown {
+		t.Fatal("the hover stayed after the pointer left the editor")
+	}
+	// A hover asked for from the keyboard stays.
+	st.Run(ShowHover)
+	tt.Frame()
+	if !st.ed.hover.shown {
+		t.Fatal("the keyboard's hover closed with the pointer outside")
+	}
+}
+
+// TestCodeEditorHoverInteractive checks that the pointer can go from the
+// text into its hover, which stays, and select and copy its text, and
+// that Escape closes it and gives the keyboard back to the editor.
+func TestCodeEditorHoverInteractive(t *testing.T) {
+	st := &State{Buffer: NewBuffer("first line\nsecond line\nfoo := bar()\n")}
+	st.OnHover = func(r HoverRequest) {
+		st.ShowHover(r.Offset, r.Offset+3, "func bar() int", nil)
+	}
+	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, 600, 400)
+	tt.Frame()
+	ed := &st.ed
+	y := float32(ed.view.heights.geometry(2).rows-ed.scrollY) + ed.view.lineHeight/2
+	tt.Move(ed.textX+80, y)
+	tt.Advance(time.Hour)
+	r, ok := tt.Find("func bar() int")
+	if !ok {
+		t.Fatalf("no hover: %q", tt.Texts())
+	}
+	// On the way up, the pointer crosses the line above, then rests in
+	// the hover past the grace.
+	tt.Move(ed.textX+80, y-ed.view.lineHeight)
+	tt.Move(r.X+4, r.Y+r.H/2)
+	tt.Advance(hoverHideDelay)
+	if !ed.hover.shown {
+		t.Fatal("the hover went as the pointer went into it")
+	}
+	// Its text selects and copies.
+	tt.Press(r.X+1, r.Y+r.H/2)
+	tt.Move(r.X+r.W-1, r.Y+r.H/2)
+	tt.Release(r.X+r.W-1, r.Y+r.H/2)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != "func bar() int" {
+		t.Fatalf("copied %q from the hover", got)
+	}
+	// Escape closes it, and the editor has the keyboard again.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if ed.hover.shown || !st.Focused() {
+		t.Fatalf("after Escape: hover shown %v, editor focused %v", ed.hover.shown, st.Focused())
+	}
+}
+
+// With NoPointerHover the resting pointer asks for no hover, nor shows a
+// diagnostic's; ShowHover, from the keys, still asks.
+func TestCodeEditorNoPointerHover(t *testing.T) {
+	st := &State{Buffer: NewBuffer("SELECT 1\n"), NoPointerHover: true}
+	asked := 0
+	st.OnHover = func(r HoverRequest) { asked++ }
+	tt := newTester(func(c *ui.Context) { focus(View(c, st).Style(fillStyle)) }, 600, 300)
+	tt.Frame()
+	st.SetDiagnostics(st.Buffer.Version(), []Diagnostic{{Start: 0, End: 6, Message: "a problem"}})
+	tt.Frame()
+	ed := &st.ed
+	tt.Move(ed.textX+ed.view.charWidth*2, float32(-ed.scrollY)+ed.view.lineHeight/2)
+	tt.Advance(time.Hour)
+	tt.Frame()
+	if asked != 0 || tt.HasText("a problem") {
+		t.Fatalf("the resting pointer asked %d times, problem shown %v", asked, tt.HasText("a problem"))
+	}
+	st.Run(ShowHover)
+	tt.Frame()
+	if asked != 1 {
+		t.Fatalf("ShowHover asked %d times", asked)
+	}
+}
+
+// A bar of an editor that scrolls itself is an absolute box, as it has
+// always been: the insets an app's render function sets place it against
+// the editor, rather than moving it within a row.
+func TestCodeEditorFindBarAbsolute(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 50))}
+	st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *FindBar) {
+		DefaultFindBar(c, bar, f)
+		bar.Style(ui.Style{Position: ui.Absolute, Left: ui.Px(30), Top: ui.Px(20), Background: ui.Palette.Surface})
+	}
+	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 600, 400)
+	tt.Frame()
+	st.Find("line")
+	tt.Frame()
+	tt.Frame()
+	r := st.ed.parts.findBar.Bounds()
+	// The insets place the bar against the editor, within its padding's
+	// reach; a bar in a row would sit where the row put it instead.
+	if r.X < 30 || r.X > 42 || r.Y < 20 || r.Y > 32 {
+		t.Fatalf("the bar's insets place it at %v, %v, want 30, 20, up to its padding", r.X, r.Y)
+	}
+}
+
+// shows reports whether the window shows an element labeled or showing s.
+func shows(tt *tester, s string) bool {
+	_, ok := tt.Find(s)
+	return ok
+}
+
+// manyChanges returns texts of 20,000 lines, every 50th changed.
+func manyChanges() (old, nw string) {
+	var lines []string
+	for i := range 20000 {
+		lines = append(lines, "line "+strconv.Itoa(i))
+	}
+	old = strings.Join(lines, "\n")
+	for i := 0; i < len(lines); i += 50 {
+		lines[i] = "changed " + strconv.Itoa(i)
+	}
+	return old, strings.Join(lines, "\n")
+}
+
+// A long diff that fits its content makes the separators of the folded
+// lines in view of the scroll container it is in, not all of its own.
+func TestDiffFitContentBuildsSeparatorsInView(t *testing.T) {
+	old, nw := manyChanges()
+	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
+		built := 0
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
+		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+			built++
+			DefaultSeparator(c, sep, s)
+		}
+		tt := newTester(func(c *ui.Context) {
+			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		}, 800, 600)
+		waitCompared(t, tt, d)
+		tt.Frame()
+		tt.Frame()
+		if built == 0 || built > 100 {
+			t.Errorf("layout %v: the first frames made %d of the diff's 400 separators", layout, built)
+		}
+		built = 0
+		tt.Scroll(400, 300, 0, 200)
+		if built > 20 {
+			t.Errorf("layout %v: scrolling 200 made %d separators", layout, built)
+		}
+		if n := len(d.elems); n == 0 || n > 100 {
+			t.Errorf("layout %v: %d of the diff's 400 separators are elements", layout, n)
+		}
+	}
+}
+
+// A long diff that fits its content shows the separators that come into
+// view as its scroll container jumps far, in one wheel's turn or a scroll
+// bar's drag, with the frames the scroll asks for.
+func TestDiffFitContentBuildsSeparatorsScrolledTo(t *testing.T) {
+	old, nw := manyChanges()
+	for _, layout := range []DiffLayout{DiffUnified, DiffSplit} {
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, FitContent: true}
+		var labels []string
+		d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *DiffSeparator) {
+			l := "separator " + strconv.Itoa(s.a)
+			labels = append(labels, l)
+			ui.Text(c, l)
+		}
+		tt := newTester(func(c *ui.Context) {
+			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+		}, 800, 600)
+		waitCompared(t, tt, d)
+		tt.Frame()
+		tt.Frame()
+		tt.Scroll(400, 300, 0, 3000)
+		shown := 0
+		for _, l := range labels {
+			if r, ok := tt.Find(l); ok && r.Y+r.H > 0 && r.Y < 600 {
+				shown++
+			}
+		}
+		if shown == 0 {
+			t.Errorf("layout %v: no separator shown in view after scrolling 3000", layout)
+		}
+	}
+}
