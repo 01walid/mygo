@@ -215,9 +215,9 @@ text area that lays out only the paragraphs in view).
 ## Decisions
 
 - The updater plugin draws its window in native UI only (2026-12-03):
-  `updater.Plugin` is what `updater/native` was, and the web page
-  window (`window.go`, `page.html`, its bridge in `internal/frontend`)
-  and the `native` package go.
+  `updater.Plugin` shows the native window `updater/native` drew, and
+  the web page window (`window.go`, `page.html`) goes. The bridge
+  between the updater and its window, `internal/frontend`, stays.
 
 ## What is left
 
