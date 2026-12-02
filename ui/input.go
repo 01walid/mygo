@@ -171,6 +171,8 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.PointerCancel:
 		e.pointerUp(e.pointer, 0, true, 0)
 	case platform.PointerScroll:
+		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
+			Precise: ev.Precise, Momentum: ev.Momentum, Mods: Modifiers(ev.Mods)}
 		e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 	case platform.KeyPressed:
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
@@ -179,6 +181,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
+		// What follows the pointer may show otherwise with them, as a
+		// link with Command held (Context.Modifiers).
+		if e.pointerIn && e.pressed == 0 {
+			e.track(e.pointer)
+		}
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:

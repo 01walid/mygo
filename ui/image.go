@@ -365,3 +365,17 @@ func (p *Painter) Icon(s *SVG, r Rect, c Color) {
 	p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{X: d.X, Y: d.Y, W: float32(gi.W), H: float32(gi.H), U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: c.scene()})
 	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1})
 }
+
+// ImageRegion paints the part src of a bitmap, in its pixels, stretched
+// over dst, in DIPs: a tile of a larger image, as a terminal places an
+// image's part in a cell.
+func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect) {
+	if b == nil || b.w == 0 || b.h == 0 || src.W <= 0 || src.H <= 0 {
+		return
+	}
+	d := p.snap(dst)
+	if d.W <= 0 || d.H <= 0 {
+		return
+	}
+	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: b.img, Src: scene.Rect{X: src.X, Y: src.Y, W: src.W, H: src.H}, Pixelated: b.pixelated})
+}

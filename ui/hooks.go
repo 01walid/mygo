@@ -102,12 +102,19 @@ func (c textClient) inputState() platform.TextInputState {
 // the focus ("copy", "paste", "bold", "alignCenter"…, as
 // platform.SurfaceCommand names them), which on macOS take their keys
 // before OnKey hears them: it reports whether the command acts now, for
-// the menu to enable its item, and does it when run is set.
+// the menu to enable its item, and does it when run is set. One with a
+// method KeyReleased(KeyEvent) bool hears the keys let go of while it has
+// the focus, as a terminal reports them to programs that ask.
 func (el Element) TextClient(tc TextClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.x(id).widget = textClient{tc}
 		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
+		if _, ok := tc.(keyReleaser); ok && e.events[platform.KeyReleased] == nil {
+			e.on(platform.KeyReleased, func(ev platform.SurfaceEvent) bool {
+				return e.keyReleased(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods)})
+			})
+		}
 		if _, ok := tc.(commander); ok && e.events[platform.SurfaceCommand] == nil {
 			e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
 			e.on(platform.SurfaceCommandEnabled, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, false) })
@@ -207,6 +214,18 @@ func (c Clipboard) Data(formats ...transfer.Format) transfer.Data {
 	return transfer.Data{}
 }
 
+// Formats lists the formats the clipboard holds without reading them, as
+// a paste decides what to read.
+func (c Clipboard) Formats() []transfer.Format {
+	if f, ok := c.cb.(interface{ Formats() []transfer.Format }); ok {
+		return f.Formats()
+	}
+	if c.Text() != "" {
+		return []transfer.Format{transfer.Text}
+	}
+	return nil
+}
+
 // SetData puts data on the clipboard, in each of its formats.
 func (c Clipboard) SetData(data transfer.Data) {
 	if d, ok := c.cb.(dataClipboard); ok && d.WriteData(data, false, nil) == nil {
@@ -244,3 +263,60 @@ func ShapeText(s string, st Style, width float32) *text.Layout {
 	}
 	return text.Shared().Layout(text.Params{Text: s, Style: ts, Width: width})
 }
+
+// ScrollEvent is the wheel or a touchpad scrolling over an element.
+type ScrollEvent struct {
+	// X and Y are where the pointer is, in the element's box.
+	X, Y float32
+	// DX and DY are how far it scrolls, as the platform tells it: in DIPs
+	// for Precise devices (touchpads), and in lines or notches the
+	// platform's DIPs apart otherwise (40 a line on macOS). Momentum marks
+	// the scrolling a touchpad keeps on with after the fingers left it.
+	DX, DY            float32
+	Precise, Momentum bool
+	Mods              Modifiers
+}
+
+// OnScroll runs fn as the wheel or a touchpad scrolls over the element or
+// what is inside it, before the scroll containers around it: fn reports
+// whether it took the scroll, which otherwise goes on to them. For a
+// widget that scrolls what it draws itself, as a terminal its scrollback.
+func (el Element) OnScroll(fn func(ScrollEvent) bool) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.x(id).onScroll = func(dx, dy float32) bool {
+			ev := e.wheel
+			r := e.absRect(id)
+			ev.X -= r.X
+			ev.Y -= r.Y
+			return fn(ev)
+		}
+	}
+	return el
+}
+
+// keyReleaser is a TextClient that hears the keys let go of while it has
+// the focus (KeyReleased).
+type keyReleaser interface {
+	KeyReleased(KeyEvent) bool
+}
+
+// keyReleased tells the focused TextClient of a key let go of.
+func (e *engine) keyReleased(k KeyEvent) bool {
+	c, ok := e.editor().(textClient)
+	if !ok {
+		return false
+	}
+	r, ok := c.tc.(keyReleaser)
+	if !ok {
+		return false
+	}
+	took := false
+	handle(func() { took = r.KeyReleased(k) })
+	return took
+}
+
+// Modifiers returns the modifier keys held, as of the last input event:
+// for a PointerCursor or an OnPointerMove that shows otherwise with them,
+// which hear them change while the pointer rests.
+func (c *Context) Modifiers() Modifiers { return c.e.mods }

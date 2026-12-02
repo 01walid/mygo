@@ -83,3 +83,24 @@ func (t *Tester) Command(name string) bool {
 	t.Frame()
 	return took
 }
+
+// Wheel scrolls by (dx, dy) at p as the platform tells it, with mods:
+// precise as a touchpad, else in lines (40 DIPs a line, as on macOS).
+func (t *Tester) Wheel(p Point, dx, dy float32, precise bool, mods Modifiers) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy),
+		Precise: precise, Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// KeyUp lets go of key, with mods held.
+func (t *Tester) KeyUp(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// HoldModifiers holds mods down, as the keys alone, with nothing else
+// pressed.
+func (t *Tester) HoldModifiers(mods Modifiers) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: platform.Modifiers(mods)})
+	t.Frame()
+}

@@ -59,7 +59,10 @@ type engine struct {
 	pointerIn    bool
 	mods         Modifiers
 	cursor       Cursor
-	shortcuts    []*shortcut
+	// wheel is the scroll event being handled, as the platform told it,
+	// for OnScroll.
+	wheel     ScrollEvent
+	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
 
