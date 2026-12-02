@@ -134,12 +134,13 @@ type engine struct {
 	// glass, a *glasses (nativeglass.go); bar the room its controls take, a
 	// *Signal[TitleBar], and winCtl and maxBtn what a title bar drawn by
 	// the view does, a *windowControls and a *maximizeButton
-	// (titlebar.go). Each is nil until a view uses it, and not of its
+	// (titlebar.go); material whether the window shows its material, a
+	// *Signal[bool] (material.go). Each is nil until a view uses it, and not of its
 	// type, whose descriptors would come into every app. gesture follows
 	// presses beyond what elements do with them, as dragging values and
 	// data out of elements (dragdrop.go), and paints over the frame.
-	web, drop, touches, glass, bar, winCtl, maxBtn any
-	gesture                                        pointerGesture
+	web, drop, touches, glass, bar, winCtl, maxBtn, material any
+	gesture                                                  pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none

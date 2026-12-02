@@ -640,11 +640,17 @@ func (p *Painter) drawPath(f *flatPath, width float32, c Color) {
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
 		op := scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf}
-		if p.conicPaint != nil {
-			// The gradient spans the path's bounds.
+		if p.conicPaint != nil || p.linearPaint != nil {
+			// The gradient spans the path's bounds, and half a stroke's
+			// width beyond: what square caps and miter joins reach past it
+			// takes the color of its edge.
 			op.Rect = scene.Rect{X: minX - hw, Y: minY - hw, W: maxX - minX + 2*hw, H: maxY - minY + 2*hw}
 			op.Opacity = p.opacity
-			p.conic(&op, *p.conicPaint)
+			if p.conicPaint != nil {
+				p.conic(&op, *p.conicPaint)
+			} else {
+				p.linear(&op, *p.linearPaint)
+			}
 		}
 		p.s.Ops = append(p.s.Ops, op)
 	}

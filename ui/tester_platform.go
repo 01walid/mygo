@@ -27,6 +27,7 @@ type testPlatform struct {
 	dataDrag       *DraggedData
 	formats        []transfer.Format
 	glass          bool
+	material       bool
 	glassPlaced    []platform.GlassPlacement
 }
 

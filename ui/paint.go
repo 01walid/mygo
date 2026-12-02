@@ -101,7 +101,8 @@ type Painter struct {
 	at nodeID
 	// conicPaint is the gradient a path fills with
 	// (FillPathConicGradient), nil for its color.
-	conicPaint *ConicGradient
+	conicPaint  *ConicGradient
+	linearPaint *LinearGradient
 	// layerOf is the element with an Effect whose content the painter
 	// paints, into the effect's layer (effect.go).
 	layerOf nodeID

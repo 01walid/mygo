@@ -68,12 +68,17 @@ func UTF16ByteOffset(s string, index int) int { return platform.UTF16ByteOffset(
 // does. A client with a method PointerCursor(x, y float32) Cursor hears
 // the pointer move over the element unpressed, at (x, y) in its box, and
 // tells the cursor to show there, 0 for the element's own;
-// Context.Modifiers tells the keys held.
+// Context.Modifiers tells the keys held. One with a method Command(name
+// string, run bool) bool takes the commands of the Edit menu while it has
+// the focus, as a TextClient's does.
 func (el Element) TextInputClient(client TextInputClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
 		e.x(id).widget = &clientEditor{e: e, id: id, gen: e.n(id).gen, c: client}
+		if _, ok := client.(commander); ok {
+			e.takeCommands()
+		}
 	}
 	return el
 }

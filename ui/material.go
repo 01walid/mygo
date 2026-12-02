@@ -211,18 +211,6 @@ func (p *Painter) FillRadii(r Rect, radii [4]float32, c Color) {
 		Continuous: continuousCorners, Color: c.resolve(p.e.theme).scene()})
 }
 
-// LinearGradient is a gradient from one color to another along a line,
-// as CSS's linear-gradient.
-type LinearGradient struct {
-	From, To Color
-	// Angle is the direction of the line, in degrees clockwise from
-	// upwards: 180 goes from top to bottom, 90 from left to right.
-	Angle float32
-	// Start and End place From and To along the line, from 0 to 1: the
-	// colors are solid before Start and after End. Both 0 mean 0 and 1.
-	Start, End float32
-}
-
 // FillGradient paints r with g, its corners rounded by radius.
 func (p *Painter) FillGradient(r Rect, g LinearGradient, radius float32) {
 	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners}
