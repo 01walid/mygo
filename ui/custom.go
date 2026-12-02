@@ -137,6 +137,25 @@ func (el Element) Shown() Rect {
 	return e.shownPart(id)
 }
 
+// Reveal scrolls the scroll containers around the element to show r, a
+// part of its box: as an editor as high as its lines brings a match into
+// view, having no scroll of its own.
+func (el Element) Reveal(r Rect) {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		box := e.absRect(id)
+		e.revealRect(id, Rect{box.X + r.X, box.Y + r.Y, r.W, r.H})
+	}
+}
+
+// virtual returns the virtual layout of x's node, nil for none.
+func (x *nodeExt) virtual() virtualLayout {
+	if x == nil {
+		return nil
+	}
+	return x.virt
+}
+
 // Place puts the element at (x, y) in its parent's content box, w×h, and
 // lays out what is inside it: from a Placer's Place. An element that only
 // moves by whole device pixels replays what it painted, translated.

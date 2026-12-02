@@ -199,6 +199,14 @@ func (ed *editor) Place(w, h float32) {
 	}
 	y0, y1 := ed.scrollY, ed.scrollY+float64(h)
 	ed.hbarY = h - ed.barWidth()
+	if at := ed.revealAt; at >= 0 {
+		ed.revealAt = -1
+		// As high as its lines, it has no scroll of its own: the
+		// containers around it bring the text into view.
+		if cr, ok := ed.caretRect(min(at, ed.view.text.Len())); ok && ed.o.fitContent {
+			ed.root.Reveal(ui.Rect{X: ed.textX + cr.X - ed.scrollX, Y: float32(float64(cr.Y) - ed.scrollY), W: 1, H: cr.H})
+		}
+	}
 	if ed.o.fitContent {
 		// As high as its lines, in a scroll container: the lines the
 		// window shows of it, and the horizontal scroll bar at the bottom
