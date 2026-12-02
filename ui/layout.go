@@ -291,6 +291,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	resized := n.w != w || n.h != h
 	n.w, n.h, n.laid = w, h, true
 	if resized {
+		e.moved++
 		// What it paints, and what is inside it that it clips, changes.
 		n.dirty |= dirtyPaint
 		e.mark(id, dirtyPaint)
@@ -515,6 +516,7 @@ func (e *engine) place(id nodeID, x, y float32) {
 	}
 	ox, oy := n.x, n.y
 	n.x, n.y = x, y
+	e.moved++
 	e.mark(id, dirtyPaint)
 	// The groups between it and its flow parent stay at the origin.
 	if n.laid && e.motion != nil && !e.resized {
@@ -534,6 +536,7 @@ func (e *engine) clampScroll(id nodeID) {
 	sy := max(min(x.scrollY, x.contentH-n.h), 0)
 	if sx != x.scrollX || sy != x.scrollY {
 		x.scrollX, x.scrollY = sx, sy
+		e.moved++
 		// What it holds paints anew where it moved to (Painter.node sees
 		// that they moved): nothing inside it needs marking.
 		e.mark(id, dirtyPaint)

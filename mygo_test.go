@@ -32,6 +32,7 @@ import (
 	"github.com/egoist/mygo/internal/tsgen"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 )
 
 var fb *fake.Backend
@@ -2848,5 +2849,47 @@ func TestSingleInstance(t *testing.T) {
 		}
 	case <-time.After(wait.Guard):
 		t.Fatal("OnOpenURL not called for the forwarded URL")
+	}
+}
+
+// TestEvalWebViewDestroyed is TestEvalWindowCloses for a web view's page.
+func TestEvalWebViewDestroyed(t *testing.T) {
+	show := ui.NewSignal(true)
+	_, v, _, fv := webViewWindow(t, show)
+	asked := make(chan struct{})
+	fv.Window.AsyncFunction = func(string) (string, error) {
+		close(asked)
+		return "", fake.ErrNoReply
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := v.Page().Eval("1")
+		done <- err
+	}()
+	<-asked
+	v.Destroy()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errDestroyed) {
+			t.Errorf("Eval = %v", err)
+		}
+	case <-time.After(wait.Guard):
+		t.Fatal("Eval still waits for the page of a destroyed web view")
+	}
+}
+
+// TestThemePreferencesDoNotReachNativeContent checks that a window that
+// draws itself queues no event for a page it does not have.
+func TestThemePreferencesDoNotReachNativeContent(t *testing.T) {
+	view := func(c *ui.Context) { ui.Text(c, "hello") }
+	w, fw, _ := contentWindow(t, view)
+	onMain(func() { fb.SetPreferences(platform.Preferences{TextScale: 2}) })
+	defer onMain(func() { fb.SetPreferences(platform.Preferences{}) })
+	time.Sleep(20 * time.Millisecond)
+	w.outMu.Lock()
+	queued := len(w.held) + len(w.outbox)
+	w.outMu.Unlock()
+	if queued != 0 || len(fw.Scripts()) != 0 {
+		t.Errorf("preferences reached native content: %d queued events, scripts %q", queued, fw.Scripts())
 	}
 }

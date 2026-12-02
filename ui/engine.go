@@ -86,6 +86,37 @@ type engine struct {
 	moving       []movingRef
 	reduceMotion bool
 	resized      bool
+	// What connects the window to the platform, for the features that
+	// need it (platform.go): handlers of the surface's events beyond the
+	// engine's own, functions run after each frame, and what a press on a
+	// DragWindow handle does. Each is set by the feature's constructor,
+	// so that apps not using it link none of it.
+	events  map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	framed  []func()
+	dragWin func(id nodeID, clicks int)
+	// moved counts what moved or resized boxes (layout, scrolls, layers
+	// opening and closing, opacity), for what follows boxes, as web
+	// views, to skip the frames that moved none.
+	moved uint32
+	// corners returns the radius the frames are cut to
+	// (surface.Conn.ContentCorners), cornerR the one the last frame was.
+	corners func() float64
+	cornerR float32
+	// escape does what an Escape nothing took does to the window
+	// (surface.Conn.Escape): a flyout closes.
+	escape func()
+	// web is the window's web views and views of the platform, a
+	// *webViews (webview.go); drop its drop targets, a *drops (drop.go);
+	// touches its fingers, a *touches (touches.go); glass its system's
+	// glass, a *glasses (nativeglass.go); bar the room its controls take, a
+	// *Signal[TitleBar], and winCtl and maxBtn what a title bar drawn by
+	// the view does, a *windowControls and a *maximizeButton
+	// (titlebar.go). Each is nil until a view uses it, and not of its
+	// type, whose descriptors would come into every app. gesture follows
+	// presses beyond what elements do with them, as dragging values and
+	// data out of elements (dragdrop.go), and paints over the frame.
+	web, drop, touches, glass, bar, winCtl, maxBtn any
+	gesture                                        pointerGesture
 
 	access   bool
 	asked    bool
@@ -94,6 +125,25 @@ type engine struct {
 	closed   bool
 	stats    Stats
 	untrackd []string
+}
+
+// pointerGesture follows the pointer's presses beyond what elements do
+// with them: a feature sets it (Element.Drag), so that apps without it
+// link none of its methods.
+type pointerGesture interface {
+	// press tells of a press of button at p, before the element under it
+	// has it.
+	press(p Point, button int)
+	// move tells of the pointer moving to p, and reports whether the
+	// gesture took the move from the element pressed.
+	move(p Point) bool
+	// release tells of the press ending at p, and reports whether the
+	// gesture took it, which then clicks nothing.
+	release(p Point, canceled bool) bool
+	// escape reports whether the gesture took Escape, giving up.
+	escape() bool
+	// paint paints over the frame.
+	paint(p *Painter)
 }
 
 // host is what the engine draws on: a window's surface, or a Tester's.
@@ -223,10 +273,16 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	e.stats.Frames++
+	if e.restack {
+		e.moved++
+	}
 	e.restack = false
 	e.layout()
 	e.paint()
 	e.host.present(e.prev)
+	for _, fn := range e.framed {
+		fn()
+	}
 	e.recycle()
 	e.rehover()
 	if e.access {
@@ -429,6 +485,7 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 			} else {
 				n.flags &^= flagHidden
 			}
+			e.moved++
 			e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 			e.mark(id, dirtyLayout|dirtyPaint)
 		})

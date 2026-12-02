@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestPreloadAllFrames(t *testing.T) {
@@ -313,4 +314,56 @@ func TestPagePictureInPicture(t *testing.T) {
 		t.Error("a closed window's page: IsPictureInPictureActive true")
 	}
 	p.TogglePictureInPicture() // does nothing
+}
+
+// TestPageAutoplay passes Autoplay to the platform, for a window's page and
+// a web view's: AutoplayUserGesture, the zero value, leaves the page to
+// the web view's policy.
+func TestPageAutoplay(t *testing.T) {
+	for _, tt := range []struct {
+		autoplay Autoplay
+		allow    bool
+	}{{AutoplayUserGesture, false}, {AutoplayAllow, true}} {
+		w := NewWindow(WindowOptions{Hidden: true, Page: PageOptions{Autoplay: tt.autoplay}})
+		fw := fakeWindow(w)
+		if got := fw.Opts.Autoplay; got != tt.allow {
+			t.Errorf("window with autoplay %d: Autoplay %v, want %v", tt.autoplay, got, tt.allow)
+		}
+		w.Destroy()
+	}
+	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	for _, autoplay := range []Autoplay{AutoplayAllow, AutoplayUserGesture} {
+		if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{Autoplay: autoplay}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if views := s.WebViews(); len(views) != 2 || !views[0].Opts.Autoplay || views[1].Opts.Autoplay {
+		t.Errorf("web views %d: Autoplay not applied", len(views))
+	}
+}
+
+// TestPageBackgroundThrottling passes BackgroundThrottling to the platform,
+// for a window's page and a web view's: ThrottlingOn, the zero value,
+// leaves the page to the web view.
+func TestPageBackgroundThrottling(t *testing.T) {
+	for _, tt := range []struct {
+		throttling BackgroundThrottling
+		off        bool
+	}{{ThrottlingOn, false}, {ThrottlingOff, true}} {
+		w := NewWindow(WindowOptions{Hidden: true, Page: PageOptions{BackgroundThrottling: tt.throttling}})
+		fw := fakeWindow(w)
+		if got := fw.Opts.NoBackgroundThrottling; got != tt.off {
+			t.Errorf("window with throttling %d: NoBackgroundThrottling %v, want %v", tt.throttling, got, tt.off)
+		}
+		w.Destroy()
+	}
+	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	for _, throttling := range []BackgroundThrottling{ThrottlingOff, ThrottlingOn} {
+		if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{BackgroundThrottling: throttling}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if views := s.WebViews(); len(views) != 2 || !views[0].Opts.NoBackgroundThrottling || views[1].Opts.NoBackgroundThrottling {
+		t.Errorf("web views %d: BackgroundThrottling not applied", len(views))
+	}
 }

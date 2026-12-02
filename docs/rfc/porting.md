@@ -100,6 +100,45 @@ asks for the next only while something moves (`Tester.Animating`,
 `ContentTransition` do not link the code that animates
 (`TransitionValue`, `motionEngine`).
 
+What connects native UI to the window and the platform (ui/platform.go
+explains how each feature reaches the engine, by hooks its constructor
+sets, so that apps without it link none of it): `WebView` and
+`NativeView` (`PlatformView`) placed under the surface where their
+elements lay out, with a hole, covers of what takes the pointer over
+them, the press, Tab in and out and the keys their pages leave
+(`WebViewPress`, `WebViewTabOut`, `WebViewKey`), the page in the
+accessibility tree, and placements made again only in frames that moved
+boxes; `NativeGlass` with `Context.NativeGlassSupported` and
+`Painter.Hole` (the system's glass, `Surface.PlaceGlass`); title bars
+drawn by the view: `Context.TitleBar` (a signal), `Element.DragWindow`,
+`OnWindowDoubleClick`, `MaximizeButton`, `DragRegionAt`, and frames cut to
+`surface.Conn.ContentCorners`; drops: `OnFileDrop`, `OnFileDragOver`,
+`OnDataDrop`, `OnDataDragOver`, typed `OnDrop[T]` and `OnDragOver[T]`,
+the drop formats told to the surface; drags: `Drag`, `DragFrom`,
+`DragData`, `DragDataFrom`, `OnDragMissed`, `OnDragging`, a copy of the
+element following the pointer, Escape giving up; `OnTouch` (fingers,
+`Touch`); flyouts fitting their content (`surface.Conn.ContentSize`,
+`Fit`) and the window's Escape (`surface.Conn.Escape`); plugins/automation's
+hook (`surface.Automate`, gated by `mygo_noinspector`). The view now runs
+once NewWindow returned (#1053). Tester: `SetTitleBar`, `WindowDrags`,
+`TitleBarDoubleClicks`, `MaximizeButton`, `DragRegionAt`, `DragFiles`,
+`DropFiles`, `DragData`, `DropData`, `DataDrag`, `FinishDataDrag`,
+`Touch`, `SetNativeGlass`. Examples back: `embed-webview`, `drag-drop`,
+`native-module`'s app (without the motion module's GPU texture, which
+`Image` does not show yet).
+
+Left of it: `Draggable` (an element moved by the pointer, with snapping
+and springs), which needs transforms and motion; web views in a transformed
+or scaled panel (the page laid out at its size and shown scaled); the
+drag label and count badge of rows a list drags out (`DragLabel`), drag
+to scroll near a container's edges, and lists reordering by dragging;
+phones' touch (panning and flinging what scrolls, bounces, long press,
+pull to refresh, the system's back and stack: touch.go, touch_mobile.go)
+and ui/mobile; keeping what windows show across `mygo dev` restarts
+(devstate.go); the inspector, which `mygo_noinspector` gates;
+plugins/automation itself, plugins/glass and the internal/e2e tests of
+these, whose harness is still to come back.
+
 Left of the collections, from the old `ListState`: following the end
 (`FollowEnd`, its animation), rows that glide as they move
 (`MoveAnimation`), sticky section headers, reordering and dragging rows
@@ -151,9 +190,8 @@ To port, in waves:
    chosen as assistive technology focuses it, collapsibles opening and
    closing with motion, a stepper repeating while held, the bases
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
-   `AccordionBase`), and right to left. **Drawing**: paths, gradients, per-corner radii, transforms,
-   shadows, materials, the web view in native UI, drag and drop, file
-   drops.
+   `AccordionBase`), and right to left. **Drawing**: paths, gradients, per-corner radii,
+   shadows, materials.
 3. The subpackages (`ui/editor`, `ui/richtext`, `ui/markdown`,
    `ui/chart`, `ui/command`, `ui/mobile`, `ui/netimage`, `ui/video`,
    `ui/shader`, `ui/golden`), the plugins (`game`, `glass`, `loading`,

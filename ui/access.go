@@ -98,6 +98,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
+		if x := e.ext[id]; x != nil && x.accessIn != nil {
+			x.accessIn(t, at)
+		}
 		for c := n.first; c != 0; c = e.n(c).next {
 			walk(c, at)
 		}

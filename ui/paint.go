@@ -20,6 +20,23 @@ func (e *engine) paint() {
 	pw, ph := int(math.Ceil(float64(e.width*s))), int(math.Ceil(float64(e.height*s)))
 	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	reuse := prev.Width == pw && prev.Height == ph && prev.Scale == s && gens == e.textGen && e.theme0 == e.theme
+	// A window whose system does not round its corners (Windows 10,
+	// Linux) cuts its frames to the radius here (surface.Conn.ContentCorners),
+	// through a clip that both the raster and the GPU renderers antialias:
+	// what the frame draws outside the corners shows neither way, and the
+	// frames clear to nothing beyond them. A change of the radius, as the
+	// window maximizes, paints everything anew.
+	var corner float32
+	if e.corners != nil {
+		corner = float32(e.corners())
+		if 2*corner*s > float32(min(pw, ph)) {
+			corner = 0
+		}
+	}
+	if corner != e.cornerR {
+		e.cornerR = corner
+		reuse = false
+	}
 	e.text.BeginFrame()
 	for try := 0; ; try++ {
 		cur.Reset(pw, ph, scene.Color{})
@@ -27,8 +44,11 @@ func (e *engine) paint() {
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
 		bg := e.paintStyle(e.root).Background.resolve(e.theme)
-		if bg.A == 255 {
+		if bg.A == 255 && corner == 0 {
 			cur.Background = bg.scene()
+		}
+		if corner > 0 {
+			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{W: float32(pw), H: float32(ph)}, Radii: scene.Uniform(corner * s)})
 		}
 		e.painter = Painter{e: e, s: cur, prev: prev, scale: s, opacity: 1, reuse: reuse,
 			clip: Rect{0, 0, e.width, e.height}}
@@ -36,6 +56,13 @@ func (e *engine) paint() {
 		// The layers above, each from where it starts in the scenes.
 		for _, l := range e.layers {
 			e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+		}
+		if e.gesture != nil {
+			// The copy of what a drag carries, under the pointer.
+			e.gesture.paint(&e.painter)
+		}
+		if corner > 0 {
+			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}
 		if try == 2 || !e.text.Full() {
 			break
@@ -64,6 +91,9 @@ type Painter struct {
 	// xf is the pose of the element being painted and those around it,
 	// in device pixels, which every op it paints takes.
 	xf scene.Affine
+	// copying says the painter paints a copy of an element elsewhere, as
+	// one a drag shows under the pointer.
+	copying bool
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves

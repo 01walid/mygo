@@ -2,6 +2,12 @@
 
 Read each at 53e31139c, port it to the 1.0 ui, and put it back.
 
+Back: package mygo's web view, untrusted, session, drag, flyout and fit
+tests and its content tests of what connects native UI to the window
+(webview_test.go, drag_test.go, content_test.go, …), and ui's own
+(ui/webview_test.go, ui/platform_test.go). TestWebViewRoundedScaled is
+back without the scale, until transforms are ported.
+
 ## internal/e2e
 
 Whole files: every `internal/e2e` file importing `ui` at 53e31139c, and automation_cli_test.go. From the files kept, these declarations:
@@ -58,80 +64,17 @@ The harness's MYGO_E2E_COOKIE_VIEW and MYGO_E2E_AUTOMATION_APP apps went with th
 
 ## package mygo
 
-- auth_test.go: TestWebViewAuthHandlers
 - clipboard_test.go: TestClipboardOwnershipAndWindowClosure
 - content_inspector_test.go: TestContentInspector
-- content_rules_test.go: TestContentRulesWebView
 - content_test.go: (decl)
-- content_test.go: TestBackgroundShowsWindowsInactive
-- content_test.go: TestContentClosedWindowLetsItsBitmapsGo
-- content_test.go: TestContentDrawsAndHandlesInput
 - content_test.go: TestContentDuplicateKeyTellsWhere
-- content_test.go: TestContentFileDrop
-- content_test.go: TestContentFirstFrameWaits
 - content_test.go: TestContentFollowsPreferences
-- content_test.go: TestContentHiddenWindowButtons
-- content_test.go: TestContentInvalidateAndUpdate
-- content_test.go: TestContentMaximizeButton
 - content_test.go: TestContentMenuRightToLeft
 - content_test.go: TestContentMenuRoles
-- content_test.go: TestContentReadyToShow
-- content_test.go: TestContentTextInputTurnsOnIME
-- content_test.go: TestContentViewRunsAfterNewWindow
-- content_test.go: contentWindow
-- content_test.go: testContentTitleBar
 - content_test.go: view
-- context_menu_test.go: TestWebViewContextMenu
-- downloads_test.go: TestDownloadSchemeCaller
-- downloads_test.go: TestWebViewDownloadControls
-- drag_test.go: TestDataDragAcrossContentWindows
-- drag_test.go: TestDataDragCancellationLifecycle
-- drag_test.go: TestDataDragCompletionCannotExceedSourceOperations
-- drag_test.go: TestDataDragEndReasonAndPoint
-- drag_test.go: TestDataDragPreservesFileDropFallback
-- drag_test.go: TestDataDragPreservesRawNativeFilePaths
-- drag_test.go: TestDataDragValidationAndPreviewOwnership
-- fit_content_test.go: TestFlyoutFitContent
-- fit_content_test.go: TestFlyoutFitNativeContent
-- fit_content_test.go: TestFlyoutFitNativeContentHidden
-- flyout_test.go: TestFlyoutBackgroundColor
-- flyout_test.go: TestFlyoutGlass
-- flyout_test.go: TestFlyoutOptions
-- flyout_test.go: TestFlyoutWebViewEscape
 - locale_test.go: TestContentDirection
 - locale_test.go: TestContentLocale
 - menu_icon_svg_test.go: TestMenuIconSVGInADrawnMenu
 - menu_icon_svg_test.go: TestNewMenuIconSVG
 - menu_icon_test.go: TestContentMenuIcon
-- mygo_test.go: TestEvalWebViewDestroyed
-- mygo_test.go: TestThemePreferencesDoNotReachNativeContent
-- native_test.go: TestNewPluginView
 - nowplaying_test.go: TestNowPlayingRaise
-- page_test.go: TestPageAutoplay
-- page_test.go: TestPageBackgroundThrottling
-- session_state_test.go: TestSessionStateErrors
-- session_state_test.go: TestSessionStateWebView
-- session_test.go: TestEphemeralSessionStore
-- untrusted_test.go: TestUntrustedCalls
-- untrusted_test.go: TestUntrustedDefaults
-- untrusted_test.go: TestUntrustedEvents
-- untrusted_test.go: TestUntrustedSchemeRequests
-- untrusted_test.go: untrustedWebView
-- webview_available_test.go: TestWebViewAvailableChoosesWindowKind
-- webview_lifecycle_test.go: TestWebViewLifecycle
-- webview_test.go: TestPageGestures
-- webview_test.go: TestPageZoomControl
-- webview_test.go: TestWebViewLocalClosesOnUnmount
-- webview_test.go: TestWebViewNeedsContent
-- webview_test.go: TestWebViewPage
-- webview_test.go: TestWebViewPictureInPicture
-- webview_test.go: TestWebViewPlaced
-- webview_test.go: TestWebViewPress
-- webview_test.go: TestWebViewRoundedScaled
-- webview_test.go: TestWebViewScrollToContainer
-- webview_test.go: TestWebViewSetBackgroundColor
-- webview_test.go: TestWebViewTabFocus
-- webview_test.go: TestWebViewThemePreferences
-- webview_test.go: TestWebViewUnhandledKeys
-- webview_test.go: webViewWindow
-- webview_test.go: webViewWindowOpts

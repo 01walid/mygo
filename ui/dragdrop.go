@@ -1,0 +1,435 @@
+package ui
+
+import (
+	"errors"
+	"image"
+
+	"github.com/egoist/mygo/internal/raster"
+	"github.com/egoist/mygo/transfer"
+)
+
+// Elements drag what they stand for out of themselves once the pointer
+// pressing them moves a few DIPs: a value to elements of the window that
+// take its type (Drag, OnDrop), with a copy of the element following the
+// pointer, or data to other apps and windows (DragData, OnDataDrop),
+// which the system drags with a picture of the element. A press that
+// drags is no click. Escape gives up a drag.
+
+// dragStart is how far the pointer pressing a source moves before it
+// drags.
+const dragStart = 4
+
+// Drag makes the element the source of value, dragged within the window
+// once the pointer pressing the element moves a few DIPs: a copy of the
+// element follows the pointer, and the innermost element taking values of
+// its type under it (OnDrop) gets it as the pointer is released. With
+// DragData too, the value goes to the elements taking its type in the
+// app's other windows, through the system's drag.
+func (el Element) Drag(value any) Element {
+	if s := el.dragSource(); s != nil {
+		s.value, s.valueFn = value, nil
+	}
+	return el
+}
+
+// DragFrom is Drag with the value value returns as the drag starts, as
+// the rows chosen in a list; nil drags nothing.
+func (el Element) DragFrom(value func() any) Element {
+	if s := el.dragSource(); s != nil {
+		s.value, s.valueFn = nil, value
+	}
+	return el
+}
+
+// DragData makes the element a source of data the system drags, to other
+// apps and windows, once the pointer pressing it moves a few DIPs. The
+// default operation is copy and the default picture the element as it
+// shows.
+func (el Element) DragData(data transfer.Data, options ...transfer.DragOptions) Element {
+	return el.DragDataFrom(func() transfer.Data { return data }, options...)
+}
+
+// DragDataFrom is DragData with the data data returns as the drag starts,
+// as a changing selection. data and options.Done run on the main thread.
+// See transfer.Lazy for deferring individual serialized representations.
+func (el Element) DragDataFrom(data func() transfer.Data, options ...transfer.DragOptions) Element {
+	if data == nil {
+		panic("ui: nil drag data source")
+	}
+	if len(options) > 1 {
+		panic("ui: DragData expects at most one options value")
+	}
+	if s := el.dragSource(); s != nil {
+		s.data = data
+		s.options = transfer.DragOptions{}
+		if len(options) == 1 {
+			s.options = options[0]
+		}
+	}
+	return el
+}
+
+// OnDragMissed runs fn with where, in the window, the value the element
+// drags (Drag) was let go over no element taking it: outside the window
+// when it was let go past its edge, as to tear a tab out into a window of
+// its own. A drag given up with Escape is not missed.
+func (el Element) OnDragMissed(fn func(at Point)) Element {
+	if s := el.dragSource(); s != nil {
+		s.missed = fn
+	}
+	return el
+}
+
+// OnDragging runs fn with true as the element starts dragging what it
+// stands for (Drag, DragData), and with false as the drag ends.
+func (el Element) OnDragging(fn func(bool)) Element {
+	if s := el.dragSource(); s != nil {
+		s.dragging = fn
+	}
+	return el
+}
+
+// dragSource is what an element drags.
+type dragSource struct {
+	gen      uint32
+	value    any
+	valueFn  func() any
+	data     func() transfer.Data
+	options  transfer.DragOptions
+	missed   func(Point)
+	dragging func(bool)
+}
+
+// dragger follows the drags of a window's sources.
+type dragger struct {
+	e       *engine
+	sources map[nodeID]*dragSource
+	// The press of a source: src, and where the pointer pressed it.
+	src  nodeID
+	gen  uint32
+	from Point
+	// active is the drag going on.
+	active *valueDrag
+}
+
+// valueDrag is what is dragged.
+type valueDrag struct {
+	src   nodeID
+	gen   uint32
+	value any
+	// off is where the pointer pressed the source, in its box; native
+	// says the system drags it.
+	off    Point
+	native bool
+}
+
+// dragSource returns the element's record, made the first time.
+func (el Element) dragSource() *dragSource {
+	id := el.node()
+	if id == 0 {
+		return nil
+	}
+	e := el.c.e
+	d, ok := e.gesture.(*dragger)
+	if !ok {
+		d = &dragger{e: e, sources: map[nodeID]*dragSource{}}
+		e.gesture = d
+	}
+	s := d.sources[id]
+	if s == nil || s.gen != el.gen {
+		s = &dragSource{gen: el.gen}
+		d.sources[id] = s
+	}
+	return s
+}
+
+// source returns the record of id, nil when it has none or is disabled.
+func (d *dragger) source(id nodeID) *dragSource {
+	s := d.sources[id]
+	if s == nil {
+		return nil
+	}
+	n := d.e.n(id)
+	if n.gen != s.gen || n.flags&flagRemoved != 0 {
+		delete(d.sources, id)
+		return nil
+	}
+	if n.flags&flagDisabled != 0 {
+		return nil
+	}
+	return s
+}
+
+// press notes the source around what the pointer pressed at p: unless an
+// element inside it follows the pointer's moves itself, as a text input
+// or a slider, the source drags once the pointer moves.
+func (d *dragger) press(p Point, button int) {
+	d.src = 0
+	if button != 0 || d.active != nil {
+		return
+	}
+	e := d.e
+	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
+		if d.source(id) != nil {
+			d.src, d.gen, d.from = id, e.n(id).gen, p
+			return
+		}
+		if e.n(id).flags&flagTextInput != 0 {
+			return
+		}
+		if x := e.ext[id]; x != nil && x.onPointer != nil {
+			return
+		}
+	}
+}
+
+// move starts dragging the source pressed once the pointer moved far
+// enough, and follows the element taking the value under it.
+func (d *dragger) move(p Point) bool {
+	e := d.e
+	if a := d.active; a != nil {
+		if !a.native {
+			d.over(p)
+			e.wake()
+		}
+		return true
+	}
+	if d.src == 0 {
+		return false
+	}
+	if dx, dy := p.X-d.from.X, p.Y-d.from.Y; dx*dx+dy*dy < dragStart*dragStart {
+		return false
+	}
+	id := d.src
+	d.src = 0
+	s := d.source(id)
+	if s == nil || !e.alive(id, d.gen) {
+		return false
+	}
+	value := s.value
+	if s.valueFn != nil {
+		handle(func() { value = s.valueFn() })
+	}
+	if value == nil && s.data == nil {
+		return false
+	}
+	// The press drags: the element pressed has no click.
+	e.cancelPress(p)
+	r := e.absRect(id)
+	a := &valueDrag{src: id, gen: d.gen, value: value, off: Point{d.from.X - r.X, d.from.Y - r.Y}}
+	d.active = a
+	if s.dragging != nil {
+		handle(func() { s.dragging(true) })
+	}
+	if s.data == nil {
+		d.over(p)
+		e.wake()
+		return true
+	}
+	a.native = true
+	var data transfer.Data
+	handle(func() { data = s.data() })
+	options := s.options
+	if options.Preview == nil {
+		options.Preview, options.Hotspot = e.preview(id, d.from)
+	}
+	done := options.Done
+	options.Done = func(result transfer.Result) {
+		if d.active == a {
+			d.end(a)
+		}
+		if done != nil {
+			handle(func() { done(result) })
+		}
+	}
+	h, ok := e.host.(dataDragHost)
+	var err error = errNoDataDrag
+	if ok {
+		err = h.startDataDrag(data, value, options, p.X, p.Y)
+	}
+	if err != nil {
+		options.Done(transfer.Result{Err: err})
+	}
+	return true
+}
+
+// errNoDataDrag is the error of a drag of data where the window drags
+// none.
+var errNoDataDrag = errors.New("ui: the window drags no data")
+
+// over makes the element taking the value dragged at p the one it is
+// over.
+func (d *dragger) over(p Point) {
+	e := d.e
+	dr := e.madeDrops()
+	if dr == nil {
+		return
+	}
+	v := d.active.value
+	id, _ := dr.at(p, func(r *dropRecord) bool { return r.takesValue(v) })
+	d.setOver(id, v)
+}
+
+// setOver makes id the element the value v is dragged over.
+func (d *dragger) setOver(id nodeID, v any) {
+	dr := d.e.madeDrops()
+	if dr == nil || dr.valueOver == id {
+		return
+	}
+	tell := func(id nodeID, in bool) {
+		if r := dr.record(id); r != nil {
+			for _, t := range r.values {
+				if t.over != nil && t.takes(v) {
+					handle(func() { t.over(v, in) })
+				}
+			}
+		}
+	}
+	was := dr.valueOver
+	dr.valueOver = id
+	tell(was, false)
+	tell(id, true)
+}
+
+// release drops the value dragged on the element taking it under the
+// pointer, and reports whether a drag ended, which is no click.
+func (d *dragger) release(p Point, canceled bool) bool {
+	d.src = 0
+	a := d.active
+	if a == nil {
+		return false
+	}
+	if a.native {
+		return true // the system's drag ends it (Done)
+	}
+	e := d.e
+	var target *dropRecord
+	if dr := e.madeDrops(); dr != nil && !canceled {
+		_, target = dr.at(p, func(r *dropRecord) bool { return r.takesValue(a.value) })
+	}
+	s := d.source(a.src)
+	d.end(a)
+	switch {
+	case canceled:
+	case target != nil:
+		for _, t := range target.values {
+			if t.drop != nil && t.takes(a.value) {
+				handle(func() { t.drop(a.value, p) })
+				break
+			}
+		}
+	case s != nil && s.missed != nil:
+		handle(func() { s.missed(p) })
+	}
+	return true
+}
+
+// end ends the drag a.
+func (d *dragger) end(a *valueDrag) {
+	e := d.e
+	d.active = nil
+	d.setOver(0, a.value)
+	if dr := e.madeDrops(); dr != nil {
+		dr.clearData()
+	}
+	if s := d.source(a.src); s != nil && s.dragging != nil {
+		handle(func() { s.dragging(false) })
+	}
+	if !e.closed {
+		e.wake()
+		e.mark(e.root, dirtyPaint)
+	}
+}
+
+// escape gives up the drag going on.
+func (d *dragger) escape() bool {
+	a := d.active
+	if a == nil {
+		return false
+	}
+	if a.native {
+		if h, ok := d.e.host.(dataDragHost); ok {
+			h.cancelDataDrag()
+		}
+		return true
+	}
+	d.end(a)
+	return true
+}
+
+// paint paints a copy of the element dragging its value under the
+// pointer, above the rest. The copy paints the element's nodes anew,
+// which then paint anew in the next frame too.
+func (d *dragger) paint(p *Painter) {
+	a := d.active
+	e := d.e
+	if a == nil || a.native || !e.alive(a.src, a.gen) || !e.shown(a.src) {
+		return
+	}
+	n := e.n(a.src)
+	at := Point{e.pointer.X - a.off.X, e.pointer.Y - a.off.Y}
+	saved, savedClip := p.opacity, p.clip
+	p.opacity, p.clip, p.copying = 0.75, Rect{0, 0, e.width, e.height}, true
+	p.node(a.src, at.X-n.x, at.Y-n.y, [3]int32{}, [3]int32{}, false)
+	p.opacity, p.clip, p.copying = saved, savedClip, false
+	e.taint(a.src)
+}
+
+// taint has id and what is inside it paint anew in the next frame,
+// without asking for one, as what it painted last is not where the node
+// keeps it.
+func (e *engine) taint(id nodeID) {
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		n.dirty |= dirtyPaint | dirtyPaint<<16
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+	}
+	walk(id)
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		e.n(p).dirty |= dirtyPaint << 16
+	}
+}
+
+// cancelPress ends the press of the element pressed without a click, as
+// a drag takes it.
+func (e *engine) cancelPress(p Point) {
+	id := e.pressed
+	if id == 0 {
+		return
+	}
+	e.pressed = 0
+	e.setState(id, statePressed, false)
+	if e.n(id).flags&flagRemoved == 0 {
+		e.pointerTo(id, PointerCancel, p, 0, 0)
+	}
+}
+
+// preview returns a picture of id as the last frame shows it, at most
+// 512 DIPs square, and the point of it at at, for the system to drag.
+func (e *engine) preview(id nodeID, at Point) (image.Image, image.Point) {
+	r := e.absRect(id)
+	w, h := min(int(r.W), 512), min(int(r.H), 512)
+	if w <= 0 || h <= 0 || e.prev == nil || e.prev.Width <= 0 {
+		return nil, image.Point{}
+	}
+	var rr raster.Renderer
+	rr.Render(e.prev)
+	defer rr.Release()
+	m := &rr.Image
+	s := e.scale
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			px, py := int((r.X+float32(x))*s), int((r.Y+float32(y))*s)
+			if px < 0 || py < 0 || px >= m.W || py >= m.H {
+				continue
+			}
+			i, j := (py*m.W+px)*4, (y*w+x)*4
+			img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = m.Pix[i+2], m.Pix[i+1], m.Pix[i], m.Pix[i+3]
+		}
+	}
+	return img, image.Pt(min(max(int(at.X-r.X), 0), w-1), min(max(int(at.Y-r.Y), 0), h-1))
+}

@@ -80,6 +80,11 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	}
 	conn.Capture = h.capture
 	conn.Detach = h.detach
+	e.corners = conn.ContentCorners
+	e.escape = conn.Escape
+	if conn.ContentSize != nil && conn.FitWidth != nil {
+		h.fitContent()
+	}
 	h.uiFont()
 	h.preferences()
 	e.text.SetLanguage(h.locale())
@@ -89,7 +94,14 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	}
 	e.systemTheme()
 	h.size()
-	e.mount(v.view)
+	h.automate()
+	// The view runs once NewWindow returned, which it may use (#1053): as
+	// the window's first event comes, as its first frame does, or on the
+	// main loop's next turn, whichever is first.
+	h.view = v.view
+	if conn.Post != nil {
+		conn.Post(h.mount)
+	}
 	h.requestFrame()
 }
 
@@ -129,11 +141,16 @@ type windowHost struct {
 	backoff              time.Duration
 	soft                 raster.Renderer
 	last                 *scene.Scene
-	// framing tells that the surface asked for the frame being drawn.
+	// framing tells that the surface asked for the frame being drawn;
+	// unshown that a frame was built outside one (a capture,
+	// plugins/automation's Settle), which the next shows.
 	framing  bool
+	unshown  bool
 	shown    bool
 	detached bool
-	bg       scene.Color
+	// view is the view to make, until the window first needs it (mount).
+	view func(*Context)
+	bg   scene.Color
 }
 
 func (h *windowHost) locale() string {
@@ -229,6 +246,7 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 	if h.detached {
 		return false
 	}
+	h.mount()
 	e := h.e
 	switch ev.Kind {
 	case platform.SurfaceRenew, platform.SurfaceLowMemory:
@@ -253,6 +271,9 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		defer func() { h.framing = false }()
 		h.size()
 		e.frame(time.Now())
+		if h.unshown && h.last != nil {
+			h.present(h.last)
+		}
 		return false
 	}
 	took := e.event(ev)
@@ -275,9 +296,11 @@ func (h *windowHost) present(s *scene.Scene) {
 		}
 	}
 	if !h.framing {
+		h.unshown = true
 		h.requestFrame()
 		return
 	}
+	h.unshown = false
 	if !h.waitGPU() && (!h.gpuTried || h.gpu == nil && !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)) {
 		h.makeGPU()
 	}
@@ -381,7 +404,16 @@ func (h *windowHost) makeGPU() {
 }
 
 // capture renders the last frame in memory.
+// mount makes the view, the first time.
+func (h *windowHost) mount() {
+	if v := h.view; v != nil && !h.detached {
+		h.view = nil
+		h.e.mount(v)
+	}
+}
+
 func (h *windowHost) capture() (int, int, []byte) {
+	h.mount()
 	if h.last == nil || h.e.dirty() {
 		h.e.frame(time.Now())
 	}

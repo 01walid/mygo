@@ -95,6 +95,8 @@ const (
 	// of its box, or is posed: hit testing looks inside it for a point
 	// outside it.
 	flagOverflows
+	// flagDragWindow says the node moves the window (DragWindow).
+	flagDragWindow
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -142,6 +144,15 @@ type nodeExt struct {
 	motion *motionState
 	// content is a text's ContentTransition (content.go).
 	content *contentMotion
+	// onTabIn runs as Tab or Shift+Tab (back) moves the focus to the
+	// node, as a web view's page then takes the keyboard; accessIn adds
+	// the nodes assistive technology finds in it beyond its children, as
+	// a web view's page, under the node at parent.
+	onTabIn  func(back bool)
+	accessIn func(t *platform.AccessTree, parent int)
+	// gone runs as the node leaves the window, for what the platform
+	// holds of it (a web view's place).
+	gone func()
 }
 
 // textCache is what a text node shaped.
@@ -265,8 +276,13 @@ func (e *engine) retire(id nodeID) {
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
-	if x := e.ext[id]; x != nil && x.owner != nil {
-		x.owner.Dispose()
+	if x := e.ext[id]; x != nil {
+		if x.owner != nil {
+			x.owner.Dispose()
+		}
+		if x.gone != nil {
+			x.gone()
+		}
 	}
 	if e.focused == id {
 		e.focused = 0
@@ -390,7 +406,9 @@ func (e *engine) restyle(id nodeID) {
 	}
 	d := styleDiff(a, b)
 	if a.Opacity != b.Opacity || a.Pose != b.Pose {
-		// What is inside it paints faded or posed anew.
+		// What is inside it paints faded or posed anew, and what follows
+		// boxes, as web views, looks again.
+		e.moved++
 		e.markTree(id, dirtyPaint)
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {

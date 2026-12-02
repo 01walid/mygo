@@ -3,10 +3,12 @@
 package mygo
 
 import (
+	"errors"
 	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/ui"
 )
 
 func restored(fw *fake.Window) (state, url string) {
@@ -69,5 +71,38 @@ func TestDecodeSessionStateCut(t *testing.T) {
 		if ok && n < len(state)-3 {
 			t.Errorf("a state cut to %d of %d bytes decodes, with %q", n, len(state), native)
 		}
+	}
+}
+
+func TestSessionStateErrors(t *testing.T) {
+	c := NewWindow(WindowOptions{Hidden: true, Content: ui.View(func(*ui.Context) {})})
+	t.Cleanup(c.Destroy)
+	if state, err := c.pg.SessionState(); !errors.Is(err, errNoPage) || state != nil {
+		t.Errorf("SessionState of a window of native UI = %q, %v; want %v", state, err, errNoPage)
+	}
+	w, _ := testWindow(t, WindowOptions{Hidden: true})
+	w.Destroy()
+	if state, err := w.Page().SessionState(); !errors.Is(err, errDestroyed) || state != nil {
+		t.Errorf("SessionState after Destroy = %q, %v; want %v", state, err, errDestroyed)
+	}
+}
+
+func TestSessionStateWebView(t *testing.T) {
+	w, _ := testWindow(t, WindowOptions{Hidden: true, URL: "app://localhost/tab"})
+	state, err := w.Page().SessionState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := ui.NewSignal(true)
+	_, v, _, fv := webViewWindowOpts(t, show, WebViewOptions{URL: "app://localhost/", Page: PageOptions{SessionState: state}})
+	if got, url := restored(fv.Window); got != "fake session of app://localhost/tab" || url != "app://localhost/tab" {
+		t.Errorf("web view restored %q, at %q; want the saved state, at its page", got, url)
+	}
+	again, err := v.Page().SessionState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, url, native, _ := decodeSessionState(again); url != "app://localhost/tab" || string(native) != "fake session of app://localhost/tab" {
+		t.Errorf("the web view's SessionState = %q, %q; want its own page's", url, native)
 	}
 }
