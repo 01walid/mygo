@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // devTester is a Tester whose window keeps what it shows across
@@ -30,7 +32,7 @@ func devView(r *Router) func(c *Context) {
 			case rt.Match("/"):
 				Text(c, "Home")
 			case rt.Match("/notes"):
-				ScrollView(c).Style(Style{Height: Px(150)}).Label("Notes").Children(func() {
+				ScrollView(c).Style(Style{Height: style.Px(150)}).Label("Notes").Children(func() {
 					for i := range 50 {
 						Text(c, fmt.Sprintf("Note %d", i))
 					}

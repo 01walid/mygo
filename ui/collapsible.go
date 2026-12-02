@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // collapsibleLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
@@ -11,15 +14,15 @@ var collapsibleLooksMade *collapsibleLooks
 func collapsibleLooksOf() *collapsibleLooks {
 	return looks(&collapsibleLooksMade, func() *collapsibleLooks {
 		return &collapsibleLooks{
-			collapsibleTrigger: Style{Direction: Horizontal, Align: Center, Gap: 4, Padding: Pad(4, 8, 4, 2), Radius: 6,
-				AlignSelf: Start, NoShrink: true, NoWrap: true, Hover: &Style{Background: Palette.SurfaceHover}},
-			collapsiblePanel: Style{Padding: Pad(4, 0, 4, 22), Gap: 8, NoShrink: true},
-			accordionStyle:   Style{Radius: 6, BorderWidth: 1, BorderColor: Palette.Border, Overflow: Clip},
-			accordionTrigger: Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(10, 12), NoShrink: true,
-				Hover: &Style{Background: Palette.SurfaceHover}},
-			accordionPanel: Style{Padding: Pad(0, 12, 12, 12), Gap: 8, NoShrink: true},
+			collapsibleTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(4, 8, 4, 2), Radius: 6,
+				AlignSelf: style.Start, NoShrink: true, NoWrap: true, Hover: &Style{Background: style.Palette.SurfaceHover}},
+			collapsiblePanel: Style{Padding: style.Pad(4, 0, 4, 22), Gap: 8, NoShrink: true},
+			accordionStyle:   Style{Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip},
+			accordionTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(10, 12), NoShrink: true,
+				Hover: &Style{Background: style.Palette.SurfaceHover}},
+			accordionPanel: Style{Padding: style.Pad(0, 12, 12, 12), Gap: 8, NoShrink: true},
 			// accordionRule is the line between an accordion's sections.
-			accordionRule: Style{Height: 1, Background: Palette.Border, NoShrink: true},
+			accordionRule: Style{Height: 1, Background: style.Palette.Border, NoShrink: true},
 		}
 	})
 }
@@ -58,7 +61,7 @@ func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, chi
 				if open.Peek() {
 					dir = chevronDown
 				}
-				p.Icon(navIcon(dir), r, Palette.TextMuted)
+				p.Icon(navIcon(dir), r, style.Palette.TextMuted)
 			})
 			Effect(func() { open.Get(); arrow.Repaint(); e.mark(tr.id, dirtyAccess) })
 		})
@@ -168,13 +171,13 @@ func AccordionItem(c *Context, title string, open *Signal[bool], fn func()) Elem
 	e := c.e
 	acc, accID := widgetOf[*accordionState](e, c.parent)
 	first := acc == nil || len(acc.heads(e)) == 0
-	item := Column(c).baseStyle(Style{NoShrink: true, Disabled: &Style{Opacity: Frac(0.45)}})
+	item := Column(c).baseStyle(Style{NoShrink: true, Disabled: &Style{Opacity: style.Frac(0.45)}})
 	item.Children(func() {
 		if !first {
 			Box(c).baseStyle(collapsibleLooksOf().accordionRule)
 		}
 		disclosureTrigger(c, open, accID, collapsibleLooksOf().accordionTrigger, func(arrow func()) {
-			Text(c, title).Style(Style{Grow: 1, FontWeight: Medium})
+			Text(c, title).Style(Style{Grow: 1, FontWeight: style.Medium})
 			arrow()
 		}).Label(title)
 		Show(c, open, func() { Column(c).baseStyle(collapsibleLooksOf().accordionPanel).Children(fn) })

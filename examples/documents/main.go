@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,12 +38,12 @@ func newNote(doc document, text string, state mygo.DocumentState) *note {
 }
 
 var (
-	page     = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	conflict = ui.Style{Direction: ui.Horizontal, Align: ui.Center, Padding: ui.Pad(10), Gap: 8, Background: ui.Palette.Warning.Alpha(0.15)}
+	page     = ui.Style{Width: s.Fill, Height: s.Fill}
+	conflict = ui.Style{Direction: s.Horizontal, Align: s.Center, Padding: s.Pad(10), Gap: 8, Background: s.Palette.Warning.Alpha(0.15)}
 	grow     = ui.Style{Grow: 1}
-	editor   = ui.Style{Grow: 1, Height: ui.Px(0), Font: "monospace"}
-	footer   = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(6, 12), Gap: 12}
-	small    = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+	editor   = ui.Style{Grow: 1, Height: s.Px(0), Font: "monospace"}
+	footer   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(6, 12), Gap: 12}
+	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
 func (n *note) view(c *ui.Context) {

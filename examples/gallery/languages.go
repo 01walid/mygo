@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	// MyGo's own strings in the languages of the gallery that MyGo is
@@ -35,11 +36,11 @@ func languageName(tag string) string {
 }
 
 var (
-	langRow   = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	langLabel = ui.Style{Width: 150, NoShrink: true, TextColor: ui.Palette.TextMuted}
-	tagLabel  = ui.Style{Width: 90, NoShrink: true, TextColor: ui.Palette.TextMuted}
+	langRow   = ui.Style{Direction: s.Horizontal, Gap: 12}
+	langLabel = ui.Style{Width: 150, NoShrink: true, TextColor: s.Palette.TextMuted}
+	tagLabel  = ui.Style{Width: 90, NoShrink: true, TextColor: s.Palette.TextMuted}
 	number    = ui.Style{Width: 150, NoShrink: true}
-	detail    = ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+	detail    = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
 )
 
 // languages is the Languages page: a menu of languages, as an app's

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -54,11 +55,11 @@ var (
 	revealNames = []string{"Word", "Sentence", "Line", "Paragraph", "At once"}
 	revealUnits = []markdown.RevealUnit{markdown.ByWord, markdown.BySentence, markdown.ByLine, markdown.ByParagraph, markdown.AtOnce}
 
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	bar    = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center, Padding: ui.Pad(8, 20)}
-	muted  = ui.Style{TextColor: ui.Palette.TextMuted}
-	bubble = ui.Style{Padding: ui.Pad(8, 12), Radius: 14, Background: ui.Palette.Surface, MaxWidth: ui.Px(520)}
-	rule   = ui.Style{Height: ui.Px(1), Background: ui.Palette.Border}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill}
+	bar    = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center, Padding: s.Pad(8, 20)}
+	muted  = ui.Style{TextColor: s.Palette.TextMuted}
+	bubble = ui.Style{Padding: s.Pad(8, 12), Radius: 14, Background: s.Palette.Surface, MaxWidth: s.Px(520)}
+	rule   = ui.Style{Height: s.Px(1), Background: s.Palette.Border}
 )
 
 func (app *chat) view(c *ui.Context) {
@@ -77,19 +78,19 @@ func (app *chat) view(c *ui.Context) {
 			ui.Segmented(c, app.reveal, revealNames...).Label("Stream by")
 		})
 		ui.Box(c).Style(rule)
-		ui.Column(c).Style(ui.Style{Grow: 1, MinHeight: ui.Px(0)}).Children(func() {
+		ui.Column(c).Style(ui.Style{Grow: 1, MinHeight: s.Px(0)}).Children(func() {
 			ui.Show(c, func() bool { return len(app.messages.Get()) == 0 }, func() {
-				ui.Column(c).Style(ui.Style{Grow: 1, Align: ui.Center, Justify: ui.JustifyCenter}).Children(func() {
+				ui.Column(c).Style(ui.Style{Grow: 1, Align: s.Center, Justify: s.Center}).Children(func() {
 					ui.Text(c, "Ask anything: the replies are canned, streamed as a model streams them.").Style(muted)
 				})
 			}, func() {
 				app.list = ui.List(c, app.messages, func(m *message) int { return m.id }, func(c *ui.Context, m *message, _ ui.ListRow) {
 					app.message(c, m)
-				}).RowStyle(ui.Style{Padding: ui.Pad(8, 20)})
+				}).RowStyle(ui.Style{Padding: s.Pad(8, 20)})
 			})
 		})
 		ui.Box(c).Style(rule)
-		ui.Row(c).Style(bar.With(ui.Style{Padding: ui.Pad(12, 20)})).Children(func() {
+		ui.Row(c).Style(bar.With(ui.Style{Padding: s.Pad(12, 20)})).Children(func() {
 			in := ui.TextInput(c, app.input).Placeholder("Message").OnSubmit(app.send)
 			in.Style(ui.Style{Grow: 1})
 			in.Focus()
@@ -109,12 +110,12 @@ func (app *chat) view(c *ui.Context) {
 // model's as Markdown.
 func (app *chat) message(c *ui.Context, m *message) {
 	if m.mine {
-		ui.Row(c).Style(ui.Style{Grow: 1, Justify: ui.JustifyEnd}).Children(func() {
+		ui.Row(c).Style(ui.Style{Grow: 1, Justify: s.End}).Children(func() {
 			ui.Text(c, m.text).Selectable().Style(bubble)
 		})
 		return
 	}
-	ui.Column(c).Style(ui.Style{Grow: 1, MaxWidth: ui.Px(760)}).Children(func() {
+	ui.Column(c).Style(ui.Style{Grow: 1, MaxWidth: s.Px(760)}).Children(func() {
 		markdown.Stream(c, m.text, m.done, &app.md)
 	})
 }
@@ -132,7 +133,7 @@ func (app *chat) send() {
 	reply := &message{id: app.next, text: ui.NewSignal(""), done: ui.NewSignal(false)}
 	app.messages.Update(func(ms []*message) []*message { return append(ms, mine, reply) })
 	if app.list != nil && app.list.Valid() {
-		app.list.ScrollTo(len(app.messages.Peek())-1, ui.End)
+		app.list.ScrollTo(len(app.messages.Peek())-1, s.End)
 	}
 	src := replies[app.replies%len(replies)]
 	app.replies++
@@ -177,7 +178,7 @@ func (app *chat) follow() {
 	}
 	n := len(app.messages.Peek())
 	if _, last := app.list.Visible(); last >= n-1 {
-		app.list.ScrollTo(n-1, ui.End)
+		app.list.ScrollTo(n-1, s.End)
 	}
 }
 

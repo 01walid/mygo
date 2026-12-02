@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -141,12 +142,12 @@ type editor struct {
 // editorStyle is the look of an Editor, and baseEditorStyle that of an
 // EditorBase.
 var (
-	baseEditorStyle = ui.Style{Overflow: ui.Scroll, Grow: 1, Padding: ui.Pad(0), Cursor: ui.CursorText, MinHeight: 40}
+	baseEditorStyle = ui.Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(0), Cursor: style.CursorText, MinHeight: 40}
 	editorStyle     = baseEditorStyle.With(ui.Style{
-		Background: ui.Palette.Background, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6,
-		Focused: &ui.Style{BorderColor: ui.Palette.Accent},
+		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6,
+		Focused: &ui.Style{BorderColor: style.Palette.Accent},
 	})
-	rowStyle = ui.Style{Direction: ui.Vertical, Align: ui.Stretch, Padding: ui.Pad(0), Gap: 0}
+	rowStyle = ui.Style{Direction: style.Vertical, Align: style.Stretch, Padding: style.Pad(0), Gap: 0}
 )
 
 // Editor returns an editor of doc's attributed text, as NSTextView edits
@@ -201,7 +202,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if styled {
 		st = editorStyle
 		th := &ed.look.Theme
-		st.Padding = ui.Pad(th.Padding[1], th.Padding[0])
+		st.Padding = style.Pad(th.Padding[1], th.Padding[0])
 	}
 	el.BaseStyle(st)
 	label := ed.opts.Label
@@ -688,10 +689,10 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 }
 
 // ScrollToParagraph scrolls the editor showing the document to paragraph
-// i (from 0) at align: ui.Start at the top, ui.End at the bottom,
-// ui.Center in the middle, and 0 as little as shows it. It leaves the
+// i (from 0) at align: style.Start at the top, style.End at the bottom,
+// style.Center in the middle, and 0 as little as shows it. It leaves the
 // caret where it is.
-func (d *Document) ScrollToParagraph(i int, align ui.Align) {
+func (d *Document) ScrollToParagraph(i int, align style.Align) {
 	if ed := d.shown; ed != nil {
 		ed.sync()
 		ed.list.ScrollTo(max(0, min(i, ed.text.ParagraphCount()-1)), align)

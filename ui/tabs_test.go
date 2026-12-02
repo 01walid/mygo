@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestTabs(t *testing.T) {
@@ -77,7 +78,7 @@ func TestTabs(t *testing.T) {
 func TestSegmented(t *testing.T) {
 	view := NewSignal(0)
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: 300, Align: Start}).Children(func() {
+		Column(c).Style(Style{Width: 300, Align: style.Start}).Children(func() {
 			Segmented(c, view, "List", "Grid", "Columns").FillEqually().Label("View")
 			Textf(c, "View %d", view)
 		})

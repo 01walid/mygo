@@ -5,31 +5,12 @@ import (
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
-// Pose moves, scales and turns an element where it paints, after layout:
-// the elements around it stay where the layout put them, and the pointer
-// finds the element where it shows. Pose is a field of Style, so that a
-// state (Hover: &ui.Style{Pose: ui.Pose{Y: -2}}) or a Transition's Enter
-// and Exit can pose it, and a Transition animates it.
-//
-// It moves by X and Y DIPs and by XPercent and YPercent percent of the
-// element's own width and height, scales by Scale (0 keeps the size) and
-// turns by Rotate degrees, clockwise, around OriginX and OriginY, a part
-// of the element's box from its left and top edges (its center when not
-// set). Pose{Scale: 1} is no pose, which a style merged over another with
-// a pose takes away.
-type Pose struct {
-	X, Y               float32
-	XPercent, YPercent float32
-	Scale              float32
-	Rotate             float32
-	OriginX, OriginY   Fraction
-}
-
-// matrix returns the pose of an element whose box is r, moved by (dx, dy)
-// more, as a map of window DIPs, and whether it moves anything.
-func (p *Pose) matrix(r Rect, dx, dy float32) (scene.Affine, bool) {
+// poseMatrix returns the pose p of an element whose box is r, moved by
+// (dx, dy) more, as a map of window DIPs, and whether it moves anything.
+func poseMatrix(p *style.Pose, r Rect, dx, dy float32) (scene.Affine, bool) {
 	tx := p.X + p.XPercent/100*r.W + dx
 	ty := p.Y + p.YPercent/100*r.H + dy
 	s := p.Scale
@@ -43,11 +24,11 @@ func (p *Pose) matrix(r Rect, dx, dy float32) (scene.Affine, bool) {
 		return scene.Translation(tx, ty), true
 	}
 	ox, oy := r.X+r.W/2, r.Y+r.H/2
-	if p.OriginX.set {
-		ox = r.X + p.OriginX.v*r.W
+	if x, ok := p.OriginX.Value(); ok {
+		ox = r.X + x*r.W
 	}
-	if p.OriginY.set {
-		oy = r.Y + p.OriginY.v*r.H
+	if y, ok := p.OriginY.Value(); ok {
+		oy = r.Y + y*r.H
 	}
 	m := scene.Translation(ox+tx, oy+ty).Mul(scene.Rotation(p.Rotate)).Mul(scene.Scaling(s, s)).Mul(scene.Translation(-ox, -oy))
 	return m, true
@@ -63,8 +44,8 @@ func (p *Pose) matrix(r Rect, dx, dy float32) (scene.Affine, bool) {
 // moves.
 //
 //	button := ui.Style{
-//		Background: ui.Palette.Surface,
-//		Hover:      &ui.Style{Background: ui.Palette.SurfaceHover, Pose: ui.Pose{Y: -1}},
+//		Background: s.Palette.Surface,
+//		Hover:      &ui.Style{Background: s.Palette.SurfaceHover, Pose: s.Pose{Y: -1}},
 //		Transition: &ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}},
 //	}
 //
@@ -131,7 +112,7 @@ type motionEngine interface {
 	leaveLayer(e *engine, l *layer) bool
 	// content starts a text's ContentTransition, and paint paints it.
 	content(e *engine, id nodeID, cm *contentMotion, s string)
-	paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c Color)
+	paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c style.Color)
 	// fadeWith returns a style fading in and out as one with s comes and
 	// goes, if it does.
 	fadeWith(s *Style) (Style, bool)
@@ -152,7 +133,7 @@ func (motionCode) leaveLayer(e *engine, l *layer) bool { return e.leaveLayer(l) 
 func (motionCode) content(e *engine, id nodeID, cm *contentMotion, s string) {
 	e.changeContent(id, cm, s)
 }
-func (motionCode) paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c Color) {
+func (motionCode) paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c style.Color) {
 	p.paintContent(cm, v, l, x, y, box, c)
 }
 
@@ -161,7 +142,7 @@ func (motionCode) fadeWith(s *Style) (Style, bool) {
 	if tr == nil || s.Enter == nil && s.Exit == nil {
 		return Style{}, false
 	}
-	fade := &Style{Opacity: Frac(0)}
+	fade := &Style{Opacity: style.Frac(0)}
 	return Style{Transition: &Transition{Opacity: true, Animation: tr.Animation}, Enter: fade, Exit: fade}, true
 }
 
@@ -251,10 +232,10 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 		m := e.ext[id].motion
 		dx, dy = m.dx, m.dy
 	}
-	if st.Pose == (Pose{}) && dx == 0 && dy == 0 {
+	if st.Pose == (style.Pose{}) && dx == 0 && dy == 0 {
 		return scene.Affine{}, false
 	}
-	return st.Pose.matrix(r, dx, dy)
+	return poseMatrix(&st.Pose, r, dx, dy)
 }
 
 // unpose maps p, a point of the window, to where it is under the poses of
@@ -284,12 +265,12 @@ func (e *engine) unpose(id nodeID, p Point) Point {
 // values returns what a style shows of a property, as numbers a track
 // moves: colors premultiplied, from 0 to 1, in the theme.
 func (e *engine) values(prop int, s *Style, buf *[maxChannels]float64) []float64 {
-	color := func(c Color, out []float64) {
-		if !c.set {
+	color := func(c style.Color, out []float64) {
+		if !c.IsSet() {
 			out[0], out[1], out[2], out[3] = 0, 0, 0, 0
 			return
 		}
-		c = c.resolve(e.theme)
+		c = e.theme.Resolve(c)
 		a := float64(c.A) / 255
 		out[0], out[1], out[2], out[3] = float64(c.R)/255*a, float64(c.G)/255*a, float64(c.B)/255*a, a
 	}
@@ -305,8 +286,8 @@ func (e *engine) values(prop int, s *Style, buf *[maxChannels]float64) []float64
 		return buf[:4]
 	case propOpacity:
 		buf[0] = 1
-		if s.Opacity.set {
-			buf[0] = float64(s.Opacity.v)
+		if o, ok := s.Opacity.Value(); ok {
+			buf[0] = float64(o)
 		}
 		return buf[:1]
 	case propRadius:
@@ -330,13 +311,15 @@ func (e *engine) values(prop int, s *Style, buf *[maxChannels]float64) []float64
 }
 
 // colorOf returns the color of premultiplied channels.
-func colorOf(v []float64) Color {
+func colorOf(v []float64) style.Color {
 	a := v[3]
 	if a <= 0 {
-		return Transparent
+		return style.Transparent
 	}
 	ch := func(x float64) uint8 { return uint8(max(0, min(x/a, 1))*255 + 0.5) }
-	return Color{R: ch(v[0]), G: ch(v[1]), B: ch(v[2]), A: uint8(min(a, 1)*255 + 0.5), set: true}
+	c := style.RGB(ch(v[0]), ch(v[1]), ch(v[2]))
+	c.A = uint8(min(a, 1)*255 + 0.5)
+	return c
 }
 
 // show puts what the tracks of m show into its style, over the resolved
@@ -357,11 +340,11 @@ func (m *motionState) show(st *Style) {
 		case propText:
 			s.TextColor = colorOf(v)
 		case propOpacity:
-			s.Opacity = Frac(float32(v[0]))
+			s.Opacity = style.Frac(float32(v[0]))
 		case propRadius:
 			s.Radius = max(float32(v[0]), 0)
 		case propShadow:
-			s.Shadow = Shadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8])}
+			s.Shadow = style.Shadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8])}
 		case propPose:
 			p := st.Pose
 			p.X, p.Y, p.XPercent, p.YPercent = float32(v[0]), float32(v[1]), float32(v[2]), float32(v[3])
@@ -457,7 +440,7 @@ func (e *engine) animate(id nodeID, a, b *Style, tr *Transition) {
 			t = &track{}
 			t.jump(from, now)
 			m.tracks[prop] = t
-		} else if prop == propShadow && b.Shadow == (Shadow{}) {
+		} else if prop == propShadow && b.Shadow == (style.Shadow{}) {
 			// Going away: to no shadow where it is.
 			copy(tbuf[:4], t.value[:4])
 		}
@@ -479,11 +462,11 @@ func (e *engine) animate(id nodeID, a, b *Style, tr *Transition) {
 
 // shadowEnds gives a shadow coming or going the place and size of the
 // other end, transparent: it fades in place rather than growing.
-func shadowEnds(from, to []float64, a, b Shadow) {
-	if a == (Shadow{}) {
+func shadowEnds(from, to []float64, a, b style.Shadow) {
+	if a == (style.Shadow{}) {
 		copy(from[:4], to[:4])
 	}
-	if b == (Shadow{}) {
+	if b == (style.Shadow{}) {
 		copy(to[:4], from[:4])
 	}
 }
@@ -786,17 +769,17 @@ func (e *engine) themeTransition(old *Theme) {
 		}
 		// What it showed, in the theme it showed it in.
 		from := *e.paintStyle(id)
-		from.Background = from.Background.resolve(old)
-		from.BorderColor = from.BorderColor.resolve(old)
-		from.TextColor = from.TextColor.resolve(old)
-		from.Shadow.Color = from.Shadow.Color.resolve(old)
+		from.Background = old.Resolve(from.Background)
+		from.BorderColor = old.Resolve(from.BorderColor)
+		from.TextColor = old.Resolve(from.TextColor)
+		from.Shadow.Color = old.Resolve(from.Shadow.Color)
 		e.animate(id, &from, st, &Transition{Animation: tr.Animation, Colors: true, Shadow: true})
 	}
 }
 
 // hasTokens reports whether s has colors of the theme.
 func (s *Style) hasTokens() bool {
-	return s.Background.token != 0 || s.BorderColor.token != 0 || s.TextColor.token != 0 || s.Shadow.Color.token != 0
+	return themed(s.Background) || themed(s.BorderColor) || themed(s.TextColor) || themed(s.Shadow.Color)
 }
 
 // Animating reports whether the window's elements are moving: it draws

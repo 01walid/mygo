@@ -5,6 +5,7 @@ import (
 	"math"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -16,8 +17,8 @@ var (
 	field320  = ui.Style{Width: 320}
 	notesArea = ui.Style{Width: 320, MinHeight: 48, MaxHeight: 96}
 	form      = ui.Style{Gap: 8}
-	formRow   = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Center}
-	formName  = ui.Style{Width: 72, TextColor: ui.Palette.TextMuted}
+	formRow   = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
+	formName  = ui.Style{Width: 72, TextColor: s.Palette.TextMuted}
 )
 
 // formField lines a label up beside its control, as a form would.
@@ -47,7 +48,7 @@ func init() {
 	demo("text-input-client", func(c *ui.Context) {
 		st := &editor.State{Buffer: editor.NewBuffer("func main() {\n\tfmt.Println(\"Hello, world\")\n}\n"),
 			Label: "Document", LineNumbers: editor.LineNumbersOff}
-		ui.Box(c).Style(framed.With(ui.Style{AlignSelf: ui.Center, Width: 400, Height: 120})).Children(func() {
+		ui.Box(c).Style(framed.With(ui.Style{AlignSelf: s.Center, Width: 400, Height: 120})).Children(func() {
 			editor.View(c, st).Style(fill)
 		})
 		status(c, func() string {

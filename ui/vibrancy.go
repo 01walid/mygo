@@ -16,7 +16,7 @@ import (
 //	vibrant := c.Vibrancy()
 //	c.Root().Style(func() ui.Style {
 //		if vibrant.Get() {
-//			return ui.Style{Background: ui.Transparent}
+//			return ui.Style{Background: s.Transparent}
 //		}
 //		return ui.Style{}
 //	})

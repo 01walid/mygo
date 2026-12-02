@@ -4,12 +4,13 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // GradientStop is a color of a gradient and its place along it, from 0 to
 // 1, as CSS's color stops are. A gradient takes 32 stops at most.
 type GradientStop struct {
-	Color Color
+	Color style.Color
 	At    float32
 }
 
@@ -34,7 +35,7 @@ type ConicGradient struct {
 //
 //	p.FillPathGradient(&path, ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
 type LinearGradient struct {
-	From, To Color
+	From, To style.Color
 	// Angle is the direction of the line, in degrees clockwise from
 	// upwards: 180 goes from top to bottom, 90 from left to right.
 	Angle float32
@@ -57,7 +58,7 @@ func (p *Painter) FillPathGradient(path *Path, g LinearGradient) {
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
 	p.linearPaint = &g
-	p.drawPath(f, 0, RGB(255, 255, 255))
+	p.drawPath(f, 0, style.RGB(255, 255, 255))
 	p.linearPaint = nil
 }
 
@@ -67,7 +68,7 @@ func (p *Painter) StrokePathGradient(path *Path, width float32, g LinearGradient
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
 	p.linearPaint = &g
-	p.drawPath(f, width*p.scale, RGB(255, 255, 255).Alpha(f.capFade(width*p.scale)))
+	p.drawPath(f, width*p.scale, style.RGB(255, 255, 255).Alpha(f.capFade(width*p.scale)))
 	p.linearPaint = nil
 }
 
@@ -98,7 +99,7 @@ func (p *Painter) linear(op *scene.Op, g LinearGradient) {
 	if g.Oklab {
 		op.Paint = scene.PaintOklab
 	}
-	op.Color, op.Color2 = g.From.resolve(p.e.theme).scene(), g.To.resolve(p.e.theme).scene()
+	op.Color, op.Color2 = sceneColor(p.e.theme.Resolve(g.From)), sceneColor(p.e.theme.Resolve(g.To))
 	sx, sy := x0+(x1-x0)*start, y0+(y1-y0)*start
 	ex, ey := x0+(x1-x0)*end, y0+(y1-y0)*end
 	if end-start < 0.5/max(2*half, 1) {
@@ -114,7 +115,7 @@ func (p *Painter) FillPathConicGradient(path *Path, g ConicGradient) {
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
 	p.conicPaint = &g
-	p.drawPath(f, 0, RGB(255, 255, 255))
+	p.drawPath(f, 0, style.RGB(255, 255, 255))
 	p.conicPaint = nil
 }
 
@@ -143,7 +144,7 @@ func (p *Painter) stops(stops []GradientStop) [2]int32 {
 		}
 		at := max(st.At, last) // in order, as CSS puts them
 		last = at
-		p.s.Stops = append(p.s.Stops, scene.Stop{Color: st.Color.resolve(p.e.theme).scene(), At: at})
+		p.s.Stops = append(p.s.Stops, scene.Stop{Color: sceneColor(p.e.theme.Resolve(st.Color)), At: at})
 	}
 	return [2]int32{a, int32(len(p.s.Stops))}
 }

@@ -4,16 +4,17 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	overlaysRow = ui.Style{Direction: ui.Horizontal, Gap: 10, Align: ui.Center}
-	menuEntry   = ui.Style{Padding: ui.Pad(6, 12), Radius: 5, Width: 180, Cursor: ui.CursorPointer,
-		Hover: &ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText}}
-	cardBox = ui.Style{Direction: ui.Horizontal, Gap: 4, Align: ui.Center, Padding: ui.Pad(2, 2, 2, 12), Radius: 6,
-		BorderWidth: 1, BorderColor: ui.Palette.Border}
-	more = ui.Style{Padding: ui.Pad(4), Radius: 6, Hover: &ui.Style{Background: ui.Palette.SurfaceHover}}
+	overlaysRow = ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center}
+	menuEntry   = ui.Style{Padding: s.Pad(6, 12), Radius: 5, Width: 180, Cursor: s.CursorPointer,
+		Hover: &ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}}
+	cardBox = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center, Padding: s.Pad(2, 2, 2, 12), Radius: 6,
+		BorderWidth: 1, BorderColor: s.Palette.Border}
+	more = ui.Style{Padding: s.Pad(4), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
 )
 
 func (g *gallery) overlays(c *ui.Context) {

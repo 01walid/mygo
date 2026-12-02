@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,17 +48,17 @@ func main() {
 }
 
 var (
-	page      = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 18, Padding: ui.Pad(24)}
-	cardStyle = ui.Style{Width: 300, Padding: ui.Pad(22), Gap: 10, Radius: 16, Background: ui.Palette.Surface}
-	titleText = ui.Style{FontSize: 20, FontWeight: ui.Bold, TextColor: ui.Palette.Text}
-	rowStyle  = ui.Style{Direction: ui.Horizontal, Gap: 8, TextColor: ui.Palette.TextMuted}
-	controls  = ui.Style{Direction: ui.Horizontal, Gap: 8}
-	scrubRow  = ui.Style{Direction: ui.Horizontal, Gap: 10, Align: ui.Center, Width: 300}
-	timeText  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Width: 96}
+	page      = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 18, Padding: s.Pad(24)}
+	cardStyle = ui.Style{Width: 300, Padding: s.Pad(22), Gap: 10, Radius: 16, Background: s.Palette.Surface}
+	titleText = ui.Style{FontSize: 20, FontWeight: s.Bold, TextColor: s.Palette.Text}
+	rowStyle  = ui.Style{Direction: s.Horizontal, Gap: 8, TextColor: s.Palette.TextMuted}
+	controls  = ui.Style{Direction: s.Horizontal, Gap: 8}
+	scrubRow  = ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center, Width: 300}
+	timeText  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Width: 96}
 )
 
 // view arranges the intro on one timeline, and its controls.
-func (s *app) view(c *ui.Context) {
+func (a *app) view(c *ui.Context) {
 	tl := newTimeline()
 	ms := 450 * time.Millisecond
 	slide := tl.tween(tween{From: -420, To: 0, Duration: ms})
@@ -71,38 +72,38 @@ func (s *app) view(c *ui.Context) {
 			atLabel("rows", time.Duration(i)*90*time.Millisecond))
 	}
 	bounce := tl.tween(tween{From: 10, To: 0, Duration: 360 * time.Millisecond, Ease: ui.Bounce(ui.EaseOut)}, atTime(ms))
-	p := &player{tl: tl, paused: s.paused, reverse: s.reverse, c: c}
+	p := &player{tl: tl, paused: a.paused, reverse: a.reverse, c: c}
 	p.start()
 
 	// Each moving element's style reads the playhead: as it plays, these
 	// bindings alone run, and the frames only paint.
 	ui.Column(c).Style(page).Children(func() {
 		ui.Column(c).Style(func() ui.Style {
-			return cardStyle.With(ui.Style{Pose: ui.Pose{X: slide() + bounce(), Scale: grow()}})
+			return cardStyle.With(ui.Style{Pose: s.Pose{X: slide() + bounce(), Scale: grow()}})
 		}).Children(func() {
 			ui.Text(c, "A timeline").Style(func() ui.Style {
 				f := fade()
-				return titleText.With(ui.Style{Opacity: ui.Frac(f), Pose: ui.Pose{Y: (1 - f) * 12}})
+				return titleText.With(ui.Style{Opacity: s.Frac(f), Pose: s.Pose{Y: (1 - f) * 12}})
 			})
 			for i, name := range names {
 				ui.Row(c).Style(func() ui.Style {
 					r := rows[i]()
-					return rowStyle.With(ui.Style{Opacity: ui.Frac(r), Pose: ui.Pose{Y: (1 - r) * 14}})
+					return rowStyle.With(ui.Style{Opacity: s.Frac(r), Pose: s.Pose{Y: (1 - r) * 14}})
 				}).Children(func() { ui.Text(c, name) })
 			}
 		})
 		ui.Row(c).Style(controls).Children(func() {
 			ui.PrimaryButton(c, "Restart").OnClick(func() {
-				s.runs++
-				if s.reverse.Peek() {
+				a.runs++
+				if a.reverse.Peek() {
 					p.seek(tl.duration())
 				} else {
 					p.seek(0)
 				}
 			})
-			ui.Button(c, "Pause").Disabled(s.paused).OnClick(func() { s.paused.Set(true); p.start() })
-			ui.Button(c, "Play").Disabled(func() bool { return !s.paused.Get() }).OnClick(func() { s.paused.Set(false); p.start() })
-			ui.Button(c, "Reverse").OnClick(func() { s.reverse.Set(!s.reverse.Peek()); p.start() })
+			ui.Button(c, "Pause").Disabled(a.paused).OnClick(func() { a.paused.Set(true); p.start() })
+			ui.Button(c, "Play").Disabled(func() bool { return !a.paused.Get() }).OnClick(func() { a.paused.Set(false); p.start() })
+			ui.Button(c, "Reverse").OnClick(func() { a.reverse.Set(!a.reverse.Peek()); p.start() })
 		})
 		ui.Row(c).Style(scrubRow).Children(func() {
 			// The scrubber shows the playhead, and moving it puts the

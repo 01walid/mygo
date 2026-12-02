@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,7 +103,7 @@ func (ed *editor) describeElement(e ui.Element, label string, interactive bool) 
 		e.Role(role).Label(label)
 	}
 	if interactive {
-		e.Style(ui.Style{Cursor: ui.CursorDefault})
+		e.Style(ui.Style{Cursor: style.CursorDefault})
 	}
 }
 

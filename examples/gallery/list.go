@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,13 +51,13 @@ func sortFiles(files []tableFile, order ui.SortOrder) []tableFile {
 }
 
 var (
-	rowsBox  = ui.Style{Height: 420, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8, Padding: ui.Pad(4), Grow: 0}
-	listRow  = ui.Style{Direction: ui.Horizontal, Height: 32, Padding: ui.Pad(0, 12), Gap: 10, Align: ui.Center, Grow: 1}
+	rowsBox  = ui.Style{Height: 420, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Padding: s.Pad(4), Grow: 0}
+	listRow  = ui.Style{Direction: s.Horizontal, Height: 32, Padding: s.Pad(0, 12), Gap: 10, Align: s.Center, Grow: 1}
 	small12  = ui.Style{Font: "monospace", FontSize: 12}
-	twoCards = ui.Style{Direction: ui.Horizontal, Gap: 18, Align: ui.Stretch, Height: 260}
+	twoCards = ui.Style{Direction: s.Horizontal, Gap: 18, Align: s.Stretch, Height: 260}
 	treeCard = ui.Style{Width: 220}
-	growCard = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
-	fillList = ui.Style{Grow: 1, Height: ui.Px(0)}
+	growCard = ui.Style{Grow: 1, MinWidth: s.Px(0)}
+	fillList = ui.Style{Grow: 1, Height: s.Px(0)}
 )
 
 func (g *gallery) list(c *ui.Context) {
@@ -81,7 +82,7 @@ func (g *gallery) list(c *ui.Context) {
 		}).Style(muted.With(grow))
 		ui.Button(c, "Show picked").Disabled(func() bool { return !slices.Contains(rows.Get(), picked.Get()) }).OnClick(func() {
 			// The row may not be made: the list scrolls to it all the same.
-			list.ScrollTo(slices.Index(rows.Peek(), picked.Peek()), ui.Center)
+			list.ScrollTo(slices.Index(rows.Peek(), picked.Peek()), s.Center)
 		})
 	})
 	// A row opens in a page of its own; back, the list is as it was.
@@ -121,7 +122,7 @@ func (g *gallery) list(c *ui.Context) {
 				}).Select(leaf).Expanded(ui.NewSet("ui")).Label("Files").Style(fillList)
 		}).Style(treeCard)
 		card(c, "Table", func() {
-			cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 120, Sortable: true}, {Title: "Size", Width: 90, Align: ui.End, Sortable: true}}
+			cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 120, Sortable: true}, {Title: "Size", Width: 90, Align: s.End, Sortable: true}}
 			files := tableFiles()
 			order := ui.NewSignal(ui.SortOrder{Column: "Name"})
 			chosen := ui.NewSet[int]()
@@ -186,10 +187,10 @@ func (g *gallery) list(c *ui.Context) {
 		}
 		chosen := ui.NewSet[int]()
 		ui.GridView(c, swatches, func(n int) int { return n }, func(c *ui.Context, n int, _ ui.ListRow) {
-			ui.Box(c).Style(ui.Style{Grow: 1, AlignSelf: ui.Stretch, Radius: 6, Background: hsl(float64(n%36)*10, 0.6, 0.65)})
-			ui.Textf(c, "%d", n).Style(ui.Style{FontSize: 12, AlignSelf: ui.Center, Padding: ui.Pad(4, 0)})
+			ui.Box(c).Style(ui.Style{Grow: 1, AlignSelf: s.Stretch, Radius: 6, Background: hsl(float64(n%36)*10, 0.6, 0.65)})
+			ui.Textf(c, "%d", n).Style(ui.Style{FontSize: 12, AlignSelf: s.Center, Padding: s.Pad(4, 0)})
 		}).CellSize(96, 96).SelectMany(chosen).ItemLabel(func(n int) string { return fmt.Sprintf("Swatch %d", n) }).
-			Label("Swatches").Style(ui.Style{Grow: 1, Height: ui.Px(0), Gap: 6, Padding: ui.Pad(6)})
+			Label("Swatches").Style(ui.Style{Grow: 1, Height: s.Px(0), Gap: 6, Padding: s.Pad(6)})
 		ui.Text(c, func() string {
 			return fmt.Sprintf("%d chosen of 10,000, made only as they show. The arrows move in both directions; Shift and Cmd choose several.", chosen.Len())
 		}).Style(small)
@@ -212,15 +213,15 @@ func (it chatItem) key() string {
 }
 
 var (
-	chatBox   = ui.Style{Height: 380, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8, Padding: ui.Pad(4, 0)}
-	dayRow    = ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyCenter, Padding: ui.Pad(6, 0), Grow: 1}
-	dayPill   = ui.Style{FontSize: 12, FontWeight: ui.Bold, Padding: ui.Pad(3, 10), Radius: 999, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	msgRow    = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(3, 12), Grow: 1}
-	mineRow   = msgRow.With(ui.Style{Justify: ui.JustifyEnd})
-	bubble    = ui.Style{MaxWidth: ui.Percent(72), Padding: ui.Pad(7, 12), Radius: 14, Background: ui.Palette.Surface}
-	mine      = bubble.With(ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText})
+	chatBox   = ui.Style{Height: 380, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Padding: s.Pad(4, 0)}
+	dayRow    = ui.Style{Direction: s.Horizontal, Justify: s.Center, Padding: s.Pad(6, 0), Grow: 1}
+	dayPill   = ui.Style{FontSize: 12, FontWeight: s.Bold, Padding: s.Pad(3, 10), Radius: 999, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	msgRow    = ui.Style{Direction: s.Horizontal, Padding: s.Pad(3, 12), Grow: 1}
+	mineRow   = msgRow.With(ui.Style{Justify: s.End})
+	bubble    = ui.Style{MaxWidth: s.Percent(72), Padding: s.Pad(7, 12), Radius: 14, Background: s.Palette.Surface}
+	mine      = bubble.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
 	chatInput = ui.Style{Grow: 1}
-	chatRows  = ui.Style{Padding: ui.Pad(0), Background: ui.Transparent, Hover: &ui.Style{Background: ui.Transparent}}
+	chatRows  = ui.Style{Padding: s.Pad(0), Background: s.Transparent, Hover: &ui.Style{Background: s.Transparent}}
 )
 
 // chatCard shows a chat: messages of every height, which the list
@@ -254,7 +255,7 @@ func (g *gallery) chatCard(c *ui.Context) {
 			ms := messages.Peek()
 			messages.Set(append(slices.Clone(ms), message{id: ms[len(ms)-1].id + 1, text: text, mine: true}))
 			draft.Set("")
-			list.ScrollTo(len(items.Peek())-1, ui.End)
+			list.ScrollTo(len(items.Peek())-1, s.End)
 		}
 		ui.Row(c).Style(row).Children(func() {
 			ui.Text(c, func() string {
@@ -268,7 +269,7 @@ func (g *gallery) chatCard(c *ui.Context) {
 				}
 				messages.Set(append(older, ms...))
 			})
-			ui.Button(c, "Jump to latest").OnClick(func() { list.ScrollTo(len(items.Peek())-1, ui.End) })
+			ui.Button(c, "Jump to latest").OnClick(func() { list.ScrollTo(len(items.Peek())-1, s.End) })
 		})
 		list = ui.List(c, items, chatItem.key, func(c *ui.Context, it chatItem, _ ui.ListRow) {
 			if it.header {
@@ -287,7 +288,7 @@ func (g *gallery) chatCard(c *ui.Context) {
 			}
 		}).EstimatedRowHeight(40).RowStyle(chatRows).Label("Messages").Style(chatBox)
 		// The chat opens at its latest message.
-		list.ScrollTo(len(items.Peek())-1, ui.End)
+		list.ScrollTo(len(items.Peek())-1, s.End)
 		ui.Row(c).Style(row).Children(func() {
 			ui.TextInput(c, draft).Placeholder("Message").OnSubmit(send).Label("Message").Style(chatInput)
 			ui.Button(c, "Send").Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(send)

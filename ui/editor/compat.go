@@ -3,6 +3,7 @@ package editor
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -73,7 +74,7 @@ type ScrollbarStyle struct {
 	// Track fills the bar behind the thumb, none when zero; Thumb colors
 	// the thumb, Hover while the pointer is over the bar and Active while
 	// it is dragged.
-	Track, Thumb, Hover, Active ui.Color
+	Track, Thumb, Hover, Active style.Color
 }
 
 // Resolve returns s with its zero fields filled in from t.
@@ -94,7 +95,7 @@ func (s ScrollbarStyle) Resolve(t *ui.Theme) ScrollbarStyle {
 		if t != nil && t.Scrollbar.A > 0 {
 			s.Thumb = t.Scrollbar
 		} else {
-			s.Thumb = ui.RGBA(128, 128, 128, 0.5)
+			s.Thumb = style.RGBA(128, 128, 128, 0.5)
 		}
 	}
 	if s.Hover.A == 0 {

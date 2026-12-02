@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,21 +16,21 @@ type motionItem struct {
 }
 
 var (
-	motionColors = []ui.Color{ui.Hex("#2563eb"), ui.Hex("#16a34a"), ui.Hex("#d97706"), ui.Hex("#db2777"), ui.Hex("#7c3aed")}
+	motionColors = []s.Color{s.Hex("#2563eb"), s.Hex("#16a34a"), s.Hex("#d97706"), s.Hex("#db2777"), s.Hex("#7c3aed")}
 	// itemMotion moves an item where the list puts it, and fades and
 	// slides it in and out as it comes and goes.
 	itemMotion = &ui.Transition{Animation: ui.Snappy, Position: true, Opacity: true, Pose: true}
-	itemRow    = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(8, 10), Gap: 10, Align: ui.Center, Background: ui.Palette.Background,
-		Transition: itemMotion, Enter: &ui.Style{Opacity: ui.Frac(0), Pose: ui.Pose{X: -16}}, Exit: &ui.Style{Opacity: ui.Frac(0), Pose: ui.Pose{X: 16}}}
-	itemsBox   = ui.Style{Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border, Overflow: ui.Clip, MinHeight: 40}
+	itemRow    = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 10), Gap: 10, Align: s.Center, Background: s.Palette.Background,
+		Transition: itemMotion, Enter: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -16}}, Exit: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: 16}}}
+	itemsBox   = ui.Style{Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip, MinHeight: 40}
 	dot        = ui.Style{Width: 10, Height: 10, Radius: 5}
-	panelStage = ui.Style{Direction: ui.Horizontal, Height: 120, Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border, Overflow: ui.Clip}
-	panelOpen  = ui.Style{Width: 170, NoShrink: true, Padding: ui.Pad(10), Gap: 8, Background: ui.Palette.Surface, Overflow: ui.Clip,
+	panelStage = ui.Style{Direction: s.Horizontal, Height: 120, Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	panelOpen  = ui.Style{Width: 170, NoShrink: true, Padding: s.Pad(10), Gap: 8, Background: s.Palette.Surface, Overflow: s.Clip,
 		Transition: &ui.Transition{Animation: ui.Smooth, Size: true}}
-	panelShut = panelOpen.With(ui.Style{Width: ui.Px(0), Padding: ui.Pad(0)})
-	counter   = ui.Style{FontSize: 32, FontWeight: ui.Bold, Width: 80, TextAlign: ui.AlignCenter}
+	panelShut = panelOpen.With(ui.Style{Width: s.Px(0), Padding: s.Pad(0)})
+	counter   = ui.Style{FontSize: 32, FontWeight: s.Bold, Width: 80, TextAlign: s.Center}
 	tile      = ui.Style{Width: 56, Height: 40, Radius: 8, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true},
-		Hover: &ui.Style{Pose: ui.Pose{Y: -4, Scale: 1.05}, Shadow: ui.Shadow{Y: 6, Blur: 12, Color: ui.RGBA(0, 0, 0, 0.2)}}}
+		Hover: &ui.Style{Pose: s.Pose{Y: -4, Scale: 1.05}, Shadow: s.Shadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}}}
 )
 
 func (g *gallery) motion(c *ui.Context) {
@@ -89,7 +90,7 @@ func (g *gallery) motion(c *ui.Context) {
 							})
 						}
 					})
-					ui.Column(c).Style(ui.Style{Grow: 1, Padding: ui.Pad(12)}).Children(func() {
+					ui.Column(c).Style(ui.Style{Grow: 1, Padding: s.Pad(12)}).Children(func() {
 						ui.Text(c, "The content beside the panel.").Style(muted)
 					})
 				})

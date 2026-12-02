@@ -19,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -82,17 +83,17 @@ func (a *app) current() *file {
 }
 
 var (
-	page    = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	side    = ui.Style{Width: 200, NoShrink: true, Padding: ui.Pad(12, 0), Background: ui.Palette.Surface}
-	content = ui.Style{Grow: 1, MinWidth: ui.Px(0), Height: ui.Fill}
-	toolbar = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(8, 12), Align: ui.Center,
-		BorderWidth: 1, BorderColor: ui.Palette.Border}
+	page    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	side    = ui.Style{Width: 200, NoShrink: true, Padding: s.Pad(12, 0), Background: s.Palette.Surface}
+	content = ui.Style{Grow: 1, MinWidth: s.Px(0), Height: s.Fill}
+	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(8, 12), Align: s.Center,
+		BorderWidth: 1, BorderColor: s.Palette.Border}
 	grow     = ui.Style{Grow: 1}
-	muted    = ui.Style{TextColor: ui.Palette.TextMuted}
-	fill     = ui.Style{Grow: 1, Width: ui.Fill, MinHeight: ui.Px(0)}
-	status   = ui.Style{Direction: ui.Horizontal, Gap: 16, Padding: ui.Pad(4, 12), BorderWidth: 1, BorderColor: ui.Palette.Border}
-	small    = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	centered = ui.Style{Grow: 1, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 6}
+	muted    = ui.Style{TextColor: s.Palette.TextMuted}
+	fill     = ui.Style{Grow: 1, Width: s.Fill, MinHeight: s.Px(0)}
+	status   = ui.Style{Direction: s.Horizontal, Gap: 16, Padding: s.Pad(4, 12), BorderWidth: 1, BorderColor: s.Palette.Border}
+	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	centered = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 6}
 )
 
 func (a *app) view(c *ui.Context) {
@@ -245,7 +246,7 @@ func (a *app) diffPage(c *ui.Context, f *file) {
 	d := f.diff
 	ui.Show(c, func() bool { return len(d.Hunks()) == 0 && !d.Comparing() }, func() {
 		ui.Column(c).Style(centered).Children(func() {
-			ui.Text(c, "No changes").Style(ui.Style{FontSize: 18, FontWeight: ui.Bold})
+			ui.Text(c, "No changes").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
 			ui.Text(c, "Edit "+f.name+" to see its changes here.").Style(muted)
 		})
 	}, func() {

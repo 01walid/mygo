@@ -20,6 +20,7 @@ import (
 
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/gofont/gomono"
@@ -274,7 +275,7 @@ func TestScrollbarDrag(t *testing.T) {
 	// Over the strip, at the bottom: the bar, and the arrow.
 	tt.Move(395, 100)
 	tt.Frame()
-	if c := tt.Cursor(); c != ui.CursorDefault {
+	if c := tt.Cursor(); c != style.CursorDefault {
 		t.Errorf("over the bar, the pointer is %v, want the arrow", c)
 	}
 	if !shows(188) {
@@ -300,7 +301,7 @@ func TestScrollbarDrag(t *testing.T) {
 	}
 	tt.Move(100, 100)
 	tt.Frame()
-	if c := tt.Cursor(); c != ui.CursorText {
+	if c := tt.Cursor(); c != style.CursorText {
 		t.Errorf("over the text, the pointer is %v, want the I-beam", c)
 	}
 	if !shows(12) {
@@ -328,7 +329,7 @@ func TestScrollbarDrag(t *testing.T) {
 	term.Feed([]byte("\x1b[?1049h"))
 	tt.Move(395, 120)
 	tt.Frame()
-	if c := tt.Cursor(); c != ui.CursorText {
+	if c := tt.Cursor(); c != style.CursorText {
 		t.Errorf("over a full-screen program's edge, the pointer is %v, want the I-beam", c)
 	}
 }
@@ -1314,13 +1315,13 @@ func TestThemes(t *testing.T) {
 	// A block under the cursor, and two below it, before a space.
 	term.Feed([]byte("\x1b[2;1H██ x\x1b[1;1H█\x1b[D"))
 	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
-	at := func(x, y float32) ui.Color {
+	at := func(x, y float32) style.Color {
 		s := term.v.scale
 		c := tt.Image().RGBAAt(int(x*s), int(y*s))
-		return ui.RGB(c.R, c.G, c.B)
+		return style.RGB(c.R, c.G, c.B)
 	}
-	cell := func(col, row int) ui.Color { return at(cellCenter(term, col, row)) }
-	near := func(name string, got, want ui.Color) {
+	cell := func(col, row int) style.Color { return at(cellCenter(term, col, row)) }
+	near := func(name string, got, want style.Color) {
 		t.Helper()
 		d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 		if d(got.R, want.R) > 2 || d(got.G, want.G) > 2 || d(got.B, want.B) > 2 {
@@ -1332,9 +1333,9 @@ func TestThemes(t *testing.T) {
 	near("the dark background", at(200, 190), mocha.Background)
 
 	th := &Theme{
-		Foreground: ui.Hex("#c0c0c0"), Background: ui.Hex("#101010"),
-		Cursor: ui.Hex("#ff0000"), CursorText: ui.Hex("#00ff00"),
-		Selection: ui.Hex("#0000ff"), SelectionText: ui.Hex("#ffff00"),
+		Foreground: style.Hex("#c0c0c0"), Background: style.Hex("#101010"),
+		Cursor: style.Hex("#ff0000"), CursorText: style.Hex("#00ff00"),
+		Selection: style.Hex("#0000ff"), SelectionText: style.Hex("#ffff00"),
 	}
 	term.SetTheme(th, nil)
 	tt.Frame()
@@ -1762,7 +1763,7 @@ func TestCommandHoverFilePath(t *testing.T) {
 			if h := term.v.hover; h != (linkSpan{0, 6, 6 + len(path), 0}) {
 				t.Fatalf("hovered %+v, want the file path's cells", h)
 			}
-			if tt.Cursor() != ui.CursorPointer {
+			if tt.Cursor() != style.CursorPointer {
 				t.Error("hovering a file path with Command did not show a hand")
 			}
 			if bytes.Equal(plain, tt.Image().Pix) {
@@ -1793,12 +1794,12 @@ func TestCommandClickLinkWithoutOpenLink(t *testing.T) {
 	tt.Frame()
 	x, y := cellCenter(term, 1, 0)
 	tt.Move(x, y)
-	if c := tt.Cursor(); c != ui.CursorText {
+	if c := tt.Cursor(); c != style.CursorText {
 		t.Errorf("the cursor is %v over a link without Command", c)
 	}
 	// Command pressed and let go of with the pointer still.
 	tt.HoldModifiers(ui.Cmd)
-	if c := tt.Cursor(); c != ui.CursorPointer {
+	if c := tt.Cursor(); c != style.CursorPointer {
 		t.Errorf("the cursor is %v over a link with Command", c)
 	}
 	// The link under it shows underlined, all its cells.
@@ -1811,7 +1812,7 @@ func TestCommandClickLinkWithoutOpenLink(t *testing.T) {
 		t.Errorf("HoveredLink is %q, %v, %+v, want the hyperlink over cells 0..4", link, path, at)
 	}
 	tt.HoldModifiers(0)
-	if c := tt.Cursor(); c != ui.CursorText {
+	if c := tt.Cursor(); c != style.CursorText {
 		t.Errorf("the cursor is %v once Command is let go of", c)
 	}
 	if h := term.v.hover; h.on() {
@@ -2824,7 +2825,7 @@ func TestPadding(t *testing.T) {
 	loadLib(t)
 	th := LightTheme()
 	red, green, blue := th.Palette[1], th.Palette[2], th.Palette[4]
-	near := func(name string, got, want ui.Color) {
+	near := func(name string, got, want style.Color) {
 		t.Helper()
 		d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 		if d(got.R, want.R) > 2 || d(got.G, want.G) > 2 || d(got.B, want.B) > 2 {
@@ -2841,10 +2842,10 @@ func TestPadding(t *testing.T) {
 		// 1 green in its first two cells only, as a shell's highlight.
 		term.Feed([]byte("\x1b[41m\x1b[2K\x1b[0m\x1b[2;1H\x1b[42mab\x1b[0m\x1b[5;1H"))
 		tt.Frame()
-		at := func(x, y float32) ui.Color {
+		at := func(x, y float32) style.Color {
 			s := term.v.scale
 			c := tt.Image().RGBAAt(int(x*s), int(y*s))
-			return ui.RGB(c.R, c.G, c.B)
+			return style.RGB(c.R, c.G, c.B)
 		}
 		if want := int(20 * term.v.scale); term.v.ox != want {
 			t.Errorf("padding across %d pixels, want %d", term.v.ox, want)
@@ -2893,7 +2894,7 @@ func TestPointerShape(t *testing.T) {
 	tt := newTester(func(c *ui.Context) { show(c, term) }, 400, 200)
 	tt.Frame()
 	tt.Move(cellCenter(term, 1, 0))
-	step := func(feed string, mods ui.Modifiers, want ui.Cursor, why string) {
+	step := func(feed string, mods ui.Modifiers, want style.Cursor, why string) {
 		t.Helper()
 		term.Feed([]byte(feed))
 		tt.HoldModifiers(mods)
@@ -2902,15 +2903,15 @@ func TestPointerShape(t *testing.T) {
 			t.Errorf("%s: the pointer is %v, want %v", why, c, want)
 		}
 	}
-	step("", 0, ui.CursorText, "a shell")
-	step("\x1b[?1000h\x1b[?1006h", 0, ui.CursorDefault, "a program taking the mouse")
-	step("", ui.Shift, ui.CursorText, "Shift over a program taking the mouse")
-	step("", 0, ui.CursorDefault, "Shift let go of")
-	step("\x1b]22;pointer\x07", 0, ui.CursorPointer, "OSC 22 pointer")
-	step("\x1b]22;col-resize\x07", 0, ui.CursorResizeColumn, "OSC 22 col-resize")
-	step("\x1b[?1000l\x1b[?1006l", 0, ui.CursorText, "the mouse given back")
-	step("\x1b]22;crosshair\x07", 0, ui.CursorCrosshair, "OSC 22 without the mouse")
-	step("\x1b]22;\x07", 0, ui.CursorText, "OSC 22 reset, to the I-beam")
+	step("", 0, style.CursorText, "a shell")
+	step("\x1b[?1000h\x1b[?1006h", 0, style.CursorDefault, "a program taking the mouse")
+	step("", ui.Shift, style.CursorText, "Shift over a program taking the mouse")
+	step("", 0, style.CursorDefault, "Shift let go of")
+	step("\x1b]22;pointer\x07", 0, style.CursorPointer, "OSC 22 pointer")
+	step("\x1b]22;col-resize\x07", 0, style.CursorResizeColumn, "OSC 22 col-resize")
+	step("\x1b[?1000l\x1b[?1006l", 0, style.CursorText, "the mouse given back")
+	step("\x1b]22;crosshair\x07", 0, style.CursorCrosshair, "OSC 22 without the mouse")
+	step("\x1b]22;\x07", 0, style.CursorText, "OSC 22 reset, to the I-beam")
 }
 
 // sizedPipe is a pipe told the size, as a server's connection is.
@@ -3040,8 +3041,8 @@ func TestUseTheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	light := &Theme{Foreground: ui.Hex("#202020"), Background: ui.Hex("#fafafa"), Cursor: ui.Hex("#ff0000")}
-	light.Palette[1] = ui.Hex("#cd3131")
+	light := &Theme{Foreground: style.Hex("#202020"), Background: style.Hex("#fafafa"), Cursor: style.Hex("#ff0000")}
+	light.Palette[1] = style.Hex("#cd3131")
 	server.UseTheme(light)
 	server.Feed([]byte("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[?996n"))
 	want := "\x1b]10;rgb:2020/2020/2020\x1b\\\x1b]11;rgb:fafa/fafa/fafa\x1b\\\x1b]12;rgb:ffff/0000/0000\x1b\\\x1b]4;1;rgb:cdcd/3131/3131\x1b\\\x1b[?997;2n"
@@ -3090,10 +3091,10 @@ func TestPaddingPartialRows(t *testing.T) {
 	pad := strings.Repeat(" ", term.v.cols)
 	term.Feed([]byte("\x1b[?1049h\x1b[H \x1b[44m Current \x1b[0m \x1b[47m Gists \x1b[0m\x1b[3;1H┃\x1b[47m" + pad[1:] + "\x1b[0m"))
 	tt.Frame()
-	at := func(x, y float32) ui.Color {
+	at := func(x, y float32) style.Color {
 		s := term.v.scale
 		c := tt.Image().RGBAAt(int(x*s), int(y*s))
-		return ui.RGB(c.R, c.G, c.B)
+		return style.RGB(c.R, c.G, c.B)
 	}
 	x, _ := cellCenter(term, 3, 0)
 	_, y2 := cellCenter(term, 0, 2)
@@ -3160,16 +3161,16 @@ func TestTransparentProgramBackground(t *testing.T) {
 	}
 	defer term.Close()
 	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(0, 0, 255)}).Children(func() { View(c, term).Style(fill) })
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 0, 255)}).Children(func() { View(c, term).Style(fill) })
 	}, 400, 200)
-	at := func() ui.Color {
+	at := func() style.Color {
 		c := tt.Image().RGBAAt(int(300*term.v.scale), int(150*term.v.scale))
-		return ui.RGB(c.R, c.G, c.B)
+		return style.RGB(c.R, c.G, c.B)
 	}
-	red, blue := ui.RGB(255, 0, 0), ui.RGB(0, 0, 255)
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	for _, c := range []struct {
 		label, out string
-		want       ui.Color
+		want       style.Color
 	}{
 		{"at the start", "", blue},
 		{"set", "\x1b]11;#ff0000\x07", red},

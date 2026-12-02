@@ -4,6 +4,8 @@ import (
 	"image"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // countPixels counts the pixels of img in r that match, and the most in
@@ -27,10 +29,10 @@ func isRed(r, g, b uint8) bool  { return r > 200 && g < 80 && b < 80 }
 func isBlue(r, g, b uint8) bool { return b > 200 && r < 80 && g < 80 }
 
 func TestRichText(t *testing.T) {
-	red, blue := RGB(255, 0, 0), RGB(0, 0, 255)
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(10), Gap: 10, Align: Start}).Children(func() {
-			RichText(c, Spans{{Text: "plain "}, {Text: "RED", Style: Style{TextColor: red, FontSize: 30, FontWeight: Bold}}}).Label("rich")
+		Column(c).Style(Style{Padding: style.Pad(10), Gap: 10, Align: style.Start}).Children(func() {
+			RichText(c, Spans{{Text: "plain "}, {Text: "RED", Style: Style{TextColor: red, FontSize: 30, FontWeight: style.Bold}}}).Label("rich")
 			RichText(c, Spans{{Text: "under", Style: Style{Underline: true, TextColor: blue}}, {Text: " over"}}).Label("lined")
 			Text(c, "plain RED").Label("text")
 		})
@@ -80,7 +82,7 @@ func TestRichTextFollowsSpans(t *testing.T) {
 func TestRichTextLinks(t *testing.T) {
 	clicked := 0
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(10), Align: Start}).Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
 			RichText(c, Spans{
 				{Text: "Read "},
 				{Text: "the guide", Link: "https://example.com/guide"},
@@ -103,7 +105,7 @@ func TestRichTextLinks(t *testing.T) {
 		t.Errorf("a click on plain text opened %v, clicked %d", tt.OpenedURLs(), clicked)
 	}
 	tt.MoveTo(at(7))
-	if tn.hover != 1 || tt.h.cursor != CursorPointer {
+	if tn.hover != 1 || tt.h.cursor != style.CursorPointer {
 		t.Errorf("over the link: hover %d, cursor %v", tn.hover, tt.h.cursor)
 	}
 	tt.ClickAt(at(7))
@@ -115,7 +117,7 @@ func TestRichTextLinks(t *testing.T) {
 		t.Errorf("the run with OnClick ran %d times", clicked)
 	}
 	tt.MoveTo(at(1))
-	if tn.hover != -1 || tt.h.cursor == CursorPointer {
+	if tn.hover != -1 || tt.h.cursor == style.CursorPointer {
 		t.Errorf("off the link: hover %d, cursor %v", tn.hover, tt.h.cursor)
 	}
 	// A press on the link and a release off it opens nothing.
@@ -129,7 +131,7 @@ func TestRichTextLinks(t *testing.T) {
 // repaints the text, and lays out nothing.
 func TestRichTextHoverRepaintsOnly(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Align: Start}).Children(func() {
+		Column(c).Style(Style{Align: style.Start}).Children(func() {
 			RichText(c, Spans{{Text: "a "}, {Text: "link", Link: "https://example.com"}}).Label("para")
 		})
 	}, 400, 100)
@@ -147,9 +149,9 @@ func TestTextColorRepaints(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Text(c, "hello").Style(func() Style {
 			if red.Get() {
-				return Style{TextColor: RGB(255, 0, 0)}
+				return Style{TextColor: style.RGB(255, 0, 0)}
 			}
-			return Style{TextColor: RGB(0, 0, 255)}
+			return Style{TextColor: style.RGB(0, 0, 255)}
 		})
 	}, 100, 40)
 	red.Set(true)
@@ -166,7 +168,7 @@ func TestTextColorRepaints(t *testing.T) {
 func TestLink(t *testing.T) {
 	clicked := false
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Align: Start, Gap: 8}).Children(func() {
+		Column(c).Style(Style{Align: style.Start, Gap: 8}).Children(func() {
 			Link(c, "Docs", "https://example.com/docs")
 			Link(c, "Undo", "").OnClick(func() { clicked = true })
 		})
@@ -257,7 +259,7 @@ func TestSelectableText(t *testing.T) {
 	if tn.caret != tn.anchor {
 		t.Error("the selection stays as another element takes the focus")
 	}
-	if c := tt.e.style(id).Cursor; c != CursorText {
+	if c := tt.e.style(id).Cursor; c != style.CursorText {
 		t.Errorf("cursor %v over selectable text", c)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // Router keeps the history of the pages of a window, or of a part of one,
@@ -466,7 +467,9 @@ type routePage struct {
 }
 
 // pageStyle returns the style of the element holding a page.
-func pageStyle() Style { return Style{Grow: 1, AlignSelf: Stretch, MinWidth: Px(0), MinHeight: Px(0)} }
+func pageStyle() Style {
+	return Style{Grow: 1, AlignSelf: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+}
 
 // View shows the page shown with fn, in a column taking the room it is
 // given, and returns the column. fn runs once for each page, as it first
@@ -720,7 +723,7 @@ func historyButton(c *Context, r *Router, d int) Element {
 	if d > 0 {
 		label, can, dir = "Forward", r.CanGoForward, chevronRight
 	}
-	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
+	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
 	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })

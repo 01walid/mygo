@@ -4,13 +4,15 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // popoverApp is a view with a button toggling a popover, and others
 // around it.
 func popoverApp(open *Signal[bool], clicks *[]string) func(c *Context) {
 	return func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20), Gap: 10, Align: Start}).Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
 			Row(c).Style(Style{Gap: 200}).Children(func() {
 				more := Button(c, "More").OnClick(func() { open.Set(!open.Peek()) })
 				Popover(c, more, open, func(panel Element) {
@@ -95,7 +97,7 @@ func TestPopoverOnlyMakesItsNodes(t *testing.T) {
 func TestPopoverFlips(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Height: Fill, Justify: JustifyEnd, Align: End}).Children(func() {
+		Column(c).Style(Style{Height: style.Fill, Justify: style.End, Align: style.End}).Children(func() {
 			b := Button(c, "Anchor")
 			Popover(c, b, open, func(panel Element) {
 				panel.Style(Style{Width: 200, Height: 100}).Label("Panel")
@@ -210,7 +212,7 @@ func TestAlertDialog(t *testing.T) {
 
 func TestTooltip(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Padding: Pad(60, 20), Gap: 0, Align: Start}).Children(func() {
+		Row(c).Style(Style{Padding: style.Pad(60, 20), Gap: 0, Align: style.Start}).Children(func() {
 			Button(c, "Save").Tooltip("Saves the file")
 			Button(c, "Open").Tooltip("Opens a file")
 			Button(c, "Plain")
@@ -265,7 +267,7 @@ func TestTooltip(t *testing.T) {
 
 func TestTooltipInnermostAndDisabled(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(60, 20), Align: Start}).Tooltip("Outer tip").Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Tooltip("Outer tip").Children(func() {
 			Button(c, "Commit").Disabled(true).Tooltip("Stage changes to commit them")
 			Text(c, "plain text")
 		})
@@ -291,7 +293,7 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 		th := *c.Theme()
 		th.TooltipDelay = 200 * time.Millisecond
 		c.SetTheme(&th)
-		Column(c).Style(Style{Padding: Pad(60, 20), Align: Start}).Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
 			for i := range 100 {
 				Button(c, "b"+string(rune('a'+i%26))+string(rune('a'+i/26)))
 			}
@@ -317,7 +319,7 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(40)}).Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(40)}).Children(func() {
 			Button(c, "row").Tooltip("A row's tooltip")
 		})
 		Dialog(c, open, func(panel Element) {
@@ -353,7 +355,7 @@ func TestListInDialogFollowsItems(t *testing.T) {
 			shown := NewSignalFunc([]string{"a", "b", "c"}, nil)
 			List(c, shown, func(s string) string { return s }, func(c *Context, s string, r ListRow) {
 				Text(c, "row "+s)
-			}).Style(Style{Height: Px(200)})
+			}).Style(Style{Height: style.Px(200)})
 			Effect(func() {
 				if x := q.Get(); x != "" {
 					Untrack(func() struct{} { shown.Set([]string{"x", "y"}); return struct{}{} })

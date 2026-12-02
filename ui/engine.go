@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // engine is a window's retained interface: its nodes, styles and what
@@ -69,7 +70,7 @@ type engine struct {
 	pointer      Point
 	pointerIn    bool
 	mods         Modifiers
-	cursor       Cursor
+	cursor       style.Cursor
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
@@ -226,7 +227,7 @@ var newTouch func(e *engine) toucher
 type host interface {
 	requestFrame()
 	present(s *scene.Scene)
-	setCursor(c Cursor)
+	setCursor(c style.Cursor)
 	setTextInput(t platform.TextInputState)
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
@@ -279,7 +280,7 @@ func newEngine(h host) *engine {
 	e.tcache = append(e.tcache, textCache{})
 	e.ext = append(e.ext, nil)
 	e.root = e.alloc(kindBox)
-	root := e.styles.intern(Style{Width: Fill, Height: Fill, Background: Palette.Background, TextColor: Palette.Text})
+	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e, parent: e.root}
@@ -795,7 +796,7 @@ func Column(c *Context) Element { return c.add(kindBox) }
 
 // Row returns an element laying its children out side by side.
 func Row(c *Context) Element {
-	return c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center})
+	return c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center})
 }
 
 // Spacer returns an element taking the room left in its parent.

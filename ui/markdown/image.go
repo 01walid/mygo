@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -113,7 +114,7 @@ func (st *viewState) image(c *ui.Context, url string) ui.Reader[ui.ImageSource] 
 func (st *viewState) images(c *ui.Context, r *blockRow) {
 	th := &st.th
 	label := l10n.In(c.Locale()).Image()
-	ui.Column(c).Style(ui.Style{Gap: th.em(0.5), Align: ui.Start}).Children(func() {
+	ui.Column(c).Style(ui.Style{Gap: th.em(0.5), Align: style.Start}).Children(func() {
 		ui.For(c, r.imgs, func(ref imageRef) imageRef { return ref }, func(c *ui.Context, ref imageRef) {
 			var src ui.Reader[ui.ImageSource]
 			if !ref.pending {
@@ -122,7 +123,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			ui.Show(c, func() bool { return src != nil && src.Get() != nil }, func() {
 				s := src.Get()
 				img := ui.Image(c, s).Fit(ui.Contain)
-				img.Style(ui.Style{MaxWidth: ui.Percent(100), Radius: th.em(0.3)}).Label(ref.alt)
+				img.Style(ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}).Label(ref.alt)
 				if ref.title != "" {
 					img.Tooltip(ref.title)
 				}
@@ -131,7 +132,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 				if text == "" {
 					text = label
 				}
-				ui.Row(c).Style(ui.Style{Padding: ui.Pad(th.em(0.5), th.em(0.75)), Radius: th.em(0.3), Background: th.CodeBackground}).
+				ui.Row(c).Style(ui.Style{Padding: style.Pad(th.em(0.5), th.em(0.75)), Radius: th.em(0.3), Background: th.CodeBackground}).
 					Role(ui.RoleImage).Label(ref.alt).Children(func() {
 					ui.Text(c, text).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875)})
 				})

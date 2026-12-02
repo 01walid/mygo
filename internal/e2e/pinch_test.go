@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ func TestPinchZooms(t *testing.T) {
 		ui.Box(c).Style(fill).OnPinch(func(p ui.Pinch) {
 			missed.Store(&zoom{p.X, p.Y, p.Scale})
 		}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 40, Top: 30, Width: 200, Height: 120}).OnPinch(func(p ui.Pinch) {
+			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 40, Top: 30, Width: 200, Height: 120}).OnPinch(func(p ui.Pinch) {
 				z := zoom{p.X, p.Y, p.Scale}
 				if last := got.Load(); last != nil {
 					z.scale *= last.scale

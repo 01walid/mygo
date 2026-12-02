@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // liveRows is the frame-cost fixture: n rows, none virtualized, each a
@@ -22,11 +24,11 @@ func newLiveRows(n int) *liveRows {
 }
 
 func (v *liveRows) view(c *Context) {
-	Column(c).Style(Style{Width: Fill, Height: Fill}).Children(func() {
+	Column(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 		TextInput(c, v.query).Placeholder("Search")
 		ScrollView(c).Children(func() {
 			for _, l := range v.labels {
-				Row(c).Style(Style{Gap: 8, Padding: Pad(4, 8)}).Children(func() {
+				Row(c).Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
 					Text(c, l).Style(Style{Grow: 1})
 					Button(c, "Open")
 				})

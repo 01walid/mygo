@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -93,7 +94,7 @@ func TestNativeFlyoutClickKeepsKeyboard(t *testing.T) {
 	eventually(t, "the parent focused", parent.IsFocused)
 	anchor := mygo.Rectangle{X: 10, Y: 10, Width: 20, Height: 20}
 	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: anchor, Width: 200, Height: 120, Content: ui.View(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 204, 0)}).
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 204, 0)}).
 			OnClick(func() { clicks.Add(1) }).Draw(countFrames(&frames))
 	})})
 	defer fl.Destroy()

@@ -18,6 +18,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/permissionflow"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,14 +49,14 @@ type model struct {
 }
 
 var (
-	fill    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	header  = ui.Style{Padding: ui.Pad(16, 16, 8, 16), Gap: 4}
-	title   = ui.Style{FontSize: 20, FontWeight: ui.Bold}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	list    = ui.Style{Padding: ui.Pad(0, 16, 16, 16), Gap: 8}
-	card    = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(10, 12), Align: ui.Center, Radius: 8, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	name    = ui.Style{FontWeight: ui.Bold}
-	empty   = ui.Style{Grow: 1, Align: ui.Center, Justify: ui.JustifyCenter}
+	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
+	header  = ui.Style{Padding: s.Pad(16, 16, 8, 16), Gap: 4}
+	title   = ui.Style{FontSize: 20, FontWeight: s.Bold}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	list    = ui.Style{Padding: s.Pad(0, 16, 16, 16), Gap: 8}
+	card    = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(10, 12), Align: s.Center, Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	name    = ui.Style{FontWeight: s.Bold}
+	empty   = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center}
 	details = ui.Style{Grow: 1, Gap: 2}
 )
 
@@ -92,13 +93,13 @@ func (m *model) rowView(c *ui.Context, r *row) {
 				return r.state.Get().status.String()
 			})
 			status.Style(func() ui.Style {
-				s := r.state.Get()
-				color := ui.Palette.TextMuted
+				st := r.state.Get()
+				color := s.Palette.TextMuted
 				switch {
-				case s.err != nil:
-					color = ui.Palette.Danger
-				case s.status == permissionflow.Granted:
-					color = ui.Palette.Success
+				case st.err != nil:
+					color = s.Palette.Danger
+				case st.status == permissionflow.Granted:
+					color = s.Palette.Success
 				}
 				return ui.Style{FontSize: 12, TextColor: color}
 			})

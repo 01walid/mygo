@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -300,7 +301,7 @@ func TestFlyoutWebViewEscape(t *testing.T) {
 	fl, fw := testFlyout(t, FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func(c *ui.Context) {
 		ui.Dynamic(c, func() {
 			if v := view.Get(); v != nil {
-				ui.WebView(c, v).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+				ui.WebView(c, v).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 			}
 		})
 	})})

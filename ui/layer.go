@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // A layer is a root of elements above the window's content: a popover, a
@@ -93,7 +94,7 @@ const (
 // the window.
 type Placement struct {
 	Side   Side
-	Align  Align
+	Align  style.Align
 	Offset float32
 }
 
@@ -312,9 +313,9 @@ func (e *engine) layoutLayer(l *layer) {
 	along := func(start, size, length, room float32) float32 {
 		var v float32
 		switch l.place.Align {
-		case Center:
+		case style.Center:
 			v = start + size/2 - length/2
-		case End:
+		case style.End:
 			v = start + size - length
 		default:
 			v = start

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,7 +50,7 @@ func env(name string, fallback int) int {
 // and has step take the scene's step before it (Context.Post), so that
 // every frame of the run shows a change.
 func (r *recorder) view(c *ui.Context, step func()) {
-	ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Width: 1, Height: 1}).
+	ui.Box(c).Style(ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Width: 1, Height: 1}).
 		Draw(func(p *ui.Painter, _ ui.Rect) {
 			if r.tick() {
 				p.AnimationFrame()
@@ -108,10 +109,10 @@ func inc(n int) int { return n + 1 }
 func dec(n int) int { return n - 1 }
 
 var (
-	fill   = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	center = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 16}
-	big    = ui.Style{FontSize: 56, FontWeight: ui.Bold}
-	row    = ui.Style{Direction: ui.Horizontal, Gap: 8}
+	fill   = ui.Style{Width: s.Fill, Height: s.Fill}
+	center = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+	big    = ui.Style{FontSize: 56, FontWeight: s.Bold}
+	row    = ui.Style{Direction: s.Horizontal, Gap: 8}
 	square = ui.Style{Width: 44}
 )
 
@@ -129,12 +130,12 @@ func counter(c *ui.Context) {
 }
 
 var (
-	listRow  = ui.Style{Direction: ui.Horizontal, Height: 40, Padding: ui.Pad(0, 12), Gap: 12, Align: ui.Center}
+	listRow  = ui.Style{Direction: s.Horizontal, Height: 40, Padding: s.Pad(0, 12), Gap: 12, Align: s.Center}
 	grow     = ui.Style{Grow: 1}
 	itemText = ui.Style{FontSize: 13, NoWrap: true}
-	itemSub  = ui.Style{FontSize: 11, TextColor: ui.Palette.TextMuted, NoWrap: true}
-	listRows = ui.Style{Padding: ui.Pad(0), Radius: 0, Gap: 0}
-	bare     = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(0)}
+	itemSub  = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted, NoWrap: true}
+	listRows = ui.Style{Padding: s.Pad(0), Radius: 0, Gap: 0}
+	bare     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(0)}
 )
 
 // list: 100,000 rows of text, scrolling 8 DIPs a frame. The list makes
@@ -162,12 +163,12 @@ func list(rec *recorder) func(c *ui.Context) {
 }
 
 var (
-	cell     = ui.Style{Width: 40, Height: 20, Align: ui.Center, Justify: ui.JustifyCenter}
-	cellText = ui.Style{FontSize: 11, TextColor: ui.RGB(0x10, 0x10, 0x10), NoWrap: true}
-	cellRow  = ui.Style{Direction: ui.Horizontal}
-	low      = cell.With(ui.Style{Background: ui.RGB(0xf6, 0xc9, 0xc4)})
-	mid      = cell.With(ui.Style{Background: ui.RGB(0xf4, 0xe8, 0xb8)})
-	high     = cell.With(ui.Style{Background: ui.RGB(0xc6, 0xe9, 0xc8)})
+	cell     = ui.Style{Width: 40, Height: 20, Align: s.Center, Justify: s.Center}
+	cellText = ui.Style{FontSize: 11, TextColor: s.RGB(0x10, 0x10, 0x10), NoWrap: true}
+	cellRow  = ui.Style{Direction: s.Horizontal}
+	low      = cell.With(ui.Style{Background: s.RGB(0xf6, 0xc9, 0xc4)})
+	mid      = cell.With(ui.Style{Background: s.RGB(0xf4, 0xe8, 0xb8)})
+	high     = cell.With(ui.Style{Background: s.RGB(0xc6, 0xe9, 0xc8)})
 )
 
 // grid: 600 cells of a live dashboard, each changing every frame. Each
@@ -204,7 +205,7 @@ func cellStyle(v float64) ui.Style {
 }
 
 var (
-	page      = ui.Style{Gap: 8, Padding: ui.Pad(12)}
+	page      = ui.Style{Gap: 8, Padding: s.Pad(12)}
 	paragraph = ui.Style{FontSize: 13}
 )
 
@@ -217,7 +218,7 @@ func document(rec *recorder, paragraphs []string) func(c *ui.Context) {
 		ui.ScrollView(c).Style(fill).Children(func() {
 			ui.Column(c).Style(func() ui.Style {
 				width := float32(math.Round(600 + 150*math.Sin(float64(frame.Get())/30)))
-				return page.With(ui.Style{Width: ui.Length(width)})
+				return page.With(ui.Style{Width: s.Length(width)})
 			}).Children(func() {
 				for _, p := range paragraphs {
 					ui.Text(c, p).Style(paragraph)

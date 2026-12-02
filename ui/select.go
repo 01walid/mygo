@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // readList returns the items of a ListValue as they are now.
@@ -23,7 +24,7 @@ func readList[T any, V ListValue[T]](v V) []T {
 
 // selectStyle is the look of a select's button.
 func selectStyle() Style {
-	return buttonStyle.With(Style{Justify: JustifyStart, MinWidth: 120, Padding: Pad(5, 8, 5, 10)})
+	return buttonStyle.With(Style{Justify: style.Start, MinWidth: 120, Padding: style.Pad(5, 8, 5, 10)})
 }
 
 // Select returns a drop-down choosing one of options into selected: a
@@ -81,7 +82,7 @@ func Select[V ListValue[string]](c *Context, selected *Signal[string], options V
 		open.Set(true)
 		dm.show(keys && hi < 0)
 		// As wide as the select at least.
-		dm.panel.Style(Style{MinWidth: Px(e.n(id).w)})
+		dm.panel.Style(Style{MinWidth: style.Px(e.n(id).w)})
 	}
 	OnCleanup(func() {
 		if dm != nil {
@@ -175,7 +176,7 @@ func Combobox[V ListValue[string]](c *Context, selected *Signal[string], options
 		dm.hi = NewSignal(hi)
 		open.Set(true)
 		dm.show(false)
-		dm.panel.Style(Style{MinWidth: Px(e.n(input.id).w)})
+		dm.panel.Style(Style{MinWidth: style.Px(e.n(input.id).w)})
 		if hi >= 0 {
 			dm.setHi(hi, true)
 		}

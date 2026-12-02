@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo/internal/media"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -225,7 +226,7 @@ func TestEndsWithoutPicture(t *testing.T) {
 			t.Cleanup(p.Close)
 			p.SetMuted(true)
 			p.SetLoop(loop)
-			tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Style(ui.Style{Width: ui.Px(64), Height: ui.Px(48)}) }, 64, 48)
+			tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Style(ui.Style{Width: style.Px(64), Height: style.Px(48)}) }, 64, 48)
 			wait.Until(t, "an error", func() bool {
 				tt.Frame()
 				if p.Ready() {

@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/internal/reactive"
 	"hash/maphash"
 	"math"
 	"slices"
@@ -9,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,7 +72,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	default:
 		label = ed.texts.CodeEditor()
 	}
-	root := ui.Box(c).Style(ui.Style{Overflow: ui.Clip, Cursor: ui.CursorText}).Role(ui.RoleTextField).Label(label)
+	root := ui.Box(c).Style(ui.Style{Overflow: style.Clip, Cursor: style.CursorText}).Role(ui.RoleTextField).Label(label)
 	// A read-only editor is a client too, which input methods leave
 	// (ReadOnly), for the pointer's cursor (PointerCursor).
 	root.TextInputClient(ed)
@@ -593,8 +594,8 @@ func (h *hasher) bool(b bool) {
 		h.int(0)
 	}
 }
-func (h *hasher) color(c ui.Color) { h.int(int(c.R) | int(c.G)<<8 | int(c.B)<<16 | int(c.A)<<24) }
-func (h *hasher) sum() uint64      { return h.h.Sum64() }
+func (h *hasher) color(c style.Color) { h.int(int(c.R) | int(c.G)<<8 | int(c.B)<<16 | int(c.A)<<24) }
+func (h *hasher) sum() uint64         { return h.h.Sum64() }
 
 // rowKey hashes what the row of line paints: its text and tokens, the
 // look of the editor, and what of the selections, matches, brackets,
@@ -829,7 +830,7 @@ func (ed *editor) onPointer(ev ui.PointerEvent) {
 
 // PointerCursor hears the pointer move over the editor unpressed, and
 // tells the cursor to show there (ui.TextInputClient).
-func (ed *editor) PointerCursor(x, y float32) ui.Cursor {
+func (ed *editor) PointerCursor(x, y float32) style.Cursor {
 	if ed.c == nil {
 		// Unmounted, as a diff's side its layout no longer shows.
 		return 0
@@ -841,11 +842,11 @@ func (ed *editor) PointerCursor(x, y float32) ui.Cursor {
 	ed.armHover()
 	switch {
 	case ed.link[1] > ed.link[0]:
-		return ui.CursorPointer
+		return style.CursorPointer
 	case ed.region == regionText:
-		return ui.CursorText
+		return style.CursorText
 	}
-	return ui.CursorDefault
+	return style.CursorDefault
 }
 
 func (ed *editor) onScroll(dx, dy float32) bool {

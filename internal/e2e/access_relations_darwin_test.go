@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +21,7 @@ func TestAccessDescribedByErrorMessageSearch(t *testing.T) {
 	var frames atomic.Int32
 	query := ui.NewSignal("")
 	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
 			ui.TextInput(c, query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch })
 		})
 	}

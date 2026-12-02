@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,7 +27,7 @@ func preparedBlocksDiff(t testing.TB, layout DiffLayout, n int) (*DiffState, *te
 	}
 	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(strings.Join(lines, "\n") + "\n"), Layout: layout,
 		ContextLines: -1, Annotations: anns}
-	d.RenderAnnotation = func(c *ui.Context, a DiffAnnotation) { ui.Box(c).Style(ui.Style{Height: ui.Px(a.Height)}) }
+	d.RenderAnnotation = func(c *ui.Context, a DiffAnnotation) { ui.Box(c).Style(ui.Style{Height: style.Px(a.Height)}) }
 	tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(fillStyle) }, 1000, 600)
 	tt.Frame()
 	for i := 0; tt.FramePending(); i++ {

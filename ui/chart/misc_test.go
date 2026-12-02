@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +15,7 @@ func TestRuleX(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		Plot(c, Axes{}, func(area ui.Element) {
 			RuleX(c, 0.5, 4).Label("rule")
-		}).Style(ui.Style{Width: ui.Px(400), Height: ui.Px(200)})
+		}).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
 	}, 400, 200)
 	tt.Frame()
 	if b, ok := tt.Find("rule"); !ok {

@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,7 +17,7 @@ import (
 // binding, which runs again for each frame made.
 //
 //	ui.Text(c, "Hello").Style(func() ui.Style {
-//		return ui.Style{Opacity: ui.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
+//		return ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
 //	})
 //
 // Interpolate and Spring turn the frame into positions, opacities and
@@ -165,7 +166,7 @@ func (f Frame) Sequence(c *ui.Context, from, count int, view func(f Frame)) {
 }
 
 // layer is the style of Layer.
-var layer = ui.Style{Position: ui.Absolute, Top: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0), Left: ui.Px(0)}
+var layer = ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)}
 
 // Layer returns a box filling its parent, laid out apart from its
 // siblings, over those before it: for what overlaps, as the layers of a
@@ -270,7 +271,7 @@ func Interpolate(x float64, in, out []float64, o ...Interpolation) float64 {
 
 // InterpolateColor maps x from in to the colors out as Interpolate maps
 // it to numbers, mixing them in sRGB, outside in's range clamped.
-func InterpolateColor(x float64, in []float64, out []ui.Color, o ...Interpolation) ui.Color {
+func InterpolateColor(x float64, in []float64, out []style.Color, o ...Interpolation) style.Color {
 	if len(in) < 2 || len(in) != len(out) {
 		panic("render: InterpolateColor takes as many inputs as outputs, two at least")
 	}

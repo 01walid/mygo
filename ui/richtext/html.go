@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -279,7 +280,7 @@ func writeRun(b *strings.Builder, r Run) {
 }
 
 // cssColor returns c as CSS.
-func cssColor(c ui.Color) string {
+func cssColor(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
@@ -295,10 +296,10 @@ func cssFamily(f string) string {
 }
 
 // parseCSSColor reads a CSS color: #rgb, #rrggbb, rgb() and rgba().
-func parseCSSColor(s string) (ui.Color, bool) {
+func parseCSSColor(s string) (style.Color, bool) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" || s == "transparent" || s == "inherit" || s == "initial" {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	if strings.HasPrefix(s, "#") {
 		h := s[1:]
@@ -306,16 +307,16 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 		}
 		if len(h) != 6 && len(h) != 8 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		v, err := strconv.ParseUint(h, 16, 32)
 		if err != nil {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		if len(h) == 8 {
-			return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
+			return style.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
 		}
-		return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+		return style.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 	}
 	if inner, ok := strings.CutPrefix(s, "rgba("); ok {
 		s = "rgb(" + inner
@@ -324,14 +325,14 @@ func parseCSSColor(s string) (ui.Color, bool) {
 		inner = strings.TrimSuffix(inner, ")")
 		parts := strings.FieldsFunc(inner, func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(parts) < 3 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		var c [4]float64
 		c[3] = 1
 		for i, p := range parts[:min(len(parts), 4)] {
 			f, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
 			if err != nil {
-				return ui.Color{}, false
+				return style.Color{}, false
 			}
 			if strings.HasSuffix(p, "%") {
 				f = f / 100 * 255
@@ -342,11 +343,11 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			c[i] = f
 		}
 		if c[3] <= 0 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
-		return ui.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
+		return style.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 // htmlBuilder builds a Text from the nodes of an HTML document.

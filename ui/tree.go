@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // treeEntry is an item of a tree that shows, as a row of its list: its
@@ -16,8 +17,8 @@ type treeEntry[T any] struct {
 
 // The look of trees.
 var (
-	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: Pad(3, 6)})
-	treeArrowStyle = Style{Width: 14, NoShrink: true, FontSize: 10, TextColor: Palette.TextMuted, TextAlign: AlignCenter}
+	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(3, 6)})
+	treeArrowStyle = Style{Width: 14, NoShrink: true, FontSize: 10, TextColor: style.Palette.TextMuted, TextAlign: style.Center}
 )
 
 // treeIndent is how far each level of a tree is indented.
@@ -107,7 +108,7 @@ func Tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) 
 		// The indentation and the arrow, apart from the row's gap.
 		Row(c).Style(Style{NoShrink: true}).Children(func() {
 			if d := r.item.depth; d > 0 {
-				Box(c).Style(Style{Width: Px(float32(d) * treeIndent)})
+				Box(c).Style(Style{Width: style.Px(float32(d) * treeIndent)})
 			}
 			treeArrow(c, t, r)
 		})

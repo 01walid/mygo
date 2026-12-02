@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,14 +23,14 @@ func TestInputRegion(t *testing.T) {
 		e.Draw(func(*ui.Painter, ui.Rect) { drawn.Add(1) })
 	}
 	back := newWindow(t, mygo.WindowOptions{Title: "Behind", X: 120, Y: 120, Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
-		counted(&behind, ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(240, 240, 240)}))
+		counted(&behind, ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(240, 240, 240)}))
 	})})
 	front := newWindow(t, mygo.WindowOptions{Title: "Pet", X: 120, Y: 120, Width: 320, Height: 240, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(func(c *ui.Context) {
 		clearBackground(c)
 		root := ui.Box(c).Style(fill)
 		counted(&pet, root)
 		root.Children(func() {
-			counted(&character, ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 20, Top: 30, Width: 60, Height: 50, Background: ui.RGB(220, 30, 40)}))
+			counted(&character, ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 20, Top: 30, Width: 60, Height: 50, Background: style.RGB(220, 30, 40)}))
 		})
 	})})
 	eventually(t, "both windows drawn", func() bool { return back.IsVisible() && front.IsVisible() && drawn.Load() >= 3 })

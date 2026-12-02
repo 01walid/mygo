@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 )
@@ -17,7 +18,7 @@ type scatterPoint struct{ weight, use float64 }
 var (
 	chartMonths = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 	// chartColors color the series, in light and dark windows alike.
-	chartColors = []ui.Color{ui.Hex("#3b82f6"), ui.Hex("#10b981"), ui.Hex("#f59e0b"), ui.Hex("#ec4899")}
+	chartColors = []s.Color{s.Hex("#3b82f6"), s.Hex("#10b981"), s.Hex("#f59e0b"), s.Hex("#ec4899")}
 	// The visits of the stacked areas, by week, from three sources.
 	chartSources = []string{"Search", "Social", "Direct"}
 	chartVisits  = [][]float64{
@@ -55,12 +56,12 @@ func newScatter() [3][]scatterPoint {
 }
 
 var (
-	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: ui.Palette.TextMuted}
+	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
 	plot200   = ui.Style{Height: 200}
-	chartCard = ui.Style{Width: 340, MinWidth: ui.Px(0)}
-	legendRow = ui.Style{Direction: ui.Horizontal, Gap: 14}
+	chartCard = ui.Style{Width: 340, MinWidth: s.Px(0)}
+	legendRow = ui.Style{Direction: s.Horizontal, Gap: 14}
 	swatch    = ui.Style{Width: 10, Height: 10, Radius: 3}
-	chartsRow = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
+	chartsRow = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
 )
 
 // axisLabel is the look of the labels of the charts' axes.
@@ -156,12 +157,12 @@ func (g *gallery) salesChart(c *ui.Context) {
 			gridLines(area, nil, ticks)
 			for i := range chartMonths {
 				ui.Box(c).Style(func() ui.Style {
-					fill := ui.Palette.Accent
+					fill := s.Palette.Accent
 					if m := month.Get(); m >= 0 && m != i {
-						fill = ui.Palette.Accent.Alpha(0.35)
+						fill = s.Palette.Accent.Alpha(0.35)
 					}
 					return chart.RectStyle(x.Band(i), y.Span(0, sales.Get()[i])).With(ui.Style{Radius: 3, Background: fill,
-						Cursor: ui.CursorPointer, Transition: chartMove})
+						Cursor: s.CursorPointer, Transition: chartMove})
 				}).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
 					OnClick(func() {
 						if month.Peek() == i {
@@ -174,8 +175,8 @@ func (g *gallery) salesChart(c *ui.Context) {
 			ui.Dynamic(c, func() {
 				if i := month.Get(); i >= 0 {
 					v := sales.Get()[i]
-					chart.Anchor(c, x.At(i), y.At(v), ui.Center, ui.End, func() {
-						ui.Text(c, fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)}))
+					chart.Anchor(c, x.At(i), y.At(v), s.Center, s.End, func() {
+						ui.Text(c, fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: s.Bold, Padding: s.Pad(0, 0, 4, 0)}))
 					})
 				}
 			})
@@ -240,8 +241,8 @@ func (g *gallery) liveChart(c *ui.Context) {
 			ui.Dynamic(c, func() {
 				p := pts.Get()
 				if i := selected.Get(); i >= 0 && i < len(p.xs) {
-					chart.RuleX(c, p.xs[i], 1).Style(ui.Style{Background: ui.Palette.TextMuted})
-					chart.Point(c, p.xs[i], p.ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: ui.Palette.Accent, BorderWidth: 2, BorderColor: ui.Palette.Background})
+					chart.RuleX(c, p.xs[i], 1).Style(ui.Style{Background: s.Palette.TextMuted})
+					chart.Point(c, p.xs[i], p.ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: s.Palette.Accent, BorderWidth: 2, BorderColor: s.Palette.Background})
 				}
 			})
 		}).Style(plot200)
@@ -251,7 +252,7 @@ func (g *gallery) liveChart(c *ui.Context) {
 // stackedChart piles three series of areas up, as values or as shares.
 func (g *gallery) stackedChart(c *ui.Context) {
 	stacking := ui.NewSignal(0)
-	ui.Segmented(c, stacking, "Values", "Shares").Label("Stacking").Style(ui.Style{AlignSelf: ui.Start})
+	ui.Segmented(c, stacking, "Values", "Shares").Label("Stacking").Style(ui.Style{AlignSelf: s.Start})
 	weeks := len(chartVisits[0])
 	x := chart.NewLinear(1, float64(weeks))
 	x.Format = func(v float64) string { return fmt.Sprintf("W%.0f", v) }
@@ -324,12 +325,12 @@ func (g *gallery) scatterChart(c *ui.Context) {
 }
 
 var (
-	donutRow   = ui.Style{Direction: ui.Horizontal, Gap: 28, Align: ui.Center}
-	donutMid   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter}
-	donutValue = ui.Style{FontSize: 24, FontWeight: ui.Bold}
+	donutRow   = ui.Style{Direction: s.Horizontal, Gap: 28, Align: s.Center}
+	donutMid   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
+	donutValue = ui.Style{FontSize: 24, FontWeight: s.Bold}
 	donutKeys  = ui.Style{Gap: 8}
 	donutName  = ui.Style{FontSize: 13, Width: 70}
-	donutShare = ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+	donutShare = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
 )
 
 // donutChart divides a ring among platforms, growing the slice under the
@@ -413,7 +414,7 @@ func (g *gallery) latencyChart(c *ui.Context) {
 			gridLines(area, nil, yt)
 			for i, v := range values {
 				xs[i], ys[i] = x.At(i), at(v)
-				chart.Point(c, xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: ui.Palette.Accent}).
+				chart.Point(c, xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: s.Palette.Accent}).
 					Label(labels[i] + " latency").Tooltip(fmt.Sprintf("%s: %g ms", labels[i], v))
 			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {

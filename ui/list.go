@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 const (
@@ -24,11 +25,11 @@ func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
 
 // The look of lists' rows, under the app's RowStyle.
 var (
-	listStyle    = Style{Overflow: Scroll, Grow: 1, Padding: Pad(4)}
-	listRowStyle = Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(4, 8), Radius: 5}
+	listStyle    = Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(4)}
+	listRowStyle = Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), Radius: 5}
 	// Chosen in a collection without the focus, and with it.
-	chosenDim   = Style{Background: Palette.SurfacePressed}
-	chosenFocus = Style{Background: Palette.Accent, TextColor: Palette.AccentText}
+	chosenDim   = Style{Background: style.Palette.SurfacePressed}
+	chosenFocus = Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}
 )
 
 // ListRow is a row of a List, as its row function makes it: what it shows
@@ -267,7 +268,7 @@ func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
 // ScrollTo scrolls the list to show the row of index i at align: Start
 // at the top, End at the bottom, Center in the middle, and 0 as little as
 // shows it whole.
-func (l *ListElement[T, K]) ScrollTo(i int, align Align) {
+func (l *ListElement[T, K]) ScrollTo(i int, align style.Align) {
 	if l.Valid() {
 		l.v.show(i, align)
 	}

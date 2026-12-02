@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ func TestBindingsFollowTheEditor(t *testing.T) {
 	runs := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Style(fillStyle).Children(func() {
-			View(c, st).Style(ui.Style{Width: ui.Fill, Grow: 1})
+			View(c, st).Style(ui.Style{Width: style.Fill, Grow: 1})
 			ui.Text(c, func() string {
 				runs++
 				st.Version()

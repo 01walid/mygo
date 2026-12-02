@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // TextInputRange is a half-open range of UTF-16 code units, the units of
@@ -106,8 +107,10 @@ func (a *clientEditor) client() TextInputClient {
 
 // pointerOver asks the client for the cursor where the pointer is, if it
 // tells one (PointerCursor).
-func (a *clientEditor) pointerOver(x, y float32) Cursor {
-	if pc, ok := a.c.(interface{ PointerCursor(x, y float32) Cursor }); ok {
+func (a *clientEditor) pointerOver(x, y float32) style.Cursor {
+	if pc, ok := a.c.(interface {
+		PointerCursor(x, y float32) style.Cursor
+	}); ok {
 		return pc.PointerCursor(x, y)
 	}
 	return 0

@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
 	"github.com/egoist/mygo/plugins/updater/internal/markdown"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -337,8 +338,8 @@ func TestAppearance(t *testing.T) {
 	light, dark := frontend.Background()
 	for _, c := range []struct {
 		dark bool
-		want ui.Color
-	}{{false, ui.Hex(light)}, {true, ui.Hex(dark)}, {false, ui.Hex(light)}} {
+		want style.Color
+	}{{false, style.Hex(light)}, {true, style.Hex(dark)}, {false, style.Hex(light)}} {
 		tt.SetDark(c.dark)
 		if r, g, b := bg(); r != c.want.R || g != c.want.G || b != c.want.B {
 			t.Errorf("dark %v: background %d,%d,%d, want %v", c.dark, r, g, b, c.want)

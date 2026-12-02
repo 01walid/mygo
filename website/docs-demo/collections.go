@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -78,9 +79,9 @@ func collectionsFileIcon(name string) *ui.SVG {
 
 var (
 	listBoxStyle = framed.With(ui.Style{Height: 196})
-	fileRow      = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center, Grow: 1}
-	fileSize     = ui.Style{FontSize: 12, Opacity: ui.Frac(0.7)}
-	bar          = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Center, AlignSelf: ui.Stretch}
+	fileRow      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center, Grow: 1}
+	fileSize     = ui.Style{FontSize: 12, Opacity: s.Frac(0.7)}
+	bar          = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center, AlignSelf: s.Stretch}
 )
 
 func init() {
@@ -129,7 +130,7 @@ func init() {
 	cols := []ui.TableColumn{
 		{Title: "Name", Sortable: true, MinWidth: 140},
 		{Title: "Kind", Width: 140, Sortable: true},
-		{Title: "Size", Width: 90, Align: ui.End, Sortable: true},
+		{Title: "Size", Width: 90, Align: s.End, Sortable: true},
 	}
 	demo("table", func(c *ui.Context) {
 		files := collectionsFiles()
@@ -181,7 +182,7 @@ func init() {
 	})
 }
 
-var row8 = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
+var row8 = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
 
 // collectionsNode is a file or a folder of the trees' demos.
 type collectionsNode struct {
@@ -247,7 +248,7 @@ func init() {
 	// Grid view: photos in as many columns as fit, chosen.
 	type photo struct {
 		name     string
-		from, to ui.Color
+		from, to s.Color
 	}
 	names := []string{
 		"Beach", "Canyon", "Desert", "Forest", "Glacier", "Harbor", "Island", "Lagoon",
@@ -264,7 +265,7 @@ func init() {
 	}
 	photos := make([]photo, len(names))
 	for i, n := range names {
-		photos[i] = photo{n + ".jpg", ui.Hex(palette[i][0]), ui.Hex(palette[i][1])}
+		photos[i] = photo{n + ".jpg", s.Hex(palette[i][0]), s.Hex(palette[i][1])}
 	}
 	demo("grid-view", func(c *ui.Context) {
 		chosen := ui.NewSet(photos[3].name)
@@ -280,7 +281,7 @@ func init() {
 			ui.Text(c, p.name).Style(photoName)
 		}).CellSize(110, 104).Select(item).SelectMany(chosen).ItemLabel(func(p photo) string { return p.name }).
 			OnActivate(func(p photo) { opened.Set(p.name) }).Label("Photos").
-			Style(framed.With(ui.Style{Height: 236, Gap: 4, Padding: ui.Pad(4)}))
+			Style(framed.With(ui.Style{Height: 236, Gap: 4, Padding: s.Pad(4)}))
 		status(c, func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o
@@ -291,8 +292,8 @@ func init() {
 }
 
 var (
-	photoStyle = ui.Style{Grow: 1, AlignSelf: ui.Stretch}
-	photoName  = ui.Style{NoWrap: true, FontSize: 12, AlignSelf: ui.Center, Padding: ui.Pad(0, 6, 4)}
+	photoStyle = ui.Style{Grow: 1, AlignSelf: s.Stretch}
+	photoName  = ui.Style{NoWrap: true, FontSize: 12, AlignSelf: s.Center, Padding: s.Pad(0, 6, 4)}
 )
 
 // roundRect adds r with its corners rounded by radius to p.

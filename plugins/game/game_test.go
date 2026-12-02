@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,7 +49,7 @@ func gameTester(t *testing.T, g Game, now *time.Time) *ui.Tester {
 	frameTime = func(*ui.Painter) time.Time { return *now }
 	t.Cleanup(func() { frameTime = before })
 	tt := ui.NewTester(func(c *ui.Context) {
-		View(c, g).Style(ui.Style{Width: ui.Px(200), Height: ui.Px(100)})
+		View(c, g).Style(ui.Style{Width: style.Px(200), Height: style.Px(100)})
 		ui.Button(c, "Elsewhere")
 	}, 200, 140)
 	tt.Frame()
@@ -164,11 +165,11 @@ func TestAnyFrameRate(t *testing.T) {
 	}
 }
 
-var red = ui.RGB(255, 0, 0)
+var red = style.RGB(255, 0, 0)
 
 // paint renders what draw paints into a 400×300 view.
 func paint(scale float32, draw func(p *ui.Painter, r ui.Rect)) *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) { ui.Box(c).Style(ui.Style{Width: ui.Px(400), Height: ui.Px(300)}).Draw(draw) }, 400, 300)
+	tt := ui.NewTester(func(c *ui.Context) { ui.Box(c).Style(ui.Style{Width: style.Px(400), Height: style.Px(300)}).Draw(draw) }, 400, 300)
 	tt.SetScale(scale)
 	tt.Frame()
 	return tt

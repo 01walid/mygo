@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/syntax"
 )
@@ -10,10 +11,10 @@ import (
 // DefaultTheme for the window's theme, so that a theme sets only what it
 // changes:
 //
-//	app.md.Theme = &markdown.Theme{Link: ui.Hex("#7c3aed"), CodeFont: "JetBrains Mono"}
+//	app.md.Theme = &markdown.Theme{Link: s.Hex("#7c3aed"), CodeFont: "JetBrains Mono"}
 //
-// Its colors are the window theme's (ui.Palette) by default, and colors of
-// both appearances (ui.LightDark), which follow the window's light or dark
+// Its colors are the window theme's (style.Palette) by default, and colors of
+// both appearances (style.LightDark), which follow the window's light or dark
 // appearance as it paints. Lengths in ems are times the FontSize.
 type Theme struct {
 	// FontSize is the size of body text in DIPs: the window theme's
@@ -31,10 +32,10 @@ type Theme struct {
 	// text, the Text color when zero by default.
 	Text, Muted, Link, Strong Color
 	// StrongWeight is the weight of strong text: 600.
-	StrongWeight ui.Weight
+	StrongWeight style.Weight
 	// LinkWeight is the smallest weight of link text, so links stand out
 	// among prose without lifting strong text down to it: 0 for no floor.
-	LinkWeight ui.Weight
+	LinkWeight style.Weight
 
 	// Code colors code spans, with CodeBackground behind them; CodeSize is
 	// the size of code blocks in ems: 0.875. InlineCodeSize is that of code
@@ -88,13 +89,13 @@ type Theme struct {
 }
 
 // Color is a color of ui.
-type Color = ui.Color
+type Color = style.Color
 
 // HeadingStyle is how headings of one level look.
 type HeadingStyle struct {
 	// Size is their size in ems, and Weight their weight.
 	Size   float32
-	Weight ui.Weight
+	Weight style.Weight
 	// Color colors them: Theme.Text when zero.
 	Color Color
 	// Top and Bottom are the room above and below them in ems, which
@@ -128,9 +129,9 @@ func (cc *CodeColors) color(k syntax.TokenKind) Color {
 
 // DefaultCodeColors returns GitHub's colors of code, light and dark.
 func DefaultCodeColors() *CodeColors {
-	cc := &CodeColors{Text: ui.Palette.Text}
+	cc := &CodeColors{Text: style.Palette.Text}
 	tok := func(k syntax.TokenKind, light, dark string) {
-		cc.Tokens[k].Color = ui.LightDark(ui.Hex(light), ui.Hex(dark))
+		cc.Tokens[k].Color = style.LightDark(style.Hex(light), style.Hex(dark))
 	}
 	tok(syntax.TokenKeyword, "#cf222e", "#ff7b72")
 	tok(syntax.TokenOperator, "#cf222e", "#ff7b72")
@@ -162,7 +163,7 @@ func DefaultCodeColors() *CodeColors {
 // and size, its colors, a code span tinted with its text color, code
 // colored as GitHub colors it, and the spacing of the chat apps.
 func DefaultTheme(t *ui.Theme) *Theme {
-	p := ui.Palette
+	p := style.Palette
 	th := &Theme{
 		FontSize:            t.FontSize,
 		Font:                t.Font,
@@ -173,7 +174,7 @@ func DefaultTheme(t *ui.Theme) *Theme {
 		Muted:               p.TextMuted,
 		Link:                p.Accent,
 		Strong:              p.Text,
-		StrongWeight:        ui.Semibold,
+		StrongWeight:        style.Semibold,
 		Code:                p.Text,
 		CodeBackground:      p.Text.Alpha(0.07),
 		CodeSize:            0.875,
@@ -194,14 +195,14 @@ func DefaultTheme(t *ui.Theme) *Theme {
 		TableHeader:         p.Text.Alpha(0.04),
 		TableCellPadding:    [2]float32{0.6, 0.4},
 		TableMaxColumn:      24,
-		Mark:                ui.RGBA(250, 204, 21, 0.35),
+		Mark:                style.RGBA(250, 204, 21, 0.35),
 		Checkbox:            p.Accent,
 	}
 	if t.FontSize == 0 {
 		th.FontSize = 14
 	}
 	sizes := [6]float32{1.6, 1.35, 1.15, 1, 0.95, 0.9}
-	weights := [6]ui.Weight{700, 650, 600, 600, 600, 600}
+	weights := [6]style.Weight{700, 650, 600, 600, 600, 600}
 	for i := range th.Headings {
 		th.Headings[i] = HeadingStyle{Size: sizes[i], Weight: weights[i], Color: p.Text, Top: 1.4, Bottom: 0.55}
 	}
@@ -297,7 +298,7 @@ func (th *Theme) em(v float32) float32 { return v * th.FontSize }
 // alertColors are GitHub's colors of alerts (Primer's fg.accent, success,
 // done, attention and danger), light and dark.
 func alertColors() [5]Color {
-	pair := func(light, dark string) Color { return ui.LightDark(ui.Hex(light), ui.Hex(dark)) }
+	pair := func(light, dark string) Color { return style.LightDark(style.Hex(light), style.Hex(dark)) }
 	return [5]Color{
 		pair("#0969da", "#4493f8"), pair("#1a7f37", "#3fb950"), pair("#8250df", "#ab7df8"),
 		pair("#9a6700", "#d29922"), pair("#d1242f", "#f85149"),

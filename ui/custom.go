@@ -1,6 +1,8 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // What widgets of their own use, as the code editor of package
 // ui/editor: an element that places its children itself, as a virtual
@@ -59,7 +61,7 @@ func (pl *placer) layout(full bool) {
 	// An element as high as its content lays out again when placing it
 	// changed its height.
 	if n = e.n(pl.id); n.mpass != 0 {
-		if _, fixed := e.style(pl.id).Height.resolve(n.maxH); !fixed {
+		if _, fixed := e.style(pl.id).Height.Resolve(n.maxH); !fixed {
 			if _, ch := pl.p.ContentSize(); ch != pl.h {
 				e.mark(pl.id, dirtyLayout)
 			}

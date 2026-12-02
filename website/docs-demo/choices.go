@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	groupTitle = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(4, 0, 0, 0)}
-	group      = ui.Style{Gap: 6, Padding: ui.Pad(0, 0, 0, 12)}
+	groupTitle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 0, 0, 0)}
+	group      = ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}
 	switches   = ui.Style{Width: 240, Gap: 10}
 	wide       = ui.Style{Width: 280}
 )

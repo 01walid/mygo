@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -126,12 +127,12 @@ var (
 var (
 	progressBox = ui.Style{Width: 320, Gap: 8}
 	meterBox    = ui.Style{Width: 320, Gap: 6}
-	meterHead   = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(4, 0, 0, 0)}
-	mailboxes   = ui.Style{Width: 200, Height: 130, Radius: 8, Background: ui.Palette.Surface}
-	newBadge    = ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText}
-	actions     = ui.Style{Gap: 8, Align: ui.Start}
-	logo        = ui.Style{Width: 64, Height: 64, Radius: 12, Overflow: ui.Clip}
-	photoBox    = ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: ui.Clip, Background: ui.Palette.Surface}
+	meterHead   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(4, 0, 0, 0)}
+	mailboxes   = ui.Style{Width: 200, Height: 130, Radius: 8, Background: s.Palette.Surface}
+	newBadge    = ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}
+	actions     = ui.Style{Gap: 8, Align: s.Start}
+	logo        = ui.Style{Width: 64, Height: 64, Radius: 12, Overflow: s.Clip}
+	photoBox    = ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip, Background: s.Palette.Surface}
 	art         = ui.Style{Width: 120}
 	big         = ui.Style{FontSize: 24}
 )
@@ -214,7 +215,7 @@ func init() {
 			ui.Image(c, statusLogoBitmap).Fit(ui.Contain).Style(logo)
 			ui.Box(c).Style(photoBox).Children(func() {
 				ui.Dynamic(c, func() {
-					ui.Image(c, statusPhotoBitmap).Fit(fits[fit.Get()]).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+					ui.Image(c, statusPhotoBitmap).Fit(fits[fit.Get()]).Style(ui.Style{Width: s.Fill, Height: s.Fill})
 				})
 			})
 			ui.Image(c, statusArt).Style(art)
@@ -230,10 +231,10 @@ func init() {
 			ui.Text(c, "Save")
 		})
 		ui.Row(c).Style(row.With(ui.Style{Gap: 16})).Children(func() {
-			ui.Icon(c, iconSave).Style(big.With(ui.Style{TextColor: ui.Palette.Danger}))
-			ui.Icon(c, iconStar).Style(big.With(ui.Style{TextColor: ui.Palette.Warning}))
-			ui.Icon(c, statusHeart).Style(big.With(ui.Style{TextColor: ui.Palette.Accent}))
-			ui.Icon(c, iconBell).Style(big.With(ui.Style{TextColor: ui.Palette.Success}))
+			ui.Icon(c, iconSave).Style(big.With(ui.Style{TextColor: s.Palette.Danger}))
+			ui.Icon(c, iconStar).Style(big.With(ui.Style{TextColor: s.Palette.Warning}))
+			ui.Icon(c, statusHeart).Style(big.With(ui.Style{TextColor: s.Palette.Accent}))
+			ui.Icon(c, iconBell).Style(big.With(ui.Style{TextColor: s.Palette.Success}))
 		})
 		ui.PrimaryButton(c, "").Label("Save").Children(func() {
 			ui.Icon(c, iconSave)

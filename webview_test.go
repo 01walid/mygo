@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,7 +40,7 @@ func webViewWindowOpts(t *testing.T, show *ui.Signal[bool], opts WebViewOptions)
 	t.Helper()
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			ui.Text(c, "Toolbar").Style(ui.Style{Height: 40})
 			ui.Dynamic(c, func() {
 				if v := view.Get(); v != nil && show.Get() {
@@ -272,7 +273,7 @@ func TestWebViewLocalClosesOnUnmount(t *testing.T) {
 			view, createErr = win.NewWebView(WebViewOptions{})
 			v := view
 			ui.OnCleanup(func() { v.Destroy() })
-			ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Hidden(hidden).Children(func() {
+			ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Hidden(hidden).Children(func() {
 				ui.WebView(c, v).Style(ui.Style{Grow: 1})
 			})
 		})
@@ -410,7 +411,7 @@ func TestWebViewPress(t *testing.T) {
 	open := ui.NewSignal(false)
 	typed := ui.NewSignal("")
 	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			menu := ui.Button(c, "Menu").Style(ui.Style{Height: 30}).OnClick(func() { open.Set(true) })
 			ui.Popover(c, menu, open, func(ui.Element) { ui.Text(c, "Item") })
 			ui.TextInput(c, typed).Label("Name")
@@ -450,8 +451,8 @@ func TestWebViewPress(t *testing.T) {
 func TestWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	w, _, s := contentWindow(t, func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 30, Top: 20, Width: 240, Height: 160}).Children(func() {
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160}).Children(func() {
 				ui.Dynamic(c, func() {
 					if v := view.Get(); v != nil {
 						ui.WebView(c, v).Style(ui.Style{Grow: 1, Radius: 20})
@@ -494,7 +495,7 @@ func TestWebViewUnhandledKeys(t *testing.T) {
 	w, _, s := contentWindow(t, func(c *ui.Context) {
 		ui.Shortcut(c, ui.Cmd, ui.KeyK, func() { got = append(got, "window Cmd+K") })
 		ui.Shortcut(c, 0, ui.KeyEscape, func() { got = append(got, "window Escape") })
-		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			ui.Column(c).Style(ui.Style{Width: 100}).Children(func() {
 				ui.TextInput(c, name).Label("Name")
 			}).OnKey(func(k ui.KeyEvent) bool {

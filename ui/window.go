@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Content is a user interface for a window, the value of
@@ -247,7 +248,7 @@ func (h *windowHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int))
 	return true
 }
 
-func (h *windowHost) setCursor(c Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
+func (h *windowHost) setCursor(c style.Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
 
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 

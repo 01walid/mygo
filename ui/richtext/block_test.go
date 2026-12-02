@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,7 +36,7 @@ func blockTester(t *testing.T, doc *Document, opts ...EditorOptions) *ui.Tester 
 // text below it is below it.
 func TestBlockElementIsPlaced(t *testing.T) {
 	doc, made := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		return ui.Box(c).Style(ui.Style{Height: 40, Background: ui.RGB(200, 200, 200)}).Label("Card")
+		return ui.Box(c).Style(ui.Style{Height: 40, Background: style.RGB(200, 200, 200)}).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	r, ok := tt.Find("Card")
@@ -63,7 +64,7 @@ func TestBlockElementIsPlaced(t *testing.T) {
 func TestBlockHeightFollowsTheElement(t *testing.T) {
 	height := ui.NewSignal(float32(40))
 	doc, _ := blockDoc(func(c *ui.Context, width float32) ui.Element {
-		return ui.Box(c).Style(func() ui.Style { return ui.Style{Height: ui.Px(height.Get())} }).Label("Card")
+		return ui.Box(c).Style(func() ui.Style { return ui.Style{Height: style.Px(height.Get())} }).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	height.Set(80)

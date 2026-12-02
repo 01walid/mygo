@@ -14,6 +14,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,17 +53,17 @@ var fruits = []string{"Apple", "Banana", "Cherry", "Dragon fruit", "Elderberry",
 	"Kiwi", "Lemon", "Mango", "Nectarine", "Orange", "Papaya", "Quince", "Raspberry", "Strawberry", "Tangerine"}
 
 var (
-	fill      = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	list      = ui.Style{Padding: ui.Pad(16), Gap: 8}
-	muted     = ui.Style{TextColor: ui.Palette.TextMuted}
-	item      = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(14, 16), Gap: 12, Align: ui.Center, Background: ui.Palette.Surface, Radius: 12, Cursor: ui.CursorPointer}
+	fill      = ui.Style{Width: s.Fill, Height: s.Fill}
+	list      = ui.Style{Padding: s.Pad(16), Gap: 8}
+	muted     = ui.Style{TextColor: s.Palette.TextMuted}
+	item      = ui.Style{Direction: s.Horizontal, Padding: s.Pad(14, 16), Gap: 12, Align: s.Center, Background: s.Palette.Surface, Radius: 12, Cursor: s.CursorPointer}
 	grow      = ui.Style{Grow: 1}
-	heart     = ui.Style{TextColor: ui.Palette.Accent}
-	chevron   = ui.Style{TextColor: ui.Palette.TextMuted, FontSize: 20}
-	pageStyle = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24), Gap: 16}
-	setting   = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(12, 16), Align: ui.Center, Background: ui.Palette.Surface, Radius: 12}
-	back      = ui.Style{AlignSelf: ui.Start}
-	bar       = ui.Style{Padding: ui.Pad(8)}
+	heart     = ui.Style{TextColor: s.Palette.Accent}
+	chevron   = ui.Style{TextColor: s.Palette.TextMuted, FontSize: 20}
+	pageStyle = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 16}
+	setting   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(12, 16), Align: s.Center, Background: s.Palette.Surface, Radius: 12}
+	back      = ui.Style{AlignSelf: s.Start}
+	bar       = ui.Style{Padding: s.Pad(8)}
 )
 
 // homeView lists the fruits; choosing one pushes its window.

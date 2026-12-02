@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -274,11 +275,11 @@ func TestCodeEditorScrollbar(t *testing.T) {
 	ct := newEditorTest(t, "go", "|package main\n\nfunc main() {}\n")
 	x := float32(600 - scrollbarWidth/2)
 	ct.tt.Move(300, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorText {
+	if c := ct.tt.Cursor(); c != style.CursorText {
 		t.Fatalf("cursor over the text %v, want the I-beam", c)
 	}
 	ct.tt.Move(x, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorDefault {
+	if c := ct.tt.Cursor(); c != style.CursorDefault {
 		t.Fatalf("cursor over the scroll bar %v, want the arrow", c)
 	}
 	ct.tt.Press(x, 5)
@@ -292,7 +293,7 @@ func TestCodeEditorScrollbar(t *testing.T) {
 	ct = newEditorTest(t, "", "|"+strings.Repeat("x", 200))
 	y := float32(400 - scrollbarWidth/2)
 	ct.tt.Move(300, y)
-	if c := ct.tt.Cursor(); c != ui.CursorDefault {
+	if c := ct.tt.Cursor(); c != style.CursorDefault {
 		t.Fatalf("cursor over the horizontal scroll bar %v, want the arrow", c)
 	}
 	ct.tt.Press(300, y)
@@ -308,7 +309,7 @@ func TestCodeEditorScrollbar(t *testing.T) {
 // the thumb's rest, hover and drag colors, as a scroll container's.
 func TestCodeEditorScrollbarStyle(t *testing.T) {
 	ct := newEditorTest(t, "go", "|"+strings.Repeat("line\n", 200))
-	thumb, hover, active := ui.RGB(240, 20, 30), ui.RGB(20, 240, 30), ui.RGB(20, 30, 240)
+	thumb, hover, active := style.RGB(240, 20, 30), style.RGB(20, 240, 30), style.RGB(20, 30, 240)
 	ct.st.Scrollbar = ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, Thumb: thumb, Hover: hover, Active: active}
 	ct.tt.Move(300, 200)
 	ct.tt.Frame()
@@ -318,11 +319,11 @@ func TestCodeEditorScrollbarStyle(t *testing.T) {
 	if got := ct.st.ed.trackWidth(); got != 20 {
 		t.Fatalf("the bar takes %v DIPs of the text, want 20", got)
 	}
-	pixel := func(x, y float32) ui.Color {
+	pixel := func(x, y float32) style.Color {
 		img := ct.tt.Image()
 		s := float32(img.Bounds().Dx()) / 600
 		c := img.RGBAAt(int(x*s), int(y*s))
-		return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
+		return style.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 	}
 	// The 20 DIP bar is at x 580 to 600; the 8 DIP thumb is centered in
 	// it, x 586 to 594, from y 2 to 26.
@@ -355,7 +356,7 @@ func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 		nw.WriteString(line)
 	}
 	st := &State{Buffer: NewBuffer(nw.String()), DiffBase: NewBuffer(old.String())}
-	track := ui.RGB(0, 0, 255)
+	track := style.RGB(0, 0, 255)
 	st.Scrollbar = ScrollbarStyle{TrackWidth: 14, ThumbWidth: 10, Track: track}
 	tt := newTester(func(c *ui.Context) { View(c, st).Style(fillStyle) }, 800, 500)
 	tt.SetScale(1)
@@ -365,11 +366,11 @@ func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 	span := float32(ed.scrollMax()) + ed.viewH
 	y := int(float32(ed.view.heights.top(150))/span*500) + 1
 	// The change's mark is the first 3 DIPs of the 14 DIP bar.
-	if got := img.RGBAAt(800-14+1, y); ui.RGBA(got.R, got.G, got.B, float32(got.A)/255) == track {
+	if got := img.RGBAAt(800-14+1, y); style.RGBA(got.R, got.G, got.B, float32(got.A)/255) == track {
 		t.Fatalf("the track covers the change's mark at y %d", y)
 	}
 	// Below the change, the track shows.
-	if got := img.RGBAAt(800-14+1, 400); ui.RGBA(got.R, got.G, got.B, float32(got.A)/255) != track {
+	if got := img.RGBAAt(800-14+1, 400); style.RGBA(got.R, got.G, got.B, float32(got.A)/255) != track {
 		t.Errorf("the track at y 400 is %v, want %v", got, track)
 	}
 }
@@ -476,7 +477,7 @@ func TestCodeEditorKeepScrollbars(t *testing.T) {
 	}
 	x := float32(600 - scrollbarWidth/2)
 	ct.tt.Move(x, 5)
-	if c := ct.tt.Cursor(); c != ui.CursorText {
+	if c := ct.tt.Cursor(); c != style.CursorText {
 		t.Fatalf("cursor where the bar was %v, want the I-beam", c)
 	}
 	ct.tt.Press(x, 5)
@@ -1577,7 +1578,7 @@ func TestFitContentFocusRevealsCaret(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
 	tt := newTester(func(c *ui.Context) {
 		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			ui.Box(c).Style(ui.Style{Height: ui.Px(400), NoShrink: true})
+			ui.Box(c).Style(ui.Style{Height: style.Px(400), NoShrink: true})
 			View(c, st).Style(ui.Style{NoShrink: true})
 		})
 	}, 600, 400)

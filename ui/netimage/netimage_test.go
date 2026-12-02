@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -335,7 +336,7 @@ func TestImageInView(t *testing.T) {
 	t.Cleanup(func() { idle(t, shared) })
 	var src ui.Reader[ui.ImageSource]
 	tt := ui.NewTester(func(c *ui.Context) {
-		Image(c, s.URL).Style(ui.Style{Width: ui.Px(40), Height: ui.Px(40)})
+		Image(c, s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
 		src = Load(c, s.URL)
 	}, 100, 100)
 	// The placeholder, the theme's border color, until the picture comes.
@@ -368,7 +369,7 @@ func TestViewGoneLeaves(t *testing.T) {
 	t.Setenv("HOME", dir)
 	show := ui.NewSignal(true)
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Show(c, show, func() { Image(c, s.URL+"/gone").Style(ui.Style{Width: ui.Px(40), Height: ui.Px(40)}) })
+		ui.Show(c, show, func() { Image(c, s.URL+"/gone").Style(ui.Style{Width: style.Px(40), Height: style.Px(40)}) })
 	}, 100, 100)
 	wait.For(t, "the download", arrived)
 	waiters := func() int {

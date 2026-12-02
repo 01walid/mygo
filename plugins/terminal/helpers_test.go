@@ -4,11 +4,12 @@ import (
 	"image"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // fill is the style of views filling the window.
-var fill = ui.Style{Width: ui.Fill, Height: ui.Fill}
+var fill = ui.Style{Width: style.Fill, Height: style.Fill}
 
 // show shows the terminal filling the window, with the focus.
 func show(c *ui.Context, term *Terminal) ui.Element {

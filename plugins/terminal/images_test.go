@@ -10,12 +10,13 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // kittyImage returns the Kitty graphics sequence that transmits and
 // places a w×h image of one color, as RGBA, with more keys.
-func kittyImage(id, w, h int, c ui.Color, keys string) string {
+func kittyImage(id, w, h int, c style.Color, keys string) string {
 	px := bytes.Repeat([]byte{c.R, c.G, c.B, 0xff}, w*h)
 	return fmt.Sprintf("\x1b_Ga=T,f=32,s=%d,v=%d,i=%d,q=2%s;%s\x1b\\", w, h, id, keys, base64.StdEncoding.EncodeToString(px))
 }
@@ -32,19 +33,19 @@ func TestImages(t *testing.T) {
 	defer term.Close()
 	tt := newTester(func(c *ui.Context) { View(c, term).Style(fill) }, 400, 200)
 	tt.Frame()
-	at := func(col, row int) ui.Color {
+	at := func(col, row int) style.Color {
 		x, y := cellCenter(term, col, row)
 		c := tt.Image().RGBAAt(int(x*term.v.scale), int(y*term.v.scale))
-		return ui.RGB(c.R, c.G, c.B)
+		return style.RGB(c.R, c.G, c.B)
 	}
-	red, blue := ui.RGB(255, 0, 0), ui.RGB(0, 0, 255)
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	bg := LightTheme().Background
 	// Two cells by two of red at row 1, column 2; the cursor stays.
 	term.Feed([]byte("\x1b[2;3H" + kittyImage(7, 2*term.v.cellW, 2*term.v.cellH, red, ",C=1")))
 	tt.Frame()
 	for _, c := range []struct {
 		col, row int
-		want     ui.Color
+		want     style.Color
 	}{{2, 1, red}, {3, 2, red}, {4, 1, bg}, {2, 3, bg}} {
 		if got := at(c.col, c.row); got != c.want {
 			t.Errorf("cell %d,%d is %v, want %v", c.col, c.row, got, c.want)
@@ -85,7 +86,7 @@ func TestImagePNG(t *testing.T) {
 	tt.Frame()
 	x, y := cellCenter(term, 2, 2)
 	c := tt.Image().RGBAAt(int(x*term.v.scale), int(y*term.v.scale))
-	if got := ui.RGB(c.R, c.G, c.B); got != ui.RGB(0, 255, 0) {
+	if got := style.RGB(c.R, c.G, c.B); got != style.RGB(0, 255, 0) {
 		t.Errorf("the image's cell is %v, want green", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -763,7 +764,7 @@ func TestRichTextLinkOpensSafely(t *testing.T) {
 	tt, _ := richTester(t, doc)
 	for y := float32(2); y < 80; y += 6 { // apart, so that no click is a double click
 		tt.MoveTo(ui.Point{X: 16, Y: y})
-		if tt.Cursor() == ui.CursorPointer {
+		if tt.Cursor() == style.CursorPointer {
 			tt.ClickAt(ui.Point{X: 16, Y: y})
 		}
 	}

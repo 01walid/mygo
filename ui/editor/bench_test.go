@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -158,8 +159,8 @@ func newFitBench(n int, layout DiffLayout, wrap bool) *tester {
 	d.New.SetLanguage(LanguageNamed("go"))
 	tt := newTester(func(c *ui.Context) {
 		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			ui.Box(c).Style(ui.Style{Height: ui.Px(200)})
-			DiffView(c, d).Style(ui.Style{Width: ui.Fill})
+			ui.Box(c).Style(ui.Style{Height: style.Px(200)})
+			DiffView(c, d).Style(ui.Style{Width: style.Fill})
 		})
 	}, 1400, 800)
 	tt.SetScale(2)

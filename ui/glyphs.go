@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Font is a font for text a Draw function places itself, glyph by glyph
@@ -85,15 +86,15 @@ func Shape(s string, f Font) []Glyph {
 
 // Glyphs paints glyphs that Shape made from x, on the baseline at y, in
 // c. Glyphs outside what shows of the window are left out.
-func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
-	c = c.resolve(p.e.theme)
+func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c style.Color) {
+	c = p.e.theme.Resolve(c)
 	if c.A == 0 || len(glyphs) == 0 {
 		return
 	}
 	sys := p.e.text
 	s := p.scale
 	shade := text.ShadeOf(c.R, c.G, c.B)
-	gc := c.Alpha(p.opacity).scene()
+	gc := sceneColor(c.Alpha(p.opacity))
 	baseline := sys.Baseline(y * s)
 	start := int32(len(p.s.Glyphs))
 	left, right := p.clip.X*s, (p.clip.X+p.clip.W)*s

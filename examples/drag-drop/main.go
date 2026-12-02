@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -36,15 +37,15 @@ type pane struct {
 type demo struct{ nextID int }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	title   = ui.Style{FontSize: 24, FontWeight: ui.Bold}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	small   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	card    = ui.Style{Padding: ui.Pad(14), Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border, Background: ui.Palette.Surface}
-	source  = ui.Style{Padding: ui.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	zone    = ui.Style{Grow: 1, MinHeight: 100, Padding: ui.Pad(16), Radius: 8, BorderWidth: 2, BorderColor: ui.Palette.Border}
-	zoneHot = zone.With(ui.Style{BorderColor: ui.Palette.Accent, Background: ui.Palette.Surface})
-	bold    = ui.Style{FontWeight: ui.Bold}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	title   = ui.Style{FontSize: 24, FontWeight: s.Bold}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	card    = ui.Style{Padding: s.Pad(14), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Background: s.Palette.Surface}
+	source  = ui.Style{Padding: s.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border}
+	zone    = ui.Style{Grow: 1, MinHeight: 100, Padding: s.Pad(16), Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border}
+	zoneHot = zone.With(ui.Style{BorderColor: s.Palette.Accent, Background: s.Palette.Surface})
+	bold    = ui.Style{FontWeight: s.Bold}
 )
 
 func (p *pane) view(c *ui.Context) {
@@ -83,7 +84,7 @@ func (p *pane) card(c *ui.Context, n *note) {
 	ui.Box(c).
 		Style(func() ui.Style {
 			if dragging.Get() {
-				return card.With(ui.Style{Opacity: ui.Frac(0.5)})
+				return card.With(ui.Style{Opacity: s.Frac(0.5)})
 			}
 			return card
 		}).

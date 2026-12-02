@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,15 +15,15 @@ var (
 )
 
 var (
-	dialogButtons = ui.Style{Direction: ui.Horizontal, Gap: 8, Justify: ui.JustifyEnd}
-	dims          = ui.Style{Width: 240, Gap: 12, Padding: ui.Pad(4)}
-	dimRow        = ui.Style{Direction: ui.Horizontal, Gap: 10, Align: ui.Center}
-	dimLabel      = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Width: 48}
+	dialogButtons = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.End}
+	dims          = ui.Style{Width: 240, Gap: 12, Padding: s.Pad(4)}
+	dimRow        = ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center}
+	dimLabel      = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Width: 48}
 	dimValue      = ui.Style{FontSize: 12, Width: 28}
-	popoverStage  = ui.Style{Direction: ui.Horizontal, Grow: 1, AlignSelf: ui.Stretch, Align: ui.Start, Gap: 24}
-	layerStage    = ui.Style{Grow: 1, AlignSelf: ui.Stretch, Align: ui.Center, Justify: ui.JustifyCenter}
-	layer         = ui.Style{Align: ui.Center, Justify: ui.JustifyCenter, Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText, FontSize: 12}
-	top           = ui.Style{Grow: 1, Align: ui.Center, Gap: 12}
+	popoverStage  = ui.Style{Direction: s.Horizontal, Grow: 1, AlignSelf: s.Stretch, Align: s.Start, Gap: 24}
+	layerStage    = ui.Style{Grow: 1, AlignSelf: s.Stretch, Align: s.Center, Justify: s.Center}
+	layer         = ui.Style{Align: s.Center, Justify: s.Center, Background: s.Palette.Accent, TextColor: s.Palette.AccentText, FontSize: 12}
+	top           = ui.Style{Grow: 1, Align: s.Center, Gap: 12}
 )
 
 func init() {
@@ -103,7 +104,7 @@ func init() {
 			})
 			ui.Column(c).Style(layerStage).Children(func() {
 				ui.Column(c).Style(func() ui.Style {
-					return layer.With(ui.Style{Width: ui.Length(width.Get()), Height: ui.Length(height.Get()), Radius: float32(radius.Get())})
+					return layer.With(ui.Style{Width: s.Length(width.Get()), Height: s.Length(height.Get()), Radius: float32(radius.Get())})
 				}).Children(func() {
 					ui.Text(c, func() string { return fmt.Sprintf("%.0f × %.0f", width.Get(), height.Get()) })
 				})

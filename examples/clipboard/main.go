@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -111,13 +112,13 @@ func (d *demo) copyFile() {
 }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	title = ui.Style{FontSize: 24, FontWeight: ui.Bold}
-	muted = ui.Style{TextColor: ui.Palette.TextMuted}
-	card  = ui.Style{Padding: ui.Pad(16), BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8}
-	over  = card.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
-	bold  = ui.Style{FontWeight: ui.Bold}
-	row   = ui.Style{Direction: ui.Horizontal, Gap: 8}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	title = ui.Style{FontSize: 24, FontWeight: s.Bold}
+	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	card  = ui.Style{Padding: s.Pad(16), BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
+	over  = card.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	bold  = ui.Style{FontWeight: s.Bold}
+	row   = ui.Style{Direction: s.Horizontal, Gap: 8}
 )
 
 func (d *demo) view(c *ui.Context) {

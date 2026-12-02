@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -105,11 +106,11 @@ func actionsNotes() []actionsNote {
 }
 
 var (
-	notesBox = ui.Style{Width: 320, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8, Padding: ui.Pad(4)}
-	noteRow  = ui.Style{Direction: ui.Horizontal, Height: 32, Padding: ui.Pad(0, 10), Gap: 8, Radius: 6, Align: ui.Center,
-		Hover: &ui.Style{Background: ui.Palette.SurfaceHover}}
+	notesBox = ui.Style{Width: 320, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Padding: s.Pad(4)}
+	noteRow  = ui.Style{Direction: s.Horizontal, Height: 32, Padding: s.Pad(0, 10), Gap: 8, Radius: 6, Align: s.Center,
+		Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
 	noteName   = ui.Style{Grow: 1, NoWrap: true}
-	noteFolder = ui.Style{NoWrap: true, FontSize: 12, TextColor: ui.Palette.TextMuted}
+	noteFolder = ui.Style{NoWrap: true, FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
 func init() {
@@ -164,7 +165,7 @@ func init() {
 							ui.Icon(c, actionsIconLock).Style(muted)
 						}
 						if note.pinned {
-							ui.Icon(c, actionsIconPin).Style(ui.Style{TextColor: ui.Palette.Accent})
+							ui.Icon(c, actionsIconPin).Style(ui.Style{TextColor: s.Palette.Accent})
 						}
 						ui.Text(c, note.folder).Style(noteFolder)
 					})
@@ -182,9 +183,9 @@ func init() {
 var (
 	files     = []string{"Notes", "Photos", "Music", "Drafts"}
 	listBox   = ui.Style{Width: 260, Height: 116, Gap: 2}
-	listItem  = ui.Style{Direction: ui.Horizontal, Height: 26, Padding: ui.Pad(0, 8), Gap: 8, Radius: 6, Align: ui.Center, Background: ui.Palette.Surface}
-	gridBox   = ui.Style{Direction: ui.Horizontal, Width: 260, Height: 116, Gap: 8, Align: ui.Start}
-	gridItem  = ui.Style{Width: 59, Height: 72, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 6, Radius: 8, Background: ui.Palette.Surface}
+	listItem  = ui.Style{Direction: s.Horizontal, Height: 26, Padding: s.Pad(0, 8), Gap: 8, Radius: 6, Align: s.Center, Background: s.Palette.Surface}
+	gridBox   = ui.Style{Direction: s.Horizontal, Width: 260, Height: 116, Gap: 8, Align: s.Start}
+	gridItem  = ui.Style{Width: 59, Height: 72, Align: s.Center, Justify: s.Center, Gap: 6, Radius: 8, Background: s.Palette.Surface}
 	gridLabel = ui.Style{NoWrap: true, FontSize: 12}
 )
 
@@ -215,9 +216,9 @@ func init() {
 }
 
 var (
-	toolbarBox = ui.Style{Width: 460, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8, Overflow: ui.Clip}
-	chapter    = ui.Style{Padding: ui.Pad(12, 16), Gap: 8}
-	toggled    = ui.Style{Checked: &ui.Style{Background: ui.Palette.Accent.Alpha(0.18)}}
+	toolbarBox = ui.Style{Width: 460, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}
+	chapter    = ui.Style{Padding: s.Pad(12, 16), Gap: 8}
+	toggled    = ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
 )
 
 func init() {
@@ -241,12 +242,12 @@ func init() {
 				n, _ := strconv.Atoi(r.Param("n"))
 				ui.Column(c).Style(chapter).Children(func() {
 					ui.Textf(c, "Chapter %d: the fox jumps over the lazy dog.", n).Style(func() ui.Style {
-						s := ui.Style{}
+						st := ui.Style{}
 						if bold.Get() {
-							s.FontWeight = ui.Bold
+							st.FontWeight = s.Bold
 						}
-						s.Italic = italic.Get()
-						return s
+						st.Italic = italic.Get()
+						return st
 					})
 					ui.Link(c, "Next chapter", strconv.Itoa(n+1))
 				})

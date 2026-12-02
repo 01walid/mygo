@@ -6,13 +6,14 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // gridCell makes a cell of a grid of the app's own named name, telling
 // assistive technology more with set if given.
 func gridCell(c *ui.Context, name string, set func(n *platform.AccessNode)) ui.Element {
-	el := ui.Box(c).Role(ui.RoleCell).Label(name).Style(ui.Style{Padding: ui.Pad(2)}).Children(func() { ui.Text(c, name) })
+	el := ui.Box(c).Role(ui.RoleCell).Label(name).Style(ui.Style{Padding: style.Pad(2)}).Children(func() { ui.Text(c, name) })
 	if set != nil {
 		el.Access(set)
 	}
@@ -38,7 +39,7 @@ func spreadsheet(c *ui.Context) ui.Element {
 	}).Children(func() {
 		ui.Row(c).Role(ui.RoleRow).Access(func(n *platform.AccessNode) { n.RowIndex = 1 }).Children(func() {
 			for _, col := range []string{"A", "B", "C"} {
-				ui.Box(c).Role(ui.RoleColumnHeader).Label(col).Style(ui.Style{Padding: ui.Pad(2)}).Children(func() { ui.Text(c, col) })
+				ui.Box(c).Role(ui.RoleColumnHeader).Label(col).Style(ui.Style{Padding: style.Pad(2)}).Children(func() { ui.Text(c, col) })
 			}
 		})
 		for r := 4120; r < 4122; r++ {

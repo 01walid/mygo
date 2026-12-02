@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // Span is a run of a RichText's text in a look of its own.
@@ -34,7 +35,7 @@ type SpansValue interface {
 }
 
 // linkSpan is the look of a run that is a link.
-var linkSpan = Style{TextColor: Palette.Accent, Hover: &Style{Underline: true}}
+var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: true}}
 
 // RichText returns a text made of runs in looks of their own, which wrap
 // together as one paragraph, or several at newlines:
@@ -42,8 +43,8 @@ var linkSpan = Style{TextColor: Palette.Accent, Hover: &Style{Underline: true}}
 //	ui.RichText(c, ui.Spans{
 //		{Text: "Read "},
 //		{Text: "the guide", Link: "https://example.com/guide"},
-//		{Text: " to start, ", Style: ui.Style{FontWeight: ui.Bold}},
-//		{Text: "today", Style: ui.Style{Italic: true, TextColor: ui.Palette.Danger}},
+//		{Text: " to start, ", Style: ui.Style{FontWeight: s.Bold}},
+//		{Text: "today", Style: ui.Style{Italic: true, TextColor: s.Palette.Danger}},
 //	})
 //
 // A function, signal or memo of spans makes the text follow them. The
@@ -242,14 +243,14 @@ func (tn *textNode) linkAt(x, y float32) int {
 
 // pointerOver follows the pointer over the text: on a link, it is the
 // link's, which shows it so.
-func (tn *textNode) pointerOver(x, y float32) Cursor {
+func (tn *textNode) pointerOver(x, y float32) style.Cursor {
 	k := tn.linkAt(x, y)
 	if k != tn.hover {
 		tn.hover = k
 		tn.e.mark(tn.id, dirtyPaint)
 	}
 	if k >= 0 {
-		return CursorPointer
+		return style.CursorPointer
 	}
 	return 0
 }
@@ -388,7 +389,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	e := tn.e
 	if a, b := tn.sel(); a != b && e.focused == tn.id {
 		for _, r := range l.Selection(a, b) {
-			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, Palette.Selection, 0)
+			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, style.Palette.Selection, 0)
 		}
 	}
 	if len(tn.spans) == 0 {
@@ -398,7 +399,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	}
 	start := 0
 	for k := range tn.spans {
-		if st := tn.spanStyle(k); st.Background.set {
+		if st := tn.spanStyle(k); st.Background.IsSet() {
 			for _, r := range l.Selection(start, tn.ends[k]) {
 				p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, st.Background, 0)
 			}
@@ -406,18 +407,18 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		start = tn.ends[k]
 	}
 	// The runs' colors, worked out once per paint.
-	colors := make([]Color, len(tn.spans))
+	colors := make([]style.Color, len(tn.spans))
 	for k := range tn.spans {
 		colors[k] = ts.color
-		if c := tn.spanStyle(k).TextColor; c.set {
+		if c := tn.spanStyle(k).TextColor; c.IsSet() {
 			colors[k] = c
 		}
 	}
-	p.glyphs(l, x, y, ts.color, func(cluster int) (Color, bool) {
+	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
 		if k := tn.spanAt(cluster); k >= 0 {
 			return colors[k], true
 		}
-		return Color{}, false
+		return style.Color{}, false
 	})
 	start = 0
 	for k := range tn.spans {
@@ -446,7 +447,7 @@ func (el Element) Selectable() Element {
 	n := e.n(id)
 	n.flags |= flagClickable
 	// The text cursor, under the app's style.
-	cur := Style{Cursor: CursorText}
+	cur := Style{Cursor: style.CursorText}
 	n.base = e.styles.intern(cur.With(*e.styles.get(n.base)))
 	e.setStyle(id, e.styles.intern(cur.With(*e.styles.get(n.style))))
 	return el

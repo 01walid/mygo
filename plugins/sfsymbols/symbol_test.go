@@ -3,6 +3,7 @@ package sfsymbols
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ func TestSymbolElement(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).Children(func() {
 			Symbol(c, "gearshape")
-			Symbol(c, "trash").Size(32).Color(ui.RGB(255, 0, 0)).Weight(Bold).Fill()
+			Symbol(c, "trash").Size(32).Color(style.RGB(255, 0, 0)).Weight(Bold).Fill()
 		})
 	}, 200, 100)
 	r, ok := tt.Find("gearshape")
@@ -31,8 +32,8 @@ func TestSymbolElement(t *testing.T) {
 // in the symbol's color.
 func TestSymbolFallback(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 255, 255)}).Children(func() {
-			Symbol(c, "no.such.symbol").Size(20).Color(ui.RGB(255, 0, 0)).Fallback(square)
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+			Symbol(c, "no.such.symbol").Size(20).Color(style.RGB(255, 0, 0)).Fallback(square)
 		})
 	}, 40, 40)
 	tt.Frame()
@@ -53,7 +54,7 @@ func TestSymbolThemeColor(t *testing.T) {
 	var c0 *ui.Context
 	tt := ui.NewTester(func(c *ui.Context) {
 		c0 = c
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			Symbol(c, "no.such.symbol").Size(20).Fallback(square)
 		})
 	}, 40, 40)

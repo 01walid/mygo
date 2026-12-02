@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func accessOf(tt *tester, role ui.AccessRole, label string) (platform.AccessNode
 func openButton(c *ui.Context, label string, w, h float32, clicked func()) ui.Element {
 	st := fillStyle
 	if w > 0 {
-		st = ui.Style{Width: ui.Px(w), Height: ui.Px(h)}
+		st = ui.Style{Width: style.Px(w), Height: style.Px(h)}
 	}
 	return ui.Box(c).Role(ui.RoleButton).Label(label).Style(st).OnClick(clicked)
 }
@@ -220,10 +221,10 @@ func TestBlocksScroll(t *testing.T) {
 			}
 			ct.st.SetBlocks([]Block{{Line: line, Above: above, Label: "High", Content: func(c *ui.Context, e ui.Element, b Block) {
 				e.Children(func() {
-					ui.Box(c).Style(func() ui.Style { return ui.Style{Width: ui.Fill, Height: ui.Px(height.Get())} })
+					ui.Box(c).Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
 				})
 			}}})
-			ct.st.LineBackgrounds = []LineBackground{{First: 3, Last: 3, Color: ui.RGB(0, 255, 0)}}
+			ct.st.LineBackgrounds = []LineBackground{{First: 3, Last: 3, Color: style.RGB(0, 255, 0)}}
 			ct.settle()
 			ct.st.SetScrollY(ed.rowTop(3) - float64(ed.view.lineHeight)/2)
 			ct.settle()

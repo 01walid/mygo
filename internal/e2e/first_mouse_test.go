@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,7 +39,7 @@ func TestConsumeActivationClick(t *testing.T) {
 						root := ui.Box(c).Style(fill).Draw(countFrames(&frames))
 						if kind == "native" {
 							root.Children(func() {
-								ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Children(func() {
+								ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 									ui.Box(c).Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { clicks.Add(1) })
 									ui.Box(c).Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { pressesAtSecondClick.Store(clicks.Add(1)) })
 								})

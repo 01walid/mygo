@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // Menu is a menu being built, by the function given to ContextMenu,
@@ -334,26 +335,28 @@ func (t *menuTrigger) close() {
 // its items, and menuHiStyle of the item highlighted.
 func menuStyle() Style {
 	return Style{
-		Padding: Pad(4), Radius: 8, MinWidth: 160, Overflow: Scroll,
-		Background: Palette.Background, BorderWidth: 1, BorderColor: Palette.Border,
-		Shadow: Shadow{Y: 6, Blur: 20, Color: RGBA(0, 0, 0, 0.16)},
+		Padding: style.Pad(4), Radius: 8, MinWidth: 160, Overflow: style.Scroll,
+		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+		Shadow: style.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.16)},
 	}
 }
 
 func menuRowStyle() Style {
 	return Style{
-		Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(4, 8), MinHeight: 24, Radius: 5,
-		Disabled: &Style{Opacity: Frac(0.45)},
+		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), MinHeight: 24, Radius: 5,
+		Disabled: &Style{Opacity: style.Frac(0.45)},
 	}
 }
 
-func menuHiStyle() Style { return Style{Background: Palette.Accent, TextColor: Palette.AccentText} }
+func menuHiStyle() Style {
+	return Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}
+}
 
 // mutedStyle is the look of secondary text, and menuMuted of a menu
 // item's shortcut and marks, in the color of its label, highlighted or
 // not.
-func mutedStyle() Style { return Style{TextColor: Palette.TextMuted} }
-func menuMuted() Style  { return Style{Opacity: Frac(0.6)} }
+func mutedStyle() Style { return Style{TextColor: style.Palette.TextMuted} }
+func menuMuted() Style  { return Style{Opacity: style.Frac(0.6)} }
 
 // typePause is how long after a letter typed in a menu the next one adds
 // to it, rather than starting anew.
@@ -413,7 +416,7 @@ func (dm *drawnMenu) build() {
 	panel := dm.panel
 	st := menuStyle()
 	if dm.m.maxWidth > 0 {
-		st.MaxWidth = Px(dm.m.maxWidth)
+		st.MaxWidth = style.Px(dm.m.maxWidth)
 	}
 	panel.baseStyle(st).OnKey(dm.key)
 	if dm.list {
@@ -457,8 +460,8 @@ func (dm *drawnMenu) rowsIn() {
 	dm.rows = make([]nodeID, len(dm.m.items))
 	for i, it := range dm.m.items {
 		if it.kind == platform.MenuItemSeparator {
-			Box(c).Style(Style{Padding: Pad(4, 0)}).Children(func() {
-				Box(c).Style(Style{Height: Px(1), Background: Palette.Border}).Role(RoleSeparator)
+			Box(c).Style(Style{Padding: style.Pad(4, 0)}).Children(func() {
+				Box(c).Style(Style{Height: style.Px(1), Background: style.Palette.Border}).Role(RoleSeparator)
 			})
 			continue
 		}
@@ -482,7 +485,7 @@ func (dm *drawnMenu) rowsIn() {
 		}
 		var own Style
 		if it.danger {
-			own.TextColor = Palette.Danger
+			own.TextColor = style.Palette.Danger
 		}
 		row.Style(func() Style {
 			if sel.Is(i) {

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,8 +26,8 @@ func squaresWidth(n int) int { return squareMargin + n*(squareSide+squareMargin)
 
 // squares shows n squares in a row, as many as n says.
 func squares(c *ui.Context, n ui.Reader[int]) ui.Element {
-	return ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(squareMargin), Gap: squareMargin,
-		Background: ui.RGB(235, 235, 250)}).Children(func() {
+	return ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(squareMargin), Gap: squareMargin,
+		Background: style.RGB(235, 235, 250)}).Children(func() {
 		indices := func() []int {
 			s := make([]int, n.Get())
 			for i := range s {
@@ -35,7 +36,7 @@ func squares(c *ui.Context, n ui.Reader[int]) ui.Element {
 			return s
 		}
 		ui.For(c, indices, func(i int) int { return i }, func(c *ui.Context, _ int) {
-			ui.Box(c).Style(ui.Style{Width: squareSide, Height: squareSide, Background: ui.RGB(220, 30, 30)})
+			ui.Box(c).Style(ui.Style{Width: squareSide, Height: squareSide, Background: style.RGB(220, 30, 30)})
 		})
 	})
 }

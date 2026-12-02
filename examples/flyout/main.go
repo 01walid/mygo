@@ -12,19 +12,20 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var colors = []struct {
 	name  string
-	color ui.Color
+	color s.Color
 }{
-	{"Red", ui.RGB(0xff, 0x3b, 0x30)},
-	{"Orange", ui.RGB(0xff, 0x95, 0x00)},
-	{"Yellow", ui.RGB(0xff, 0xcc, 0x00)},
-	{"Green", ui.RGB(0x34, 0xc7, 0x59)},
-	{"Blue", ui.RGB(0x00, 0x7a, 0xff)},
-	{"Purple", ui.RGB(0xaf, 0x52, 0xde)},
+	{"Red", s.RGB(0xff, 0x3b, 0x30)},
+	{"Orange", s.RGB(0xff, 0x95, 0x00)},
+	{"Yellow", s.RGB(0xff, 0xcc, 0x00)},
+	{"Green", s.RGB(0x34, 0xc7, 0x59)},
+	{"Blue", s.RGB(0x00, 0x7a, 0xff)},
+	{"Purple", s.RGB(0xaf, 0x52, 0xde)},
 }
 
 type app struct {
@@ -44,11 +45,11 @@ func newApp() *app {
 }
 
 var (
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 12, Padding: ui.Pad(16)}
-	row    = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12, Padding: s.Pad(16)}
+	row    = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
 	swatch = ui.Style{Width: 14, Height: 14, Radius: 7}
-	muted  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	clear  = ui.Style{Background: ui.Transparent}
+	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	clear  = ui.Style{Background: s.Transparent}
 )
 
 func (a *app) view(c *ui.Context) {
@@ -92,8 +93,8 @@ func (a *app) toggleList(button ui.Rect) {
 }
 
 var (
-	colorRow    = ui.Style{Direction: ui.Horizontal, Height: 28, Gap: 8, Padding: ui.Pad(0, 8), Align: ui.Center, Radius: 6}
-	colorChosen = colorRow.With(ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText})
+	colorRow    = ui.Style{Direction: s.Horizontal, Height: 28, Gap: 8, Padding: s.Pad(0, 8), Align: s.Center, Radius: 6}
+	colorChosen = colorRow.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
 	dot         = ui.Style{Width: 12, Height: 12, Radius: 6}
 )
 
@@ -104,7 +105,7 @@ func (a *app) listView(c *ui.Context) {
 	ui.Shortcut(c, 0, ui.KeyEnter, func() { a.choose(a.hover.Peek()) })
 	c.Root().Style(clear)
 	hovered := ui.NewSelector[int](a.hover)
-	panel(c).Style(ui.Style{Padding: ui.Pad(6)}).Children(func() {
+	panel(c).Style(ui.Style{Padding: s.Pad(6)}).Children(func() {
 		for i, col := range colors {
 			ui.Row(c).Style(func() ui.Style {
 				if hovered.Is(i) {
@@ -155,8 +156,8 @@ func (a *app) openEditor(button ui.Rect) {
 
 func (a *app) editorView(c *ui.Context) {
 	c.Root().Style(clear)
-	panel(c).Style(ui.Style{Padding: ui.Pad(12), Gap: 8}).Children(func() {
-		ui.Text(c, "Note").Style(ui.Style{FontWeight: ui.Bold})
+	panel(c).Style(ui.Style{Padding: s.Pad(12), Gap: 8}).Children(func() {
+		ui.Text(c, "Note").Style(ui.Style{FontWeight: s.Bold})
 		// The input has the focus and takes Enter itself.
 		ui.TextInput(c, a.note).Placeholder("Write something").OnSubmit(func() { a.editor.Close() }).
 			Label("Note text").Focus()
@@ -186,7 +187,7 @@ func (a *app) openAbout(button ui.Rect) {
 func (a *app) aboutView(c *ui.Context) {
 	c.Root().Style(clear)
 	vibrant := c.Vibrancy()
-	box := ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(12), Gap: 4}
+	box := ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 4}
 	// Over the popover's material, or in a panel where there is none.
 	ui.Column(c).Style(func() ui.Style {
 		if vibrant.Get() {
@@ -194,7 +195,7 @@ func (a *app) aboutView(c *ui.Context) {
 		}
 		return panelStyle().With(box)
 	}).Children(func() {
-		ui.Text(c, "Flyout").Style(ui.Style{FontWeight: ui.Bold})
+		ui.Text(c, "Flyout").Style(ui.Style{FontWeight: s.Bold})
 		ui.Text(c, "Windows owned by their parent, placed next to an anchor.").Style(muted)
 	})
 }
@@ -203,13 +204,13 @@ func (a *app) aboutView(c *ui.Context) {
 // The shadow of a window outlines it on macOS, and Windows rounds and
 // outlines the window too: elsewhere, a border does.
 func panelStyle() ui.Style {
-	box := ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.Palette.Surface}
+	box := ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Palette.Surface}
 	switch runtime.GOOS {
 	case "darwin":
 		box.Radius = 10
 	case "windows":
 	default:
-		box = box.With(ui.Style{Radius: 10, BorderWidth: 1, BorderColor: ui.Palette.Border})
+		box = box.With(ui.Style{Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border})
 	}
 	return box
 }

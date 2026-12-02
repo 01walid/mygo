@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -96,7 +97,7 @@ type paintKey struct {
 // in display runes.
 type runLook struct {
 	end        int
-	color, bg  ui.Color
+	color, bg  style.Color
 	under      bool
 	strike     bool
 	code       bool

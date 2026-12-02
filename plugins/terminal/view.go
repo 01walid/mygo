@@ -11,13 +11,14 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
 // View shows the terminal in a window of native UI, and takes its keyboard
 // input once it has the focus, which a click gives it. Size it like any
-// element, with its Style (Width: ui.Fill, or Grow); its size sets the
+// element, with its Style (Width: style.Fill, or Grow); its size sets the
 // terminal's, in cells of the font. A terminal shows in one view at a
 // time.
 //
@@ -46,7 +47,7 @@ func View(c *ui.Context, t *Terminal) ui.Element {
 	v := t.viewOf(c)
 	// A terminal's grid is left to right in a right-to-left interface too:
 	// the view places its cells itself.
-	root := ui.Box(c).BaseStyle(ui.Style{Overflow: ui.Clip}).Label("Terminal")
+	root := ui.Box(c).BaseStyle(ui.Style{Overflow: style.Clip}).Label("Terminal")
 	v.root = root
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
@@ -87,7 +88,7 @@ func View(c *ui.Context, t *Terminal) ui.Element {
 
 // cover is the style of the rows and the overlay: each covers the view,
 // and paints only its part.
-var cover = ui.Style{Position: ui.Absolute, Top: ui.Px(0), Left: ui.Px(0), Width: ui.Fill, Height: ui.Fill}
+var cover = ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Width: style.Fill, Height: style.Fill}
 
 // ptrEvent is the pointer pressing, moving or releasing over the view:
 // button -1 for a move with none pressed.
@@ -103,7 +104,7 @@ type ptrEvent struct {
 // arrow once it takes the mouse, and the I-beam again once it leaves it,
 // until it asks for another; and the I-beam while Shift is held over a
 // program that takes the mouse, as Shift selects then.
-func (v *view) pointerShape(term *vt.Terminal, mods ui.Modifiers) ui.Cursor {
+func (v *view) pointerShape(term *vt.Terminal, mods ui.Modifiers) style.Cursor {
 	asked := term.MouseShape()
 	if tracking := term.MouseTracking(); tracking != v.tracking {
 		v.tracking, v.modeOSC, v.modeShape = tracking, asked, shapeText
@@ -112,7 +113,7 @@ func (v *view) pointerShape(term *vt.Terminal, mods ui.Modifiers) ui.Cursor {
 		}
 	}
 	if v.tracking && mods&ui.Shift != 0 {
-		return ui.CursorText
+		return style.CursorText
 	}
 	shape := asked
 	if asked == v.modeOSC {
@@ -129,45 +130,45 @@ const (
 
 // cursorOf returns the pointer for a Ghostty pointer shape: the nearest
 // one the platform has, or the arrow.
-func cursorOf(shape int) ui.Cursor {
-	shapes := [...]ui.Cursor{
-		ui.CursorDefault,      // default
-		ui.CursorContextMenu,  // context-menu
-		ui.CursorHelp,         // help
-		ui.CursorPointer,      // pointer
-		ui.CursorProgress,     // progress
-		ui.CursorWait,         // wait
-		ui.CursorCell,         // cell
-		ui.CursorCrosshair,    // crosshair
-		ui.CursorText,         // text
-		ui.CursorVerticalText, // vertical-text
-		ui.CursorAlias,        // alias
-		ui.CursorCopy,         // copy
-		ui.CursorMove,         // move
-		ui.CursorNoDrop,       // no-drop
-		ui.CursorNotAllowed,   // not-allowed
-		ui.CursorGrab,         // grab
-		ui.CursorGrabbing,     // grabbing
-		ui.CursorAllScroll,    // all-scroll
-		ui.CursorResizeColumn, // col-resize
-		ui.CursorResizeRow,    // row-resize
-		ui.CursorResizeN,      // n-resize
-		ui.CursorResizeE,      // e-resize
-		ui.CursorResizeS,      // s-resize
-		ui.CursorResizeW,      // w-resize
-		ui.CursorResizeNESW,   // ne-resize
-		ui.CursorResizeNWSE,   // nw-resize
-		ui.CursorResizeNWSE,   // se-resize
-		ui.CursorResizeNESW,   // sw-resize
-		ui.CursorResizeEW,     // ew-resize
-		ui.CursorResizeNS,     // ns-resize
-		ui.CursorResizeNESW,   // nesw-resize
-		ui.CursorResizeNWSE,   // nwse-resize
-		ui.CursorZoomIn,       // zoom-in
-		ui.CursorZoomOut,      // zoom-out
+func cursorOf(shape int) style.Cursor {
+	shapes := [...]style.Cursor{
+		style.CursorDefault,      // default
+		style.CursorContextMenu,  // context-menu
+		style.CursorHelp,         // help
+		style.CursorPointer,      // pointer
+		style.CursorProgress,     // progress
+		style.CursorWait,         // wait
+		style.CursorCell,         // cell
+		style.CursorCrosshair,    // crosshair
+		style.CursorText,         // text
+		style.CursorVerticalText, // vertical-text
+		style.CursorAlias,        // alias
+		style.CursorCopy,         // copy
+		style.CursorMove,         // move
+		style.CursorNoDrop,       // no-drop
+		style.CursorNotAllowed,   // not-allowed
+		style.CursorGrab,         // grab
+		style.CursorGrabbing,     // grabbing
+		style.CursorAllScroll,    // all-scroll
+		style.CursorResizeColumn, // col-resize
+		style.CursorResizeRow,    // row-resize
+		style.CursorResizeN,      // n-resize
+		style.CursorResizeE,      // e-resize
+		style.CursorResizeS,      // s-resize
+		style.CursorResizeW,      // w-resize
+		style.CursorResizeNESW,   // ne-resize
+		style.CursorResizeNWSE,   // nw-resize
+		style.CursorResizeNWSE,   // se-resize
+		style.CursorResizeNESW,   // sw-resize
+		style.CursorResizeEW,     // ew-resize
+		style.CursorResizeNS,     // ns-resize
+		style.CursorResizeNESW,   // nesw-resize
+		style.CursorResizeNWSE,   // nwse-resize
+		style.CursorZoomIn,       // zoom-in
+		style.CursorZoomOut,      // zoom-out
 	}
 	if shape < 0 || shape >= len(shapes) {
-		return ui.CursorDefault
+		return style.CursorDefault
 	}
 	return shapes[shape]
 }
@@ -334,7 +335,7 @@ type view struct {
 	// the program took the mouse as of the last refresh, and modeShape the
 	// shape that taking or leaving it showed, while the program's shape
 	// (OSC 22) is still modeOSC, the one it had then.
-	pointerAt ui.Cursor
+	pointerAt style.Cursor
 	tracking  bool
 	modeShape int
 	modeOSC   int
@@ -524,7 +525,7 @@ func (v *view) refresh() {
 		v.pointerAt = v.pointerShape(t.term, c.Modifiers())
 		v.barHover = v.inView && v.cellW > 0 && v.overScrollbar(v.pointer[0], v.pointer[1])
 		if v.barHover || v.barHeld {
-			v.pointerAt = ui.CursorDefault // the bar's, not the text's
+			v.pointerAt = style.CursorDefault // the bar's, not the text's
 		}
 	}
 	copied := t.clipOut
@@ -1080,7 +1081,7 @@ func (v *view) TextInputState() ui.TextInputState {
 // PointerCursor is the pointer's shape over the view at (x, y): the hand
 // over a link Command is held over, the bar's over the scroll bar, else
 // the program's (pointerShape).
-func (v *view) PointerCursor(x, y float32) ui.Cursor {
+func (v *view) PointerCursor(x, y float32) style.Cursor {
 	v.pointer = [2]float32{x, y}
 	t := v.t
 	mods := v.c.Modifiers()
@@ -1099,9 +1100,9 @@ func (v *view) PointerCursor(x, y float32) ui.Cursor {
 	}
 	switch {
 	case hover.on():
-		return ui.CursorPointer
+		return style.CursorPointer
 	case over || v.barHeld:
-		return ui.CursorDefault
+		return style.CursorDefault
 	}
 	return v.pointerAt
 }

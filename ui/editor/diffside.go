@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,10 +72,10 @@ func (s *diffSide) lineStyle(line int) lineLook {
 			st.bar, st.sign = dc.added, "+"
 		}
 		if d.NoBackground {
-			st.bg, st.gutter = ui.Color{}, ui.Color{}
+			st.bg, st.gutter = style.Color{}, style.Color{}
 		}
 		if d.Indicators != DiffBars {
-			st.bar = ui.Color{}
+			st.bar = style.Color{}
 		}
 	}
 	side := DiffNew
@@ -248,7 +249,7 @@ func (s *diffSide) paintDeleted(p *ui.Painter, ed *editor, b *block, r ui.Rect, 
 			nr := rowLayout{pieces: []rowPiece{{to: len(num), l: lay, ascii: true, width: lay.Width}}, to: len(num)}
 			var nc runColors
 			col := look.number
-			ed.view.paintRow(p, &lineLayout{disp: num}, &nr, r.X+ed.gutterW-4-ed.view.charWidth*0.5-lay.Width, pl.y, -1e9, 2e9, &nc, func(int, ui.Color) ui.Color { return col })
+			ed.view.paintRow(p, &lineLayout{disp: num}, &nr, r.X+ed.gutterW-4-ed.view.charWidth*0.5-lay.Width, pl.y, -1e9, 2e9, &nc, func(int, style.Color) style.Color { return col })
 		}
 		if d.Indicators == DiffBars {
 			ed.paintBar(p, ui.Rect{X: r.X, Y: pl.y, W: 4, H: pl.h}, float64(pl.y-r.Y)+top, lineLook{bar: dc.deleted, stripes: true})
@@ -292,12 +293,12 @@ func (s *diffSide) paintDeleted(p *ui.Painter, ed *editor, b *block, r ui.Rect, 
 }
 
 // paintSign paints a classic + or - before a line.
-func (s *diffSide) paintSign(p *ui.Painter, ed *editor, sign string, x, y float32, c ui.Color) {
+func (s *diffSide) paintSign(p *ui.Painter, ed *editor, sign string, x, y float32, c style.Color) {
 	v := &ed.view
 	lay := v.shaped.get(sign, v.style)
 	row := rowLayout{pieces: []rowPiece{{to: 1, l: lay, ascii: true, width: lay.Width}}, to: 1}
 	var cc runColors
-	v.paintRow(p, &lineLayout{disp: sign}, &row, x, y, -1e9, 2e9, &cc, func(int, ui.Color) ui.Color { return c })
+	v.paintRow(p, &lineLayout{disp: sign}, &row, x, y, -1e9, 2e9, &cc, func(int, style.Color) style.Color { return c })
 }
 
 // blockInput takes presses on the numbers of lines, which select them,

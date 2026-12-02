@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,14 +20,14 @@ var (
 var (
 	// navFrame is a bordered box taking the preview's width, which holds
 	// a demo's window-like part: a sidebar and its page, a router's pages.
-	navFrame   = ui.Style{AlignSelf: ui.Stretch, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 10, Overflow: ui.Clip}
-	tabsBox    = ui.Style{AlignSelf: ui.Stretch, Gap: 12}
-	tabPanel   = ui.Style{Gap: 10, Padding: ui.Pad(0, 4), Height: 64}
-	mailPage   = ui.Style{Grow: 1, Padding: ui.Pad(16), Gap: 8, Align: ui.Start, Background: ui.Palette.Background}
-	pageTitle  = ui.Style{FontSize: 16, FontWeight: ui.Bold}
-	folderRow  = ui.Style{Direction: ui.Horizontal, Gap: 8, Justify: ui.JustifyCenter}
-	routerPage = ui.Style{Grow: 1, Padding: ui.Pad(16), Gap: 10, Background: ui.Palette.Background}
-	navBar     = ui.Style{Padding: ui.Pad(6, 8)}
+	navFrame   = ui.Style{AlignSelf: s.Stretch, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 10, Overflow: s.Clip}
+	tabsBox    = ui.Style{AlignSelf: s.Stretch, Gap: 12}
+	tabPanel   = ui.Style{Gap: 10, Padding: s.Pad(0, 4), Height: 64}
+	mailPage   = ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Align: s.Start, Background: s.Palette.Background}
+	pageTitle  = ui.Style{FontSize: 16, FontWeight: s.Bold}
+	folderRow  = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.Center}
+	routerPage = ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 10, Background: s.Palette.Background}
+	navBar     = ui.Style{Padding: s.Pad(6, 8)}
 )
 
 func init() {
@@ -55,7 +56,7 @@ func init() {
 	names := map[string]string{"inbox": "Inbox", "drafts": "Drafts", "sent": "Sent", "work": "Work", "family": "Family"}
 	demo("sidebar", func(c *ui.Context) {
 		mailbox, mailboxesShown, unread := ui.NewSignal("inbox"), ui.NewSignal(true), ui.NewSignal(3)
-		ui.Row(c).Style(navFrame.With(ui.Style{Direction: ui.Horizontal, Height: 240, Align: ui.Stretch})).Children(func() {
+		ui.Row(c).Style(navFrame.With(ui.Style{Direction: s.Horizontal, Height: 240, Align: s.Stretch})).Children(func() {
 			ui.Sidebar(c, mailbox, func() {
 				ui.SidebarSection(c, "Mailboxes", mailboxesShown, func() {
 					ui.SidebarItem(c, "inbox", navInbox, "Inbox").Children(func() {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,8 +19,8 @@ func pixelAt(img *image.RGBA, x, y int) [3]int {
 func TestGlassPaintsOverWhatIsBehind(t *testing.T) {
 	g := ui.NewSignal(Glass{})
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(20, 120, 220))).Children(func() {
-			ui.Row(c).Style(ui.Style{Width: ui.Px(200), Height: ui.Px(44), Radius: 22}).
+		ui.Box(c).Style(filled(style.RGB(20, 120, 220))).Children(func() {
+			ui.Row(c).Style(ui.Style{Width: style.Px(200), Height: style.Px(44), Radius: 22}).
 				MaterialFunc(func() ui.Material { return g.Get() }).Children(func() {
 				ui.Text(c, "On glass")
 			})
@@ -49,7 +50,7 @@ func TestGlassPaintsOverWhatIsBehind(t *testing.T) {
 
 func TestInteractiveGlassGrowsWhilePressed(t *testing.T) {
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Children(func() {
+		ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			ui.Box(c).Style(at(50, 50, 200, 100, 20)).Material(Glass{Interactive: true}).OnClick(func() {})
 		})
 	}
@@ -74,7 +75,7 @@ func TestInteractiveGlassGrowsWhilePressed(t *testing.T) {
 
 func TestInteractiveGlassLightsOnHover(t *testing.T) {
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Children(func() {
+		ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			ui.Box(c).Style(at(40, 30, 240, 100, 20)).Material(Glass{Interactive: true})
 		})
 	}
@@ -100,7 +101,7 @@ func TestInteractiveGlassLightsOnHover(t *testing.T) {
 
 func TestPaintInDrawing(t *testing.T) {
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
 			Paint(p, ui.Rect{X: 20, Y: 20, W: 100, H: 60}, 20, Glass{})
 		})
 	}
@@ -112,7 +113,7 @@ func TestPaintInDrawing(t *testing.T) {
 }
 
 func TestString(t *testing.T) {
-	if s := (Glass{Style: Clear, Tint: ui.RGB(1, 2, 3), Interactive: true}).String(); s != "glass clear tint(#010203ff) interactive" {
+	if s := (Glass{Style: Clear, Tint: style.RGB(1, 2, 3), Interactive: true}).String(); s != "glass clear tint(#010203ff) interactive" {
 		t.Errorf("String: %q", s)
 	}
 }
@@ -121,7 +122,7 @@ func TestString(t *testing.T) {
 // opaque: the theme's surfaces, not what is behind them.
 func TestReduceTransparency(t *testing.T) {
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(20, 120, 220))).Children(func() {
+		ui.Box(c).Style(filled(style.RGB(20, 120, 220))).Children(func() {
 			ui.Box(c).Style(at(50, 20, 200, 60, 12)).Material(Glass{})
 			ui.Box(c).Style(at(50, 100, 200, 40, 8)).Material(ScrollEdge{Hard: true})
 			ui.Box(c).Style(at(50, 160, 200, 40, 8)).Material(Blur{Radius: 8})
@@ -167,7 +168,7 @@ func TestReduceTransparency(t *testing.T) {
 // High Contrast lights the glass's rim more.
 func TestHighContrastGlass(t *testing.T) {
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Children(func() {
+		ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			ui.Box(c).Style(at(40, 30, 240, 100, 20)).Material(Glass{})
 		})
 	}
@@ -290,7 +291,7 @@ func TestPaneClarity(t *testing.T) {
 func TestClarityPaints(t *testing.T) {
 	gray := func(k float32, w, h float32) int {
 		view := func(c *ui.Context) {
-			ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
 				Paint(p, ui.Rect{X: 10, Y: 10, W: w, H: h}, 20, Glass{Clarity: k})
 			})
 		}
@@ -351,22 +352,22 @@ func TestClarityClear(t *testing.T) {
 }
 
 // filled is a box filling its parent with c.
-func filled(c ui.Color) ui.Style {
-	return ui.Style{Width: ui.Fill, Height: ui.Fill, Background: c}
+func filled(c style.Color) ui.Style {
+	return ui.Style{Width: style.Fill, Height: style.Fill, Background: c}
 }
 
 // at is a box placed at (x, y) in its parent, w×h and rounded by r.
 func at(x, y, w, h, r float32) ui.Style {
-	return ui.Style{Position: ui.Absolute, Left: ui.Px(x), Top: ui.Px(y), Width: ui.Px(w), Height: ui.Px(h), Radius: r}
+	return ui.Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(y), Width: style.Px(w), Height: style.Px(h), Radius: r}
 }
 
 // A glass's tint following a signal paints the glass alone: one binding
 // runs, nothing is measured, and the rows around it copy what they
 // painted.
 func TestTintChangePaintsAlone(t *testing.T) {
-	tint := ui.NewSignal(ui.RGB(255, 0, 0))
+	tint := ui.NewSignal(style.RGB(255, 0, 0))
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(filled(ui.RGB(20, 120, 220))).Children(func() {
+		ui.Column(c).Style(filled(style.RGB(20, 120, 220))).Children(func() {
 			for range 200 {
 				ui.Text(c, "row")
 			}
@@ -376,7 +377,7 @@ func TestTintChangePaintsAlone(t *testing.T) {
 	tt.SetScale(2)
 	before := pixelAt(tt.Image(), 200, 84)
 	s0 := tt.Stats()
-	tint.Set(ui.RGB(0, 255, 0))
+	tint.Set(style.RGB(0, 255, 0))
 	tt.Frame()
 	s := tt.Stats()
 	if d := s.Bindings - s0.Bindings; d != 1 {
@@ -397,7 +398,7 @@ func TestTintChangePaintsAlone(t *testing.T) {
 // asks for no frame once it has.
 func TestInteractiveGlassAnimates(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Style(filled(ui.RGB(0, 0, 0))).Children(func() {
+		ui.Box(c).Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			ui.Box(c).Style(at(50, 50, 200, 100, 20)).Material(Glass{Interactive: true}).OnClick(func() {})
 		})
 	}, 300, 200)

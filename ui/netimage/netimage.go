@@ -1,6 +1,6 @@
 // Package netimage shows pictures from the network, in any window of native UI:
 //
-//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: ui.Px(80), Height: ui.Px(80), Radius: 8})
+//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
 //
 // It is what a feed, a chat or a shop needs of every picture: while it comes a
 // placeholder holds its place; once it came it fades in. Pictures stay in memory
@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,7 +41,7 @@ import (
 type Options struct {
 	// Placeholder fills its place until it shows; by default the theme's
 	// Border color.
-	Placeholder ui.Color
+	Placeholder style.Color
 	// Fit says how it fills its element; Cover by default.
 	Fit ui.Fit
 	// MaxSide bounds the longest side of the bitmap kept, in pixels; by
@@ -56,7 +57,7 @@ type Options struct {
 // the picture, fading in. Give it a size with Style; the picture fills it
 // as Options.Fit says.
 //
-//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: ui.Px(80), Height: ui.Px(80), Radius: 8})
+//	netimage.Image(c, "https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
 func Image(c *ui.Context, url string, o ...Options) ui.Element {
 	var opt Options
 	if len(o) > 0 {
@@ -68,14 +69,14 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 	}
 	fill := opt.Placeholder
 	if !fill.IsSet() {
-		fill = ui.Palette.Border
+		fill = style.Palette.Border
 	}
 	src := Load(c, url, opt)
 	// came is when the picture came, for its fade; opacity how far in it
 	// is.
 	var came time.Time
 	opacity := ui.NewSignal(float32(1))
-	root := ui.Box(c).BaseStyle(ui.Style{Overflow: ui.Clip}).Role(ui.RoleImage)
+	root := ui.Box(c).BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
 	var fade func()
 	fade = func() {
 		k := float32(c.Now().Sub(came)) / float32(fadeTime)
@@ -89,7 +90,7 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 	}
 	root.Children(func() {
 		ui.Show(c, func() bool { return src.Get() == nil }, func() {
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Width: ui.Fill, Height: ui.Fill, Background: fill})
+			ui.Box(c).Style(ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Background: fill})
 		}, func() {
 			s := ui.Untrack(src.Get)
 			if age := shared.age(url, side(opt.MaxSide)); !opt.NoFade && age >= 0 && age < fadeTime {
@@ -98,7 +99,7 @@ func Image(c *ui.Context, url string, o ...Options) ui.Element {
 				c.After(16*time.Millisecond, fade)
 			}
 			ui.Image(c, s).Fit(fit).Style(func() ui.Style {
-				return ui.Style{Position: ui.Absolute, Width: ui.Fill, Height: ui.Fill, Opacity: ui.Frac(opacity.Get())}
+				return ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Opacity: style.Frac(opacity.Get())}
 			})
 		})
 	})

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -835,7 +836,7 @@ func TestMirrorImages(t *testing.T) {
 			t.Errorf("%s: the other terminal places %+v, want %+v", label, b, a)
 		}
 	}
-	src.Feed([]byte("\x1b[3;5H" + kittyImage(9, 16, 32, ui.RGB(255, 0, 0), ",C=1") + "after"))
+	src.Feed([]byte("\x1b[3;5H" + kittyImage(9, 16, 32, style.RGB(255, 0, 0), ",C=1") + "after"))
 	if f := frame(); !strings.Contains(f, "a=t") {
 		t.Fatalf("the image's pixels were not sent: %q", f)
 	}
@@ -895,7 +896,7 @@ func TestMirrorImagesStartOver(t *testing.T) {
 		term.term.Placements(func(vt.Placement) { n++ })
 		return n
 	}
-	src.Feed([]byte("\x1b[2;1H" + kittyImage(9, 16, 32, ui.RGB(255, 0, 0), ",C=1")))
+	src.Feed([]byte("\x1b[2;1H" + kittyImage(9, 16, 32, style.RGB(255, 0, 0), ",C=1")))
 	frame()
 	src.Feed([]byte("\x1b[10;1H" + strings.Repeat("\n", 20)))
 	frame()

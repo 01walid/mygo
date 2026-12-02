@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -25,9 +26,9 @@ func document(lines int) string {
 }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}
-	title = ui.Style{FontSize: 22, FontWeight: ui.Bold}
-	area  = ui.Style{Grow: 1, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6, Overflow: ui.Clip}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 10}
+	title = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	area  = ui.Style{Grow: 1, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6, Overflow: s.Clip}
 )
 
 // view shows the buffer of st, and what it holds, which follows the edits.

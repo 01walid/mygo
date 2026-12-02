@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,14 +35,14 @@ func BenchmarkStreamingFrame(b *testing.B) {
 			frame := 0
 			var area ui.Element
 			tt := ui.NewTester(func(c *ui.Context) {
-				area = ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+				area = ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
 					for i := range xs {
 						xs[i] = float32(i) / 14999
 						ys[i] = .5 + .3*float32(math.Sin(float64(i+frame)/20))
 					}
 					dx, dy = MinMax(dx, dy, xs, ys, int(r.W*p.Scale()))
 					for range 3 {
-						p.StrokePath(Line(r, dx, dy, CurveLinear), 2, ui.RGB(30, 100, 220))
+						p.StrokePath(Line(r, dx, dy, CurveLinear), 2, style.RGB(30, 100, 220))
 					}
 				})
 			}, 1280, 720)

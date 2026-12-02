@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
 	_ "github.com/egoist/mygo/plugins/automation"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,7 +35,7 @@ func automationApp() {
 		{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	}}}))
 	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
 			ui.Textf(c, "Count: %d", count)
 			ui.Button(c, "Add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
 			ui.TextInput(c, name).Label("Name")

@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,9 +18,9 @@ type app struct {
 func newApp() *app { return &app{name: ui.NewSignal(""), count: ui.NewSignal(0)} }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 16, Padding: ui.Pad(24)}
-	title = ui.Style{FontSize: 26, FontWeight: ui.Bold}
-	muted = ui.Style{TextColor: ui.Palette.TextMuted}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16, Padding: s.Pad(24)}
+	title = ui.Style{FontSize: 26, FontWeight: s.Bold}
+	muted = ui.Style{TextColor: s.Palette.TextMuted}
 )
 
 // view makes the window's interface. It runs once, as the window opens.
@@ -35,7 +36,7 @@ func (a *app) view(c *ui.Context) {
 		}).Style(muted)
 		ui.Row(c).Style(ui.Style{Gap: 10}).Children(func() {
 			ui.Button(c, "−").Style(ui.Style{Width: 44}).OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
-			ui.Textf(c, "%d", a.count).Style(ui.Style{FontSize: 20, Width: 48, TextAlign: ui.AlignCenter})
+			ui.Textf(c, "%d", a.count).Style(ui.Style{FontSize: 20, Width: 48, TextAlign: s.Center})
 			ui.PrimaryButton(c, "+").Style(ui.Style{Width: 44}).OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
 		})
 	})

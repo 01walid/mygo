@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -59,8 +60,8 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 		clearBackground(c)
 		// A patch of native UI, where the display is read to tell it can
 		// be.
-		ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: ui.RGB(0, 200, 0)})
-		panel = ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: 60, Top: 50, Width: 280, Height: 200}).Children(func() {
+		ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: style.RGB(0, 200, 0)})
+		panel = ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200}).Children(func() {
 			webViewSlot(c, view, ui.Style{Grow: 1, Radius: 40})
 		})
 	})})
@@ -188,12 +189,12 @@ requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true })
 // covering it at full strength.
 func TestContentWindowWebViewFades(t *testing.T) {
 	newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Content: ui.View(func(c *ui.Context) {
-		setBackground(c, ui.RGB(0, 0, 255))
+		setBackground(c, style.RGB(0, 0, 255))
 	})})
 	view := ui.NewSignal[*mygo.WebView](nil)
 	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(func(c *ui.Context) {
 		clearBackground(c)
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Opacity: ui.Frac(0.5)}).Children(func() {
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
 			webViewSlot(c, view, ui.Style{Grow: 1})
 		})
 	})})

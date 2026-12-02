@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -412,7 +413,7 @@ func (ed *editor) diagnosticsAt(off int) []Diagnostic {
 }
 
 // SeverityColor returns the color of diagnostics of a severity.
-func (ct *Theme) SeverityColor(s Severity) ui.Color {
+func (ct *Theme) SeverityColor(s Severity) style.Color {
 	switch s {
 	case SeverityWarning:
 		return ct.Warning

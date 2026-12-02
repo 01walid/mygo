@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,11 +51,11 @@ func TestInterpolate(t *testing.T) {
 			Interpolate(0, bad[0], bad[1])
 		}()
 	}
-	red, blue := ui.RGB(255, 0, 0), ui.RGB(0, 0, 255)
-	if c := InterpolateColor(5, []float64{0, 10}, []ui.Color{red, blue}); c != red.Mix(blue, 0.5) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	if c := InterpolateColor(5, []float64{0, 10}, []style.Color{red, blue}); c != red.Mix(blue, 0.5) {
 		t.Errorf("InterpolateColor = %v", c)
 	}
-	if c := InterpolateColor(20, []float64{0, 10}, []ui.Color{red, blue}); c != blue {
+	if c := InterpolateColor(20, []float64{0, 10}, []style.Color{red, blue}); c != blue {
 		t.Errorf("InterpolateColor beyond the range = %v", c)
 	}
 }
@@ -127,10 +128,10 @@ func TestSpring(t *testing.T) {
 // frame, of w×h pixels.
 func boxes(w, h, frames int) Composition {
 	return Composition{
-		Width: w, Height: h, FPS: 30, Frames: frames, Background: ui.RGB(255, 0, 0),
+		Width: w, Height: h, FPS: 30, Frames: frames, Background: style.RGB(255, 0, 0),
 		View: func(c *ui.Context, f Frame) {
 			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Px(20), Height: ui.Px(20), Background: ui.RGB(0, 0, 255), Pose: ui.Pose{X: float32(f.Index())}}
+				return ui.Style{Width: style.Px(20), Height: style.Px(20), Background: style.RGB(0, 0, 255), Pose: style.Pose{X: float32(f.Index())}}
 			})
 		},
 	}
@@ -194,11 +195,11 @@ func TestTransparent(t *testing.T) {
 // TestGPU draws the same frames on the GPU as on the CPU.
 func TestGPU(t *testing.T) {
 	comp := Composition{
-		Width: 160, Height: 90, Frames: 20, Background: ui.RGB(250, 250, 250),
+		Width: 160, Height: 90, Frames: 20, Background: style.RGB(250, 250, 250),
 		View: func(c *ui.Context, f Frame) {
-			ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(10), Gap: 6}).Children(func() {
+			ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 6}).Children(func() {
 				ui.Box(c).Style(func() ui.Style {
-					return ui.Style{Width: ui.Px(40), Height: ui.Px(20), Background: ui.Hex("#2563eb"), Radius: 6, Opacity: ui.Frac(float32(f.Progress()))}
+					return ui.Style{Width: style.Px(40), Height: style.Px(20), Background: style.Hex("#2563eb"), Radius: 6, Opacity: style.Frac(float32(f.Progress()))}
 				})
 				ui.Text(c, "MyGo").Style(ui.Style{FontSize: 20})
 			})
@@ -242,7 +243,7 @@ func maxDiff(a, b *image.RGBA) int {
 // with the composition's clock.
 func TestDeterministic(t *testing.T) {
 	comp := Composition{
-		Width: 80, Height: 40, FPS: 60, Frames: 60, Background: ui.RGB(255, 255, 255),
+		Width: 80, Height: 40, FPS: 60, Frames: 60, Background: style.RGB(255, 255, 255),
 		View: func(c *ui.Context, f Frame) {
 			ui.Box(c).Style(func() ui.Style { return fading(f.Index() >= 10, 500*time.Millisecond) })
 		},
@@ -310,7 +311,7 @@ func TestWorkers(t *testing.T) {
 		Width: 96, Height: 40, FPS: 60, Frames: 23,
 		View: func(c *ui.Context, f Frame) {
 			ui.Box(c).Style(func() ui.Style { return fading(f.Index() >= 4, 200*time.Millisecond) })
-			ui.Text(c, "MyGo").Style(func() ui.Style { return ui.Style{FontSize: 12, Pose: ui.Pose{X: float32(2 * f.Exact())}} })
+			ui.Text(c, "MyGo").Style(func() ui.Style { return ui.Style{FontSize: 12, Pose: style.Pose{X: float32(2 * f.Exact())}} })
 		},
 	}
 	render := func(o Options) ([]*image.RGBA, []int) {
@@ -858,14 +859,14 @@ func TestSoundAcrossFrames(t *testing.T) {
 // over the whole frame, the pixels from 17 to 28, the more the later.
 func TestMotionBlur(t *testing.T) {
 	comp := Composition{
-		Width: 48, Height: 8, Frames: 10, Background: ui.RGB(255, 255, 255),
+		Width: 48, Height: 8, Frames: 10, Background: style.RGB(255, 255, 255),
 		MotionBlur: MotionBlur{Samples: 4, Shutter: 360},
 		View: func(c *ui.Context, f Frame) {
 			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Px(8), Height: ui.Px(8), Background: ui.RGB(0, 0, 0), Pose: ui.Pose{X: float32(4 * f.Exact())}}
+				return ui.Style{Width: style.Px(8), Height: style.Px(8), Background: style.RGB(0, 0, 0), Pose: style.Pose{X: float32(4 * f.Exact())}}
 			})
-			ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(40), Top: ui.Px(0), Width: ui.Px(8), Height: ui.Px(8),
-				Background: ui.RGB(255, 0, 0)}) // still
+			ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: style.Px(40), Top: style.Px(0), Width: style.Px(8), Height: style.Px(8),
+				Background: style.RGB(255, 0, 0)}) // still
 		},
 	}
 	for _, r := range []Renderer{CPU, GPU} {
@@ -901,8 +902,8 @@ func TestMotionBlurOfUI(t *testing.T) {
 		Width: 64, Height: 16, Frames: 12, MotionBlur: MotionBlur{Samples: 5},
 		View: func(c *ui.Context, f Frame) {
 			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Px(16), Height: ui.Px(16), Background: ui.RGB(0, 0, 255),
-					Pose:       ui.Pose{X: float32(min(f.Index(), 1) * 48)},
+				return ui.Style{Width: style.Px(16), Height: style.Px(16), Background: style.RGB(0, 0, 255),
+					Pose:       style.Pose{X: float32(min(f.Index(), 1) * 48)},
 					Transition: &ui.Transition{Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.Linear}}}
 			})
 		},
@@ -1060,7 +1061,7 @@ func mp4Frames(t *testing.T, path string, fps float64) (frames []int, length int
 // with its last frame again. Frames and ConstantFrameRate have every frame.
 func TestHeldFrames(t *testing.T) {
 	comp := Composition{
-		Width: 160, Height: 96, FPS: 30, Frames: 30, Background: ui.RGB(255, 255, 255),
+		Width: 160, Height: 96, FPS: 30, Frames: 30, Background: style.RGB(255, 255, 255),
 		View: func(c *ui.Context, f Frame) {
 			// Moving, still from 9 to 19, moving, still from 24.
 			x := func() float64 {
@@ -1070,7 +1071,7 @@ func TestHeldFrames(t *testing.T) {
 				return min(f.Exact(), 9)
 			}
 			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Width: ui.Px(16), Height: ui.Px(16), Background: ui.RGB(0, 0, 255), Pose: ui.Pose{X: float32(4 * x())}}
+				return ui.Style{Width: style.Px(16), Height: style.Px(16), Background: style.RGB(0, 0, 255), Pose: style.Pose{X: float32(4 * x())}}
 			})
 		},
 	}
@@ -1141,10 +1142,10 @@ func TestHeldFrames(t *testing.T) {
 
 // fading is a green box, fading in over d once shown.
 func fading(shown bool, d time.Duration) ui.Style {
-	s := ui.Style{Width: ui.Px(40), Height: ui.Px(40), Background: ui.RGB(0, 128, 0), Opacity: ui.Frac(0),
+	s := ui.Style{Width: style.Px(40), Height: style.Px(40), Background: style.RGB(0, 128, 0), Opacity: style.Frac(0),
 		Transition: &ui.Transition{Animation: ui.Animation{Duration: d, Ease: ui.Linear}}}
 	if shown {
-		s.Opacity = ui.Frac(1)
+		s.Opacity = style.Frac(1)
 	}
 	return s
 }
@@ -1163,8 +1164,8 @@ func TestFrameCost(t *testing.T) {
 				}
 			})
 			ui.Box(c).Style(func() ui.Style {
-				return ui.Style{Position: ui.Absolute, Width: ui.Px(20), Height: ui.Px(20), Background: ui.RGB(0, 0, 255),
-					Pose: ui.Pose{X: float32(min(f.Index(), 30))}}
+				return ui.Style{Position: style.Absolute, Width: style.Px(20), Height: style.Px(20), Background: style.RGB(0, 0, 255),
+					Pose: style.Pose{X: float32(min(f.Index(), 30))}}
 			})
 		},
 	}

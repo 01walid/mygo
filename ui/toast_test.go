@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 func TestToast(t *testing.T) {
@@ -78,8 +80,8 @@ func TestToastLetsThePointerThrough(t *testing.T) {
 	var ctx *Context
 	tt := NewTester(func(c *Context) {
 		ctx = c
-		Column(c).Style(Style{Height: Fill, Justify: JustifyEnd}).Children(func() {
-			Button(c, "Corner").Style(Style{AlignSelf: Start}).OnClick(func() { clicks++ })
+		Column(c).Style(Style{Height: style.Fill, Justify: style.End}).Children(func() {
+			Button(c, "Corner").Style(Style{AlignSelf: style.Start}).OnClick(func() { clicks++ })
 		})
 	}, 400, 300)
 	ctx.Toast("Hello")

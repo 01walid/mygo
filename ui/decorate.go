@@ -4,13 +4,14 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // decorate draws the underline and the strikethrough of runes from to to
 // of l, laid out at (x, y), in c: lines a little below the baseline and
 // across the middle of lowercase letters, as thick as the font's size
 // asks, on whole device pixels.
-func (p *Painter) decorate(l *text.Layout, x, y float32, from, to int, c Color, under, strike bool) {
+func (p *Painter) decorate(l *text.Layout, x, y float32, from, to int, c style.Color, under, strike bool) {
 	if l == nil || !under && !strike || from >= to {
 		return
 	}

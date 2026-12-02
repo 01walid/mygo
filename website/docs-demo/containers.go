@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -10,8 +11,8 @@ import (
 var containersTerm = icon(`<path d="m4 17 6-6-6-6M12 19h8"/>`)
 
 var (
-	logBox  = ui.Style{AlignSelf: ui.Stretch, Height: 150, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8}
-	logBody = ui.Style{Padding: ui.Pad(10, 12), Gap: 4}
+	logBox  = ui.Style{AlignSelf: s.Stretch, Height: 150, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
+	logBody = ui.Style{Padding: s.Pad(10, 12), Gap: 4}
 	mono    = ui.Style{Font: "monospace", FontSize: 12}
 )
 
@@ -57,12 +58,12 @@ func containersScroll() {
 
 var (
 	splitBox  = framed.With(ui.Style{Height: 200})
-	sideList  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(8), Gap: 2, Background: ui.Palette.Surface}
-	sideFile  = ui.Style{Direction: ui.Horizontal, Gap: 6, Padding: ui.Pad(5, 8), Radius: 6, Align: ui.Center, Cursor: ui.CursorPointer}
-	sideOpen  = sideFile.With(ui.Style{Background: ui.Palette.Selection})
-	editorBox = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(12), Gap: 6}
-	console   = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Start, Padding: ui.Pad(10, 12), Gap: 6, Background: ui.Palette.Surface}
-	fillBoth  = ui.Style{Width: ui.Fill, Height: ui.Fill}
+	sideList  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8), Gap: 2, Background: s.Palette.Surface}
+	sideFile  = ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(5, 8), Radius: 6, Align: s.Center, Cursor: s.CursorPointer}
+	sideOpen  = sideFile.With(ui.Style{Background: s.Palette.Selection})
+	editorBox = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 6}
+	console   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Start, Padding: s.Pad(10, 12), Gap: 6, Background: s.Palette.Surface}
+	fillBoth  = ui.Style{Width: s.Fill, Height: s.Fill}
 )
 
 // containersSplit is a sidebar beside an editor above a console.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,7 +27,7 @@ func TestContentWindowHiddenReadyToShow(t *testing.T) {
 	mygo.RunOnMain(func() {
 		w = newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Hidden: true, Content: ui.View(func(c *ui.Context) {
 			frames.Add(1)
-			setBackground(c, ui.RGB(30, 30, 30))
+			setBackground(c, style.RGB(30, 30, 30))
 			ui.Box(c).Style(fill).Draw(func(_ *ui.Painter, r ui.Rect) {
 				firstWidth.CompareAndSwap(0, math.Float64bits(float64(r.W)))
 			})

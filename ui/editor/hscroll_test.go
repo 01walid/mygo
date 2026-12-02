@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -563,8 +564,8 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
 	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Overflow: ui.ScrollX, Width: ui.Px(600), Height: ui.Px(400)}).Children(func() {
-			View(c, st).Style(ui.Style{Width: ui.Px(1200), Height: ui.Px(400), NoShrink: true})
+		ui.Box(c).Style(ui.Style{Overflow: style.ScrollX, Width: style.Px(600), Height: style.Px(400)}).Children(func() {
+			View(c, st).Style(ui.Style{Width: style.Px(1200), Height: style.Px(400), NoShrink: true})
 		})
 	}, 600, 400)
 	tt.Frame()

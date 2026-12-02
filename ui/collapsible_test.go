@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestCollapsible(t *testing.T) {
@@ -148,8 +149,8 @@ func TestToolbar(t *testing.T) {
 				Button(c, "Bold").OnClick(func() { clicks++ })
 				Button(c, "Italic")
 				Spacer(c)
-				Button(c, "Share").Style(Style{Background: Palette.Accent})
-			}).Label("Format").Style(Style{Width: Fill})
+				Button(c, "Share").Style(Style{Background: style.Palette.Accent})
+			}).Label("Format").Style(Style{Width: style.Fill})
 			Button(c, "After")
 		})
 	}, 500, 200)
@@ -174,10 +175,10 @@ func TestToolbar(t *testing.T) {
 	// Its buttons take no face until hovered, but those the app styled.
 	tt.MoveTo(Point{250, 190})
 	bold := tt.e.style(tt.find("Bold"))
-	if bold.Background.resolve(tt.e.theme).A != 0 {
+	if tt.e.theme.Resolve(bold.Background).A != 0 {
 		t.Errorf("a toolbar's button has a face: %+v", bold.Background)
 	}
-	if tt.e.style(tt.find("Share")).Background != Palette.Accent {
+	if tt.e.style(tt.find("Share")).Background != style.Palette.Accent {
 		t.Error("the app's style of a button was lost")
 	}
 	accessNode(t, tt.Access(), platform.RoleToolbar, "Format")

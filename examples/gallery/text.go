@@ -5,17 +5,18 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	formRow   = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Start}
-	formLabel = ui.Style{Width: 90, Padding: ui.Pad(6, 0, 0, 0), TextColor: ui.Palette.TextMuted}
+	formRow   = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Start}
+	formLabel = ui.Style{Width: 90, Padding: s.Pad(6, 0, 0, 0), TextColor: s.Palette.TextMuted}
 	formField = ui.Style{Grow: 1, Gap: 4}
-	errorText = ui.Style{FontSize: 12, TextColor: ui.Palette.Danger}
-	display   = ui.Style{FontSize: 28, FontWeight: ui.Bold}
+	errorText = ui.Style{FontSize: 12, TextColor: s.Palette.Danger}
+	display   = ui.Style{FontSize: 28, FontWeight: s.Bold}
 	decorated = ui.Style{Italic: true, Underline: true, Strikethrough: true}
-	spaced    = ui.Style{FontSize: 12, FontWeight: ui.Bold, LetterSpacing: 2, TextColor: ui.Palette.TextMuted}
+	spaced    = ui.Style{FontSize: 12, FontWeight: s.Bold, LetterSpacing: 2, TextColor: s.Palette.TextMuted}
 )
 
 // formField lines a label up beside its control, with what describes the
@@ -55,8 +56,8 @@ func (g *gallery) text(c *ui.Context) {
 		ui.Text(c, "Display 28").Style(display)
 		ui.Text(c, "Italic, underlined and struck through").Style(decorated)
 		ui.RichText(c, ui.Spans{
-			{Text: "Rich text mixes "}, {Text: "bold", Style: ui.Style{FontWeight: ui.Bold}}, {Text: ", "},
-			{Text: "colored", Style: ui.Style{TextColor: ui.Palette.Accent}}, {Text: ", "}, {Text: "large", Style: ui.Style{FontSize: 20}},
+			{Text: "Rich text mixes "}, {Text: "bold", Style: ui.Style{FontWeight: s.Bold}}, {Text: ", "},
+			{Text: "colored", Style: ui.Style{TextColor: s.Palette.Accent}}, {Text: ", "}, {Text: "large", Style: ui.Style{FontSize: 20}},
 			{Text: " and "}, {Text: "underlined", Style: ui.Style{Underline: true}}, {Text: " runs in one paragraph."},
 		})
 		ui.Text(c, "Monospace: func main() {}").Style(mono)
@@ -67,7 +68,7 @@ func (g *gallery) text(c *ui.Context) {
 	})
 	card(c, "Text selection", func() {
 		ui.Text(c, "Drag across this paragraph, double-click a word or triple-click the paragraph, then copy it.").Selectable()
-		ui.RichText(c, ui.Spans{{Text: "Each text keeps its own selection. "}, {Text: "Bold runs are selected with it.", Style: ui.Style{FontWeight: ui.Bold}}}).Selectable()
+		ui.RichText(c, ui.Spans{{Text: "Each text keeps its own selection. "}, {Text: "Bold runs are selected with it.", Style: ui.Style{FontWeight: s.Bold}}}).Selectable()
 		notYet(c, "a selection shared by the texts of a container")
 	})
 }

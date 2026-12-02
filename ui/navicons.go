@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // The small shapes the navigation widgets draw, made the first time one
 // draws: apps without these widgets parse none.
@@ -54,7 +57,7 @@ func looks[T any](p **T, make func() *T) *T {
 // chevron returns an element drawing a chevron pointing dir, in the color
 // of the text, 12 DIPs square unless styled.
 func chevron(c *Context, dir navShape) Element {
-	el := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true, AlignSelf: Center})
+	el := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true, AlignSelf: style.Center})
 	e, id := c.e, el.id
 	el.Draw(func(p *Painter, r Rect) { p.Icon(navIcon(dir), r, e.textStyleOf(id).color) })
 	return el

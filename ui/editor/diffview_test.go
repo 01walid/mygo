@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/internal/diff"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -970,7 +971,7 @@ func TestFitContentDiffHorizontalScrollbar(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout, FitContent: true, ExpandUnchanged: true}
 		tt := newTester(func(c *ui.Context) {
-			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) })
+			ui.ScrollView(c).Style(fillStyle).Children(func() { DiffView(c, d).Style(ui.Style{Width: style.Fill}) })
 		}, 900, 400)
 		tt.Frame()
 		tt.Frame()
@@ -1166,7 +1167,7 @@ func TestDiffEmptySideShowsNoLine(t *testing.T) {
 					oldN, newN = 0, 3
 					what = "added"
 				}
-				tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+				tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 				tt.Frame()
 				tt.Frame()
 				want := 3 * float64(d.eds[1].view.lineHeight)
@@ -1249,7 +1250,7 @@ func TestDiffPatchEditedToEmpty(t *testing.T) {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d := &DiffState{Layout: layout, FitContent: true}
 			d.SetPatch(p[0])
-			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: ui.Fill}) }, 800, 600)
+			tt := newTester(func(c *ui.Context) { DiffView(c, d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
 			tt.Frame()
 			c.edit(d)
 			tt.Frame()
@@ -1366,8 +1367,8 @@ func TestViewportHeightAfterResize(t *testing.T) {
 	var diffH, editorH float64
 	tt := newTester(func(c *ui.Context) {
 		ui.Column(c).Style(fillStyle).Children(func() {
-			DiffView(c, d).Style(ui.Style{Grow: 1, Width: ui.Fill})
-			View(c, st).Style(ui.Style{Grow: 1, Width: ui.Fill})
+			DiffView(c, d).Style(ui.Style{Grow: 1, Width: style.Fill})
+			View(c, st).Style(ui.Style{Grow: 1, Width: style.Fill})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -1448,7 +1449,7 @@ func TestDiffSplitDrag(t *testing.T) {
 	if !tt.Focused("Divider") {
 		t.Fatal("a press on the line does not focus it")
 	}
-	if tt.Cursor() != ui.CursorResizeEW {
+	if tt.Cursor() != style.CursorResizeEW {
 		t.Fatalf("the cursor over the line is %v", tt.Cursor())
 	}
 	tt.Move(x+90, y)

@@ -2,7 +2,7 @@
 // them, for native UI.
 //
 //	sfsymbols.Symbol(c, "gearshape")
-//	sfsymbols.Symbol(c, "trash").Size(20).Color(ui.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
+//	sfsymbols.Symbol(c, "trash").Size(20).Color(s.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
 //
 // Symbol shows one as SwiftUI's Image(systemName:) does; Image gives the
 // bitmap, for drawing with a ui.Painter.

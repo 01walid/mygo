@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
 	"github.com/egoist/mygo/internal/viewhost"
+	"github.com/egoist/mygo/style"
 )
 
 // NativeWebView is a web view a window made for its content to show,
@@ -18,7 +19,7 @@ type NativeWebView = surface.WebView
 // stretches across its container (AlignSelf Stretch), and takes the room
 // along it with Grow or a size:
 //
-//	ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+//	ui.Row(c).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 //		sidebar(c)
 //		ui.WebView(c, app.docs).Style(ui.Style{Grow: 1})
 //	})
@@ -45,7 +46,7 @@ type NativeWebView = surface.WebView
 //	ui.OnCleanup(func() { v.Destroy() })
 //	ui.WebView(c, v)
 func WebView(c *Context, v NativeWebView) Element {
-	el := c.add(kindBox).baseStyle(Style{AlignSelf: Stretch})
+	el := c.add(kindBox).baseStyle(Style{AlignSelf: style.Stretch})
 	if v != nil {
 		c.e.webs().show(el.id, v)
 	}
@@ -78,7 +79,7 @@ func NativeView(c *Context, v PlatformView) Element {
 	if v != nil {
 		h = v.NativeView()
 	}
-	el := c.add(kindBox).baseStyle(Style{AlignSelf: Stretch})
+	el := c.add(kindBox).baseStyle(Style{AlignSelf: style.Stretch})
 	if h == 0 {
 		return el // no implementation, or closed
 	}
@@ -254,7 +255,7 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 	// partial erase blends the page with it; where none was, as in a
 	// transparent window, the page itself fades.
 	fade := p.opacity
-	if e.style(e.root).Background.resolve(e.theme).A == 255 {
+	if e.theme.Resolve(e.style(e.root).Background).A == 255 {
 		fade = 1
 	}
 	if fade != we.opacity {

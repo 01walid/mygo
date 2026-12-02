@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,8 +59,8 @@ func overlayRadius() float32 {
 }
 
 // scrim is the color that dims what is under a sheet or a drawer.
-func scrim(fraction float32) ui.Color {
-	return ui.RGBA(0, 0, 0, 0.4*max(0, min(fraction, 1)))
+func scrim(fraction float32) style.Color {
+	return style.RGBA(0, 0, 0, 0.4*max(0, min(fraction, 1)))
 }
 
 // settle is how what a finger let go of settles where it rests.
@@ -78,7 +79,7 @@ func settleTransition() *ui.Transition {
 // where it went and how fast, for the element to choose where it rests.
 type drag struct {
 	c        *ui.Context
-	axis     ui.Direction
+	axis     style.Direction
 	at       *ui.Signal[float32]
 	dragging *ui.Signal[bool]
 	// bounds returns how far it goes each way from where it rests, past
@@ -100,7 +101,7 @@ type sample struct {
 	v float32
 }
 
-func newDrag(c *ui.Context, axis ui.Direction) *drag {
+func newDrag(c *ui.Context, axis style.Direction) *drag {
 	return &drag{c: c, axis: axis, at: ui.NewSignal[float32](0), dragging: ui.NewSignal(false)}
 }
 
@@ -119,7 +120,7 @@ func (d *drag) transition() ui.TransitionValue {
 }
 
 func (d *drag) along(p ui.Point) float32 {
-	if d.axis == ui.Horizontal {
+	if d.axis == style.Horizontal {
 		return p.X
 	}
 	return p.Y
@@ -234,7 +235,7 @@ func pressStyle() *ui.Style {
 	if Current() == Material {
 		return nil
 	}
-	return &ui.Style{Background: ui.Palette.SurfacePressed}
+	return &ui.Style{Background: style.Palette.SurfacePressed}
 }
 
 // press gives a row or a button the look of a press of the current look.

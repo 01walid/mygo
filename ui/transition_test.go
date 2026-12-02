@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // linear animates over 160 ms at one speed, which makes the values of
@@ -89,8 +91,8 @@ func TestEasings(t *testing.T) {
 func hoverTester(tr *Transition) (*Tester, nodeID) {
 	tt := NewTester(func(c *Context) {
 		Box(c).Label("box").OnClick(func() {}).Style(Style{
-			Width: 100, Height: 40, Background: RGB(255, 0, 0),
-			Hover:      &Style{Background: RGB(0, 0, 255)},
+			Width: 100, Height: 40, Background: style.RGB(255, 0, 0),
+			Hover:      &Style{Background: style.RGB(0, 0, 255)},
 			Transition: tr,
 		})
 	}, 200, 100)
@@ -119,7 +121,7 @@ func TestHoverColorTransitionPaintsOnly(t *testing.T) {
 	if tt.Animating() || tt.FrameRequested() {
 		t.Fatal("at rest, the window still asks for frames")
 	}
-	if c := e.paintStyle(id).Background; c != RGB(0, 0, 255) {
+	if c := e.paintStyle(id).Background; c != style.RGB(0, 0, 255) {
 		t.Fatalf("at rest, the background is %+v", c)
 	}
 	d := diff(tt.Stats(), before)
@@ -143,9 +145,9 @@ func TestOpacityBindingAnimatesWithoutBindings(t *testing.T) {
 				Text(c, "row")
 			}
 			Box(c).Label("fading").Style(func() Style {
-				s := Style{Width: 50, Height: 50, Background: RGB(0, 0, 0), Transition: &Transition{Opacity: true}}
+				s := Style{Width: 50, Height: 50, Background: style.RGB(0, 0, 0), Transition: &Transition{Opacity: true}}
 				if !on.Get() {
-					s.Opacity = Frac(0)
+					s.Opacity = style.Frac(0)
 				}
 				return s
 			}).Children(func() { Text(c, "inside") })
@@ -174,7 +176,7 @@ func TestOpacityBindingAnimatesWithoutBindings(t *testing.T) {
 	if d.Painted > frames*6 {
 		t.Fatalf("over %d frames the fade painted %d nodes", frames, d.Painted)
 	}
-	if o := tt.e.paintStyle(id).Opacity; !o.set || o.v != 0 {
+	if o := tt.e.paintStyle(id).Opacity; !fracSet(o) || fracV(o) != 0 {
 		t.Fatalf("at rest the opacity is %+v", o)
 	}
 	if tt.FrameRequested() {
@@ -192,7 +194,7 @@ func TestPoseMovesPaintAndPointerNotLayout(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Column(c).Children(func() {
 			Box(c).Label("moved").OnClick(func() { clicks++ }).Style(Style{
-				Width: 40, Height: 40, Background: RGB(255, 0, 0), Pose: Pose{X: 100, Y: 10},
+				Width: 40, Height: 40, Background: style.RGB(255, 0, 0), Pose: style.Pose{X: 100, Y: 10},
 			})
 			Box(c).Label("after").Style(Style{Width: 40, Height: 40})
 		})
@@ -220,9 +222,9 @@ func TestPoseMovesPaintAndPointerNotLayout(t *testing.T) {
 func TestPoseScalesAroundItsCenter(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Padding: Pad(50)}).Children(func() {
+		Box(c).Style(Style{Padding: style.Pad(50)}).Children(func() {
 			Box(c).OnClick(func() { clicks++ }).Style(Style{
-				Width: 40, Height: 40, Background: RGB(0, 128, 0), Pose: Pose{Scale: 2},
+				Width: 40, Height: 40, Background: style.RGB(0, 128, 0), Pose: style.Pose{Scale: 2},
 			})
 		})
 	}, 200, 200)
@@ -242,10 +244,10 @@ func TestPoseTransitionAndReduceMotion(t *testing.T) {
 		lifted := NewSignal(false)
 		tt := NewTester(func(c *Context) {
 			Box(c).Label("card").Style(func() Style {
-				s := Style{Width: 40, Height: 40, Background: RGB(0, 0, 0), Transition: linear}
+				s := Style{Width: 40, Height: 40, Background: style.RGB(0, 0, 0), Transition: linear}
 				if lifted.Get() {
-					s.Pose = Pose{Y: 100}
-					s.Background = RGB(255, 255, 255)
+					s.Pose = style.Pose{Y: 100}
+					s.Background = style.RGB(255, 255, 255)
 				}
 				return s
 			})
@@ -273,10 +275,10 @@ func TestShowEntersAndExits(t *testing.T) {
 	open := NewSignal(false)
 	clicks := 0
 	fade := Style{
-		Width: 60, Height: 60, Background: RGB(255, 0, 0),
+		Width: 60, Height: 60, Background: style.RGB(255, 0, 0),
 		Transition: linear,
-		Enter:      &Style{Opacity: Frac(0), Pose: Pose{Y: 20}},
-		Exit:       &Style{Opacity: Frac(0)},
+		Enter:      &Style{Opacity: style.Frac(0), Pose: style.Pose{Y: 20}},
+		Exit:       &Style{Opacity: style.Frac(0)},
 	}
 	tt := NewTester(func(c *Context) {
 		Column(c).Children(func() {
@@ -291,7 +293,7 @@ func TestShowEntersAndExits(t *testing.T) {
 	id := tt.find("panel")
 	tt.Advance(64 * time.Millisecond)
 	st := tt.e.paintStyle(id)
-	if o := st.Opacity.v; !st.Opacity.set || o < 0.3 || o > 0.7 {
+	if o := fracV(st.Opacity); !fracSet(st.Opacity) || o < 0.3 || o > 0.7 {
 		t.Fatalf("coming in, the opacity is %+v", st.Opacity)
 	}
 	if y := st.Pose.Y; y < 6 || y > 14 {
@@ -315,7 +317,7 @@ func TestShowEntersAndExits(t *testing.T) {
 		t.Fatal("the panel went at once")
 	}
 	tt.Advance(48 * time.Millisecond)
-	if o := tt.e.paintStyle(id).Opacity.v; o < 0.3 || o > 0.7 {
+	if o := fracV(tt.e.paintStyle(id).Opacity); o < 0.3 || o > 0.7 {
 		t.Fatalf("going out, the opacity is %v", o)
 	}
 	if px := tt.Image().RGBAAt(30, 30); px.R < 200 || px.G < 60 || px.G > 200 {
@@ -345,7 +347,7 @@ func TestShowEntersAndExits(t *testing.T) {
 
 func TestFirstFrameDoesNotEnter(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Box(c).Label("box").Style(Style{Width: 10, Height: 10, Transition: linear, Enter: &Style{Opacity: Frac(0)}})
+		Box(c).Label("box").Style(Style{Width: 10, Height: 10, Transition: linear, Enter: &Style{Opacity: style.Frac(0)}})
 	}, 100, 100)
 	if tt.Animating() {
 		t.Fatal("the window's first frame came in")
@@ -361,7 +363,7 @@ func TestForRowsGlideAndLeave(t *testing.T) {
 	items := NewSignalFunc([]item{{1, "one"}, {2, "two"}, {3, "three"}}, nil)
 	row := Style{
 		Height: 20, Transition: &Transition{Position: true, Opacity: true, Animation: linear.Animation},
-		Exit: &Style{Opacity: Frac(0)},
+		Exit: &Style{Opacity: style.Frac(0)},
 	}
 	tt := NewTester(func(c *Context) {
 		Column(c).Children(func() {
@@ -384,7 +386,7 @@ func TestForRowsGlideAndLeave(t *testing.T) {
 	if at := tt.e.absRect(three).Y + y; at < 25 || at > 35 {
 		t.Fatalf("halfway, three shows at %v, want about 30", at)
 	}
-	if o := tt.e.paintStyle(one).Opacity.v; o < 0.3 || o > 0.7 {
+	if o := fracV(tt.e.paintStyle(one).Opacity); o < 0.3 || o > 0.7 {
 		t.Fatalf("halfway, one's opacity is %v", o)
 	}
 	for tt.Animating() {
@@ -416,7 +418,7 @@ func TestPopoverExitsBeforeItsLayerGoes(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		a := Button(c, "anchor")
 		Popover(c, a, open, func(panel Element) {
-			panel.Style(Style{Transition: linear, Enter: &Style{Opacity: Frac(0)}, Exit: &Style{Opacity: Frac(0)}})
+			panel.Style(Style{Transition: linear, Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
 			Text(c, "inside")
 		})
 	}, 300, 300)
@@ -460,24 +462,24 @@ func TestPopoverExitsBeforeItsLayerGoes(t *testing.T) {
 
 func TestThemeChangeAnimatesColors(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Box(c).Label("box").Style(Style{Width: 20, Height: 20, Background: Palette.Background, Transition: linear})
+		Box(c).Label("box").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background, Transition: linear})
 	}, 100, 100)
 	id := tt.find("box")
-	light := tt.e.paintStyle(id).Background.resolve(tt.e.theme)
+	light := tt.e.theme.Resolve(tt.e.paintStyle(id).Background)
 	tt.e.setTheme(DarkTheme())
 	tt.Advance(64 * time.Millisecond)
 	if !tt.Animating() {
 		t.Fatal("the theme changed at once")
 	}
 	mid := tt.e.paintStyle(id).Background
-	dark := Palette.Background.resolve(tt.e.theme)
+	dark := tt.e.theme.Resolve(style.Palette.Background)
 	if mid.R == light.R || mid.R == dark.R {
 		t.Fatalf("halfway, the background is %+v, from %+v to %+v", mid, light, dark)
 	}
 	for tt.Animating() {
 		tt.Frame()
 	}
-	if c := tt.e.paintStyle(id).Background; c != Palette.Background {
+	if c := tt.e.paintStyle(id).Background; c != style.Palette.Background {
 		t.Fatalf("at rest the background is %+v", c)
 	}
 }
@@ -486,7 +488,7 @@ func TestSizeTransitionLaysOutOnTheWay(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func(c *Context) {
 		Box(c).Label("panel").Style(func() Style {
-			s := Style{Width: 100, Height: 20, Overflow: Clip, Transition: &Transition{Size: true, Animation: linear.Animation}}
+			s := Style{Width: 100, Height: 20, Overflow: style.Clip, Transition: &Transition{Size: true, Animation: linear.Animation}}
 			if open.Get() {
 				s.Height = 120
 			}
@@ -518,7 +520,7 @@ func TestSizeTransitionLaysOutOnTheWay(t *testing.T) {
 
 func TestResizeDoesNotAnimate(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Box(c).Label("half").Style(Style{Width: Percent(50), Height: 10, Transition: &Transition{Size: true, Position: true}})
+		Box(c).Label("half").Style(Style{Width: style.Percent(50), Height: 10, Transition: &Transition{Size: true, Position: true}})
 	}, 200, 100)
 	tt.Resize(400, 100)
 	if tt.Animating() {
@@ -581,7 +583,7 @@ func TestDialogBackdropFadesWithItsPanel(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Button(c, "behind")
 		Dialog(c, open, func(panel Element) {
-			panel.Style(Style{Transition: linear, Enter: &Style{Pose: Pose{Scale: 0.9}, Opacity: Frac(0)}, Exit: &Style{Opacity: Frac(0)}})
+			panel.Style(Style{Transition: linear, Enter: &Style{Pose: style.Pose{Scale: 0.9}, Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
 			Text(c, "Sure?")
 		})
 	}, 300, 300)
@@ -589,7 +591,7 @@ func TestDialogBackdropFadesWithItsPanel(t *testing.T) {
 	tt.Frame()
 	root := tt.e.layers[0].root
 	tt.Advance(48 * time.Millisecond)
-	if o := tt.e.paintStyle(root).Opacity; !o.set || o.v <= 0.1 || o.v >= 0.9 {
+	if o := tt.e.paintStyle(root).Opacity; !fracSet(o) || fracV(o) <= 0.1 || fracV(o) >= 0.9 {
 		t.Fatalf("coming in, the backdrop's opacity is %+v", o)
 	}
 	for tt.Animating() {
@@ -598,7 +600,7 @@ func TestDialogBackdropFadesWithItsPanel(t *testing.T) {
 	open.Set(false)
 	tt.Frame()
 	tt.Advance(48 * time.Millisecond)
-	if o := tt.e.paintStyle(root).Opacity; !o.set || o.v <= 0.1 || o.v >= 0.9 {
+	if o := tt.e.paintStyle(root).Opacity; !fracSet(o) || fracV(o) <= 0.1 || fracV(o) >= 0.9 {
 		t.Fatalf("going, the backdrop's opacity is %+v", o)
 	}
 	// What is behind takes the pointer again at once.
@@ -617,7 +619,7 @@ func TestFocusLeavesWhatExits(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func(c *Context) {
 		Show(c, open, func() {
-			Box(c).Style(Style{Transition: linear, Exit: &Style{Opacity: Frac(0)}}).Children(func() {
+			Box(c).Style(Style{Transition: linear, Exit: &Style{Opacity: style.Frac(0)}}).Children(func() {
 				Button(c, "inside")
 			})
 		})
@@ -647,7 +649,7 @@ func TestReduceMotionEnterFadesInPlace(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Show(c, open, func() {
 			Box(c).Label("panel").Style(Style{Width: 10, Height: 10, Transition: linear,
-				Enter: &Style{Opacity: Frac(0), Pose: Pose{Y: 40}}})
+				Enter: &Style{Opacity: style.Frac(0), Pose: style.Pose{Y: 40}}})
 		})
 	}, 100, 100)
 	tt.SetReduceMotion(true)
@@ -655,7 +657,11 @@ func TestReduceMotionEnterFadesInPlace(t *testing.T) {
 	tt.Frame()
 	tt.Advance(48 * time.Millisecond)
 	st := tt.e.paintStyle(tt.find("panel"))
-	if st.Pose.Y != 0 || st.Opacity.v <= 0 || st.Opacity.v >= 1 {
-		t.Fatalf("with less motion it comes in at %v, opacity %v", st.Pose.Y, st.Opacity.v)
+	if st.Pose.Y != 0 || fracV(st.Opacity) <= 0 || fracV(st.Opacity) >= 1 {
+		t.Fatalf("with less motion it comes in at %v, opacity %v", st.Pose.Y, fracV(st.Opacity))
 	}
 }
+
+func fracV(f style.Fraction) float32 { v, _ := f.Value(); return v }
+
+func fracSet(f style.Fraction) bool { _, ok := f.Value(); return ok }

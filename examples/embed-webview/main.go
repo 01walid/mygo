@@ -12,6 +12,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,17 +55,17 @@ type app struct {
 }
 
 var (
-	fill    = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	sidebar = ui.Style{Width: ui.Px(180), Padding: ui.Pad(12, 8), Gap: 4, Background: ui.Palette.Surface}
-	tabItem = ui.Style{Padding: ui.Pad(6, 10), Radius: 6, Hover: &ui.Style{Background: ui.Palette.Border}}
-	tabOn   = tabItem.With(ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText})
-	toolbar = ui.Style{Padding: ui.Pad(8, 12), Gap: 8}
-	pane    = ui.Style{Grow: 1, Padding: ui.Pad(0, 12, 12, 12)}
-	page    = ui.Style{Grow: 1, Radius: 12, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	badge   = ui.Style{Position: ui.Absolute, Top: 12, Right: 24, Padding: ui.Pad(4, 10), Radius: 12, Background: ui.Palette.Accent,
-		Shadow: ui.Shadow{Y: 2, Blur: 8, Color: ui.RGBA(0, 0, 0, 60)}}
-	badgeText = ui.Style{TextColor: ui.Palette.AccentText, FontSize: 12, FontWeight: ui.Bold}
-	muted     = ui.Style{TextColor: ui.Palette.TextMuted}
+	fill    = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	sidebar = ui.Style{Width: s.Px(180), Padding: s.Pad(12, 8), Gap: 4, Background: s.Palette.Surface}
+	tabItem = ui.Style{Padding: s.Pad(6, 10), Radius: 6, Hover: &ui.Style{Background: s.Palette.Border}}
+	tabOn   = tabItem.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
+	toolbar = ui.Style{Padding: s.Pad(8, 12), Gap: 8}
+	pane    = ui.Style{Grow: 1, Padding: s.Pad(0, 12, 12, 12)}
+	page    = ui.Style{Grow: 1, Radius: 12, BorderWidth: 1, BorderColor: s.Palette.Border}
+	badge   = ui.Style{Position: s.Absolute, Top: 12, Right: 24, Padding: s.Pad(4, 10), Radius: 12, Background: s.Palette.Accent,
+		Shadow: s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 60)}}
+	badgeText = ui.Style{TextColor: s.Palette.AccentText, FontSize: 12, FontWeight: s.Bold}
+	muted     = ui.Style{TextColor: s.Palette.TextMuted}
 )
 
 // shown returns the tab shown.
@@ -121,7 +122,7 @@ func (a *app) view(c *ui.Context) {
 					Children(func() { ui.Text(c, t.title) })
 			})
 		})
-		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: ui.Px(0)}).Children(func() {
+		ui.Column(c).Style(ui.Style{Grow: 1, MinWidth: s.Px(0)}).Children(func() {
 			ui.Row(c).Style(toolbar).Children(func() {
 				ui.Button(c, "‹").Label("Back").Disabled(func() bool { return !a.can((*mygo.Page).CanGoBack)() }).
 					OnClick(a.do((*mygo.Page).GoBack))
@@ -134,7 +135,7 @@ func (a *app) view(c *ui.Context) {
 					m.Item("Open the dialog").OnClick(func() { a.dialog.Set(true) })
 					m.Item("Show a toast").OnClick(func() { c.Toast("Toasts show over the page too") })
 				})
-				ui.Select(c, a.zoom, []string{"75%", "100%", "125%", "150%"}).Style(ui.Style{Width: ui.Px(100)})
+				ui.Select(c, a.zoom, []string{"75%", "100%", "125%", "150%"}).Style(ui.Style{Width: s.Px(100)})
 				ui.Button(c, "?").Label("Help").Tooltip("Web views show under what MyGo paints after them.")
 				ui.Spacer(c)
 				ui.Textf(c, "%d likes", a.likes).Style(muted)
@@ -152,9 +153,9 @@ func (a *app) view(c *ui.Context) {
 		})
 	})
 	ui.Dialog(c, a.dialog, func(ui.Element) {
-		ui.Text(c, "A dialog over the page").Style(ui.Style{FontSize: 18, FontWeight: ui.Bold})
+		ui.Text(c, "A dialog over the page").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
 		ui.Text(c, "Its backdrop takes the pointer: the page under it does not.").Style(muted)
-		ui.Row(c).Style(ui.Style{Gap: 8, Justify: ui.JustifyEnd}).Children(func() {
+		ui.Row(c).Style(ui.Style{Gap: 8, Justify: s.End}).Children(func() {
 			ui.PrimaryButton(c, "Done").OnClick(func() { a.dialog.Set(false) })
 		})
 	})

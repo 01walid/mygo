@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,9 +36,9 @@ func TestSheet(t *testing.T) {
 	open := ui.NewSignal(true)
 	clicks := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 		Sheet(c, open, SheetOptions{Detents: []float32{0.5, 1}}, func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
+			ui.Box(c).Style(ui.Style{Width: style.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
 		})
 	}, 400, 800)
 	advance(tt, 2*time.Second)
@@ -93,8 +94,8 @@ func TestPageView(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		PageView(c, page, 5, func(c *ui.Context, i int) {
 			made[i]++
-			ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
-		}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+			ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}, 400, 400)
 	if made[0] != 1 || made[1] != 1 || made[2] != 0 {
 		t.Fatalf("made %v", made)
@@ -164,12 +165,12 @@ func TestSwipeRow(t *testing.T) {
 	deleted, taps := 0, 0
 	var list ui.Element
 	tt := ui.NewTester(func(c *ui.Context) {
-		list = ui.ScrollView(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+		list = ui.ScrollView(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			SwipeRow(c, &s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
 				func() {
-					ui.Box(c).Style(ui.Style{Height: ui.Px(60), Width: ui.Fill}).OnClick(func() { taps++ })
+					ui.Box(c).Style(ui.Style{Height: style.Px(60), Width: style.Fill}).OnClick(func() { taps++ })
 				})
-			ui.Box(c).Style(ui.Style{Height: ui.Px(1000), NoShrink: true})
+			ui.Box(c).Style(ui.Style{Height: style.Px(1000), NoShrink: true})
 		})
 	}, 300, 200)
 	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
@@ -200,7 +201,7 @@ func TestSwipeRow(t *testing.T) {
 func TestZoomable(t *testing.T) {
 	z := ui.NewSignal(Zoom{})
 	tt := ui.NewTester(func(c *ui.Context) {
-		Zoomable(c, z, ZoomOptions{}, func() {}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+		Zoomable(c, z, ZoomOptions{}, func() {}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}, 200, 200)
 	tt.Pinch(ui.Point{X: 100, Y: 100}, 2)
 	if v := z.Peek(); v.Scale != 2 || v.X != 0 || v.Y != 0 {

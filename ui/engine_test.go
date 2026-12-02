@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // box returns the box of the element labeled s.
@@ -19,7 +21,7 @@ func box(t *testing.T, tt *Tester, s string) Rect {
 
 func TestLayoutRowGrowAndGap(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: Fill, Padding: Pad(10), Gap: 5}).Children(func() {
+		Row(c).Style(Style{Width: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
 			Box(c).Label("a").Style(Style{Width: 50, Height: 20})
 			Box(c).Label("b").Style(Style{Grow: 1, Height: 20})
 			Box(c).Label("c").Style(Style{Width: 30, Height: 40})
@@ -40,9 +42,9 @@ func TestLayoutRowGrowAndGap(t *testing.T) {
 
 func TestLayoutColumnStretchAndJustify(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: 200, Height: 100, Justify: JustifyEnd}).Children(func() {
+		Column(c).Style(Style{Width: 200, Height: 100, Justify: style.End}).Children(func() {
 			Box(c).Label("a").Style(Style{Height: 20})
-			Box(c).Label("b").Style(Style{Height: 30, Width: 50, AlignSelf: Center})
+			Box(c).Label("b").Style(Style{Height: 30, Width: 50, AlignSelf: style.Center})
 		})
 	}, 300, 200)
 	a, b := box(t, tt, "a"), box(t, tt, "b")
@@ -57,9 +59,9 @@ func TestLayoutColumnStretchAndJustify(t *testing.T) {
 func TestLayoutAbsoluteAndPercent(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Box(c).Style(Style{Width: 200, Height: 100}).Children(func() {
-			Box(c).Label("half").Style(Style{Width: Percent(50), Height: 10})
-			Box(c).Label("corner").Style(Style{Position: Absolute, Right: 5, Bottom: 5, Width: 10, Height: 10})
-			Box(c).Label("spread").Style(Style{Position: Absolute, Left: 10, Right: 10, Top: 40, Height: 5})
+			Box(c).Label("half").Style(Style{Width: style.Percent(50), Height: 10})
+			Box(c).Label("corner").Style(Style{Position: style.Absolute, Right: 5, Bottom: 5, Width: 10, Height: 10})
+			Box(c).Label("spread").Style(Style{Position: style.Absolute, Left: 10, Right: 10, Top: 40, Height: 5})
 		})
 	}, 300, 200)
 	if r := box(t, tt, "half"); r.W != 100 {
@@ -76,7 +78,7 @@ func TestLayoutAbsoluteAndPercent(t *testing.T) {
 func TestShrinkWrapsText(t *testing.T) {
 	long := "the quick brown fox jumps over the lazy dog again and again"
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: 150, Align: Start}).Children(func() {
+		Row(c).Style(Style{Width: 150, Align: style.Start}).Children(func() {
 			Text(c, long).Label("long")
 		})
 	}, 300, 200)
@@ -347,12 +349,12 @@ func TestRelayoutInsideShow(t *testing.T) {
 	var knob Element
 	tt := NewTester(func(c *Context) {
 		Show(c, shown, func() {
-			Box(c).Style(Style{Width: Px(40), Height: Px(20)}).Children(func() {
+			Box(c).Style(Style{Width: style.Px(40), Height: style.Px(20)}).Children(func() {
 				knob = Box(c).Style(func() Style {
 					if on.Get() {
-						return Style{Position: Absolute, Left: Px(20), Width: Px(10), Height: Px(10)}
+						return Style{Position: style.Absolute, Left: style.Px(20), Width: style.Px(10), Height: style.Px(10)}
 					}
-					return Style{Position: Absolute, Left: Px(2), Width: Px(10), Height: Px(10)}
+					return Style{Position: style.Absolute, Left: style.Px(2), Width: style.Px(10), Height: style.Px(10)}
 				})
 			})
 		})

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,7 +29,7 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 			bar = c.TitleBar()
 			ui.Row(c).Style(func() ui.Style {
 				b := bar.Get()
-				return ui.Style{Height: ui.Length(b.Height), NoShrink: true, Padding: ui.Pad(0, b.Right+16, 0, b.Left+14), Align: ui.Center}
+				return ui.Style{Height: style.Length(b.Height), NoShrink: true, Padding: style.Pad(0, b.Right+16, 0, b.Left+14), Align: style.Center}
 			}).DragWindow().Children(func() {
 				ui.Text(c, "room")
 			})

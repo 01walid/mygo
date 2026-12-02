@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/reactive"
+import (
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
+)
 
 // choiceLooks are the looks of tabs and segmented controls, under the
 // app's.
@@ -11,25 +14,25 @@ var choiceLooksMade *choiceLooks
 func choiceLooksOf() *choiceLooks {
 	return looks(&choiceLooksMade, func() *choiceLooks {
 		return &choiceLooks{
-			tabList: Style{Direction: Horizontal, Align: Stretch, Gap: 4, NoShrink: true},
+			tabList: Style{Direction: style.Horizontal, Align: style.Stretch, Gap: 4, NoShrink: true},
 			tab: Style{
-				Direction: Horizontal, Align: Center, Padding: Pad(8, 12), Radius: 6, NoShrink: true,
-				TextColor: Palette.TextMuted, NoWrap: true,
-				Hover:    &Style{TextColor: Palette.Text},
-				Checked:  &Style{TextColor: Palette.Text, FontWeight: Semibold},
-				Disabled: &Style{Opacity: Frac(0.45)},
+				Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(8, 12), Radius: 6, NoShrink: true,
+				TextColor: style.Palette.TextMuted, NoWrap: true,
+				Hover:    &Style{TextColor: style.Palette.Text},
+				Checked:  &Style{TextColor: style.Palette.Text, FontWeight: style.Semibold},
+				Disabled: &Style{Opacity: style.Frac(0.45)},
 			},
 			segmented: Style{
-				Direction: Horizontal, Align: Stretch, Padding: Pad(2), Gap: 2, Radius: 6, NoShrink: true,
-				Background: Palette.Surface, BorderWidth: 1, BorderColor: Palette.Border,
+				Direction: style.Horizontal, Align: style.Stretch, Padding: style.Pad(2), Gap: 2, Radius: 6, NoShrink: true,
+				Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 			},
 			segment: Style{
-				Direction: Horizontal, Align: Center, Justify: JustifyCenter, Padding: Pad(3, 10), Radius: 4,
+				Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Padding: style.Pad(3, 10), Radius: 4,
 				NoShrink: true, NoWrap: true,
-				Hover:    &Style{Background: Palette.SurfaceHover},
-				Pressed:  &Style{Background: Palette.SurfacePressed},
-				Checked:  &Style{Background: Palette.Background, Shadow: Shadow{Y: 1, Blur: 2, Color: RGBA(0, 0, 0, 0.12)}},
-				Disabled: &Style{Opacity: Frac(0.45)},
+				Hover:    &Style{Background: style.Palette.SurfaceHover},
+				Pressed:  &Style{Background: style.Palette.SurfacePressed},
+				Checked:  &Style{Background: style.Palette.Background, Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)}},
+				Disabled: &Style{Opacity: style.Frac(0.45)},
 			},
 		}
 	})
@@ -70,7 +73,7 @@ func Tabs(c *Context, selected *Signal[int], labels ...string) *ChoiceElement {
 		// The line under the tab chosen.
 		tab.Draw(func(p *Painter, r Rect) {
 			if e.n(id).state&stateChecked != 0 {
-				p.Fill(Rect{r.X + 6, r.Y + r.H - 2, r.W - 12, 2}, Palette.Accent, 1)
+				p.Fill(Rect{r.X + 6, r.Y + r.H - 2, r.W - 12, 2}, style.Palette.Accent, 1)
 			}
 		})
 	}
@@ -81,7 +84,7 @@ func Tabs(c *Context, selected *Signal[int], labels ...string) *ChoiceElement {
 // content of Tabs: when the choice changes, the elements of the panel
 // shown go and those of the one chosen are made.
 func TabPanels(c *Context, selected Reader[int], panels ...func()) Element {
-	el := Column(c).baseStyle(Style{Grow: 1, MinWidth: Px(0), MinHeight: Px(0)}).Role(RoleTabPanel)
+	el := Column(c).baseStyle(Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Role(RoleTabPanel)
 	el.Children(func() {
 		Dynamic(c, func() {
 			i := selected.Get()
@@ -108,10 +111,10 @@ func Segmented(c *Context, selected *Signal[int], labels ...string) *ChoiceEleme
 // FillEqually makes a Segmented as wide as its parent's content, and
 // shares the width equally among its segments.
 func (ch *ChoiceElement) FillEqually() *ChoiceElement {
-	ch.Style(Style{Width: Fill})
+	ch.Style(Style{Width: style.Fill})
 	for _, s := range ch.items {
 		// From no width, so that they share it all equally.
-		s.Style(Style{Width: Px(0), Grow: 1, MaxLines: 1})
+		s.Style(Style{Width: style.Px(0), Grow: 1, MaxLines: 1})
 	}
 	return ch
 }

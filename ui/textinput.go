@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // textEditor is a widget that input methods type into.
@@ -56,10 +57,10 @@ func (e *engine) updateTextInput() {
 
 // inputStyle is the look of text inputs and text areas.
 var inputStyle = Style{
-	Padding: Pad(5, 8), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: Clip,
-	Background: Palette.Background, BorderWidth: 1, BorderColor: Palette.Border, Cursor: CursorText,
-	Focused:  &Style{BorderColor: Palette.Accent},
-	Disabled: &Style{Opacity: Frac(0.45)},
+	Padding: style.Pad(5, 8), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: style.Clip,
+	Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
+	Focused:  &Style{BorderColor: style.Palette.Accent},
+	Disabled: &Style{Opacity: style.Frac(0.45)},
 }
 
 // TextInput returns a one-line text field editing value. It keeps the

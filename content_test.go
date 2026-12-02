@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -138,8 +139,8 @@ func TestContentViewRunsAfterNewWindow(t *testing.T) {
 func TestContentDrawsAndHandlesInput(t *testing.T) {
 	clicks := 0
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 0, 0)}).Children(func() {
-			ui.Button(c, "Press").Style(ui.Style{Position: ui.Absolute, Left: 10, Top: 10, Width: 100, Height: 40}).
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 0, 0)}).Children(func() {
+			ui.Button(c, "Press").Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 100, Height: 40}).
 				OnClick(func() { clicks++ })
 		})
 	}
@@ -321,7 +322,7 @@ func TestContentFileDrop(t *testing.T) {
 func TestContentTextInputTurnsOnIME(t *testing.T) {
 	name := ui.NewSignal("")
 	view := func(c *ui.Context) {
-		ui.TextInput(c, name).Style(ui.Style{Position: ui.Absolute, Left: 10, Top: 10, Width: 200})
+		ui.TextInput(c, name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
 	}
 	_, _, s := contentWindow(t, view)
 	onMain(func() {
@@ -369,7 +370,7 @@ func TestContentHiddenWindowButtons(t *testing.T) {
 func TestContentMaximizeButton(t *testing.T) {
 	shown := ui.NewSignal(true)
 	view := func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Start}).Children(func() {
+		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
 			ui.Spacer(c)
 			ui.Show(c, shown, func() {
 				ui.Box(c).Style(ui.Style{Width: 40, Height: 30}).Label("Maximize").OnClick(func() {}).MaximizeButton()
@@ -539,7 +540,7 @@ func TestContentFollowsPreferences(t *testing.T) {
 	var reduce bool
 	var box ui.Element
 	w, _, s := contentWindow(t, func(c *ui.Context) {
-		box = ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
+		box = ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
 	})
 	t.Cleanup(func() { onMain(func() { fb.SetPreferences(platform.Preferences{}) }) })
 	onMain(func() {
@@ -557,7 +558,7 @@ func TestContentFollowsPreferences(t *testing.T) {
 func TestContentMenuRoles(t *testing.T) {
 	name := ui.NewSignal("Ada")
 	view := func(c *ui.Context) {
-		ui.TextInput(c, name).Style(ui.Style{Position: ui.Absolute, Left: 10, Top: 10, Width: 200})
+		ui.TextInput(c, name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
 	}
 	w, fw, s := contentWindow(t, view)
 	onMain(func() {

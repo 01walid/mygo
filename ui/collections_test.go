@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // accessNode returns the node of role labeled label.
@@ -49,7 +50,7 @@ func fileTable(files []file, sort *Signal[SortOrder], sel *Signal[int], cols []T
 			})
 			return out
 		}, nil)
-		Column(c).Style(Style{Width: Fill, Height: Fill, Padding: Pad(10)}).Children(func() {
+		Column(c).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
 			Table(c, sorted, func(f file) int { return f.id }, cols, func(c *Context, f file, col int) {
 				switch col {
 				case 0:
@@ -69,7 +70,7 @@ var files = []file{{1, "b.txt", 30}, {2, "a.txt", 10}, {3, "c.txt", 20}}
 func TestTableSort(t *testing.T) {
 	sort := NewSignal(SortOrder{Column: "Size"})
 	sel := NewSignal(0)
-	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80, Align: End, Sortable: true}}
+	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80, Align: style.End, Sortable: true}}
 	tt := NewTester(fileTable(files, sort, sel, cols), 500, 300)
 	names := func() []string {
 		var out []string
@@ -130,7 +131,7 @@ func TestTableSort(t *testing.T) {
 }
 
 func TestTableColumns(t *testing.T) {
-	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100, MinWidth: 60}, {Title: "Size", Width: 80, Align: End}}
+	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100, MinWidth: 60}, {Title: "Size", Width: 80, Align: style.End}}
 	tt := NewTester(fileTable(files, NewSignal(SortOrder{}), NewSignal(0), cols), 500, 300)
 	head := func(title string) platform.RectF { return accessNode(t, tt.Access(), RoleColumnHeader, title).Bounds }
 	// 480 inside the padding, 478 inside the border: Name takes what Kind
@@ -283,7 +284,7 @@ func TestTreeOfMany(t *testing.T) {
 	if n := len(tr.v.rows); n > 30 {
 		t.Errorf("%d rows made", n)
 	}
-	tr.ScrollTo(500_500, Start)
+	tr.ScrollTo(500_500, style.Start)
 	tt.Frame()
 	if !tt.HasText("file 499.999") {
 		t.Errorf("scrolled to row 500,500: %q", tt.Texts()[:4])
@@ -301,7 +302,7 @@ func TestGridView(t *testing.T) {
 			made++
 			Textf(c, "Photo %d", i)
 		}).CellSize(100, 80).Select(sel).OnActivate(func(i int) { opened = i }).
-			ItemLabel(func(i int) string { return fmt.Sprint("Photo ", i) }).Style(Style{Padding: Pad(0)})
+			ItemLabel(func(i int) string { return fmt.Sprint("Photo ", i) }).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
 	// (448 + 8) / (100 + 8): 4 columns, each (448 - 3*8) / 4 = 106 wide.
 	if g.cols != 4 {
@@ -351,9 +352,9 @@ func TestGridViewResizes(t *testing.T) {
 	sel := NewSignal(-1)
 	tt := NewTester(func(c *Context) {
 		g = GridView(c, ints(1000), self, func(c *Context, i int, r ListRow) { Textf(c, "Photo %d", i) }).
-			CellSize(100, 80).Select(sel).Style(Style{Padding: Pad(0)})
+			CellSize(100, 80).Select(sel).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
-	g.ScrollTo(500, Start)
+	g.ScrollTo(500, style.Start)
 	tt.Frame()
 	if first, _ := g.v.first, 0; first*g.cols > 500 || (first+1)*g.cols <= 500 {
 		t.Fatalf("row %d of %d columns first, for item 500", first, g.cols)
@@ -374,7 +375,7 @@ func TestGridViewChoosesSeveral(t *testing.T) {
 	set := NewSet[int]()
 	tt := NewTester(func(c *Context) {
 		GridView(c, ints(100), self, func(c *Context, i int, r ListRow) { Textf(c, "Photo %d", i) }).
-			CellSize(100, 80).SelectMany(set).Style(Style{Padding: Pad(0)})
+			CellSize(100, 80).SelectMany(set).Style(Style{Padding: style.Pad(0)})
 	}, 448, 400)
 	tt.Click("Photo 1")
 	clickWith(tt, "Photo 6", Shift)

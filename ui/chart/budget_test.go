@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ func TestStreamingRepaintsOnlyThePlot(t *testing.T) {
 	strokes := 0
 	y := NewLinear(0, 1)
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			for i := range 50 {
 				ui.Text(c, fmt.Sprintf("label %d", i))
 			}
@@ -29,7 +30,7 @@ func TestStreamingRepaintsOnlyThePlot(t *testing.T) {
 					for i := range ys {
 						xs = append(xs, float32(i)/float32(max(len(ys)-1, 1)))
 					}
-					p.StrokePath(Line(r, xs, ys, CurveLinear), 2, ui.Palette.Accent)
+					p.StrokePath(Line(r, xs, ys, CurveLinear), 2, style.Palette.Accent)
 					strokes++
 				})
 				ui.Effect(func() {

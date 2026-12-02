@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,11 +23,11 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 	blue := ui.NewSignal(false)
 	w := newWindow(t, mygo.WindowOptions{Title: "Drawables out of sight", Width: 320, Height: 240, Content: ui.View(func(c *ui.Context) {
 		root = ui.Box(c).Style(func() ui.Style {
-			color := ui.RGB(255, 0, 0)
+			color := style.RGB(255, 0, 0)
 			if blue.Get() {
-				color = ui.RGB(0, 0, 255)
+				color = style.RGB(0, 0, 255)
 			}
-			return ui.Style{Width: ui.Fill, Height: ui.Fill, Background: color}
+			return ui.Style{Width: style.Fill, Height: style.Fill, Background: color}
 		}).Draw(func(*ui.Painter, ui.Rect) {
 			if w := self.Load(); w != nil && blue.Peek() {
 				paintedBlue.Store(!w.IsMinimized())

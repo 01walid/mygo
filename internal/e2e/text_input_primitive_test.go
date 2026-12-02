@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,7 +67,7 @@ func TestContentWindowTextInputPrimitive(t *testing.T) {
 	view := func(c *ui.Context) {
 		ui.Box(c).Style(ui.Style{Width: 350, Height: 70}).TextInputClient(client).Label("Application text").Role(ui.RoleTextField).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Text(c.ShapeText(client.text, ui.Style{FontSize: 18}, 0), r.X+8, r.Y+8, ui.Palette.Text)
+				p.Text(c.ShapeText(client.text, ui.Style{FontSize: 18}, 0), r.X+8, r.Y+8, style.Palette.Text)
 				frames.Add(1)
 			}).Focus()
 	}

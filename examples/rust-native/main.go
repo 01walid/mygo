@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/examples/rust-native/adder"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,11 +29,11 @@ type state struct {
 }
 
 var (
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 12}
-	failed = ui.Style{TextColor: ui.Palette.Danger, MaxWidth: 420}
-	muted  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	big    = ui.Style{FontSize: 28, FontWeight: ui.Bold}
-	row    = ui.Style{Direction: ui.Horizontal, Gap: 8}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12}
+	failed = ui.Style{TextColor: s.Palette.Danger, MaxWidth: 420}
+	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	big    = ui.Style{FontSize: 28, FontWeight: s.Bold}
+	row    = ui.Style{Direction: s.Horizontal, Gap: 8}
 	square = ui.Style{Width: 44}
 )
 

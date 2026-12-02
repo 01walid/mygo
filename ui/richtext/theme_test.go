@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,7 +13,7 @@ import (
 // default, and the colors that follow others follow the theme's.
 func TestThemeResolve(t *testing.T) {
 	def := DefaultTheme()
-	red := ui.RGB(200, 0, 0)
+	red := style.RGB(200, 0, 0)
 	th := resolve(&Theme{Text: red, CodeSize: 0.8, Headings: [6]HeadingStyle{{Size: 2.5}}}, def)
 	if th.Headings[0].Size != 2.5 || th.Headings[0].Weight != 700 || th.Headings[1].Size != def.Headings[1].Size {
 		t.Errorf("headings %+v", th.Headings[:2])
@@ -24,14 +25,14 @@ func TestThemeResolve(t *testing.T) {
 		th.TableSpacing != 0.6 || th.TableCellPadding != [2]float32{0.6, 0.4} || th.TableBorder != def.TableBorder {
 		t.Errorf("resolved %+v", th)
 	}
-	green := ui.RGB(0, 120, 0)
+	green := style.RGB(0, 120, 0)
 	if th := resolve(&Theme{CodeBlockBackground: green}, def); th.TableHeaderBackground != green {
 		t.Errorf("a table's header %v doesn't follow the code blocks' %v", th.TableHeaderBackground, green)
 	}
 	if th := resolve(&Theme{CodeBlockBackground: green, TableHeaderBackground: red}, def); th.TableHeaderBackground != red {
 		t.Errorf("a table's header %v, not its own %v", th.TableHeaderBackground, red)
 	}
-	if def.TableHeaderBackground != def.CodeBlockBackground || def.TableBorder != ui.Palette.Border {
+	if def.TableHeaderBackground != def.CodeBlockBackground || def.TableBorder != style.Palette.Border {
 		t.Errorf("the default table %v %v", def.TableHeaderBackground, def.TableBorder)
 	}
 	if got := resolve(nil, def); got != *def {
@@ -42,7 +43,7 @@ func TestThemeResolve(t *testing.T) {
 // TestThemeLook checks that the theme reaches the runs, fonts and room
 // of paragraphs.
 func TestThemeLook(t *testing.T) {
-	link, code, heading := ui.RGB(124, 58, 237), ui.RGB(0, 120, 0), ui.RGB(0, 0, 200)
+	link, code, heading := style.RGB(124, 58, 237), style.RGB(0, 120, 0), style.RGB(0, 0, 200)
 	th := &Theme{Link: link, CodeBackground: code, Code: code, CodeFont: "Menlo", CodeSize: 0.8, Indent: 2,
 		CodeBlockPadding: [2]float32{1, 2}, TableHeaderWeight: 650, Headings: [6]HeadingStyle{{Size: 3, Weight: 800, Color: heading, Top: 1, Bottom: 0.5}}}
 	def := defaultTheme()
@@ -83,7 +84,7 @@ func TestThemeChangeShows(t *testing.T) {
 	var ctx *ui.Context
 	tt := ui.NewTester(func(c *ui.Context) {
 		ctx = c
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() { Editor(c, doc) })
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(c, doc) })
 	}, 400, 200)
 	shot := func() []byte {
 		tt.Frame()

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 )
 
 var (
@@ -60,7 +61,7 @@ func videoTester(p *VideoPlayer, visible *Signal[bool]) (tt *Tester, el *Element
 	el = new(Element)
 	tt = NewTester(func(c *Context) {
 		Show(c, visible, func() {
-			Video(c, p).Fit(FillBox).Style(Style{Width: Px(16), Height: Px(16)}).Ref(el)
+			Video(c, p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)}).Ref(el)
 		})
 	}, 40, 40)
 	return tt, el, func() color.RGBA { return tt.Image().RGBAAt(8, 8) }
@@ -373,7 +374,7 @@ func TestBitmapUpdate(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		Column(c).Children(func() {
 			Text(c, "caption")
-			Image(c, b).Fit(FillBox).Style(Style{Width: Px(16), Height: Px(16)})
+			Image(c, b).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
 		})
 	}, 40, 40)
 	before := tt.Stats()

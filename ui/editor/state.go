@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -252,7 +253,7 @@ const (
 // GutterMark marks a line in the gutter.
 type GutterMark struct {
 	Line  int
-	Color ui.Color
+	Color style.Color
 }
 
 // LineBackground fills lines First to Last, from 0, with Color. The lines
@@ -260,7 +261,7 @@ type GutterMark struct {
 // above them doesn't move them.
 type LineBackground struct {
 	First, Last int
-	Color       ui.Color
+	Color       style.Color
 }
 
 // TextBackground fills bytes Start to End of the text with Color. Ranges
@@ -269,7 +270,7 @@ type LineBackground struct {
 // lines fills the text of each, not past its end.
 type TextBackground struct {
 	Start, End int
-	Color      ui.Color
+	Color      style.Color
 }
 
 func (st *State) options() options {

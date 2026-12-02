@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -90,22 +91,22 @@ func livePreview(st *editor.State) ([]editor.Replacement, []editor.Block) {
 func imageBlock(line int, alt string) editor.Block {
 	return editor.Block{Line: line, Height: 96, Label: alt,
 		Content: func(c *ui.Context, e ui.Element, b editor.Block) {
-			e.Style(ui.Style{Padding: ui.Pad(4, 0)}).Children(func() {
+			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
 				ui.Box(c).Style(imageCard).Children(func() {
-					ui.Text(c, alt).Style(ui.Style{TextColor: ui.Palette.TextMuted})
+					ui.Text(c, alt).Style(ui.Style{TextColor: s.Palette.TextMuted})
 				})
 			})
 		}}
 }
 
 var (
-	imageCard = ui.Style{Width: 220, Height: 88, Align: ui.Center, Justify: ui.JustifyCenter,
-		Background: ui.Palette.Surface, Radius: 8}
-	table     = ui.Style{Width: 360, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6}
-	tableRow  = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(4, 8)}
+	imageCard = ui.Style{Width: 220, Height: 88, Align: s.Center, Justify: s.Center,
+		Background: s.Palette.Surface, Radius: 8}
+	table     = ui.Style{Width: 360, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6}
+	tableRow  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(4, 8)}
 	tableCell = ui.Style{Grow: 1, Width: 0}
-	taskMark  = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter,
-		Cursor: ui.CursorPointer}
+	taskMark  = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center,
+		Cursor: s.CursorPointer}
 )
 
 // tableBlock shows the table of lines first to last in place of them,
@@ -124,14 +125,14 @@ func tableBlock(b *editor.Buffer, first, last int) editor.Block {
 	}
 	return editor.Block{Line: first, Height: float32(len(rows)) * 28, Label: "Table",
 		Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
-			e.Style(ui.Style{Padding: ui.Pad(4, 0)}).Children(func() {
+			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
 				ui.Column(c).Style(table).Children(func() {
 					for i, row := range rows {
 						ui.Row(c).Style(tableRow).Children(func() {
 							for _, cell := range row {
 								st := tableCell
 								if i == 0 {
-									st.FontWeight = ui.Bold
+									st.FontWeight = s.Bold
 								}
 								ui.Text(c, cell).Style(st)
 							}

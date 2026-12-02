@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo/plugins/updater/internal/markdown"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -76,7 +77,7 @@ func (n *notesStyle) blocks(c *ui.Context, blocks []markdown.Block, tight bool, 
 		default:
 			gap = 8
 		}
-		ui.Box(c).Style(ui.Style{Padding: ui.Pad(gap, 0, 0, 0)}).Children(func() { n.block(c, b, depth) })
+		ui.Box(c).Style(ui.Style{Padding: style.Pad(gap, 0, 0, 0)}).Children(func() { n.block(c, b, depth) })
 	}
 }
 
@@ -88,29 +89,29 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) {
 	switch b.Kind {
 	case markdown.Heading:
 		size := headingSizes[min(b.Level, len(headingSizes))-1]
-		n.paragraph(c, b.Inlines, ui.Style{FontSize: rem(c, size), FontWeight: ui.Bold})
+		n.paragraph(c, b.Inlines, ui.Style{FontSize: rem(c, size), FontWeight: style.Bold})
 	case markdown.List:
 		ui.Column(c).Children(func() {
 			for i, item := range b.Items {
-				ui.Row(c).Style(ui.Style{Align: ui.Start}).Children(func() {
+				ui.Row(c).Style(ui.Style{Align: style.Start}).Children(func() {
 					marker := bullet(depth)
 					if b.Ordered {
 						marker = strconv.Itoa(i+1) + "."
 					}
 					// The marker ends next to the item.
-					ui.Text(c, marker).Style(ui.Style{Width: ui.Px(20), NoShrink: true, TextAlign: ui.AlignEnd, Padding: ui.Pad(0, 6, 0, 0)})
+					ui.Text(c, marker).Style(ui.Style{Width: style.Px(20), NoShrink: true, TextAlign: style.End, Padding: style.Pad(0, 6, 0, 0)})
 					ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, item, true, depth+1) })
 				})
 			}
 		})
 	case markdown.Quote:
-		ui.Row(c).Style(ui.Style{Align: ui.Stretch, Gap: 10, TextColor: ui.Palette.TextMuted}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Px(3), Background: ui.Palette.Border})
+		ui.Row(c).Style(ui.Style{Align: style.Stretch, Gap: 10, TextColor: style.Palette.TextMuted}).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: style.Px(3), Background: style.Palette.Border})
 			ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, b.Blocks, false, depth) })
 		})
 	case markdown.Code:
-		ui.Box(c).Style(ui.Style{Background: track, Radius: 3, Overflow: ui.Clip}).Children(func() {
-			ui.Text(c, b.Text).Style(ui.Style{Font: "monospace", FontSize: n.small, NoWrap: true, Padding: ui.Pad(6, 8)}).Selectable()
+		ui.Box(c).Style(ui.Style{Background: track, Radius: 3, Overflow: style.Clip}).Children(func() {
+			ui.Text(c, b.Text).Style(ui.Style{Font: "monospace", FontSize: n.small, NoWrap: true, Padding: style.Pad(6, 8)}).Selectable()
 		})
 	case markdown.Rule:
 		ui.Divider(c)
@@ -122,9 +123,9 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) {
 // paragraph makes the text of a paragraph or heading, which the user may
 // select.
 func (n *notesStyle) paragraph(c *ui.Context, inlines []markdown.Inline, st ui.Style) {
-	align := ui.AlignStart
+	align := style.Start
 	if n.rtl {
-		align = ui.AlignEnd
+		align = style.End
 	}
 	ui.RichText(c, n.spans(nil, inlines, ui.Style{})).Style(st.With(ui.Style{TextAlign: align})).Selectable()
 }
@@ -157,7 +158,7 @@ func (n *notesStyle) spansIn(out []ui.Span, inlines []markdown.Inline, st ui.Sty
 		case markdown.Emphasis:
 			out = n.spansIn(out, in.Children, st.With(ui.Style{Italic: true}), link)
 		case markdown.Strong:
-			out = n.spansIn(out, in.Children, st.With(ui.Style{FontWeight: ui.Bold}), link)
+			out = n.spansIn(out, in.Children, st.With(ui.Style{FontWeight: style.Bold}), link)
 		case markdown.Link:
 			out = n.spansIn(out, in.Children, st, in.URL)
 		}

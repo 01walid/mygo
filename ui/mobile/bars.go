@@ -1,6 +1,9 @@
 package mobile
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // TopBarOptions are what a TopBar shows.
 type TopBarOptions struct {
@@ -11,7 +14,7 @@ type TopBarOptions struct {
 	// large titles.
 	Large bool
 	// Background is its color, the theme's Background when not set.
-	Background ui.Color
+	Background style.Color
 }
 
 // TopBar shows a bar across the top of a screen, drawn by the app rather
@@ -21,37 +24,37 @@ func TopBar(c *ui.Context, o TopBarOptions) ui.Element {
 	cupertino := Current() == Cupertino
 	bg := o.Background
 	if !bg.IsSet() {
-		bg = ui.Palette.Background
+		bg = style.Palette.Background
 	}
 	height, size := float32(44), float32(17)
 	if !cupertino {
 		height, size = 56, 22
 	}
-	bar := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill, Background: bg, NoShrink: true}).Role(ui.RoleGroup)
+	bar := ui.Column(c).BaseStyle(ui.Style{Width: style.Fill, Background: bg, NoShrink: true}).Role(ui.RoleGroup)
 	bar.Children(func() {
-		ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Height: ui.Px(height), Align: ui.Center, Padding: ui.Pad(0, 4), Gap: 4}).Children(func() {
-			ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Align: ui.Center, MinWidth: ui.Px(48)}).Children(func() {
+		ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Height: style.Px(height), Align: style.Center, Padding: style.Pad(0, 4), Gap: 4}).Children(func() {
+			ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Align: style.Center, MinWidth: style.Px(48)}).Children(func() {
 				if o.Leading != nil {
 					o.Leading()
 				}
 			})
-			title := ui.Style{Direction: ui.Horizontal, Grow: 1, Align: ui.Center}
+			title := ui.Style{Direction: style.Horizontal, Grow: 1, Align: style.Center}
 			if cupertino {
-				title.Justify = ui.JustifyCenter
+				title.Justify = style.Center
 			}
 			ui.Row(c).Style(title).Children(func() {
 				if !o.Large {
-					ui.Text(c, o.Title).Style(ui.Style{FontSize: size, FontWeight: ui.Semibold, MaxLines: 1})
+					ui.Text(c, o.Title).Style(ui.Style{FontSize: size, FontWeight: style.Semibold, MaxLines: 1})
 				}
 			})
-			ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Align: ui.Center, Justify: ui.JustifyEnd, MinWidth: ui.Px(48)}).Children(func() {
+			ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Align: style.Center, Justify: style.End, MinWidth: style.Px(48)}).Children(func() {
 				if o.Trailing != nil {
 					o.Trailing()
 				}
 			})
 		})
 		if o.Large {
-			ui.Text(c, o.Title).Style(ui.Style{FontSize: 34, FontWeight: ui.Bold, Padding: ui.Pad(0, 16, 8, 16)})
+			ui.Text(c, o.Title).Style(ui.Style{FontSize: 34, FontWeight: style.Bold, Padding: style.Pad(0, 16, 8, 16)})
 		}
 	})
 	return bar
@@ -61,7 +64,7 @@ func TopBar(c *ui.Context, o TopBarOptions) ui.Element {
 type BarButton struct {
 	Label string
 	// Icon draws it, in color, in r: lines and shapes (ui.Painter).
-	Icon func(p *ui.Painter, r ui.Rect, color ui.Color)
+	Icon func(p *ui.Painter, r ui.Rect, color style.Color)
 	// Badge shows a count or a word on it.
 	Badge string
 }
@@ -75,24 +78,24 @@ func BottomBar(c *ui.Context, selected *ui.Signal[int], buttons ...BarButton) ui
 	if !cupertino {
 		height, size = 80, 12
 	}
-	bar := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Background: ui.Palette.Surface, NoShrink: true}).Role(ui.RoleTabList)
+	bar := ui.Row(c).BaseStyle(ui.Style{Direction: style.Horizontal, Width: style.Fill, Background: style.Palette.Surface, NoShrink: true}).Role(ui.RoleTabList)
 	bar.Children(func() {
 		for i, b := range buttons {
 			on := func() bool { return selected.Get() == i }
-			color := func() ui.Color {
+			color := func() style.Color {
 				if on() {
-					return ui.Palette.Accent
+					return style.Palette.Accent
 				}
-				return ui.Palette.TextMuted
+				return style.Palette.TextMuted
 			}
-			item := ui.Column(c).Style(ui.Style{Grow: 1, Height: ui.Px(height), Align: ui.Center, Justify: ui.JustifyCenter, Gap: 2}).
+			item := ui.Column(c).Style(ui.Style{Grow: 1, Height: style.Px(height), Align: style.Center, Justify: style.Center, Gap: 2}).
 				Role(ui.RoleTab).Label(b.Label).Checked(on).OnClick(func() { selected.Set(i) })
 			item.Children(func() {
 				icon := ui.Box(c).Style(func() ui.Style {
 					if !cupertino && on() {
-						return ui.Style{Width: ui.Px(56), Height: ui.Px(32), Radius: 16, Background: ui.Palette.Accent.Alpha(0.18)}
+						return ui.Style{Width: style.Px(56), Height: style.Px(32), Radius: 16, Background: style.Palette.Accent.Alpha(0.18)}
 					}
-					return ui.Style{Width: ui.Px(28), Height: ui.Px(24)}
+					return ui.Style{Width: style.Px(28), Height: style.Px(24)}
 				})
 				if b.Icon != nil {
 					icon.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -107,8 +110,8 @@ func BottomBar(c *ui.Context, selected *ui.Signal[int], buttons ...BarButton) ui
 				}
 				if b.Badge != "" {
 					icon.Children(func() {
-						ui.Text(c, b.Badge).Style(ui.Style{Position: ui.Absolute, Top: ui.Px(-2), Right: ui.Px(-6), FontSize: 10, Padding: ui.Pad(0, 4),
-							Radius: 8, Background: ui.Palette.Danger, TextColor: ui.RGB(255, 255, 255)})
+						ui.Text(c, b.Badge).Style(ui.Style{Position: style.Absolute, Top: style.Px(-2), Right: style.Px(-6), FontSize: 10, Padding: style.Pad(0, 4),
+							Radius: 8, Background: style.Palette.Danger, TextColor: style.RGB(255, 255, 255)})
 					})
 				}
 				ui.Text(c, b.Label).Style(func() ui.Style { return ui.Style{FontSize: size, TextColor: color(), NoWrap: true} })
@@ -157,7 +160,7 @@ func Drawer(c *ui.Context, open *ui.Signal[bool], o DrawerOptions, content func(
 			})
 		}
 	})
-	d := newDrag(c, ui.Horizontal)
+	d := newDrag(c, style.Horizontal)
 	ui.Show(c, shown, func() {
 		ui.Overlay(c, func() {
 			ui.Shortcut(c, 0, ui.KeyEscape, func() { open.Set(false) })
@@ -166,16 +169,16 @@ func Drawer(c *ui.Context, open *ui.Signal[bool], o DrawerOptions, content func(
 				if in.Get() {
 					frac = 1 - abs(d.at.Get())/width
 				}
-				return ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0),
+				return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
 					Background: scrim(frac), Transition: d.transition()}
 			}).OnClick(func() { open.Set(false) })
 			back.Children(func() {
-				st := ui.Style{Position: ui.Absolute, Top: ui.Px(0), Bottom: ui.Px(0), Width: ui.Px(width), Background: ui.Palette.Background,
-					Shadow: ui.Shadow{Blur: 16, Color: ui.RGBA(0, 0, 0, 0.2)}}
+				st := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(width), Background: style.Palette.Background,
+					Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}}
 				if o.End {
-					st.Right = ui.Px(0)
+					st.Right = style.Px(0)
 				} else {
-					st.Left = ui.Px(0)
+					st.Left = style.Px(0)
 				}
 				panel := ui.Column(c).Style(func() ui.Style {
 					s := st
@@ -183,7 +186,7 @@ func Drawer(c *ui.Context, open *ui.Signal[bool], o DrawerOptions, content func(
 					if !in.Get() {
 						x = sign * width
 					}
-					s.Pose, s.Transition = ui.Pose{X: x, Scale: 1}, d.transition()
+					s.Pose, s.Transition = style.Pose{X: x, Scale: 1}, d.transition()
 					return s
 				}).Role(ui.RoleDialog).OnClick(func() {})
 				d.on(panel)
@@ -206,13 +209,13 @@ func Drawer(c *ui.Context, open *ui.Signal[bool], o DrawerOptions, content func(
 
 // FloatingButton shows Material's floating action button, or a round
 // button on Cupertino: place it with Position Absolute.
-func FloatingButton(c *ui.Context, label string, icon func(p *ui.Painter, r ui.Rect, color ui.Color)) ui.Element {
+func FloatingButton(c *ui.Context, label string, icon func(p *ui.Painter, r ui.Rect, color style.Color)) ui.Element {
 	radius := float32(16)
 	if Current() == Cupertino {
 		radius = 28
 	}
-	el := ui.Box(c).BaseStyle(ui.Style{Width: ui.Px(56), Height: ui.Px(56), Radius: radius, Background: ui.Palette.Accent,
-		Shadow: ui.Shadow{Y: 3, Blur: 8, Color: ui.RGBA(0, 0, 0, 0.3)}, Pressed: &ui.Style{Background: ui.Palette.AccentPressed}}).
+	el := ui.Box(c).BaseStyle(ui.Style{Width: style.Px(56), Height: style.Px(56), Radius: radius, Background: style.Palette.Accent,
+		Shadow: style.Shadow{Y: 3, Blur: 8, Color: style.RGBA(0, 0, 0, 0.3)}, Pressed: &ui.Style{Background: style.Palette.AccentPressed}}).
 		Role(ui.RoleButton).Label(label).Focusable()
 	if icon != nil {
 		el.Draw(func(p *ui.Painter, r ui.Rect) {

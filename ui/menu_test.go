@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // menuApp is a row with a context menu, as a file in a list.
@@ -35,8 +36,8 @@ func (a *menuApp) view(c *Context) {
 			m.Item("Date")
 		})
 	}
-	Column(c).Style(Style{Padding: Pad(20), Gap: 10, Align: Start}).Children(func() {
-		row := Row(c).Style(Style{Padding: Pad(8)}).Focusable().Label("Report.pdf").Children(func() {
+	Column(c).Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+		row := Row(c).Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report.pdf").Children(func() {
 			Text(c, "Report.pdf")
 		})
 		if a.drawn {
@@ -123,9 +124,9 @@ func TestContextMenu(t *testing.T) {
 func TestInnermostContextMenu(t *testing.T) {
 	var got string
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+		Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
 			Text(c, "outer")
-			Box(c).Style(Style{Padding: Pad(10)}).Children(func() {
+			Box(c).Style(Style{Padding: style.Pad(10)}).Children(func() {
 				Text(c, "inner")
 			}).ContextMenu(func(m *Menu) { m.Item("Inner").OnClick(func() { got = "inner" }) })
 		}).ContextMenu(func(m *Menu) { m.Item("Outer").OnClick(func() { got = "outer" }) })
@@ -346,9 +347,9 @@ func TestPopoverMenuSameLetterAgain(t *testing.T) {
 func TestPopoverMenuButtonOpensBelowAndFlips(t *testing.T) {
 	for _, bottom := range []bool{false, true} {
 		tt := NewTester(func(c *Context) {
-			st := Style{Height: Fill, Padding: Pad(10)}
+			st := Style{Height: style.Fill, Padding: style.Pad(10)}
 			if bottom {
-				st.Justify = JustifyEnd
+				st.Justify = style.End
 			}
 			Column(c).Style(st).Children(func() {
 				PopoverMenuButton(c, "Edit", func(m *Menu) {

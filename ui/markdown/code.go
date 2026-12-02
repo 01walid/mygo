@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/syntax"
 )
@@ -140,7 +141,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 				if end > start {
 					sp := ui.Span{Text: line[start:end], Style: ui.Style{TextColor: cc.color(t.Kind)}}
 					if s := cc.Tokens[t.Kind]; s.Bold {
-						sp.Style.FontWeight = ui.Semibold
+						sp.Style.FontWeight = style.Semibold
 					} else if s.Italic {
 						sp.Style.Italic = true
 					}
@@ -181,9 +182,9 @@ func (st *viewState) codeBlock(c *ui.Context, r *blockRow) {
 func DefaultCodeBlock(c *ui.Context, b *CodeBlockView) ui.Element {
 	th := &b.st.th
 	box := ui.Column(c).Style(ui.Style{Background: th.CodeBlockBackground, BorderWidth: 1, BorderColor: th.CodeBlockBorder,
-		Radius: th.CodeBlockRadius, Overflow: ui.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
+		Radius: th.CodeBlockRadius, Overflow: style.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
 	return box.Children(func() {
-		ui.Row(c).Style(ui.Style{Align: ui.Center, Padding: ui.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
+		ui.Row(c).Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
 			ui.Text(c, b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted})
 			ui.Spacer(c)
 			b.CopyButton(c)
@@ -211,10 +212,10 @@ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
 	cs := b.cs
 	tx := l10n.In(c.Locale())
 	copyLabel, copiedLabel := tx.Copy(), tx.Copied()
-	btn := ui.Row(c).Style(ui.Style{Align: ui.Center, Padding: ui.Pad(th.em(0.2), th.em(0.45)), Radius: 5, Gap: th.em(0.3),
-		Cursor: ui.CursorPointer, TextColor: th.Muted, FontSize: th.em(0.8),
+	btn := ui.Row(c).Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.2), th.em(0.45)), Radius: 5, Gap: th.em(0.3),
+		Cursor: style.CursorPointer, TextColor: th.Muted, FontSize: th.em(0.8),
 		Hover:    &ui.Style{Background: th.Text.Alpha(0.08)},
-		Disabled: &ui.Style{Opacity: ui.Frac(0.5), Background: ui.Transparent}}).
+		Disabled: &ui.Style{Opacity: style.Frac(0.5), Background: style.Transparent}}).
 		Role(ui.RoleButton).Label(tx.CopyCode()).Focusable().Disabled(cs.open)
 	var cancel func()
 	btn.OnClick(func() {
@@ -228,9 +229,9 @@ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
 	return btn.Children(func() {
 		size := th.em(0.95)
 		ui.Show(c, cs.copied, func() {
-			ui.Icon(c, checkIcon).Style(ui.Style{Width: ui.Px(size), Height: ui.Px(size)})
+			ui.Icon(c, checkIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 		}, func() {
-			ui.Icon(c, copyIcon).Style(ui.Style{Width: ui.Px(size), Height: ui.Px(size)})
+			ui.Icon(c, copyIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 		})
 		ui.Text(c, func() string {
 			if cs.copied.Get() {
@@ -249,13 +250,13 @@ func (b *CodeBlockView) Body(c *ui.Context) ui.Element {
 	pad := th.em(th.CodeBlockPadding)
 	outer := ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), LineHeight: th.CodeLineHeight}
 	if !st.o.WrapCode {
-		outer.Overflow = ui.ScrollX
+		outer.Overflow = style.ScrollX
 	}
 	return ui.Column(c).Style(outer).Children(func() {
-		col := ui.Style{Padding: ui.Pad(th.em(0.25), pad, pad, pad)}
+		col := ui.Style{Padding: style.Pad(th.em(0.25), pad, pad, pad)}
 		if !st.o.WrapCode {
 			col.NoShrink = true
-			col.Align = ui.Start
+			col.Align = style.Start
 		}
 		ui.Column(c).Style(col).Children(func() {
 			ui.For(c, b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(c *ui.Context, ch *codeChunk) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -167,7 +168,7 @@ func BenchmarkWindowOpen(b *testing.B) {
 func BenchmarkContentWindowOpen(b *testing.B) {
 	built := make(chan struct{}, 1)
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(16), Gap: 8}).Children(func() {
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16), Gap: 8}).Children(func() {
 			ui.Text(c, "Bench").Style(ui.Style{FontSize: 20})
 			for i := range 20 {
 				ui.Text(c, "Row "+strconv.Itoa(i))

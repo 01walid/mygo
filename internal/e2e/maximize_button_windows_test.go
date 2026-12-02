@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	win "github.com/egoist/mygo/internal/windows"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ func TestViewMaximizeButton(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 400, Height: 240,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
 		Content: ui.View(func(c *ui.Context) {
-			ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Start}).Children(func() {
+			ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
 				ui.Spacer(c)
 				ui.Box(c).Style(ui.Style{Width: 40, Height: 30}).Role(ui.RoleButton).Label("Maximize").
 					OnClick(func() { clicks.Add(1) }).MaximizeButton()

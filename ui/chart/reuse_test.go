@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,12 +16,12 @@ func TestLineInto(t *testing.T) {
 	var path ui.Path
 	for _, curve := range []Curve{CurveLinear, CurveMonotone, CurveStep, CurveStepBefore, CurveStepAfter} {
 		fresh := render(func(c *ui.Context) {
-			ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokePath(Line(r, xs, ys, curve), 2, ui.RGB(30, 100, 240)) })
+			ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokePath(Line(r, xs, ys, curve), 2, style.RGB(30, 100, 240)) })
 		}, 100, 100, 2)
 		path.MoveTo(0, 0).LineTo(90, 90).Trim(0, .1)
 		reused := render(func(c *ui.Context) {
 			ui.Box(c).Style(fill).Draw(func(p *ui.Painter, r ui.Rect) {
-				p.StrokePath(LineInto(&path, r, xs, ys, curve), 2, ui.RGB(30, 100, 240))
+				p.StrokePath(LineInto(&path, r, xs, ys, curve), 2, style.RGB(30, 100, 240))
 			})
 		}, 100, 100, 2)
 		if !bytes.Equal(fresh.Pix, reused.Pix) {
@@ -40,4 +41,4 @@ func render(view func(c *ui.Context), w, h, scale float32) *image.RGBA {
 	return tt.Image()
 }
 
-var fill = ui.Style{Width: ui.Fill, Height: ui.Fill}
+var fill = ui.Style{Width: style.Fill, Height: style.Fill}

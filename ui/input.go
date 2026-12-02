@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // macOS is set on macOS, where Control-click is a right-click.
@@ -137,7 +138,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != Visible {
+		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
 			return 0
 		}
 	}
@@ -260,7 +261,7 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 // not only while pressed, as a rich text does over its links: it returns
 // the cursor there, 0 for its element's.
 type pointerTracker interface {
-	pointerOver(x, y float32) Cursor
+	pointerOver(x, y float32) style.Cursor
 }
 
 // track tells the hovered node's widget where the pointer is, if it
@@ -292,7 +293,7 @@ func (e *engine) track(p Point) {
 	}
 	r := e.absRect(id)
 	p = e.unpose(id, p)
-	var c Cursor
+	var c style.Cursor
 	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 {
 		e.updateCursor()
@@ -352,7 +353,7 @@ func (e *engine) setHover(id nodeID) {
 // updateCursor shows the cursor of the innermost hovered node that sets
 // one.
 func (e *engine) updateCursor() {
-	c := CursorDefault
+	c := style.CursorDefault
 	e.chain(e.hovered, func(a nodeID) bool {
 		if cur := e.style(a).Cursor; cur != 0 {
 			c = cur

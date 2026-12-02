@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,7 +23,7 @@ import (
 func TestAccessGrid(t *testing.T) {
 	var frames atomic.Int32
 	view := func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
 			spreadsheet(c)
 			ui.Column(c).Role(platform.RoleTreeGrid).Label("Outline").Children(func() {
 				gridRow(c, "src", func(n *platform.AccessNode) { n.Level = 1 }, func() { gridCell(c, "src", nil) })

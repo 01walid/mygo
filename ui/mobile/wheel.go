@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,7 @@ const wheelRow = 36
 //
 //	mobile.Wheel(c, app.size, []string{"S", "M", "L", "XL"})
 func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
-	box := ui.Box(c).BaseStyle(ui.Style{Height: ui.Px(wheelRow * 5), Grow: 1, Overflow: ui.Clip}).Role(ui.RoleSlider).Focusable()
+	box := ui.Box(c).BaseStyle(ui.Style{Height: style.Px(wheelRow * 5), Grow: 1, Overflow: style.Clip}).Role(ui.RoleSlider).Focusable()
 	n := len(items)
 	if n == 0 {
 		return box
@@ -41,14 +42,14 @@ func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
 		}
 		return true
 	})
-	d := newDrag(c, ui.Vertical)
+	d := newDrag(c, style.Vertical)
 	box.Children(func() {
 		// The band of the choice.
-		ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(4), Right: ui.Px(4), Top: ui.Px(wheelRow * 2), Height: ui.Px(wheelRow),
-			Radius: 8, Background: ui.Palette.Surface})
+		ui.Box(c).Style(ui.Style{Position: style.Absolute, Left: style.Px(4), Right: style.Px(4), Top: style.Px(wheelRow * 2), Height: style.Px(wheelRow),
+			Radius: 8, Background: style.Palette.Surface})
 		track := ui.Column(c).Style(func() ui.Style {
-			return ui.Style{Position: ui.Absolute, Left: ui.Px(0), Right: ui.Px(0), Top: ui.Px(wheelRow * 2),
-				Pose: ui.Pose{Y: -float32(cur())*wheelRow + d.at.Get(), Scale: 1}, Transition: d.transition()}
+			return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Px(wheelRow * 2),
+				Pose: style.Pose{Y: -float32(cur())*wheelRow + d.at.Get(), Scale: 1}, Transition: d.transition()}
 		})
 		d.on(track)
 		d.bounds = func() (float32, float32) {
@@ -61,13 +62,13 @@ func Wheel(c *ui.Context, value *ui.Signal[int], items []string) ui.Element {
 		}
 		track.Children(func() {
 			for i, item := range items {
-				ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Height: ui.Px(wheelRow), NoShrink: true, Align: ui.Center, Justify: ui.JustifyCenter}).
+				ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Height: style.Px(wheelRow), NoShrink: true, Align: style.Center, Justify: style.Center}).
 					OnClick(func() { set(i) }).Children(func() {
 					// Only the items near the choice show their text.
 					ui.Show(c, func() bool { return abs(float32(cur()-i)) <= 4 }, func() {
 						ui.Text(c, item).Style(func() ui.Style {
 							dist := abs(float32(cur() - i))
-							return ui.Style{NoWrap: true, TextColor: ui.Palette.Text.Alpha(max(0.2, 1-dist*0.35))}
+							return ui.Style{NoWrap: true, TextColor: style.Palette.Text.Alpha(max(0.2, 1-dist*0.35))}
 						})
 					})
 				})
@@ -105,7 +106,7 @@ func TimePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
 			return struct{}{}
 		})
 	})
-	return ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Gap: 4}).Children(func() {
+	return ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
 		Wheel(c, hour, numbers(0, 23, "%02d")).Label("Hour")
 		Wheel(c, minute, numbers(0, 59, "%02d")).Label("Minute")
 	})
@@ -137,7 +138,7 @@ func DatePicker(c *ui.Context, value *ui.Signal[time.Time]) ui.Element {
 		})
 	})
 	names := i18n.Months(c.Locale(), i18n.Wide, true)
-	return ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Gap: 4}).Children(func() {
+	return ui.Row(c).Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
 		Wheel(c, month, names[:]).Label("Month").Style(ui.Style{Grow: 2})
 		ui.Dynamic(c, func() {
 			// The days of the month chosen.

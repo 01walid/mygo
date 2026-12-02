@@ -15,7 +15,7 @@ import (
 //
 //	ui.Row(c).Style(bar).Material(glass.Blur{
 //		Radius: 12,
-//		Mask:   &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 180},
+//		Mask:   &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180},
 //	})
 type Blur struct {
 	// Radius is how much what shows through blurs, in DIPs: the standard

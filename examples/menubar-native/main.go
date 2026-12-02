@@ -14,6 +14,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,15 +40,15 @@ func newNotes() *notes {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 12}
-	row     = ui.Style{Direction: ui.Horizontal, Gap: 12}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
+	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
 	heading = ui.Style{Grow: 1, Gap: 4}
-	title   = ui.Style{FontSize: 22, FontWeight: ui.Bold}
-	muted   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	note    = ui.Style{Grow: 1, Height: ui.Px(0)}
-	buttons = ui.Style{Direction: ui.Horizontal, Gap: 8}
-	footer  = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
-	status  = ui.Style{Grow: 1, FontSize: 11, TextColor: ui.Palette.TextMuted}
+	title   = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	note    = ui.Style{Grow: 1, Height: s.Px(0)}
+	buttons = ui.Style{Direction: s.Horizontal, Gap: 8}
+	footer  = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
+	status  = ui.Style{Grow: 1, FontSize: 11, TextColor: s.Palette.TextMuted}
 )
 
 func (s *notes) view(c *ui.Context) {

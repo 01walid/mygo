@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 )
@@ -51,26 +52,26 @@ func (d *chartData) shuffle() {
 
 var (
 	chartBox   = ui.Style{Width: 440, Height: 200}
-	plotStyle  = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	axisLabel  = ui.Style{NoWrap: true, FontSize: 11, TextColor: ui.Palette.TextMuted}
+	plotStyle  = ui.Style{Width: s.Fill, Height: s.Fill}
+	axisLabel  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
 	barMove    = &ui.Transition{Animation: ui.Animation{Duration: 300 * time.Millisecond}, Position: true, Size: true}
-	barStyle   = ui.Style{Radius: 4, Background: ui.Palette.Accent, Transition: barMove}
-	legend     = ui.Style{Direction: ui.Horizontal, Gap: 14, Padding: ui.Pad(0, 0, 8, 0)}
+	barStyle   = ui.Style{Radius: 4, Background: s.Palette.Accent, Transition: barMove}
+	legend     = ui.Style{Direction: s.Horizontal, Gap: 14, Padding: s.Pad(0, 0, 8, 0)}
 	swatch     = ui.Style{Width: 10, Height: 10, Radius: 3}
-	rule       = ui.Style{Background: ui.Palette.TextMuted}
-	pointStyle = ui.Style{Radius: 5, Background: ui.Palette.Accent, BorderWidth: 2, BorderColor: ui.Palette.Background}
-	tip        = ui.Style{NoWrap: true, FontSize: 12, Padding: ui.Pad(3, 8), Radius: 6, Background: ui.Palette.Surface,
-		BorderWidth: 1, BorderColor: ui.Palette.Border}
-	donutRow = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Gap: 24, Align: ui.Center, Justify: ui.JustifyCenter}
-	donutMid = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter}
-	share    = ui.Style{FontSize: 22, FontWeight: ui.Bold}
+	rule       = ui.Style{Background: s.Palette.TextMuted}
+	pointStyle = ui.Style{Radius: 5, Background: s.Palette.Accent, BorderWidth: 2, BorderColor: s.Palette.Background}
+	tip        = ui.Style{NoWrap: true, FontSize: 12, Padding: s.Pad(3, 8), Radius: 6, Background: s.Palette.Surface,
+		BorderWidth: 1, BorderColor: s.Palette.Border}
+	donutRow = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Gap: 24, Align: s.Center, Justify: s.Center}
+	donutMid = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
+	share    = ui.Style{FontSize: 22, FontWeight: s.Bold}
 )
 
 func init() {
 	demo("chart", func(c *ui.Context) {
 		kind := ui.NewSignal(0)
 		d := newChartData()
-		ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Gap: 12}).Children(func() {
+		ui.Row(c).Style(ui.Style{Direction: s.Horizontal, Gap: 12}).Children(func() {
 			ui.Segmented(c, kind, "Bars", "Line", "Stacked", "Donut").Label("Chart")
 			ui.Show(c, func() bool { return kind.Get() < 3 }, func() {
 				ui.Button(c, "Shuffle").OnClick(d.shuffle)
@@ -163,11 +164,11 @@ func chartLine(c *ui.Context, d *chartData) {
 				}
 				chart.RuleX(c, xs[i], 1).Style(rule)
 				chart.Point(c, xs[i], ys[i], 10, 10).Style(pointStyle)
-				h := ui.Start
+				h := s.Start
 				if xs[i] > 0.5 {
-					h = ui.End
+					h = s.End
 				}
-				chart.Anchor(c, xs[i], 1, h, ui.Start, func() { ui.Text(c, describe(i)).Style(tip) })
+				chart.Anchor(c, xs[i], 1, h, s.Start, func() { ui.Text(c, describe(i)).Style(tip) })
 			})
 		}).Style(plotStyle)
 	})
@@ -175,7 +176,7 @@ func chartLine(c *ui.Context, d *chartData) {
 
 func chartStacked(c *ui.Context, d *chartData) {
 	x := chart.NewBand(chartMonths...).Padding(0.35, 0.2)
-	colors := []ui.Color{ui.Palette.Accent, ui.Palette.Accent.Alpha(0.45)}
+	colors := []s.Color{s.Palette.Accent, s.Palette.Accent.Alpha(0.45)}
 	names := []string{"Search", "Direct"}
 	stacked := ui.NewMemoFunc(func() [][]chart.Segment {
 		return chart.Stack([][]float64{d.search.Get(), d.direct.Get()}, chart.StackStandard)
@@ -213,15 +214,15 @@ func chartStacked(c *ui.Context, d *chartData) {
 					})
 				}
 			}
-		}).Label("Visits by month and source").Style(ui.Style{Width: ui.Fill, Grow: 1})
+		}).Label("Visits by month and source").Style(ui.Style{Width: s.Fill, Grow: 1})
 	})
 }
 
 func chartDonut(c *ui.Context) {
 	slices := chart.Pie(chartShares, 0.03)
-	colors := make([]ui.Color, len(slices))
+	colors := make([]s.Color, len(slices))
 	for i := range colors {
-		colors[i] = ui.Palette.Accent.Alpha(1 - float32(i)*0.22)
+		colors[i] = s.Palette.Accent.Alpha(1 - float32(i)*0.22)
 	}
 	const inner, outer = 52, 88
 	hovered := ui.NewSignal(-1)

@@ -3,6 +3,7 @@ package markdown
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -93,13 +94,13 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
-	ui.Column(c).Style(ui.Style{Overflow: ui.ScrollX, Align: ui.Start}).Children(func() {
-		grid := ui.Column(c).Style(ui.Style{BorderWidth: 1, BorderColor: border, Radius: th.em(0.3), Overflow: ui.Clip, NoShrink: true}).Role(ui.RoleTable)
+	ui.Column(c).Style(ui.Style{Overflow: style.ScrollX, Align: style.Start}).Children(func() {
+		grid := ui.Column(c).Style(ui.Style{BorderWidth: 1, BorderColor: border, Radius: th.em(0.3), Overflow: style.Clip, NoShrink: true}).Role(ui.RoleTable)
 		grid.Children(func() {
 			ui.For(c, r.kids, rowKey, func(c *ui.Context, row *blockRow) {
 				header := row.key.header
 				el := ui.Row(c).Role(ui.RoleRow).Style(func() ui.Style {
-					s := ui.Style{Align: ui.Stretch}
+					s := ui.Style{Align: style.Stretch}
 					if header {
 						s.Background = th.TableHeader
 					} else if row.number.Get()%2 == 1 && th.TableStripe.IsSet() {
@@ -121,9 +122,9 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 						}
 						box := ui.Column(c).Role(role).Style(func() ui.Style {
 							k := cell.number.Get()
-							s := ui.Style{Padding: ui.Pad(padY, padX), NoShrink: true}
+							s := ui.Style{Padding: style.Pad(padY, padX), NoShrink: true}
 							if w := ts.widths.Get(); k < len(w) {
-								s.Width = ui.Px(w[k])
+								s.Width = style.Px(w[k])
 							}
 							return s
 						})
@@ -134,13 +135,13 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 							}
 						})
 						box.Children(func() {
-							align := ui.AlignStart
+							align := style.Start
 							if k := cell.number.Peek(); k < len(ts.aligns) {
 								switch ts.aligns[k] {
 								case parser.AlignCenter:
-									align = ui.AlignCenter
+									align = style.Center
 								case parser.AlignRight:
-									align = ui.AlignEnd
+									align = style.End
 								}
 							}
 							s := ui.Style{TextAlign: align}

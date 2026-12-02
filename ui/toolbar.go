@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // toolbarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
 type toolbarLooks struct{ toolbarStyle, toolbarFlat Style }
@@ -9,8 +11,8 @@ var toolbarLooksMade *toolbarLooks
 func toolbarLooksOf() *toolbarLooks {
 	return looks(&toolbarLooksMade, func() *toolbarLooks {
 		return &toolbarLooks{
-			toolbarStyle: Style{Direction: Horizontal, Align: Center, Gap: 4, Padding: Pad(4), MinWidth: Px(0)},
-			toolbarFlat:  Style{Background: Transparent, BorderColor: Transparent},
+			toolbarStyle: Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(4), MinWidth: style.Px(0)},
+			toolbarFlat:  Style{Background: style.Transparent, BorderColor: style.Transparent},
 		}
 	})
 }
@@ -35,7 +37,7 @@ func Toolbar(c *Context, fn func()) Element {
 	// The buttons fn made lose their face, but for those the app styled.
 	e.eachShown(id, func(n nodeID) {
 		nd := e.n(n)
-		if x := e.ext[n]; x == nil || x.role != RoleButton || e.styles.get(nd.base).Background != Palette.Surface {
+		if x := e.ext[n]; x == nil || x.role != RoleButton || e.styles.get(nd.base).Background != style.Palette.Surface {
 			return
 		}
 		flat := e.styles.intern(e.styles.get(nd.base).With(toolbarLooksOf().toolbarFlat))

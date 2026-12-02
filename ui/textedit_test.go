@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // editOf returns the editor of the input labeled s.
@@ -59,7 +60,7 @@ func TestTextInputWords(t *testing.T) {
 		t.Helper()
 		v := NewSignal("")
 		tt := NewTester(func(c *Context) {
-			Column(c).Style(Style{Padding: Pad(20)}).Children(func() {
+			Column(c).Style(Style{Padding: style.Pad(20)}).Children(func() {
 				TextInput(c, v).Label("field").Style(Style{Width: 400})
 			})
 		}, 500, 120)
@@ -249,7 +250,7 @@ func TestTextAreaGrows(t *testing.T) {
 
 func TestTextAreaUndo(t *testing.T) {
 	s := NewSignal("first line\nsecond line\nthird")
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: Fill, Height: Fill}) }, 400, 300)
+	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
 	tt.Focus("area")
 	ed := editOf(t, tt, "area")
 	rng := rand.New(rand.NewPCG(5, 6))
@@ -348,7 +349,7 @@ func TestTextAreaUndoAppChanges(t *testing.T) {
 func TestTextAreaSelectsAsWholeText(t *testing.T) {
 	s := "A paragraph long enough to wrap in the text area, twice over.\n\nshort\n\nlast one"
 	v := NewSignal(s)
-	tt := NewTester(func(c *Context) { TextArea(c, v).Label("area").Style(Style{Width: Fill}) }, 260, 2000)
+	tt := NewTester(func(c *Context) { TextArea(c, v).Label("area").Style(Style{Width: style.Fill}) }, 260, 2000)
 	ed := editOf(t, tt, "area")
 	whole := tt.e.text.Layout(ed.params(s))
 	n := utf8.RuneCountInString(s)
@@ -388,7 +389,7 @@ func TestTextAreaScrolls(t *testing.T) {
 		b.WriteByte('\n')
 	}
 	s := NewSignal(b.String())
-	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: Fill, Height: Fill}) }, 400, 300)
+	tt := NewTester(func(c *Context) { TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Focus("area")
 	inView := func(what string) {
@@ -499,9 +500,9 @@ func TestTextAreaPointer(t *testing.T) {
 func TestTextAreaTypingShapesOneParagraph(t *testing.T) {
 	s := NewSignal(strings.Repeat("a paragraph of the text\n", 300))
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Padding: Pad(10), Gap: 8}).Children(func() {
-			Box(c).Style(Style{Height: 20, Background: Palette.Surface})
-			TextArea(c, s).Label("area").Style(Style{Width: Fill, Height: 300})
+		Column(c).Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+			Box(c).Style(Style{Height: 20, Background: style.Palette.Surface})
+			TextArea(c, s).Label("area").Style(Style{Width: style.Fill, Height: 300})
 		})
 	}, 400, 500)
 	tt.Focus("area")

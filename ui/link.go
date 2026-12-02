@@ -1,7 +1,9 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // linkStyle is the look of a Link.
-var linkStyle = Style{TextColor: Palette.Accent, Cursor: CursorPointer, Hover: &Style{Underline: true}}
+var linkStyle = Style{TextColor: style.Palette.Accent, Cursor: style.CursorPointer, Hover: &Style{Underline: true}}
 
 // Link returns a text that opens url in the browser when clicked, or
 // activated from the keyboard (Enter or Space while it has the focus). In

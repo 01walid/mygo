@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // testEffect is an effect no renderer draws, which the tests find in
@@ -13,7 +14,7 @@ var testEffect = &scene.Effect{Name: "test"}
 
 // tinted is a material painting testEffect with its tint, reading the
 // element's states.
-type tinted struct{ tint Color }
+type tinted struct{ tint style.Color }
 
 func (m tinted) PaintMaterial(p *Painter, box Rect, radii [4]float32) {
 	c, _ := p.EffectColor(m.tint)
@@ -41,13 +42,13 @@ func effects(tt *Tester) []scene.EffectOp {
 // TestMaterialChangesPaintAlone: a material's tint following a signal
 // runs one binding, lays out nothing and paints the element alone.
 func TestMaterialChangesPaintAlone(t *testing.T) {
-	tint := NewSignal(RGB(255, 0, 0))
+	tint := NewSignal(style.RGB(255, 0, 0))
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Gap: 8, Padding: Pad(8)}).Children(func() {
+		Column(c).Style(Style{Gap: 8, Padding: style.Pad(8)}).Children(func() {
 			for range 50 {
 				Text(c, "row")
 			}
-			Box(c).Label("pane").Style(Style{Width: Px(100), Height: Px(40), Radius: 8}).
+			Box(c).Label("pane").Style(Style{Width: style.Px(100), Height: style.Px(40), Radius: 8}).
 				MaterialFunc(func() Material { return tinted{tint.Get()} })
 		})
 	}, 300, 2000)
@@ -56,7 +57,7 @@ func TestMaterialChangesPaintAlone(t *testing.T) {
 		t.Fatalf("the material painted %+v", fx)
 	}
 	before := tt.Stats()
-	tint.Set(RGB(0, 255, 0))
+	tint.Set(style.RGB(0, 255, 0))
 	tt.Frame()
 	s := tt.Stats()
 	if d := s.Bindings - before.Bindings; d != 1 {
@@ -83,7 +84,7 @@ func TestMaterialChangesPaintAlone(t *testing.T) {
 // again as they change.
 func TestMaterialReadsStates(t *testing.T) {
 	tt := NewTester(func(c *Context) {
-		Box(c).Label("pane").Style(Style{Width: Px(100), Height: Px(40)}).Material(tinted{RGB(0, 0, 0)}).OnClick(func() {})
+		Box(c).Label("pane").Style(Style{Width: style.Px(100), Height: style.Px(40)}).Material(tinted{style.RGB(0, 0, 0)}).OnClick(func() {})
 	}, 200, 100)
 	if fx := effects(tt); len(fx) != 1 || fx[0].Params[0] != [4]float32{0, 0, 0, 1} {
 		t.Fatalf("the material painted %+v", fx)
@@ -124,7 +125,7 @@ func (m pulse) PaintMaterial(p *Painter, box Rect, radii [4]float32) {
 func TestMaterialRepaintsNext(t *testing.T) {
 	var start time.Time
 	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: Px(100), Height: Px(40)}).Material(pulse{&start})
+		Box(c).Style(Style{Width: style.Px(100), Height: style.Px(40)}).Material(pulse{&start})
 	}, 200, 100)
 	if !tt.FrameRequested() {
 		t.Fatal("a drawing that animates asked for no frame")
@@ -143,7 +144,7 @@ func TestMaterialRepaintsNext(t *testing.T) {
 func TestPreferencesRepaint(t *testing.T) {
 	var seen Preferences
 	tt := NewTester(func(c *Context) {
-		Box(c).Style(Style{Width: Px(10), Height: Px(10)}).Draw(func(p *Painter, r Rect) { seen = p.Preferences() })
+		Box(c).Style(Style{Width: style.Px(10), Height: style.Px(10)}).Draw(func(p *Painter, r Rect) { seen = p.Preferences() })
 	}, 100, 100)
 	tt.SetPreferences(Preferences{ReduceTransparency: true, ReduceMotion: true})
 	tt.Frame()

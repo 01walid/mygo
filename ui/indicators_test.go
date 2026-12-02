@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestBreadcrumbs(t *testing.T) {
@@ -67,15 +68,15 @@ func TestMeterAndRating(t *testing.T) {
 	used := NewSignal(50.0)
 	stars := NewSignal(2)
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Gap: 8, Align: Start}).Children(func() {
+		Column(c).Style(Style{Gap: 8, Align: style.Start}).Children(func() {
 			Meter(c, used, 0, 100, &MeterLevels{Warning: 80, Critical: 95}).Label("Disk").Style(Style{Width: 200})
 			Rating(c, stars, 5).Label("Stars")
 		})
 	}, 300, 100)
-	if c := (&MeterLevels{Warning: 80, Critical: 95}).color(90); c != Palette.Warning {
+	if c := (&MeterLevels{Warning: 80, Critical: 95}).color(90); c != style.Palette.Warning {
 		t.Errorf("90 of 100: %v", c)
 	}
-	if c := (&MeterLevels{Warning: 20, Critical: 5}).color(3); c != Palette.Danger {
+	if c := (&MeterLevels{Warning: 20, Critical: 5}).color(3); c != style.Palette.Danger {
 		t.Errorf("a battery at 3: %v", c)
 	}
 	before := tt.Stats()

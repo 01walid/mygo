@@ -4,13 +4,14 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestSidebar(t *testing.T) {
 	place := NewSignal("recents")
 	locations := NewSignal(true)
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
+		Row(c).Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			Sidebar(c, place, func() {
 				SidebarSection(c, "Favorites", nil, func() {
 					SidebarItem(c, "recents", nil, "Recents")

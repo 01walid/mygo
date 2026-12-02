@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // textEdit is the editing of a TextInput or a TextArea: their text, kept a
@@ -829,7 +830,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.text == "" && ed.composing == "" && ed.placeholder != "" {
 			pl := e.text.Layout(ed.params(ed.placeholder))
-			p.Text(pl, ox, oy, Palette.TextMuted)
+			p.Text(pl, ox, oy, style.Palette.TextMuted)
 		}
 		a, b := ed.sel()
 		first := sort.Search(len(ed.paras), func(k int) bool { return ed.paras[k].y+ed.paras[k].h > ed.scrollY })
@@ -842,7 +843,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			if focused && a != b && b >= pa.start && a <= pa.start+pa.n {
 				la, lb := max(a-pa.start, 0), min(b-pa.start, pa.n)
 				for _, s := range pa.l.SelectionOn(la, lb, b > pa.start+pa.n) {
-					p.Fill(Rect{ox + s.X, py + s.Y, s.W, s.H}, Palette.Selection, 0)
+					p.Fill(Rect{ox + s.X, py + s.Y, s.W, s.H}, style.Palette.Selection, 0)
 				}
 			}
 			p.Text(pa.l, ox, py, color)
@@ -854,7 +855,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			}
 		}
 		if focused && !ed.readOnly && (a == b || ed.composing != "") {
-			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, Palette.Text, 0)
+			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, style.Palette.Text, 0)
 		}
 	})
 	if ed.multi && ed.height > h+0.5 && h > 0 {

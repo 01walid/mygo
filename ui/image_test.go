@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 var testSVG = MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="10" fill="#ff0000"/></svg>`))
@@ -24,10 +26,10 @@ func TestImageShowsBitmapAndSVG(t *testing.T) {
 	}
 	b := NewBitmap(bm)
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Align: Start}).Children(func() {
+		Row(c).Style(Style{Align: style.Start}).Children(func() {
 			Image(c, b).Label("bitmap").Style(Style{Width: 40, Height: 40})
 			Image(c, testSVG).Label("svg")
-			Row(c).Style(Style{TextColor: RGB(0, 0, 255), FontSize: 20}).Children(func() {
+			Row(c).Style(Style{TextColor: style.RGB(0, 0, 255), FontSize: 20}).Children(func() {
 				Icon(c, testSVG).Label("icon")
 			})
 		})

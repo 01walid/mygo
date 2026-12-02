@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // sidebarLooks are the looks of the widgets of this file, under the app's, made
@@ -16,17 +17,17 @@ var sidebarLooksMade *sidebarLooks
 func sidebarLooksOf() *sidebarLooks {
 	return looks(&sidebarLooksMade, func() *sidebarLooks {
 		return &sidebarLooks{
-			sidebarStyle: Style{Overflow: Scroll, Padding: Pad(10), Gap: 2, Background: Palette.Surface, NoShrink: true},
+			sidebarStyle: Style{Overflow: style.Scroll, Padding: style.Pad(10), Gap: 2, Background: style.Palette.Surface, NoShrink: true},
 			sectionStyle: Style{Gap: 2, NoShrink: true},
-			sectionHead:  Style{Direction: Horizontal, Align: Center, Padding: Pad(4, 8), Radius: 6, NoShrink: true},
-			itemStyle: Style{Direction: Horizontal, Align: Center, Gap: 8, Padding: Pad(6, 8), Radius: 6, NoShrink: true,
-				NoWrap: true, Hover: &Style{Background: Palette.SurfaceHover}},
+			sectionHead:  Style{Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(4, 8), Radius: 6, NoShrink: true},
+			itemStyle: Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 8), Radius: 6, NoShrink: true,
+				NoWrap: true, Hover: &Style{Background: style.Palette.SurfaceHover}},
 			// An item chosen: in the accent while the sidebar has the focus, in
 			// gray otherwise, as AppKit's.
-			itemChosenFocused: Style{Background: Palette.Accent, TextColor: Palette.AccentText,
-				Hover: &Style{Background: Palette.Accent}},
-			itemChosen: Style{Background: Palette.SurfacePressed, Hover: &Style{Background: Palette.SurfacePressed}},
-			badgeStyle: Style{Padding: Pad(0, 6), Radius: 999, Background: Palette.Text.Alpha(0.1), NoShrink: true, NoWrap: true},
+			itemChosenFocused: Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText,
+				Hover: &Style{Background: style.Palette.Accent}},
+			itemChosen: Style{Background: style.Palette.SurfacePressed, Hover: &Style{Background: style.Palette.SurfacePressed}},
+			badgeStyle: Style{Padding: style.Pad(0, 6), Radius: 999, Background: style.Palette.Text.Alpha(0.1), NoShrink: true, NoWrap: true},
 		}
 	})
 }
@@ -191,7 +192,7 @@ func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Ele
 	e := c.e
 	st := sidebarLooksOf().sectionStyle
 	if e.n(c.parent).first != 0 {
-		st.Padding = Pad(12, 0, 0, 0)
+		st.Padding = style.Pad(12, 0, 0, 0)
 	}
 	sec := c.add(kindBox).baseStyle(st)
 	sec.Children(func() {
@@ -199,8 +200,8 @@ func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Ele
 		e.x(head.id).widget = &sidebarSection{open: open}
 		hovered := NewSignal(false)
 		head.Children(func() {
-			Text(c, title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: Semibold,
-				TextColor: Palette.TextMuted, Grow: 1, NoWrap: true})
+			Text(c, title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: style.Semibold,
+				TextColor: style.Palette.TextMuted, Grow: 1, NoWrap: true})
 			if open != nil {
 				arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
 				arrow.Draw(func(p *Painter, r Rect) {
@@ -211,7 +212,7 @@ func SidebarSection(c *Context, title string, open *Signal[bool], fn func()) Ele
 					if open.Peek() {
 						dir = chevronDown
 					}
-					p.Icon(navIcon(dir), r, Palette.TextMuted)
+					p.Icon(navIcon(dir), r, style.Palette.TextMuted)
 				})
 				Effect(func() { open.Get(); hovered.Get(); arrow.Repaint() })
 			}
@@ -271,9 +272,9 @@ func SidebarItem(c *Context, id string, icon *SVG, label string) Element {
 		if icon != nil {
 			Icon(c, icon).Style(func() Style {
 				if chosen() && sb.focused.Get() {
-					return Style{Width: 16, Height: 16, TextColor: Palette.AccentText}
+					return Style{Width: 16, Height: 16, TextColor: style.Palette.AccentText}
 				}
-				return Style{Width: 16, Height: 16, TextColor: Palette.Accent}
+				return Style{Width: 16, Height: 16, TextColor: style.Palette.Accent}
 			})
 		}
 		Text(c, label).Style(Style{Grow: 1})

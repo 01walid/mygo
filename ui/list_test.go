@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // ints returns the items 0 to n-1.
@@ -118,7 +119,7 @@ func TestListScrollMakesOnlyTheRowsComing(t *testing.T) {
 	var l *ListElement[int, int]
 	made := 0
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Height: Fill}).Children(func() {
+		Column(c).Style(Style{Height: style.Fill}).Children(func() {
 			Text(c, "Header")
 			l = List(c, ints(1_000_000), self, func(c *Context, i int, r ListRow) {
 				made++
@@ -173,8 +174,8 @@ func TestListVariableHeights(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func(c *Context) {
 		l = List(c, ints(10000), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
-		}).Style(Style{Padding: Pad(0)})
+			Box(c).Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
+		}).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 10 {
 		t.Fatalf("shows rows %d to %d", first, last)
@@ -215,7 +216,7 @@ func TestListFillsTheFirstFrame(t *testing.T) {
 	NewTester(func(c *Context) {
 		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
 			Box(c).Style(Style{Height: 3})
-		}).Style(Style{Padding: Pad(0)}).RowStyle(Style{Padding: Pad(0)})
+		}).Style(Style{Padding: style.Pad(0)}).RowStyle(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 133 {
 		t.Errorf("the first frame shows rows %d to %d of 3 DIPs in 400", first, last)
@@ -230,9 +231,9 @@ func TestListHugeScrollsByFractions(t *testing.T) {
 	items := ints(n)
 	var l *ListElement[int, int]
 	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, func(c *Context, i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: Pad(0)})
+		l = List(c, items, self, func(c *Context, i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
-	l.ScrollTo(n/2, Start)
+	l.ScrollTo(n/2, style.Start)
 	tt.Frame()
 	if r, ok := rowBox(l, n/2); !ok || r.Y != 0 {
 		t.Fatalf("scrolled to row %d: it is at %v (%v)", n/2, r.Y, ok)
@@ -247,7 +248,7 @@ func TestListHugeScrollsByFractions(t *testing.T) {
 		}
 	}
 	checkRows(t, l)
-	l.ScrollTo(n-1, End)
+	l.ScrollTo(n-1, style.End)
 	tt.Frame()
 	if r, _ := rowBox(l, n-1); r.Y+r.H != 400 {
 		t.Errorf("at the end, the last row ends at %v", r.Y+r.H)
@@ -263,13 +264,13 @@ func TestListScrollTo(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func(c *Context) {
 		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: Px(varied(i))})
-		}).Style(Style{Padding: Pad(0)})
+			Box(c).Style(Style{Height: style.Px(varied(i))})
+		}).Style(Style{Padding: style.Pad(0)})
 	}, 300, 400)
 	for _, c := range []struct {
 		row   int
-		align Align
-	}{{500, Start}, {700, End}, {300, Center}, {999, Start}, {0, End}, {42, 0}} {
+		align style.Align
+	}{{500, style.Start}, {700, style.End}, {300, style.Center}, {999, style.Start}, {0, style.End}, {42, 0}} {
 		l.ScrollTo(c.row, c.align)
 		tt.Frame()
 		r, ok := rowBox(l, c.row)
@@ -277,15 +278,15 @@ func TestListScrollTo(t *testing.T) {
 			t.Fatalf("scrolled to row %d: not made", c.row)
 		}
 		switch {
-		case c.align == Start && c.row == 999:
+		case c.align == style.Start && c.row == 999:
 			if r.Y+r.H != 400 {
 				t.Errorf("the last row at the top: it ends at %v, want at the bottom", r.Y+r.H)
 			}
-		case c.align == Start && r.Y != 0, c.align == End && c.row > 0 && r.Y+r.H != 400:
+		case c.align == style.Start && r.Y != 0, c.align == style.End && c.row > 0 && r.Y+r.H != 400:
 			t.Errorf("scrolled to row %d at %v: it is at %v", c.row, c.align, r)
-		case c.align == End && c.row == 0 && r.Y != 0:
+		case c.align == style.End && c.row == 0 && r.Y != 0:
 			t.Errorf("row 0 at the end: it is at %v", r)
-		case c.align == Center && abs32(r.Y+r.H/2-200) > 0.5:
+		case c.align == style.Center && abs32(r.Y+r.H/2-200) > 0.5:
 			t.Errorf("row %d in the middle: it is at %v", c.row, r)
 		case c.align == 0 && (r.Y < 0 || r.Y+r.H > 400):
 			t.Errorf("row %d shown: it is at %v", c.row, r)
@@ -313,7 +314,7 @@ func TestListKeepsPlaceAsRowsComeAbove(t *testing.T) {
 			Box(c).Style(Style{Height: 30}).Children(func() { Textf(c, "Item %d", m.id) })
 		})
 	}, 300, 400)
-	l.ScrollTo(100, Start)
+	l.ScrollTo(100, style.Start)
 	tt.Frame()
 	before, _ := tt.Find("Item 1100")
 	// Older items load above: the list keeps showing the same items, and
@@ -371,7 +372,7 @@ func TestListSelection(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func(c *Context) {
 		l = List(c, ints(500), self, func(c *Context, i int, r ListRow) {
-			Box(c).Style(Style{Height: Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
+			Box(c).Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf(c, "Row %d", i) })
 		}).Select(sel).OnActivate(func(i int) { activated = append(activated, i) })
 	}, 300, 400)
 	if err := tt.Click("Row 2"); err != nil {
@@ -590,7 +591,7 @@ func TestListSizedByItsRows(t *testing.T) {
 	items := NewSignalFunc(ints(3), nil)
 	var l *ListElement[int, int]
 	tt := NewTester(func(c *Context) {
-		l = List(c, items, self, textRow).RowHeight(20).Style(Style{Grow: -1, Padding: Pad(0)})
+		l = List(c, items, self, textRow).RowHeight(20).Style(Style{Grow: -1, Padding: style.Pad(0)})
 		Text(c, "After")
 	}, 300, 400)
 	if r := l.Bounds(); r.H != 60 {
@@ -691,7 +692,7 @@ func TestListRowsGoAway(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		l = List(c, items, self, textRow).RowHeight(20)
 	}, 300, 400)
-	l.ScrollTo(999, End)
+	l.ScrollTo(999, style.End)
 	tt.Frame()
 	items.Set(ints(5))
 	tt.Frame()
@@ -709,9 +710,9 @@ func TestListKeepsPlaceAcrossResizes(t *testing.T) {
 	tt := NewTester(func(c *Context) {
 		l = List(c, ints(1000), self, func(c *Context, i int, r ListRow) {
 			Text(c, fmt.Sprintf("Row %d: %s", i, "a line long enough to wrap when the list is narrow"))
-		}).Style(Style{Padding: Pad(0)})
+		}).Style(Style{Padding: style.Pad(0)})
 	}, 600, 400)
-	l.ScrollTo(500, Start)
+	l.ScrollTo(500, style.Start)
 	tt.Frame()
 	tall := box(t, tt, nodeLabel(tt, 500)).H
 	tt.Resize(150, 400)

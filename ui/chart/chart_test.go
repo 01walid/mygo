@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -417,15 +418,15 @@ func pixel(tt *ui.Tester, x, y int) [4]uint8 {
 }
 
 func TestPaths(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	xs := []float32{0, 0.5, 1}
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Px(100), Height: ui.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Style(ui.Style{Width: style.Px(100), Height: style.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
 			// An area under a line from (0, 0.5) up to (1, 1), broken
 			// nowhere, and a line with a gap.
 			p.FillPath(Area(r, xs, nil, []float32{0.5, 0.75, 1}, CurveLinear), red)
 		})
-		ui.Box(c).Style(ui.Style{Width: ui.Px(100), Height: ui.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Style(ui.Style{Width: style.Px(100), Height: style.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.FillPath(Sector(r.X+50, r.Y+50, 20, 40, Slice{Start: 0, End: math.Pi}), red)
 		})
 	}
@@ -450,14 +451,14 @@ func TestPlotLayout(t *testing.T) {
 	x := NewBand("Mon", "Tue", "Wed", "Thu").Padding(0.2, 0)
 	y := NewLinear(0, 100)
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Padding: ui.Pad(20), Align: ui.Start}).Children(func() {
+		ui.Box(c).Style(ui.Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
 			Plot(c, Axes{Left: y.Ticks(2), Bottom: x.Ticks()}, func(area ui.Element) {
 				area.Label("area")
 				Rect(c, x.Band(1), y.Span(0, 50)).Label("bar")
 				Point(c, 0.5, 0.5, 10, 10).Label("dot")
 				RuleY(c, 1, 2).Label("top rule")
-				Anchor(c, 1, 0, ui.End, ui.End, func() { ui.Text(c, "corner").Style(ui.Style{NoWrap: true}) })
-			}).Style(ui.Style{Width: ui.Px(400), Height: ui.Px(200)})
+				Anchor(c, 1, 0, style.End, style.End, func() { ui.Text(c, "corner").Style(ui.Style{NoWrap: true}) })
+			}).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
 		})
 	}
 	tt := ui.NewTester(view, 440, 240)
@@ -506,7 +507,7 @@ func TestSelect(t *testing.T) {
 			Select(c, area, Selection{Index: selected, Xs: func() []float32 { return xs }, Label: "plot",
 				Describe: func(i int) string { return []string{"one", "two", "three"}[i] }})
 			ui.Effect(func() { changes = append(changes, selected.Get()) })
-		}).Style(ui.Style{Width: ui.Px(200), Height: ui.Px(100)})
+		}).Style(ui.Style{Width: style.Px(200), Height: style.Px(100)})
 	}
 	tt := ui.NewTester(view, 200, 100)
 	tt.MoveTo(ui.Point{X: 95, Y: 50})

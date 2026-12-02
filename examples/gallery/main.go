@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/command"
 )
@@ -73,8 +74,8 @@ func dec(n int) int { return n - 1 }
 var pages = []string{"Overview", "Controls", "Text", "Rich Text", "List", "Charts", "Markdown", "Styling", "Drawing", "Glass", "Overlays", "Motion", "Languages"}
 
 // hsl returns the color of hue h in degrees, saturation s and lightness l.
-func hsl(h, s, l float64) ui.Color {
-	c := (1 - math.Abs(2*l-1)) * s
+func hsl(h, st, l float64) s.Color {
+	c := (1 - math.Abs(2*l-1)) * st
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
 	m := l - c/2
 	var r, g, b float64
@@ -92,7 +93,7 @@ func hsl(h, s, l float64) ui.Color {
 	default:
 		r, b = c, x
 	}
-	return ui.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
+	return s.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
 }
 
 // message is a message of the chat on the List page; ids grow with time,
@@ -196,23 +197,23 @@ func pageOf(path string) string {
 
 // The looks the pages share.
 var (
-	window   = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	mainPane = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
-	pageBody = ui.Style{Grow: 1, Padding: ui.Pad(12, 32, 28), Gap: 18}
-	title    = ui.Style{FontSize: 26, FontWeight: ui.Bold}
-	muted    = ui.Style{TextColor: ui.Palette.TextMuted}
-	small    = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	bold     = ui.Style{FontWeight: ui.Bold}
+	window   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	mainPane = ui.Style{Grow: 1, MinWidth: s.Px(0)}
+	pageBody = ui.Style{Grow: 1, Padding: s.Pad(12, 32, 28), Gap: 18}
+	title    = ui.Style{FontSize: 26, FontWeight: s.Bold}
+	muted    = ui.Style{TextColor: s.Palette.TextMuted}
+	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	bold     = ui.Style{FontWeight: s.Bold}
 	noWrap   = ui.Style{NoWrap: true, MaxLines: 1}
 	grow     = ui.Style{Grow: 1}
-	row      = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
-	wrapRow  = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
+	row      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
+	wrapRow  = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
 	mono     = ui.Style{Font: "monospace"}
-	cardLook = ui.Style{Padding: ui.Pad(18), Gap: 12, Radius: 10, Background: ui.Palette.Background, BorderWidth: 1,
-		BorderColor: ui.Palette.Border, Shadow: ui.Shadow{Y: 1, Blur: 3, Color: ui.RGBA(0, 0, 0, 0.06)}}
-	cardTitle = ui.Style{FontSize: 15, FontWeight: ui.Bold}
-	twoUp     = ui.Style{Direction: ui.Horizontal, Gap: 16, Align: ui.Start}
-	half      = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
+	cardLook = ui.Style{Padding: s.Pad(18), Gap: 12, Radius: 10, Background: s.Palette.Background, BorderWidth: 1,
+		BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}}
+	cardTitle = ui.Style{FontSize: 15, FontWeight: s.Bold}
+	twoUp     = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
+	half      = ui.Style{Grow: 1, MinWidth: s.Px(0)}
 )
 
 // card is a box of a page, under a title.
@@ -314,8 +315,8 @@ func (g *gallery) page(c *ui.Context, r *ui.Route) {
 }
 
 var (
-	toolbarStyle = ui.Style{Padding: ui.Pad(8, 24, 0)}
-	toggleOn     = ui.Style{Checked: &ui.Style{Background: ui.Palette.Accent.Alpha(0.18)}}
+	toolbarStyle = ui.Style{Padding: s.Pad(8, 24, 0)}
+	toggleOn     = ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
 )
 
 // toolbar goes back and forward in the history of the pages, and shows
@@ -344,10 +345,10 @@ func (g *gallery) toolbar(c *ui.Context) {
 }
 
 var (
-	field = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	label = ui.Style{TextColor: ui.Palette.TextMuted, Width: 80}
+	field = ui.Style{Direction: s.Horizontal, Gap: 12}
+	label = ui.Style{TextColor: s.Palette.TextMuted, Width: 80}
 	box   = ui.Style{MaxWidth: 420}
-	links = ui.Style{Direction: ui.Horizontal, Gap: 16}
+	links = ui.Style{Direction: s.Horizontal, Gap: 16}
 )
 
 // listRow shows a row of the list, from the List page: the arrows in the
@@ -389,10 +390,10 @@ func (g *gallery) listRow(c *ui.Context, r *ui.Route) {
 }
 
 var (
-	side      = ui.Style{Width: 200, Padding: ui.Pad(16, 0), Background: ui.Palette.Surface, NoShrink: true}
-	sideTitle = ui.Style{FontSize: 13, FontWeight: ui.Bold, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(4, 20, 6)}
-	sideList  = ui.Style{Grow: 1, Background: ui.Transparent}
-	clock     = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, Padding: ui.Pad(0, 20)}
+	side      = ui.Style{Width: 200, Padding: s.Pad(16, 0), Background: s.Palette.Surface, NoShrink: true}
+	sideTitle = ui.Style{FontSize: 13, FontWeight: s.Bold, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 20, 6)}
+	sideList  = ui.Style{Grow: 1, Background: s.Transparent}
+	clock     = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(0, 20)}
 )
 
 // sidebar chooses the pages, in two sections that hide and show; the
@@ -428,13 +429,13 @@ func (g *gallery) sidebar(c *ui.Context) {
 }
 
 var (
-	counterText = ui.Style{FontSize: 40, FontWeight: ui.Bold}
+	counterText = ui.Style{FontSize: 40, FontWeight: s.Bold}
 	square      = ui.Style{Width: 44}
-	spark       = ui.Style{Width: 260, Height: 80, Radius: 6, Background: ui.Palette.Surface}
-	note        = ui.Style{MaxWidth: 260, TextColor: ui.Palette.TextMuted}
-	dropZone    = ui.Style{Width: 260, Height: 80, Padding: ui.Pad(8, 12), Gap: 2, Radius: 6, Background: ui.Palette.Surface,
-		BorderWidth: 1, BorderColor: ui.Palette.Border, Justify: ui.JustifyCenter, Align: ui.Center}
-	dropOver = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
+	spark       = ui.Style{Width: 260, Height: 80, Radius: 6, Background: s.Palette.Surface}
+	note        = ui.Style{MaxWidth: 260, TextColor: s.Palette.TextMuted}
+	dropZone    = ui.Style{Width: 260, Height: 80, Padding: s.Pad(8, 12), Gap: 2, Radius: 6, Background: s.Palette.Surface,
+		BorderWidth: 1, BorderColor: s.Palette.Border, Justify: s.Center, Align: s.Center}
+	dropOver = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
 )
 
 func (g *gallery) overview(c *ui.Context) {
@@ -506,8 +507,8 @@ func (g *gallery) sparkline(c *ui.Context) {
 }
 
 var (
-	modalButtons = ui.Style{Direction: ui.Horizontal, Gap: 8, Justify: ui.JustifyEnd}
-	modalTitle   = ui.Style{FontSize: 18, FontWeight: ui.Bold}
+	modalButtons = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.End}
+	modalTitle   = ui.Style{FontSize: 18, FontWeight: s.Bold}
 )
 
 // modal is the dialog that Open dialog on the Overlays page and Enter in

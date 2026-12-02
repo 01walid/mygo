@@ -22,7 +22,7 @@ type TitleBar struct{ Height, Left, Right, Bottom float32 }
 //	bar := c.TitleBar()
 //	ui.Row(c).DragWindow().Style(func() ui.Style {
 //		b := bar.Get()
-//		return ui.Style{Height: ui.Px(max(b.Height, 32)), Padding: ui.Pad(0, b.Right, 0, b.Left)}
+//		return ui.Style{Height: s.Px(max(b.Height, 32)), Padding: s.Pad(0, b.Right, 0, b.Left)}
 //	})
 func (c *Context) TitleBar() Reader[TitleBar] {
 	e := c.e

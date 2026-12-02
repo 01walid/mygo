@@ -1,11 +1,12 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/internal/reactive"
 	"sort"
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -859,7 +860,7 @@ func (d *DiffState) activeHunk() int {
 }
 
 // isDark reports whether a background is dark.
-func isDark(c ui.Color) bool {
+func isDark(c style.Color) bool {
 	l := 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
 	return l < 128
 }

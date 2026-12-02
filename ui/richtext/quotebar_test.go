@@ -3,6 +3,7 @@ package richtext
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,9 +17,9 @@ func TestQuoteBarsJoin(t *testing.T) {
 		Paragraph{Style: ParagraphStyle{Quote: true}, Runs: []Run{{Text: "Two"}}},
 		para("After"),
 	))
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			EditorBase(c, doc, EditorOptions{FontSize: 10,
 				Theme: &Theme{QuoteBar: red, QuoteBarWidth: 6, ParagraphSpacing: 0.8}})
 		})

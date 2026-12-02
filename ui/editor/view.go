@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -1684,7 +1685,7 @@ func byteOfRune(s string, i int) int {
 // displayed text.
 type runColors struct {
 	ends   []int // displayed bytes each run ends at
-	colors []ui.Color
+	colors []style.Color
 }
 
 // colorsOf makes the colors of l's tokens, by displayed bytes, with
@@ -1713,13 +1714,13 @@ func (v *view) colorsOf(l *lineLayout, out *runColors) {
 }
 
 // overlay colors displayed bytes a to b c.
-func (cc *runColors) overlay(a, b int, c ui.Color) {
+func (cc *runColors) overlay(a, b int, c style.Color) {
 	if a >= b {
 		return
 	}
 	var ends []int
-	var colors []ui.Color
-	add := func(e int, c ui.Color) {
+	var colors []style.Color
+	add := func(e int, c style.Color) {
 		if n := len(ends); n > 0 && ends[n-1] >= e {
 			return
 		}
@@ -1743,14 +1744,14 @@ func (cc *runColors) overlay(a, b int, c ui.Color) {
 	}
 	if prev < b {
 		if prev < a {
-			add(a, ui.Color{})
+			add(a, style.Color{})
 		}
 		add(b, c)
 	}
 	cc.ends, cc.colors = ends, colors
 }
 
-func (cc *runColors) at(d int, def ui.Color) ui.Color {
+func (cc *runColors) at(d int, def style.Color) style.Color {
 	i := sort.SearchInts(cc.ends, d+1)
 	if i < len(cc.colors) && cc.colors[i].A > 0 {
 		return cc.colors[i]
@@ -1760,7 +1761,7 @@ func (cc *runColors) at(d int, def ui.Color) ui.Color {
 
 // paintRow paints the glyphs of row r of l, its start at x and its top at
 // y, colored by cc, or by override when given.
-func (v *view) paintRow(p *ui.Painter, l *lineLayout, r *rowLayout, x, y, minX, maxX float32, cc *runColors, override func(d int, c ui.Color) ui.Color) {
+func (v *view) paintRow(p *ui.Painter, l *lineLayout, r *rowLayout, x, y, minX, maxX float32, cc *runColors, override func(d int, c style.Color) style.Color) {
 	// A styled line's rows have its style's metrics; rows made to paint
 	// alone, as the gutter's numbers, the view's.
 	rowHeight, ascent, descent := l.rowHeight, l.ascent, l.descent
@@ -1783,7 +1784,7 @@ func (v *view) paintRow(p *ui.Painter, l *lineLayout, r *rowLayout, x, y, minX, 
 		if len(lay.Lines) == 0 {
 			continue
 		}
-		p.TextColored(lay, px, baseline-lay.Lines[0].Baseline, def, func(cluster int) (ui.Color, bool) {
+		p.TextColored(lay, px, baseline-lay.Lines[0].Baseline, def, func(cluster int) (style.Color, bool) {
 			d := pc.from + cluster
 			if bytesOf != nil && cluster < len(bytesOf) {
 				d = pc.from + bytesOf[cluster]

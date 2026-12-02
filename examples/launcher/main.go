@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -82,24 +83,24 @@ func newLauncher() *launcher {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	search  = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(16, 18), Gap: 12, Align: ui.Center}
-	glass   = ui.Style{FontSize: 20, TextColor: ui.Palette.TextMuted}
-	input   = ui.Style{Grow: 1, FontSize: 22, Background: ui.Transparent, BorderColor: ui.Transparent, Focused: &ui.Style{BorderColor: ui.Transparent}}
-	results = ui.Style{Grow: 1, Height: ui.Px(0)}
-	list    = ui.Style{Padding: ui.Pad(6), Background: ui.Transparent}
-	empty   = ui.Style{Position: ui.Absolute, Top: 6, Left: 6, Padding: ui.Pad(16), TextColor: ui.Palette.TextMuted}
-	footer  = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(8, 16), Gap: 16}
-	hint    = ui.Style{FontSize: 11, TextColor: ui.Palette.TextMuted}
-	row     = ui.Style{Direction: ui.Horizontal, Padding: ui.Pad(6, 10), Gap: 12, Align: ui.Center, Radius: 8, Width: ui.Fill}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill}
+	search  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(16, 18), Gap: 12, Align: s.Center}
+	glass   = ui.Style{FontSize: 20, TextColor: s.Palette.TextMuted}
+	input   = ui.Style{Grow: 1, FontSize: 22, Background: s.Transparent, BorderColor: s.Transparent, Focused: &ui.Style{BorderColor: s.Transparent}}
+	results = ui.Style{Grow: 1, Height: s.Px(0)}
+	list    = ui.Style{Padding: s.Pad(6), Background: s.Transparent}
+	empty   = ui.Style{Position: s.Absolute, Top: 6, Left: 6, Padding: s.Pad(16), TextColor: s.Palette.TextMuted}
+	footer  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 16), Gap: 16}
+	hint    = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted}
+	row     = ui.Style{Direction: s.Horizontal, Padding: s.Pad(6, 10), Gap: 12, Align: s.Center, Radius: 8, Width: s.Fill}
 	// The chosen row shows the accent whether the list or the search field
 	// has the focus: the field takes the keys.
-	rowChosen = row.With(ui.Style{Background: ui.Palette.Accent.Alpha(0.85), TextColor: ui.Palette.AccentText})
+	rowChosen = row.With(ui.Style{Background: s.Palette.Accent.Alpha(0.85), TextColor: s.Palette.AccentText})
 	icon      = ui.Style{Width: iconSize, Height: iconSize, NoShrink: true}
 	names     = ui.Style{Grow: 1, Gap: 1}
 	name      = ui.Style{NoWrap: true, MaxLines: 1}
-	place     = ui.Style{FontSize: 11, NoWrap: true, MaxLines: 1, Opacity: ui.Frac(0.75)}
-	rowStyle  = ui.Style{Padding: ui.Pad(0), Background: ui.Transparent}
+	place     = ui.Style{FontSize: 11, NoWrap: true, MaxLines: 1, Opacity: s.Frac(0.75)}
+	rowStyle  = ui.Style{Padding: s.Pad(0), Background: s.Transparent}
 )
 
 func (l *launcher) view(c *ui.Context) {
@@ -115,7 +116,7 @@ func (l *launcher) view(c *ui.Context) {
 	vibrant := c.Vibrancy()
 	c.Root().Style(func() ui.Style {
 		if vibrant.Get() {
-			return ui.Style{Background: ui.Transparent} // the material shows through
+			return ui.Style{Background: s.Transparent} // the material shows through
 		}
 		return ui.Style{}
 	})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -29,10 +30,10 @@ func sampleNote() richtext.Text {
 }
 
 var (
-	formatRow = ui.Style{Direction: ui.Horizontal, Gap: 4, Align: ui.Center}
-	tool      = ui.Style{Padding: ui.Pad(4, 9), MinWidth: 30}
-	toolOn    = tool.With(ui.Style{Background: ui.Palette.Accent.Alpha(0.18)})
-	rule      = ui.Style{Width: 1, Height: 20, Background: ui.Palette.Border}
+	formatRow = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center}
+	tool      = ui.Style{Padding: s.Pad(4, 9), MinWidth: 30}
+	toolOn    = tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
+	rule      = ui.Style{Width: 1, Height: 20, Background: s.Palette.Border}
 	editorBox = ui.Style{Height: 460}
 )
 

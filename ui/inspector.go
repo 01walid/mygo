@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // The inspector shows the elements of a window in a panel docked at its
@@ -226,7 +227,7 @@ func (in *inspector) show() {
 	})
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
-		root.baseStyle(Style{Align: End})
+		root.baseStyle(Style{Align: style.End})
 		in.buildPanel(e.ctx)
 	})
 	in.panel.panel = in.panelEl.id
@@ -536,7 +537,7 @@ func (in *inspector) refresh() {
 		k := in.sel.Peek()
 		for i, r := range in.rows.Peek() {
 			if r.key == k {
-				in.tree.ScrollTo(i, Center)
+				in.tree.ScrollTo(i, style.Center)
 				in.reveal = false
 				break
 			}
@@ -632,7 +633,7 @@ func (in *inspector) flowKids(id nodeID) int {
 	}
 	n := 0
 	for c := e.firstKid(id); c != 0 && n < 2; c = e.nextKid(c, id) {
-		if e.style(c).Position != Absolute {
+		if e.style(c).Position != style.Absolute {
 			n++
 		}
 	}
@@ -697,9 +698,9 @@ func (in *inspector) tagOf(id nodeID) string {
 	}
 	st := e.styles.get(n.style)
 	switch {
-	case st.Overflow >= Scroll:
+	case st.Overflow >= style.Scroll:
 		return "Scroll"
-	case st.Direction == Horizontal:
+	case st.Direction == style.Horizontal:
 		return "Row"
 	}
 	return "Column"

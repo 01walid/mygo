@@ -5,14 +5,15 @@ import (
 	"strings"
 	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
 var (
-	formatBar = ui.Style{Direction: ui.Horizontal, Gap: 4, AlignSelf: ui.Stretch}
-	tool      = ui.Style{Padding: ui.Pad(3, 9)}
-	toolOn    = tool.With(ui.Style{Background: ui.Palette.Accent.Alpha(0.18)})
+	formatBar = ui.Style{Direction: s.Horizontal, Gap: 4, AlignSelf: s.Stretch}
+	tool      = ui.Style{Padding: s.Pad(3, 9)}
+	toolOn    = tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
 )
 
 func init() {

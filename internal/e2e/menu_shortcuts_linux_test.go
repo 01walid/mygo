@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -62,7 +63,7 @@ func TestWebViewEditShortcutLinux(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
 			ui.Text(c, "native")
 			webViewSlot(c, view, ui.Style{Grow: 1})
 		})

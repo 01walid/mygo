@@ -16,6 +16,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,10 +59,10 @@ func main() {
 }
 
 var (
-	previewStyle = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 12, Padding: ui.Pad(20)}
-	indexPage    = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill}
-	indexPane    = ui.Style{Grow: 1, MinWidth: ui.Px(0)}
-	indexTitle   = ui.Style{Padding: ui.Pad(12), TextColor: ui.Palette.TextMuted}
+	previewStyle = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12, Padding: s.Pad(20)}
+	indexPage    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill}
+	indexPane    = ui.Style{Grow: 1, MinWidth: s.Px(0)}
+	indexTitle   = ui.Style{Padding: s.Pad(12), TextColor: s.Palette.TextMuted}
 )
 
 // preview shows a demo in the middle of the window, as a page of the docs

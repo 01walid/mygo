@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ import (
 func TestAccessKeyShortcuts(t *testing.T) {
 	var frames atomic.Int32
 	view := func(c *ui.Context) {
-		ui.Row(c).Role(ui.RoleToolbar).Label("Tools").Style(ui.Style{Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Row(c).Role(ui.RoleToolbar).Label("Tools").Style(ui.Style{Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
 			ui.Button(c, "Search").Access(keyShortcuts(ui.Cmd, ui.KeyK))
 			ui.Button(c, "Redo").Access(keyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ, ui.Cmd, ui.KeyY))
 			ui.Button(c, "Share")

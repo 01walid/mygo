@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ func llm(b *testing.B) string {
 	return string(data)
 }
 
-var scroller = ui.Style{Width: ui.Fill, Height: ui.Fill, Overflow: ui.Scroll}
+var scroller = ui.Style{Width: style.Fill, Height: style.Fill, Overflow: style.Scroll}
 
 // BenchmarkViewSteady draws frames of the 50 KB answer shown whole, in a
 // window of 800 by 1000, as nothing changes.

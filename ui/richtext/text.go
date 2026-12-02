@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/rope"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,7 +50,7 @@ type Attributes struct {
 	Underline     bool
 	Strikethrough bool
 	// Color colors the text, Background highlights it.
-	Color, Background ui.Color
+	Color, Background style.Color
 	// Code shows inline code, in the editor's monospaced font. Typing at
 	// its edges does not continue it.
 	Code bool

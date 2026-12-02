@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // tall is a block as high as what it holds, h.
 func tall(line int, above bool, h float32, label string) Block {
 	return Block{Line: line, Above: above, Label: label, Content: func(c *ui.Context, e ui.Element, b Block) {
-		e.Children(func() { ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Px(h)}) })
+		e.Children(func() { ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Px(h)}) })
 	}}
 }
 
@@ -50,7 +51,7 @@ func TestBlocksMeasure(t *testing.T) {
 	guess.Height = 200
 	guess.Content = func(c *ui.Context, e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: ui.Fill, Height: ui.Px(h.Get())} })
+			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(h.Get())} })
 		})
 	}
 	ct.st.SetBlocks([]Block{guess})
@@ -414,7 +415,7 @@ func TestBlocksStandInFolded(t *testing.T) {
 // What shows of the selections on a block standing in: behind it when
 // selected, and the caret before it.
 func TestBlocksStandInPaint(t *testing.T) {
-	theme := &Theme{Background: ui.RGB(255, 255, 255), Selection: ui.RGB(0, 0, 255), InactiveSelection: ui.RGB(0, 0, 255), Cursor: ui.RGB(255, 0, 0)}
+	theme := &Theme{Background: style.RGB(255, 255, 255), Selection: style.RGB(0, 0, 255), InactiveSelection: style.RGB(0, 0, 255), Cursor: style.RGB(255, 0, 0)}
 	ct, r := standing(t, 60)
 	ct.st.Theme, ct.st.NoActiveLine = theme, true
 	ct.settle()
@@ -447,7 +448,7 @@ func TestBlocksScrollWithinTallBlock(t *testing.T) {
 	height := ui.NewSignal(float32(800))
 	ct.st.SetBlocks([]Block{{Line: 0, Content: func(c *ui.Context, e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: ui.Fill, Height: ui.Px(height.Get())} })
+			ui.Box(c).Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
 		})
 	}}})
 	ct.settle()
@@ -474,7 +475,7 @@ func TestBlocksFitContent(t *testing.T) {
 	st.SetBlocks([]Block{tall(0, false, 70, "Under")})
 	var view ui.Element
 	tt := newTester(func(c *ui.Context) {
-		ui.ScrollView(c).Style(fillStyle).Children(func() { view = View(c, st).Style(ui.Style{Width: ui.Fill}) })
+		ui.ScrollView(c).Style(fillStyle).Children(func() { view = View(c, st).Style(ui.Style{Width: style.Fill}) })
 	}, 600, 400)
 	tt.Frame()
 	for n := 0; tt.FramePending() && n < 10; n++ {

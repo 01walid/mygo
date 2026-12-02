@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 )
@@ -107,35 +108,35 @@ func (s *waveform) viewport(now time.Time) (float32, float32) {
 	return lo, lo + float32(s.samples-1)
 }
 
-var colors = [3]ui.Color{ui.RGB(40, 140, 240), ui.RGB(240, 100, 70), ui.RGB(50, 190, 110)}
+var colors = [3]s.Color{s.RGB(40, 140, 240), s.RGB(240, 100, 70), s.RGB(50, 190, 110)}
 
 // frame is how often the chart takes in new samples and repaints.
 const frame = time.Second / 60
 
-func (s *waveform) view(c *ui.Context) {
-	x := chart.NewLinear(-float64(s.samples)/1000, 0)
+func (w *waveform) view(c *ui.Context) {
+	x := chart.NewLinear(-float64(w.samples)/1000, 0)
 	y := chart.NewLinear(0, 1)
 	grid := y.Ticks(5)
 	chart.Plot(c, chart.Axes{Left: grid, Bottom: x.Ticks(5), Gap: 8}, func(area ui.Element) {
 		area.Label("Three live waveforms")
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			for _, tick := range grid {
-				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, ui.Palette.Border)
+				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, s.Palette.Border)
 			}
-			p.Clip(r, 0, func() { s.draw(p, r, c.Now()) })
+			p.Clip(r, 0, func() { w.draw(p, r, c.Now()) })
 		})
 		// Each frame takes in the samples that came and repaints the
 		// plot's area alone: the axes and the window around it stay as
 		// they were painted.
 		var tick func()
 		tick = func() {
-			s.update(c.Now())
+			w.update(c.Now())
 			area.Repaint()
 			c.After(frame, tick)
 		}
-		s.update(c.Now())
+		w.update(c.Now())
 		c.After(frame, tick)
-	}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(8)})
+	}).Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8)})
 }
 
 // draw strokes the waveforms in r, as the mode says.

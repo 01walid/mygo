@@ -1,6 +1,9 @@
 package mobile
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // RowOptions are what a ListRow shows.
 type RowOptions struct {
@@ -23,8 +26,8 @@ func ListRow(c *ui.Context, o RowOptions) ui.Element {
 	if o.Subtitle != "" {
 		label += ", " + o.Subtitle // screen readers read the row as one
 	}
-	row := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Align: ui.Center, Width: ui.Fill, MinHeight: ui.Px(minH),
-		Padding: ui.Pad(10, 16), Gap: 12, Pressed: pressStyle()}).Role(ui.RoleButton).Label(label)
+	row := ui.Row(c).BaseStyle(ui.Style{Direction: style.Horizontal, Align: style.Center, Width: style.Fill, MinHeight: style.Px(minH),
+		Padding: style.Pad(10, 16), Gap: 12, Pressed: pressStyle()}).Role(ui.RoleButton).Label(label)
 	row.Children(func() {
 		if o.Leading != nil {
 			o.Leading()
@@ -32,14 +35,14 @@ func ListRow(c *ui.Context, o RowOptions) ui.Element {
 		ui.Column(c).Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
 			ui.Text(c, o.Title)
 			if o.Subtitle != "" {
-				ui.Text(c, o.Subtitle).Style(ui.Style{FontSize: 14, TextColor: ui.Palette.TextMuted})
+				ui.Text(c, o.Subtitle).Style(ui.Style{FontSize: 14, TextColor: style.Palette.TextMuted})
 			}
 		})
 		if o.Trailing != nil {
 			o.Trailing()
 		}
 		if o.Disclosure && Current() == Cupertino {
-			ui.Text(c, "›").Style(ui.Style{FontSize: 20, TextColor: ui.Palette.TextMuted})
+			ui.Text(c, "›").Style(ui.Style{FontSize: 20, TextColor: style.Palette.TextMuted})
 		}
 	})
 	return press(c, row)
@@ -50,21 +53,21 @@ func ListRow(c *ui.Context, o RowOptions) ui.Element {
 // over the list.
 func Section(c *ui.Context, header string, rows func()) ui.Element {
 	cupertino := Current() == Cupertino
-	col := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill, Gap: 6})
+	col := ui.Column(c).BaseStyle(ui.Style{Width: style.Fill, Gap: 6})
 	if cupertino {
-		col.Style(ui.Style{Padding: ui.Pad(0, 16)})
+		col.Style(ui.Style{Padding: style.Pad(0, 16)})
 	}
 	col.Children(func() {
 		if header != "" {
-			st := ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted}
+			st := ui.Style{FontSize: 13, TextColor: style.Palette.TextMuted}
 			if !cupertino {
-				st.Padding = ui.Pad(0, 16)
+				st.Padding = style.Pad(0, 16)
 			}
 			ui.Text(c, header).Style(st)
 		}
-		body := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill})
+		body := ui.Column(c).BaseStyle(ui.Style{Width: style.Fill})
 		if cupertino {
-			body.Style(ui.Style{Background: ui.Palette.Surface, Radius: 10, Overflow: ui.Clip})
+			body.Style(ui.Style{Background: style.Palette.Surface, Radius: 10, Overflow: style.Clip})
 		}
 		body.Children(rows)
 	})

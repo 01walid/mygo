@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -221,14 +222,14 @@ func TestFlyoutFitContent(t *testing.T) {
 // size: rows of boxes width wide, built anew as they change.
 func fitView(rows *ui.Signal[int], width *ui.Signal[float32], builds *int) func(c *ui.Context) {
 	return func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(10), Gap: 5}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
 			ui.Dynamic(c, func() {
 				n, w := rows.Get(), width.Get()
 				if builds != nil {
 					*builds++
 				}
 				for range n {
-					ui.Box(c).Style(ui.Style{Width: ui.Px(w), Height: 20, NoShrink: true})
+					ui.Box(c).Style(ui.Style{Width: style.Px(w), Height: 20, NoShrink: true})
 				}
 			})
 		})

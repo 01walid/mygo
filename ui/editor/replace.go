@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ type Replacement struct {
 	// else the color of the text it replaces. With neither Text nor
 	// Content, the range shows nothing.
 	Text  string
-	Color ui.Color
+	Color style.Color
 	// Content builds what shows in place of the range, in place of Text:
 	// e is the element the editor places there, Width DIPs wide (a square
 	// as high as a row when 0) and as high as a row, to style and fill as

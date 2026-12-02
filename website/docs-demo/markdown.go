@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -20,9 +21,9 @@ var (
 )
 
 var (
-	mdPage     = ui.Style{AlignSelf: ui.Stretch, Grow: 1, MinHeight: ui.Px(0), Gap: 12}
-	mdControls = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Center, NoShrink: true}
-	mdScroll   = ui.Style{Grow: 1, MinHeight: ui.Px(0)}
+	mdPage     = ui.Style{AlignSelf: s.Stretch, Grow: 1, MinHeight: s.Px(0), Gap: 12}
+	mdControls = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center, NoShrink: true}
+	mdScroll   = ui.Style{Grow: 1, MinHeight: s.Px(0)}
 )
 
 func init() {

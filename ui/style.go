@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // Style is how an element looks and lays out: one value, set with
 // Element.Style, shared between elements and compared as a whole. The zero
 // value of every field means "not set", so that a literal names only what
@@ -12,15 +14,15 @@ package ui
 type Style struct {
 	// Direction lays the children out side by side (Horizontal) or top to
 	// bottom (Vertical, the default).
-	Direction Direction
+	Direction style.Direction
 	// Width and Height size the element: a number of DIPs, Percent of the
 	// parent's content box, Fill (all of it) or Auto (its content's size,
 	// the default). Min and Max bound them.
-	Width, Height       Length
-	MinWidth, MinHeight Length
-	MaxWidth, MaxHeight Length
+	Width, Height       style.Length
+	MinWidth, MinHeight style.Length
+	MaxWidth, MaxHeight style.Length
 	// Padding is the room inside the element's edges, around its children.
-	Padding Edges
+	Padding style.Edges
 	// Gap is the room between the children.
 	Gap float32
 	// Grow takes a share of the room left in the parent's direction, in
@@ -31,45 +33,45 @@ type Style struct {
 	// Align places the children across the direction (Stretch by
 	// default), Justify along it; AlignSelf places the element in its
 	// parent, over the parent's Align.
-	Align     Align
-	Justify   Justify
-	AlignSelf Align
+	Align     style.Align
+	Justify   style.Align
+	AlignSelf style.Align
 	// Position Absolute takes the element out of its parent's flow, and
 	// places it by Top, Right, Bottom and Left from the parent's edges.
-	Position                 Position
-	Top, Right, Bottom, Left Length
+	Position                 style.Position
+	Top, Right, Bottom, Left style.Length
 	// Overflow clips the children to the element, or scrolls them.
-	Overflow Overflow
+	Overflow style.Overflow
 
 	// Background fills the element; BorderWidth and BorderColor outline
 	// it, inside its edges; Radius rounds its corners.
-	Background  Color
+	Background  style.Color
 	BorderWidth float32
-	BorderColor Color
+	BorderColor style.Color
 	Radius      float32
 	// Shadow is cast under the element.
-	Shadow Shadow
+	Shadow style.Shadow
 	// Opacity fades the element and what is inside it (Opaque by
 	// default).
-	Opacity Fraction
+	Opacity style.Fraction
 	// Pose moves, scales and turns the element and what is inside it
 	// where it paints, after layout, and where the pointer finds it.
-	Pose Pose
+	Pose style.Pose
 	// Cursor is the pointer's shape over the element.
-	Cursor Cursor
+	Cursor style.Cursor
 
 	// Font is the family of the text ("" inherits, and the theme's at the
 	// top); FontSize its size in DIPs; FontWeight its weight, from 100 to
 	// 900.
 	Font       string
 	FontSize   float32
-	FontWeight Weight
+	FontWeight style.Weight
 	Italic     bool
-	TextColor  Color
+	TextColor  style.Color
 	// LineHeight is the height of a line as a multiple of FontSize.
 	LineHeight    float32
 	LetterSpacing float32
-	TextAlign     TextAlign
+	TextAlign     style.Align
 	// MaxLines cuts the text to that many lines, ending it with "…";
 	// NoWrap keeps it on one line per paragraph.
 	MaxLines int
@@ -91,169 +93,12 @@ type Style struct {
 	Enter, Exit *Style
 }
 
-// Length is a size: a number of DIPs, or one made with Percent, Fill,
-// Auto or Px(0).
-type Length float32
-
-const (
-	lengthZero    Length = -1
-	lengthAuto    Length = -2
-	lengthPercent Length = -1e6
-)
-
-// Px returns a size of v DIPs. A size of 0 must be written Px(0), as a 0
-// field is not set.
-func Px(v float32) Length {
-	if v <= 0 {
-		return lengthZero
-	}
-	return Length(v)
-}
-
-// Percent returns a size of p percent of the parent's content box.
-func Percent(p float32) Length { return lengthPercent - Length(max(p, 0)) }
-
-// Fill is all of the parent's content box; Auto is the size of the
-// content.
-const (
-	Fill Length = lengthPercent - 100
-	Auto Length = lengthAuto
-)
-
-// resolve returns the length in DIPs within base, and whether it has one.
-func (l Length) resolve(base float32) (float32, bool) {
-	switch {
-	case l > 0:
-		return float32(l), true
-	case l == lengthZero:
-		return 0, true
-	case l <= lengthPercent:
-		if base >= inf {
-			return 0, false
-		}
-		return base * float32(lengthPercent-l) / 100, true
-	}
-	return 0, false
-}
-
-// Edges are the four sides of a box, in DIPs.
-type Edges struct {
-	Top, Right, Bottom, Left float32
-	set                      bool
-}
-
-// Pad returns edges: one value for all four sides, two for the top and
-// bottom then the sides, or four for the top, right, bottom and left.
-func Pad(v ...float32) Edges {
-	switch len(v) {
-	case 1:
-		return Edges{v[0], v[0], v[0], v[0], true}
-	case 2:
-		return Edges{v[0], v[1], v[0], v[1], true}
-	case 4:
-		return Edges{v[0], v[1], v[2], v[3], true}
-	}
-	return Edges{set: true}
-}
-
-func (e Edges) isSet() bool {
-	return e.set || e.Top != 0 || e.Right != 0 || e.Bottom != 0 || e.Left != 0
-}
-
-// Fraction is a value from 0 to 1 that can be set to 0: Opacity.
-type Fraction struct {
-	v   float32
-	set bool
-}
-
-// Frac returns the fraction v.
-func Frac(v float32) Fraction { return Fraction{max(0, min(v, 1)), true} }
-
-// Shadow is a shadow an element casts.
-type Shadow struct {
-	X, Y, Blur, Spread float32
-	Color              Color
-}
-
-// Direction is the direction children are laid out in.
-type Direction uint8
-
-const (
-	Vertical Direction = iota + 1
-	Horizontal
-)
-
-// Align places children across their parent's direction.
-type Align uint8
-
-const (
-	Stretch Align = iota + 1
-	Start
-	Center
-	End
-)
-
-// Justify places children along their parent's direction.
-type Justify uint8
-
-const (
-	JustifyStart Justify = iota + 1
-	JustifyCenter
-	JustifyEnd
-	SpaceBetween
-	SpaceAround
-	SpaceEvenly
-)
-
-// Position takes an element out of its parent's flow.
-type Position uint8
-
-const (
-	Relative Position = iota + 1
-	Absolute
-)
-
-// Overflow is what happens to children that do not fit.
-type Overflow uint8
-
-const (
-	Visible Overflow = iota + 1
-	Clip
-	// Scroll scrolls the children vertically, ScrollX horizontally, and
-	// ScrollBoth both ways.
-	Scroll
-	ScrollX
-	ScrollBoth
-)
-
-// Weight is the weight of a font.
-type Weight int
-
-const (
-	Thin     Weight = 100
-	Light    Weight = 300
-	Regular  Weight = 400
-	Medium   Weight = 500
-	Semibold Weight = 600
-	Bold     Weight = 700
-	Black    Weight = 900
-)
-
-// TextAlign aligns lines of text.
-type TextAlign uint8
-
-const (
-	AlignStart TextAlign = iota + 1
-	AlignCenter
-	AlignEnd
-)
-
 // With returns s with the fields o sets put over its own.
 func (s Style) With(o Style) Style {
 	if o.Direction != 0 {
 		s.Direction = o.Direction
 	}
-	setLen := func(dst *Length, v Length) {
+	setLen := func(dst *style.Length, v style.Length) {
 		if v != 0 {
 			*dst = v
 		}
@@ -264,7 +109,7 @@ func (s Style) With(o Style) Style {
 	setLen(&s.MinHeight, o.MinHeight)
 	setLen(&s.MaxWidth, o.MaxWidth)
 	setLen(&s.MaxHeight, o.MaxHeight)
-	if o.Padding.isSet() {
+	if o.Padding.IsSet() {
 		s.Padding = o.Padding
 	}
 	setF := func(dst *float32, v float32) {
@@ -294,21 +139,21 @@ func (s Style) With(o Style) Style {
 	if o.Overflow != 0 {
 		s.Overflow = o.Overflow
 	}
-	if o.Background.set {
+	if o.Background.IsSet() {
 		s.Background = o.Background
 	}
 	setF(&s.BorderWidth, o.BorderWidth)
-	if o.BorderColor.set {
+	if o.BorderColor.IsSet() {
 		s.BorderColor = o.BorderColor
 	}
 	setF(&s.Radius, o.Radius)
-	if o.Shadow != (Shadow{}) {
+	if o.Shadow != (style.Shadow{}) {
 		s.Shadow = o.Shadow
 	}
-	if o.Opacity.set {
+	if _, ok := o.Opacity.Value(); ok {
 		s.Opacity = o.Opacity
 	}
-	if o.Pose != (Pose{}) {
+	if o.Pose != (style.Pose{}) {
 		s.Pose = o.Pose
 	}
 	if o.Cursor != 0 {
@@ -322,7 +167,7 @@ func (s Style) With(o Style) Style {
 		s.FontWeight = o.FontWeight
 	}
 	s.Italic = s.Italic || o.Italic
-	if o.TextColor.set {
+	if o.TextColor.IsSet() {
 		s.TextColor = o.TextColor
 	}
 	setF(&s.LineHeight, o.LineHeight)

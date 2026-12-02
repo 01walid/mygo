@@ -1,37 +1,39 @@
 package richtext
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+)
 
 // Theme is how the editor's text looks: its colors, the font of code, the
 // styles of headings, and the room of paragraphs, lists, quotations and
 // blocks of code. What it leaves zero takes the value of DefaultTheme, so
 // that a theme sets only what it changes:
 //
-//	richtext.Editor(c, doc, richtext.EditorOptions{Theme: &richtext.Theme{Link: ui.Hex("#7c3aed")}})
+//	richtext.Editor(c, doc, richtext.EditorOptions{Theme: &richtext.Theme{Link: s.Hex("#7c3aed")}})
 //
-// Its colors may be the window theme's (ui.Palette), which follow its
+// Its colors may be the window theme's (style.Palette), which follow its
 // appearance. Lengths in ems are times the editor's font size
 // (EditorOptions.FontSize).
 type Theme struct {
 	// Text colors text, Muted the placeholder, the text of tasks done and
 	// the boxes of those to do, and Link links.
-	Text, Muted, Link ui.Color
+	Text, Muted, Link style.Color
 	// Caret colors the caret, and Selection is behind the text selected.
-	Caret, Selection ui.Color
+	Caret, Selection style.Color
 
 	// CodeFont is the family of code, the system's monospaced font when
 	// empty, and CodeSize its size in ems: 0.92. Code colors code, within
 	// text and in blocks, the Text color by default.
 	CodeFont string
 	CodeSize float32
-	Code     ui.Color
+	Code     style.Color
 	// CodeBackground is behind code within text, which it hugs with
 	// rounded corners.
-	CodeBackground ui.Color
+	CodeBackground style.Color
 	// CodeBlockBackground fills blocks of code, with corners of
 	// CodeBlockRadius ems (0.3) and CodeBlockPadding ems of room inside:
 	// 0.7 across, and 0.5 at their top and bottom.
-	CodeBlockBackground ui.Color
+	CodeBlockBackground style.Color
 	CodeBlockRadius     float32
 	CodeBlockPadding    [2]float32
 
@@ -42,7 +44,7 @@ type Theme struct {
 	// CodeBlockBackground by default. TableCellPadding is the room around
 	// a cell's text, in ems: 0.6 across and 0.4 down. TableSpacing is the
 	// room above and below a table, in ems: 0.6; its rows touch.
-	TableBorder, TableHeaderBackground ui.Color
+	TableBorder, TableHeaderBackground style.Color
 	TableCellPadding                   [2]float32
 	TableSpacing                       float32
 
@@ -65,10 +67,10 @@ type Theme struct {
 	// Marker colors the bullets and numbers of lists, the Text color by
 	// default. Checkbox fills the boxes of tasks done, and Checkmark draws
 	// their checks: white.
-	Marker, Checkbox, Checkmark ui.Color
+	Marker, Checkbox, Checkmark style.Color
 	// QuoteBar colors the bar along quotations, QuoteBarWidth DIPs wide
 	// (3), and QuoteText their text, the Muted color by default.
-	QuoteBar, QuoteText ui.Color
+	QuoteBar, QuoteText style.Color
 	QuoteBarWidth       float32
 
 	// Padding is the room around the text of an Editor, in DIPs across
@@ -82,7 +84,7 @@ type HeadingStyle struct {
 	Size   float32
 	Weight int
 	// Color colors them, the Text color by default.
-	Color ui.Color
+	Color style.Color
 	// Top is the room above them in ems of their size, unless they start
 	// the text: 0.6. Bottom is that below them in ems of the text: 0.25.
 	Top, Bottom float32
@@ -103,7 +105,7 @@ func DefaultTheme() *Theme {
 }
 
 func defaultTheme() Theme {
-	p := ui.Palette
+	p := style.Palette
 	th := Theme{
 		Text:                p.Text,
 		Muted:               p.TextMuted,
@@ -124,7 +126,7 @@ func defaultTheme() Theme {
 		Indent:              1.7,
 		Marker:              p.Text,
 		Checkbox:            p.Accent,
-		Checkmark:           ui.RGB(255, 255, 255),
+		Checkmark:           style.RGB(255, 255, 255),
 		QuoteBar:            p.Border,
 		QuoteText:           p.TextMuted,
 		QuoteBarWidth:       3,
@@ -150,7 +152,7 @@ func resolve(th *Theme, def *Theme) Theme {
 			*v = d
 		}
 	}
-	c := func(v *ui.Color, d ui.Color) {
+	c := func(v *style.Color, d style.Color) {
 		if !v.IsSet() {
 			*v = d
 		}

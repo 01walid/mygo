@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,7 +27,7 @@ func TestPageGestures(t *testing.T) {
 	views := ui.NewSignal[[2]*mygo.WebView]([2]*mygo.WebView{})
 	var frames atomic.Int32
 	host := newWindow(t, mygo.WindowOptions{Title: "Web views' gestures", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
 			ui.Dynamic(c, func() {
 				if v := views.Get(); v[0] != nil {
 					ui.WebView(c, v[0]).Style(ui.Style{Grow: 1})

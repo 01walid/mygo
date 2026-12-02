@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/loading"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,16 +26,16 @@ func newGallery() *gallery {
 
 var (
 	sizes  = [...]float32{16, 24, 32, 48}
-	colors = [...]ui.Color{ui.Palette.Text, ui.Palette.Accent, ui.Palette.TextMuted}
+	colors = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill}
-	toolbar = ui.Style{Direction: ui.Horizontal, Gap: 12, Padding: ui.Pad(16), Align: ui.Center}
-	grid    = ui.Style{Gap: 12, Padding: ui.Pad(0, 16, 16, 16)}
-	row     = ui.Style{Direction: ui.Horizontal, Gap: 12}
-	card    = ui.Style{Width: ui.Px(132), Height: ui.Px(116), Align: ui.Center, Justify: ui.JustifyCenter, Gap: 14,
-		Radius: 8, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	stage = ui.Style{Height: ui.Px(48), Align: ui.Center, Justify: ui.JustifyCenter}
-	name  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill}
+	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(16), Align: s.Center}
+	grid    = ui.Style{Gap: 12, Padding: s.Pad(0, 16, 16, 16)}
+	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
+	card    = ui.Style{Width: s.Px(132), Height: s.Px(116), Align: s.Center, Justify: s.Center, Gap: 14,
+		Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	stage = ui.Style{Height: s.Px(48), Align: s.Center, Justify: s.Center}
+	name  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
 // perRow is how many indicators a row of the gallery shows.

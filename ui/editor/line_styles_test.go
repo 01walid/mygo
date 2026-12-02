@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -158,7 +159,7 @@ func TestLineStylesTokens(t *testing.T) {
 // The gutter numbers a styled line in the editor's font, on the baseline
 // of its first row.
 func TestLineStylesGutterBaseline(t *testing.T) {
-	theme := &Theme{Background: ui.RGB(255, 255, 255), LineNumber: ui.RGB(255, 0, 0), ActiveLineNumber: ui.RGB(255, 0, 0), Text: ui.RGB(0, 0, 0)}
+	theme := &Theme{Background: style.RGB(255, 255, 255), LineNumber: style.RGB(255, 0, 0), ActiveLineNumber: style.RGB(255, 0, 0), Text: style.RGB(0, 0, 0)}
 	ct := newEditorTest(t, "", "x\n1111\nz")
 	ct.st.Theme, ct.st.NoActiveLine = theme, true
 	ct.st.SetLineStyles([]LineStyle{{Line: 1, Font: Font{Size: 40}}})

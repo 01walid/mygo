@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // splitPanes returns the boxes of a split's panes, labeled a and b.
@@ -18,15 +19,15 @@ func TestSplit(t *testing.T) {
 	var sp *SplitElement
 	tt := NewTester(func(c *Context) {
 		sp = Split(c, size,
-			func() { Box(c).Label("a").Style(Style{Width: Fill, Height: Fill}) },
+			func() { Box(c).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
 			func() {
-				Box(c).Label("b").Style(Style{Width: Fill, Height: Fill}).Children(func() {
+				Box(c).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 					for i := range 30 {
 						Textf(c, "Line %d", i)
 					}
 				})
 			})
-		sp.Style(Style{Width: Fill, Height: Fill})
+		sp.Style(Style{Width: style.Fill, Height: style.Fill})
 		sp.Reset(200)
 	}, 500, 300)
 	tt.Frame()
@@ -106,10 +107,10 @@ func TestSplitOptions(t *testing.T) {
 		size := NewSignal(c.size)
 		tt := NewTester(func(cx *Context) {
 			s := c.make(cx, size,
-				func() { Box(cx).Label("a").Style(Style{Width: Fill, Height: Fill}) },
-				func() { Box(cx).Label("b").Style(Style{Width: Fill, Height: Fill}) },
+				func() { Box(cx).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+				func() { Box(cx).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
 			)
-			s.Style(Style{Width: Fill, Height: Fill})
+			s.Style(Style{Width: style.Fill, Height: style.Fill})
 			c.apply(s)
 		}, 500, 200)
 		tt.Frame()
@@ -124,9 +125,9 @@ func TestSplitSecondDrag(t *testing.T) {
 	size := NewSignal[float32](100)
 	tt := NewTester(func(c *Context) {
 		Split(c, size,
-			func() { Box(c).Label("a").Style(Style{Width: Fill, Height: Fill}) },
-			func() { Box(c).Label("b").Style(Style{Width: Fill, Height: Fill}) },
-		).Second().Style(Style{Width: Fill, Height: Fill})
+			func() { Box(c).Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+			func() { Box(c).Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
+		).Second().Style(Style{Width: style.Fill, Height: style.Fill})
 	}, 500, 200)
 	tt.Frame()
 	// Toward the end, the second pane, which the size measures, shrinks.

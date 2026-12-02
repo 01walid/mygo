@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,18 +15,18 @@ type galleryTask struct {
 }
 
 var (
-	bin = ui.Style{Grow: 1, Width: ui.Px(0), Gap: 6, Padding: ui.Pad(10), Radius: 8, MinHeight: 150,
-		Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border}
-	binOver = bin.With(ui.Style{BorderWidth: 2, BorderColor: ui.Palette.Accent})
-	task    = ui.Style{Padding: ui.Pad(7, 10), Radius: 6, Background: ui.Palette.Background, BorderWidth: 1,
-		BorderColor: ui.Palette.Border, Cursor: ui.CursorPointer}
-	group    = ui.Style{Gap: 6, Padding: ui.Pad(0, 0, 0, 12)}
-	value    = ui.Style{Width: 48, TextAlign: ui.AlignEnd}
-	rangeRow = ui.Style{Direction: ui.Horizontal, Gap: 12, Align: ui.Center}
+	bin = ui.Style{Grow: 1, Width: s.Px(0), Gap: 6, Padding: s.Pad(10), Radius: 8, MinHeight: 150,
+		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
+	binOver = bin.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	task    = ui.Style{Padding: s.Pad(7, 10), Radius: 6, Background: s.Palette.Background, BorderWidth: 1,
+		BorderColor: s.Palette.Border, Cursor: s.CursorPointer}
+	group    = ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}
+	value    = ui.Style{Width: 48, TextAlign: s.End}
+	rangeRow = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
 	rowLabel = ui.Style{Width: 64}
-	splitBox = ui.Style{Height: 140, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6, Overflow: ui.Clip}
-	pane     = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(10), Gap: 6}
-	toolbar  = ui.Style{BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8}
+	splitBox = ui.Style{Height: 140, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6, Overflow: s.Clip}
+	pane     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(10), Gap: 6}
+	toolbar  = ui.Style{BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
 )
 
 func (g *gallery) controls(c *ui.Context) {
@@ -72,7 +73,7 @@ func (g *gallery) controls(c *ui.Context) {
 					OnDrop(func(t *galleryTask, _ ui.Point) { t.done.Set(done) }).
 					OnDragOver(func(t *galleryTask, on bool) { over.Set(on && t.done.Peek() != done) }).
 					Children(func() {
-						ui.Text(c, title).Style(ui.Style{FontWeight: ui.Semibold})
+						ui.Text(c, title).Style(ui.Style{FontWeight: s.Semibold})
 						for i := range tasks {
 							t := &tasks[i]
 							ui.Show(c, func() bool { return t.done.Get() == done }, func() {
@@ -195,7 +196,7 @@ func (g *gallery) controls(c *ui.Context) {
 		tab, split := ui.NewSignal(0), ui.NewSignal[float32](160)
 		ui.Tabs(c, tab, "Files", "Search", "History")
 		ui.Split(c, split, func() {
-			ui.Column(c).Style(pane.With(ui.Style{Background: ui.Palette.Surface})).Children(func() {
+			ui.Column(c).Style(pane.With(ui.Style{Background: s.Palette.Surface})).Children(func() {
 				ui.TabPanels(c, tab, func() {
 					for _, name := range []string{"main.go", "go.mod", "README.md"} {
 						ui.Text(c, name).Style(noWrap)

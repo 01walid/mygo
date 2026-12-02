@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,7 @@ import (
 // the rule, which is the toolbar's only child but its buttons.
 func landmarksAndLiveRegions(frames *atomic.Int32) func(c *ui.Context) {
 	return func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 10}).Draw(countFrames(frames)).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(frames)).Children(func() {
 			ui.Column(c).Role(platform.RoleRegion).Label("Activity").Children(func() {
 				ui.Text(c, "Ann joined")
 			})
@@ -118,7 +119,7 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 func TestAccessDeletionInsertion(t *testing.T) {
 	var frames atomic.Int32
 	view := func(c *ui.Context) {
-		ui.Row(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(20), Gap: 6}).Draw(countFrames(&frames)).Children(func() {
+		ui.Row(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 6}).Draw(countFrames(&frames)).Children(func() {
 			ui.Text(c, "$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
 			ui.Text(c, "$30").Role(ui.RoleInsertion)
 		})

@@ -1,14 +1,15 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	track = ui.Style{Width: 300, Height: 90, Radius: 12, BorderWidth: 1, BorderColor: ui.Palette.Border, Overflow: ui.Clip}
-	card  = ui.Style{Position: ui.Absolute, Left: 12, Top: 15, Width: 96, Height: 60, Align: ui.Center, Justify: ui.JustifyCenter,
-		Radius: 10, Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText, FontSize: 12, FontWeight: ui.Bold,
-		Cursor: ui.CursorPointer, Pressed: &ui.Style{Pose: ui.Pose{Scale: 1.06}}}
+	track = ui.Style{Width: 300, Height: 90, Radius: 12, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	card  = ui.Style{Position: s.Absolute, Left: 12, Top: 15, Width: 96, Height: 60, Align: s.Center, Justify: s.Center,
+		Radius: 10, Background: s.Palette.Accent, TextColor: s.Palette.AccentText, FontSize: 12, FontWeight: s.Bold,
+		Cursor: s.CursorPointer, Pressed: &ui.Style{Pose: s.Pose{Scale: 1.06}}}
 )
 
 func init() {
@@ -25,11 +26,11 @@ func init() {
 		ui.Segmented(c, style, "Smooth", "Snappy", "Bouncy").Label("Spring")
 		ui.Box(c).Style(track).Children(func() {
 			ui.Box(c).Label("Card").Role(ui.RoleButton).Focusable().Style(func() ui.Style {
-				s := card.With(ui.Style{Transition: transitions[style.Get()]})
+				st := card.With(ui.Style{Transition: transitions[style.Get()]})
 				if right.Get() {
-					s = s.With(ui.Style{Pose: ui.Pose{X: travel}})
+					st = st.With(ui.Style{Pose: s.Pose{X: travel}})
 				}
-				return s
+				return st
 			}).OnClick(func() { right.Set(!right.Peek()) }).Children(func() {
 				ui.Text(c, "Click me")
 			})

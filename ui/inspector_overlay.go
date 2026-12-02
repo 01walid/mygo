@@ -5,6 +5,8 @@ package ui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/egoist/mygo/style"
 )
 
 // What the inspector paints over the content, in a layer of its own that
@@ -17,13 +19,13 @@ import (
 
 // The colors of the overlay.
 var (
-	inspContent = RGBA(111, 168, 220, 0.55)
-	inspPadding = RGBA(147, 196, 125, 0.55)
-	inspBorder  = RGBA(255, 229, 153, 0.66)
-	inspOutline = RGBA(26, 115, 232, 1)
-	inspGap     = RGBA(168, 85, 247, 0.28)
-	inspGapLine = RGBA(168, 85, 247, 0.85)
-	inspLabelBg = RGBA(32, 33, 36, 0.92)
+	inspContent = style.RGBA(111, 168, 220, 0.55)
+	inspPadding = style.RGBA(147, 196, 125, 0.55)
+	inspBorder  = style.RGBA(255, 229, 153, 0.66)
+	inspOutline = style.RGBA(26, 115, 232, 1)
+	inspGap     = style.RGBA(168, 85, 247, 0.28)
+	inspGapLine = style.RGBA(168, 85, 247, 0.85)
+	inspLabelBg = style.RGBA(32, 33, 36, 0.92)
 )
 
 // showsBox reports whether id is in the window with a box to outline.
@@ -85,7 +87,7 @@ func (in *inspector) paintOverlay(p *Painter, _ Rect) {
 }
 
 // ring fills what of outer is not in inner.
-func ring(p *Painter, outer, inner Rect, c Color) {
+func ring(p *Painter, outer, inner Rect, c style.Color) {
 	if outer.Empty() {
 		return
 	}
@@ -133,7 +135,7 @@ func (in *inspector) paintLabel(p *Painter, id nodeID) {
 		y = max(r.Y-h-4, 2)
 	}
 	p.Fill(Rect{x, y, w, h}, inspLabelBg, 3)
-	p.Text(l, x+6, y+3, RGB(255, 255, 255))
+	p.Text(l, x+6, y+3, style.RGB(255, 255, 255))
 }
 
 // paintLayout paints the layout of the container id: its padding, its
@@ -146,11 +148,11 @@ func (in *inspector) paintLayout(p *Painter, id nodeID) {
 	cb := inset(r, bw+st.Padding.Left, bw+st.Padding.Top, bw+st.Padding.Right, bw+st.Padding.Bottom)
 	ring(p, inset(r, bw, bw, bw, bw), cb, inspPadding.Alpha(0.6))
 	p.Border(cb, inspGapLine, 1, 0)
-	row := st.Direction == Horizontal
+	row := st.Direction == style.Horizontal
 	var prev Rect
 	first := true
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		if e.style(c).Position == Absolute {
+		if e.style(c).Position == style.Absolute {
 			continue
 		}
 		k := e.absRect(c)

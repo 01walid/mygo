@@ -8,14 +8,15 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.JustifyCenter, Gap: 16}
-	big    = ui.Style{FontSize: 56, FontWeight: ui.Bold}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+	big    = ui.Style{FontSize: 56, FontWeight: s.Bold}
 	square = ui.Style{Width: 44}
-	muted  = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
 func inc(n int) int { return n + 1 }

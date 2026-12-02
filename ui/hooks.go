@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -95,8 +96,10 @@ func (c textClient) blur() { c.tc.EndComposition() }
 
 // pointerOver asks the client for the cursor where the pointer is, if it
 // tells one (PointerCursor).
-func (c textClient) pointerOver(x, y float32) Cursor {
-	if pc, ok := c.tc.(interface{ PointerCursor(x, y float32) Cursor }); ok {
+func (c textClient) pointerOver(x, y float32) style.Cursor {
+	if pc, ok := c.tc.(interface {
+		PointerCursor(x, y float32) style.Cursor
+	}); ok {
 		return pc.PointerCursor(x, y)
 	}
 	return 0
@@ -266,13 +269,13 @@ func (c *Context) OpenURL(url string) { c.e.openURL(url) }
 // TextColored paints a text laid out with ShapeText at (x, y), each glyph
 // in the color colorAt gives the rune it shows (its first, in a cluster),
 // or in c where it gives none.
-func (p *Painter) TextColored(l *text.Layout, x, y float32, c Color, colorAt func(rune int) (Color, bool)) {
+func (p *Painter) TextColored(l *text.Layout, x, y float32, c style.Color, colorAt func(rune int) (style.Color, bool)) {
 	p.glyphs(l, x, y, c, colorAt)
 }
 
 // Decorate paints the underline (under) and the strikethrough (strike) of
 // the runes from from to to of l, laid out at (x, y), in c.
-func (p *Painter) Decorate(l *text.Layout, x, y float32, from, to int, c Color, under, strike bool) {
+func (p *Painter) Decorate(l *text.Layout, x, y float32, from, to int, c style.Color, under, strike bool) {
 	p.decorate(l, x, y, from, to, c, under, strike)
 }
 

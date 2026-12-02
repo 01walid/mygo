@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -285,7 +286,7 @@ func TestStateOffsetAt(t *testing.T) {
 	ct.st.SetBlocks([]Block{{
 		Line: 0,
 		Content: func(c *ui.Context, box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: ui.Px(60)})
+			box.Style(ui.Style{Height: style.Px(60)})
 		},
 	}})
 	ct.tt.Frame()
@@ -305,7 +306,7 @@ func TestStateOffsetAt(t *testing.T) {
 	ct.st.SetBlocks([]Block{{
 		Line: 1,
 		Content: func(c *ui.Context, box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: ui.Px(60)})
+			box.Style(ui.Style{Height: style.Px(60)})
 		},
 	}})
 	ct.tt.Frame()

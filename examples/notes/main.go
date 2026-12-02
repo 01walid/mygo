@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -126,21 +127,21 @@ func (a *app) add() *note {
 }
 
 var (
-	page    = ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Height: ui.Fill, Align: ui.Stretch}
-	side    = ui.Style{Width: 230, NoShrink: true, Padding: ui.Pad(12, 0), Gap: 8, Background: ui.Palette.Surface}
-	content = ui.Style{Grow: 1, MinWidth: ui.Px(0), Padding: ui.Pad(12, 20), Gap: 10}
-	muted   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	tool    = ui.Style{Padding: ui.Pad(4, 9), MinWidth: 30, NoShrink: true}
-	toolOn  = ui.Style{Background: ui.Palette.Accent.Alpha(0.18)}
-	divider = ui.Style{Width: 1, Height: 20, Background: ui.Palette.Border}
+	page    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
+	side    = ui.Style{Width: 230, NoShrink: true, Padding: s.Pad(12, 0), Gap: 8, Background: s.Palette.Surface}
+	content = ui.Style{Grow: 1, MinWidth: s.Px(0), Padding: s.Pad(12, 20), Gap: 10}
+	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	tool    = ui.Style{Padding: s.Pad(4, 9), MinWidth: 30, NoShrink: true}
+	toolOn  = ui.Style{Background: s.Palette.Accent.Alpha(0.18)}
+	divider = ui.Style{Width: 1, Height: 20, Background: s.Palette.Border}
 )
 
 func (a *app) view(c *ui.Context) {
 	ui.Shortcut(c, ui.Cmd, ui.KeyN, func() { a.add() })
 	ui.Row(c).Style(page).Children(func() {
 		ui.Column(c).Style(side).Children(func() {
-			ui.Row(c).Style(ui.Style{Padding: ui.Pad(0, 16)}).Children(func() {
-				ui.Text(c, "Notes").Style(ui.Style{FontWeight: ui.Bold, Grow: 1})
+			ui.Row(c).Style(ui.Style{Padding: s.Pad(0, 16)}).Children(func() {
+				ui.Text(c, "Notes").Style(ui.Style{FontWeight: s.Bold, Grow: 1})
 				ui.Button(c, "New").Label("New note").OnClick(func() { a.add() })
 			})
 			// The notes by their titles: a note whose title changes has
@@ -225,7 +226,7 @@ func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
 		})
 		ui.Select(c, style, []string{"Title", "Heading", "Subheading", "Body"}).Style(ui.Style{Width: 120, NoShrink: true}).Label("Paragraph style")
 		ui.Box(c).Style(divider)
-		button("B", "Bold (⌘B)", func(f richtext.Formatting) bool { return f.Bold == richtext.FormatOn }, doc.ToggleBold, ui.Style{FontWeight: ui.Bold})
+		button("B", "Bold (⌘B)", func(f richtext.Formatting) bool { return f.Bold == richtext.FormatOn }, doc.ToggleBold, ui.Style{FontWeight: s.Bold})
 		button("I", "Italic (⌘I)", func(f richtext.Formatting) bool { return f.Italic == richtext.FormatOn }, doc.ToggleItalic, ui.Style{Italic: true})
 		button("U", "Underline (⌘U)", func(f richtext.Formatting) bool { return f.Underline == richtext.FormatOn }, doc.ToggleUnderline, ui.Style{Underline: true})
 		button("S", "Strikethrough (⇧⌘X)", func(f richtext.Formatting) bool { return f.Strikethrough == richtext.FormatOn }, doc.ToggleStrikethrough, ui.Style{Strikethrough: true})
@@ -327,7 +328,7 @@ func welcome() richtext.Text {
 func fileChip(name string) *richtext.Attachment {
 	l := ui.ShapeText(name, ui.Style{FontSize: 12}, 0)
 	return &richtext.Attachment{Name: name, Width: l.Width + 28, Height: 20, Draw: func(p *ui.Painter, r ui.Rect) {
-		accent := ui.Palette.Accent
+		accent := s.Palette.Accent
 		p.Fill(r, accent.Alpha(0.12), r.H/2)
 		p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 6, W: 7, H: 8}, accent, 1.5)
 		p.Text(l, r.X+20, r.Y+(r.H-l.Height)/2, accent)

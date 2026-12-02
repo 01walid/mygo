@@ -5,10 +5,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/egoist/mygo/style"
 )
 
 // stepStyle is the look of the buttons stepping a number.
-var stepStyle = Style{Width: 28, Padding: Pad(5, 0)}
+var stepStyle = Style{Width: 28, Padding: style.Pad(5, 0)}
 
 // NumberInput returns a text input editing value as a number between lo
 // and hi, which Up and Down, and the buttons beside it, step by step. What
@@ -54,7 +56,7 @@ func NumberInput(c *Context, value *Signal[float64], lo, hi, step float64) Eleme
 		set(v)
 		text.Set(format(v))
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -162,7 +164,7 @@ func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Elemen
 		}
 		return sign < 0 && d.min != nil && v.Cmp(d.min) <= 0 || sign > 0 && d.max != nil && v.Cmp(d.max) >= 0
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -178,7 +180,7 @@ func DecimalInput(c *Context, value *Signal[string], lo, hi, step string) Elemen
 		in := TextInput(c, text)
 		in.Style(func() Style {
 			if fault.Get() != decimalFine {
-				return Style{Width: 100, BorderColor: Palette.Danger, Focused: &Style{BorderColor: Palette.Danger}}
+				return Style{Width: 100, BorderColor: style.Palette.Danger, Focused: &Style{BorderColor: style.Palette.Danger}}
 			}
 			return Style{Width: 100}
 		})

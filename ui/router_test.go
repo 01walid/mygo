@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 func TestRouteMatch(t *testing.T) {
@@ -180,7 +181,7 @@ func TestRouterView(t *testing.T) {
 	var note string
 	made := 0
 	tt := NewTester(func(c *Context) {
-		Column(c).Style(Style{Width: Fill, Height: Fill}).Children(func() {
+		Column(c).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			Row(c).Children(func() {
 				BackButton(c, r)
 				ForwardButton(c, r)
@@ -348,7 +349,7 @@ func TestRouterFocus(t *testing.T) {
 	r := NewRouter("/")
 	name := NewSignal("")
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
+		Row(c).Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			Column(c).Children(func() {
 				Button(c, "Open settings").OnClick(func() { r.Push("/settings") })
 			})
@@ -499,7 +500,7 @@ func TestRouterLayouts(t *testing.T) {
 func TestRouterSwitchBudget(t *testing.T) {
 	r := NewRouter("/a")
 	tt := NewTester(func(c *Context) {
-		Row(c).Style(Style{Width: Fill, Height: Fill, Align: Stretch}).Children(func() {
+		Row(c).Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
 			Column(c).Style(Style{Width: 150}).Children(func() {
 				for i := range 200 {
 					Textf(c, "Item %d", i)

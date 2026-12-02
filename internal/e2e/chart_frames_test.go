@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ func TestContentPolylineFrames(t *testing.T) {
 	var chart ui.Element // main thread only
 	w := newWindow(t, mygo.WindowOptions{Title: "Polyline frames", Width: 400, Height: 300, Content: ui.View(func(c *ui.Context) {
 		chart = ui.Box(c).Style(whiteFill).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.StrokePolyline([][2]float32{{20, 30}, {60, 90}, {100, 30}, {140, 90}}, 3, ui.RGB(20, 60, 230))
+			p.StrokePolyline([][2]float32{{20, 30}, {60, 90}, {100, 30}, {140, 90}}, 3, style.RGB(20, 60, 230))
 			frames.Add(1)
 			if moving.Load() {
 				p.AnimationFrame()

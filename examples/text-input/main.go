@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/text"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -228,11 +229,11 @@ func (f *field) key(ev ui.KeyEvent) bool {
 }
 
 var (
-	page  = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24), Gap: 12}
-	title = ui.Style{FontSize: 22, FontWeight: ui.Bold}
-	muted = ui.Style{TextColor: ui.Palette.TextMuted}
-	box   = ui.Style{Height: 60, Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6,
-		Cursor: ui.CursorText, Focused: &ui.Style{BorderColor: ui.Palette.Focus}}
+	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 12}
+	title = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	box   = ui.Style{Height: 60, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6,
+		Cursor: s.CursorText, Focused: &ui.Style{BorderColor: s.Palette.Focus}}
 )
 
 func (f *field) view(c *ui.Context) {

@@ -1,6 +1,9 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // icon is a Lucide-style icon of 24×24 strokes in the text's color.
 func icon(shapes string) *ui.SVG {
@@ -23,7 +26,7 @@ var (
 )
 
 // statusStyle is the look of what a demo did last.
-var statusStyle = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
+var statusStyle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 
 // status shows what a demo did last, in muted text under it: a demo's
 // "Saved", "Chose Pear". It takes a string, or a function, signal or memo
@@ -36,22 +39,22 @@ func status[V ui.StringValue](c *ui.Context, text V) ui.Element {
 // naming them.
 func notYet(name, what string) {
 	demo(name, func(c *ui.Context) {
-		ui.Text(c, "Not yet in MyGo 1.0").Style(ui.Style{FontWeight: ui.Semibold})
+		ui.Text(c, "Not yet in MyGo 1.0").Style(ui.Style{FontWeight: s.Semibold})
 		status(c, what+" come back with a later port of the retained ui.")
 	})
 }
 
 // Common looks of the demos.
 var (
-	row     = ui.Style{Direction: ui.Horizontal, Gap: 8, Align: ui.Center}
+	row     = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
 	column  = ui.Style{Gap: 8}
 	grow    = ui.Style{Grow: 1}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	small   = ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted}
-	bold    = ui.Style{FontWeight: ui.Bold}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	bold    = ui.Style{FontWeight: s.Bold}
 	noWrap  = ui.Style{NoWrap: true}
-	stretch = ui.Style{AlignSelf: ui.Stretch}
-	framed  = ui.Style{AlignSelf: ui.Stretch, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 8, Overflow: ui.Clip}
+	stretch = ui.Style{AlignSelf: s.Stretch}
+	framed  = ui.Style{AlignSelf: s.Stretch, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}
 	icon16  = ui.Style{Width: 16, Height: 16, NoShrink: true}
 )
 

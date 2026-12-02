@@ -3,6 +3,8 @@ package ui
 import (
 	"bytes"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // Rows that scroll by whole device pixels replay what they painted,
@@ -43,8 +45,8 @@ func TestScrollReplaysMovedRows(t *testing.T) {
 // it: what was left out of it is not replayed.
 func TestCulledRowsPaintAnew(t *testing.T) {
 	view := func(c *Context) {
-		ScrollView(c).Style(Style{Height: Px(100)}).Children(func() {
-			Box(c).Style(Style{Height: Px(400)}).Children(func() {
+		ScrollView(c).Style(Style{Height: style.Px(100)}).Children(func() {
+			Box(c).Style(Style{Height: style.Px(400)}).Children(func() {
 				Text(c, "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen\nfourteen\nfifteen\nsixteen\nseventeen\neighteen")
 			})
 		})

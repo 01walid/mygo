@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // A Recorder makes the frames of a view without a window, one after
@@ -70,7 +71,7 @@ type recordHost struct {
 
 func (h *recordHost) requestFrame()                            { h.asked = true }
 func (h *recordHost) present(s *scene.Scene)                   { h.last = s }
-func (h *recordHost) setCursor(Cursor)                         {}
+func (h *recordHost) setCursor(style.Cursor)                   {}
 func (h *recordHost) setTextInput(platform.TextInputState)     {}
 func (h *recordHost) updateAccessibility(*platform.AccessTree) {}
 func (h *recordHost) clipboard() clipboard                     { return &h.clip }

@@ -1,6 +1,10 @@
 package ui
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/egoist/mygo/style"
+)
 
 // SplitLimits bounds the sizes of a Split's panes, in DIPs, whichever the
 // split's unit: the width of each pane in Split and SplitPercent, its
@@ -86,7 +90,7 @@ const (
 // size. Dragging the divider lays out the two panes, and what in them
 // follows their size.
 //
-//	ui.Split(c, app.sidebarWidth, app.files, app.editor).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+//	ui.Split(c, app.sidebarWidth, app.files, app.editor).Style(ui.Style{Width: s.Fill, Height: s.Fill})
 func Split(c *Context, size *Signal[float32], first, second func()) *SplitElement {
 	return split(c, size, first, second, false, false)
 }
@@ -149,32 +153,32 @@ func (sp *SplitElement) Limits(l SplitLimits) *SplitElement {
 
 func split(c *Context, size *Signal[float32], first, second func(), vertical, percent bool) *SplitElement {
 	e := c.e
-	dir := Horizontal
+	dir := style.Horizontal
 	if vertical {
-		dir = Vertical
+		dir = style.Vertical
 	}
 	s := &splitState{e: e, size: size, vertical: vertical, percent: percent, gap: 1, hovered: NewSignal(false)}
-	el := c.add(kindBox).baseStyle(Style{Direction: dir, Align: Stretch, MinWidth: Px(0), MinHeight: Px(0)})
+	el := c.add(kindBox).baseStyle(Style{Direction: dir, Align: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	s.box = el.id
 	el.Children(func() {
-		s.a = c.add(kindBox).baseStyle(Style{Overflow: Clip}).Children(first).id
+		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
 		s.div = div.id
-		s.b = c.add(kindBox).baseStyle(Style{Overflow: Clip}).Children(second).id
-		cursor := CursorResizeEW
+		s.b = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(second).id
+		cursor := style.CursorResizeEW
 		if vertical {
-			cursor = CursorResizeNS
+			cursor = style.CursorResizeNS
 		}
-		grip := c.add(kindBox).baseStyle(Style{Position: Absolute, Cursor: cursor})
+		grip := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Cursor: cursor})
 		s.grip = grip.id
 		grip.OnHover(func(in bool) { s.hovered.Set(in) })
 		grip.OnPointer(s.pointer)
 		div.OnKey(s.key)
 		div.Draw(func(p *Painter, r Rect) {
 			if !s.gapSet || s.gap > 0 && s.lineShown() {
-				c := Palette.Border
+				c := style.Palette.Border
 				if s.dragging || s.hovered.Peek() {
-					c = Palette.Accent
+					c = style.Palette.Accent
 				}
 				if !s.gapSet {
 					p.Fill(r, c, 0)
@@ -223,7 +227,7 @@ func (s *splitState) total() float32 {
 }
 
 // along returns a style sizing a pane along the split.
-func (s *splitState) along(size, lo, hi Length) Style {
+func (s *splitState) along(size, lo, hi style.Length) Style {
 	if s.vertical {
 		return Style{Height: size, MinHeight: lo, MaxHeight: hi}
 	}
@@ -232,11 +236,11 @@ func (s *splitState) along(size, lo, hi Length) Style {
 
 // px returns a length of v DIPs, 0 for none when v is 0 and zero is
 // false.
-func px(v float32) Length {
+func px(v float32) style.Length {
 	if v <= 0 {
 		return 0
 	}
-	return Px(v)
+	return style.Px(v)
 }
 
 // layout sizes the panes from the size: the pane it measures at that size
@@ -258,31 +262,31 @@ func (s *splitState) layout() {
 		// The panes grow in proportion, from nothing: a minimum would be
 		// where they grow from.
 		share := min(max(v, 0), 100) / 100
-		a = s.along(Px(0), 0, px(l.FirstMax))
+		a = s.along(style.Px(0), 0, px(l.FirstMax))
 		a.Grow = max(share, 1e-6)
-		b = s.along(Px(0), 0, px(l.SecondMax))
+		b = s.along(style.Px(0), 0, px(l.SecondMax))
 		b.Grow = max(1-share, 1e-6)
 	case l.SecondMax > 0 && l.FirstMax == 0:
 		// The other pane keeps to its maximum, this one taking the rest.
-		a = s.along(Px(max(v, firstMin)), Px(firstMin), 0)
+		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), 0)
 		a.Grow, a.NoShrink = 1, true
-		b = s.along(Px(l.SecondMax), Px(secondMin), Px(max(l.SecondMax, secondMin)))
+		b = s.along(style.Px(l.SecondMax), style.Px(secondMin), style.Px(max(l.SecondMax, secondMin)))
 	default:
 		// At its size, giving way to the other's minimum down to its own.
 		if l.FirstMax > 0 {
 			v = min(v, max(l.FirstMax, firstMin))
 		}
-		a = s.along(Px(max(v, firstMin)), Px(firstMin), px(l.FirstMax))
-		b = s.along(Px(secondMin), Px(secondMin), px(l.SecondMax))
+		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), px(l.FirstMax))
+		b = s.along(style.Px(secondMin), style.Px(secondMin), px(l.SecondMax))
 		b.Grow, b.NoShrink = 1, true
 	}
-	e.setStyle(sized, e.styles.intern(Style{Overflow: Clip}.With(a)))
-	e.setStyle(rest, e.styles.intern(Style{Overflow: Clip}.With(b)))
+	e.setStyle(sized, e.styles.intern(Style{Overflow: style.Clip}.With(a)))
+	e.setStyle(rest, e.styles.intern(Style{Overflow: style.Clip}.With(b)))
 	gap := s.gap
-	d := s.along(Px(gap), 0, 0)
+	d := s.along(style.Px(gap), 0, 0)
 	d.NoShrink = true
 	if gap == 0 {
-		d = s.along(Px(0), 0, 0)
+		d = s.along(style.Px(0), 0, 0)
 	}
 	e.setStyle(s.div, e.styles.intern(d))
 	// For assistive technology: where the divider is from the start, so
@@ -422,10 +426,10 @@ func (s *splitState) placeGripAt(pos float32) {
 	grip := max(float32(splitGrip), s.gap)
 	var st Style
 	if s.vertical {
-		st = Style{Left: Px(l), Width: Px(n.w - l - r), Top: Px(t + pos + (s.gap-grip)/2), Height: Px(grip), Cursor: CursorResizeNS}
+		st = Style{Left: style.Px(l), Width: style.Px(n.w - l - r), Top: style.Px(t + pos + (s.gap-grip)/2), Height: style.Px(grip), Cursor: style.CursorResizeNS}
 	} else {
-		st = Style{Top: Px(t), Height: Px(n.h - t - b), Left: Px(l + pos + (s.gap-grip)/2), Width: Px(grip), Cursor: CursorResizeEW}
+		st = Style{Top: style.Px(t), Height: style.Px(n.h - t - b), Left: style.Px(l + pos + (s.gap-grip)/2), Width: style.Px(grip), Cursor: style.CursorResizeEW}
 	}
-	st.Position = Absolute
+	st.Position = style.Absolute
 	e.setStyle(s.grip, e.styles.intern(st))
 }

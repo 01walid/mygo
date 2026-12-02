@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -59,7 +60,7 @@ func drawQuads(s *shader.Shader, alone bool, turn float32) func(c *ui.Context) {
 	rects, data := instancesQuads()
 	const stride = 5
 	return func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 255, 255), Pose: ui.Pose{Rotate: turn, Scale: 1}}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255), Pose: style.Pose{Rotate: turn, Scale: 1}}).Draw(func(p *ui.Painter, r ui.Rect) {
 			if !alone {
 				s.DrawInstances(p, shader.Instances{Rects: rects, Data: data, Stride: stride}, shader.Options{Radius: 6})
 				return
@@ -113,7 +114,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	data := make([]float32, 3*16)
 	data[0], data[16+15], data[32+15] = 1, 1, 1
 	view := func(c *ui.Context) {
-		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Background: ui.RGB(255, 255, 255)}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *ui.Painter, r ui.Rect) {
 			s.DrawInstances(p, shader.Instances{
 				Rects:  []ui.Rect{{X: 0, Y: 0, W: 20, H: 20}, {X: 20, Y: 0, W: 20, H: 20}, {X: 40, Y: 0, W: 30, H: 20}},
 				Data:   data,
@@ -170,7 +171,7 @@ func TestDrawInstancesCaps(t *testing.T) {
 	} {
 		var got any
 		ui.NewTester(func(ctx *ui.Context) {
-			ui.Box(ctx).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box(ctx).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
 				defer func() { got = recover() }()
 				c.s.DrawInstances(p, c.in, shader.Options{})
 			})
@@ -187,7 +188,7 @@ func TestDrawInstancesCaps(t *testing.T) {
 	quads, data := many[:shader.MaxInstances], make([]float32, shader.MaxInstances)
 	quads[len(quads)-1], data[len(data)-1] = ui.Rect{W: 4, H: 4}, 1
 	img := ui.NewTester(func(ctx *ui.Context) {
-		ui.Box(ctx).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(ctx).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
 			last.DrawInstances(p, shader.Instances{Rects: quads, Data: data, Stride: 1}, shader.Options{})
 		})
 	}, 4, 4).Image()

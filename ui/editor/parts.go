@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -134,7 +135,7 @@ func (ed *editor) mountParts(c *ui.Context) {
 	anchor := func() ui.Element { return ui.Box(c) }
 	p.caretAnchor, p.hoverAnchor, p.popupAnchor = anchor(), anchor(), anchor()
 	ui.Popover(c, p.caretAnchor, p.compOpen, func(panel ui.Element) {
-		panel.Role(ui.RoleList).Label(tx.Completions()).Style(ui.Style{Cursor: ui.CursorDefault})
+		panel.Role(ui.RoleList).Label(tx.Completions()).Style(ui.Style{Cursor: style.CursorDefault})
 		ui.Dynamic(c, func() {
 			p.compGen.Get()
 			render := ed.o.renderCompletions
@@ -146,7 +147,7 @@ func (ed *editor) mountParts(c *ui.Context) {
 				return struct{}{}
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: ui.Start, Offset: 2})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 2})
 	ui.Popover(c, p.hoverAnchor, p.hoverOpen, func(panel ui.Element) {
 		panel.Role(ui.RoleTooltip).OnHover(func(in bool) {
 			ed.hover.over = in
@@ -167,10 +168,10 @@ func (ed *editor) mountParts(c *ui.Context) {
 				return struct{}{}
 			})
 		})
-	}, ui.Placement{Side: ui.SideTop, Align: ui.Start, Offset: 2})
+	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 2})
 	ui.Popover(c, p.popupAnchor, p.popupOpen, func(panel ui.Element) {
 		p.popupPanel = panel
-		panel.Focusable().Style(ui.Style{Cursor: ui.CursorDefault})
+		panel.Focusable().Style(ui.Style{Cursor: style.CursorDefault})
 		ui.Dynamic(c, func() {
 			p.popupGen.Get()
 			ui.Untrack(func() struct{} {
@@ -180,7 +181,7 @@ func (ed *editor) mountParts(c *ui.Context) {
 				return struct{}{}
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: ui.Start, Offset: 2})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 2})
 }
 
 // mountBars makes the find and go to line bars.
@@ -189,10 +190,10 @@ func (ed *editor) mountBars(c *ui.Context) {
 	tx := ed.texts
 	p.barPad = ui.NewSignal(ed.trackWidth() + 8)
 	p.findBox = ui.Box(c).Style(func() ui.Style {
-		return ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyEnd, Align: ui.Start, Padding: ui.Pad(6, p.barPad.Get(), 6, 4)}
+		return ui.Style{Direction: style.Horizontal, Justify: style.End, Align: style.Start, Padding: style.Pad(6, p.barPad.Get(), 6, 4)}
 	}).Hidden(func() bool { return !p.findOpen.Get() })
 	p.findBox.Children(func() {
-		p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: ui.CursorDefault}).
+		p.findBar = ui.Box(c).Role(ui.RoleGroup).Label(tx.Find()).Style(ui.Style{Cursor: style.CursorDefault}).
 			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
 		p.findBar.Children(func() {
 			ui.Show(c, p.findOpen, func() {
@@ -204,10 +205,10 @@ func (ed *editor) mountBars(c *ui.Context) {
 			})
 		})
 	})
-	p.goBox = ui.Box(c).Style(ui.Style{Direction: ui.Horizontal, Justify: ui.JustifyCenter, Align: ui.Start, Padding: ui.Pad(6, 8)}).
+	p.goBox = ui.Box(c).Style(ui.Style{Direction: style.Horizontal, Justify: style.Center, Align: style.Start, Padding: style.Pad(6, 8)}).
 		Hidden(func() bool { return !p.goOpen.Get() })
 	p.goBox.Children(func() {
-		p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: ui.CursorDefault}).
+		p.goBar = ui.Box(c).Role(ui.RoleDialog).Label(tx.GoToLine()).Style(ui.Style{Cursor: style.CursorDefault}).
 			OnPointer(func(ui.PointerEvent) {}).OnKey(ed.barKey)
 		p.goBar.Children(func() {
 			ui.Show(c, p.goOpen, func() {
@@ -591,16 +592,16 @@ func findBarSize(w float32) int {
 // The look of the editor's own parts.
 var (
 	partPanel = ui.Style{
-		Gap: 4, Padding: ui.Pad(6), Background: ui.Palette.Surface, BorderWidth: 1, BorderColor: ui.Palette.Border,
-		Radius: 6, Shadow: ui.Shadow{Y: 2, Blur: 8, Color: ui.RGBA(0, 0, 0, 0.18)},
+		Gap: 4, Padding: style.Pad(6), Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
+		Radius: 6, Shadow: style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.18)},
 	}
-	partField  = ui.Style{Width: ui.Px(220), MinHeight: 24, Padding: ui.Pad(3, 6), FontSize: 12}
-	partButton = ui.Style{Padding: ui.Pad(2, 6), MinHeight: 22, FontSize: 12}
+	partField  = ui.Style{Width: style.Px(220), MinHeight: 24, Padding: style.Pad(3, 6), FontSize: 12}
+	partButton = ui.Style{Padding: style.Pad(2, 6), MinHeight: 22, FontSize: 12}
 	partToggle = ui.Style{
-		Padding: ui.Pad(2, 5), MinHeight: 22, FontSize: 11,
-		Checked: &ui.Style{Background: ui.Palette.Accent, TextColor: ui.Palette.AccentText},
+		Padding: style.Pad(2, 5), MinHeight: 22, FontSize: 11,
+		Checked: &ui.Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
 	}
-	partStatus = ui.Style{FontSize: 11, TextColor: ui.Palette.TextMuted, MinWidth: ui.Px(64)}
+	partStatus = ui.Style{FontSize: 11, TextColor: style.Palette.TextMuted, MinWidth: style.Px(64)}
 )
 
 // DefaultFindBar fills bar with the editor's own find bar: the query and
@@ -623,7 +624,7 @@ func DefaultFindBar(c *ui.Context, bar ui.Element, f *FindBar) {
 		in.Label(tx.Find()).Style(func() ui.Style {
 			s := partField
 			if f.Invalid().Get() {
-				s.BorderColor = ui.Palette.Danger
+				s.BorderColor = style.Palette.Danger
 			}
 			return s
 		})
@@ -715,7 +716,7 @@ func (g *GoToLineBar) Close() {
 // field, and where the caret is.
 func DefaultGoToLine(c *ui.Context, bar ui.Element, g *GoToLineBar) {
 	tx := g.ed.texts
-	bar.Style(partPanel.With(ui.Style{Direction: ui.Horizontal, Align: ui.Center, Gap: 8}))
+	bar.Style(partPanel.With(ui.Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}))
 	g.Input(ui.TextInput(c, g.Text()).Placeholder(g.Range().Peek())).Label(tx.GoToLine()).Style(partField)
 	ui.Text(c, g.Status()).Style(partStatus)
 }
@@ -842,22 +843,22 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 	ct := m.Theme()
 	font := m.Font()
 	lh := m.LineHeight()
-	panel.Style(ui.Style{Padding: ui.Pad(4), Gap: 0, MinWidth: ui.Px(240), MaxWidth: ui.Px(600)})
+	panel.Style(ui.Style{Padding: style.Pad(4), Gap: 0, MinWidth: style.Px(240), MaxWidth: style.Px(600)})
 	items := m.Items()
 	row := ui.Style{
-		Direction: ui.Horizontal, Align: ui.Center, Gap: 8, Padding: ui.Pad(1, 6), Radius: 4, Height: ui.Px(lh + 2),
-		Checked: &ui.Style{Background: ui.Palette.Selection},
+		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(1, 6), Radius: 4, Height: style.Px(lh + 2),
+		Checked: &ui.Style{Background: style.Palette.Selection},
 	}
-	ui.ScrollView(c).Style(ui.Style{MaxHeight: ui.Px(lh*9 + 18)}).Children(func() {
+	ui.ScrollView(c).Style(ui.Style{MaxHeight: style.Px(lh*9 + 18)}).Children(func() {
 		for i, it := range items {
 			if i >= maxCompletionRows {
 				break
 			}
 			m.Item(i).Style(row).Children(func() {
-				ui.Text(c, it.Kind.Icon()).Style(ui.Style{Font: font.Family, FontSize: font.Size - 1, TextColor: ct.TokenColor(it.Kind.Token()), Width: ui.Px(16)})
+				ui.Text(c, it.Kind.Icon()).Style(ui.Style{Font: font.Family, FontSize: font.Size - 1, TextColor: ct.TokenColor(it.Kind.Token()), Width: style.Px(16)})
 				ui.Text(c, it.Label).Style(ui.Style{Font: font.Family, FontSize: font.Size, TextColor: ct.Text, NoWrap: true})
 				if it.Detail != "" {
-					ui.Text(c, it.Detail).Style(ui.Style{FontSize: font.Size - 1, TextColor: ui.Palette.TextMuted, NoWrap: true, Grow: 1, TextAlign: ui.AlignEnd})
+					ui.Text(c, it.Detail).Style(ui.Style{FontSize: font.Size - 1, TextColor: style.Palette.TextMuted, NoWrap: true, Grow: 1, TextAlign: style.End})
 				}
 			})
 		}
@@ -867,7 +868,7 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 		s := sel.Get()
 		if s >= 0 && s < len(items) && items[s].Documentation != "" {
 			ui.Divider(c)
-			ui.Text(c, items[s].Documentation).Style(ui.Style{FontSize: 12, TextColor: ui.Palette.TextMuted, MaxWidth: ui.Px(560), Padding: ui.Pad(2, 6)})
+			ui.Text(c, items[s].Documentation).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted, MaxWidth: style.Px(560), Padding: style.Pad(2, 6)})
 		}
 	})
 }
@@ -904,10 +905,10 @@ func (h *HoverCard) Theme() *Theme { return h.ed.theme }
 // editor's font and what the app makes.
 func DefaultHover(c *ui.Context, panel ui.Element, h *HoverCard) {
 	ct := h.Theme()
-	panel.Style(ui.Style{Padding: ui.Pad(8), Gap: 6, MaxWidth: ui.Px(600)})
+	panel.Style(ui.Style{Padding: style.Pad(8), Gap: 6, MaxWidth: style.Px(600)})
 	for _, d := range h.Diagnostics() {
-		ui.Row(c).Style(ui.Style{Gap: 6, Align: ui.Stretch}).Children(func() {
-			ui.Box(c).Style(ui.Style{Width: ui.Px(3), Radius: 1.5, Background: ct.SeverityColor(d.Severity)})
+		ui.Row(c).Style(ui.Style{Gap: 6, Align: style.Stretch}).Children(func() {
+			ui.Box(c).Style(ui.Style{Width: style.Px(3), Radius: 1.5, Background: ct.SeverityColor(d.Severity)})
 			msg := d.Message
 			if d.Source != "" {
 				msg += " (" + d.Source + ")"

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
 	"github.com/egoist/mygo/plugins/updater/internal/markdown"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,7 +112,7 @@ const (
 func (w *window) view(c *ui.Context) {
 	c.SetThemes(theme(ui.LightTheme()), theme(ui.DarkTheme()))
 	w.keys(c)
-	page := ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(padTop, padSide, padBottom, padSide), Gap: footGap}
+	page := ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(padTop, padSide, padBottom, padSide), Gap: footGap}
 	root := ui.Column(c).Style(page)
 	root.Children(func() {
 		ui.Dynamic(c, func() {
@@ -131,13 +132,13 @@ func (w *window) view(c *ui.Context) {
 
 // parts makes the parts of the view v.
 func (w *window) parts(c *ui.Context, v frontend.View) {
-	top := ui.Style{Grow: 1, Gap: iconGap, Align: ui.Start}
+	top := ui.Style{Grow: 1, Gap: iconGap, Align: style.Start}
 	if v.Release {
-		top.Align = ui.Stretch
+		top.Align = style.Stretch
 	}
 	w.row(c, top).Children(func() {
 		if w.icon != nil {
-			ui.Image(c, w.icon).Style(ui.Style{Width: ui.Px(iconSize), Height: ui.Px(iconSize), NoShrink: true, AlignSelf: ui.Start})
+			ui.Image(c, w.icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize), NoShrink: true, AlignSelf: style.Start})
 		}
 		w.body = ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { w.content(c, v) })
 	})
@@ -167,31 +168,31 @@ func rem(c *ui.Context, size float32) float32 {
 // the view.
 func (w *window) content(c *ui.Context, v frontend.View) {
 	small := rem(c, 11)
-	ui.Text(c, v.Title).Style(ui.Style{FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)})
+	ui.Text(c, v.Title).Style(ui.Style{FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
 	if v.Message != "" {
-		ui.Text(c, v.Message).Style(ui.Style{Padding: ui.Pad(0, 0, 6, 0)})
+		ui.Text(c, v.Message).Style(ui.Style{Padding: style.Pad(0, 0, 6, 0)})
 	}
 	if v.Bar {
-		ui.Box(c).Style(ui.Style{Padding: ui.Pad(6, 0, 4, 0)}).Children(func() {
+		ui.Box(c).Style(ui.Style{Padding: style.Pad(6, 0, 4, 0)}).Children(func() {
 			ui.ProgressBar(c, w.progress.Get).Label(v.Title)
 		})
 	}
 	if v.Detail != "" {
 		// All of it, however long: the window grows to fit it, and a
 		// tooltip would cover the title.
-		ui.Text(c, v.Detail).Style(ui.Style{FontSize: small, TextColor: ui.Palette.TextMuted}).Selectable()
+		ui.Text(c, v.Detail).Style(ui.Style{FontSize: small, TextColor: style.Palette.TextMuted}).Selectable()
 	}
 	if len(v.Notes) > 0 {
-		ui.Column(c).Style(ui.Style{Grow: 1, Padding: ui.Pad(6, 0, 0, 0)}).Children(func() {
-			ui.Text(c, w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)})
-			ui.ScrollView(c).Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: ui.Palette.Border,
-				Padding: ui.Pad(8, 12)}).Children(func() {
+		ui.Column(c).Style(ui.Style{Grow: 1, Padding: style.Pad(6, 0, 0, 0)}).Children(func() {
+			ui.Text(c, w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
+			ui.ScrollView(c).Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: style.Palette.Border,
+				Padding: style.Pad(8, 12)}).Children(func() {
 				notes(c, v.Notes)
 			})
 		})
 	}
 	if v.Checkbox {
-		w.row(c, ui.Style{Padding: ui.Pad(10, 0, 0, 0)}).Children(func() {
+		w.row(c, ui.Style{Padding: style.Pad(10, 0, 0, 0)}).Children(func() {
 			ui.Checkbox(c, w.checked, w.texts.AutomaticDownloads)
 		})
 	}
@@ -200,7 +201,7 @@ func (w *window) content(c *ui.Context, v frontend.View) {
 // makeButtons makes the buttons of the view set aside, or the others.
 func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 	height := float32(math.Round(float64(rem(c, 24))))
-	look := ui.Style{Padding: ui.Pad(0, 14), Height: ui.Px(height), MinWidth: ui.Px(84), NoWrap: true}
+	look := ui.Style{Padding: style.Pad(0, 14), Height: style.Px(height), MinWidth: style.Px(84), NoWrap: true}
 	for _, b := range v.Buttons {
 		if b.Aside != aside {
 			continue
@@ -209,7 +210,7 @@ func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 		if b.Default {
 			e = ui.PrimaryButton(c, b.Label).Style(look)
 		} else {
-			e = ui.Button(c, b.Label).Style(look.With(ui.Style{Shadow: ui.Shadow{Y: 1, Blur: 1, Color: ui.RGBA(0, 0, 0, 0.08)}}))
+			e = ui.Button(c, b.Label).Style(look.With(ui.Style{Shadow: style.Shadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}}))
 		}
 		prompt := v.Prompt
 		e.Disabled(b.Disabled).OnClick(func() { w.respond(prompt, b) })
@@ -279,19 +280,19 @@ func theme(base *ui.Theme) *ui.Theme {
 	t := *base
 	light, dark := frontend.Background()
 	if t.Dark {
-		t.Background = ui.Hex(dark)
-		t.Surface = ui.Hex("#5b5b5f")
-		t.Border = ui.RGBA(255, 255, 255, 0.15)
-		t.Text, t.TextMuted = ui.Hex("#f5f5f7"), ui.Hex("#98989d")
-		t.Accent = ui.Hex("#0a84ff")
+		t.Background = style.Hex(dark)
+		t.Surface = style.Hex("#5b5b5f")
+		t.Border = style.RGBA(255, 255, 255, 0.15)
+		t.Text, t.TextMuted = style.Hex("#f5f5f7"), style.Hex("#98989d")
+		t.Accent = style.Hex("#0a84ff")
 	} else {
-		t.Background = ui.Hex(light)
-		t.Surface = ui.Hex("#ffffff")
-		t.Border = ui.RGBA(0, 0, 0, 0.15)
-		t.Text, t.TextMuted = ui.Hex("#1d1d1f"), ui.Hex("#6e6e73")
-		t.Accent = ui.Hex("#007aff")
+		t.Background = style.Hex(light)
+		t.Surface = style.Hex("#ffffff")
+		t.Border = style.RGBA(0, 0, 0, 0.15)
+		t.Text, t.TextMuted = style.Hex("#1d1d1f"), style.Hex("#6e6e73")
+		t.Accent = style.Hex("#007aff")
 	}
-	black := ui.RGB(0, 0, 0)
+	black := style.RGB(0, 0, 0)
 	t.SurfaceHover, t.SurfacePressed = t.Surface.Mix(black, 0.05), t.Surface.Mix(black, 0.1)
 	t.AccentHover, t.AccentPressed = t.Accent.Mix(black, 0.08), t.Accent.Mix(black, 0.16)
 	t.Selection, t.Focus = t.Accent.Alpha(0.25), t.Accent.Alpha(0.55)
@@ -300,6 +301,6 @@ func theme(base *ui.Theme) *ui.Theme {
 
 // panel is the background of the release notes, and track that of code.
 var (
-	panel = ui.LightDark(ui.Hex("#ffffff"), ui.Hex("#141414"))
-	track = ui.LightDark(ui.RGBA(0, 0, 0, 0.1), ui.RGBA(255, 255, 255, 0.12))
+	panel = style.LightDark(style.Hex("#ffffff"), style.Hex("#141414"))
+	track = style.LightDark(style.RGBA(0, 0, 0, 0.1), style.RGBA(255, 255, 255, 0.12))
 )

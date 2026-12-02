@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/vec"
+	"github.com/egoist/mygo/style"
 )
 
 // Path is a vector shape, in DIPs, for Painter.FillPath and StrokePath:
@@ -542,11 +543,11 @@ type pathCrossing struct {
 // drawPath paints a flattened path in c, from a mask cached by its shape:
 // filled by its rule, or with width > 0 stroked that many pixels wide
 // with its caps, joins and dashes.
-func (p *Painter) drawPath(f *flatPath, width float32, c Color) {
+func (p *Painter) drawPath(f *flatPath, width float32, c style.Color) {
 	if f.polys() == 0 {
 		return
 	}
-	c = c.resolve(p.e.theme)
+	c = p.e.theme.Resolve(c)
 	if c.A == 0 || p.opacity <= 0 {
 		return
 	}
@@ -631,7 +632,7 @@ func (p *Painter) drawPath(f *flatPath, width float32, c Color) {
 		hs.WriteByte(end)
 	}
 	start := int32(len(p.s.Glyphs))
-	tint := scene.Glyph{Color: c.Alpha(p.opacity).scene()}
+	tint := scene.Glyph{Color: sceneColor(c.Alpha(p.opacity))}
 	sum := hs.Sum64()
 	if w > pathMaskMax || h > pathMaskMax {
 		p.pathTiles(sum, f, hw, x0, y0, w, h, tint)
@@ -860,7 +861,7 @@ func fillMask(z *vec.Rasterizer, f *flatPath, dst []byte, stride int) {
 }
 
 // FillPath fills a path, by its FillRule.
-func (p *Painter) FillPath(path *Path, c Color) {
+func (p *Painter) FillPath(path *Path, c style.Color) {
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
 	p.drawPath(f, 0, c)
@@ -873,7 +874,7 @@ func (p *Painter) FillPath(path *Path, c Color) {
 // Each path is a coverage mask of its bounds, drawn on the GPU from an
 // atlas the frame shares: it suits icons, charts and shapes. Opaque lines
 // of StrokePolyline draw without masks on a GPU.
-func (p *Painter) StrokePath(path *Path, width float32, c Color) {
+func (p *Painter) StrokePath(path *Path, width float32, c style.Color) {
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
 	p.drawPath(f, width*p.scale, c.Alpha(f.capFade(width*p.scale)))

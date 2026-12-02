@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -180,14 +181,14 @@ func (ed *editor) linkAt(p ui.Point, i int) string {
 // PointerCursor returns the pointer's shape at (x, y) in the editor: a
 // hand over a link, an arrow over a task's box, the editor's I-beam
 // elsewhere.
-func (ed *editor) PointerCursor(x, y float32) ui.Cursor {
+func (ed *editor) PointerCursor(x, y float32) style.Cursor {
 	b := ed.el.Bounds()
 	p := ui.Point{X: b.X + x, Y: b.Y + y}
 	if _, ok := ed.taskBox(p); ok {
-		return ui.CursorDefault
+		return style.CursorDefault
 	}
 	if ed.linkAt(p, 0) != "" {
-		return ui.CursorPointer
+		return style.CursorPointer
 	}
 	return 0
 }

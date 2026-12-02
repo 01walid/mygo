@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -284,7 +285,7 @@ func TestATableLooksAsTheThemeSays(t *testing.T) {
 	draw := func(th *Theme) drawn {
 		doc := NewDocument(text)
 		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+			ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 				EditorBase(c, doc, EditorOptions{FontSize: 10, Theme: th})
 			})
 		}, 300, 300)
@@ -302,7 +303,7 @@ func TestATableLooksAsTheThemeSays(t *testing.T) {
 		return drawn{gap(0), gap(1), gap(2), h.Height, at(4, h.Top+h.Height/2), at(0.5, h.Top+h.Height/2)}
 	}
 	def := draw(nil)
-	red, blue := ui.RGB(220, 0, 0), ui.RGB(0, 0, 220)
+	red, blue := style.RGB(220, 0, 0), style.RGB(0, 0, 220)
 	got := draw(&Theme{TableSpacing: 2, TableCellPadding: [2]float32{0.6, 1.4}, TableHeaderBackground: red, TableBorder: blue})
 	if !near(got.above-def.above, 14) || !near(got.below-def.below, 14) {
 		t.Errorf("a TableSpacing of 2 ems against 0.6 at 10 DIPs: the room above went from %v to %v, below from %v to %v, want 14 more", def.above, got.above, def.below, got.below)

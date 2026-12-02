@@ -1,6 +1,9 @@
 package mobile
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Zoom is how a Zoomable shows its content.
 type Zoom struct {
@@ -38,7 +41,7 @@ func Zoomable(c *ui.Context, z *ui.Signal[Zoom], o ZoomOptions, content func()) 
 	// animate says the last change goes there with a spring, as a double
 	// tap's; fingers move it at once.
 	animate := ui.NewSignal(false)
-	box := ui.Box(c).BaseStyle(ui.Style{Grow: 1, Overflow: ui.Clip}).Role(ui.RoleImage)
+	box := ui.Box(c).BaseStyle(ui.Style{Grow: 1, Overflow: style.Clip}).Role(ui.RoleImage)
 	clamp := func(v Zoom) Zoom {
 		b := box.Bounds()
 		if v.Scale == 0 {
@@ -104,7 +107,7 @@ func Zoomable(c *ui.Context, z *ui.Signal[Zoom], o ZoomOptions, content func()) 
 			if v.Scale == 0 {
 				v.Scale = 1
 			}
-			st := ui.Style{Width: ui.Fill, Height: ui.Fill, Pose: ui.Pose{X: v.X, Y: v.Y, Scale: v.Scale, Rotate: v.Rotation}}
+			st := ui.Style{Width: style.Fill, Height: style.Fill, Pose: style.Pose{X: v.X, Y: v.Y, Scale: v.Scale, Rotate: v.Rotation}}
 			if animate.Get() {
 				st.Transition = settleTransition()
 			}

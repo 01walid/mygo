@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -278,7 +279,7 @@ func BenchmarkParseMarkdown(b *testing.B) {
 // focus.
 func benchTester(doc *Document) *ui.Tester {
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() { Editor(c, doc) })
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(c, doc) })
 	}, 1000, 800)
 	tt.Focus("Rich text")
 	return tt

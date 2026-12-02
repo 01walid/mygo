@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -168,7 +169,7 @@ func TestStreamChangesTheLastBlock(t *testing.T) {
 	text := ui.NewSignal(b.String())
 	o := &Options{Reveal: &Reveal{Unit: AtOnce}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Overflow: ui.Scroll}).Children(func() {
+		ui.Column(c).Style(ui.Style{Width: style.Fill, Height: style.Fill, Overflow: style.Scroll}).Children(func() {
 			Stream(c, text, false, o)
 		})
 	}, 600, 4000)
@@ -298,7 +299,7 @@ func lightestText(img *image.RGBA) int {
 }
 
 func TestThemeOverrides(t *testing.T) {
-	th := &Theme{Link: ui.RGB(255, 0, 0), FontSize: 20}
+	th := &Theme{Link: style.RGB(255, 0, 0), FontSize: 20}
 	def := DefaultTheme(ui.LightTheme())
 	got := resolve(th, def)
 	if got.Link != th.Link || got.FontSize != 20 || got.Text != def.Text || got.Headings[0].Size != def.Headings[0].Size {
@@ -394,7 +395,7 @@ func TestInlineCodeFollowsSurroundingSize(t *testing.T) {
 // TestThemeLink checks that links draw in Theme.Link, not the window
 // theme's accent.
 func TestThemeLink(t *testing.T) {
-	o := &Options{Theme: &Theme{Link: ui.RGB(255, 0, 0)}}
+	o := &Options{Theme: &Theme{Link: style.RGB(255, 0, 0)}}
 	tt := ui.NewTester(func(c *ui.Context) { View(c, "plain [a link](https://example.com)", o) }, 300, 80)
 	img := tt.Image()
 	acc := ui.LightTheme().Accent
@@ -752,7 +753,7 @@ func TestViewCodeLink(t *testing.T) {
 }
 
 func TestLinkColor(t *testing.T) {
-	gray := ui.RGB(120, 120, 120)
+	gray := style.RGB(120, 120, 120)
 	o := &Options{LinkColor: func(dest string) (Color, bool) { return gray, strings.Contains(dest, "cite") }}
 	spans := spansOf(t, "A [claim](https://example.com/cite) and [a link](https://example.com).", o)
 	for _, sp := range spans {
@@ -762,7 +763,7 @@ func TestLinkColor(t *testing.T) {
 				t.Errorf("the citation is %v", sp.Style.TextColor)
 			}
 		case "a link":
-			if sp.Style.TextColor != ui.Palette.Accent {
+			if sp.Style.TextColor != style.Palette.Accent {
 				t.Errorf("the link is %v", sp.Style.TextColor)
 			}
 		}

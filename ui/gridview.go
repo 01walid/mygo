@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 )
 
 // gridChunk is a row of a GridView: the items from start, cols of them,
@@ -15,8 +16,8 @@ type gridChunk struct {
 
 // The look of grids.
 var (
-	gridStyle     = Style{Overflow: Scroll, Grow: 1, Padding: Pad(8), Gap: 8}
-	gridCellStyle = Style{Grow: 1, Width: Px(0), Radius: 6, Padding: Pad(6), Align: Center, Justify: JustifyCenter, Overflow: Clip}
+	gridStyle     = Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(8), Gap: 8}
+	gridCellStyle = Style{Grow: 1, Width: style.Px(0), Radius: 6, Padding: style.Pad(6), Align: style.Center, Justify: style.Center, Overflow: style.Clip}
 )
 
 // GridElement is a GridView.
@@ -56,7 +57,7 @@ func GridView[T any, K comparable, V ListValue[T]](c *Context, items V, key func
 	v.role = 0
 	v.same = func(a, b gridChunk) bool { return a == b }
 	v.at = func(i int) gridChunk { return gridChunk{i * g.cols, g.cols, g.gen} }
-	v.rowStyle = e.styles.intern(Style{Direction: Horizontal, Align: Stretch})
+	v.rowStyle = e.styles.intern(Style{Direction: style.Horizontal, Align: style.Stretch})
 	t := &e.styles
 	g.styles = chosenStyles{t.intern(gridCellStyle), t.intern(gridCellStyle.With(chosenDim)), t.intern(gridCellStyle.With(chosenFocus))}
 	v.sized = func(w float32) {
@@ -72,12 +73,12 @@ func GridView[T any, K comparable, V ListValue[T]](c *Context, items V, key func
 		v.anchor, v.off, v.keyed = first/cols, 0, false
 	}
 	v.mount = func(c *Context, r *vrow[gridChunk, int]) {
-		st := t.intern(Style{Direction: Horizontal, Align: Stretch, Gap: e.style(el.id).Gap})
+		st := t.intern(Style{Direction: style.Horizontal, Align: style.Stretch, Gap: e.style(el.id).Gap})
 		e.n(r.node).base = st
 		e.setStyle(r.node, st)
 		for j := r.item.start; j < r.item.start+r.item.cols; j++ {
 			if j >= len(g.items) {
-				Box(c).Style(Style{Grow: 1, Width: Px(0)})
+				Box(c).Style(Style{Grow: 1, Width: style.Px(0)})
 				continue
 			}
 			g.mountCell(c, j, cell)
@@ -231,7 +232,7 @@ func (g *GridElement[T, K]) ItemLabel(fn func(T) string) *GridElement[T, K] {
 
 // ScrollTo scrolls the grid to show the item of index i, as a List's
 // ScrollTo does a row.
-func (g *GridElement[T, K]) ScrollTo(i int, align Align) {
+func (g *GridElement[T, K]) ScrollTo(i int, align style.Align) {
 	if g.Valid() {
 		g.v.show(i/max(g.cols, 1), align)
 	}

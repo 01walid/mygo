@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/examples/native-module/modules/language"
 	"github.com/egoist/mygo/examples/native-module/modules/places"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,12 +39,12 @@ type app struct {
 }
 
 var (
-	page    = ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24), Gap: 24, Align: ui.Stretch}
+	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 24, Align: s.Stretch}
 	half    = ui.Style{Grow: 1, Gap: 12}
 	mapView = ui.Style{Grow: 1, Radius: 12}
-	coords  = ui.Style{Position: ui.Absolute, Right: 8, Bottom: 8, Padding: ui.Pad(8), Background: ui.Palette.Surface, Radius: 6}
-	muted   = ui.Style{TextColor: ui.Palette.TextMuted}
-	bold    = ui.Style{FontWeight: ui.Bold}
+	coords  = ui.Style{Position: s.Absolute, Right: 8, Bottom: 8, Padding: s.Pad(8), Background: s.Palette.Surface, Radius: 6}
+	muted   = ui.Style{TextColor: s.Palette.TextMuted}
+	bold    = ui.Style{FontWeight: s.Bold}
 )
 
 func (a *app) view(c *ui.Context) {
@@ -86,7 +87,7 @@ func (a *app) visit(p places.Place, span float64, greeting string) {
 // analysis shows the text typed, its language and its sentences, made
 // again as the text changes.
 func (a *app) analysis(c *ui.Context) {
-	ui.TextArea(c, a.text).Placeholder("Type in any language…").Style(ui.Style{Height: ui.Px(120)})
+	ui.TextArea(c, a.text).Placeholder("Type in any language…").Style(ui.Style{Height: s.Px(120)})
 	if a.err != nil {
 		ui.Text(c, a.err.Error()).Style(muted)
 		return

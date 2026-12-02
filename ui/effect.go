@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // What package ui/shader paints with: shaders' effects (scene.Effect)
@@ -41,8 +42,8 @@ type EffectBackdrop struct {
 // EffectColor returns c as a parameter of an effect: straight RGBA from 0
 // to 1, its sRGB value, and wide, its color in a wide gamut (the same: the
 // window draws sRGB).
-func (p *Painter) EffectColor(c Color) (srgb, wide [4]float32) {
-	c = c.resolve(p.e.theme)
+func (p *Painter) EffectColor(c style.Color) (srgb, wide [4]float32) {
+	c = p.e.theme.Resolve(c)
 	srgb = [4]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}
 	return srgb, srgb
 }

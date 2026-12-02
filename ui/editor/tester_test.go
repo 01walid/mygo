@@ -3,6 +3,7 @@ package editor
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,7 +46,7 @@ func (t *tester) Frame() {
 }
 
 // fillStyle fills the parent, as the old Fill.
-var fillStyle = ui.Style{Width: ui.Fill, Height: ui.Fill}
+var fillStyle = ui.Style{Width: style.Fill, Height: style.Fill}
 
 func (t *tester) Move(x, y float32) { t.MoveTo(ui.Point{X: x, Y: y}) }
 

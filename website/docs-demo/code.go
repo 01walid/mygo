@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -37,7 +38,7 @@ func Greet(name string) string {
 var (
 	codeBox = framed.With(ui.Style{Height: 230})
 	diffBox = framed.With(ui.Style{Height: 250})
-	fill    = ui.Style{Width: ui.Fill, Height: ui.Fill}
+	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
 )
 
 func init() {

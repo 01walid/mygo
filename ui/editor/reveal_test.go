@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +31,7 @@ func fitDiff(t *testing.T, old, nw []string) (*DiffState, *tester) {
 		Layout: DiffUnified, ExpandUnchanged: true, FitContent: true}
 	tt := newTester(func(c *ui.Context) {
 		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			DiffView(c, d).Style(ui.Style{Width: ui.Fill, NoShrink: true})
+			DiffView(c, d).Style(ui.Style{Width: style.Fill, NoShrink: true})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -206,7 +207,7 @@ func TestFitContentEditorStaysWhereTheUserPutIt(t *testing.T) {
 	var spacer ui.Element
 	tt := newTester(func(c *ui.Context) {
 		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			spacer = ui.Box(c).Style(ui.Style{Height: ui.Px(2000), NoShrink: true})
+			spacer = ui.Box(c).Style(ui.Style{Height: style.Px(2000), NoShrink: true})
 			ui.Show(c, show, func() {
 				View(c, st).Style(ui.Style{NoShrink: true})
 			})
@@ -361,8 +362,8 @@ func TestFitContentFindBarLeavesWithItsDiff(t *testing.T) {
 	d2 := &DiffState{Old: NewBuffer(a), New: NewBuffer(b), FitContent: true, ExpandUnchanged: true}
 	tt := newTester(func(c *ui.Context) {
 		ui.ScrollView(c).Style(fillStyle).Children(func() {
-			DiffView(c, d1).Style(ui.Style{Width: ui.Fill, NoShrink: true})
-			DiffView(c, d2).Style(ui.Style{Width: ui.Fill, NoShrink: true})
+			DiffView(c, d1).Style(ui.Style{Width: style.Fill, NoShrink: true})
+			DiffView(c, d2).Style(ui.Style{Width: style.Fill, NoShrink: true})
 		})
 	}, 800, 400)
 	tt.Frame()
