@@ -557,3 +557,23 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 		t.Fatalf("SoftWrap SetScrollX = %v, want 0", got)
 	}
 }
+
+// With its lines wrapped, an editor has nothing to scroll sideways: Shift
+// and the wheel go on to the containers around it, which may.
+func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
+	tt := newTester(func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Overflow: ui.ScrollX, Width: ui.Px(600), Height: ui.Px(400)}).Children(func() {
+			View(c, st).Style(ui.Style{Width: ui.Px(1200), Height: ui.Px(400), NoShrink: true})
+		})
+	}, 600, 400)
+	tt.Frame()
+	before := st.ed.root.Bounds().X
+	tt.HoldModifiers(ui.Shift)
+	tt.Scroll(250, 200, 0, 60)
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if x := st.ed.root.Bounds().X; st.ed.scrollY != 0 || x == before {
+		t.Errorf("Shift and the wheel scrolled the editor to %v and its container by %v, want 0 and more", st.ed.scrollY, before-x)
+	}
+}

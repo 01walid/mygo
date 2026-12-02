@@ -1551,3 +1551,48 @@ func TestCodeEditorToggleCommentBlankLine(t *testing.T) {
 		t.Errorf("toggled back to %q", got)
 	}
 }
+
+// Text without a language of its own, as the editor's, is shaped in the
+// app's language: when it changes, the rows are measured and shaped
+// again, in the spacing of the new one.
+func TestCodeEditorWrapLanguageChange(t *testing.T) {
+	useShaper(t, contextSpaced(func(sys *text.System) bool { return sys.Language() == "zh-Hans" }))
+	ct := newEditorTest(t, "", strings.Repeat("城a", 80))
+	t.Cleanup(func() { ct.tt.SetLocale("") })
+	ct.st.SoftWrap = true
+	ct.tt.Frame()
+	v := &ct.st.ed.view
+	before := len(v.line(0).rows)
+	ct.tt.SetLocale("zh-Hans")
+	ct.tt.Frame()
+	if after := len(v.line(0).rows); after <= before {
+		t.Errorf("in Chinese, the line takes %d rows, as many as before (%d)", after, before)
+	}
+	checkRowsFit(t, v)
+}
+
+// An editor as high as its lines, in a scroll view, shows its caret as it
+// takes the focus, not its first line.
+func TestFitContentFocusRevealsCaret(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
+	tt := newTester(func(c *ui.Context) {
+		ui.ScrollView(c).Style(fillStyle).Children(func() {
+			ui.Box(c).Style(ui.Style{Height: ui.Px(400), NoShrink: true})
+			View(c, st).Style(ui.Style{NoShrink: true})
+		})
+	}, 600, 400)
+	tt.Frame()
+	st.Select(200*5, 200*5)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if !st.Focused() {
+		t.Fatal("Tab didn't focus the editor")
+	}
+	lh := st.ed.view.lineHeight
+	// Where the caret's line shows in the window.
+	top := st.ed.root.Bounds().Y + float32(st.LineTop(200))
+	if top < 0 || top+lh > 400 {
+		t.Fatalf("focused, the caret's line shows at %v, out of the window", top)
+	}
+}
