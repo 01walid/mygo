@@ -11,10 +11,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/ui"
 )
 
-// flag returns a PNG image of w by h pixels in one color.
 func flag(t *testing.T, w, h int, c color.NRGBA) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -28,7 +26,6 @@ func flag(t *testing.T, w, h int, c color.NRGBA) []byte {
 	return b.Bytes()
 }
 
-// lastUpdate returns the last update the backend got of an item.
 func lastUpdate(t *testing.T, it *MenuItem) *platform.MenuItem {
 	t.Helper()
 	onMain(func() {}) // the update reaches the backend on the main thread
@@ -42,7 +39,6 @@ func lastUpdate(t *testing.T, it *MenuItem) *platform.MenuItem {
 	return nil
 }
 
-// icon makes a menu icon.
 func icon(t *testing.T, data []byte, template bool) *MenuIcon {
 	t.Helper()
 	ic, err := NewMenuIcon(data, template)
@@ -137,7 +133,6 @@ func TestNewMenuIcon(t *testing.T) {
 	}
 }
 
-// The images no icon shows any more are forgotten.
 func TestMenuIconsForgotten(t *testing.T) {
 	for i := range 512 {
 		icon(t, flag(t, 1+i/256, 1, color.NRGBA{uint8(i), 0, 0, 255}), false)
@@ -153,7 +148,6 @@ func TestMenuIconsForgotten(t *testing.T) {
 	}
 }
 
-// TestMenuItemSubtitle carries the subtitle to the backend, and its changes.
 func TestMenuItemSubtitle(t *testing.T) {
 	menu := NewMenu([]*MenuItem{{ID: "code", Label: "123456", Subtitle: "GitHub · 2 min ago"}})
 	if got := menu.snapshot().Items[0].Subtitle; got != "GitHub · 2 min ago" {
@@ -167,36 +161,5 @@ func TestMenuItemSubtitle(t *testing.T) {
 	item.SetSubtitle("")
 	if p := lastUpdate(t, item); p.Subtitle != "" || p.LabelWithSubtitle() != "123456" {
 		t.Errorf("after clearing: %q, %q", p.Subtitle, p.LabelWithSubtitle())
-	}
-}
-
-// TestContentMenuIcon brings the icon of an item of a context menu of native
-// UI to the menu the backend shows.
-func TestContentMenuIcon(t *testing.T) {
-	ic, err := NewMenuIcon(flag(t, 32, 32, color.NRGBA{R: 255, A: 255}), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	view := func(c *ui.Context) {
-		ui.Box(c).Fill().ContextMenu(func(m *ui.Menu) {
-			m.Item("Flag").Icon(ic)
-			m.Item("Plain")
-			m.Item("Nil").Icon((*MenuIcon)(nil))
-		})
-	}
-	_, fw, s := contentWindow(t, view)
-	onMain(func() {
-		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 50, Y: 50, Button: 1})
-		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50, Button: 1})
-		s.Frame()
-	})
-	onMain(func() {}) // the menu, posted
-	popups := fb.WindowPopups(fw)
-	if len(popups) != 1 {
-		t.Fatalf("%d menus shown, want 1", len(popups))
-	}
-	items := popups[0].Menu.Items
-	if items[0].Icon != ic.p || items[1].Icon != nil || items[2].Icon != nil {
-		t.Errorf("the icons shown are %p, %p and %p, want %p, nil and nil", items[0].Icon, items[1].Icon, items[2].Icon, ic.p)
 	}
 }

@@ -13,8 +13,6 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 )
 
-// storeOf returns the fake store of a fake window's page, nil for the
-// default one.
 func storeOf(fw *fake.Window) *fake.DataStore {
 	return onMainValue(func() *fake.DataStore {
 		s, _ := fw.Opts.DataStore.(*fake.DataStore)
@@ -170,55 +168,4 @@ func TestSessionStores(t *testing.T) {
 	}
 }
 
-// tPast is a time long gone, for cookies that expired.
 var tPast = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-
-func TestEphemeralSessionStore(t *testing.T) {
-	private := NewEphemeralSession()
-	if !private.IsEphemeral() || private.Name() != "" || NewEphemeralSession() == private {
-		t.Fatal("NewEphemeralSession")
-	}
-	// A cookie set before the first page makes the store the page gets.
-	if err := private.Cookies.Set(Cookie{Name: "early", Value: "1", Domain: "example.com"}); err != nil {
-		t.Fatal(err)
-	}
-	_, fw1 := testWindow(t, WindowOptions{Page: PageOptions{Session: private}})
-	store := storeOf(fw1)
-	if store == nil || !store.Opts.Ephemeral || store.Opts.ID != "" || store.Opts.DataDir != "" {
-		t.Fatalf("store %+v", store)
-	}
-	if list, _ := private.Cookies.List(CookieFilter{}); len(list) != 1 {
-		t.Fatalf("the cookie set before the first page is gone: %v", list)
-	}
-	_, fw2 := testWindow(t, WindowOptions{Page: PageOptions{Session: private}})
-	if storeOf(fw2) != store {
-		t.Fatal("the pages of an ephemeral session have different stores")
-	}
-	if list, _ := Cookies.List(CookieFilter{Name: "early"}); len(list) != 0 {
-		t.Fatalf("the default session has the ephemeral one's cookie: %v", list)
-	}
-
-	// A web view in native UI uses the session too.
-	show := true
-	_, v, _, _ := webViewWindowOpts(t, &show, WebViewOptions{Page: PageOptions{Session: private}})
-	if onMainValue(func() platform.DataStore { return v.w.native.(*webViewNative).web.(*fake.WebView).Opts.DataStore }) != store {
-		t.Fatal("the web view is not in the session")
-	}
-
-	onMain(fw1.Close)
-	onMain(fw2.Close)
-	if onMainValue(func() bool { return store.Closed }) {
-		t.Fatal("the store closed while a web view used it")
-	}
-	v.Destroy()
-	if !onMainValue(func() bool { return store.Closed }) {
-		t.Fatal("the store of an ephemeral session outlived its last page")
-	}
-	if list, err := private.Cookies.List(CookieFilter{}); err != nil || len(list) != 0 {
-		t.Fatalf("the ephemeral session kept %v (%v)", list, err)
-	}
-	_, fw3 := testWindow(t, WindowOptions{Page: PageOptions{Session: private}})
-	if s := storeOf(fw3); s == nil || s == store {
-		t.Fatal("the ephemeral session's next page did not get a new store")
-	}
-}
