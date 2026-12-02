@@ -284,6 +284,13 @@ func (l *ListElement[T, K]) Reveal(i int, y, h float32) {
 	}
 }
 
+// ScrollBy scrolls the list by dy DIPs, down for a positive dy, as the
+// wheel does, as far as its rows go, and reports whether it moved: a view
+// that scrolls on its own, as a feed following what comes in.
+func (l *ListElement[T, K]) ScrollBy(dy float32) bool {
+	return l.Valid() && l.v.scrollBy(float64(dy))
+}
+
 // Visible returns the rows the list showed in its last frame, from first
 // up to last, not included.
 func (l *ListElement[T, K]) Visible() (first, last int) { return l.v.first, l.v.last }
