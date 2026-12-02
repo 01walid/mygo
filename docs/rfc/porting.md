@@ -383,8 +383,8 @@ drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
 what phones' touch still lacks (below); keeping what windows show across `mygo dev` restarts
 (devstate.go); the inspector, which `mygo_noinspector` gates;
-plugins/automation itself, plugins/glass and the internal/e2e tests of
-these, whose harness is still to come back.
+plugins/automation itself and plugins/glass. internal/e2e's tests and
+its harness are back (docs/rfc/removed-tests.md lists what they skip).
 
 The subpackages, first wave: `ui/markdown` and its parser (blocks keyed
 by where they start, so a streamed token changes the last block alone,
@@ -541,8 +541,7 @@ To port, in waves:
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
    radii, shadows, materials.
 3. The plugins (`glass`, `render`), the other examples, `benchmarks/mygo`,
-   `internal/inputlatency`, `website/docs-demo`, the tests of package
-   `mygo` that show native UI, `internal/e2e`'s native UI tests and its
-   harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks
+   `internal/inputlatency`, `website/docs-demo`, what the tests of package
+   `mygo` and `internal/e2e` skip (docs/rfc/removed-tests.md), `mygo vet`'s and `mygo migrate-ui`'s checks
    for the new API, and the docs (`docs/ui`, among them chart.md and
    markdown.md, and the Native UI section of docs/architecture.md).
