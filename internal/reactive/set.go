@@ -7,14 +7,14 @@ package reactive
 // user chooses several rows, or the items of a tree that are open.
 type Set[K comparable] struct {
 	keys    map[K]struct{}
-	entries map[K]*selectorEntry
+	entries map[K]*Signal[bool]
 	// all changes whenever the set does, for Len and Keys.
 	all Signal[struct{}]
 }
 
 // NewSet returns a set holding keys.
 func NewSet[K comparable](keys ...K) *Set[K] {
-	s := &Set[K]{keys: make(map[K]struct{}, len(keys)), entries: map[K]*selectorEntry{}}
+	s := &Set[K]{keys: make(map[K]struct{}, len(keys)), entries: map[K]*Signal[bool]{}}
 	s.all.n = node{kind: kindSignal}
 	for _, k := range keys {
 		s.keys[k] = struct{}{}
@@ -30,18 +30,7 @@ func (s *Set[K]) Has(k K) bool {
 		track(nil) // reports an untracked read, as any read
 		return in
 	}
-	e := s.entries[k]
-	if e == nil {
-		e = &selectorEntry{sig: NewSignal(in)}
-		s.entries[k] = e
-	}
-	e.refs++
-	OnCleanup(func() {
-		if e.refs--; e.refs == 0 {
-			delete(s.entries, k)
-		}
-	})
-	return e.sig.Get()
+	return entry(s.entries, k, in).Get()
 }
 
 // PeekHas reports whether k is in the set, subscribing nothing.
@@ -88,7 +77,7 @@ func (s *Set[K]) Set(k K, in bool) bool {
 	}
 	Batch(func() {
 		if e := s.entries[k]; e != nil {
-			e.sig.Set(in)
+			e.Set(in)
 		}
 		s.all.Notify()
 	})
@@ -116,7 +105,7 @@ func (s *Set[K]) Clear() bool {
 	Batch(func() {
 		for k, e := range s.entries {
 			if _, in := s.keys[k]; in {
-				e.sig.Set(false)
+				e.Set(false)
 			}
 		}
 		clear(s.keys)
@@ -137,7 +126,7 @@ func (s *Set[K]) Replace(keys ...K) {
 			_, was := s.keys[k]
 			_, in := next[k]
 			if was != in {
-				e.sig.Set(in)
+				e.Set(in)
 			}
 		}
 		if !changed {

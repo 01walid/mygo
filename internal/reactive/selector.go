@@ -2,23 +2,21 @@ package reactive
 
 // Selector tells many readers whether a source equals their key, waking
 // only the readers whose answer changed: when the selection of a list of
-// 3,000 rows moves, two rows run, not 3,000.
+// 3,000 rows moves, two rows run, not 3,000. It updates before the
+// effects of the flush, so that what reads both the source and a key's
+// answer sees them agree.
 type Selector[K comparable] struct {
 	src     Reader[K]
 	current K
-	entries map[K]*selectorEntry
+	entries map[K]*Signal[bool]
 	effect  *Effect
-}
-
-type selectorEntry struct {
-	sig  *Signal[bool]
-	refs int
 }
 
 // NewSelector returns a selector of src, belonging to the current owner.
 func NewSelector[K comparable](src Reader[K]) *Selector[K] {
-	s := &Selector[K]{src: src, entries: map[K]*selectorEntry{}}
-	s.effect = NewEffect(func() {
+	s := &Selector[K]{src: src, entries: map[K]*Signal[bool]{}}
+	s.current = src.Peek()
+	s.effect = newPreEffect(func() {
 		k := src.Get()
 		if k == s.current {
 			return
@@ -26,13 +24,12 @@ func NewSelector[K comparable](src Reader[K]) *Selector[K] {
 		prev := s.current
 		s.current = k
 		if e := s.entries[prev]; e != nil {
-			e.sig.Set(false)
+			e.Set(false)
 		}
 		if e := s.entries[k]; e != nil {
-			e.sig.Set(true)
+			e.Set(true)
 		}
 	})
-	s.current = src.Peek()
 	return s
 }
 
@@ -43,16 +40,21 @@ func (s *Selector[K]) Is(k K) bool {
 		track(nil) // reports an untracked read, as any read
 		return k == s.current
 	}
-	e := s.entries[k]
+	return entry(s.entries, k, k == s.current).Get()
+}
+
+// entry returns the signal of k in entries, made with v if there is none;
+// it goes from entries once nothing reads it.
+func entry[K comparable](entries map[K]*Signal[bool], k K, v bool) *Signal[bool] {
+	e := entries[k]
 	if e == nil {
-		e = &selectorEntry{sig: NewSignal(k == s.current)}
-		s.entries[k] = e
-	}
-	e.refs++
-	OnCleanup(func() {
-		if e.refs--; e.refs == 0 {
-			delete(s.entries, k)
+		e = NewSignal(v)
+		e.n.unwatched = func() {
+			if entries[k] == e {
+				delete(entries, k)
+			}
 		}
-	})
-	return e.sig.Get()
+		entries[k] = e
+	}
+	return e
 }

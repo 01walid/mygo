@@ -65,7 +65,6 @@ type Memo[T any] struct {
 	value T
 	fn    func() T
 	equal func(a, b T) bool
-	owner Owner // what fn makes, disposed before it computes again
 }
 
 // NewMemo returns a memo of fn, belonging to the current owner.
@@ -83,22 +82,17 @@ func newMemo[T any](fn func() T, equal func(a, b T) bool) *Memo[T] {
 	m := &Memo[T]{fn: fn, equal: equal}
 	m.n = node{kind: kindMemo, flags: dirty}
 	m.n.self = m
-	m.n.inner = &m.owner
-	adopt(&m.n, &m.owner)
+	adopt(&m.n)
 	return m
 }
 
 func (m *Memo[T]) compute() bool {
 	rt.stats.Memos++
-	m.owner.disposeOwned()
-	prevObs, prevOwner := begin(&m.n)
-	rt.owner = &m.owner
+	if m.n.inner != nil {
+		m.n.inner.disposeOwned()
+	}
 	first := m.n.version == 0
-	var v T
-	func() {
-		defer end(&m.n, prevObs, prevOwner)
-		v = m.fn()
-	}()
+	v := m.get()
 	if !first && m.equal != nil && m.equal(m.value, v) {
 		return false
 	}
@@ -106,22 +100,29 @@ func (m *Memo[T]) compute() bool {
 	return true
 }
 
+// get computes, tracked. A computation that panics leaves the memo
+// dirty, with what it read before, to compute again when read again.
+func (m *Memo[T]) get() T {
+	s := begin(&m.n)
+	ok := false
+	defer func() { end(&m.n, s, ok) }()
+	v := m.fn()
+	ok = true
+	return v
+}
+
 // Get returns the value, computing it if what it read changed, and
 // subscribes the memo or effect running to it.
 func (m *Memo[T]) Get() T {
 	// Up to date first, so that the link records the version read.
-	if m.n.flags&disposed == 0 {
-		refresh(&m.n)
-	}
+	refresh(&m.n)
 	track(&m.n)
 	return m.value
 }
 
 // Peek returns the value, computing it if needed, without subscribing.
 func (m *Memo[T]) Peek() T {
-	if m.n.flags&disposed == 0 {
-		refresh(&m.n)
-	}
+	refresh(&m.n)
 	return m.value
 }
 

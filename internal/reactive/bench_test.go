@@ -71,3 +71,54 @@ func BenchmarkSelect3000(b *testing.B) {
 		selected.Set(i % 3000)
 	}
 }
+
+// A write read by 40,000 bindings at two depths, as rows and what their
+// Show branches hold.
+func BenchmarkInterleavedDepths40k(b *testing.B) {
+	theme := NewSignal(0)
+	o := NewOwner()
+	o.Run(func() {
+		for range 20_000 {
+			Bind(theme.Get, func(int) {})
+			c := NewOwner()
+			c.Run(func() { Bind(theme.Get, func(int) {}) })
+		}
+	})
+	defer o.Dispose()
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		theme.Set(i + 1)
+	}
+}
+
+// A memo read by 1,000,000 bindings whose value does not change.
+func BenchmarkUnchangedMemo1M(b *testing.B) {
+	theme := NewSignal(0)
+	o := NewOwner()
+	o.Run(func() {
+		dark := NewMemo(func() bool { return theme.Get() > -1 })
+		for range 1_000_000 {
+			Bind(dark.Get, func(bool) {})
+		}
+	})
+	defer o.Dispose()
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		theme.Set(i + 1)
+	}
+}
+
+// Making 100,000 bindings and disposing them.
+func BenchmarkMountBindings100k(b *testing.B) {
+	s := NewSignal(0)
+	b.ReportAllocs()
+	for b.Loop() {
+		o := NewOwner()
+		o.Run(func() {
+			for range 100_000 {
+				Bind(s.Get, func(int) {})
+			}
+		})
+		o.Dispose()
+	}
+}
