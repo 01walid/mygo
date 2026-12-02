@@ -412,7 +412,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				o.fired = true
 				f.haptic("light")
 				r := tx.touch
-				handle(func() {
+				e.handle(func() {
 					r.refreshing.Set(true)
 					if r.onRefresh != nil {
 						r.onRefresh()
@@ -704,7 +704,7 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && xe.virt == nil && e.n(id).flags&flagDisabled == 0 {
 			took := false
 			fn := xe.onScroll
-			handle(func() { took = fn(dx, dy) })
+			e.handle(func() { took = fn(dx, dy) })
 			if took {
 				return true
 			}
@@ -758,7 +758,7 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 		if axis == 1 {
 			off, _, _ := xe.virt.bar()
 			fn := xe.onScroll
-			handle(func() { fn(0, d) })
+			e.handle(func() { fn(0, d) })
 			off2, _, _ := xe.virt.bar()
 			went = float32(off2 - off)
 		}
@@ -1123,7 +1123,7 @@ func (f *fingers) longPress() {
 	t.swallow = true
 	switch {
 	case xe != nil && xe.touch != nil && xe.touch.onLongPress != nil:
-		handle(xe.touch.onLongPress)
+		e.handle(xe.touch.onLongPress)
 	case e.n(id).flags&flagTextInput != 0:
 		// A word chosen, as a double click does.
 		e.pointerDown(p, 0, 2, e.mods)

@@ -19,13 +19,13 @@ type textEditor interface {
 // textEvent types text into the focused editor.
 func (e *engine) textEvent(ev platform.SurfaceEvent) {
 	if ed := e.editor(); ed != nil {
-		handle(func() { ed.insert(ev.Text, ev.Replace, ev.From, ev.To) })
+		e.handle(func() { ed.insert(ev.Text, ev.Replace, ev.From, ev.To) })
 	}
 }
 
 func (e *engine) compositionEvent(ev platform.SurfaceEvent) {
 	if ed := e.editor(); ed != nil {
-		handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+		e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
 	}
 }
 

@@ -382,7 +382,8 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		if !l.gone {
 			l.gone = true
 			if l.dismiss != nil {
-				e.host.post(l.dismiss)
+				dismiss := l.dismiss
+				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
 		return Rect{}, e.n(l.root).laid
@@ -452,7 +453,7 @@ func (e *engine) pressOutside(p Point) bool {
 			return false
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {
-			handle(l.dismiss)
+			e.handle(l.dismiss)
 		}
 		if l.flags&(layerModal|layerSwallow) != 0 {
 			return true
@@ -468,7 +469,7 @@ func (e *engine) escapeLayer() bool {
 	for i := len(e.layers) - 1; i >= 0; i-- {
 		l := e.layers[i]
 		if l.flags&layerEscape != 0 && l.dismiss != nil {
-			handle(l.dismiss)
+			e.handle(l.dismiss)
 			return true
 		}
 		if l.flags&layerModal != 0 {
@@ -560,6 +561,6 @@ func (e *engine) runTimers(now time.Time) {
 		}
 		t := e.timers[i]
 		e.timers = slices.Delete(e.timers, i, i+1)
-		handle(t.fn)
+		e.handle(t.fn)
 	}
 }

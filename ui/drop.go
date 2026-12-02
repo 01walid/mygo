@@ -235,11 +235,11 @@ func (d *drops) setFileOver(id nodeID) {
 		return
 	}
 	if r := d.record(d.fileOver); r != nil && r.fileOver != nil {
-		handle(func() { r.fileOver(false) })
+		d.e.handle(func() { r.fileOver(false) })
 	}
 	d.fileOver = id
 	if r := d.record(id); r != nil && r.fileOver != nil {
-		handle(func() { r.fileOver(true) })
+		d.e.handle(func() { r.fileOver(true) })
 	}
 }
 
@@ -252,7 +252,7 @@ func (d *drops) fileDrop(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	files := slices.Clone(ev.Files)
-	handle(func() { r.files(files) })
+	d.e.handle(func() { r.files(files) })
 	return true
 }
 
@@ -313,7 +313,7 @@ func (d *drops) setDataOver(id nodeID, in *platform.DataDragEvent) {
 		if dd.Local != nil && r.takesValue(dd.Local) {
 			for _, t := range r.values {
 				if t.over != nil && t.takes(dd.Local) {
-					handle(func() { t.over(dd.Local, over) })
+					d.e.handle(func() { t.over(dd.Local, over) })
 				}
 			}
 			return
@@ -321,7 +321,7 @@ func (d *drops) setDataOver(id nodeID, in *platform.DataDragEvent) {
 		if r.dataOver != nil {
 			offer := dd.Offer
 			offer.Formats = slices.Clone(offer.Formats)
-			handle(func() { r.dataOver(offer, over) })
+			d.e.handle(func() { r.dataOver(offer, over) })
 		}
 	}
 	if was != id {
@@ -350,7 +350,7 @@ func (d *drops) dataDrop(ev platform.SurfaceEvent) bool {
 		v := dd.Local
 		for _, t := range r.values {
 			if t.drop != nil && t.takes(v) {
-				handle(func() { t.drop(v, p) })
+				d.e.handle(func() { t.drop(v, p) })
 				break
 			}
 		}
@@ -362,7 +362,7 @@ func (d *drops) dataDrop(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	drop := transfer.Drop{Data: data, Operation: dd.Operation}
-	handle(func() { r.dataDrop(drop) })
+	d.e.handle(func() { r.dataDrop(drop) })
 	return true
 }
 

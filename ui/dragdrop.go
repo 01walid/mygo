@@ -208,7 +208,7 @@ func (d *dragger) move(p Point) bool {
 	}
 	value := s.value
 	if s.valueFn != nil {
-		handle(func() { value = s.valueFn() })
+		e.handle(func() { value = s.valueFn() })
 	}
 	if value == nil && s.data == nil {
 		return false
@@ -219,7 +219,7 @@ func (d *dragger) move(p Point) bool {
 	a := &valueDrag{src: id, gen: d.gen, value: value, off: Point{d.from.X - r.X, d.from.Y - r.Y}}
 	d.active = a
 	if s.dragging != nil {
-		handle(func() { s.dragging(true) })
+		e.handle(func() { s.dragging(true) })
 	}
 	if s.data == nil {
 		d.over(p)
@@ -228,7 +228,7 @@ func (d *dragger) move(p Point) bool {
 	}
 	a.native = true
 	var data transfer.Data
-	handle(func() { data = s.data() })
+	e.handle(func() { data = s.data() })
 	options := s.options
 	if options.Preview == nil {
 		options.Preview, options.Hotspot = e.preview(id, d.from)
@@ -239,7 +239,7 @@ func (d *dragger) move(p Point) bool {
 			d.end(a)
 		}
 		if done != nil {
-			handle(func() { done(result) })
+			e.handle(func() { done(result) })
 		}
 	}
 	h, ok := e.host.(dataDragHost)
@@ -280,7 +280,7 @@ func (d *dragger) setOver(id nodeID, v any) {
 		if r := dr.record(id); r != nil {
 			for _, t := range r.values {
 				if t.over != nil && t.takes(v) {
-					handle(func() { t.over(v, in) })
+					d.e.handle(func() { t.over(v, in) })
 				}
 			}
 		}
@@ -314,12 +314,12 @@ func (d *dragger) release(p Point, canceled bool) bool {
 	case target != nil:
 		for _, t := range target.values {
 			if t.drop != nil && t.takes(a.value) {
-				handle(func() { t.drop(a.value, p) })
+				e.handle(func() { t.drop(a.value, p) })
 				break
 			}
 		}
 	case s != nil && s.missed != nil:
-		handle(func() { s.missed(p) })
+		e.handle(func() { s.missed(p) })
 	}
 	return true
 }
@@ -333,7 +333,7 @@ func (d *dragger) end(a *valueDrag) {
 		dr.clearData()
 	}
 	if s := d.source(a.src); s != nil && s.dragging != nil {
-		handle(func() { s.dragging(false) })
+		e.handle(func() { s.dragging(false) })
 	}
 	if !e.closed {
 		e.wake()

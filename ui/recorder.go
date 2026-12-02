@@ -183,7 +183,7 @@ func (r *Recorder) Frame(at time.Duration, fn func()) *scene.Scene {
 	for range passes {
 		for p := h.takePosted(); len(p) > 0; p = h.takePosted() {
 			for _, fn := range p {
-				handle(fn)
+				e.handle(fn)
 			}
 		}
 		e.runTimers(r.now)

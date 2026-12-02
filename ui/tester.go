@@ -192,7 +192,7 @@ func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 func (t *Tester) Frame() {
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
-			handle(fn)
+			t.e.handle(fn)
 		}
 	}
 	t.now = t.now.Add(16 * time.Millisecond)

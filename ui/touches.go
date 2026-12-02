@@ -137,6 +137,6 @@ func (t *touches) event(ev platform.SurfaceEvent) bool {
 	}
 	touch := Touch{ID: ev.ID, X: p.X - r.X, Y: p.Y - r.Y, StartX: f.start.X - r.X, StartY: f.start.Y - r.Y,
 		Phase: phase, Pressure: pressure, Width: float32(ev.Width), Height: float32(ev.Height)}
-	handle(func() { h.fn(touch) })
+	e.handle(func() { h.fn(touch) })
 	return false
 }

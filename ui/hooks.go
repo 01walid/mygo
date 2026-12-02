@@ -168,7 +168,7 @@ func (e *engine) command(name string, run bool) bool {
 	}
 	took := false
 	if run {
-		handle(func() { took = cm.Command(name, true) })
+		e.handle(func() { took = cm.Command(name, true) })
 	} else {
 		took = cm.Command(name, false)
 	}
@@ -353,13 +353,13 @@ func (e *engine) keyReleased(k KeyEvent) bool {
 	took := false
 	e.chain(e.focused, func(a nodeID) bool {
 		if fn := e.keyUps[a]; fn != nil {
-			handle(func() { took = fn(k) })
+			e.handle(func() { took = fn(k) })
 			return took
 		}
 		if x := e.ext[a]; x != nil && a == e.focused {
 			if c, ok := x.widget.(textClient); ok {
 				if r, ok := c.tc.(keyReleaser); ok {
-					handle(func() { took = r.KeyReleased(k) })
+					e.handle(func() { took = r.KeyReleased(k) })
 					return took
 				}
 			}

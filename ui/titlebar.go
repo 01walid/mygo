@@ -37,7 +37,7 @@ func (c *Context) TitleBar() Reader[TitleBar] {
 	bar := reactive.NewSignal(now)
 	e.bar = bar
 	if ok {
-		h.watchTitleBar(func() { handle(func() { bar.Set(h.titleBar()) }) })
+		h.watchTitleBar(func() { e.handle(func() { bar.Set(h.titleBar()) }) })
 	}
 	return bar
 }
@@ -130,7 +130,7 @@ func (e *engine) windowControls() *windowControls {
 	e.dragWin = func(id nodeID, clicks int) {
 		if clicks == 2 {
 			if d, ok := w.doubles[id]; ok && d.gen == e.n(id).gen {
-				handle(d.fn)
+				e.handle(d.fn)
 				return
 			}
 		}

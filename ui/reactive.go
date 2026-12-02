@@ -46,8 +46,19 @@ func NewSelector[K comparable](src Reader[K]) *Selector[K] { return reactive.New
 // Effect runs fn now and again whenever what it read changes, for as long
 // as the component making it lasts. It is for what the interface does
 // outside itself, as saving a document; what an element shows is bound
-// with its properties instead.
-func Effect(fn func()) { reactive.NewEffect(fn) }
+// with its properties instead. Made in a window, fn runs with the
+// window's context current (Current).
+func Effect(fn func()) {
+	if n := len(current); n > 0 {
+		c := current[n-1]
+		reactive.NewEffect(func() {
+			defer c.enter()()
+			fn()
+		})
+		return
+	}
+	reactive.NewEffect(fn)
+}
 
 // Batch runs fn and then what its changes woke, once each.
 func Batch(fn func()) { reactive.Batch(fn) }

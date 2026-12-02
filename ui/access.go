@@ -103,7 +103,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					d.describe(&an)
 				}
 				if x.access != nil {
-					handle(func() { x.access(&an) })
+					e.handle(func() { x.access(&an) })
 				}
 			}
 			t.Nodes = append(t.Nodes, an)
@@ -214,7 +214,7 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			d.describe(&an)
 		}
 		if x.access != nil {
-			handle(func() { x.access(&an) })
+			e.handle(func() { x.access(&an) })
 		}
 		open := ev.Action == platform.AccessExpand
 		if (an.States&platform.AccessExpanded != 0) == open || e.activate(id) || x.role != platform.RoleTreeItem {
@@ -229,7 +229,7 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		e.key(KeyEvent{Key: k})
 	case platform.AccessSelectText:
 		if ed != nil {
-			handle(func() { ed.accessEdit(ev) })
+			e.handle(func() { ed.accessEdit(ev) })
 		}
 	case platform.AccessSetValue, platform.AccessInsertText:
 		if ed == nil {
@@ -237,7 +237,7 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			return
 		}
 		e.setFocus(id, true)
-		handle(func() { ed.accessEdit(ev) })
+		e.handle(func() { ed.accessEdit(ev) })
 	default:
 		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
 			e.setFocus(id, true)

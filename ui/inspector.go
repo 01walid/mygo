@@ -177,7 +177,7 @@ func attachInspector(h *windowHost) {
 		return
 	}
 	in := newInspector(h.e)
-	h.conn.ToggleDevTools = func() { handle(in.toggle) }
+	h.conn.ToggleDevTools = func() { h.e.handle(in.toggle) }
 	if reactive.UntrackedRead == nil {
 		reactive.UntrackedRead = inspectUntracked
 	}
@@ -320,7 +320,7 @@ func (in *inspector) event(ev *platform.SurfaceEvent) bool {
 	switch ev.Kind {
 	case platform.KeyPressed:
 		took := false
-		handle(func() { took = in.key(Modifiers(ev.Mods), Key(ev.Key)) })
+		in.e.handle(func() { took = in.key(Modifiers(ev.Mods), Key(ev.Key)) })
 		if took && ev.Handled != nil {
 			*ev.Handled = true
 		}
@@ -406,10 +406,10 @@ func (in *inspector) pointer(ev *platform.SurfaceEvent) bool {
 		in.hover(in.pickAt(p))
 	case platform.PointerDown:
 		if id := in.pickAt(p); id != 0 {
-			handle(func() { in.choose(id) })
+			e.handle(func() { in.choose(id) })
 		}
 		in.swallow = true
-		handle(in.stopPicking)
+		e.handle(in.stopPicking)
 	}
 	return true
 }
@@ -487,7 +487,7 @@ func (in *inspector) frameStart() {
 			in.appFrame = true
 		}
 	}
-	handle(in.updateDock)
+	e.handle(in.updateDock)
 }
 
 // laidOut paints the overlay again when what it outlines moved.
@@ -522,7 +522,7 @@ func (in *inspector) frameEnd() {
 		d.Bindings -= in.base.Bindings
 		in.history[in.frames%inspHistory] = d
 		in.frames++
-		handle(in.refresh)
+		in.e.handle(in.refresh)
 	}
 	in.base = in.stats()
 }

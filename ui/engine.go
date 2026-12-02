@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -283,7 +285,7 @@ func newEngine(h host) *engine {
 	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
-	e.ctx = &Context{e: e, parent: e.root}
+	e.ctx = &Context{e: e}
 	if newTouch != nil {
 		e.touch = newTouch(e)
 	}
@@ -293,7 +295,7 @@ func newEngine(h host) *engine {
 // mount makes the view's elements under the root.
 func (e *engine) mount(view func(c *Context)) {
 	e.owner = reactive.NewOwner()
-	e.owner.Run(func() { view(e.ctx) })
+	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view(e.ctx) }) })
 }
 
 // wake asks for a frame. During one, it only notes it: the frame asks
@@ -336,6 +338,7 @@ func (e *engine) frame(now time.Time) {
 	if e.closed {
 		return
 	}
+	defer e.ctx.enter()()
 	e.now = now
 	e.inFrame = true
 	defer func() {
@@ -434,14 +437,50 @@ func (e *engine) setTheme(t *Theme) {
 	e.markAll(bits)
 }
 
-// Context is a window's: the elements made with it go into the element
-// whose Children are being made. Pass it to the functions making parts of
-// the view.
+// Context is a window's: its theme, clock, clipboard and other services.
+// Current returns the window's while its view is made and while its
+// handlers, effects, timers and frames run; a goroutine that needs it
+// takes it before it starts.
 type Context struct {
 	e *engine
 	// parent is the element new ones go into, before the one before
-	// (0 for at the end).
+	// (0 for at the end): 0 outside a view, Children, Show, For or
+	// Dynamic, where no element can be made.
 	parent, before nodeID
+}
+
+// current holds the contexts of the windows whose views are being made or
+// whose handlers, effects or frames run, the innermost last: Current's.
+// Like the reactive owner, it is the main thread's alone.
+var current []*Context
+
+// Current returns the context of the window whose view is being made, or
+// whose event handler, effect, timer, posted function or frame is running.
+// Outside those it panics: a goroutine takes the context before it starts,
+// and posts what it does with it (Context.Post).
+func Current() *Context {
+	if n := len(current); n > 0 {
+		return current[n-1]
+	}
+	panic("ui.Current called outside a window: call it while a view is made or while the window's handlers and effects run, and give goroutines the context they need")
+}
+
+// enter makes c current until the function it returns runs, which also
+// takes away what a panic left above it.
+func (c *Context) enter() func() {
+	n := len(current)
+	current = append(current, c)
+	return func() {
+		clear(current[n:])
+		current = current[:n]
+	}
+}
+
+// handle runs an event handler of the window: with its context current,
+// untracked, its changes batched.
+func (e *engine) handle(fn func()) {
+	defer e.ctx.enter()()
+	handle(fn)
 }
 
 // Theme returns the window's theme.
@@ -486,7 +525,7 @@ func (c *Context) SetThemes(light, dark *Theme) {
 
 // Post runs fn on the main thread soon: the way to change signals from
 // another goroutine. It is safe from any goroutine.
-func (c *Context) Post(fn func()) { c.e.host.post(fn) }
+func (c *Context) Post(fn func()) { c.e.host.post(func() { c.e.handle(fn) }) }
 
 // Now returns the time: the frame's while one is being made, else the
 // window's clock, as in handlers and in what After runs (a Tester's clock
@@ -500,6 +539,9 @@ func (c *Context) Now() time.Time {
 
 // add makes a node of kind k into the element being made.
 func (c *Context) add(k kind) Element {
+	if c.parent == 0 {
+		panic(madeOutside())
+	}
 	e := c.e
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
@@ -509,9 +551,41 @@ func (c *Context) add(k kind) Element {
 // in runs fn with new elements going into id, before before.
 func (c *Context) in(id, before nodeID, fn func()) {
 	p, b := c.parent, c.before
+	n := len(current)
 	c.parent, c.before = id, before
-	defer func() { c.parent, c.before = p, b }()
+	current = append(current, c)
+	defer func() {
+		c.parent, c.before = p, b
+		clear(current[n:])
+		current = current[:n]
+	}()
 	fn()
+}
+
+// madeOutside says which element was made outside a view, and what to do:
+// the first exported function making it, as ui.Button.
+func madeOutside() string {
+	name := "an element"
+	pcs := make([]uintptr, 16)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	for {
+		f, more := frames.Next()
+		fn := f.Function[strings.LastIndex(f.Function, "/")+1:]
+		if i := strings.IndexAny(fn, "[("); i >= 0 {
+			fn = fn[:i]
+		}
+		if dot := strings.IndexByte(fn, '.'); dot >= 0 && dot+1 < len(fn) && 'A' <= fn[dot+1] && fn[dot+1] <= 'Z' {
+			if i := strings.Index(fn[dot+1:], "."); i >= 0 {
+				fn = fn[:dot+1+i]
+			}
+			name = fn
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	return name + " made outside a view: make elements in a view, Show, For or Dynamic"
 }
 
 // Element is an element of a window, made by a constructor such as Box,

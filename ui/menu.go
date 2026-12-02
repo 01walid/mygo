@@ -306,7 +306,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		pm := m.platformMenu(&byID)
 		if e.host.popupMenu(pm, p.X, p.Y, func(n int) {
 			if n >= 1 && n <= len(byID) && byID[n-1].onClick != nil && !byID[n-1].disabled {
-				handle(byID[n-1].onClick)
+				e.handle(byID[n-1].onClick)
 			}
 		}) {
 			return
