@@ -102,6 +102,9 @@ type Painter struct {
 	// conicPaint is the gradient a path fills with
 	// (FillPathConicGradient), nil for its color.
 	conicPaint *ConicGradient
+	// layerOf is the element with an Effect whose content the painter
+	// paints, into the effect's layer (effect.go).
+	layerOf nodeID
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -216,6 +219,11 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 	p.s.Stops = append(p.s.Stops, p.prev.Stops[st0:st0+n.stN]...)
 	base := len(p.s.Ops)
 	p.s.Ops = append(p.s.Ops, p.prev.Ops[op0:op0+n.opN]...)
+	if len(p.prev.Effects) > 0 && copyEffects != nil {
+		// Shaders' effects, with their words, which the last scene's
+		// lists hold (effect.go).
+		copyEffects(p, base, dGl)
+	}
 	if dGl == 0 && dSt == 0 {
 		return
 	}
@@ -235,6 +243,9 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 // self paints a box or a text at (x, y), then its children.
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
+	if xe := e.ext[id]; xe != nil && xe.fx != nil && p.layerOf != id && paintEffect(p, id, xe.fx, x, y) {
+		return
+	}
 	n := e.n(id)
 	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
@@ -246,7 +257,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if p.opacity <= 0 {
 		return
 	}
-	if m, ok := e.matrixOf(id, box); ok {
+	if m, ok := e.matrixOf(id, box); ok && p.layerOf != id {
+		// (An effect's content renders unposed: the effect is posed.)
 		p.xf = p.xf.Mul(m.Pixels(p.scale))
 		p.clip = unbounded
 	}
@@ -278,8 +290,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if clips {
 		p.clip = p.clip.Intersect(box)
 		if xe := e.ext[id]; xe != nil {
-			ox -= xe.scrollX
-			oy -= xe.scrollY
+			ox -= xe.scrollX + xe.overX
+			oy -= xe.scrollY + xe.overY
 		}
 	}
 	for c := n.first; c != 0; c = e.n(c).next {
@@ -294,11 +306,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	p.clip = outer
 	if clips {
+		bars := float32(1)
+		if e.touch != nil {
+			// What fingers show of it, as a pull to refresh's indicator,
+			// and its scroll indicators only while it moves.
+			e.touch.paint(p, id, box)
+			bars = e.touch.bars(id)
+		}
 		p.popClip()
-		if xe := e.ext[id]; xe != nil {
-			p.scrollbars(id, box, xe)
+		if xe := e.ext[id]; xe != nil && bars > 0 {
+			p.scrollbars(id, box, xe, bars)
 			if xe.virt != nil {
-				p.virtualBar(box, xe.virt)
+				p.virtualBar(box, xe.virt, bars)
 			}
 		}
 	}
@@ -321,8 +340,11 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 }
 
 // scrollbars paints the thumbs of a scroll container.
-func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt) {
+func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
 	c := p.e.theme.Scrollbar
+	if alpha < 1 {
+		c = c.Alpha(alpha)
+	}
 	const w, inset = 6, 2
 	if x.contentH > box.H+0.5 {
 		h := max(box.H*box.H/x.contentH, 24)
@@ -338,7 +360,7 @@ func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt) {
 
 // virtualBar paints the thumb of a virtual container, from where it is
 // among its rows.
-func (p *Painter) virtualBar(box Rect, v virtualLayout) {
+func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32) {
 	off, content, view := v.bar()
 	if content <= view+0.5 || view <= 0 {
 		return
@@ -346,7 +368,11 @@ func (p *Painter) virtualBar(box Rect, v virtualLayout) {
 	const w, inset = 6, 2
 	h := max(float64(box.H)*view/content, 24)
 	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
-	p.Fill(Rect{box.X + box.W - w - inset, float32(y), w, float32(h)}, p.e.theme.Scrollbar, w/2)
+	c := p.e.theme.Scrollbar
+	if alpha < 1 {
+		c = c.Alpha(alpha)
+	}
+	p.Fill(Rect{box.X + box.W - w - inset, float32(y), w, float32(h)}, c, w/2)
 }
 
 // add appends an op.

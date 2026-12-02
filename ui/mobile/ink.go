@@ -1,0 +1,75 @@
+package mobile
+
+import (
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// inkGrow is how long a ripple takes to cover what was pressed, and
+// inkFade how long it takes to go after the press.
+const (
+	inkGrow = 225 * time.Millisecond
+	inkFade = 150 * time.Millisecond
+)
+
+var inkGrowing, inkFading *ui.Transition
+
+// Ink draws Material's ripple, with the elements c makes, over the element as it is pressed, spreading
+// from where the finger went down, and returns it. It hears the element's
+// presses with OnPointer, which it takes; the element clips the ripple to
+// its box, cut to radius.
+func Ink(c *ui.Context, el ui.Element) ui.Element {
+	if inkGrowing == nil {
+		inkGrowing = &ui.Transition{Animation: ui.Animation{Duration: inkGrow, Ease: ui.EaseOut}, Pose: true}
+		inkFading = &ui.Transition{Animation: ui.Animation{Duration: inkFade}, Opacity: true}
+	}
+	type ripple struct {
+		x, y, r float32
+		grown   bool // scaled up to cover the element
+		shown   bool
+	}
+	s := ui.NewSignal(ripple{})
+	el.Children(func() {
+		ui.Box(c).Style(ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0), Overflow: ui.Clip}).Children(func() {
+			ui.Box(c).Style(func() ui.Style {
+				r := s.Get()
+				st := ui.Style{Position: ui.Absolute, Left: ui.Px(r.x - r.r), Top: ui.Px(r.y - r.r), Width: ui.Px(2 * r.r), Height: ui.Px(2 * r.r),
+					Radius: r.r, Background: ui.RGBA(128, 128, 128, 0.2), Pose: ui.Pose{Scale: 0.01}, Opacity: ui.Frac(0)}
+				if r.shown {
+					st.Opacity = ui.Frac(1)
+				} else {
+					st.Transition = inkFading
+				}
+				if r.grown {
+					st.Pose = ui.Pose{Scale: 1}
+					if r.shown {
+						st.Transition = inkGrowing
+					}
+				}
+				return st
+			})
+		})
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			b := el.Bounds()
+			far := float32(math.Hypot(float64(max(ev.X, b.W-ev.X)), float64(max(ev.Y, b.H-ev.Y))))
+			// From a dot where the finger is, then out to the corners.
+			s.Set(ripple{x: ev.X, y: ev.Y, r: far, shown: true})
+			c.After(time.Millisecond, func() {
+				if r := s.Peek(); r.shown {
+					r.grown = true
+					s.Set(r)
+				}
+			})
+		case ui.PointerRelease, ui.PointerCancel:
+			r := s.Peek()
+			r.shown, r.grown = false, true
+			s.Set(r)
+		}
+	})
+	return el
+}

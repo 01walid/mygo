@@ -1,0 +1,224 @@
+package mobile
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func advance(tt *ui.Tester, d time.Duration) {
+	for range int(d / (16 * time.Millisecond)) {
+		tt.Advance(16 * time.Millisecond)
+	}
+}
+
+// swipe moves a finger from one point to another in steps, a frame each,
+// and lifts it after it rested.
+func swipe(tt *ui.Tester, from, to ui.Point) {
+	tt.FingerDown(from)
+	const n = 8
+	for i := 1; i <= n; i++ {
+		f := float32(i) / n
+		tt.FingerMove(ui.Point{X: from.X + (to.X-from.X)*f, Y: from.Y + (to.Y-from.Y)*f})
+		tt.Advance(16 * time.Millisecond)
+	}
+	advance(tt, 200*time.Millisecond) // at rest: no throw
+	tt.FingerUp(to)
+	advance(tt, 2*time.Second)
+}
+
+// A sheet comes up to its detent, its content takes taps, a finger drags
+// it among its detents, and down and away closes it, as a tap outside it
+// does.
+func TestSheet(t *testing.T) {
+	open := ui.NewSignal(true)
+	clicks := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+		Sheet(c, open, SheetOptions{Detents: []float32{0.5, 1}}, func() {
+			ui.Box(c).Style(ui.Style{Width: ui.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
+		})
+	}, 400, 800)
+	advance(tt, 2*time.Second)
+	tt.FingerDown(ui.Point{X: 200, Y: 600})
+	tt.FingerUp(ui.Point{X: 200, Y: 600})
+	if clicks != 1 || !open.Peek() {
+		t.Fatalf("a tap on its content: %d clicks, open %v", clicks, open.Peek())
+	}
+	// Up to the tall detent: its content shows near the top.
+	swipe(tt, ui.Point{X: 200, Y: 450}, ui.Point{X: 200, Y: 60})
+	tt.FingerDown(ui.Point{X: 200, Y: 100})
+	tt.FingerUp(ui.Point{X: 200, Y: 100})
+	if clicks != 2 || !open.Peek() {
+		t.Fatalf("dragged up: a tap at 100 made %d clicks, open %v", clicks, open.Peek())
+	}
+	// Down and away.
+	swipe(tt, ui.Point{X: 200, Y: 100}, ui.Point{X: 200, Y: 790})
+	if open.Peek() {
+		t.Fatal("dragged away, it stays open")
+	}
+	// Opened again, it comes up to its first detent; a tap outside closes it.
+	open.Set(true)
+	advance(tt, 2*time.Second)
+	tt.FingerDown(ui.Point{X: 200, Y: 100})
+	tt.FingerUp(ui.Point{X: 200, Y: 100})
+	if open.Peek() {
+		t.Error("a tap outside left it open")
+	}
+	advance(tt, 2*time.Second)
+	if tt.FrameRequested() {
+		t.Error("closed, it asks for frames")
+	}
+}
+
+// Escape, as Android's back, closes a sheet.
+func TestSheetBack(t *testing.T) {
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func(c *ui.Context) {
+		Sheet(c, open, SheetOptions{}, func() {})
+	}, 400, 800)
+	advance(tt, time.Second)
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Error("Escape left it open")
+	}
+}
+
+// A throw goes to the next page, one at a time; only the pages next to the
+// one shown are made; a swipe moves the pages and lays out nothing.
+func TestPageView(t *testing.T) {
+	page := ui.NewSignal(0)
+	made := map[int]int{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		PageView(c, page, 5, func(c *ui.Context, i int) {
+			made[i]++
+			ui.Box(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+		}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+	}, 400, 400)
+	if made[0] != 1 || made[1] != 1 || made[2] != 0 {
+		t.Fatalf("made %v", made)
+	}
+	tt.FingerDown(ui.Point{X: 350, Y: 200})
+	tt.FingerMove(ui.Point{X: 330, Y: 200})
+	before := tt.Stats()
+	tt.FingerMove(ui.Point{X: 250, Y: 200})
+	s := tt.Stats()
+	if d := s.Measured - before.Measured + s.Arranged - before.Arranged; d != 0 {
+		t.Errorf("a swipe laid out %d nodes", d)
+	}
+	if d := s.Bindings - before.Bindings; d > 2 {
+		t.Errorf("a swipe's move ran %d bindings", d)
+	}
+	tt.FingerMove(ui.Point{X: 100, Y: 200})
+	advance(tt, 200*time.Millisecond)
+	tt.FingerUp(ui.Point{X: 100, Y: 200})
+	advance(tt, 2*time.Second)
+	if page.Peek() != 1 {
+		t.Fatalf("a swipe left: page %d", page.Peek())
+	}
+	if made[2] != 1 {
+		t.Errorf("the page after the next not made: %v", made)
+	}
+	swipe(tt, ui.Point{X: 100, Y: 200}, ui.Point{X: 350, Y: 200})
+	if page.Peek() != 0 {
+		t.Errorf("a swipe right: page %d", page.Peek())
+	}
+	// A short move stays.
+	swipe(tt, ui.Point{X: 300, Y: 200}, ui.Point{X: 250, Y: 200})
+	if page.Peek() != 0 {
+		t.Errorf("a short move: page %d", page.Peek())
+	}
+	page.Set(3)
+	advance(tt, 2*time.Second)
+	if page.Peek() != 3 || made[3] != 1 || made[4] != 1 {
+		t.Errorf("set to 3: page %d, made %v", page.Peek(), made)
+	}
+}
+
+// A wheel lands on the item it was spun to.
+func TestWheel(t *testing.T) {
+	v := ui.NewSignal(0)
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		Wheel(c, v, []string{"a", "b", "c", "d", "e", "f"})
+		ui.Effect(func() { v.Get(); changes++ })
+	}, 200, 180)
+	changes = 0
+	swipe(tt, ui.Point{X: 100, Y: 90}, ui.Point{X: 100, Y: 18})
+	if v.Peek() != 2 || changes != 1 {
+		t.Errorf("spun 72: item %d, %d changes", v.Peek(), changes)
+	}
+	// A tap on an item chooses it.
+	tt.FingerDown(ui.Point{X: 100, Y: 108})
+	tt.FingerUp(ui.Point{X: 100, Y: 108})
+	if v.Peek() != 3 {
+		t.Errorf("a tap below the choice: item %d", v.Peek())
+	}
+}
+
+// Swiped, a row shows its actions, whose tap runs and closes it; a finger
+// going down the list scrolls the list.
+func TestSwipeRow(t *testing.T) {
+	var s SwipeState
+	deleted, taps := 0, 0
+	var list ui.Element
+	tt := ui.NewTester(func(c *ui.Context) {
+		list = ui.ScrollView(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Children(func() {
+			SwipeRow(c, &s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
+				func() {
+					ui.Box(c).Style(ui.Style{Height: ui.Px(60), Width: ui.Fill}).OnClick(func() { taps++ })
+				})
+			ui.Box(c).Style(ui.Style{Height: ui.Px(1000), NoShrink: true})
+		})
+	}, 300, 200)
+	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
+	if !ui.Untrack(s.Open) {
+		t.Fatal("swiped, it stays closed")
+	}
+	if taps != 0 {
+		t.Errorf("a swipe tapped the content %d times", taps)
+	}
+	tt.FingerDown(ui.Point{X: 260, Y: 30})
+	tt.FingerUp(ui.Point{X: 260, Y: 30})
+	advance(tt, time.Second)
+	if deleted != 1 || ui.Untrack(s.Open) {
+		t.Errorf("tapping the action: %d deletes, open %v", deleted, ui.Untrack(s.Open))
+	}
+	// Down the list: it scrolls, and the row stays.
+	tt.FingerDown(ui.Point{X: 150, Y: 150})
+	tt.FingerMove(ui.Point{X: 151, Y: 130})
+	tt.FingerMove(ui.Point{X: 151, Y: 100})
+	if r := list.Bounds(); ui.Untrack(s.Open) || r.H == 0 {
+		t.Errorf("down the list: open %v", ui.Untrack(s.Open))
+	}
+	tt.FingerUp(ui.Point{X: 151, Y: 100})
+}
+
+// Two fingers pinch a Zoomable around the point between them, and a
+// double tap zooms back.
+func TestZoomable(t *testing.T) {
+	z := ui.NewSignal(Zoom{})
+	tt := ui.NewTester(func(c *ui.Context) {
+		Zoomable(c, z, ZoomOptions{}, func() {}).Style(ui.Style{Width: ui.Fill, Height: ui.Fill})
+	}, 200, 200)
+	tt.Pinch(ui.Point{X: 100, Y: 100}, 2)
+	if v := z.Peek(); v.Scale != 2 || v.X != 0 || v.Y != 0 {
+		t.Errorf("pinched at the middle: %+v", v)
+	}
+	tt.Pinch(ui.Point{X: 100, Y: 100}, 10)
+	if v := z.Peek(); v.Scale != 4 {
+		t.Errorf("pinched past the most: %+v", v)
+	}
+}
+
+// The months a DatePicker shows are named in the window's language.
+func TestDatePickerMonthNames(t *testing.T) {
+	v := ui.NewSignal(time.Date(2024, time.March, 15, 9, 30, 0, 0, time.UTC))
+	tt := ui.NewTester(func(c *ui.Context) {
+		DatePicker(c, v)
+	}, 400, 200)
+	if !tt.HasText("March") || !tt.HasText("15") || !tt.HasText("2024") {
+		t.Errorf("shows %q", tt.Texts())
+	}
+}

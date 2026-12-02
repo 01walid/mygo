@@ -1,0 +1,985 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"image/draw"
+	"io"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/egoist/mygo/internal/media"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+// A VideoDecoder decodes a video's frames one after another, for a
+// VideoPlayer to show. NewGIFDecoder and NewAPNGDecoder return one for
+// animated GIFs and PNGs; implement one for another format. A player calls
+// it from one goroutine at a time. A decoder that also has a method
+// Duration() time.Duration reports the video's length through the
+// player's Duration.
+type VideoDecoder interface {
+	// Next decodes the next frame, with io.EOF after the last.
+	Next() (VideoFrame, error)
+	// Rewind goes back to before the first frame, for the video to play
+	// again.
+	Rewind() error
+}
+
+// A VideoSeeker is a VideoDecoder that goes to any time of its video at
+// once, rather than decoding every frame before it: a player seeking
+// takes it, where it would decode the frames from the start.
+type VideoSeeker interface {
+	VideoDecoder
+	// Seek goes to the frame showing at d from the start, or the last
+	// one when d is past the end, which Next decodes next, and returns
+	// when that frame starts.
+	Seek(d time.Duration) (time.Duration, error)
+}
+
+// A VideoFrame is a picture of a video and how long it shows.
+type VideoFrame struct {
+	// Image is the picture, of any image type: the player converts it as
+	// Bitmap.Update does, and copies it, so the decoder may draw the next
+	// frame into it.
+	Image image.Image
+	// Duration is how long the frame shows; a frame of none shows for
+	// 100 ms, as browsers show GIFs'.
+	Duration time.Duration
+}
+
+// videoAhead is the frames a player keeps ready, ahead of its playhead.
+const videoAhead = 2
+
+// A VideoPlayer plays a video, for Video to show. NewVideoPlayer makes one
+// of a VideoDecoder's frames, which MyGo decodes in Go; package ui/video
+// opens files and streams with the system's own media framework, which
+// decodes them on the GPU and plays their sound.
+//
+// Each frame of the video that comes due paints the elements showing it
+// again, and nothing else of the window: no binding runs and nothing lays
+// out. A decoder's frames decode on a goroutine of their own a few ahead;
+// a system's stay where its decoder left them, on the GPU, and the
+// window's renderer draws them from there.
+//
+// A new player plays as soon as a Video shows it, and holds still while
+// none does. What it reports (Playing, Ready, Position…) are signals,
+// which bindings follow. Call its methods on the main thread.
+type VideoPlayer struct {
+	bmp *Bitmap
+	// e is the window that shows the video, which moves it on, and shown
+	// how many of its elements show it.
+	e     *engine
+	shown int
+	timer func()
+	// status is what the player reports, and pos where it is, in quarter
+	// seconds, for bindings to follow.
+	status *Signal[videoStatus]
+	pos    *Signal[time.Duration]
+	rate   float64
+	volume float64
+	muted  bool
+	closed bool
+	paused bool
+	ended  bool
+	err    error
+
+	// eng, unless nil, plays the video with the system's framework; the
+	// fields after it are a decoder's.
+	eng   media.Engine
+	loop  bool
+	held  bool
+	ready bool
+	state media.State
+	// seekUntil is till when a seek's picture may come, which a paused
+	// engine may give with no wake: the player looks for it each frame
+	// till then, as seeks back to back give more than one.
+	seekUntil time.Time
+
+	dec *videoDecode
+	// first is the first frame, kept for less motion and for playing
+	// again; firstDur how long it shows. cur is the frame the playhead,
+	// head, is in, which ends at end, curAt the time of the video it
+	// starts at and curDur how long it shows; shows is the one the bitmap
+	// shows. at is when the playhead last moved.
+	first    *image.RGBA
+	firstDur time.Duration
+	cur      *image.RGBA
+	shows    *image.RGBA
+	curAt    time.Duration
+	curDur   time.Duration
+	head     time.Duration
+	end      time.Duration
+	at       time.Time
+	moving   bool
+	frames   chan videoFrame
+	done     chan struct{}
+	stop     chan struct{}
+	resume   videoResume
+}
+
+// videoStatus is what a player reports.
+type videoStatus struct {
+	playing, ready, buffering, ended bool
+	err                              error
+	w, h                             int
+	dur                              time.Duration
+}
+
+// videoResume is where a player's next run of decoding goes on.
+type videoResume struct {
+	// rewind goes on from the start: after the first frame, which the
+	// player keeps, or from it too (first).
+	rewind, first bool
+	base          time.Duration
+}
+
+// videoDecode is what a player shares with the goroutine decoding ahead
+// of it, which must not keep the player alive: a player dropped stops it.
+type videoDecode struct {
+	d    VideoDecoder
+	loop atomic.Bool
+	// free are frames shown or passed over, for the goroutine to decode
+	// into again.
+	free chan *image.RGBA
+	// waiting tells that the playhead reached a frame not decoded yet:
+	// sending it calls wake.
+	waiting atomic.Bool
+	mu      sync.Mutex
+	wake    func()
+	quit    chan struct{}
+	halted  sync.Once
+}
+
+// videoFrame is a frame decoded ahead, starting at the time at of the
+// video, or with no image the end of the video, with what ended it.
+type videoFrame struct {
+	img *image.RGBA
+	at  time.Duration
+	dur time.Duration
+	err error
+}
+
+func newVideoPlayer(bmp *Bitmap) *VideoPlayer {
+	return &VideoPlayer{
+		bmp: bmp, rate: 1, volume: 1,
+		status: reactive.NewSignalFunc(videoStatus{}, func(a, b videoStatus) bool { return a == b }),
+		pos:    reactive.NewSignal(time.Duration(0)),
+	}
+}
+
+// NewVideoPlayer returns a player of d's frames, playing. It decodes the
+// first frame at once, which Video shows from its first frame, and which
+// reports a video that does not decode. Closing the player closes d if d
+// is an io.Closer.
+func NewVideoPlayer(d VideoDecoder) (*VideoPlayer, error) {
+	f, err := d.Next()
+	if err == io.EOF {
+		err = errors.New("ui: a video of no frames")
+	}
+	if err != nil {
+		return nil, err
+	}
+	first := videoRGBA(nil, f.Image)
+	dec := &videoDecode{d: d, free: make(chan *image.RGBA, videoAhead+2), quit: make(chan struct{})}
+	p := newVideoPlayer(NewBitmap(first))
+	p.dec, p.first, p.firstDur = dec, first, videoDuration(f.Duration)
+	p.cur, p.shows, p.end, p.curDur = first, first, p.firstDur, p.firstDur
+	p.resume.base = p.firstDur
+	p.ready = true
+	runtime.AddCleanup(p, func(dec *videoDecode) { dec.halt() }, dec)
+	p.publish()
+	return p, nil
+}
+
+// NewEngineVideoPlayer returns a player of a video that e, an engine of
+// the system's media framework, plays: package ui/video's Open makes
+// them. The player holds the engine paused until a Video shows it, then
+// plays it, unless paused. It is exported for ui/video only, as media is
+// internal: apps open videos with ui/video.
+func NewEngineVideoPlayer(e media.Engine) *VideoPlayer {
+	p := newVideoPlayer(&Bitmap{img: scene.NewImageRGBA(0, 0, nil)})
+	p.eng, p.held = e, true
+	e.SetWake(p.wakeEngine)
+	p.publish()
+	return p
+}
+
+// wakeEngine has the window showing the video move it on: the engine
+// calls it, from any goroutine, as a picture or a state comes.
+func (p *VideoPlayer) wakeEngine() {
+	if p.dec != nil {
+		return
+	}
+	p.wakeFn()
+}
+
+// wakeFn calls the wake of the window showing the video, if one does.
+func (p *VideoPlayer) wakeFn() {
+	var wake func()
+	if p.dec != nil {
+		p.dec.mu.Lock()
+		wake = p.dec.wake
+		p.dec.mu.Unlock()
+	} else {
+		videoWakes.Lock()
+		wake = videoWakes.m[p]
+		videoWakes.Unlock()
+	}
+	if wake != nil {
+		wake()
+	}
+}
+
+// videoWakes are the wakes of the system's players shown, by player,
+// which engines call from their goroutines.
+var videoWakes struct {
+	sync.Mutex
+	m map[*VideoPlayer]func()
+}
+
+// setWake sets what wakes the window showing the video, nil for none.
+func (p *VideoPlayer) setWake(fn func()) {
+	if p.dec != nil {
+		p.dec.mu.Lock()
+		p.dec.wake = fn
+		p.dec.mu.Unlock()
+		return
+	}
+	videoWakes.Lock()
+	defer videoWakes.Unlock()
+	if fn == nil {
+		delete(videoWakes.m, p)
+		return
+	}
+	if videoWakes.m == nil {
+		videoWakes.m = map[*VideoPlayer]func(){}
+	}
+	videoWakes.m[p] = fn
+}
+
+// Video returns an element showing a player's video, as Image shows a
+// bitmap, fitted as Fit says; size it with its Style:
+//
+//	ui.Video(c, app.trailer).Fit(ui.Contain).Style(ui.Style{Width: ui.Px(456), Height: ui.Px(256)})
+//
+// The video plays while an element shows it, and holds still once none
+// does. While the desktop asks for less motion, a decoder's video shows
+// its first frame and does not play.
+func Video(c *Context, p *VideoPlayer) *ImageElement {
+	if p == nil {
+		return Image(c, nil)
+	}
+	img := Image(c, p.bmp)
+	if p.bmp.w == 0 {
+		// Not loaded: its style sizes it.
+		img.baseStyle(Style{})
+	}
+	e := c.e
+	p.attach(e)
+	reactive.OnCleanup(func() { p.detach(e) })
+	return img
+}
+
+// attach has the window of an element showing the video move it on.
+func (p *VideoPlayer) attach(e *engine) {
+	p.shown++
+	if p.e != nil && p.e != e && !p.e.closed {
+		return // another window moves it on
+	}
+	p.e = e
+	p.at = e.clock()
+	p.setWake(func() { e.host.post(p.tick) })
+	if p.eng != nil {
+		p.hold(false)
+	}
+	p.schedule(0)
+}
+
+// detach lets go of an element showing the video: once none does, it
+// holds still.
+func (p *VideoPlayer) detach(e *engine) {
+	p.shown--
+	if p.shown > 0 || p.e != e {
+		return
+	}
+	p.cancelTick()
+	p.setWake(nil)
+	p.e = nil
+	if p.eng != nil {
+		p.hold(true)
+	}
+}
+
+// schedule moves the video on in d.
+func (p *VideoPlayer) schedule(d time.Duration) {
+	p.cancelTick()
+	if p.e == nil || p.e.closed || p.closed {
+		return
+	}
+	p.timer = p.e.schedule(max(d, 0), p.tick)
+}
+
+func (p *VideoPlayer) cancelTick() {
+	if p.timer != nil {
+		p.timer()
+		p.timer = nil
+	}
+}
+
+// tick moves the video on to now: the picture due shows, which paints the
+// elements showing it, and the next is asked for.
+func (p *VideoPlayer) tick() {
+	p.timer = nil
+	if p.e == nil || p.e.closed || p.closed {
+		return
+	}
+	if p.eng != nil {
+		p.tickEngine()
+	} else {
+		p.tickDecoder(p.e.clock())
+	}
+	p.publish()
+}
+
+// tickEngine shows the picture the system's engine has due.
+func (p *VideoPlayer) tickEngine() {
+	v := p.eng
+	state, err := v.State()
+	if state == media.Ended && p.loop {
+		state = media.Ready
+	}
+	p.state, p.err = state, err
+	if pic, changed, ok := v.Frame(time.Now()); ok {
+		p.ready = true
+		if changed {
+			p.bmp.showPicture(pic)
+		}
+		if p.state == media.Loading {
+			// The first picture makes the engine ready: it plays on from
+			// here, with no wake to come for it.
+			if p.state, p.err = v.State(); p.state == media.Ended && p.loop {
+				p.state = media.Ready
+			}
+		}
+	}
+	// Its interval only once loaded: an engine may learn the video's rate
+	// as it loads.
+	seeking := time.Now().Before(p.seekUntil)
+	switch {
+	case p.Playing() && !p.held && p.state != media.Loading:
+		if d := v.Interval(); d > 0 {
+			p.schedule(time.Duration(float64(d) / p.rate))
+		} else if seeking {
+			p.schedule(16 * time.Millisecond)
+		}
+	case seeking:
+		p.schedule(16 * time.Millisecond)
+	}
+}
+
+// tickDecoder moves the playhead on by the time since it last moved, and
+// shows the frame due: the last of those that came due, the others passed
+// over, so that a video decoded late catches up rather than lags.
+func (p *VideoPlayer) tickDecoder(now time.Time) {
+	if p.moving {
+		p.head += time.Duration(float64(max(now.Sub(p.at), 0)) * p.rate)
+	}
+	p.at = now
+	if p.e.reduceMotion {
+		p.moving = false
+		p.show(p.first)
+		return
+	}
+	p.moving = !p.paused && !p.ended
+	if !p.moving {
+		p.show(p.cur)
+		return
+	}
+	if p.frames == nil {
+		p.start()
+	}
+	for p.head >= p.end {
+		f, ok := p.receive()
+		if !ok {
+			break // not decoded yet: sending it wakes the window
+		}
+		if f.img == nil {
+			p.ended, p.moving, p.err = true, false, f.err
+			p.frames = nil
+			p.resume = videoResume{rewind: true}
+			break
+		}
+		p.release(p.cur)
+		p.cur, p.curAt, p.curDur = f.img, f.at, f.dur
+		p.end += f.dur
+	}
+	p.show(p.cur)
+	if p.moving && p.head < p.end {
+		p.schedule(p.untilNext())
+	}
+}
+
+// untilNext is the time of the window until the next frame is due.
+func (p *VideoPlayer) untilNext() time.Duration {
+	return time.Duration(float64(max(p.end-p.head, 0)) / p.rate)
+}
+
+// publish tells bindings what changed of the player.
+func (p *VideoPlayer) publish() {
+	w, h := p.bmp.Size()
+	s := videoStatus{playing: p.Playing(), ready: p.ready, ended: p.ended, err: p.err, w: w, h: h, dur: p.duration()}
+	if p.eng != nil {
+		s.ended = !p.closed && p.state == media.Ended
+		s.buffering = p.state == media.Buffering
+	}
+	p.status.Set(s)
+	p.pos.Set(p.position().Truncate(250 * time.Millisecond))
+}
+
+// hold pauses the system's engine for the player, or lets it play again.
+func (p *VideoPlayer) hold(on bool) {
+	if p.closed || p.held == on {
+		return
+	}
+	p.held = on
+	switch {
+	case on && !p.paused:
+		p.eng.Pause()
+	case !on && p.Playing():
+		p.eng.Play()
+	}
+}
+
+// SetLoop plays the video again from its start each time it ends,
+// without a gap. It returns the player.
+func (p *VideoPlayer) SetLoop(loop bool) *VideoPlayer {
+	p.loop = loop
+	if p.eng != nil {
+		p.eng.SetLoop(loop)
+	} else {
+		p.dec.loop.Store(loop)
+	}
+	return p
+}
+
+// Loop reports whether the video plays again as it ends.
+func (p *VideoPlayer) Loop() bool { return p.loop }
+
+// Play goes on from where the video was paused, or plays it again from
+// its start once it ended.
+func (p *VideoPlayer) Play() {
+	if p.closed {
+		return
+	}
+	p.paused = false
+	if p.eng != nil {
+		if p.state == media.Ended {
+			p.eng.Seek(0)
+			p.state = media.Ready
+		}
+		if !p.held {
+			p.eng.Play()
+		}
+	} else if p.ended {
+		p.ended, p.err = false, nil
+		p.release(p.cur)
+		p.cur, p.head, p.end, p.curAt, p.curDur = p.first, 0, p.firstDur, 0, p.firstDur
+		p.resume = videoResume{rewind: true}
+	}
+	p.changed()
+}
+
+// changed moves the video on at once, after a change the app made.
+func (p *VideoPlayer) changed() {
+	p.publish()
+	if p.e != nil {
+		p.schedule(0)
+	}
+}
+
+// Pause holds the video at the frame it shows.
+func (p *VideoPlayer) Pause() {
+	if p.closed {
+		return
+	}
+	if p.eng == nil && p.e != nil && p.moving {
+		// The time it played up to the pause counts.
+		p.tickDecoder(p.e.clock())
+	}
+	p.paused = true
+	p.moving = false
+	if p.eng != nil {
+		p.eng.Pause()
+	}
+	p.changed()
+}
+
+// Playing reports whether the video plays: neither paused nor ended.
+func (p *VideoPlayer) Playing() bool {
+	if p.closed || p.paused {
+		return false
+	}
+	if p.eng != nil {
+		return p.state != media.Ended && p.state != media.Failed
+	}
+	return !p.ended
+}
+
+// IsPlaying reports whether the video plays, following it in a binding.
+func (p *VideoPlayer) IsPlaying() bool { return p.status.Get().playing }
+
+// Ended reports whether the video played to its end, and stands at its
+// last frame; Play plays it again. It follows it in a binding.
+func (p *VideoPlayer) Ended() bool {
+	s := p.status.Get()
+	return s.ended && s.err == nil
+}
+
+// Ready reports whether the video has a picture to show: always for a
+// decoder's, and for one the system opens once it loaded its first.
+func (p *VideoPlayer) Ready() bool { return p.status.Get().ready }
+
+// Buffering reports whether a stream waits for data it downloads, as a
+// player shows a spinner for.
+func (p *VideoPlayer) Buffering() bool { return p.status.Get().buffering }
+
+// Size returns the size of the video's frames in pixels: 0×0 until the
+// video is Ready.
+func (p *VideoPlayer) Size() (w, h int) {
+	s := p.status.Get()
+	return s.w, s.h
+}
+
+// Err returns what stopped the video before its end, as a frame that did
+// not decode or a stream that broke off: the video shows the frame before
+// it.
+func (p *VideoPlayer) Err() error { return p.status.Get().err }
+
+// Duration returns the length of the video: 0 while unknown, as for a
+// live stream, or a decoder that does not report it.
+func (p *VideoPlayer) Duration() time.Duration { return p.status.Get().dur }
+
+func (p *VideoPlayer) duration() time.Duration {
+	if p.eng != nil {
+		if p.closed {
+			return 0
+		}
+		return p.eng.Duration()
+	}
+	if d, ok := p.dec.d.(interface{ Duration() time.Duration }); ok {
+		return d.Duration()
+	}
+	return 0
+}
+
+// Position returns the time of the video the player shows. In a binding
+// it follows it by quarter seconds, as a clock of the video does.
+func (p *VideoPlayer) Position() time.Duration {
+	p.pos.Get()
+	return p.position()
+}
+
+func (p *VideoPlayer) position() time.Duration {
+	if p.eng != nil {
+		if p.closed {
+			return 0
+		}
+		return p.eng.Position()
+	}
+	head := p.head
+	if p.moving && p.e != nil && !p.e.closed {
+		head += time.Duration(float64(max(p.e.clock().Sub(p.at), 0)) * p.rate)
+	}
+	return p.curAt + min(max(head-(p.end-p.curDur), 0), p.curDur)
+}
+
+// Seek shows the video at d, from its start, and goes on playing from
+// there unless paused: the frame of a decoder's video showing at d, which
+// it decodes from the start up to it.
+func (p *VideoPlayer) Seek(d time.Duration) {
+	if p.closed {
+		return
+	}
+	if p.eng != nil {
+		p.eng.Seek(max(d, 0))
+		p.seekUntil = time.Now().Add(time.Second)
+		if p.state == media.Ended {
+			p.state = media.Ready
+		}
+	} else {
+		if p.e != nil {
+			p.at = p.e.clock()
+		}
+		p.seekDecoder(max(d, 0))
+	}
+	p.changed()
+}
+
+// SetRate plays the video r times as fast, keeping the pitch of its
+// sound: 0.5 at half speed, 2 at double. It returns the player.
+func (p *VideoPlayer) SetRate(r float64) *VideoPlayer {
+	if r <= 0 {
+		r = 1
+	}
+	p.rate = r
+	if p.eng != nil {
+		p.eng.SetRate(r)
+	}
+	return p
+}
+
+// Rate returns how fast the video plays (SetRate).
+func (p *VideoPlayer) Rate() float64 { return p.rate }
+
+// SetVolume sets the volume of the video's sound, from 0 to 1. A
+// decoder's video has no sound. It returns the player.
+func (p *VideoPlayer) SetVolume(v float64) *VideoPlayer {
+	p.volume = min(max(v, 0), 1)
+	if p.eng != nil {
+		p.eng.SetVolume(p.volume)
+	}
+	return p
+}
+
+// Volume returns the volume of the video's sound (SetVolume).
+func (p *VideoPlayer) Volume() float64 { return p.volume }
+
+// SetMuted silences the video's sound, or plays it again. It returns the
+// player.
+func (p *VideoPlayer) SetMuted(m bool) *VideoPlayer {
+	p.muted = m
+	if p.eng != nil {
+		p.eng.SetMuted(m)
+	}
+	return p
+}
+
+// Muted reports whether the video's sound is silenced (SetMuted).
+func (p *VideoPlayer) Muted() bool { return p.muted }
+
+// Close stops decoding, and closes the decoder if it is an io.Closer, on
+// a goroutine of its own once the frame it may be decoding is done; or
+// stops the system's player, and its sound. The video shows the frame it
+// was at.
+func (p *VideoPlayer) Close() {
+	if p.closed {
+		return
+	}
+	p.cancelTick()
+	p.setWake(nil)
+	if p.eng != nil {
+		p.eng.SetWake(nil)
+		p.eng.Close()
+		p.state = media.Ended
+	} else {
+		p.dec.halt()
+		done := p.done
+		p.frames, p.done, p.stop = nil, nil, nil
+		if c, ok := p.dec.d.(io.Closer); ok {
+			go func() {
+				if done != nil {
+					<-done
+				}
+				c.Close()
+			}()
+		}
+	}
+	p.closed, p.ended, p.moving = true, true, false
+	p.publish()
+}
+
+// start has a goroutine decode the frames ahead of the playhead, from
+// where resume says.
+func (p *VideoPlayer) start() {
+	if p.done != nil {
+		<-p.done
+	}
+	frames, done, stop := make(chan videoFrame, videoAhead), make(chan struct{}), make(chan struct{})
+	p.frames, p.done, p.stop = frames, done, stop
+	go p.dec.run(frames, done, stop, p.resume)
+}
+
+// stopRun stops the goroutine decoding ahead, once the frame it may be
+// decoding is done, and drops what it decoded.
+func (p *VideoPlayer) stopRun() {
+	if p.stop != nil {
+		close(p.stop)
+	}
+	if p.done != nil {
+		<-p.done
+	}
+	p.frames, p.done, p.stop = nil, nil, nil
+	p.dec.waiting.Store(false)
+}
+
+// seekDecoder shows the frame of the video at d, decoding the frames from
+// its start up to it, or its last frame, ended, for a d at or past its
+// end, and has decoding go on after it.
+func (p *VideoPlayer) seekDecoder(d time.Duration) {
+	p.stopRun()
+	fail := func(err error) {
+		p.ended, p.err, p.moving = true, err, false
+		p.resume = videoResume{rewind: true}
+	}
+	dec := p.dec.d
+	var at, dur time.Duration
+	seeker, seeks := dec.(VideoSeeker)
+	if seeks {
+		var err error
+		if at, err = seeker.Seek(d); err != nil {
+			fail(err)
+			return
+		}
+	} else if err := dec.Rewind(); err != nil {
+		fail(err)
+		return
+	}
+	var buf *image.RGBA
+	select {
+	case buf = <-p.dec.free:
+	default:
+	}
+	found, end := false, false
+	for {
+		f, err := dec.Next()
+		if err == io.EOF {
+			end = true
+			break
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		if found {
+			at += dur
+		}
+		buf, dur, found = videoRGBA(buf, f.Image), videoDuration(f.Duration), true
+		if seeks {
+			end = d >= at+dur
+			break
+		}
+		if at+dur > d {
+			break
+		}
+	}
+	if !found {
+		fail(errors.New("ui: a video of no frames"))
+		return
+	}
+	p.release(p.cur)
+	p.cur, p.curAt, p.curDur = buf, at, dur
+	into := min(d-at, dur)
+	p.end = p.head + dur - into
+	p.err = nil
+	if end && !p.dec.loop.Load() {
+		p.ended, p.moving = true, false
+		p.resume = videoResume{rewind: true}
+		p.show(p.cur)
+		return
+	}
+	p.ended = false
+	if end {
+		p.resume = videoResume{rewind: true, first: true} // looping
+	} else {
+		p.resume = videoResume{base: at + dur}
+	}
+	p.show(p.cur)
+}
+
+// receive takes the next frame decoded, reporting false when there is
+// none yet, which the goroutine is to wake the window for as it sends one.
+func (p *VideoPlayer) receive() (videoFrame, bool) {
+	select {
+	case f := <-p.frames:
+		return f, true
+	default:
+	}
+	p.dec.waiting.Store(true)
+	select {
+	case f := <-p.frames:
+		p.dec.waiting.Store(false)
+		return f, true
+	default:
+		return videoFrame{}, false
+	}
+}
+
+// release gives a frame no longer shown back to the goroutine, to decode
+// into again.
+func (p *VideoPlayer) release(img *image.RGBA) {
+	if img == nil || img == p.first || img == p.shows {
+		return
+	}
+	select {
+	case p.dec.free <- img:
+	default:
+	}
+}
+
+// show has the bitmap show img, which stays as it is until the next show.
+func (p *VideoPlayer) show(img *image.RGBA) {
+	if img == p.shows {
+		return
+	}
+	old := p.shows
+	p.shows = img
+	p.bmp.Update(img)
+	if old != p.cur {
+		p.release(old)
+	}
+}
+
+// run decodes frames into frames until the video ends, or the player
+// stops it (stop) or is gone (halt): from where r says. It sends what
+// ended the video as a frame with no image, nil at its end.
+func (dec *videoDecode) run(frames chan<- videoFrame, done chan<- struct{}, stop <-chan struct{}, r videoResume) {
+	defer close(done)
+	send := func(f videoFrame) bool {
+		select {
+		case frames <- f:
+		case <-dec.quit:
+			return false
+		case <-stop:
+			return false
+		}
+		if dec.waiting.Swap(false) {
+			dec.mu.Lock()
+			wake := dec.wake
+			dec.mu.Unlock()
+			if wake != nil {
+				wake()
+			}
+		}
+		return true
+	}
+	at := r.base
+	if r.rewind {
+		at = 0
+		err := dec.d.Rewind()
+		if err == nil && !r.first {
+			var f VideoFrame
+			if f, err = dec.d.Next(); err == nil {
+				at = videoDuration(f.Duration)
+			}
+		}
+		if err != nil {
+			send(videoFrame{err: err})
+			return
+		}
+	}
+	for {
+		select {
+		case <-dec.quit:
+			return
+		case <-stop:
+			return
+		default:
+		}
+		f, err := dec.d.Next()
+		if err == io.EOF && dec.loop.Load() {
+			if err = dec.d.Rewind(); err == nil {
+				f, err = dec.d.Next()
+				at = 0
+			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				err = nil
+			}
+			send(videoFrame{err: err})
+			return
+		}
+		var buf *image.RGBA
+		select {
+		case buf = <-dec.free:
+		default:
+		}
+		dur := videoDuration(f.Duration)
+		if !send(videoFrame{img: videoRGBA(buf, f.Image), at: at, dur: dur}) {
+			return
+		}
+		at += dur
+	}
+}
+
+// halt stops the goroutine decoding ahead.
+func (dec *videoDecode) halt() { dec.halted.Do(func() { close(dec.quit) }) }
+
+// videoRGBA copies img into dst, or into a new image when dst is nil or of
+// another size.
+func videoRGBA(dst *image.RGBA, img image.Image) *image.RGBA {
+	b := img.Bounds()
+	if dst == nil || dst.Rect.Dx() != b.Dx() || dst.Rect.Dy() != b.Dy() {
+		dst = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	}
+	draw.Draw(dst, dst.Rect, img, b.Min, draw.Src)
+	return dst
+}
+
+// videoDuration is how long a frame shows: 100 ms for none.
+func videoDuration(d time.Duration) time.Duration {
+	if d <= 0 {
+		return 100 * time.Millisecond
+	}
+	return d
+}
+
+// Update shows img in place of the bitmap's picture, in every Image
+// showing it, which paint it again in the next frame: no binding runs and
+// nothing lays out, unless its size changed, which the Images' own sizes
+// do not follow. An *image.RGBA of rows 4×width bytes long from the
+// origin, as image.NewRGBA makes, is taken as it is, without a copy:
+// don't change its pixels until the next Update. Call it on the main
+// thread.
+func (b *Bitmap) Update(img image.Image) {
+	s := scene.NewImage(img)
+	if s.W == b.img.W && s.H == b.img.H && b.img.Surface == nil && b.img.Scene == nil {
+		b.img.Pix = s.Pix
+		b.img.Restore = nil
+		b.img.Changed()
+	} else {
+		b.img = s
+		b.w, b.h = s.W, s.H
+	}
+	b.repaint()
+}
+
+// showPicture shows a frame of video where a system's decoder left it, in
+// place of the bitmap's picture: renderers sample its surface, and those
+// that need pixels convert it (Picture.RGBA), into a buffer the bitmap
+// keeps for the next frame.
+func (b *Bitmap) showPicture(pic media.Picture) {
+	img := b.img
+	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
+		img = scene.NewImageRGBA(pic.W, pic.H, nil)
+		b.img, b.w, b.h = img, pic.W, pic.H
+	}
+	img.Surface = pic.Surface
+	if img.Pix != nil {
+		b.videoPix = img.Pix
+	}
+	img.Pix, img.Dropped = nil, nil
+	convert := pic.RGBA
+	img.Restore = func() []byte {
+		if convert == nil {
+			return nil
+		}
+		b.videoPix = convert(b.videoPix)
+		return b.videoPix
+	}
+	img.Changed()
+	b.repaint()
+}
+
+// repaint paints the Images showing the bitmap again.
+func (b *Bitmap) repaint() {
+	b.views = slices.DeleteFunc(b.views, func(el Element) bool { return !el.Valid() })
+	for _, el := range b.views {
+		el.Repaint()
+	}
+}

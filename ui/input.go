@@ -69,14 +69,23 @@ type shortcut struct {
 	// at is the element it was made in, which a modal layer above holds
 	// it in.
 	at nodeID
+	// when, unless nil, reports whether it takes the key now, as a
+	// router's back only while it can go back: a key no shortcut takes
+	// goes on, as Android's back leaves the app.
+	when func() bool
 }
 
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
 // unless the element with the focus takes it, for as long as the component
 // calling it lasts.
 func Shortcut(c *Context, mods Modifiers, key Key, fn func()) {
+	shortcutWhen(c, mods, key, nil, fn)
+}
+
+// shortcutWhen is Shortcut taking the key only while when reports true.
+func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) {
 	e := c.e
-	s := &shortcut{mods, key, fn, c.parent}
+	s := &shortcut{mods, key, fn, c.parent, when}
 	e.shortcuts = append(e.shortcuts, s)
 	reactive.OnCleanup(func() {
 		for i, o := range e.shortcuts {
@@ -86,6 +95,16 @@ func Shortcut(c *Context, mods Modifiers, key Key, fn func()) {
 			}
 		}
 	})
+}
+
+// takes reports whether the shortcut takes its key now.
+func (s *shortcut) takes() bool {
+	if s.when == nil {
+		return true
+	}
+	on := false
+	reactive.Untrack(func() struct{} { on = s.when(); return struct{}{} })
+	return on
 }
 
 // handle runs an event handler: untracked, its changes batched.
@@ -124,8 +143,8 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	}
 	cx, cy := x, y
 	if xe := e.ext[id]; xe != nil {
-		cx -= xe.scrollX
-		cy -= xe.scrollY
+		cx -= xe.scrollX + xe.overX
+		cy -= xe.scrollY + xe.overY
 	}
 	if n.kind == kindGroup {
 		cx, cy = ox, oy
@@ -157,6 +176,11 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // event handles an input event of the surface, and reports whether the
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
+	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
+		// What a finger does beyond a press (touch.go): it pans, flings
+		// and long-presses.
+		return false
+	}
 	switch ev.Kind {
 	case platform.PointerMove:
 		e.pointerMoved(Point{float32(ev.X), float32(ev.Y)}, Modifiers(ev.Mods))
@@ -525,7 +549,7 @@ func (e *engine) key(k KeyEvent) bool {
 	}
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
 		s := e.shortcuts[i]
-		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) {
+		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
 			handle(s.fn)
 			return true
 		}
@@ -544,8 +568,12 @@ func (e *engine) key(k KeyEvent) bool {
 		// it (surface.Conn.Escape).
 		if k.Mods == 0 && e.escape != nil {
 			e.escape()
+			return true
 		}
-		return true
+		// On a touch screen it is the system's back (Android's), which
+		// goes on to the Back key: letting go of the focus is not taking
+		// it.
+		return e.touch == nil
 	}
 	return false
 }
@@ -694,8 +722,8 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	}
 	cx, cy := x, y
 	if xe := e.ext[id]; xe != nil && !group {
-		cx -= xe.scrollX
-		cy -= xe.scrollY
+		cx -= xe.scrollX + xe.overX
+		cy -= xe.scrollY + xe.overY
 	}
 	for c := n.last; c != 0; c = e.n(c).prev {
 		if h := e.hitAny(c, p, cx, cy); h != 0 {

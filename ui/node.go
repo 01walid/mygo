@@ -127,6 +127,14 @@ type nodeExt struct {
 	// it scrolls.
 	scrollX, scrollY   float32
 	contentW, contentH float32
+	// overX and overY move what it holds past its ends, as a finger pulls
+	// it there and it springs back (touch.go): its own offset, which
+	// clamping to its content leaves alone, and a virtual container's too.
+	overX, overY float32
+	// touch is what it does with fingers beyond presses (touch.go); fx
+	// the effect it paints through (Element.Effect, effect.go).
+	touch *touchExt
+	fx    any // *effectState, whose type apps without effects lack
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
 	owner *reactive.Owner
 	// widget is the state of a widget, as a text input's editor.
@@ -489,8 +497,8 @@ func (e *engine) absRect(id nodeID) Rect {
 		x += pn.x
 		y += pn.y
 		if xe := e.ext[p]; xe != nil {
-			x -= xe.scrollX
-			y -= xe.scrollY
+			x -= xe.scrollX + xe.overX
+			y -= xe.scrollY + xe.overY
 		}
 	}
 	return Rect{x, y, n.w, n.h}

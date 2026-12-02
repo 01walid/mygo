@@ -23,6 +23,10 @@ type Bitmap struct {
 	img       *scene.Image
 	w, h      int
 	pixelated bool
+	// views are the Images showing it, which Update paints again;
+	// videoPix are the pixels a frame of video was converted into.
+	views    []Element
+	videoPix []byte
 }
 
 // NewBitmap converts img.
@@ -204,6 +208,10 @@ func Image(c *Context, src ImageSource) *ImageElement {
 	}
 	el.baseStyle(Style{Width: Length(max(w, 0.01)), Height: Length(max(h, 0.01))})
 	el.Draw(func(p *Painter, r Rect) { p.Image(st.src, r, st.fit) })
+	if b, ok := src.(*Bitmap); ok && b != nil {
+		// Bitmap.Update paints it again.
+		b.views = append(b.views, el)
+	}
 	return &ImageElement{Element: el, st: st}
 }
 
