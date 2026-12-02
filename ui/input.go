@@ -162,6 +162,36 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		return
 	}
 	e.setHover(e.hit(p))
+	e.track(p)
+}
+
+// pointerTracker is a widget that follows the pointer over its element,
+// not only while pressed, as a rich text does over its links: it returns
+// the cursor there, 0 for its element's.
+type pointerTracker interface {
+	pointerOver(x, y float32) Cursor
+}
+
+// track tells the hovered node's widget where the pointer is, if it
+// follows it.
+func (e *engine) track(p Point) {
+	x := e.ext[e.hovered]
+	if x == nil {
+		return
+	}
+	t, ok := x.widget.(pointerTracker)
+	if !ok {
+		return
+	}
+	r := e.absRect(e.hovered)
+	var c Cursor
+	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
+	if c == 0 {
+		e.updateCursor()
+	} else if c != e.cursor {
+		e.cursor = c
+		e.host.setCursor(c)
+	}
 }
 
 // rehover finds what is under the pointer after a frame moved things.
@@ -325,6 +355,11 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	old := e.focused
 	e.focused, e.focusVisible = id, keyboard
 	if old != 0 && e.n(old).flags&flagRemoved == 0 {
+		if x := e.ext[old]; x != nil {
+			if ed, ok := x.widget.(textEditor); ok {
+				handle(ed.blur)
+			}
+		}
 		e.setState(old, stateFocused|stateFocusVisible, false)
 		e.mark(old, dirtyPaint)
 		if x := e.ext[old]; x != nil && x.onFocus != nil {

@@ -53,6 +53,13 @@ func (e *engine) setText(id nodeID, s string) {
 	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
 }
 
+// spanSource is the widget of a text whose runs have fonts of their own:
+// a RichText's.
+type spanSource interface {
+	// spanParams returns the runs, as text.EncodeSpans writes them.
+	spanParams() string
+}
+
 // textStyle is the style a text node shows its text in: its own text
 // properties, then those its ancestors set, then the theme's.
 type textStyle struct {
@@ -63,6 +70,7 @@ type textStyle struct {
 	noWrap    bool
 	lineH     float32
 	underline bool
+	strike    bool
 }
 
 // textStyleOf returns the inherited text style of id.
@@ -99,6 +107,8 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 		if !linesSet && s.MaxLines != 0 && p == id {
 			out.maxLines, linesSet = s.MaxLines, true
 		}
+		out.underline = out.underline || s.Underline
+		out.strike = out.strike || s.Strikethrough
 		if !wrapSet && s.NoWrap {
 			out.noWrap, wrapSet = true, true
 		}
@@ -125,6 +135,11 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	}
 	ts := e.textStyleOf(id)
 	p := text.Params{Text: e.texts[id], Style: ts.ts, NoWrap: ts.noWrap, MaxLines: ts.maxLines}
+	if x := e.ext[id]; x != nil {
+		if s, ok := x.widget.(spanSource); ok {
+			p.Spans = s.spanParams()
+		}
+	}
 	if width < inf {
 		p.Width = width
 	}
@@ -135,7 +150,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		p.Align = text.End
 	}
 	var l *text.Layout
-	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text {
+	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans {
 		// The same text in the same font: its shaping is kept, only its
 		// lines break again.
 		l = e.text.LayoutFrom(tc.l, p)

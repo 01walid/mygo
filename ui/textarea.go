@@ -1,0 +1,51 @@
+package ui
+
+// textAreaStyle is the look of a TextArea: a text input's, with room for
+// a few lines.
+var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
+
+// TextArea returns a field editing value over many lines, which wraps
+// them at its width. It grows with its text, from its MinHeight; give it a
+// Height or a MaxHeight and it scrolls its text instead, keeping the caret
+// in view.
+//
+// It edits as a TextInput does, and more: Enter starts a new line, Up and
+// Down move by lines as they wrap, Page Up and Page Down by what shows,
+// Home and End to the ends of the line (Cmd+Left and Cmd+Right on macOS
+// too), and Cmd+Up and Cmd+Down (Ctrl+Home and Ctrl+End elsewhere) to the
+// ends of the text. A double press selects a word, a triple press a
+// paragraph, and dragging after them goes on by words or paragraphs.
+// Cmd+Enter runs OnSubmit.
+//
+// A key typed lays out again the paragraph it changes alone.
+func TextArea(c *Context, value *Signal[string]) *TextAreaElement {
+	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
+	ed := newTextEdit(c.e, el.id, value, true)
+	return &TextAreaElement{Element: el, ed: ed}
+}
+
+// TextAreaElement is a TextArea.
+type TextAreaElement struct {
+	Element
+	ed *textEdit
+}
+
+// Placeholder shows s while the text area is empty.
+func (t *TextAreaElement) Placeholder(s string) *TextAreaElement {
+	t.ed.setPlaceholder(s)
+	return t
+}
+
+// OnSubmit runs fn when Cmd+Enter is pressed in the text area.
+func (t *TextAreaElement) OnSubmit(fn func()) *TextAreaElement {
+	t.ed.submit = fn
+	return t
+}
+
+// ReadOnly keeps the text from being changed while on is true: it can
+// still be selected, copied and scrolled. It takes a bool, or a
+// function, signal or memo giving one.
+func (t *TextAreaElement) ReadOnly[V BoolValue](v V) *TextAreaElement {
+	t.ed.setReadOnly(v)
+	return t
+}

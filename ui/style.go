@@ -5,7 +5,7 @@ package ui
 // value of every field means "not set", so that a literal names only what
 // it sets and Style.With merges styles field by field. Text properties
 // (Font, FontSize, FontWeight, Italic, TextColor, LineHeight, TextAlign,
-// LetterSpacing) are inherited by the text inside the element, as in CSS.
+// LetterSpacing, Underline, Strikethrough) are inherited by the text inside the element, as in CSS.
 //
 // The window keeps one copy of every distinct style: a thousand rows with
 // the same style share it.
@@ -71,6 +71,9 @@ type Style struct {
 	// NoWrap keeps it on one line per paragraph.
 	MaxLines int
 	NoWrap   bool
+	// Underline and Strikethrough draw lines along the text, as a link's
+	// on hover: Hover: &ui.Style{Underline: true}.
+	Underline, Strikethrough bool
 
 	// The styles merged over this one while the element is hovered,
 	// pressed, has the focus, is disabled or checked, in that order.
@@ -317,6 +320,8 @@ func (s Style) With(o Style) Style {
 		s.MaxLines = o.MaxLines
 	}
 	s.NoWrap = s.NoWrap || o.NoWrap
+	s.Underline = s.Underline || o.Underline
+	s.Strikethrough = s.Strikethrough || o.Strikethrough
 	if o.Hover != nil {
 		s.Hover = o.Hover
 	}
@@ -460,7 +465,7 @@ func styleDiff(a, b *Style) uint32 {
 		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap {
 		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
 	}
-	if a.TextColor != b.TextColor {
+	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||

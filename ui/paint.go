@@ -320,17 +320,38 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	st := e.style(id)
 	l, _, r, _ := st.edges()
 	l2 := e.shape(id, max(n.w-l-r, 0))
-	color := e.tcache[id].color.resolve(e.theme)
-	p.Text(l2, x, y, color)
+	// The style's color as it is now: a new TextColor repaints, and
+	// shapes nothing again.
+	ts := e.textStyleOf(id)
+	if xe := e.ext[id]; xe != nil {
+		if tp, ok := xe.widget.(textPainter); ok {
+			tp.paintText(p, l2, x, y, &ts)
+			return
+		}
+	}
+	p.Text(l2, x, y, ts.color)
+	if ts.underline || ts.strike {
+		p.decorate(l2, x, y, 0, len(l2.Runes), ts.color, ts.underline, ts.strike)
+	}
+}
+
+// textPainter is the widget of a text that paints it itself: a RichText,
+// or a text that can be selected.
+type textPainter interface {
+	paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle)
 }
 
 // Text paints a text laid out with ShapeText at (x, y), in c.
-func (p *Painter) Text(l *text.Layout, x, y float32, c Color) {
+func (p *Painter) Text(l *text.Layout, x, y float32, c Color) { p.glyphs(l, x, y, c, nil) }
+
+// glyphs paints the glyphs of l at (x, y) in c, or in the color colorAt
+// gives the cluster of a glyph, when it gives one.
+func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(cluster int) (Color, bool)) {
 	if l == nil {
 		return
 	}
 	c = c.resolve(p.e.theme)
-	if c.A == 0 {
+	if c.A == 0 && colorAt == nil {
 		return
 	}
 	sys := p.e.text
@@ -338,6 +359,7 @@ func (p *Painter) Text(l *text.Layout, x, y float32, c Color) {
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	start := int32(len(p.s.Glyphs))
 	gc := c.Alpha(p.opacity).scene()
+	base, baseShade := gc, shade
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {
@@ -348,6 +370,16 @@ func (p *Painter) Text(l *text.Layout, x, y float32, c Color) {
 			pen := (x + g.X) * s
 			if g.Object {
 				continue
+			}
+			if colorAt != nil {
+				gc, shade = base, baseShade
+				if sc, ok := colorAt(g.Cluster); ok {
+					rc := sc.resolve(p.e.theme)
+					gc, shade = rc.Alpha(p.opacity).scene(), text.ShadeOf(rc.R, rc.G, rc.B)
+				}
+				if gc.A == 0 {
+					continue
+				}
 			}
 			gi := sys.Glyph(g.Font, g.ID, s, pen, shade, false, true)
 			if !gi.OK {

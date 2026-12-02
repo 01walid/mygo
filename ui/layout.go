@@ -130,6 +130,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 				ch = lh
 			}
 			cw = float32(math.Ceil(float64(cw)))
+		} else if m := e.measurer(id); m != nil {
+			if mx, ok := s.MaxWidth.resolve(maxW); ok && iw < inf {
+				iw = min(iw, max(mx-l-r, 0))
+			}
+			cw, ch = m.measureContent(iw, ih)
 		} else {
 			cw, ch = e.content(id, s, iw, ih)
 		}
@@ -152,6 +157,22 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	n = e.n(id)
 	n.maxW, n.maxH, n.mw, n.mh, n.mpass = maxW, maxH, w, h, e.pass
 	return w, h
+}
+
+// contentMeasurer is a widget that sizes its element's content itself,
+// as a text area does its text, in place of children.
+type contentMeasurer interface {
+	measureContent(maxW, maxH float32) (w, h float32)
+}
+
+// measurer returns the widget of id that sizes its content, if it has
+// one.
+func (e *engine) measurer(id nodeID) contentMeasurer {
+	if x := e.ext[id]; x != nil {
+		m, _ := x.widget.(contentMeasurer)
+		return m
+	}
+	return nil
 }
 
 // content returns the size of the children of id laid out in its content
