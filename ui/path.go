@@ -639,7 +639,14 @@ func (p *Painter) drawPath(f *flatPath, width float32, c Color) {
 		p.pathMask(sum, f, hw, x0, y0, w, h, false, tint)
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
-		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
+		op := scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf}
+		if p.conicPaint != nil {
+			// The gradient spans the path's bounds.
+			op.Rect = scene.Rect{X: minX - hw, Y: minY - hw, W: maxX - minX + 2*hw, H: maxY - minY + 2*hw}
+			op.Opacity = p.opacity
+			p.conic(&op, *p.conicPaint)
+		}
+		p.s.Ops = append(p.s.Ops, op)
 	}
 }
 

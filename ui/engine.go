@@ -61,7 +61,10 @@ type engine struct {
 	cursor       Cursor
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
-	wheel     ScrollEvent
+	wheel ScrollEvent
+	// again are the elements whose drawings asked to paint again in the
+	// next frame (Painter.AnimationFrame).
+	again     []nodeID
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
@@ -284,6 +287,9 @@ func (e *engine) frame(now time.Time) {
 	e.restack = false
 	e.layout()
 	e.paint()
+	if len(e.again) > 0 {
+		e.paintAgain()
+	}
 	e.host.present(e.prev)
 	for _, fn := range e.framed {
 		fn()
