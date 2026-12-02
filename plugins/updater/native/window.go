@@ -1,0 +1,305 @@
+package native
+
+import (
+	"math"
+	"slices"
+
+	"github.com/egoist/mygo/plugins/updater/internal/frontend"
+	"github.com/egoist/mygo/plugins/updater/internal/markdown"
+	"github.com/egoist/mygo/ui"
+)
+
+// window is the update window of a session.
+type window struct {
+	s     frontend.Session
+	texts frontend.Texts
+	icon  *ui.Bitmap // nil without an icon
+
+	// The view the window shows, as of the session's last change: cur but
+	// for its progress, which progress holds, so that the bar moving makes
+	// nothing again. answered is the prompt the user answered, and checked
+	// the checkbox, which each prompt resets.
+	cur      *ui.Signal[frontend.View]
+	progress *ui.Signal[float64]
+	answered int
+	checked  *ui.Signal[bool]
+	// body, aside and buttons are the parts the window's size follows,
+	// and fitted the size last asked of the window for them.
+	body, aside, buttons ui.Element
+	fitted               [2]int
+	// fitter asks the session for a size, from another goroutine, as the
+	// window resizes on the main thread; tests ask at once.
+	fitter func(width, height int)
+	// shown are the buttons of the view, for Enter on one with the focus.
+	shown []shownButton
+}
+
+// shownButton is a button of the view and its element.
+type shownButton struct {
+	el ui.Element
+	b  frontend.Button
+}
+
+// open creates the window of s, which shows at once.
+func open(s frontend.Session) {
+	w := newWindow(s)
+	// Changes made while the window is being created show too.
+	_, changed := s.Current()
+	win := s.NewWindow(ui.View(w.view))
+	go func() {
+		for {
+			select {
+			case <-changed:
+				var v frontend.View
+				v, changed = s.Current()
+				// Signals set off the main thread are posted to it.
+				w.set(v)
+			case <-s.Done():
+				return
+			}
+		}
+	}()
+	frontend.Show(win, s.User())
+}
+
+func newWindow(s frontend.Session) *window {
+	v, _ := s.Current()
+	w := &window{s: s, texts: s.Texts(), answered: -1}
+	w.fitter = func(width, height int) { go s.Fit(width, height) }
+	w.cur = ui.NewSignalFunc(v, sameView)
+	w.progress = ui.NewSignal(v.Progress)
+	w.checked = ui.NewSignal(v.Checked)
+	if png := s.Icon(); png != nil {
+		w.icon, _ = ui.DecodeBitmap(png) // no icon when it is not an image
+	}
+	return w
+}
+
+// set shows v, from any goroutine.
+func (w *window) set(v frontend.View) {
+	ui.Batch(func() {
+		w.cur.Set(v)
+		w.progress.Set(v.Progress)
+	})
+}
+
+// sameView reports whether two views show the same but for their
+// progress.
+func sameView(a, b frontend.View) bool {
+	return a.Prompt == b.Prompt && a.Release == b.Release && a.Title == b.Title && a.Message == b.Message &&
+		a.Detail == b.Detail && a.Bar == b.Bar && a.Checkbox == b.Checkbox && a.Checked == b.Checked &&
+		slices.Equal(a.Buttons, b.Buttons) && sameNotes(a.Notes, b.Notes)
+}
+
+// sameNotes reports whether two views' notes are the same parse: a view
+// changes them only with its prompt.
+func sameNotes(a, b []markdown.Block) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
+}
+
+// The room around the window's content and between its parts, in DIPs, as
+// in the page of package updater.
+const (
+	padTop, padSide, padBottom = 18, 20, 20
+	iconSize, iconGap          = 64, 18
+	footGap                    = 12
+	asideGap                   = 40
+)
+
+// view makes the update window: its parts are made again as the view
+// changes, but for the progress, which its bar follows.
+func (w *window) view(c *ui.Context) {
+	c.SetThemes(theme(ui.LightTheme()), theme(ui.DarkTheme()))
+	w.keys(c)
+	page := ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(padTop, padSide, padBottom, padSide), Gap: footGap}
+	root := ui.Column(c).Style(page)
+	root.Children(func() {
+		ui.Dynamic(c, func() {
+			v := w.cur.Get()
+			ui.Untrack(func() struct{} {
+				if v.Prompt != w.answered {
+					w.checked.Set(v.Checked)
+				}
+				return struct{}{}
+			})
+			w.parts(c, v)
+		})
+	})
+	// The window fits the parts as they are laid out.
+	root.Draw(func(*ui.Painter, ui.Rect) { w.fit() })
+}
+
+// parts makes the parts of the view v.
+func (w *window) parts(c *ui.Context, v frontend.View) {
+	top := ui.Style{Grow: 1, Gap: iconGap, Align: ui.Start}
+	if v.Release {
+		top.Align = ui.Stretch
+	}
+	w.row(c, top).Children(func() {
+		if w.icon != nil {
+			ui.Image(c, w.icon).Style(ui.Style{Width: ui.Px(iconSize), Height: ui.Px(iconSize), NoShrink: true, AlignSelf: ui.Start})
+		}
+		w.body = ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() { w.content(c, v) })
+	})
+	w.shown = w.shown[:0]
+	foot := ui.Style{Gap: 10, NoShrink: true}
+	w.row(c, foot).Children(func() {
+		w.aside = w.row(c, foot).Children(func() { w.makeButtons(c, v, true) })
+		ui.Spacer(c)
+		w.buttons = w.row(c, foot).Children(func() { w.makeButtons(c, v, false) })
+	})
+}
+
+// row makes a row.
+func (w *window) row(c *ui.Context, s ui.Style) ui.Element { return ui.Row(c).Style(s) }
+
+// rem returns size, in parts of the 13 DIPs of the page's text, at the
+// theme's size of text.
+func rem(c *ui.Context, size float32) float32 {
+	base := c.Theme().FontSize
+	if base <= 0 {
+		base = 13
+	}
+	return base * size / 13
+}
+
+// content makes the texts, progress bar, release notes and checkbox of
+// the view.
+func (w *window) content(c *ui.Context, v frontend.View) {
+	small := rem(c, 11)
+	ui.Text(c, v.Title).Style(ui.Style{FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)})
+	if v.Message != "" {
+		ui.Text(c, v.Message).Style(ui.Style{Padding: ui.Pad(0, 0, 6, 0)})
+	}
+	if v.Bar {
+		ui.Box(c).Style(ui.Style{Padding: ui.Pad(6, 0, 4, 0)}).Children(func() {
+			ui.ProgressBar(c, w.progress.Get).Label(v.Title)
+		})
+	}
+	if v.Detail != "" {
+		// All of it, however long: the window grows to fit it, and a
+		// tooltip would cover the title.
+		ui.Text(c, v.Detail).Style(ui.Style{FontSize: small, TextColor: ui.Palette.TextMuted}).Selectable()
+	}
+	if len(v.Notes) > 0 {
+		ui.Column(c).Style(ui.Style{Grow: 1, Padding: ui.Pad(6, 0, 0, 0)}).Children(func() {
+			ui.Text(c, w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: ui.Bold, Padding: ui.Pad(0, 0, 4, 0)})
+			ui.ScrollView(c).Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: ui.Palette.Border,
+				Padding: ui.Pad(8, 12)}).Children(func() {
+				notes(c, v.Notes)
+			})
+		})
+	}
+	if v.Checkbox {
+		w.row(c, ui.Style{Padding: ui.Pad(10, 0, 0, 0)}).Children(func() {
+			ui.Checkbox(c, w.checked, w.texts.AutomaticDownloads)
+		})
+	}
+}
+
+// makeButtons makes the buttons of the view set aside, or the others.
+func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
+	height := float32(math.Round(float64(rem(c, 24))))
+	look := ui.Style{Padding: ui.Pad(0, 14), Height: ui.Px(height), MinWidth: ui.Px(84), NoWrap: true}
+	for _, b := range v.Buttons {
+		if b.Aside != aside {
+			continue
+		}
+		var e ui.Element
+		if b.Default {
+			e = ui.PrimaryButton(c, b.Label).Style(look)
+		} else {
+			e = ui.Button(c, b.Label).Style(look.With(ui.Style{Shadow: ui.Shadow{Y: 1, Blur: 1, Color: ui.RGBA(0, 0, 0, 0.08)}}))
+		}
+		prompt := v.Prompt
+		e.Disabled(b.Disabled).OnClick(func() { w.respond(prompt, b) })
+		w.shown = append(w.shown, shownButton{e, b})
+	}
+}
+
+// keys answers with the button of Escape, and with that of Enter, or the
+// button with the focus.
+func (w *window) keys(c *ui.Context) {
+	press := func(pick func(frontend.Button) bool) {
+		v := w.cur.Peek()
+		for _, b := range v.Buttons {
+			if pick(b) {
+				w.respond(v.Prompt, b)
+				return
+			}
+		}
+	}
+	ui.Shortcut(c, 0, ui.KeyEscape, func() { press(func(b frontend.Button) bool { return b.Cancel }) })
+	ui.Shortcut(c, 0, ui.KeyEnter, func() {
+		for _, sb := range w.shown {
+			if sb.el.Focused() {
+				w.respond(w.cur.Peek().Prompt, sb.b)
+				return
+			}
+		}
+		press(func(b frontend.Button) bool { return b.Default })
+	})
+}
+
+// respond answers the prompt with a button, once: the user's first answer
+// to a prompt counts.
+func (w *window) respond(prompt int, b frontend.Button) {
+	if b.Disabled || w.answered == prompt || prompt != w.cur.Peek().Prompt {
+		return
+	}
+	w.answered = prompt
+	w.s.Respond(prompt, b.Action, w.checked.Peek())
+}
+
+// fit asks for the size the content needs, as laid out: the width of the
+// buttons, and the height of the text.
+func (w *window) fit() {
+	b, a, f := w.body.Bounds(), w.aside.Bounds(), w.buttons.Bounds()
+	if !w.body.Valid() {
+		return
+	}
+	width := padSide + a.W + f.W + padSide
+	if a.W > 0 {
+		width += asideGap
+	}
+	height := padTop + b.H + footGap + max(a.H, f.H) + padBottom
+	if w.icon != nil {
+		height = max(height, padTop+iconSize+footGap+max(a.H, f.H)+padBottom)
+	}
+	size := [2]int{int(math.Ceil(float64(width))), int(math.Ceil(float64(height)))}
+	if size != w.fitted {
+		w.fitted = size
+		w.fitter(size[0], size[1])
+	}
+}
+
+// theme returns the look of the update window, that of the page of
+// package updater, over base.
+func theme(base *ui.Theme) *ui.Theme {
+	t := *base
+	light, dark := frontend.Background()
+	if t.Dark {
+		t.Background = ui.Hex(dark)
+		t.Surface = ui.Hex("#5b5b5f")
+		t.Border = ui.RGBA(255, 255, 255, 0.15)
+		t.Text, t.TextMuted = ui.Hex("#f5f5f7"), ui.Hex("#98989d")
+		t.Accent = ui.Hex("#0a84ff")
+	} else {
+		t.Background = ui.Hex(light)
+		t.Surface = ui.Hex("#ffffff")
+		t.Border = ui.RGBA(0, 0, 0, 0.15)
+		t.Text, t.TextMuted = ui.Hex("#1d1d1f"), ui.Hex("#6e6e73")
+		t.Accent = ui.Hex("#007aff")
+	}
+	black := ui.RGB(0, 0, 0)
+	t.SurfaceHover, t.SurfacePressed = t.Surface.Mix(black, 0.05), t.Surface.Mix(black, 0.1)
+	t.AccentHover, t.AccentPressed = t.Accent.Mix(black, 0.08), t.Accent.Mix(black, 0.16)
+	t.Selection, t.Focus = t.Accent.Alpha(0.25), t.Accent.Alpha(0.55)
+	return &t
+}
+
+// panel is the background of the release notes, and track that of code.
+var (
+	panel = ui.LightDark(ui.Hex("#ffffff"), ui.Hex("#141414"))
+	track = ui.LightDark(ui.RGBA(0, 0, 0, 0.1), ui.RGBA(255, 255, 255, 0.12))
+)
