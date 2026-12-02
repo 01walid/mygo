@@ -353,7 +353,10 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			}
 			continue
 		}
-		if pn.dirty&up == up && pn.dirty&lay == lay {
+		// A group (Show, For, Dynamic) lays out nothing itself: its
+		// parent arranges its children, which clears their bits but not
+		// the group's, which then tell nothing of what is marked above.
+		if pn.dirty&up == up && pn.dirty&lay == lay && pn.kind != kindGroup {
 			break
 		}
 		pn.dirty |= up | lay
