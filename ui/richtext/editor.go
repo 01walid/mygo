@@ -1,0 +1,604 @@
+package richtext
+
+import (
+	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/ui"
+)
+
+// EditorOptions configure an Editor.
+type EditorOptions struct {
+	// Label names the editor to assistive technology; "Rich text" when
+	// empty.
+	Label string
+	// Placeholder shows while the text is empty.
+	Placeholder string
+	// Font is the family of the text, FontSize its size and LineHeight
+	// the height of its lines in ems: what they leave zero takes the
+	// window theme's font and size.
+	Font       string
+	FontSize   float32
+	LineHeight float32
+	// ReadOnly shows the text without letting the user change it: it is
+	// selected and copied, and its links are clicked.
+	ReadOnly bool
+	// NoMarkdown turns off the Markdown shortcuts: "# " at the start of a
+	// paragraph making a heading, **bold** making bold, and the others.
+	NoMarkdown bool
+	// OnChange runs after each edit the user makes in the editor, not
+	// those the app makes through the document: the time to save it.
+	OnChange func()
+	// OnLink opens the URL of a link clicked, instead of the system's
+	// browser.
+	OnLink func(url string)
+	// OnLinkCommand runs for ⌘K (Ctrl+K), as an app asks for the URL of a
+	// link in a popover and sets it with Document.SetLink. Without it,
+	// ⌘K links a selected URL to itself.
+	OnLinkCommand func()
+	// TagStyle styles the runs that carry a Tag, as an app shows mentions
+	// or comments: their TextColor, Background, FontWeight, Italic,
+	// Underline, Strikethrough and Radius (of the background).
+	TagStyle func(tag string) ui.Style
+	// Theme sets how the text looks: colors, code, headings, lists and
+	// quotations. What it leaves zero, and all of it when nil, takes
+	// DefaultTheme's.
+	Theme *Theme
+	// Menu builds the context menu in place of the editor's own.
+	Menu func(m *ui.Menu)
+	// OnKey is asked about a key pressed in the editor before the editor
+	// acts on it, as an app's popup over the text (a list of completions)
+	// takes the arrows, Enter and Escape: true takes the key, and the
+	// editor does nothing with it.
+	OnKey func(key ui.Key, mods ui.Modifiers) bool
+	// HideMarker is given the style of a paragraph of a list and reports
+	// whether the editor leaves its marker (a bullet, a number or a
+	// task's box) unpainted, as an app draws the markers of some lists
+	// itself. The marker's room is kept, and a click on a task's box
+	// still checks it.
+	HideMarker func(style ParagraphStyle) bool
+}
+
+// rowKey is a row of the editor's list: a paragraph, by its id, shown as
+// text or as an attachment's element.
+type rowKey struct {
+	id    uint64
+	block bool
+}
+
+// editor is the state of an Editor: the text it shows, which follows its
+// document, the layouts of the paragraphs it showed and moved through, an
+// input method's composition, and what the pointer does.
+type editor struct {
+	doc  *Document
+	opts EditorOptions
+	c    *ui.Context
+	ts   *text.System
+	list *ui.ListElement[rowKey, rowKey]
+	el   ui.Element
+	// items are the list's rows, one a paragraph.
+	items *ui.Signal[[]rowKey]
+
+	look    look
+	lookGen uint32
+	theme   *ui.Theme
+
+	// text is the text shown, of the document's version; ids are its
+	// paragraphs' ids in order, and where finds a paragraph by its id.
+	text       Text
+	version    uint64
+	selVersion uint64
+	ids        []uint64
+	where      map[uint64]int
+	// paras are the views of the paragraphs, those of the rows made in
+	// rows, by id.
+	paras map[uint64]*paraView
+	rows  map[uint64]*paraView
+	// width is the width the rows are laid out at.
+	width float32
+
+	// The selection, as the document has it, and the caret's edge where
+	// two places are one offset; the x Up and Down keep.
+	anchor, caret int
+	affinity      text.Affinity
+	desiredX      float32
+	hasDesired    bool
+	focused       bool
+	reveal        bool
+	// An input method's composition at the caret, its caret composeCaret
+	// runes in; imeBase is the start of the paragraph input methods last
+	// read.
+	compose      string
+	composeCaret int
+	imeBase      int
+
+	// The pointer: a drag selecting by runes, words or paragraphs, from
+	// where it started; a link pressed.
+	dragging  bool
+	dragUnit  int
+	dragStart [2]int
+	pressLink string
+	pressAt   ui.Point
+
+	numbers   map[int]int
+	numbersOf Text
+	tables    []tableSpan
+	natural   map[uint64]naturalCells
+
+	// stats counts the paragraphs laid out and painted, for tests.
+	stats struct{ laid, painted int }
+}
+
+// editorStyle is the look of an Editor, and baseEditorStyle that of an
+// EditorBase.
+var (
+	baseEditorStyle = ui.Style{Overflow: ui.Scroll, Grow: 1, Padding: ui.Pad(0), Cursor: ui.CursorText, MinHeight: 40}
+	editorStyle     = baseEditorStyle.With(ui.Style{
+		Background: ui.Palette.Background, BorderWidth: 1, BorderColor: ui.Palette.Border, Radius: 6,
+		Focused: &ui.Style{BorderColor: ui.Palette.Accent},
+	})
+	rowStyle = ui.Style{Direction: ui.Vertical, Align: ui.Stretch, Padding: ui.Pad(0), Gap: 0}
+)
+
+// Editor returns an editor of doc's attributed text, as NSTextView edits
+// attributed text: bold, italic, underline, strikethrough, code, fonts,
+// sizes and colors, links, headings, lists, tasks, quotations, blocks of
+// code, tables, alignment and attachments, with the shortcuts of word
+// processors (⌘B, ⌘I, ⌘U, ⌘K, ⇧⌘7, ⇧⌘8, ⌘], …), undo of formats with the
+// text, rich copy and paste, and input methods composing in the typing
+// attributes:
+//
+//	doc := richtext.NewDocument(richtext.NewText("Hello"))
+//	richtext.Editor(c, doc, richtext.EditorOptions{OnChange: func() { app.save(doc.Text()) }}).
+//		Style(ui.Style{Grow: 1})
+//
+// A toolbar formats the selection through doc (doc.ToggleBold,
+// doc.SetHeading, …) and shows its formats with doc.Formatting, which a
+// binding follows. Each paragraph is a row of a virtual list: only the
+// paragraphs in view are laid out and painted, and typing in one lays
+// out and paints that one alone, so a long document edits as a short one.
+//
+// It grows to the room its parent leaves, and scrolls.
+func Editor(c *ui.Context, doc *Document, options ...EditorOptions) ui.Element {
+	return build(c, doc, options, true)
+}
+
+// EditorBase returns an Editor without padding, background, border or
+// corners, for an editor of the app's own look.
+func EditorBase(c *ui.Context, doc *Document, options ...EditorOptions) ui.Element {
+	return build(c, doc, options, false)
+}
+
+func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) ui.Element {
+	if doc == nil {
+		panic("richtext: Editor requires a non-nil Document")
+	}
+	ed := &editor{doc: doc, c: c, ts: text.Shared(), paras: map[uint64]*paraView{}, rows: map[uint64]*paraView{},
+		affinity: text.Downstream}
+	if len(options) > 0 {
+		ed.opts = options[0]
+	}
+	ed.setLook()
+	doc.lock()
+	doc.unlock()
+	ed.text, ed.version, ed.selVersion = doc.text, doc.version, doc.selVersion
+	ed.anchor, ed.caret = doc.anchor, doc.caret
+	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
+	ed.list = ui.List(c, ed.items, func(k rowKey) rowKey { return k }, ed.mount).
+		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle)
+	el := ed.list.Element
+	ed.el = el
+	st := baseEditorStyle
+	if styled {
+		st = editorStyle
+		th := &ed.look.Theme
+		st.Padding = ui.Pad(th.Padding[1], th.Padding[0])
+	}
+	el.BaseStyle(st)
+	label := ed.opts.Label
+	if label == "" {
+		label = "Rich text"
+	}
+	el.Role(ui.RoleTextField).Label(label)
+	if !ed.opts.ReadOnly {
+		el.TextClient(ed)
+	}
+	el.Focusable().OnKey(ed.key).OnPointer(ed.pointer).OnFocus(func(on bool) {
+		ed.focused = on
+		if !on {
+			ed.dragging = false
+			ed.endCompose()
+		}
+		ed.refresh()
+	})
+	if ed.opts.Menu != nil {
+		el.ContextMenu(ed.opts.Menu)
+	} else {
+		el.ContextMenu(ed.menu)
+	}
+	// The editor follows its document.
+	ui.Effect(func() {
+		doc.track()
+		ui.Untrack(func() struct{} { ed.sync(); return struct{}{} })
+	})
+	return el
+}
+
+// setLook sets how the text looks, from the editor's options and the
+// window's theme, and reports whether it changed.
+func (ed *editor) setLook() bool {
+	t := ed.c.Theme()
+	if t == ed.theme && ed.lookGen != 0 {
+		return false
+	}
+	ed.theme = t
+	family, size := ed.opts.Font, ed.opts.FontSize
+	if family == "" {
+		family = t.Font
+	}
+	if size <= 0 {
+		size = t.FontSize
+	}
+	if size <= 0 {
+		size = 14
+	}
+	def := defaultTheme()
+	th := resolve(ed.opts.Theme, &def)
+	lk := look{Theme: th, family: family, size: size, lineH: ed.opts.LineHeight, indent: size * th.Indent, tags: ed.opts.TagStyle}
+	if ed.lookGen != 0 && lk.family == ed.look.family && lk.size == ed.look.size {
+		return false
+	}
+	ed.look = lk
+	ed.lookGen++
+	return true
+}
+
+// rowKeys returns the rows of the text shown.
+func (ed *editor) rowKeys() []rowKey {
+	t := ed.text
+	n := t.ParagraphCount()
+	keys := make([]rowKey, 0, n)
+	ed.ids = ed.ids[:0]
+	seqEach(t.seq(), 0, func(_ int, p *richPara) bool {
+		keys = append(keys, rowKey{id: p.id, block: blockAttachment(p) != nil})
+		ed.ids = append(ed.ids, p.id)
+		return true
+	})
+	ed.where = nil
+	return keys
+}
+
+// index returns the index of the paragraph of id in the text shown.
+func (ed *editor) index(id uint64) (int, bool) {
+	if ed.where == nil {
+		ed.where = make(map[uint64]int, len(ed.ids))
+		for i, x := range ed.ids {
+			ed.where[x] = i
+		}
+	}
+	i, ok := ed.where[id]
+	return i, ok
+}
+
+// mount makes the row of a paragraph, as it comes into view.
+func (ed *editor) mount(c *ui.Context, k rowKey, r ui.ListRow) {
+	el := r.Element()
+	pv := ed.paras[k.id]
+	if pv == nil {
+		pv = &paraView{id: k.id, shown: paintKey{caret: -1}}
+		ed.paras[k.id] = pv
+	}
+	pv.el = el
+	ed.rows[k.id] = pv
+	ui.OnCleanup(func() {
+		if ed.rows[k.id] == pv {
+			delete(ed.rows, k.id)
+			delete(ed.paras, k.id)
+		}
+		pv.el = ui.Element{}
+	})
+	el.OnPointer(ed.pointer)
+	if k.block {
+		if i, ok := ed.index(k.id); ok {
+			if at := blockAttachment(seqAt(ed.text.seq(), i)); at != nil {
+				at.Element(c, ed.width)
+			}
+		}
+		el.Draw(func(p *ui.Painter, r ui.Rect) { ed.drawBlock(k.id, p, r) })
+		return
+	}
+	el.Measure(func(maxW, maxH float32) (float32, float32) { return ed.measure(k.id, maxW) })
+	el.Draw(func(p *ui.Painter, r ui.Rect) { ed.draw(k.id, p, r) })
+}
+
+// measure lays paragraph id out at width, and returns its size.
+func (ed *editor) measure(id uint64, width float32) (float32, float32) {
+	if ed.setLook() {
+		ed.paras = map[uint64]*paraView{}
+		for id, pv := range ed.rows {
+			ed.paras[id] = pv
+			pv.t = nil
+		}
+	}
+	if width < 1e29 {
+		ed.width = width
+	}
+	i, ok := ed.index(id)
+	if !ok {
+		return width, 0
+	}
+	pv := ed.view(i, width)
+	return width, pv.h
+}
+
+// drawBlock paints the selection over a paragraph that shows an
+// attachment's element.
+func (ed *editor) drawBlock(id uint64, p *ui.Painter, r ui.Rect) {
+	i, ok := ed.index(id)
+	if !ok {
+		return
+	}
+	pv := ed.paras[id]
+	if pv != nil {
+		pv.shown = ed.paintKeyOf(i, pv)
+		if pv.shown.selA < pv.shown.selB {
+			p.Fill(r, ed.look.Selection, 6)
+		}
+	}
+}
+
+// sync gets the editor in step with its document: the rows of the
+// paragraphs that came or went, the layouts of those that changed, and
+// what the selection paints.
+func (ed *editor) sync() {
+	d := ed.doc
+	d.lock()
+	defer d.unlock()
+	if d.version != ed.version {
+		old := ed.text
+		c, _, ok := d.since(ed.version)
+		ed.text, ed.version = d.text, d.version
+		same := ok && old.ParagraphCount() == ed.text.ParagraphCount() && len(ed.ids) == ed.text.ParagraphCount()
+		if same {
+			// The paragraphs the change touched keep their ids, and their
+			// rows: only those laid out anew.
+			pa, pz := ed.text.paraAt(c.start), ed.text.paraAt(c.newEnd)
+			seqEach(ed.text.seq(), pa, func(i int, p *richPara) bool {
+				x := ed.ids[i]
+				if x != p.id || (blockAttachment(p) != nil) != ed.isBlock(x) {
+					same = false
+				}
+				return same && i < pz
+			})
+		}
+		if !same {
+			ed.items.Set(ed.rowKeys())
+		}
+		if ed.compose != "" && ed.caret > ed.text.Len() {
+			ed.compose = ""
+		}
+	}
+	n := ed.text.Len()
+	ed.anchor, ed.caret = max(0, min(d.anchor, n)), max(0, min(d.caret, n))
+	if d.selVersion != ed.selVersion {
+		// The app set the selection.
+		ed.selVersion = d.selVersion
+		ed.affinity = text.Downstream
+		ed.hasDesired = false
+		ed.compose = ""
+		ed.reveal = true
+	}
+	ed.refresh()
+}
+
+// isBlock reports whether the row of paragraph id shows an element.
+func (ed *editor) isBlock(id uint64) bool {
+	if pv := ed.rows[id]; pv != nil {
+		return pv.block
+	}
+	for _, k := range ed.items.Peek() {
+		if k.id == id {
+			return k.block
+		}
+	}
+	return false
+}
+
+// refresh lays out anew the rows whose paragraphs changed, paints those
+// whose selection, caret or focus did, and scrolls the caret into view
+// when asked.
+func (ed *editor) refresh() {
+	for id, pv := range ed.rows {
+		if pv.t == nil && !pv.block || !pv.el.Valid() {
+			continue
+		}
+		i, ok := ed.index(id)
+		if !ok {
+			continue
+		}
+		para := seqAt(ed.text.seq(), i)
+		if !pv.block && ed.keyOf(i, para, pv.key.width) != pv.key {
+			pv.el.Relayout()
+			continue
+		}
+		if ed.paintKeyOf(i, pv) != pv.shown {
+			pv.el.Repaint()
+		}
+	}
+	if ed.reveal && ed.width > 0 {
+		ed.reveal = false
+		i := ed.caretPara()
+		pv := ed.view(i, ed.width)
+		if pv.block {
+			ed.list.Reveal(i, 0, max(pv.h, 1))
+		} else {
+			_, cy, ch := ed.caretIn(i, pv)
+			ed.list.Reveal(i, pv.above+cy, max(ch, 1))
+		}
+	}
+	// Views kept for the keys, of paragraphs out of view, go now and then.
+	if len(ed.paras) > 2*len(ed.rows)+64 {
+		for id, pv := range ed.paras {
+			if ed.rows[id] != pv {
+				delete(ed.paras, id)
+			}
+		}
+	}
+}
+
+// selection returns the selection, from its start to its end.
+func (ed *editor) selection() (int, int) {
+	return min(ed.anchor, ed.caret), max(ed.anchor, ed.caret)
+}
+
+// caretPara returns the paragraph of the caret.
+func (ed *editor) caretPara() int { return ed.text.paraAt(ed.caret) }
+
+// composing returns the composition's start and length in paragraph i,
+// or -1.
+func (ed *editor) composing(i int) (int, int) {
+	if ed.compose == "" || ed.caretPara() != i {
+		return -1, 0
+	}
+	return ed.caret - ed.text.paraStart(i), len([]rune(ed.compose))
+}
+
+// display returns where rune local of paragraph i is among the runes it
+// shows, the composition in them.
+func (ed *editor) display(i, local int) int {
+	if cl, n := ed.composing(i); cl >= 0 && local > cl {
+		return local + n
+	}
+	return local
+}
+
+// undisplay returns the rune of paragraph i shown at display rune d.
+func (ed *editor) undisplay(i, d int) int {
+	cl, n := ed.composing(i)
+	switch {
+	case cl < 0 || d <= cl:
+		return d
+	case d < cl+n:
+		return cl
+	}
+	return d - n
+}
+
+// displayLen returns how many runes paragraph i shows.
+func (ed *editor) displayLen(i int, pv *paraView) int {
+	n := seqAt(ed.text.seq(), i).n
+	if cl, cn := ed.composing(i); cl >= 0 {
+		n += cn
+	}
+	return n
+}
+
+// caretIn returns where the caret is in paragraph i's text: in what is
+// composed, at the composition's caret.
+func (ed *editor) caretIn(i int, pv *paraView) (x, y, h float32) {
+	local := ed.caret - ed.text.paraStart(i)
+	d := ed.display(i, local)
+	if cl, _ := ed.composing(i); cl >= 0 {
+		d = cl + ed.composeCaret
+	}
+	x, y, h = pv.t.caretAt(text.CaretPosition{Index: d, Affinity: ed.affinity})
+	if h <= 0 {
+		_, _, h = ed.ts.Metrics(ed.look.paraStyle(pv.key.style))
+	}
+	return x, y, h
+}
+
+// caretRect returns the caret's box in the window, as last laid out.
+func (ed *editor) caretRect() ui.Rect {
+	i := ed.caretPara()
+	id := seqAt(ed.text.seq(), i).id
+	pv := ed.rows[id]
+	if pv == nil || !pv.el.Valid() || pv.t == nil {
+		b := ed.el.Bounds()
+		return ui.Rect{X: b.X, Y: b.Y, W: 1, H: ed.look.size}
+	}
+	b := pv.el.Bounds()
+	if pv.block {
+		return ui.Rect{X: b.X, Y: b.Y, W: 1, H: b.H}
+	}
+	x, y, h := ed.caretIn(i, pv)
+	return ui.Rect{X: b.X + pv.left + x, Y: b.Y + pv.above + y, W: 1, H: h}
+}
+
+// hit returns the place in the text at p, in the window.
+func (ed *editor) hit(p ui.Point) (int, text.Affinity) {
+	var best *paraView
+	var bestB ui.Rect
+	var above, below *paraView
+	var aboveB, belowB ui.Rect
+	for _, pv := range ed.rows {
+		if !pv.el.Valid() {
+			continue
+		}
+		b := pv.el.Bounds()
+		switch {
+		case p.Y >= b.Y && p.Y < b.Y+b.H:
+			best, bestB = pv, b
+		case p.Y < b.Y && (below == nil || b.Y < belowB.Y):
+			below, belowB = pv, b
+		case p.Y >= b.Y+b.H && (above == nil || b.Y > aboveB.Y):
+			above, aboveB = pv, b
+		}
+	}
+	y := p.Y
+	switch {
+	case best != nil:
+	case above != nil && below != nil:
+		best, bestB = below, belowB
+		y = belowB.Y
+	case above != nil:
+		best, bestB = above, aboveB
+		y = aboveB.Y + aboveB.H - 1
+	case below != nil:
+		best, bestB = below, belowB
+		y = belowB.Y
+	default:
+		return 0, text.Downstream
+	}
+	i, ok := ed.index(best.id)
+	if !ok {
+		return 0, text.Downstream
+	}
+	ps := ed.text.paraStart(i)
+	if best.block {
+		if p.X < bestB.X+bestB.W/2 {
+			return ps, text.Downstream
+		}
+		return ps + seqAt(ed.text.seq(), i).n, text.Downstream
+	}
+	if best.t == nil {
+		ed.view(i, bestB.W)
+	}
+	pos := best.t.positionAt(p.X-bestB.X-best.left, y-bestB.Y-best.above)
+	return ps + ed.undisplay(i, pos.Index), pos.Affinity
+}
+
+// setSel selects from anchor to caret, as the user did: the document
+// takes it, forgetting the typing attributes set at the caret.
+func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
+	d := ed.doc
+	n := ed.text.Len()
+	anchor, caret = max(0, min(anchor, n)), max(0, min(caret, n))
+	d.lock()
+	if d.anchor != anchor || d.caret != caret {
+		d.anchor, d.caret = anchor, caret
+		d.typing = nil
+		d.coalesce = false
+	}
+	d.unlock()
+	ed.anchor, ed.caret, ed.affinity = anchor, caret, affinity
+	ed.reveal = true
+	ed.refresh()
+}
+
+// moveTo puts the caret at i, extending the selection or not.
+func (ed *editor) moveTo(i int, affinity text.Affinity, extend bool) {
+	anchor := i
+	if extend {
+		anchor = ed.anchor
+	}
+	ed.setSel(anchor, i, affinity)
+}

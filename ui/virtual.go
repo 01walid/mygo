@@ -128,6 +128,10 @@ type virtual[T any, K comparable] struct {
 	// shows it), -1 for none.
 	want      int
 	wantAlign Align
+	// wantPart, when set, shows the part of row want from wantY down,
+	// wantH high, rather than the row (reveal).
+	wantPart     bool
+	wantY, wantH float32
 	// stale says the items changed since the rows were placed.
 	stale bool
 
@@ -278,7 +282,7 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 // shows it at the top, End at the bottom, Center in the middle, and 0 as
 // little scrolling as shows it.
 func (v *virtual[T, K]) show(i int, align Align) {
-	v.want, v.wantAlign = i, align
+	v.want, v.wantAlign, v.wantPart = i, align, false
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
 
@@ -465,9 +469,13 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.anchor = max(0, min(v.anchor, v.n-1))
 	}
 	if v.want >= 0 && v.want < v.n {
-		v.scrollTo(v.want, v.wantAlign, l, t)
+		if v.wantPart {
+			v.showPart(v.want, v.wantY, v.wantH, t)
+		} else {
+			v.scrollTo(v.want, v.wantAlign, l, t)
+		}
 	}
-	v.want = -1
+	v.want, v.wantPart = -1, false
 	v.pass++
 	gap := float64(v.gap)
 	H := float64(h)
@@ -573,6 +581,39 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 		}
 	}
+}
+
+// showPart scrolls when the rows are next placed to show the part of row
+// i from y down, h high, as little as shows it: a caret in a row taller
+// than the view.
+func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
+	H := float64(v.h)
+	gap := float64(v.gap)
+	top := v.top(i) - v.top(v.anchor) - v.off
+	if row := v.rows[v.keyOf(v.at(i))]; row != nil && row.pass != 0 && v.fixed == 0 {
+		top = float64(v.e.n(row.node).y - t)
+	}
+	a, b := top+float64(y), top+float64(y+h)
+	switch {
+	case a < 0:
+		v.anchor, v.off = i, max(float64(y), 0)
+	case b > H:
+		// Its bottom at the view's, the rows above measured as they come.
+		acc := float64(y + h)
+		j := i
+		for acc < H && j > 0 {
+			j--
+			if v.fixed > 0 {
+				acc += float64(v.fixed) + gap
+			} else if row := v.row(j); row != nil {
+				acc += float64(v.size(row)) + gap
+			}
+		}
+		v.anchor, v.off = j, max(acc-H, 0)
+	default:
+		return
+	}
+	v.keyed = false
 }
 
 // scrollTo moves the anchor to show row i at align.

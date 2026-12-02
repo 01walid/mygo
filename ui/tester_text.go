@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/transfer"
+)
 
 // ClickCount presses and releases the pointer at p as the clicks-th click
 // in a row: 2 for a double click, 3 for a triple click.
@@ -27,7 +30,18 @@ func (t *Tester) TextInputState() platform.TextInputState { return t.h.input }
 func (t *Tester) Clipboard() string { return t.h.clip.text }
 
 // SetClipboard puts s on the Tester's clipboard.
-func (t *Tester) SetClipboard(s string) { t.h.clip.text = s }
+func (t *Tester) SetClipboard(s string) { t.h.clip.WriteText(s) }
+
+// ClipboardData returns what the Tester's clipboard holds, in every
+// format.
+func (t *Tester) ClipboardData() transfer.Data {
+	d, _ := t.h.clip.ReadData(nil)
+	return d
+}
+
+// SetClipboardData puts data on the Tester's clipboard, as another app
+// copying it.
+func (t *Tester) SetClipboardData(d transfer.Data) { t.h.clip.WriteData(d, false, nil) }
 
 // OpenedURLs returns the URLs that links opened, in order.
 func (t *Tester) OpenedURLs() []string { return t.h.opened }
