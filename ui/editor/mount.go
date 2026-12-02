@@ -441,6 +441,16 @@ func (ed *editor) followOptions() {
 		ed.optsKey = k
 		ed.lookGen++
 	}
+	if (ed.o.cursorShape == CursorNone) != ed.noCursor {
+		// The carets go or come back: their blinking with them.
+		ed.noCursor = ed.o.cursorShape == CursorNone
+		if ed.noCursor {
+			ed.stopBlink()
+		} else if ed.focused {
+			ed.caretsOn = true
+			ed.startBlink()
+		}
+	}
 }
 
 // optionsKey hashes the options that change how every row looks.

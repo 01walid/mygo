@@ -274,8 +274,10 @@ type editor struct {
 	rowX    float32
 	unwatch func()
 	// caretsOn says the carets show, as they blink; blinkGen counts the
-	// blinks started, blinkCancel stops the one running.
+	// blinks started, blinkCancel stops the one running; noCursor is
+	// whether the options last said CursorNone.
 	caretsOn    bool
+	noCursor    bool
 	blinkGen    int
 	blinkCancel func()
 	laterSet    bool
