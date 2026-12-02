@@ -103,6 +103,16 @@ type testClipboard struct {
 func (c *testClipboard) ReadText() string   { return c.text }
 func (c *testClipboard) WriteText(s string) { c.text, c.data = s, transfer.Data{} }
 
+func (c *testClipboard) Formats() []transfer.Format {
+	if f := c.data.Formats(); len(f) > 0 {
+		return f
+	}
+	if c.text != "" {
+		return []transfer.Format{transfer.Text}
+	}
+	return nil
+}
+
 func (c *testClipboard) ReadData(formats []transfer.Format) (transfer.Data, error) {
 	if len(c.data.Formats()) == 0 {
 		if c.text == "" {

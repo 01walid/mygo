@@ -27,7 +27,7 @@ func main() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title: "Terminal",
 			Content: ui.View(func(c *ui.Context) {
-				terminal.View(c, term).Fill().AutoFocus()
+				terminal.View(c, term).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Focus()
 			}),
 		})
 		win.OnClosed(func() { term.Close() })
@@ -569,8 +569,8 @@ The terminal's methods are safe from any goroutine:
   `Text` (the screen and its scrollback) read the terminal.
 - `HoveredLink` returns the link Command (Control elsewhere) is held over
   in the view, as `OpenLink` takes it, whether it is a file path, and the
-  rectangle of its cells relative to the view: read it after `View` to
-  show a preview of the link over the view.
+  rectangle of its cells relative to the view; `Options.OnHoverLink`
+  tells it as it changes, to show a preview of the link over the view.
 - `SetFont` and `SetTheme` change the font and the colors; `SetFont` also
   sets the size a zoom resets to, and drops the zoom.
 - `Resize` sets the size of a terminal no view shows, and `Snapshot`
@@ -732,7 +732,10 @@ func TestShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := ui.NewTester(func(c *ui.Context) { terminal.View(c, term).Fill().AutoFocus() }, 640, 400)
+	tt := ui.NewTester(func(c *ui.Context) {
+		terminal.View(c, term).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Focus()
+	}, 640, 400)
+	tt.Frame() // the view refreshes from what it laid out
 	tt.Type("echo hello")
 	tt.Key(0, ui.KeyEnter)
 	for !strings.Contains(term.Text(), "\nhello") {

@@ -109,7 +109,8 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	root.Placer(&diffPlacer{d})
 	// The wheel over what is over the lines, as a separator, scrolls the
 	// diff.
-	root.OnScroll(func(dx, dy float32) bool {
+	root.OnScroll(func(ev ui.ScrollEvent) bool {
+		dx, dy := ev.Distance()
 		if d.eds[1].c == nil {
 			return false
 		}

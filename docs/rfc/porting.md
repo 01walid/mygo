@@ -219,6 +219,88 @@ text area that lays out only the paragraphs in view).
   the web page window (`window.go`, `page.html`) goes. The bridge
   between the updater and its window, `internal/frontend`, stays.
 
+## The plugins of native UI
+
+Ported, with their examples and tests: `plugins/terminal`
+(`examples/terminal`), `plugins/loading` (`examples/loading`),
+`plugins/sfsymbols` (`examples/sf-symbols`), `plugins/updater/native`,
+`plugins/game` with `plugins/game/gamepad` (`examples/farm`).
+
+How they are built:
+
+- **terminal**: the view is an element per row of the grid (a `For` over
+  the rows' indices, each covering the view and painting its band), an
+  overlay (the composition, the scroll bar) and the root (background,
+  padding). The reader goroutine posts a refresh (`Context.Post`), which
+  reads the render state on the main thread as the old paint did and
+  repaints the rows that changed: made anew or moved, the cursor's old
+  and new rows, the selection's (in the rows' keys), the search's matches
+  and the hovered link's; images repaint every row. The blink, a
+  synchronized update's second, the autoscroll and the search's steps
+  wait on the window's clock (`Context.After`). Input: `TextClient` for
+  text, compositions, key releases (Kitty's), the Edit menu's commands
+  and the pointer's shape; `OnKey`, `OnPointer`, `OnPointerMove`,
+  `OnScroll`, `ContextMenu` (empty, doing `RightClick`'s action or
+  reporting the press to a program that takes the mouse), `OnFileDrop`;
+  the clipboard's prompt is an `AlertDialog` in a `Dynamic`. Budgets
+  (budget_test.go): a row written makes and paints that row alone, lays
+  out nothing and runs no binding; a blink paints the cursor's row; a
+  line scrolling in makes one row; idle does nothing. All of the old tests
+  run on `ui.Tester` through an adapter (helpers_test.go).
+- **loading**: each indicator is an element whose `Draw` paints it at the
+  frame's time and calls `Painter.AnimationFrame` while it moves: a frame
+  paints the indicator and its ancestors, runs no binding and lays out
+  nothing (a budget for all 29). Flip's turn in perspective is a
+  projective `ui.Matrix`; Comet and Radar fill with conic gradients.
+  `Options.Paused` is a `func() bool`, read in an effect.
+- **sfsymbols**: `Symbol` is an element whose `Draw` tints the system's
+  symbol in its color as the theme shows it (`Color.In`).
+- **updater/native**: the session's view is a signal its goroutine sets;
+  the parts are made again per prompt (`Dynamic`) and the progress bar
+  follows a signal of its own (a budget: progress makes nothing). The
+  window fits the parts from its `Draw`, after layout. Its look is a pair
+  of themes the window follows the appearance with (`SetThemes`).
+- **game**: `View` is an element whose `Draw` runs the steps due and
+  draws, painting again each frame; keys by `OnKey`/`OnKeyUp` and
+  `KeyEvent.Physical`; the camera's transform is a `ui.Matrix`.
+
+Engine additions for them: `Element.OnScroll` (`ScrollEvent`, the
+platform's deltas, precise and momentum, and the modifiers),
+`Element.OnKeyUp`, `KeyEvent.Physical`, key releases and an optional
+`KeyReleased` on a `TextClient`, `Context.Modifiers` (and pointer
+trackers told again as the modifiers change), `Context.SetThemes`,
+`Clipboard.Formats`, `Color.In`; for drawing, `Font`, `Shape`, `Glyph`
+and `Painter.Glyphs` (glyphs placed one by one), `Painter.ImageRegion`,
+`Painter.AnimationFrame`, `Now`, `ReduceMotion`, `Painter.Transform`
+with `Matrix` (paths now follow a painter's transform too),
+`GradientStop`, `ConicGradient` and `Painter.FillPathConicGradient`; on
+`Tester`: `Wheel`, `KeyUp`, `KeyPress`, `KeyRelease`, `HoldModifiers`,
+`SetDark`. counter-native's release build grew by 448 bytes with them
+(8,666,354 to 8,666,802): 112 for the scroll event kept for OnScroll and
+pointer trackers told of the modifiers, 160 for the frame's check of
+drawings asking to paint again and paths' transforms and paint, 48 for
+the themes a window follows, 128 for KeyEvent.Physical; examples/hello
+did not change.
+
+Left of them: the terminal's pointer shape following a program's OSC 22
+change or Command pressed while the pointer rests and nothing else
+changes until it moves (the modifiers re-track it, a program's shape
+waits for a move); the window losing the keyboard does not end a
+selection drag (a canceled press does); a right press reported to a
+program that takes the mouse goes with its release at once, from the
+context menu's request; an input method's dead key after Option as Alt
+cannot be refused, only ignored; scrolling still paints every row that
+moved rather than replaying their ops translated. The loading
+indicators' reduced motion is read as they paint: one at rest does not
+start moving when the preference changes until it paints again. The
+updater window lays out left to right in right-to-left languages (rows
+have no reverse direction yet), shows an unknown progress as an empty
+bar (no indeterminate `ProgressBar`), its notes' links are not reached
+by Tab, and its notes' code blocks clip rather than scroll sideways. The
+farm's sprites take no tint (images have none in the scene): the night
+is a shade over the world. `Input.Focused` turns false when another
+element takes the keyboard, not when the window loses it.
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
@@ -326,7 +408,7 @@ they shrink, and Reduce Motion for the fade; a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
-orientation; the paths' gradients, transforms, clip paths and the CPU
+orientation; the paths' linear and radial gradients, clip paths and the CPU
 layers the old atlas spilled into; a frame clock for animations (the
 examples tick with `After`).
 
@@ -384,8 +466,7 @@ To port, in waves:
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
    radii, shadows, materials.
 3. The subpackages (`ui/mobile`, `ui/video`, `ui/shader`),
-   the plugins (`game`, `glass`, `loading`, `render`, `sfsymbols`,
-   `terminal`, `updater/native`), the other examples, `benchmarks/mygo`,
+   the plugins (`glass`, `render`), the other examples, `benchmarks/mygo`,
    `internal/inputlatency`, `website/docs-demo`, the tests of package
    `mygo` that show native UI, `internal/e2e`'s native UI tests and its
    harness (`e2e_test.go`), `mygo vet`'s and `mygo migrate-ui`'s checks

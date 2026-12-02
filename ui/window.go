@@ -114,10 +114,14 @@ func (e *engine) systemTheme() {
 	if !ok || h.conn.IsDark == nil {
 		return
 	}
+	light, dark := lightTheme, darkTheme
+	if e.themes[0] != nil {
+		light, dark = e.themes[0], e.themes[1]
+	}
 	if h.conn.IsDark() {
-		e.setTheme(darkTheme)
+		e.setTheme(dark)
 	} else {
-		e.setTheme(lightTheme)
+		e.setTheme(light)
 	}
 }
 

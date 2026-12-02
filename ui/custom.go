@@ -201,20 +201,6 @@ func (el Element) Remove() {
 	}
 }
 
-// OnScroll runs fn with the wheel and trackpad scrolling over the
-// element, in DIPs, before the scroll containers around it: fn reports
-// whether it scrolled, and the containers scroll when it did not, as
-// at its ends.
-func (el Element) OnScroll(fn func(dx, dy float32) bool) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onScroll = fn
-	}
-	return el
-}
-
-// Modifiers returns the modifier keys held, as of the last input event.
-func (c *Context) Modifiers() Modifiers { return c.e.mods }
-
 // Access has fn tell assistive technology more of the element as it
 // reads the window, after what its role, label and state tell: a code
 // editor's text, its selection and where its lines show (Value,

@@ -97,6 +97,11 @@ type Painter struct {
 	// copying says the painter paints a copy of an element elsewhere, as
 	// one a drag shows under the pointer.
 	copying bool
+	// at is the element whose Draw function paints.
+	at nodeID
+	// conicPaint is the gradient a path fills with
+	// (FillPathConicGradient), nil for its color.
+	conicPaint *ConicGradient
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -253,6 +258,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.fill(box, st.Radius, bg, st.BorderWidth, st.BorderColor.resolve(e.theme))
 	}
 	if x := e.ext[id]; x != nil && x.draw != nil {
+		p.at = id
 		x.draw(p, box)
 	}
 	if n.kind == kindText {

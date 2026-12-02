@@ -92,3 +92,50 @@ func (t *Tester) Command(name string) bool {
 	t.Frame()
 	return took
 }
+
+// Wheel scrolls by (dx, dy) at p as the platform tells it, with mods:
+// precise as a touchpad, else in lines (40 DIPs a line, as on macOS).
+func (t *Tester) Wheel(p Point, dx, dy float32, precise bool, mods Modifiers) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy),
+		Precise: precise, Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// KeyUp lets go of key, with mods held.
+func (t *Tester) KeyUp(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// SetDark shows the window as the system shows dark apps, or light ones:
+// in the dark or light theme it follows the appearance with
+// (Context.SetThemes), unless the view set its own theme.
+func (t *Tester) SetDark(dark bool) {
+	e := t.e
+	if !e.themeSet {
+		light, darkT := lightTheme, darkTheme
+		if e.themes[0] != nil {
+			light, darkT = e.themes[0], e.themes[1]
+		}
+		if dark {
+			e.setTheme(darkT)
+		} else {
+			e.setTheme(light)
+		}
+	}
+	t.Frame()
+}
+
+// KeyPress presses key, by its place on the keyboard too (KeyEvent.Physical),
+// with mods, and holds it until KeyRelease, as a player holds a key that
+// walks.
+func (t *Tester) KeyPress(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), PhysicalKey: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// KeyRelease lets go of key, by its place on the keyboard too.
+func (t *Tester) KeyRelease(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), PhysicalKey: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}

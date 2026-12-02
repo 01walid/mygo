@@ -12,7 +12,7 @@ Show one as SwiftUI's `Image(systemName:)` does:
 import "github.com/egoist/mygo/plugins/sfsymbols"
 
 sfsymbols.Symbol(c, "gearshape")
-sfsymbols.Symbol(c, "trash").Size(20).Color(t.Accent).Weight(sfsymbols.Semibold).Fill()
+sfsymbols.Symbol(c, "trash").Size(20).Color(ui.Palette.Accent).Weight(sfsymbols.Semibold).Fill()
 sfsymbols.Symbol(c, "sparkles").Fallback(sparklesSVG) // where the system has none
 ```
 

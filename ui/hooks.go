@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/transfer"
 )
@@ -116,12 +117,17 @@ func (c textClient) inputState() platform.TextInputState {
 // the focus ("copy", "paste", "bold", "alignCenter"…, as
 // platform.SurfaceCommand names them), which on macOS take their keys
 // before OnKey hears them: it reports whether the command acts now, for
-// the menu to enable its item, and does it when run is set.
+// the menu to enable its item, and does it when run is set. One with a
+// method KeyReleased(KeyEvent) bool hears the keys let go of while it has
+// the focus, as a terminal reports them to programs that ask.
 func (el Element) TextClient(tc TextClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.x(id).widget = textClient{tc}
 		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
+		if _, ok := tc.(keyReleaser); ok {
+			e.hearReleases()
+		}
 		if _, ok := tc.(commander); ok && e.events[platform.SurfaceCommand] == nil {
 			e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
 			e.on(platform.SurfaceCommandEnabled, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, false) })
@@ -221,6 +227,18 @@ func (c Clipboard) Data(formats ...transfer.Format) transfer.Data {
 	return transfer.Data{}
 }
 
+// Formats lists the formats the clipboard holds without reading them, as
+// a paste decides what to read.
+func (c Clipboard) Formats() []transfer.Format {
+	if f, ok := c.cb.(interface{ Formats() []transfer.Format }); ok {
+		return f.Formats()
+	}
+	if c.Text() != "" {
+		return []transfer.Format{transfer.Text}
+	}
+	return nil
+}
+
 // SetData puts data on the clipboard, in each of its formats.
 func (c Clipboard) SetData(data transfer.Data) {
 	if d, ok := c.cb.(dataClipboard); ok && d.WriteData(data, false, nil) == nil {
@@ -258,3 +276,103 @@ func ShapeText(s string, st Style, width float32) *text.Layout {
 	}
 	return text.Shared().Layout(text.Params{Text: s, Style: ts, Width: width})
 }
+
+// ScrollEvent is the wheel or a touchpad scrolling over an element.
+type ScrollEvent struct {
+	// X and Y are where the pointer is, in the element's box.
+	X, Y float32
+	// DX and DY are how far it scrolls, as the platform tells it: in DIPs
+	// for Precise devices (touchpads), and in lines or notches the
+	// platform's DIPs apart otherwise (40 a line on macOS). Momentum marks
+	// the scrolling a touchpad keeps on with after the fingers left it.
+	DX, DY            float32
+	Precise, Momentum bool
+	Mods              Modifiers
+}
+
+// Distance returns how far the scroll goes in DIPs, as scroll containers
+// move: a line or notch of a device that is not Precise is 40 DIPs.
+func (ev ScrollEvent) Distance() (dx, dy float32) {
+	if ev.Precise {
+		return ev.DX, ev.DY
+	}
+	return ev.DX * 40, ev.DY * 40
+}
+
+// OnScroll runs fn as the wheel or a touchpad scrolls over the element or
+// what is inside it, before the scroll containers around it: fn reports
+// whether it took the scroll, which otherwise goes on to them. For a
+// widget that scrolls what it draws itself, as a terminal its scrollback.
+func (el Element) OnScroll(fn func(ScrollEvent) bool) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.x(id).onScroll = func(dx, dy float32) bool {
+			ev := e.wheel
+			r := e.absRect(id)
+			ev.X -= r.X
+			ev.Y -= r.Y
+			return fn(ev)
+		}
+	}
+	return el
+}
+
+// keyReleaser is a TextClient that hears the keys let go of while it has
+// the focus (KeyReleased).
+type keyReleaser interface {
+	KeyReleased(KeyEvent) bool
+}
+
+// hearReleases has the engine pass the keys let go of to keyReleased.
+func (e *engine) hearReleases() {
+	if e.events[platform.KeyReleased] == nil {
+		e.on(platform.KeyReleased, func(ev platform.SurfaceEvent) bool {
+			return e.keyReleased(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods)})
+		})
+	}
+}
+
+// keyReleased tells the element with the focus, or the innermost around
+// it that hears them, of a key let go of: its OnKeyUp, or its
+// TextClient.
+func (e *engine) keyReleased(k KeyEvent) bool {
+	took := false
+	e.chain(e.focused, func(a nodeID) bool {
+		if fn := e.keyUps[a]; fn != nil {
+			handle(func() { took = fn(k) })
+			return took
+		}
+		if x := e.ext[a]; x != nil && a == e.focused {
+			if c, ok := x.widget.(textClient); ok {
+				if r, ok := c.tc.(keyReleaser); ok {
+					handle(func() { took = r.KeyReleased(k) })
+					return took
+				}
+			}
+		}
+		return false
+	})
+	return took
+}
+
+// OnKeyUp runs fn with the keys let go of while the element or one inside
+// it has the focus, as a game hears a key held and let go of: fn reports
+// whether it took the key. The platform lets go of the keys held as the
+// window loses the keyboard.
+func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		if e.keyUps == nil {
+			e.keyUps = map[nodeID]func(KeyEvent) bool{}
+		}
+		e.keyUps[id] = fn
+		reactive.OnCleanup(func() { delete(e.keyUps, id) })
+		e.hearReleases()
+	}
+	return el
+}
+
+// Modifiers returns the modifier keys held, as of the last input event:
+// for a PointerCursor or an OnPointerMove that shows otherwise with them,
+// which hear them change while the pointer rests.
+func (c *Context) Modifiers() Modifiers { return c.e.mods }

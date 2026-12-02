@@ -29,10 +29,14 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 
 // KeyEvent is a key pressed.
 type KeyEvent struct {
-	Key    Key
-	Code   KeyCode
-	Mods   Modifiers
-	Repeat bool
+	Key  Key
+	Code KeyCode
+	// Physical is the key by its place on the keyboard, whatever the
+	// layout, where the platform tells it: KeyW for the key in W's place,
+	// as games read WASD. KeyUnknown where it does not.
+	Physical Key
+	Mods     Modifiers
+	Repeat   bool
 }
 
 // PointerEvent is the pointer pressing, moving or releasing on an element.
@@ -172,9 +176,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.pointerUp(e.pointer, 0, true, 0)
 	case platform.PointerScroll:
 		e.mods = Modifiers(ev.Mods)
+		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
+			Precise: ev.Precise, Momentum: ev.Momentum, Mods: Modifiers(ev.Mods)}
 		e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 	case platform.KeyPressed:
-		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
+		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 		if ev.Handled != nil {
 			*ev.Handled = took
 		}
