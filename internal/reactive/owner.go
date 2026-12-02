@@ -6,6 +6,10 @@ package reactive
 type Owner struct {
 	parent *Owner
 	depth  int32
+	// up is the owner it was made under, which errors go up to; catch,
+	// if set, takes the errors of what it owns (OnError).
+	up    *Owner
+	catch func(err any)
 
 	owned    []ownedThing
 	cleanups []func()
@@ -40,7 +44,7 @@ func currentOwner() *Owner {
 		return nil
 	}
 	if n.inner == nil {
-		n.inner = &Owner{depth: n.depth, disposed: n.flags&disposed != 0}
+		n.inner = &Owner{depth: n.depth, up: n.owner, disposed: n.flags&disposed != 0}
 	}
 	rt.owner = n.inner
 	return n.inner
@@ -68,7 +72,7 @@ func (p *Owner) own(t ownedThing) {
 func NewOwner() *Owner {
 	o := &Owner{}
 	if p := currentOwner(); p != nil {
-		o.parent, o.depth = p, p.depth+1
+		o.parent, o.up, o.depth = p, p, p.depth+1
 		if p.disposed {
 			o.disposed = true
 			return o
@@ -82,9 +86,30 @@ func NewOwner() *Owner {
 func NewRoot() *Owner {
 	o := &Owner{}
 	if p := currentOwner(); p != nil {
-		o.depth = p.depth + 1
+		o.up, o.depth = p, p.depth+1
 	}
 	return o
+}
+
+// OnError has o take the panics of the memos and effects it owns, and of
+// what they own in turn, with fn, rather than letting them unwind: an
+// error boundary shows a fallback in place of what failed. The innermost
+// owner with a handler takes a panic; one no owner takes goes on. fn runs
+// untracked, outside the computation that failed, which stays as it was
+// and runs again when what it read changes.
+func (o *Owner) OnError(fn func(err any)) { o.catch = fn }
+
+// handleError gives err to the innermost owner from o up that takes
+// errors, and reports whether one did.
+func handleError(o *Owner, err any) bool {
+	for ; o != nil; o = o.up {
+		if o.catch != nil && !o.disposed {
+			fn := o.catch
+			Untrack(func() struct{} { fn(err); return struct{}{} })
+			return true
+		}
+	}
+	return false
 }
 
 // Run runs fn with o as the current owner, and without tracking: what fn

@@ -413,6 +413,14 @@ func refresh(m *node) {
 	}
 }
 
+// refreshCaught refreshes a memo in its turn of a flush, giving a panic of
+// its computation to the owners that take errors (Owner.OnError), as an
+// effect's.
+func refreshCaught(m *node) {
+	defer catch(m)
+	refresh(m)
+}
+
 // changed is called after a signal's value changed.
 func changed(src *node) {
 	src.version++
@@ -459,7 +467,7 @@ func flush() {
 		switch n.kind {
 		case kindMemo:
 			before := n.queuedVersion
-			refresh(n)
+			refreshCaught(n)
 			if n.version != before {
 				notify(n)
 			}

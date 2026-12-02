@@ -39,12 +39,24 @@ func (e *Effect) compute() bool {
 	if e.n.inner != nil {
 		e.n.inner.disposeOwned()
 	}
+	defer catch(&e.n)
 	s := begin(&e.n)
 	ok := false
 	defer func() { end(&e.n, s, ok) }()
 	e.fn()
 	ok = true
 	return true
+}
+
+// catch gives a panic of n's run to the owners that take errors
+// (Owner.OnError), and lets it go on when none does. Deferred first, it
+// runs once the run has ended.
+func catch(n *node) {
+	if r := recover(); r != nil {
+		if !handleError(n.owner, r) {
+			panic(r)
+		}
+	}
 }
 
 // Dispose stops the effect and disposes what it made.
@@ -73,6 +85,7 @@ func Bind[T comparable](read func() T, write func(T)) *Binding[T] {
 }
 
 func (b *Binding[T]) compute() bool {
+	defer catch(&b.n)
 	rt.stats.Effects++
 	if b.n.inner != nil {
 		b.n.inner.disposeOwned()

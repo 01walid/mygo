@@ -126,6 +126,31 @@ func (m *Memo[T]) Peek() T {
 	return m.value
 }
 
+// Set gives the memo the value v until what it read changes, when it
+// computes again: a value derived from others that the user may edit, as
+// the text of a field seeded from a document, or a selection that a new
+// list resets. Its readers follow v, unless equal says it is the value.
+func (m *Memo[T]) Set(v T) {
+	refresh(&m.n) // made at least once, so that it follows its sources
+	if m.equal != nil && m.equal(m.value, v) {
+		return
+	}
+	m.value = v
+	if m.n.flags&disposed != 0 {
+		return
+	}
+	m.n.flags &^= dirty
+	m.n.version++
+	rt.epoch++
+	m.n.checked = rt.epoch
+	for l := m.n.subs; l != nil; l = l.nextSub {
+		mark(l.obs)
+	}
+	if rt.batch == 0 && rt.computing == 0 && !rt.flushing {
+		flush()
+	}
+}
+
 // Any returns the value as an any, tracked as Get is.
 func (m *Memo[T]) Any() any { return m.Get() }
 
