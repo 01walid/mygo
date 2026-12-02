@@ -215,9 +215,7 @@ and springs), which needs transforms and motion; web views in a transformed
 or scaled panel (the page laid out at its size and shown scaled); the
 drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
-phones' touch (panning and flinging what scrolls, bounces, long press,
-pull to refresh, the system's back and stack: touch.go, touch_mobile.go)
-and ui/mobile; keeping what windows show across `mygo dev` restarts
+what phones' touch still lacks (below); keeping what windows show across `mygo dev` restarts
 (devstate.go); the inspector, which `mygo_noinspector` gates;
 plugins/automation itself, plugins/glass and the internal/e2e tests of
 these, whose harness is still to come back.
@@ -258,6 +256,81 @@ virtual columns, header and cell menus, the right-click that chooses,
 editable text in rows, and horizontal scrolling. Scrolling repaints the
 rows in view, which move: replaying their ops translated is the paint
 side of the RFC still to do.
+
+## Phones, ui/mobile, ui/video and ui/shader
+
+Ported. **Phones** (ui/touch.go, linked only on ios, android and js by
+touch_mobile.go, or by a Tester's FingerDown): a finger presses what it
+touches until it moves past the slop, then pans the innermost container
+scrolling that way, locked to its axis (scroll views and virtual
+containers alike), the press held back pressDelay on what scrolls;
+lifted it flings with UIKit's deceleration; past the ends it
+rubber-bands and springs back (iOS) or yields over a quarter of the
+view (Android), shown as an offset of what the container holds
+(`nodeExt.overX`/`overY`, which paint, hit testing and `Bounds` follow);
+scroll indicators show only while it moves. `Element.OnLongPress`, a
+long press choosing a text input's word or opening a context menu;
+`Element.PullToRefresh(refreshing, fn)`; a finger reaching what it
+nearly touches; `Element.DragAxis` (which way an `OnPointer` element
+takes a finger from what it holds and from what scrolls around it);
+`Element.OnPinch` (`PointerZoom`). The window lays out inside the
+surface's insets (`InsetSurface`), the input with the focus scrolled
+into view as the keyboard comes up; iOS's swipe from the left edge and
+its status bar's tap (`SurfaceScrollToTop`) go back and to the top;
+the surface is told whether the content takes Android's back
+(`SetBackAvailable`), and on a touch screen an Escape that only blurs
+goes on to the Back key; `SurfaceLowMemory` lets go of shaped text.
+`TextInput`'s and `TextArea`'s keyboard traits (`Keyboard`, `ReturnKey`,
+`Capitalize`, `Autocorrect`, `Autofill`). Tester: `FingerDown`,
+`FingerMove`, `FingerUp`, `FingerCancel`, `SetInsets`, `FingersMoving`,
+`Pinch`.
+
+**ui/mobile**, on ui's public API: `Sheet` and `ActionSheet`, `Drawer`,
+`PageView` and `PageDots`, `SwipeRow` (`SwipeState`), `Wheel`,
+`TimePicker`, `DatePicker` (wheels on both looks), `Zoomable` (a
+`*Signal[Zoom]`), `TopBar`, `BottomBar`, `FloatingButton`, `ListRow`,
+`Section`, `Switch`, `Ink(c, el)`. State is signals; what a finger
+drags follows it through a `Pose` and springs to where it rests with a
+`Transition`, so a drag runs one binding and lays out nothing
+(TestPageView's budget). `examples/mobile` is back, its tabs made as
+they first show.
+
+**ui/video** and `ui.VideoPlayer`: decoders' frames (`NewVideoPlayer`,
+`NewGIFDecoder`, `NewAPNGDecoder`) and the system's media frameworks'
+(`NewEngineVideoPlayer`), shown by `Video` as an Image of the player's
+bitmap; a frame coming due (a timer of the window's clock, or the
+engine's wake) paints the elements showing it and nothing else
+(TestVideoPlays: 0 bindings, 0 laid out). What a player reports are
+signals (`IsPlaying`, `Ended`, `Ready`, `Buffering`, `Size`, `Err`,
+`Duration`, `Position` by quarter seconds). `Bitmap.Update` paints the
+Images showing a bitmap. `examples/video` is back.
+
+**ui/shader**: `Draw`, `DrawInstances`, `Fill`, `FillPath`,
+`StrokePath`, `Text`, `Effect`, `Values`, on Painter's hooks
+(ui/effect.go). `Element.Effect(ElementEffect)` renders the element
+with its children into a layer the effect reads, posed as the element
+is; the content renders again only as its style, children or place
+change, so a uniform set through `Values` with `Repaint` paints the
+effect alone (TestEffectUniformBudget). A subtree copied from the last
+frame carries its effects and their words.
+
+Left of them: text selection handles and the system's edit menu and
+magnifier on phones (touch_text.go); the router's system stack
+(`SystemStack`, router_stack.go, `SurfaceStackPopped`) and pages that
+follow a finger swiping back, with Android's predictive back
+(`SurfaceBackGesture` is taken and ignored: its commit comes as the Back
+key); Android's stretch drawn as a stretch (it is an offset);
+pull to refresh's Android indicator over unmoving content; a sheet's
+content scrolled to its top handing the finger to the sheet; scroll
+containers reaching under the bottom inset, and `Context` reporting the
+insets (sheets and bars do not pad for the home indicator); a video
+held while its window is out of sight, and a muted one for less motion;
+a decoder's video wakes only through the window it is attached to
+(one at a time); canvases (`ui.Canvas`), the wide gamut, and
+`Bitmap.ReleasePixels`; the examples blackhole and wind (canvases),
+chat-glow and confetti (frame-by-frame animation, which waits for a
+frame clock); `mygo.KeepState` of `examples/mobile`, whose state is
+signals; the TimePicker's 12-hour clock of the user's region.
 
 To port, in waves:
 
@@ -303,7 +376,7 @@ To port, in waves:
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
    radii, shadows, materials.
 3. The subpackages (`ui/editor`, building its highlighters on
-   `ui/syntax`, `ui/mobile`, `ui/video`, `ui/shader`),
+   `ui/syntax`),
    the plugins (`game`, `glass`, `loading`, `render`, `sfsymbols`,
    `terminal`, `updater/native`), the other examples, `benchmarks/mygo`,
    `internal/inputlatency`, `website/docs-demo`, the tests of package
