@@ -83,7 +83,12 @@ var gpuLines = func(e *engine) bool {
 // Visible returns what shows of the window inside the scroll containers
 // and clips around the element being painted, in window DIPs: an element
 // taller than the window, as a long chart, paints only what falls in it.
-func (p *Painter) Visible() Rect { return p.clip }
+// What reads it paints anew rather than replaying what it painted where
+// it moved.
+func (p *Painter) Visible() Rect {
+	p.culls++
+	return p.clip
+}
 
 // Scale returns how many device pixels a DIP is, for drawing that lines
 // up with the pixels of the display.

@@ -766,6 +766,11 @@ const (
 	mdInner   = 1<<40 - 1
 )
 
+// MarkdownFenced reports whether a line of Markdown that starts in state,
+// as its Tokenizer left it, lies inside a fenced code block: the code
+// editor's list continuation leaves those alone.
+func MarkdownFenced(state uint64) bool { return state&mdFence != 0 }
+
 func (markdownLexer) Tokenize(line string, state uint64, tokens []Token) ([]Token, uint64) {
 	out := lexOut{toks: tokens}
 	n := len(line)

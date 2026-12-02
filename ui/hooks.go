@@ -32,12 +32,26 @@ func (el Element) Measure(fn func(maxW, maxH float32) (w, h float32)) Element {
 
 // Relayout lays the element out anew in the next frame, and paints it:
 // its Measure function measures again. In a List, the list places its
-// rows again, and the rows below move if its height changed.
+// rows again, and the rows below move if its height changed. An element
+// with a Placer places its children again, without laying out what is
+// around it: as it scrolls, or what it shows changes.
 func (el Element) Relayout() {
 	if id := el.node(); id != 0 {
-		el.c.e.mark(id, dirtyLayout|dirtyPaint)
+		e := el.c.e
+		if x := e.ext[id]; x != nil {
+			if p, ok := x.virt.(placesAlone); ok && p.placesAlone() {
+				e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
+				return
+			}
+		}
+		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 }
+
+// placesAlone is a virtual layout whose element places its children
+// again without laying out what is around it (a Placer's). An interface,
+// not the type, so that apps without Placers do not link them.
+type placesAlone interface{ placesAlone() bool }
 
 // TextClient is what an editor of its own, as ui/richtext's, gives its
 // element (Element.TextClient) for input methods to type into it.

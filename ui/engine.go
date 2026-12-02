@@ -39,7 +39,16 @@ type engine struct {
 	kidsBuf []kid
 	// windowing is the virtual container placing its rows, 0 for none.
 	windowing nodeID
-	painter   Painter
+	// placeShown has the Placers that place what shows of their elements
+	// place again where that changed (Element.Shown, which sets it, so
+	// that apps without them do not link it).
+	placeShown func() bool
+	// follow adds a Placer to those placeShown places: v is its layout,
+	// and shown what it showed when it last placed. No field of the
+	// engine names the placer's type, so that apps without Placers do not
+	// link them.
+	follow  func(id nodeID, v virtualLayout, shown *Rect)
+	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image
 	// paths is what painting paths reuses, once one is (path.go).
@@ -182,8 +191,9 @@ type Stats struct {
 	// laid out their children anew, Shaped how many texts were shaped.
 	Measured, Arranged, Shaped int
 	// Painted is how many nodes painted anew, Reused how many subtrees
-	// copied what they painted in the last frame.
-	Painted, Reused int
+	// copied what they painted in the last frame, and Moved how many
+	// copied it translated, having moved by whole device pixels.
+	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
 }

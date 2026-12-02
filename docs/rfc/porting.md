@@ -137,6 +137,81 @@ given the text's width as last laid out, 0 before the first layout;
 the old tests of these (chunk_test, scroll_test, metrics_test and the
 parts of editor_test, block_test and ime_test that read them).
 
+## ui/editor
+
+Ported (`ui/editor`, with `examples/code-editor`): the code editor
+(`View`, `State`) and the diff viewer (`DiffView`, `DiffState`) as they
+were: the buffer on internal/rope with its history, remote edits and
+line endings; highlighting by `ui/syntax`'s languages (the editor's
+`Language`, `Token` and tokenizers are its, no second copy of the
+lexers; a language highlights with a parser's `Highlighter` through a
+`HighlighterFunc` set as its `Tokenizer`), incremental and in the
+background; the gutter, folding, several carets, find and replace, go to
+line, brackets, indentation, snippets, completions, hovers and
+diagnostics (the LSP hooks), inlays, replacements and blocks of the
+app's elements, line styles and backgrounds, soft wraps, keymaps and
+chords, the context menu, input methods (the full client of
+`TextInputClient`: ranges, marked text, bounds), assistive technology
+(the text, the selection, the lines' boxes, a diff's lines read as
+insertions and deletions); the diff's model off the main thread, split
+and unified layouts, words changed, collapsed unchanged lines,
+annotations, review comments and line selection, hunk actions, patches
+and git's diffs parsed and written, a minimap's hook (`OnView`), and
+editors and diffs as high as their lines in a scroll view
+(`FitContent`). Its tests are ported to `Tester` but one (the scroll
+bar's width from the window's theme, which the 1.0 `Theme` has not).
+
+How it is built: the editor is an element placing its children itself
+(`Placer`): the row of each line in view, made as it comes into view
+and removed as it leaves it, each painting its gutter and text
+(`Draw`), repainted when a hash of what it shows changes (its text,
+tokens, selections, matches, marks); the carets and scroll bars paint
+in an overlay of their own, the find bar, popups and the app's elements
+are retained children. The State is read as it is made and as its
+methods run; `Refresh` shows fields set since. A binding reading
+`State.Version`, `CursorPos`, `Selections` or a diff's `Hunks` and
+`Stats` follows them (a status bar), through signals made only once
+one reads them. Budgets (budget_test.go, by counts): a key typed lays
+out and shapes its line alone, paints its row and the carets, and
+tokenizes the lines whose states it changed (a comment opened: as far
+as the view); a step of scrolling makes and paints the rows coming into
+view and replays the others translated (pixel-identical to a frame
+painted anew); a file of 100,000 lines opens laying out the lines in
+view, and a step far down costs what one at the top does, the editor
+keeping a view's worth of rows and layouts.
+
+Engine additions for it: `Placer`, `Element.Placer`, `Place`,
+`MeasureWithin`, `Remove`, `Shown` (what the window shows of an element
+as high as its content, placed again as a container around it scrolls,
+linked only by apps calling it), `Reveal` (part of an element's box),
+`OnScroll`, `Access` and `AccessChildren`, `Context.Modifiers`,
+`TextInputClient` (with an optional `PointerCursor`), `RoleInsertion`
+and `RoleDeletion`; `Relayout` of a Placer places its children alone;
+nodes that move by whole device pixels replay what they painted
+translated (`Painter.copyMoved`, `Stats.Moved`: Lists' rows too), and
+`Painter.Visible` marks what read it to paint anew; a text input taking
+the focus reveals its caret, not its whole box; Shift turns the wheel
+sideways in scroll containers; the modifier keys reach the pointer's
+tracking as they change. On `Tester`: `PressButton`, `ReleaseButton`,
+`HoldModifiers`, `SetFocused`; `Scroll` moves the pointer first;
+`Compose` does nothing while input methods are off; `SetLocale` shapes
+text in the language; `FrameRequested` counts what was posted. Apps
+without the editor grow by under 4 KB of code (counter-native: the
+translated replay, the caret's reveal, the wheel).
+
+Changed from the old API: `View(c, st)` and `DiffView(c, d)` return an
+element styled with `Style`; fields of a `State` or a `DiffState` set
+after it shows take `Refresh`; `Language` is `syntax.Language`, its
+`Highlighter` field a `HighlighterFunc` set as its `Tokenizer`; a
+popup's keys go through the panel's `OnKey`; the find bar is a group
+labeled Find.
+
+Left of it: the scroll bar's width from the window's theme;
+internal/e2e's code editor tests and website/docs-demo's code page
+(with their harnesses); examples/text-buffer, which used
+`ui.TextBuffer` and `TextAreaBuffer`, not the editor (left with the
+text area that lays out only the paragraphs in view).
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
@@ -227,8 +302,7 @@ by where they start, so a streamed token changes the last block alone,
 checked by a count budget; reveal and fade; tables, code blocks
 highlighted by `ui/syntax` with copy, tasks, alerts, footnotes, images,
 mentions and references, the hooks), `ui/syntax` (the code editor's
-languages and tokenizers, without ui, for markdown now and the editor's
-port later), `ui/chart` (scales, ticks, curves, stacking, pies,
+languages and tokenizers, without ui, for markdown and the editor), `ui/chart` (scales, ticks, curves, stacking, pies,
 downsampling, the min-max index, `Plot` with axes in rows and columns,
 marks, `Select`), `ui/command` (the palette in a dialog over a virtual
 list), `ui/netimage`, `ui/golden`; `examples/markdown-chat`,
@@ -255,9 +329,9 @@ Left of the collections, from the old `ListState`: following the end
 out, drag to choose, a Table's cells chosen as a block (`CellSelect`),
 its columns moved by dragging, sorting by several columns, frozen and
 virtual columns, header and cell menus, the right-click that chooses,
-editable text in rows, and horizontal scrolling. Scrolling repaints the
-rows in view, which move: replaying their ops translated is the paint
-side of the RFC still to do.
+editable text in rows, and horizontal scrolling. Rows that scroll by
+whole device pixels replay what they painted, translated; a posed
+subtree, or one moved by a fraction of a pixel, paints anew.
 
 To port, in waves:
 
@@ -302,8 +376,7 @@ To port, in waves:
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
    `AccordionBase`), and right to left. **Drawing**: gradients (of paths too), clip paths, per-corner
    radii, shadows, materials.
-3. The subpackages (`ui/editor`, building its highlighters on
-   `ui/syntax`, `ui/mobile`, `ui/video`, `ui/shader`),
+3. The subpackages (`ui/mobile`, `ui/video`, `ui/shader`),
    the plugins (`game`, `glass`, `loading`, `render`, `sfsymbols`,
    `terminal`, `updater/native`), the other examples, `benchmarks/mygo`,
    `internal/inputlatency`, `website/docs-demo`, the tests of package

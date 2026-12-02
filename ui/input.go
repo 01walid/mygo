@@ -171,6 +171,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.PointerCancel:
 		e.pointerUp(e.pointer, 0, true, 0)
 	case platform.PointerScroll:
+		e.mods = Modifiers(ev.Mods)
 		e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 	case platform.KeyPressed:
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
@@ -179,6 +180,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
+		// What the pointer is over hears of them, as a link shown while
+		// Cmd is held.
+		if e.pointerIn && e.pressed == 0 {
+			e.track(e.pointer)
+		}
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:
@@ -568,11 +574,32 @@ func (e *engine) moveFocus(back bool) {
 	}
 }
 
-// reveal scrolls the scroll containers around id to show it.
+// reveal scrolls the scroll containers around id to show it: of a text
+// input taking the focus, its caret, as an editor as high as its lines
+// shows the line it is on rather than its last.
 func (e *engine) reveal(id nodeID) {
 	r := e.absRect(id)
+	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
+		if ed, ok := x.widget.(textEditor); ok {
+			var st platform.TextInputState
+			handle(func() { st = ed.inputState() })
+			if c := st.Caret; st.Active && c.H > 0 {
+				r = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
+			}
+		}
+	}
+	e.revealRect(id, r)
+}
+
+// revealRect scrolls the scroll containers around id to show r, in
+// window DIPs.
+func (e *engine) revealRect(id nodeID, r Rect) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
+		if pa, ok := x.virtual().(placesAlone); ok && pa.placesAlone() {
+			// A Placer's element does not scroll: those around it do.
+			continue
+		}
 		if x != nil && x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
@@ -604,11 +631,17 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 		dx *= 40
 		dy *= 40
 	}
+	// Handlers hear the wheel as it turned; Shift turns it sideways for
+	// the scroll containers, which move only for what handlers leave.
+	hdx, hdy := dx, dy
+	if e.mods&Shift != 0 && dx == 0 {
+		dx, dy = dy, 0
+	}
 	id := e.deepHit(p)
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
 			took := false
-			handle(func() { took = x.onScroll(dx, dy) })
+			handle(func() { took = x.onScroll(hdx, hdy) })
 			if took {
 				return
 			}

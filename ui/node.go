@@ -56,6 +56,9 @@ type node struct {
 	mw2, mh2     float32
 	mpass2       uint32
 	laid         bool
+	// whole says that nothing of what it painted was left out for being
+	// out of view, so that it can be replayed translated.
+	whole bool
 
 	// What the node and its subtree painted in the last scene, and where:
 	// where its ops, glyphs and stops start, from where its parent's do,
@@ -152,6 +155,9 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// access tells assistive technology more of the node, after what the
+	// engine tells (Element.Access).
+	access func(n *platform.AccessNode)
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
