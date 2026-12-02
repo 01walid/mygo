@@ -74,6 +74,17 @@ type engine struct {
 	// window (SetMenuPresentation).
 	drawnMenus bool
 
+	// motion is the code that animates, once an element has a transition
+	// (transition.go): nil in apps without, which do not link it. moving
+	// are the nodes whose tracks move, which the frames move until they
+	// come to rest; reduceMotion says that the desktop asks for less
+	// motion; resized that the frame laid out at a new size of the window,
+	// which does not animate.
+	motion       motionEngine
+	moving       []movingRef
+	reduceMotion bool
+	resized      bool
+
 	access   bool
 	asked    bool
 	inFrame  bool
@@ -152,13 +163,33 @@ func (e *engine) mount(view func(c *Context)) {
 	e.owner.Run(func() { view(e.ctx) })
 }
 
-// wake asks for a frame.
+// wake asks for a frame. During one, it only notes it: the frame asks
+// for the next as it ends if something is left to do (needsFrame), and
+// not for what it did itself.
 func (e *engine) wake() {
 	if e.asked || e.closed || e.host == nil {
 		return
 	}
 	e.asked = true
+	if e.inFrame {
+		return
+	}
 	e.host.requestFrame()
+}
+
+// needsFrame reports whether something changed that the last frame did
+// not lay out or paint, or moves.
+func (e *engine) needsFrame() bool {
+	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
+	if len(e.moving) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+		return true
+	}
+	for _, l := range e.layers {
+		if e.n(l.root).dirty&bits != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // dirty reports whether the next frame has anything to do.
@@ -173,11 +204,22 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	e.now = now
+	e.inFrame = true
+	defer func() {
+		// The next frame, if this one left something to do.
+		e.inFrame, e.asked = false, false
+		if !e.closed && e.needsFrame() {
+			e.wake()
+		}
+	}()
+	// What moves goes where the time puts it, before laying out and
+	// painting what it shows.
+	if e.motion != nil {
+		e.motion.tick(e, now)
+	}
 	if !e.dirty() && e.prev.Width > 0 {
 		return
 	}
-	e.inFrame = true
-	defer func() { e.inFrame = false }()
 	e.stats.Frames++
 	e.restack = false
 	e.layout()
@@ -197,7 +239,11 @@ func (e *engine) setTheme(t *Theme) {
 		return
 	}
 	text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+	old := e.theme
 	e.theme = t
+	if e.motion != nil {
+		e.motion.theme(e, old)
+	}
 	bits := dirtyPaint
 	if text {
 		bits |= dirtyText | dirtyLayout

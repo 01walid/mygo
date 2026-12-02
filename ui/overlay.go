@@ -127,6 +127,12 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, fn func(back, pane
 		panel := c.add(kindBox).baseStyle(dialogStyle())
 		l.panel = panel.id
 		panel.Children(func() { fn(back, panel) })
+		if m := c.e.motion; m != nil {
+			// The backdrop fades in and out as the panel comes and goes.
+			if fade, ok := m.fadeWith(c.e.style(panel.id)); ok {
+				back.baseStyle(backdropStyle().With(fade))
+			}
+		}
 	})
 }
 

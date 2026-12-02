@@ -10,13 +10,35 @@ import (
 // laid out in its place in its parent.
 func (c *Context) group() nodeID { return c.add(kindGroup).id }
 
-// clearGroup removes what a group holds.
+// clearGroup removes what a group holds: at once, or, for what has an
+// Exit, once it went there.
 func (e *engine) clearGroup(id nodeID) {
 	for k := e.n(id).first; k != 0; {
 		next := e.n(k).next
-		e.remove(k)
+		if e.n(k).flags&flagExiting == 0 {
+			e.depart(k)
+		}
 		k = next
 	}
+}
+
+// depart takes id out of the view: at once, or, where it has an Exit,
+// once it went there.
+func (e *engine) depart(id nodeID) {
+	if e.motion != nil {
+		e.motion.leave(e, id)
+	} else {
+		e.remove(id)
+	}
+}
+
+// nextLive returns the sibling after id that is not leaving.
+func (e *engine) nextLive(id nodeID) nodeID {
+	c := e.n(id).next
+	for c != 0 && e.n(c).flags&flagExiting != 0 {
+		c = e.n(c).next
+	}
+	return c
 }
 
 // boolReader returns a function reading a BoolValue, and whether it
@@ -150,15 +172,17 @@ func For[T any, K comparable, V ListValue[T]](c *Context, items V, key func(T) K
 		for k, r := range rows {
 			if !seen[k] {
 				r.owner.Dispose()
-				e.remove(r.group)
+				// It goes, after its Exit if it has one.
+				e.depart(r.group)
 				delete(rows, k)
 			}
 		}
-		// Into place from the end, so that rows already in place stay.
+		// Into place from the end, so that rows already in place stay;
+		// rows leaving stay where they are among them.
 		var before nodeID
 		for i := len(order) - 1; i >= 0; i-- {
 			g := order[i].group
-			if e.n(g).next != before || e.n(g).parent != id {
+			if e.nextLive(g) != before || e.n(g).parent != id {
 				e.unlink(g)
 				e.insert(id, g, before)
 			}

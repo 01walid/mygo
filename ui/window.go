@@ -70,6 +70,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.Event = h.event
 	conn.ThemeChanged = func() {
 		h.uiFont()
+		h.preferences()
 		e.systemTheme()
 	}
 	conn.Changed = e.wake
@@ -80,6 +81,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.Capture = h.capture
 	conn.Detach = h.detach
 	h.uiFont()
+	h.preferences()
 	e.text.SetLanguage(h.locale())
 	go text.Shared().Preload()
 	if h.preparesGPU() {
@@ -139,6 +141,14 @@ func (h *windowHost) locale() string {
 		return h.conn.Locale()
 	}
 	return ""
+}
+
+// preferences reads the desktop's settings that the content follows:
+// whether it asks for less motion.
+func (h *windowHost) preferences() {
+	if h.conn.Preferences != nil {
+		h.e.reduceMotion = h.conn.Preferences().ReduceMotion
+	}
 }
 
 func (h *windowHost) uiFont() {
@@ -409,7 +419,9 @@ func (e *engine) close() {
 	// What the layers opened from handlers made.
 	for _, l := range e.layers {
 		l.open = false
-		l.owner.Dispose()
+		if l.owner != nil {
+			l.owner.Dispose()
+		}
 	}
 	e.layers = nil
 	e.nodes, e.texts, e.tcache, e.ext = nil, nil, nil, nil

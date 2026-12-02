@@ -117,8 +117,10 @@ func (t *Tester) Frame() {
 	t.now = t.now.Add(16 * time.Millisecond)
 	t.h.clock = t.now
 	t.e.runTimers(t.now)
-	t.e.frame(t.now)
+	// What asked for a frame before it is done by it: asked tells only
+	// whether the frame asked for another (FrameRequested).
 	t.h.asked = false
+	t.e.frame(t.now)
 }
 
 // Advance moves the Tester's clock on by d, running what was due by then,
@@ -149,7 +151,7 @@ func (t *Tester) find(s string) nodeID {
 	var walk func(nodeID) bool
 	walk = func(id nodeID) bool {
 		n := e.n(id)
-		if n.flags&flagHidden != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 {
 			return false
 		}
 		if x := e.ext[id]; x != nil && x.label == s || n.kind == kindText && e.texts[id] == s {
@@ -365,7 +367,7 @@ func (t *Tester) Texts() []string {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&flagHidden != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
 		if n.kind == kindText {

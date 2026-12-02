@@ -9,7 +9,9 @@ const inf = float32(1e30)
 // when it resized. A node whose layout and subtree are clean, arranged at
 // the size it had, keeps its children where they were.
 func (e *engine) layout() {
-	if e.width != e.laidW || e.height != e.laidH {
+	e.resized = e.width != e.laidW || e.height != e.laidH
+	defer func() { e.resized = false }()
+	if e.resized {
 		e.mark(e.root, dirtyLayout)
 		for _, l := range e.layers {
 			e.mark(l.root, dirtyLayout)
@@ -22,7 +24,9 @@ func (e *engine) layout() {
 	}
 	// The layers after the view, which they may be placed by.
 	for _, l := range e.layers {
-		e.layoutLayer(l)
+		if !l.ghost {
+			e.layoutLayer(l)
+		}
 	}
 }
 
@@ -40,7 +44,8 @@ func (e *engine) flowFrom(c, p nodeID) nodeID {
 	for c != 0 {
 		n := e.n(c)
 		switch {
-		case n.flags&flagHidden != 0:
+		case n.flags&(flagHidden|flagExiting) != 0:
+			// Leaving nodes take no room: they stay where they were.
 			c = e.after(c, p)
 		case n.kind == kindGroup:
 			if n.first != 0 {
@@ -220,6 +225,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 // arrange gives id the size w×h, and lays its children out in it.
 func (e *engine) arrange(id nodeID, w, h float32) {
 	n := e.n(id)
+	if n.laid && (n.w != w || n.h != h || n.flags&flagMoving != 0) && e.motion != nil {
+		// A Size transition gives it the size it shows on the way.
+		w, h = e.motion.sized(e, id, w, h)
+		n = e.n(id)
+	}
 	if !layoutDirty(n) && n.laid && n.w == w && n.h == h {
 		return
 	}
@@ -443,9 +453,14 @@ func (e *engine) place(id nodeID, x, y float32) {
 	if n.x == x && n.y == y {
 		return
 	}
+	ox, oy := n.x, n.y
 	n.x, n.y = x, y
 	e.mark(id, dirtyPaint)
 	// The groups between it and its flow parent stay at the origin.
+	if n.laid && e.motion != nil && !e.resized {
+		// A Position transition glides it from where it showed.
+		e.motion.glide(e, id, ox-x, oy-y)
+	}
 }
 
 // clampScroll keeps the scroll offset of id within its content.

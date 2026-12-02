@@ -101,10 +101,13 @@ func (e *engine) hit(p Point) nodeID {
 
 func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved) != 0 {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y
+	if n.kind != kindGroup {
+		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+	}
 	if n.kind == kindGroup {
 		x, y = ox, oy
 	} else if !(Rect{x, y, n.w, n.h}).Contains(p) {
@@ -214,6 +217,7 @@ func (e *engine) track(p Point) {
 		return
 	}
 	r := e.absRect(e.hovered)
+	p = e.unpose(e.hovered, p)
 	var c Cursor
 	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 {
@@ -348,7 +352,8 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 		return
 	}
 	r := e.absRect(id)
-	ev := PointerEvent{Kind: k, X: p.X - r.X, Y: p.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods}
+	at := e.unpose(id, p)
+	ev := PointerEvent{Kind: k, X: at.X - r.X, Y: at.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods}
 	handle(func() { x.onPointer(ev) })
 }
 
@@ -370,7 +375,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		kind = PointerCancel
 	}
 	e.pointerTo(id, kind, p, button, 0)
-	if !canceled && button == 0 && e.absRect(id).Contains(p) {
+	if !canceled && button == 0 && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
 			handle(x.onClick)
 		}
@@ -570,13 +575,15 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 // hitAny returns the innermost node at p, whatever it takes.
 func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved) != 0 {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y
 	group := n.kind == kindGroup
 	if group {
 		x, y = ox, oy
+	} else {
+		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
 	}
 	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
 	if !in {

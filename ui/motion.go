@@ -1,0 +1,403 @@
+package ui
+
+import (
+	"math"
+	"time"
+)
+
+// Animation says how a value goes to a new target: along an easing curve
+// for Duration, or, when Duration is zero, with a spring, which keeps the
+// value's velocity when the target changes again on the way. The zero
+// Animation is Smooth's spring:
+//
+//	hover := &ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}}
+//	lift := &ui.Transition{Animation: ui.Snappy}
+type Animation struct {
+	// Duration and Ease make a curve: Ease, EaseOut when nil, over
+	// Duration.
+	Duration time.Duration
+	Ease     Easing
+	// Spring is the spring of an Animation without a Duration.
+	Spring SpringOptions
+	// Delay is how long a value keeps going as it was after its target
+	// changes, before it heads for the new one.
+	Delay time.Duration
+}
+
+// Springs that settle without bouncing, with a little bounce, and with a
+// visible one, as SwiftUI's of the same names; Smooth is the zero
+// Animation's.
+var (
+	Smooth = Animation{Spring: SpringOptions{Duration: defaultSpringDuration}}
+	Snappy = Animation{Spring: SpringOptions{Duration: defaultSpringDuration, Bounce: 0.15}}
+	Bouncy = Animation{Spring: SpringOptions{Duration: defaultSpringDuration, Bounce: 0.3}}
+)
+
+const defaultSpringDuration = 500 * time.Millisecond
+
+// SpringOptions describe a spring, as one perceives it or physically.
+//
+// Duration and Bounce describe it as SwiftUI and Motion do: Duration is
+// about how long it takes to arrive (500 ms when zero), and Bounce how much
+// it overshoots, from 0, settling without overshooting, toward 1, bouncing
+// for ever; below 0 it arrives more slowly still.
+//
+// Mass, Stiffness and Damping describe it physically instead, as react
+// spring does (1, 170 and 26 when zero), when Stiffness or Damping is set;
+// setting them with Duration or Bounce panics.
+//
+// Precision is how close to its target a value rests there, in the units
+// of what moves (colors and opacity from 0 to 1, lengths in DIPs, angles
+// in degrees): 0.001 when zero.
+type SpringOptions struct {
+	Duration                 time.Duration
+	Bounce                   float64
+	Mass, Stiffness, Damping float64
+	Precision                float64
+}
+
+// physics returns the mass, stiffness and damping of o, and the precision.
+func (o SpringOptions) physics() (m, k, c, eps float64) {
+	finiteMotion("spring", o.Bounce, o.Mass, o.Stiffness, o.Damping, o.Precision)
+	if o.Mass < 0 || o.Stiffness < 0 || o.Damping < 0 || o.Precision < 0 || o.Duration < 0 {
+		panic("ui: spring options must not be negative")
+	}
+	m, eps = o.Mass, o.Precision
+	if m == 0 {
+		m = 1
+	}
+	if eps == 0 {
+		eps = 0.001
+	}
+	if o.Stiffness != 0 || o.Damping != 0 {
+		if o.Duration != 0 || o.Bounce != 0 {
+			panic("ui: a spring takes Duration and Bounce or Stiffness and Damping, not both")
+		}
+		k, c = o.Stiffness, o.Damping
+		if k == 0 {
+			k = 170
+		}
+		if c == 0 {
+			c = 26
+		}
+	} else {
+		if o.Bounce <= -1 || o.Bounce >= 1 {
+			panic("ui: spring Bounce must be between -1 and 1")
+		}
+		d := o.Duration
+		if d == 0 {
+			d = defaultSpringDuration
+		}
+		// SwiftUI's: the period of the undamped spring is Duration, and
+		// the damping ratio 1 - Bounce, or 1 / (1 + Bounce) below 0.
+		w := 2 * math.Pi / d.Seconds()
+		ratio := 1 - o.Bounce
+		if o.Bounce < 0 {
+			ratio = 1 / (1 + o.Bounce)
+		}
+		k, c = w*w*m, 2*ratio*w*m
+	}
+	if w, a := k/m, c/m; math.IsInf(w, 0) || math.IsInf(a, 0) || w == 0 || a == 0 || math.IsNaN(w) || math.IsNaN(a) {
+		panic("ui: spring options exceed numerical range")
+	}
+	return m, k, c, eps
+}
+
+// Progress returns where a spring of o going from 0 to 1 is after t: 0
+// at its start, past 1 where it overshoots, 1 once it rests. It follows
+// the path of the values transitions move, for values that time sets
+// rather than a target, as a video's frames do.
+func (o SpringOptions) Progress(t time.Duration) float64 {
+	m, k, c, _ := o.physics()
+	if t <= 0 {
+		return 0
+	}
+	x, _ := solveSpring(-1, 0, m, k, c, t.Seconds())
+	return 1 + x
+}
+
+// SettleTime returns how long a spring of o going from 0 to 1 takes to
+// come to rest: within Precision of 1, and as slow as that, to the
+// millisecond, at most a minute.
+func (o SpringOptions) SettleTime() time.Duration {
+	m, k, c, eps := o.physics()
+	x, v := -1.0, 0.0
+	const step = time.Millisecond
+	for t := step; t <= time.Minute; t += step {
+		x, v = solveSpring(x, v, m, k, c, step.Seconds())
+		if math.Abs(x) <= eps && math.Abs(v) <= eps*math.Sqrt(k/m) {
+			return t
+		}
+	}
+	return time.Minute
+}
+
+// finiteMotion panics unless the values of what are finite.
+func finiteMotion(what string, v ...float64) {
+	for _, n := range v {
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			panic("ui: " + what + " values must be finite")
+		}
+	}
+}
+
+// solveSpring returns where a damped spring at x from its rest, going at
+// v, is after dt, and its velocity there, solved analytically, so that
+// frames, however far apart, follow the same path.
+func solveSpring(x, v, m, k, c, dt float64) (float64, float64) {
+	if x == 0 && v == 0 {
+		return 0, 0
+	}
+	w := math.Sqrt(k / m)
+	a := (c / m) / 2
+	switch d := a*a - w*w; {
+	case math.Abs(d) < 1e-8*w*w:
+		b := v + a*x
+		decay := math.Exp(-a * dt)
+		return (x + b*dt) * decay, (v - a*b*dt) * decay
+	case d < 0:
+		f := math.Sqrt(-d)
+		sn, cs := math.Sincos(f * dt)
+		b := (v + a*x) / f
+		decay := math.Exp(-a * dt)
+		y := x*cs + b*sn
+		return y * decay, (f*(-x*sn+b*cs) - a*y) * decay
+	default:
+		f := math.Sqrt(d)
+		r1 := -w * w / (a + f)
+		r2 := -a - f
+		c1 := (v - r2*x) / (r1 - r2)
+		c2 := x - c1
+		u, z := c1*math.Exp(r1*dt), c2*math.Exp(r2*dt)
+		return u + z, r1*u + r2*z
+	}
+}
+
+// Easing maps the time an animation has run, from 0 to 1 of its duration,
+// to how far its value has gone, as CSS's timing functions do.
+type Easing func(t float32) float32
+
+// Linear moves at one speed.
+func Linear(t float32) float32 { return t }
+
+// EaseIn starts slowly (a cubic).
+func EaseIn(t float32) float32 { return t * t * t }
+
+// EaseOut ends slowly (a cubic), as curves without an Ease do.
+func EaseOut(t float32) float32 {
+	u := 1 - t
+	return 1 - u*u*u
+}
+
+// EaseInOut starts and ends slowly (a cubic).
+func EaseInOut(t float32) float32 {
+	if t < 0.5 {
+		return 4 * t * t * t
+	}
+	u := 2 - 2*t
+	return 1 - u*u*u/2
+}
+
+// Bounce returns an easing that goes along ease and comes back, in the
+// same time, as a pulse does.
+func Bounce(ease Easing) Easing {
+	return func(t float32) float32 {
+		if t < 0.5 {
+			return ease(2 * t)
+		}
+		return ease(2 - 2*t)
+	}
+}
+
+// CubicBezier returns the easing of the cubic Bézier curve from (0, 0) to
+// (1, 1) through the control points (x1, y1) and (x2, y2), as CSS's
+// cubic-bezier(): x1 and x2 within 0 and 1.
+func CubicBezier(x1, y1, x2, y2 float32) Easing {
+	finiteMotion("easing", float64(x1), float64(y1), float64(x2), float64(y2))
+	if x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 {
+		panic("ui: CubicBezier's x1 and x2 must be within 0 and 1")
+	}
+	cx := 3 * float64(x1)
+	bx := 3*float64(x2-x1) - cx
+	ax := 1 - cx - bx
+	cy := 3 * float64(y1)
+	by := 3*float64(y2-y1) - cy
+	ay := 1 - cy - by
+	curveX := func(t float64) float64 { return ((ax*t+bx)*t + cx) * t }
+	return func(x float32) float32 {
+		if x <= 0 || x >= 1 {
+			return x
+		}
+		// Newton's method, then bisection where the slope is too flat.
+		X := float64(x)
+		t := X
+		for range 8 {
+			dx := (3*ax*t+2*bx)*t + cx
+			if math.Abs(dx) < 1e-6 {
+				break
+			}
+			e := curveX(t) - X
+			if math.Abs(e) < 1e-7 {
+				return float32(((ay*t+by)*t + cy) * t)
+			}
+			t -= e / dx
+		}
+		lo, hi := 0.0, 1.0
+		t = X
+		for range 40 {
+			v := curveX(t)
+			if math.Abs(v-X) < 1e-7 {
+				break
+			}
+			if v < X {
+				lo = t
+			} else {
+				hi = t
+			}
+			t = (lo + hi) / 2
+		}
+		return float32(((ay*t+by)*t + cy) * t)
+	}
+}
+
+// maxChannels is the most numbers one track moves: a shadow's offset,
+// blur, spread and color.
+const maxChannels = 8
+
+// track moves a few numbers together toward their targets, along one
+// curve or with one spring, as a color's four channels: what a property
+// of an element shows while it animates. It is retained on the node, and
+// stepped by the frames' times, never by the view.
+type track struct {
+	n                       int
+	value, velocity, target [maxChannels]float64
+	// at is the time value and velocity are of.
+	at     time.Time
+	moving bool
+	// The spring's mass, stiffness and damping, and its precision.
+	m, k, c, eps float64
+	// The curve's, which went from from at start.
+	curve    bool
+	from     [maxChannels]float64
+	start    time.Time
+	duration time.Duration
+	ease     Easing
+	// A target that the values go to after a Delay, from pendingAt, with
+	// pendingAnim.
+	pending     bool
+	pendingTo   [maxChannels]float64
+	pendingAt   time.Time
+	pendingAnim Animation
+}
+
+// goal returns where the values are headed.
+func (t *track) goal() *[maxChannels]float64 {
+	if t.pending {
+		return &t.pendingTo
+	}
+	return &t.target
+}
+
+// jump sets the values at once, at rest.
+func (t *track) jump(v []float64, now time.Time) {
+	t.n = len(v)
+	copy(t.value[:], v)
+	copy(t.target[:], v)
+	t.velocity = [maxChannels]float64{}
+	t.moving, t.pending, t.at = false, false, now
+}
+
+// to heads the values, as they are at now, for target as a says, and
+// reports whether they move.
+func (t *track) to(target []float64, a Animation, now time.Time) bool {
+	t.advance(now)
+	var to [maxChannels]float64
+	copy(to[:], target)
+	if to == *t.goal() {
+		return t.moving || t.pending
+	}
+	if a.Delay > 0 {
+		t.pending, t.pendingTo, t.pendingAt, t.pendingAnim = true, to, now.Add(a.Delay), a
+		t.pendingAnim.Delay = 0
+		return true
+	}
+	t.pending = false
+	t.retarget(to, a)
+	return t.moving
+}
+
+// retarget heads the values, as they are at t.at, for to.
+func (t *track) retarget(to [maxChannels]float64, a Animation) {
+	t.target = to
+	if t.value == to {
+		t.velocity, t.moving = [maxChannels]float64{}, false
+		return
+	}
+	t.moving = true
+	if a.Duration > 0 {
+		t.curve, t.from, t.start, t.duration, t.ease = true, t.value, t.at, a.Duration, a.Ease
+		if t.ease == nil {
+			t.ease = EaseOut
+		}
+		return
+	}
+	t.curve = false
+	t.m, t.k, t.c, t.eps = a.Spring.physics()
+}
+
+// advance moves the values to now, heading for a pending target when its
+// delay is over on the way.
+func (t *track) advance(now time.Time) {
+	if t.pending && !now.Before(t.pendingAt) {
+		t.step(t.pendingAt)
+		t.pending = false
+		t.retarget(t.pendingTo, t.pendingAnim)
+	}
+	t.step(now)
+}
+
+// step moves the values along their curve or spring to now.
+func (t *track) step(now time.Time) {
+	dt := now.Sub(t.at).Seconds()
+	if t.at.IsZero() || dt <= 0 {
+		// The first time, the same time, or a clock set back.
+		t.at = now
+		return
+	}
+	t.at = now
+	if !t.moving {
+		return
+	}
+	if t.curve {
+		d := t.duration.Seconds()
+		p := now.Sub(t.start).Seconds() / d
+		if p >= 1 {
+			t.value, t.velocity, t.moving = t.target, [maxChannels]float64{}, false
+			return
+		}
+		p = max(p, 0)
+		e := float64(t.ease(float32(p)))
+		// The slope of the easing, for a spring taking over.
+		const h = 1e-3
+		lo, hi := max(p-h, 0), min(p+h, 1)
+		slope := float64(t.ease(float32(hi))-t.ease(float32(lo))) / (hi - lo) / d
+		for i := range t.n {
+			span := t.target[i] - t.from[i]
+			t.value[i] = t.from[i] + span*e
+			t.velocity[i] = span * slope
+		}
+		return
+	}
+	rest := true
+	limit := t.eps * math.Sqrt(t.k/t.m)
+	for i := range t.n {
+		x, v := solveSpring(t.value[i]-t.target[i], t.velocity[i], t.m, t.k, t.c, dt)
+		t.value[i], t.velocity[i] = t.target[i]+x, v
+		if math.Abs(x) > t.eps || math.Abs(v) > limit {
+			rest = false
+		}
+	}
+	if rest {
+		t.value, t.velocity, t.moving = t.target, [maxChannels]float64{}, false
+	}
+}

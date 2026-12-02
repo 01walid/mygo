@@ -46,6 +46,10 @@ type layer struct {
 	ret    nodeID
 	retGen uint32
 	open   bool
+	// ghost says the layer is what a closed one left while its elements
+	// go to their Exit (transition.go): it takes no input, and goes once
+	// they left.
+	ghost bool
 }
 
 // layerFlags say how a layer treats input.
@@ -150,11 +154,18 @@ func (e *engine) popLayer(l *layer) {
 	}
 	had := e.focused != 0 && e.within(e.focused, l.root)
 	visible := e.focusVisible
-	if i := slices.Index(e.layers, l); i >= 0 {
-		e.layers = slices.Delete(e.layers, i, i+1)
-	}
+	i := slices.Index(e.layers, l)
 	l.owner.Dispose()
-	e.retire(l.root)
+	if i >= 0 && e.motion != nil && e.motion.leaveLayer(e, l) {
+		// Its elements go to their Exit in a layer of their own, in its
+		// place, which takes no input; l can open again meanwhile.
+		e.layers[i] = &layer{root: l.root, flags: layerNoInput, ghost: true}
+	} else {
+		if i >= 0 {
+			e.layers = slices.Delete(e.layers, i, i+1)
+		}
+		e.retire(l.root)
+	}
 	e.restack = true
 	e.wake()
 	if had || l.flags&layerModal != 0 && e.focused == 0 {
@@ -234,7 +245,7 @@ func (e *engine) topModal() int {
 // focus, in tree order.
 func (e *engine) firstFocusable(id nodeID) nodeID {
 	n := e.n(id)
-	if n.flags&flagHidden != 0 {
+	if n.flags&(flagHidden|flagExiting) != 0 {
 		return 0
 	}
 	if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
@@ -472,7 +483,7 @@ func (e *engine) focusOrder() []nodeID {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&flagHidden != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
 		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
