@@ -29,3 +29,7 @@ func (c *Context) Locale() string {
 // localeHost is a host that knows the interface's language: a window's,
 // or a Tester's (Tester.SetLocale).
 type localeHost interface{ locale() string }
+
+// ShortcutText writes a key with modifiers as menus show it: "⇧⌘K" on a
+// Mac, "Ctrl+Shift+K" elsewhere.
+func ShortcutText(mods Modifiers, key Key) string { return shortcutText(mods, key) }
