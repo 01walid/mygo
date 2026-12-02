@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -168,6 +169,37 @@ func TestPageGestures(t *testing.T) {
 	}
 }
 
+// TestPageZoomControl passes ZoomControl to the backend for a window's
+// page and a web view's, off unless asked for.
+func TestPageZoomControl(t *testing.T) {
+	_, fw := testWindow(t, WindowOptions{})
+	if fw.Opts.ZoomControl {
+		t.Error("the user zooms a window's page by default")
+	}
+	_, fw = testWindow(t, WindowOptions{Page: PageOptions{ZoomControl: true}})
+	if !fw.Opts.ZoomControl {
+		t.Error("a window's page asked for ZoomControl, which the backend did not get")
+	}
+
+	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	if _, err := w.NewWebView(WebViewOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{ZoomControl: true}}); err != nil {
+		t.Fatal(err)
+	}
+	views := s.WebViews()
+	if len(views) != 2 {
+		t.Fatalf("%d web views", len(views))
+	}
+	if views[0].Opts.ZoomControl {
+		t.Error("the user zooms a web view by default")
+	}
+	if !views[1].Opts.ZoomControl {
+		t.Error("a web view asked for ZoomControl, which the backend did not get")
+	}
+}
+
 func TestWebViewNeedsContent(t *testing.T) {
 	w, _ := testWindow(t, WindowOptions{})
 	if _, err := w.NewWebView(WebViewOptions{}); !errors.Is(err, errNoContent) {
@@ -226,6 +258,52 @@ func TestWebViewPlaced(t *testing.T) {
 	}
 }
 
+func TestWebViewLocalClosesOnUnmount(t *testing.T) {
+	var owner *Window
+	var view *WebView
+	var createErr error
+	mounted, hidden := true, false
+	w, _, s := contentWindow(t, func(c *ui.Context) {
+		if owner == nil || !mounted {
+			return
+		}
+		container := ui.Column(c).Fill().Hidden(hidden)
+		web := ui.Local(container, "web", func() *WebView {
+			view, createErr = owner.NewWebView(WebViewOptions{})
+			return view
+		})
+		container.Children(func() {
+			ui.WebView(c, *web).Grow(1)
+		})
+	})
+	draw := func(change func()) {
+		w.Update(change)
+		onMain(func() { s.Frame() })
+	}
+	draw(func() { owner = w })
+	if createErr != nil {
+		t.Fatal(createErr)
+	}
+	views := s.WebViews()
+	if len(views) != 1 || !views[0].Shown {
+		t.Fatalf("want a visible web view, got %d web views", len(views))
+	}
+	native := views[0]
+
+	draw(func() { hidden = true })
+	if native.Shown || native.IsClosed() || view.IsDestroyed() {
+		t.Fatal("a hidden web view should keep its page")
+	}
+	draw(func() { hidden = false })
+	if views := s.WebViews(); len(views) != 1 || views[0] != native || !native.Shown {
+		t.Fatal("showing the element again should reuse the web view")
+	}
+	draw(func() { mounted = false })
+	if !native.IsClosed() || !view.IsDestroyed() || len(s.WebViews()) != 0 {
+		t.Fatal("removing the element should close its local web view")
+	}
+}
+
 // The web view's page calls Go as a window's does, with its window and its
 // page as callers, and hears events emitted to its window.
 func TestWebViewPage(t *testing.T) {
@@ -267,6 +345,10 @@ func TestWebViewPage(t *testing.T) {
 	fv.SetProcessID(31)
 	if got := v.Page().ProcessID(); got != 31 {
 		t.Errorf("ProcessID %d, want 31", got)
+	}
+	fv.SetGPUProcessID(32)
+	if got := v.Page().GPUProcessID(); got != 32 {
+		t.Errorf("GPUProcessID %d, want 32", got)
 	}
 	v.Page().SetAudioMuted(true)
 	if !fv.IsAudioMuted() || !v.Page().IsAudioMuted() {
@@ -363,6 +445,51 @@ func TestWebViewPress(t *testing.T) {
 	})
 	if pressed != fv || !fv.Focused || open {
 		t.Errorf("a press on the page: web view %v, focused %v, popover open %v", pressed, fv.Focused, open)
+	}
+}
+
+// A rounded web view in a panel scaling as one surface, as a peek zooming
+// in: the backend gets the page's corners and the size it lays out at,
+// which the scale leaves as it is, and the page takes no press where its
+// corners cut it off.
+func TestWebViewRoundedScaled(t *testing.T) {
+	var v *WebView
+	scale := float32(1)
+	w, _, s := contentWindow(t, func(c *ui.Context) {
+		ui.Box(c).Fill().Children(func() {
+			ui.Box(c).Absolute().Left(30).Top(20).Size(240, 160).Scale(scale, scale).Children(func() {
+				if v != nil {
+					ui.WebView(c, v).Grow(1).Radius(20)
+				}
+			})
+		})
+	})
+	v, err := w.NewWebView(WebViewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fv := s.WebViews()[0]
+	for _, k := range []float32{1, 0.9, 0.75, 0.6} {
+		scale = k
+		w.Invalidate()
+		onMain(func() {})
+		onMain(func() { s.Frame() })
+		p := fv.Placement
+		if !fv.Shown || p.Width != 240 || p.Height != 160 || p.Radii != [4]float64{20, 20, 20, 20} {
+			t.Fatalf("scaled %v: placed %+v: want the page 240 by 160, its corners 20", k, p)
+		}
+		if sx, sy := p.Scale(); math.Abs(sx-float64(k)) > 1e-3 || math.Abs(sy-float64(k)) > 1e-3 {
+			t.Errorf("scaled %v: the backend scales the page by %v, %v", k, sx, sy)
+		}
+		f := p.Frame
+		if s.WebViewAt(150, 100) != fv || s.WebViewAt(f.X+2, f.Y+2) != nil || s.WebViewAt(f.X+f.W-2, f.Y+f.H-2) != nil {
+			t.Errorf("scaled %v: the page takes the pointer outside its corners, or not inside them", k)
+		}
+		var pressed *fake.WebView
+		onMain(func() { pressed = s.Press(f.X+2, f.Y+f.H-2) })
+		if pressed != nil {
+			t.Errorf("scaled %v: a press in a corner cut off went to the page", k)
+		}
 	}
 }
 

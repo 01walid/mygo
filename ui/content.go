@@ -123,7 +123,8 @@ func (p *Painter) contentStep(e *node, x, y float32, color Color) (*contentRec, 
 // contentText paints the text of e changing, from (ox, oy), and reports
 // whether it does: no transition otherwise.
 func (p *Painter) contentText(e *node, ox, oy float32, ts textStyle, sp *spanPaint) bool {
-	morphs := e.content.Morph && morphText != nil && e.first == nil
+	morph := morphFuncs.Load()
+	morphs := e.content.Morph && morph != nil && e.first == nil
 	if !morphs && (e.first != nil || sp != nil) {
 		return false // rich text: its spans are its own
 	}
@@ -135,7 +136,7 @@ func (p *Painter) contentText(e *node, ox, oy float32, ts textStyle, sp *spanPai
 		if sp != nil {
 			spans = *sp
 		}
-		return morphText(p, e, r, ox, oy, ts, spans, k, changing)
+		return morph.paint(p, e, r, ox, oy, ts, spans, k, changing)
 	}
 	if !changing || r.oldTL == nil || e.tl == nil || sp != nil {
 		return false
@@ -244,9 +245,9 @@ func (p *Painter) contentImage(e *node) bool {
 	defer func() { p.opacity = saved }()
 	p.opacity = saved * (1 - k)
 	if r.oldSVG != nil {
-		p.drawSVG(r.oldSVG, box, e.fit, e.radius, r.oldColor, e.gray)
+		p.drawSVG(r.oldSVG, box, e.fit, e.objectPos, e.radius, r.oldColor, e.gray)
 	} else if r.oldImg != nil && r.oldImg.w > 0 && r.oldImg.h > 0 {
-		p.drawBitmap(r.oldImg, box, e.fit, e.radius, e.gray)
+		p.drawBitmap(r.oldImg, box, e.fit, e.objectPos, e.radius, e.gray)
 	}
 	p.opacity = saved * k
 	p.image(e)

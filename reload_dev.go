@@ -164,7 +164,7 @@ func captureReloadWindows() []reloadWindowState {
 		st.Maximized, st.FullScreen = w.native.IsMaximized(), w.native.IsFullScreen()
 		st.Visible = w.native.IsVisible()
 		st.Focused = windows.focused == w
-		if w.content == nil {
+		if !w.content {
 			if u := w.native.URL(); u != "" && u != "about:blank" {
 				st.URL = u
 			}
@@ -201,28 +201,14 @@ func stopDevReload() {
 	}
 }
 
-// restoreReloadBounds applies the bounds a reload kept for a window, if
-// they show on a connected display, as a saved window state does.
+// restoreReloadBounds applies the bounds a reload kept for a window, as a
+// saved window state is: fitted to the display it shows on, or centered
+// when it shows on none.
 func restoreReloadBounds(p *platform.WindowOptions, st reloadWindowState) {
 	if st.Width <= 0 || st.Height <= 0 {
 		return
 	}
-	r := Rectangle{st.X, st.Y, st.Width, st.Height}
-	displays := backend().Screen().Displays()
-	p.UseContentSize = false
-	p.Maximized, p.FullScreen = st.Maximized, st.FullScreen
-	if onDisplay(r, displays) {
-		p.X, p.Y, p.Width, p.Height = r.X, r.Y, r.Width, r.Height
-		p.Center = false
-		return
-	}
-	p.Width, p.Height = r.Width, r.Height
-	for _, d := range displays {
-		if d.Primary {
-			p.Width, p.Height = min(r.Width, d.WorkArea.Width), min(r.Height, d.WorkArea.Height)
-		}
-	}
-	p.Center = true
+	restoreWindowStateFrom(WindowState{X: st.X, Y: st.Y, Width: st.Width, Height: st.Height, Maximized: st.Maximized, FullScreen: st.FullScreen}, p, backend())
 }
 
 // reloadPayload is what the dev channel carries from one build to the
@@ -371,7 +357,7 @@ func reloadedWindow(w *Window, opts *WindowOptions, st reloadWindowState) {
 		opts.Hidden = true
 		return
 	}
-	if w.content == nil && opts.URL == "" {
+	if !w.content && opts.URL == "" {
 		// Nothing in the window presents a first frame, so nothing would
 		// show it again.
 		return
@@ -389,7 +375,7 @@ func reloadedWindow(w *Window, opts *WindowOptions, st reloadWindowState) {
 		}
 	}
 	w.OnReadyToShow(show)
-	if w.content == nil {
+	if !w.content {
 		// A page that fails to load is never ready to show: the window
 		// shows the failure, as it would have without the reload, rather
 		// than staying hidden with nothing to tell why.

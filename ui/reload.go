@@ -17,8 +17,15 @@ import (
 // (reload_off.go), leave it all out too: not a byte, and not a field.
 const reloadable = true
 
-// nodeReload names an element across builds: same view, same name.
-type nodeReload struct{ reloadID uint64 }
+// nodeReload names an element across builds: same view, same name. It
+// takes the padding at the end of node (element.go), which keeps an element
+// a whole number of cache lines, in halves: a uint64 would be aligned past
+// it.
+type nodeReload struct{ reloadLo, reloadHi, _ uint32 }
+
+func (r *nodeReload) reloadID() uint64 { return uint64(r.reloadHi)<<32 | uint64(r.reloadLo) }
+
+func (r *nodeReload) setReloadID(id uint64) { r.reloadLo, r.reloadHi = uint32(id), uint32(id>>32) }
 
 // stateReload is what an element keeps across builds: its name, and what the
 // build before this one kept of it until the element is built.
@@ -137,12 +144,12 @@ func (h *windowHost) attachReload(conn *surface.Conn) {
 }
 
 // reloadNameRoot names the root of a tree: the window's, or an overlay's.
-func (e *node) reloadNameRoot() { e.reloadID = e.id }
+func (e *node) reloadNameRoot() { e.setReloadID(e.id) }
 
 // reloadNamePlace names an element by its place under its parent.
 func (rt *engine) reloadNamePlace(e, parent *node, place uint64) {
 	if rt.reload {
-		e.reloadID = mix(parent.reloadID, place)
+		e.setReloadID(mix(parent.reloadID(), place))
 	}
 }
 
@@ -153,9 +160,9 @@ func (rt *engine) reloadNameKey(e, parent *node, k any) {
 	}
 	var id uint64
 	if parent != nil {
-		id = parent.reloadID
+		id = parent.reloadID()
 	}
-	e.reloadID = mix(id, reloadKey(k))
+	e.setReloadID(mix(id, reloadKey(k)))
 }
 
 // reloadTakeScroll scrolls where the build before this one was scrolled,
@@ -253,7 +260,7 @@ func (rt *engine) reloadBorn(e *node) {
 	if !rt.reload || e.st.born != rt.frame {
 		return
 	}
-	e.st.reloadID = e.reloadID
+	e.st.reloadID = e.reloadID()
 	if rt.reloadApply != nil {
 		rt.reloadAt(e)
 	}
@@ -262,12 +269,12 @@ func (rt *engine) reloadBorn(e *node) {
 // reloadAt applies what the build before this one kept of e, which is
 // created in this frame.
 func (rt *engine) reloadAt(e *node) {
-	ent, ok := rt.reloadApply[e.reloadID]
+	ent, ok := rt.reloadApply[e.reloadID()]
 	if !ok {
 		return
 	}
 	// Once: the state of an element outlives its frame.
-	delete(rt.reloadApply, e.reloadID)
+	delete(rt.reloadApply, e.reloadID())
 	if ent.ScrollX != 0 || ent.ScrollY != 0 || ent.Sel {
 		e.st.reloadHeld = &ent
 	}
@@ -326,14 +333,14 @@ func (r *Route) namePage(parts int) {
 	}
 	var parent uint64
 	if pg.parent != nil {
-		parent = pg.parent.reloadID
+		parent = pg.parent.reloadID()
 	}
 	key := "page:" + strconv.Itoa(r.level) + ":" + strings.Join(segments[:parts], "/")
-	pg.reloadID = mix(parent, reloadKey(key))
+	pg.setReloadID(mix(parent, reloadKey(key)))
 	if pg.st != nil {
 		// The page was born under the number the router gave it: its own
 		// state is kept under the name it shows, as its elements are.
-		pg.st.reloadID = pg.reloadID
+		pg.st.reloadID = pg.reloadID()
 	}
 	if rt := r.router.rt; rt.reloadApply != nil {
 		rt.reloadAt(pg)

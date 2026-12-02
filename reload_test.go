@@ -352,8 +352,8 @@ func TestReloadRestoreRunsOnTheFirstBuild(t *testing.T) {
 // another order still puts each state where it belongs.
 func TestReloadWindowStateFollowsTheStateKey(t *testing.T) {
 	payload := reloadPayload{Windows: []reloadWindowState{
-		{StateKey: "reload-main", X: 1, Y: 2, Width: 500, Height: 400, Visible: true, Focused: true},
-		{StateKey: "reload-settings", X: 7, Y: 8, Width: 300, Height: 200, Visible: true},
+		{StateKey: "reload-main", X: 1, Y: 32, Width: 500, Height: 400, Visible: true, Focused: true},
+		{StateKey: "reload-settings", X: 7, Y: 38, Width: 300, Height: 200, Visible: true},
 	}}
 	t.Cleanup(func() {
 		onMain(func() { devReload.pulled, devReload.doing, devReload.claimed = nil, false, nil })
@@ -366,10 +366,10 @@ func TestReloadWindowStateFollowsTheStateKey(t *testing.T) {
 	// saved the state.
 	_, settings := testWindow(t, WindowOptions{StateKey: "reload-settings", URL: "about:blank"})
 	mainW, main := testWindow(t, WindowOptions{StateKey: "reload-main", URL: "about:blank"})
-	if o := settings.Opts; o.X != 7 || o.Y != 8 || o.Width != 300 || o.Height != 200 {
+	if o := settings.Opts; o.X != 7 || o.Y != 38 || o.Width != 300 || o.Height != 200 {
 		t.Errorf("the settings window got %+v", o)
 	}
-	if o := main.Opts; o.X != 1 || o.Y != 2 || o.Width != 500 || o.Height != 400 {
+	if o := main.Opts; o.X != 1 || o.Y != 32 || o.Width != 500 || o.Height != 400 {
 		t.Errorf("the main window got %+v", o)
 	}
 	onMain(mainW.readyToShow)
@@ -384,8 +384,8 @@ func TestReloadWindowStateFollowsTheStateKey(t *testing.T) {
 // whose keys do match still get theirs.
 func TestReloadWindowStateOfANewWindowStartsFresh(t *testing.T) {
 	payload := reloadPayload{Windows: []reloadWindowState{
-		{StateKey: "reload-main", X: 1, Y: 2, Width: 500, Height: 400, Visible: true},
-		{StateKey: "reload-settings", X: 7, Y: 8, Width: 300, Height: 200, Visible: true},
+		{StateKey: "reload-main", X: 1, Y: 32, Width: 500, Height: 400, Visible: true},
+		{StateKey: "reload-settings", X: 7, Y: 38, Width: 300, Height: 200, Visible: true},
 	}}
 	t.Cleanup(func() {
 		onMain(func() { devReload.pulled, devReload.doing, devReload.claimed = nil, false, nil })
@@ -402,7 +402,7 @@ func TestReloadWindowStateOfANewWindowStartsFresh(t *testing.T) {
 		t.Error("a window the reload has no state for starts hidden")
 	}
 	_, main := testWindow(t, WindowOptions{StateKey: "reload-main", URL: "about:blank"})
-	if o := main.Opts; o.X != 1 || o.Y != 2 || o.Width != 500 || o.Height != 400 {
+	if o := main.Opts; o.X != 1 || o.Y != 32 || o.Width != 500 || o.Height != 400 {
 		t.Errorf("the window whose key matched got %+v", o)
 	}
 	onMain(finishReloadRestore)
@@ -412,8 +412,8 @@ func TestReloadWindowStateOfANewWindowStartsFresh(t *testing.T) {
 // window a build no longer creates does not land on another one.
 func TestReloadWindowStateOfAWindowThatIsGone(t *testing.T) {
 	payload := reloadPayload{Windows: []reloadWindowState{
-		{StateKey: "reload-settings", X: 7, Y: 8, Width: 300, Height: 200, Visible: true},
-		{StateKey: "reload-main", X: 1, Y: 2, Width: 500, Height: 400, Visible: true},
+		{StateKey: "reload-settings", X: 7, Y: 38, Width: 300, Height: 200, Visible: true},
+		{StateKey: "reload-main", X: 1, Y: 32, Width: 500, Height: 400, Visible: true},
 	}}
 	t.Cleanup(func() {
 		onMain(func() { devReload.pulled, devReload.doing, devReload.claimed = nil, false, nil })
@@ -423,7 +423,7 @@ func TestReloadWindowStateOfAWindowThatIsGone(t *testing.T) {
 		startReloadRestore()
 	})
 	_, main := testWindow(t, WindowOptions{StateKey: "reload-main", URL: "about:blank"})
-	if o := main.Opts; o.X != 1 || o.Y != 2 || o.Width != 500 || o.Height != 400 {
+	if o := main.Opts; o.X != 1 || o.Y != 32 || o.Width != 500 || o.Height != 400 {
 		t.Errorf("the window that is still there got %+v", o)
 	}
 	onMain(finishReloadRestore)
@@ -460,8 +460,8 @@ func TestReloadWindowStateOfDuplicateKeys(t *testing.T) {
 // order, as they were saved.
 func TestReloadWindowStatesWithoutKeysFollowCreationOrder(t *testing.T) {
 	payload := reloadPayload{Windows: []reloadWindowState{
-		{X: 1, Y: 2, Width: 500, Height: 400, Visible: true},
-		{X: 7, Y: 8, Width: 300, Height: 200, Visible: true},
+		{X: 1, Y: 32, Width: 500, Height: 400, Visible: true},
+		{X: 7, Y: 38, Width: 300, Height: 200, Visible: true},
 	}}
 	t.Cleanup(func() {
 		onMain(func() { devReload.pulled, devReload.doing, devReload.claimed = nil, false, nil })

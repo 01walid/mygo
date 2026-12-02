@@ -10,7 +10,7 @@ import "github.com/egoist/mygo/internal/surface"
 const reloadable = false
 
 type (
-	nodeReload   struct{}
+	nodeReload   struct{ _ [3]uint32 } // the padding at the end of node
 	stateReload  struct{}
 	engineReload struct{}
 )
