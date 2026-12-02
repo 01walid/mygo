@@ -228,8 +228,10 @@ func (e *engine) retire(id nodeID) {
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
 	for _, id := range e.retired {
+		// Removed until made again: the Elements of the node it was stay
+		// invalid.
 		gen := e.nodes[id].gen
-		e.nodes[id] = node{gen: gen}
+		e.nodes[id] = node{gen: gen, flags: flagRemoved}
 		e.texts[id] = ""
 		e.tcache[id] = textCache{}
 		e.ext[id] = nil
@@ -304,6 +306,13 @@ func (e *engine) restyle(id nodeID) {
 		e.markTree(id, dirtyPaint)
 	}
 	if d&dirtyInherit != 0 && n.kind != kindText {
+		if d&dirtyText == 0 {
+			// Only colors and lines the texts inside inherit: they paint
+			// again, and lay out nothing.
+			e.markTree(id, dirtyPaint)
+			e.mark(id, d&^dirtyInherit)
+			return
+		}
 		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
 		return
 	}

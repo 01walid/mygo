@@ -121,7 +121,10 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		}
 		if n.kind == kindText {
 			if n.dirty&dirtyText != 0 {
+				// Shaped anew once: the measures after this one, at other
+				// sizes, break its lines again.
 				e.tcache[id].ok = false
+				n.dirty &^= dirtyText
 			}
 			tl := e.shape(id, iw)
 			cw, ch = tl.Width, tl.Height
