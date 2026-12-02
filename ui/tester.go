@@ -21,6 +21,11 @@ type Tester struct {
 	h    *testHost
 	now  time.Time
 	from int
+	// held are the modifier keys held for the pointer's events
+	// (HoldModifiers).
+	held Modifiers
+	// blurred had the focus as the window lost it (SetFocused).
+	blurred nodeID
 }
 
 // testHost is a Tester's window.
@@ -197,9 +202,10 @@ func (t *Tester) Click(s string) error {
 // ClickAt presses and releases the pointer at p.
 func (t *Tester) ClickAt(p Point) {
 	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y)})
+	m := platform.Modifiers(t.held)
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: m})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: m})
 	t.Frame()
 }
 
@@ -215,7 +221,33 @@ func (t *Tester) Hover(s string) error {
 
 // MoveTo moves the pointer to p.
 func (t *Tester) MoveTo(p Point) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+	t.Frame()
+}
+
+// Press presses the pointer's button at p without letting go, as a drag
+// begins: button 0 is the primary one, 1 the secondary; clicks counts
+// the presses of a double or triple click. Release lets go.
+func (t *Tester) Press(p Point, button, clicks int) {
+	e := t.e
+	m := platform.Modifiers(t.held)
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: button, Clicks: max(clicks, 1), Mods: m})
+	t.Frame()
+}
+
+// Release lets go of the pointer's button at p.
+func (t *Tester) Release(p Point, button int) {
+	m := platform.Modifiers(t.held)
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: button, Mods: m})
+	t.Frame()
+}
+
+// HoldModifiers holds the modifier keys mods, on their own, for the
+// pointer's events after it, until HoldModifiers(0).
+func (t *Tester) HoldModifiers(mods Modifiers) {
+	t.held = mods
+	t.e.event(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: platform.Modifiers(mods)})
 	t.Frame()
 }
 
@@ -231,7 +263,7 @@ func (t *Tester) Drag(from, to Point) {
 
 // Scroll scrolls by (dx, dy) DIPs at p.
 func (t *Tester) Scroll(p Point, dx, dy float32) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy), Precise: true})
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy), Precise: true, Mods: platform.Modifiers(t.held)})
 	t.Frame()
 }
 
@@ -423,4 +455,22 @@ func (t *Tester) Image() *image.RGBA {
 	img.Resize(s.Width, s.Height)
 	raster.Render(&img, s)
 	return &image.RGBA{Pix: img.RGBA(), Stride: 4 * img.W, Rect: image.Rect(0, 0, img.W, img.H)}
+}
+
+// Cursor returns the pointer's shape the window shows.
+func (t *Tester) Cursor() Cursor { return t.h.cursor }
+
+// SetFocused gives the window the keyboard or takes it away, as when the
+// user switches to another window: the element with the focus loses it,
+// and has it again as the window does.
+func (t *Tester) SetFocused(on bool) {
+	e := t.e
+	if !on && e.focused != 0 {
+		t.blurred = e.focused
+		e.setFocus(0, false)
+	} else if on && t.blurred != 0 && e.n(t.blurred).flags&flagRemoved == 0 {
+		e.setFocus(t.blurred, e.focusVisible)
+		t.blurred = 0
+	}
+	t.Frame()
 }

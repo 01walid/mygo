@@ -174,6 +174,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
+		// What the pointer is over hears of them, as a link shown while
+		// Cmd is held.
+		if e.pointerIn && e.pressed == 0 {
+			e.track(e.pointer)
+		}
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:
@@ -215,13 +220,19 @@ func (e *engine) track(p Point) {
 		return
 	}
 	t, ok := x.widget.(pointerTracker)
-	if !ok {
+	if !ok && x.onMove == nil {
 		return
 	}
 	r := e.absRect(e.hovered)
+	w := p
 	p = e.unpose(e.hovered, p)
 	var c Cursor
-	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
+	if ok {
+		handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
+	} else {
+		ev := PointerEvent{Kind: PointerMove, X: p.X - r.X, Y: p.Y - r.Y, Window: w, Mods: e.mods}
+		handle(func() { c = x.onMove(ev) })
+	}
 	if c == 0 {
 		e.updateCursor()
 	} else if c != e.cursor {

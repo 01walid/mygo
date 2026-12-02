@@ -61,6 +61,9 @@ type Painter struct {
 	// it are left out.
 	clip  Rect
 	reuse bool
+	// culls counts what was left out of the scene for being out of view,
+	// which tells whether a node painted whole.
+	culls int
 	// xf is the pose of the element being painted and those around it,
 	// in device pixels, which every op it paints takes.
 	xf scene.Affine
@@ -88,9 +91,21 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
+		if !n.whole {
+			p.culls++
+		}
 		e.stats.Reused++
 		return
 	}
+	if p.reuse && prevOK && n.painted && clean && n.whole && p.copyMoved(n, prevBase, x-n.px, y-n.py) {
+		// Moved by whole device pixels, as the rows of a list or the
+		// lines of an editor scrolling: what it painted, translated.
+		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
+		n.px, n.py = x, y
+		e.stats.Moved++
+		return
+	}
+	culls := p.culls
 	// Where id's children painted in the last scene start.
 	childPrev := [3]int32{prevBase[0] + n.opA, prevBase[1] + n.glA, prevBase[2] + n.stA}
 	childPrevOK := prevOK && n.painted
@@ -106,7 +121,54 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
 	n.opN, n.glN, n.stN = int32(len(p.s.Ops))-start[0], int32(len(p.s.Glyphs))-start[1], int32(len(p.s.Stops))-start[2]
 	n.px, n.py, n.painted = x, y, true
+	// Whole: nothing of it was left out for being out of view, so that
+	// what it painted can be replayed elsewhere.
+	n.whole = p.culls == culls
 	n.dirty &^= dirtyPaint | dirtyPaint<<16
+}
+
+// copyMoved appends what n painted in the last scene translated by (dx,
+// dy) DIPs, and reports whether it could: only by whole device pixels,
+// where painting anew would paint the same pixels, and for what moves by
+// translating its rectangles and glyphs alone.
+func (p *Painter) copyMoved(n *node, prevBase [3]int32, dx, dy float32) bool {
+	if p.xf.Set {
+		return false
+	}
+	px, py := dx*p.scale, dy*p.scale
+	if px != round(px) || py != round(py) || px == 0 && py == 0 {
+		return false
+	}
+	op0, gl0 := prevBase[0]+n.opA, prevBase[1]+n.glA
+	ops := p.prev.Ops[op0 : op0+n.opN]
+	for i := range ops {
+		op := &ops[i]
+		if op.Transform.Set || op.Paint != scene.PaintSolid || op.Kind == scene.OpEffect || op.Kind == scene.OpHole {
+			return false
+		}
+	}
+	for _, g := range p.prev.Glyphs[gl0 : gl0+n.glN] {
+		if g.Transform.Set {
+			return false
+		}
+	}
+	base, gbase := len(p.s.Ops), len(p.s.Glyphs)
+	p.copy(n, prevBase)
+	for i := base; i < len(p.s.Ops); i++ {
+		op := &p.s.Ops[i]
+		op.Rect.X += px
+		op.Rect.Y += py
+		if op.Kind == scene.OpShadow {
+			op.Cast.X += px
+			op.Cast.Y += py
+		}
+	}
+	for i := gbase; i < len(p.s.Glyphs); i++ {
+		g := &p.s.Glyphs[i]
+		g.X += px
+		g.Y += py
+	}
+	return true
 }
 
 // copy appends what n painted in the last scene, its ops pointing at its
@@ -189,6 +251,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() {
 			// Out of view: it paints when it comes into it.
 			cn.painted = false
+			p.culls++
 			continue
 		}
 		p.node(c, ox, oy, childPrev, start, prevOK)
@@ -404,6 +467,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c Color, colorAt func(clu
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {
+			p.culls++
 			continue
 		}
 		baseline := sys.Baseline((y + line.Baseline) * s)
@@ -454,4 +518,26 @@ func (c *Context) ShapeText(s string, st Style, width float32) *text.Layout {
 		ts.Size = e.theme.FontSize
 	}
 	return e.text.Layout(text.Params{Text: s, Style: ts, Width: width})
+}
+
+// Scale returns how many device pixels a DIP is.
+func (p *Painter) Scale() float32 { return p.scale }
+
+// Visible returns the part of the window what is painted shows in, in
+// window DIPs: a widget may leave out what is outside it, as a code
+// editor the long lines' pieces out of view. What reads it paints anew
+// rather than replaying what it painted where it moved.
+func (p *Painter) Visible() Rect {
+	p.culls++
+	return p.clip
+}
+
+// TextLine paints the first line of a text laid out with ShapeText, its
+// baseline at y, each glyph in the color color gives its cluster.
+func (p *Painter) TextLine(l *text.Layout, x, baseline float32, color func(cluster int) Color) {
+	if l == nil || len(l.Lines) == 0 {
+		return
+	}
+	y := baseline - l.Lines[0].Baseline
+	p.glyphs(l, x, y, Palette.Text, func(cluster int) (Color, bool) { return color(cluster), true })
 }

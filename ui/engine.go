@@ -130,8 +130,9 @@ type Stats struct {
 	// laid out their children anew, Shaped how many texts were shaped.
 	Measured, Arranged, Shaped int
 	// Painted is how many nodes painted anew, Reused how many subtrees
-	// copied what they painted in the last frame.
-	Painted, Reused int
+	// copied what they painted in the last frame, and Moved how many
+	// copied it translated, having moved by whole device pixels.
+	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
 }

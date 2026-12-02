@@ -1,0 +1,246 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/internal/platform"
+)
+
+// TextInputRange is a half-open range of UTF-16 code units, the units of
+// the system's text services: a client converts them at its edge.
+type TextInputRange = platform.TextRange
+
+// TextInputSelection is the selection told to input methods. Reversed
+// puts its caret at Range.Start. A client may keep more carets of its own.
+type TextInputSelection = platform.TextSelection
+
+// TextInputClient is a text a widget of its own keeps, which the
+// system's input methods read, type into and compose in: it owns the
+// text, the selection, what is being composed, and its history. Its
+// methods run on the main thread, as event handlers: batched and
+// untracked.
+//
+// Ranges count UTF-16 code units of the text, what is composed included.
+// TextForRange clamps the range asked for and returns the one it read.
+// BoundsForRange returns a box relative to the element, and the range it
+// covers, or false for text out of view; IndexForPoint takes a point
+// relative to the element. A nil range to replace is what is being
+// composed, if anything is, else the selection. SetMarkedText's selected
+// range is within the new marked text. ReplaceText commits what was
+// composed; UnmarkText leaves the text as it is, no longer composed.
+type TextInputClient interface {
+	TextForRange(TextInputRange) (string, TextInputRange)
+	Selection() TextInputSelection
+	MarkedRange() (TextInputRange, bool)
+	ReplaceText(*TextInputRange, string)
+	SetMarkedText(*TextInputRange, string, TextInputRange)
+	UnmarkText()
+	BoundsForRange(TextInputRange) (Rect, TextInputRange, bool)
+	IndexForPoint(Point) (int, bool)
+}
+
+// TextInputSelectionSetter is a TextInputClient whose selection
+// on-screen keyboards can move, as iOS's space bar held down does.
+type TextInputSelectionSetter interface {
+	SetTextSelection(TextInputRange)
+}
+
+// TextInputOptions is a TextInputClient that tells input methods more of
+// itself.
+type TextInputOptions interface {
+	// NoInputMethod keeps input methods out: keys type the characters
+	// of the keyboard's layout and nothing is composed, as Vim's normal
+	// mode wants.
+	NoInputMethod() bool
+	// ReadOnly says the text cannot be edited, only read and selected.
+	ReadOnly() bool
+}
+
+// UTF16Len returns how many UTF-16 code units s has.
+func UTF16Len(s string) int { return platform.UTF16Len(s) }
+
+// UTF16ByteOffset converts an offset in UTF-16 code units of s to its
+// byte, rounding inside a surrogate pair down and clamping to s.
+func UTF16ByteOffset(s string, index int) int { return platform.UTF16ByteOffset(s, max(0, index)) }
+
+// TextInputClient connects the element to the system's input methods,
+// with client keeping its text: it takes the focus, and what is typed
+// and composed goes to client while it has it. Pair it with OnKey for the
+// keys, OnPointer for the pointer and Draw to paint, as a code editor
+// does.
+func (el Element) TextInputClient(client TextInputClient) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
+		e.x(id).widget = &clientEditor{e: e, id: id, gen: e.n(id).gen, c: client}
+	}
+	return el
+}
+
+// clientEditor is a TextInputClient as the engine's textEditor, and as
+// the platform's client, in window DIPs.
+type clientEditor struct {
+	e   *engine
+	id  nodeID
+	gen uint32
+	c   TextInputClient
+}
+
+// client returns the client while its element has the focus.
+func (a *clientEditor) client() TextInputClient {
+	e := a.e
+	if e.closed || e.focused != a.id || e.n(a.id).gen != a.gen || e.n(a.id).flags&(flagRemoved|flagDisabled) != 0 {
+		return nil
+	}
+	if o, ok := a.c.(TextInputOptions); ok && o.ReadOnly() {
+		return nil
+	}
+	return a.c
+}
+
+// The textEditor methods, for text typed as events (a Tester's Type, and
+// platforms without clients).
+
+func (a *clientEditor) insert(s string, replace bool, from, to int) {
+	c := a.client()
+	if c == nil {
+		return
+	}
+	if replace {
+		r := TextInputRange{Start: from, End: to}
+		c.ReplaceText(&r, s)
+		return
+	}
+	c.ReplaceText(nil, s)
+}
+
+func (a *clientEditor) compose(s string, caret int, replace bool, from, to int) {
+	c := a.client()
+	if c == nil {
+		return
+	}
+	n := UTF16Len(s)
+	sel := TextInputRange{Start: max(0, min(caret, n)), End: max(0, min(caret, n))}
+	if replace {
+		r := TextInputRange{Start: from, End: to}
+		c.SetMarkedText(&r, s, sel)
+		return
+	}
+	c.SetMarkedText(nil, s, sel)
+}
+
+func (a *clientEditor) blur() {
+	if a.e.n(a.id).gen != a.gen {
+		return
+	}
+	if _, marked := a.c.MarkedRange(); marked {
+		handle(a.c.UnmarkText)
+	}
+}
+
+func (a *clientEditor) inputState() platform.TextInputState {
+	st := platform.TextInputState{Active: true, Client: a, Traits: platform.TextTraits{Multiline: true}}
+	if o, ok := a.c.(TextInputOptions); ok {
+		st.NoInputMethod = o.NoInputMethod()
+		if o.ReadOnly() {
+			return platform.TextInputState{}
+		}
+	}
+	sel := a.c.Selection()
+	if b, _, ok := a.c.BoundsForRange(TextInputRange{Start: sel.Caret(), End: sel.Caret()}); ok {
+		r := a.e.absRect(a.id)
+		st.Caret = rectF(Rect{r.X + b.X, r.Y + b.Y, max(b.W, 1), b.H})
+	}
+	return st
+}
+
+// changed shows what the client changed: the text input's state follows.
+func (a *clientEditor) changed() {
+	a.e.wake()
+	a.e.updateTextInput()
+}
+
+// The platform's client methods, in window DIPs.
+
+func (a *clientEditor) TextForRange(r platform.TextRange) (string, platform.TextRange) {
+	if c := a.client(); c != nil {
+		var s string
+		var got TextInputRange
+		handle(func() { s, got = c.TextForRange(platform.NormalizeTextRange(r)) })
+		return s, got
+	}
+	return "", platform.TextRange{}
+}
+
+func (a *clientEditor) Selection() platform.TextSelection {
+	if c := a.client(); c != nil {
+		var s TextInputSelection
+		handle(func() { s = c.Selection() })
+		s.Range = platform.NormalizeTextRange(s.Range)
+		return s
+	}
+	return platform.TextSelection{}
+}
+
+func (a *clientEditor) MarkedRange() (platform.TextRange, bool) {
+	if c := a.client(); c != nil {
+		var r TextInputRange
+		var ok bool
+		handle(func() { r, ok = c.MarkedRange() })
+		return platform.NormalizeTextRange(r), ok
+	}
+	return platform.TextRange{}, false
+}
+
+func (a *clientEditor) ReplaceText(r *platform.TextRange, s string) {
+	if c := a.client(); c != nil {
+		handle(func() { c.ReplaceText(r, s) })
+		a.changed()
+	}
+}
+
+func (a *clientEditor) SetMarkedText(r *platform.TextRange, s string, selected platform.TextRange) {
+	if c := a.client(); c != nil {
+		handle(func() { c.SetMarkedText(r, s, selected) })
+		a.changed()
+	}
+}
+
+func (a *clientEditor) UnmarkText() {
+	if c := a.client(); c != nil {
+		handle(c.UnmarkText)
+		a.changed()
+	}
+}
+
+func (a *clientEditor) BoundsForRange(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
+	if c := a.client(); c != nil {
+		var b Rect
+		var got TextInputRange
+		var ok bool
+		handle(func() { b, got, ok = c.BoundsForRange(r) })
+		box := a.e.absRect(a.id)
+		return rectF(Rect{box.X + b.X, box.Y + b.Y, b.W, b.H}), got, ok
+	}
+	return platform.RectF{}, platform.TextRange{}, false
+}
+
+func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
+	if c := a.client(); c != nil {
+		box := a.e.absRect(a.id)
+		var i int
+		var ok bool
+		handle(func() { i, ok = c.IndexForPoint(Point{float32(x) - box.X, float32(y) - box.Y}) })
+		return i, ok
+	}
+	return 0, false
+}
+
+// SetTextSelection moves the selection of a client that can, as an
+// on-screen keyboard's cursor does.
+func (a *clientEditor) SetTextSelection(r platform.TextRange) {
+	if c := a.client(); c != nil {
+		if set, ok := c.(TextInputSelectionSetter); ok {
+			handle(func() { set.SetTextSelection(platform.NormalizeTextRange(r)) })
+			a.changed()
+		}
+	}
+}

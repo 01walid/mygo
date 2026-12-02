@@ -56,6 +56,9 @@ type node struct {
 	mw2, mh2     float32
 	mpass2       uint32
 	laid         bool
+	// whole says that nothing of what it painted was left out for being
+	// out of view, so that it can be replayed translated.
+	whole bool
 
 	// What the node and its subtree painted in the last scene, and where:
 	// where its ops, glyphs and stops start, from where its parent's do,
@@ -113,6 +116,8 @@ type nodeExt struct {
 	onPointer func(PointerEvent)
 	onFocus   func(bool)
 	onScroll  func(dx, dy float32) bool
+	// onMove hears the pointer move over the node unpressed.
+	onMove func(PointerEvent) Cursor
 	// onMenu opens the node's context menu at a point of the window.
 	onMenu func(at Point, keys bool)
 	draw   func(p *Painter, r Rect)
