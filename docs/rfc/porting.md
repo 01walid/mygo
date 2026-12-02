@@ -193,8 +193,12 @@ and `Painter.Glyphs` (glyphs placed one by one), `Painter.ImageRegion`,
 with `Matrix` (paths now follow a painter's transform too),
 `GradientStop`, `ConicGradient` and `Painter.FillPathConicGradient`; on
 `Tester`: `Wheel`, `KeyUp`, `KeyPress`, `KeyRelease`, `HoldModifiers`,
-`SetDark`. counter-native grew by 112 bytes with them (the scroll event
-kept for OnScroll, and pointer trackers told of the modifiers).
+`SetDark`. counter-native's release build grew by 448 bytes with them
+(8,666,354 to 8,666,802): 112 for the scroll event kept for OnScroll and
+pointer trackers told of the modifiers, 160 for the frame's check of
+drawings asking to paint again and paths' transforms and paint, 48 for
+the themes a window follows, 128 for KeyEvent.Physical; examples/hello
+did not change.
 
 Left of them: the terminal's pointer shape following a program's OSC 22
 change or Command pressed while the pointer rests and nothing else
@@ -323,7 +327,7 @@ they shrink, and Reduce Motion for the fade; a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
-orientation; the paths' gradients, transforms, clip paths and the CPU
+orientation; the paths' linear and radial gradients, clip paths and the CPU
 layers the old atlas spilled into; a frame clock for animations (the
 examples tick with `After`).
 
