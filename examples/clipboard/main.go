@@ -20,7 +20,7 @@ type note struct{ Title, Body string }
 // demo is the window's state, in signals: the note's title and body, and
 // what the window tells of the clipboard.
 type demo struct {
-	title, body, path, status   *ui.Signal[string]
+	title, body, path, status    *ui.Signal[string]
 	providers, releases, changes *ui.Signal[int]
 	// post runs a function on the main thread, from the clipboard's
 	// callbacks: the window's Context.Post.
