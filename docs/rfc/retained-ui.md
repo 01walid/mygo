@@ -357,12 +357,20 @@ meantime that the new engine needs is ported onto it, and then it lands.
    allocation; mounting and disposing the rows costs about 110 ns and 5
    allocations a row; moving a selection through a `Selector` runs two
    rows' bindings in about 240 ns.
-1. **The engine**: the node store, styles, `Show`/`For`/`Dynamic`, layout
-   cache, paint replay, hit testing, input routing, focus and
-   accessibility, drawing to today's surfaces and renderers, with `Tester`.
-   Today's `ui` is removed from the branch here, along with what imports
-   it, and each package comes back as it is ported, so the branch always
-   builds.
+1. **The engine** (done): the node store, styles, `Show`/`For`/`Dynamic`,
+   layout cache, paint that copies unchanged subtrees, hit testing, input
+   routing, focus and accessibility, drawing to today's surfaces and
+   renderers, with `Tester`. Today's `ui` left the branch here, along with
+   what imports it, and each package comes back as it is ported
+   (docs/rfc/porting.md). On the frame-cost fixture, 3,000 rows of a label
+   and a button under a text input, on an M5:
+
+   | Step | Today | 1.0 |
+   |---|---|---|
+   | One label changes | 7.0 ms, every element built | 0.11 ms: 1 binding, 3 nodes painted |
+   | A key typed in the input | 8.0 ms, 2 builds | 6 µs: 1 binding, 0 measured |
+   | The pointer crosses rows | 0.27 ms | 0.10 ms: 0 bindings, 7 nodes painted |
+   | Mounting the rows, first frame | — | 9.3 ms, 7.5 KB a row |
 2. **Widgets, in tiers**, each with its tests: text, button, input, layout
    and scroll; then lists, tables and virtualization; then overlays, menus
    and tooltips; then `editor`, `richtext`, `markdown`, `chart` and
