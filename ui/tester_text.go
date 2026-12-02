@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/transfer"
+)
 
 // ClickCount presses and releases the pointer at p as the clicks-th click
 // in a row: 2 for a double click, 3 for a triple click.
@@ -27,7 +30,18 @@ func (t *Tester) TextInputState() platform.TextInputState { return t.h.input }
 func (t *Tester) Clipboard() string { return t.h.clip.text }
 
 // SetClipboard puts s on the Tester's clipboard.
-func (t *Tester) SetClipboard(s string) { t.h.clip.text = s }
+func (t *Tester) SetClipboard(s string) { t.h.clip.WriteText(s) }
+
+// ClipboardData returns what the Tester's clipboard holds, in every
+// format.
+func (t *Tester) ClipboardData() transfer.Data {
+	d, _ := t.h.clip.ReadData(nil)
+	return d
+}
+
+// SetClipboardData puts data on the Tester's clipboard, as another app
+// copying it.
+func (t *Tester) SetClipboardData(d transfer.Data) { t.h.clip.WriteData(d, false, nil) }
 
 // OpenedURLs returns the URLs that links opened, in order.
 func (t *Tester) OpenedURLs() []string { return t.h.opened }
@@ -43,3 +57,29 @@ func (t *Tester) SetLocale(tag string) {
 }
 
 func (h *testHost) locale() string { return h.lang }
+
+// Press presses the primary button at p with mods held, and Release
+// releases it at p: a drag between them moves the pointer with MoveTo.
+func (t *Tester) Press(p Point, mods Modifiers) {
+	e := t.e
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(mods)})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+func (t *Tester) Release(p Point) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.e.mods)})
+	t.Frame()
+}
+
+// Cursor returns the pointer's shape the window shows.
+func (t *Tester) Cursor() Cursor { return t.h.cursor }
+
+// Command performs a command of the Edit or Format menu ("copy", "bold"…)
+// as the menu bar does, and reports whether the element with the focus
+// took it.
+func (t *Tester) Command(name string) bool {
+	took := t.e.event(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: name})
+	t.Frame()
+	return took
+}

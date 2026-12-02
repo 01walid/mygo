@@ -233,16 +233,23 @@ func (e *engine) track(p Point) {
 			break
 		}
 	}
-	x := e.ext[e.hovered]
-	if x == nil {
+	// The innermost that follows it, as an editor whose rows the pointer
+	// is over.
+	var t pointerTracker
+	id := e.hovered
+	for ; id != 0 && t == nil; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil {
+			t, _ = x.widget.(pointerTracker)
+		}
+		if t != nil {
+			break
+		}
+	}
+	if t == nil {
 		return
 	}
-	t, ok := x.widget.(pointerTracker)
-	if !ok {
-		return
-	}
-	r := e.absRect(e.hovered)
-	p = e.unpose(e.hovered, p)
+	r := e.absRect(id)
+	p = e.unpose(id, p)
 	var c Cursor
 	handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 {

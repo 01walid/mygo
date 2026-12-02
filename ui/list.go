@@ -273,6 +273,17 @@ func (l *ListElement[T, K]) ScrollTo(i int, align Align) {
 	}
 }
 
+// Reveal scrolls the list as little as shows the part of the row of
+// index i from y down, h high, in DIPs from the row's top: a caret in a
+// row taller than the list.
+func (l *ListElement[T, K]) Reveal(i int, y, h float32) {
+	if l.Valid() {
+		v := l.v
+		v.want, v.wantPart, v.wantY, v.wantH = i, true, y, h
+		v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+	}
+}
+
 // Visible returns the rows the list showed in its last frame, from first
 // up to last, not included.
 func (l *ListElement[T, K]) Visible() (first, last int) { return l.v.first, l.v.last }

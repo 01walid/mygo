@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/transfer"
 )
 
 // Tester runs a view without a window, for tests: it lays out and paints
@@ -80,11 +81,34 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 	return true
 }
 
-// testClipboard is a Tester's clipboard.
-type testClipboard struct{ text string }
+// testClipboard is a Tester's clipboard: its text, and the formats
+// beside it last written (Clipboard.SetData).
+type testClipboard struct {
+	text string
+	data transfer.Data
+}
 
 func (c *testClipboard) ReadText() string   { return c.text }
-func (c *testClipboard) WriteText(s string) { c.text = s }
+func (c *testClipboard) WriteText(s string) { c.text, c.data = s, transfer.Data{} }
+
+func (c *testClipboard) ReadData(formats []transfer.Format) (transfer.Data, error) {
+	if len(c.data.Formats()) == 0 {
+		if c.text == "" {
+			return transfer.Data{}, nil
+		}
+		return transfer.TextData(c.text), nil
+	}
+	return c.data, nil
+}
+
+func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func()) error {
+	c.data = d.Snapshot()
+	c.text = ""
+	if b, err := d.Read(transfer.Text); err == nil {
+		c.text = string(b)
+	}
+	return nil
+}
 
 // untrackedReads are the reads reported (UntrackedRead) while Testers ran.
 var untrackedReads []string
