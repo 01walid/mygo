@@ -24,6 +24,8 @@ type textEdit struct {
 	id    nodeID
 	value *Signal[string]
 	multi bool
+	// traits are what an on-screen keyboard shows for it (keyboard.go).
+	traits platform.TextTraits
 
 	// text is the value as the editor last wrote or read it, runes its
 	// runes, and paras its paragraphs, laid out in style ts at width
@@ -569,7 +571,7 @@ func (ed *textEdit) inputState() platform.TextInputState {
 		Text:   pa.s,
 		Start:  max(0, min(a-pa.start, pa.n)),
 		End:    max(0, min(b-pa.start, pa.n)),
-		Traits: platform.TextTraits{Multiline: ed.multi},
+		Traits: ed.textTraits(),
 	}
 }
 

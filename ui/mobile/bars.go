@@ -1,0 +1,223 @@
+package mobile
+
+import "github.com/egoist/mygo/ui"
+
+// TopBarOptions are what a TopBar shows.
+type TopBarOptions struct {
+	Title string
+	// Leading and Trailing make what goes at its ends, as buttons.
+	Leading, Trailing func()
+	// Large shows the title large, under the bar, as UINavigationBar's
+	// large titles.
+	Large bool
+	// Background is its color, the theme's Background when not set.
+	Background ui.Color
+}
+
+// TopBar shows a bar across the top of a screen, drawn by the app rather
+// than the system: its title centered on Cupertino and from the start on
+// Material, for screens of one window that route within it (ui.Router).
+func TopBar(c *ui.Context, o TopBarOptions) ui.Element {
+	cupertino := Current() == Cupertino
+	bg := o.Background
+	if !bg.IsSet() {
+		bg = ui.Palette.Background
+	}
+	height, size := float32(44), float32(17)
+	if !cupertino {
+		height, size = 56, 22
+	}
+	bar := ui.Column(c).BaseStyle(ui.Style{Width: ui.Fill, Background: bg, NoShrink: true}).Role(ui.RoleGroup)
+	bar.Children(func() {
+		ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Height: ui.Px(height), Align: ui.Center, Padding: ui.Pad(0, 4), Gap: 4}).Children(func() {
+			ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Align: ui.Center, MinWidth: ui.Px(48)}).Children(func() {
+				if o.Leading != nil {
+					o.Leading()
+				}
+			})
+			title := ui.Style{Direction: ui.Horizontal, Grow: 1, Align: ui.Center}
+			if cupertino {
+				title.Justify = ui.JustifyCenter
+			}
+			ui.Row(c).Style(title).Children(func() {
+				if !o.Large {
+					ui.Text(c, o.Title).Style(ui.Style{FontSize: size, FontWeight: ui.Semibold, MaxLines: 1})
+				}
+			})
+			ui.Row(c).Style(ui.Style{Direction: ui.Horizontal, Align: ui.Center, Justify: ui.JustifyEnd, MinWidth: ui.Px(48)}).Children(func() {
+				if o.Trailing != nil {
+					o.Trailing()
+				}
+			})
+		})
+		if o.Large {
+			ui.Text(c, o.Title).Style(ui.Style{FontSize: 34, FontWeight: ui.Bold, Padding: ui.Pad(0, 16, 8, 16)})
+		}
+	})
+	return bar
+}
+
+// BarButton is a destination of a BottomBar.
+type BarButton struct {
+	Label string
+	// Icon draws it, in color, in r: lines and shapes (ui.Painter).
+	Icon func(p *ui.Painter, r ui.Rect, color ui.Color)
+	// Badge shows a count or a word on it.
+	Badge string
+}
+
+// BottomBar shows a bar of destinations across the bottom of a screen,
+// choosing selected: UITabBar's on Cupertino, Material's navigation bar on
+// Material, drawn by the app rather than the system.
+func BottomBar(c *ui.Context, selected *ui.Signal[int], buttons ...BarButton) ui.Element {
+	cupertino := Current() == Cupertino
+	height, size := float32(49), float32(10)
+	if !cupertino {
+		height, size = 80, 12
+	}
+	bar := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Width: ui.Fill, Background: ui.Palette.Surface, NoShrink: true}).Role(ui.RoleTabList)
+	bar.Children(func() {
+		for i, b := range buttons {
+			on := func() bool { return selected.Get() == i }
+			color := func() ui.Color {
+				if on() {
+					return ui.Palette.Accent
+				}
+				return ui.Palette.TextMuted
+			}
+			item := ui.Column(c).Style(ui.Style{Grow: 1, Height: ui.Px(height), Align: ui.Center, Justify: ui.JustifyCenter, Gap: 2}).
+				Role(ui.RoleTab).Label(b.Label).Checked(on).OnClick(func() { selected.Set(i) })
+			item.Children(func() {
+				icon := ui.Box(c).Style(func() ui.Style {
+					if !cupertino && on() {
+						return ui.Style{Width: ui.Px(56), Height: ui.Px(32), Radius: 16, Background: ui.Palette.Accent.Alpha(0.18)}
+					}
+					return ui.Style{Width: ui.Px(28), Height: ui.Px(24)}
+				})
+				if b.Icon != nil {
+					icon.Draw(func(p *ui.Painter, r ui.Rect) {
+						s := float32(24)
+						col := ui.Untrack(color)
+						b.Icon(p, ui.Rect{X: r.X + (r.W-s)/2, Y: r.Y + (r.H-s)/2, W: s, H: s}, col)
+					})
+					ui.Effect(func() {
+						on()
+						icon.Repaint()
+					})
+				}
+				if b.Badge != "" {
+					icon.Children(func() {
+						ui.Text(c, b.Badge).Style(ui.Style{Position: ui.Absolute, Top: ui.Px(-2), Right: ui.Px(-6), FontSize: 10, Padding: ui.Pad(0, 4),
+							Radius: 8, Background: ui.Palette.Danger, TextColor: ui.RGB(255, 255, 255)})
+					})
+				}
+				ui.Text(c, b.Label).Style(func() ui.Style { return ui.Style{FontSize: size, TextColor: color(), NoWrap: true} })
+			})
+		}
+	})
+	return bar
+}
+
+// DrawerOptions are how a Drawer shows.
+type DrawerOptions struct {
+	// Width is how wide it is, 300 by default.
+	Width float32
+	// End puts it at the end of the window, rather than the start.
+	End bool
+}
+
+// Drawer shows a panel sliding in from the side of the window while open
+// is true, over what is under it, dimmed, as Material's navigation drawer:
+// a finger drags it away, and a tap outside and back close it, which set
+// open to false.
+func Drawer(c *ui.Context, open *ui.Signal[bool], o DrawerOptions, content func()) {
+	width := o.Width
+	if width <= 0 {
+		width = 300
+	}
+	sign := float32(-1)
+	if o.End {
+		sign = 1
+	}
+	in := ui.NewSignal(false)
+	shown := ui.NewSignal(false)
+	ui.Effect(func() {
+		if open.Get() {
+			ui.Untrack(func() struct{} {
+				shown.Set(true)
+				c.After(0, func() { in.Set(open.Peek()) })
+				return struct{}{}
+			})
+		} else {
+			in.Set(false)
+			c.After(closing, func() {
+				if !open.Peek() {
+					shown.Set(false)
+				}
+			})
+		}
+	})
+	d := newDrag(c, ui.Horizontal)
+	ui.Show(c, shown, func() {
+		ui.Overlay(c, func() {
+			ui.Shortcut(c, 0, ui.KeyEscape, func() { open.Set(false) })
+			back := ui.Box(c).Style(func() ui.Style {
+				frac := float32(0)
+				if in.Get() {
+					frac = 1 - abs(d.at.Get())/width
+				}
+				return ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0),
+					Background: scrim(frac), Transition: d.transition()}
+			}).OnClick(func() { open.Set(false) })
+			back.Children(func() {
+				st := ui.Style{Position: ui.Absolute, Top: ui.Px(0), Bottom: ui.Px(0), Width: ui.Px(width), Background: ui.Palette.Background,
+					Shadow: ui.Shadow{Blur: 16, Color: ui.RGBA(0, 0, 0, 0.2)}}
+				if o.End {
+					st.Right = ui.Px(0)
+				} else {
+					st.Left = ui.Px(0)
+				}
+				panel := ui.Column(c).Style(func() ui.Style {
+					s := st
+					x := d.at.Get()
+					if !in.Get() {
+						x = sign * width
+					}
+					s.Pose, s.Transition = ui.Pose{X: x, Scale: 1}, d.transition()
+					return s
+				}).Role(ui.RoleDialog).OnClick(func() {})
+				d.on(panel)
+				d.bounds = func() (float32, float32) {
+					if o.End {
+						return 0, width
+					}
+					return -width, 0
+				}
+				d.release = func(pos, velocity float32) {
+					if abs(pos+throw(velocity)) > width/2 {
+						open.Set(false)
+					}
+				}
+				panel.Children(content)
+			})
+		})
+	})
+}
+
+// FloatingButton shows Material's floating action button, or a round
+// button on Cupertino: place it with Position Absolute.
+func FloatingButton(c *ui.Context, label string, icon func(p *ui.Painter, r ui.Rect, color ui.Color)) ui.Element {
+	radius := float32(16)
+	if Current() == Cupertino {
+		radius = 28
+	}
+	el := ui.Box(c).BaseStyle(ui.Style{Width: ui.Px(56), Height: ui.Px(56), Radius: radius, Background: ui.Palette.Accent,
+		Shadow: ui.Shadow{Y: 3, Blur: 8, Color: ui.RGBA(0, 0, 0, 0.3)}, Pressed: &ui.Style{Background: ui.Palette.AccentPressed}}).
+		Role(ui.RoleButton).Label(label).Focusable()
+	if icon != nil {
+		el.Draw(func(p *ui.Painter, r ui.Rect) {
+			icon(p, ui.Rect{X: r.X + 16, Y: r.Y + 16, W: 24, H: 24}, p.Theme().AccentText)
+		})
+	}
+	return press(c, el)
+}

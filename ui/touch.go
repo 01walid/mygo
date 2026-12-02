@@ -94,9 +94,38 @@ const (
 // presses (nodeExt.touch).
 type touchExt struct {
 	onLongPress func()
+	// drags is the way its OnPointer follows a finger (DragAxis);
+	// onPinch hears two fingers pinch (OnPinch).
+	drags   panAxes
+	onPinch func(Pinch)
 	// refreshing and onRefresh are a pull to refresh's (PullToRefresh).
 	refreshing *Signal[bool]
 	onRefresh  func()
+}
+
+// touchOf returns what id does with fingers, made on first use.
+func (e *engine) touchOf(id nodeID) *touchExt {
+	x := e.x(id)
+	if x.touch == nil {
+		x.touch = &touchExt{}
+	}
+	return x.touch
+}
+
+// DragAxis says the element's OnPointer follows the pointer along d, as a
+// pager's pages go across and a sheet down: on a touch screen a finger
+// moving that way on it, or on an element inside it that takes presses,
+// moves it rather than what scrolls around it, and one moving across it
+// scrolls that.
+func (el Element) DragAxis(d Direction) Element {
+	if id := el.node(); id != 0 {
+		t := el.c.e.touchOf(id)
+		t.drags = panY
+		if d == Horizontal {
+			t.drags = panX
+		}
+	}
+	return el
 }
 
 // OnLongPress runs fn when a finger holds the element still for half a
@@ -104,11 +133,7 @@ type touchExt struct {
 func (el Element) OnLongPress(fn func()) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		x := e.x(id)
-		if x.touch == nil {
-			x.touch = &touchExt{}
-		}
-		x.touch.onLongPress = fn
+		e.touchOf(id).onLongPress = fn
 		e.n(id).flags |= flagClickable
 	}
 	return el
@@ -134,11 +159,8 @@ func (el Element) PullToRefresh(refreshing *Signal[bool], fn func()) Element {
 		return el
 	}
 	e := el.c.e
-	x := e.x(id)
-	if x.touch == nil {
-		x.touch = &touchExt{}
-	}
-	x.touch.refreshing, x.touch.onRefresh = refreshing, fn
+	t := e.touchOf(id)
+	t.refreshing, t.onRefresh = refreshing, fn
 	first := true
 	bindBool(refreshing, func(bool) {
 		if first {
@@ -313,6 +335,18 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				t.sample(f.now(), x, y)
 				t.lx, t.ly = x, y
 				return true
+			}
+			if d := f.dragAlong(t.x0, t.y0, axis); d != 0 && d != e.pressed {
+				// What drags that way around what the finger pressed
+				// takes it, as a row a finger swipes aside.
+				if t.waiting {
+					t.waiting = false
+					f.stopTimers()
+				} else {
+					f.cancelPress()
+				}
+				f.pressOn(d)
+				return false
 			}
 			if f.dragsPress(axis) {
 				return false
@@ -559,8 +593,12 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 	if p == 0 {
 		return false
 	}
-	if xe := e.ext[p]; xe == nil || xe.onPointer == nil {
+	xe := e.ext[p]
+	if xe == nil || xe.onPointer == nil {
 		return false
+	}
+	if xe.touch != nil && xe.touch.drags != 0 {
+		return xe.touch.drags&axis != 0
 	}
 	n := e.n(p)
 	crosswise := axis == panY && n.w > n.h || axis == panX && n.h > n.w
@@ -570,6 +608,35 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		}
 	}
 	return true
+}
+
+// dragAlong returns the innermost element around what is under x, y whose
+// OnPointer follows a finger along axis (DragAxis), unless something
+// inside it scrolls that way.
+func (f *fingers) dragAlong(x, y float32, axis panAxes) nodeID {
+	e := f.e
+	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
+			if e.n(id).flags&flagDisabled != 0 {
+				return 0
+			}
+			return id
+		}
+		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
+			return 0
+		}
+	}
+	return 0
+}
+
+// pressOn has the finger press id, from where it went down.
+func (f *fingers) pressOn(id nodeID) {
+	e, t := f.e, &f.t
+	p := Point{t.x0, t.y0}
+	e.pointer, e.pointerIn = p, true
+	e.pressed = id
+	e.setState(id, statePressed, true)
+	e.pointerTo(id, PointerPress, p, 0, 1)
 }
 
 // cancelPress ends the press of a finger that pans, without a click.

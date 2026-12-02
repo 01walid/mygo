@@ -1,0 +1,243 @@
+package mobile
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// SheetOptions are how a Sheet rests.
+type SheetOptions struct {
+	// Detents are the heights it rests at, as fractions of the window's,
+	// in any order: UISheetPresentationController's medium and large are
+	// {0.5, 0.92}. It opens at the first, and at 0.5 when there is none.
+	Detents []float32
+	// NoGrabber hides the grabber at its top.
+	NoGrabber bool
+	// NoDismiss keeps it from going away by a drag, a tap outside or back.
+	NoDismiss bool
+	// Background is its color, the theme's Background when not set.
+	Background ui.Color
+	// Label names it for assistive technology.
+	Label string
+}
+
+// closing is how long a sheet or a drawer takes to go, before it leaves
+// the window.
+const closing = 400 * time.Millisecond
+
+// Sheet shows a panel coming up from the bottom of the window while open
+// is true, over what is under it, dimmed: a finger drags it among its
+// detents, and down and away, which sets open to false, as do a tap
+// outside it and back (Android's, and Escape). What it holds that scrolls
+// scrolls first.
+//
+//	mobile.Sheet(c, app.filters, mobile.SheetOptions{Detents: []float32{0.5, 0.92}}, func() {
+//		ui.Text(c, "Filters")
+//	})
+func Sheet(c *ui.Context, open *ui.Signal[bool], o SheetOptions, content func()) {
+	detents := o.Detents
+	if len(detents) == 0 {
+		detents = []float32{0.5}
+	}
+	tall := float32(0)
+	for _, d := range detents {
+		tall = max(tall, d)
+	}
+	bg := o.Background
+	if !bg.IsSet() {
+		bg = ui.Palette.Background
+	}
+	// detent is the detent it rests at, len(detents) for closed; shown
+	// says it is in the window, which it stays in as it goes down.
+	detent := ui.NewSignal(len(detents))
+	shown := ui.NewSignal(false)
+	ui.Effect(func() {
+		if open.Get() {
+			ui.Untrack(func() struct{} {
+				shown.Set(true)
+				// From below the window, up to the first detent.
+				c.After(time.Millisecond, func() {
+					if open.Peek() {
+						detent.Set(0)
+					}
+				})
+				return struct{}{}
+			})
+		} else if ui.Untrack(shown.Peek) {
+			detent.Set(len(detents))
+			c.After(closing, func() {
+				if !open.Peek() {
+					shown.Set(false)
+				}
+			})
+		}
+	})
+	// rest is how far down the panel rests at detent i, in percent of its
+	// height (tall of the window's).
+	rest := func(i int) float32 {
+		if i >= len(detents) {
+			return 100
+		}
+		return (tall - detents[i]) / tall * 100
+	}
+	dismiss := func() {
+		if !o.NoDismiss {
+			open.Set(false)
+		}
+	}
+	d := newDrag(c, ui.Vertical)
+	ui.Show(c, shown, func() {
+		ui.Overlay(c, func() {
+			ui.Shortcut(c, 0, ui.KeyEscape, dismiss)
+			var panel ui.Element
+			back := ui.Box(c).Style(func() ui.Style {
+				frac := 1 - rest(detent.Get())/100
+				if h := ui.Untrack(panel.Bounds).H; h > 0 {
+					frac -= d.at.Get() / h
+				}
+				return ui.Style{Position: ui.Absolute, Left: ui.Px(0), Top: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0),
+					Background: scrim(frac), Transition: d.transition()}
+			}).OnClick(dismiss)
+			back.Children(func() {
+				panel = ui.Column(c).Style(func() ui.Style {
+					return ui.Style{Position: ui.Absolute, Left: ui.Px(0), Right: ui.Px(0), Bottom: ui.Px(0), Height: ui.Percent(tall * 100),
+						Background: bg, Radius: overlayRadius(), Shadow: ui.Shadow{Y: -2, Blur: 16, Color: ui.RGBA(0, 0, 0, 0.18)},
+						Pose: ui.Pose{Y: d.at.Get(), YPercent: rest(detent.Get()), Scale: 1}, Transition: d.transition()}
+				}).Role(ui.RoleDialog).Label(o.Label).OnClick(func() {}) // clicks in it stay in it
+				d.on(panel)
+				d.bounds = func() (float32, float32) {
+					h := panel.Bounds().H
+					at := rest(detent.Peek()) / 100 * h
+					lo, hi := -at, h-at
+					if o.NoDismiss {
+						hi = (rest(len(detents)-1)/100)*h - at
+						for i := range detents {
+							hi = max(hi, rest(i)/100*h-at)
+						}
+					}
+					return lo, hi
+				}
+				d.release = func(pos, velocity float32) {
+					h := panel.Bounds().H
+					if h <= 0 {
+						return
+					}
+					to := rest(detent.Peek())/100*h + pos + throw(velocity)
+					var points []float32
+					for i := range detents {
+						points = append(points, rest(i)/100*h)
+					}
+					if !o.NoDismiss {
+						points = append(points, h)
+					}
+					i := nearest(to, points)
+					detent.Set(i)
+					if i >= len(detents) {
+						open.Set(false)
+					}
+				}
+				panel.Children(func() {
+					if !o.NoGrabber {
+						ui.Box(c).Style(ui.Style{Width: ui.Px(36), Height: ui.Px(5), Radius: 2.5, Background: ui.Palette.TextMuted.Alpha(0.35),
+							AlignSelf: ui.Center, NoShrink: true, Top: ui.Px(8)})
+						ui.Box(c).Style(ui.Style{Height: ui.Px(12), NoShrink: true})
+					}
+					ui.Column(c).Style(ui.Style{Grow: 1}).Children(content)
+				})
+			})
+		})
+	})
+}
+
+// Action is a choice of an ActionSheet.
+type Action struct {
+	Label string
+	// Destructive shows that it destroys something, in the theme's Danger.
+	Destructive bool
+	// Disabled grays it, and it does nothing.
+	Disabled bool
+	// OnTap runs as it is chosen; the sheet then closes.
+	OnTap func()
+}
+
+// ActionSheetOptions are what an ActionSheet says.
+type ActionSheetOptions struct {
+	Title, Message string
+	// Cancel is what its button of going back says, "Cancel" by default.
+	Cancel string
+}
+
+// ActionSheet shows a list of choices coming up from the bottom of the
+// window while open is true: iOS's action sheet on Cupertino, a bottom
+// sheet's list on Material. Choosing one, or going back, sets open to
+// false.
+func ActionSheet(c *ui.Context, open *ui.Signal[bool], o ActionSheetOptions, actions ...Action) {
+	if o.Cancel == "" {
+		o.Cancel = "Cancel"
+	}
+	if Current() == Cupertino {
+		Sheet(c, open, SheetOptions{Detents: []float32{0.6}, NoGrabber: true, Background: ui.Transparent, Label: o.Title}, func() {
+			ui.Column(c).Style(ui.Style{Padding: ui.Pad(0, 8, 8, 8), Gap: 8, Grow: 1, Justify: ui.JustifyEnd}).Children(func() {
+				ui.Column(c).Style(ui.Style{Background: ui.Palette.Surface, Radius: 14, Overflow: ui.Clip}).Children(func() {
+					if o.Title != "" || o.Message != "" {
+						ui.Column(c).Style(ui.Style{Padding: ui.Pad(14, 16), Align: ui.Center, Gap: 2}).Children(func() {
+							if o.Title != "" {
+								ui.Text(c, o.Title).Style(ui.Style{FontSize: 13, FontWeight: ui.Bold, TextColor: ui.Palette.TextMuted})
+							}
+							if o.Message != "" {
+								ui.Text(c, o.Message).Style(ui.Style{FontSize: 13, TextColor: ui.Palette.TextMuted, TextAlign: ui.AlignCenter})
+							}
+						})
+						ui.Divider(c)
+					}
+					for i, a := range actions {
+						if i > 0 {
+							ui.Divider(c)
+						}
+						actionRow(c, a, open, 57, true)
+					}
+				})
+				cancel := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Height: ui.Px(57), Align: ui.Center, Justify: ui.JustifyCenter,
+					Background: ui.Palette.Surface, Radius: 14, Pressed: pressStyle()}).Role(ui.RoleButton).Label(o.Cancel).
+					OnClick(func() { open.Set(false) })
+				cancel.Children(func() {
+					ui.Text(c, o.Cancel).Style(ui.Style{FontWeight: ui.Bold, TextColor: ui.Palette.Accent, FontSize: 20})
+				})
+			})
+		})
+		return
+	}
+	Sheet(c, open, SheetOptions{Detents: []float32{0.5}, Label: o.Title}, func() {
+		ui.Column(c).Style(ui.Style{Grow: 1}).Children(func() {
+			if o.Title != "" {
+				ui.Text(c, o.Title).Style(ui.Style{TextColor: ui.Palette.TextMuted, Padding: ui.Pad(12, 24)})
+			}
+			for _, a := range actions {
+				actionRow(c, a, open, 52, false)
+			}
+		})
+	})
+}
+
+func actionRow(c *ui.Context, a Action, open *ui.Signal[bool], height float32, centered bool) {
+	color := ui.Palette.Accent
+	size := float32(20)
+	justify := ui.JustifyCenter
+	if !centered {
+		color, size, justify = ui.Palette.Text, 16, ui.JustifyStart
+	}
+	if a.Destructive {
+		color = ui.Palette.Danger
+	}
+	row := ui.Row(c).BaseStyle(ui.Style{Direction: ui.Horizontal, Height: ui.Px(height), Align: ui.Center, Justify: justify,
+		Padding: ui.Pad(0, 24), Pressed: pressStyle(), Disabled: &ui.Style{Opacity: ui.Frac(0.4)}}).
+		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).OnClick(func() {
+		open.Set(false)
+		if a.OnTap != nil {
+			a.OnTap()
+		}
+	})
+	row.Children(func() { ui.Text(c, a.Label).Style(ui.Style{TextColor: color, FontSize: size}) })
+	press(c, row)
+}
