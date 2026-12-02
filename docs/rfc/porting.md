@@ -50,15 +50,22 @@ machine).
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
-`Slider`, `ProgressBar`, `TextInput` (one line), `ScrollView`,
-`Divider`, `Spacer`; `examples/counter-native`;
-`native/internal/roundtrip/app`.
+`Slider`, `ProgressBar`, `TextInput` and `TextArea` (one editor,
+textedit.go, a paragraph at a time), `RichText` with `Spans`,
+`Element.Selectable` (within one text), `Link`, `NumberInput`,
+`DecimalInput`, `ScrollView`, `Divider`, `Spacer`;
+`examples/counter-native`; `native/internal/roundtrip/app`.
 
 To port, in waves:
 
-1. **Text and input**: `TextArea` (many lines), selectable text, spans
-   (rich text) in `Text`, `Link`, number, decimal, date and time inputs,
-   `Form`, the input method client (`text_input_client.go`).
+1. **Text and input**: a selection shared by the texts of a container,
+   links within a `RichText` reached by the keyboard and assistive
+   technology, inline objects and the rest of the old `Span` (wavy and
+   dotted lines, padding, shadows, strokes), a text area that lays out
+   only the paragraphs in view, caret blinking, context menus of text,
+   password fields, date and time inputs, `Form` and fields (labels,
+   descriptions, errors: `DecimalInput` shows its fault by color alone),
+   the input method client (`text_input_client.go`).
    **Collections**: the virtual `List`, `Table`, `Tree`, `GridView`,
    with keyboard navigation and selection. **Overlays**: layers above the
    view (popover, tooltip, dialog, alert dialog, menu, context menu,
