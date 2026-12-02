@@ -19,11 +19,12 @@ machine).
   while a view is made and while the window's handlers, effects, timers
   and frames run; a goroutine takes it before it starts.
 - State is signals: `ui.NewSignal`, `ui.NewSignalFunc` (types `==`
-  doesn't compare), `ui.NewMemo`, `ui.Effect`, `ui.NewSelector`,
-  `ui.Batch`, `ui.Untrack`, `ui.OnCleanup`. Properties take a value, or a
-  function, signal or memo giving one (`StringValue`, `BoolValue`,
-  `FloatValue`, `StyleValue`), which they then follow. A plain value makes
-  no binding.
+  doesn't compare), `ui.NewMemo` (writable via `Set`), `ui.Effect`,
+  `ui.Watch`, `ui.WatchFunc`, `ui.NewResource`, `ui.NewResourceFunc`,
+  `ui.ErrorBoundary`, `ui.NewSelector`, `ui.Batch`, `ui.Untrack`,
+  `ui.OnCleanup`. Properties take a value, or a function, signal or memo
+  giving one (`StringValue`, `BoolValue`, `FloatValue`, `StyleValue`),
+  which they then follow. A plain value makes no binding.
 - Structure that changes: `ui.Show`, `ui.For` (keyed rows, kept and
   moved), `ui.Dynamic` (plain Go, made again when what it read changes).
 - Collections: `ui.List`, `ui.Table`, `ui.Tree`, `ui.GridView` take

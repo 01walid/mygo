@@ -169,24 +169,22 @@ func (l *ListElement[T, K]) setItems(list []T) {
 	x.setSize = len(list)
 }
 
-// bindItems calls set with items now and as they change.
+// bindItems calls set with items now and as they change: every time
+// what gives them runs, as a slice changed in place is the same slice.
 func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
-	follow := func(get func() []T) {
-		reactive.NewEffect(func() {
-			list := get()
-			reactive.Untrack(func() struct{} { set(list); return struct{}{} })
-		})
-	}
+	var get func() []T
 	switch x := any(items).(type) {
 	case []T:
 		set(x)
+		return
 	case func() []T:
-		follow(x)
+		get = x
 	case *Signal[[]T]:
-		follow(x.Get)
+		get = x.Get
 	case *Memo[[]T]:
-		follow(x.Get)
+		get = x.Get
 	}
+	reactive.NewWatch(get, func(list, _ []T) { set(list) }, nil)
 }
 
 // RowHeight gives every row the height h, which spares measuring them:

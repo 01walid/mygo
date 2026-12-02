@@ -46,27 +46,19 @@ func (in *inspector) buildPanel() {
 		})
 	})
 	// The element chosen shows in the Styles tab and over the content.
-	Effect(func() {
-		in.sel.Get()
-		Untrack(func() struct{} {
-			in.editing.Set(inspEditing{})
-			in.details = in.describe(in.selected())
-			in.detailsVer.Set(in.detailsVer.Peek() + 1)
-			in.overlayEl.Repaint()
-			return struct{}{}
-		})
+	Watch(in.sel.Get, func(inspKey, inspKey) {
+		in.editing.Set(inspEditing{})
+		in.details = in.describe(in.selected())
+		in.detailsVer.Set(in.detailsVer.Peek() + 1)
+		in.overlayEl.Repaint()
 	})
 	// What is typed into a value changes the element as it is typed.
-	Effect(func() {
-		v := in.editValue.Get()
-		Untrack(func() struct{} {
-			if ed := in.editing.Peek(); ed.on && ed.field >= 0 && v != in.editFrom {
-				if id := in.selected(); id != 0 {
-					in.edit(id, ed.sub, ed.field, v, false)
-				}
+	Watch(in.editValue.Get, func(v, _ string) {
+		if ed := in.editing.Peek(); ed.on && ed.field >= 0 && v != in.editFrom {
+			if id := in.selected(); id != 0 {
+				in.edit(id, ed.sub, ed.field, v, false)
 			}
-			return struct{}{}
-		})
+		}
 	})
 }
 

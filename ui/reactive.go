@@ -10,6 +10,11 @@ type Signal[T any] = reactive.Signal[T]
 // Memo is a value derived from signals and other memos, computed when
 // read after what it read changed, and only then. What reads it follows
 // it only when its value changes.
+//
+// A memo is also writable: Set gives it a value of its own until what it
+// read changes, when it computes again. That is a value derived from
+// others that the user may edit: the text of a field seeded from the
+// document, or a selection that a new list resets.
 type Memo[T any] = reactive.Memo[T]
 
 // Reader is a signal or a memo.
@@ -57,6 +62,40 @@ func Effect(fn func()) {
 		return
 	}
 	reactive.NewEffect(fn)
+}
+
+// Watch runs compute now and whenever what it reads changes, and apply
+// with compute's value and the one before it, now and whenever the value
+// changes (==): an effect in two steps, compute tracked and apply
+// untracked. It is for following one value with work that must not
+// subscribe to what it reads, as writing a document's title to the
+// window, or scrolling to the item chosen. What apply makes, as with
+// Show's branches, goes before it runs again and with the component;
+// compute only reads. Made in a window, both run with the window's
+// context current (Current). The first apply's prev is the zero value.
+func Watch[T comparable](compute func() T, apply func(v, prev T)) {
+	watch(compute, apply, func(a, b T) bool { return a == b })
+}
+
+// WatchFunc is Watch for values == does not compare: apply runs when
+// equal says the value changed, and with a nil equal every time compute
+// runs, as for a slice changed in place.
+func WatchFunc[T any](compute func() T, apply func(v, prev T), equal func(a, b T) bool) {
+	watch(compute, apply, equal)
+}
+
+func watch[T any](compute func() T, apply func(v, prev T), equal func(a, b T) bool) {
+	if c := top; c != &outside {
+		reactive.NewWatch(func() T {
+			defer c.enter()()
+			return compute()
+		}, func(v, prev T) {
+			defer c.enter()()
+			apply(v, prev)
+		}, equal)
+		return
+	}
+	reactive.NewWatch(compute, apply, equal)
 }
 
 // Batch runs fn and then what its changes woke, once each.

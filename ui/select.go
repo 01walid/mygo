@@ -202,10 +202,7 @@ func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInp
 		Untrack(func() struct{} { show(s); return struct{}{} })
 	})
 	// The choice changed elsewhere shows in the field.
-	Effect(func() {
-		s := selected.Get()
-		Untrack(func() struct{} { setText(s); return struct{}{} })
-	})
+	Watch(selected.Get, func(s, _ string) { setText(s) })
 	OnCleanup(func() {
 		if dm != nil {
 			dm.close()

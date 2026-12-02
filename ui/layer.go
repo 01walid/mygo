@@ -190,16 +190,12 @@ func (e *engine) popLayer(l *layer) {
 // calling it lasts.
 func (c *Context) showLayer(show func() bool, l *layer, fn func(root Element)) {
 	e := c.e
-	reactive.NewEffect(func() {
-		if !show() {
-			return
-		}
-		reactive.Untrack(func() struct{} {
+	reactive.NewWatch(show, func(on, _ bool) {
+		if on {
 			c.pushLayer(l, fn)
 			reactive.OnCleanup(func() { e.popLayer(l) })
-			return struct{}{}
-		})
-	})
+		}
+	}, func(a, b bool) bool { return a == b })
 }
 
 // alive reports whether id is the node of generation gen still in the

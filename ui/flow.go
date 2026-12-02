@@ -83,18 +83,12 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 		build(read())
 		return
 	}
-	first := true
-	reactive.NewEffect(func() {
-		on := read()
-		reactive.Untrack(func() struct{} {
-			if !first {
-				e.clearGroup(id)
-			}
-			first = false
-			build(on)
-			return struct{}{}
-		})
-	})
+	reactive.NewWatch(read, func(on, prev bool) {
+		if on != prev {
+			e.clearGroup(id)
+		}
+		build(on)
+	}, func(a, b bool) bool { return a == b })
 }
 
 // Dynamic makes elements with fn, and makes them anew whenever what fn
@@ -192,23 +186,5 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			before = g
 		}
 	}
-	switch x := any(items).(type) {
-	case []T:
-		update(x)
-	case func() []T:
-		reactive.NewEffect(func() {
-			list := x()
-			reactive.Untrack(func() struct{} { update(list); return struct{}{} })
-		})
-	case *Signal[[]T]:
-		reactive.NewEffect(func() {
-			list := x.Get()
-			reactive.Untrack(func() struct{} { update(list); return struct{}{} })
-		})
-	case *Memo[[]T]:
-		reactive.NewEffect(func() {
-			list := x.Get()
-			reactive.Untrack(func() struct{} { update(list); return struct{}{} })
-		})
-	}
+	bindItems[T](items, update)
 }

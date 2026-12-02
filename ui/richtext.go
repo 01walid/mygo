@@ -54,26 +54,20 @@ func RichText[V SpansValue](spans V) Element {
 	el := c.add(kindText)
 	e, id := c.e, el.id
 	tn := e.textNode(id)
-	set := func(s []Span) { tn.setSpans(s) }
+	set := func(s, _ []Span) { tn.setSpans(s) }
+	var get func() []Span
 	switch x := any(spans).(type) {
 	case func() []Span:
-		reactive.NewEffect(func() {
-			s := x()
-			reactive.Untrack(func() struct{} { set(s); return struct{}{} })
-		})
+		get = x
 	case *Signal[[]Span]:
-		reactive.NewEffect(func() {
-			s := x.Get()
-			reactive.Untrack(func() struct{} { set(s); return struct{}{} })
-		})
+		get = x.Get
 	case *Memo[[]Span]:
-		reactive.NewEffect(func() {
-			s := x.Get()
-			reactive.Untrack(func() struct{} { set(s); return struct{}{} })
-		})
+		get = x.Get
 	default:
-		set(spansOf(spans))
+		tn.setSpans(spansOf(spans))
+		return el
 	}
+	reactive.NewWatch(get, set, nil)
 	return el
 }
 

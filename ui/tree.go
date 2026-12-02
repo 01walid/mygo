@@ -2,7 +2,6 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -116,7 +115,7 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 		row(r.item.item, TreeRow{ListRow{h}, h})
 	}
 	read := listReader[T](roots)
-	Effect(func() {
+	WatchFunc(func() []treeEntry[T] {
 		open := t.expanded.Get()
 		var out []treeEntry[T]
 		var walk func(items []T, depth int32)
@@ -130,8 +129,8 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 			}
 		}
 		walk(read(), 0)
-		reactive.Untrack(func() struct{} { l.setItems(out); return struct{}{} })
-	})
+		return out
+	}, func(out, _ []treeEntry[T]) { l.setItems(out) }, nil)
 	keys := e.x(l.id).onKey
 	l.OnKey(func(k KeyEvent) bool { return t.keyDown(k) || keys(k) })
 	return t
