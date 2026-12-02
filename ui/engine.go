@@ -101,7 +101,7 @@ type engine struct {
 	// (Painter.RepaintNext).
 	prefs           Preferences
 	again, againBuf []movingRef
-	resized      bool
+	resized         bool
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
 	// engine's own, functions run after each frame, and what a press on a
