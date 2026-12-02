@@ -53,7 +53,7 @@ type layer struct {
 }
 
 // layerFlags say how a layer treats input.
-type layerFlags uint8
+type layerFlags uint16
 
 const (
 	// layerModal blocks the pointer below the layer, keeps the focus in
@@ -77,6 +77,13 @@ const (
 	// layerTop keeps the layer above those opened after it, as the
 	// toasts above a dialog.
 	layerTop
+	// layerWindow lays the layer out in the whole window, the
+	// inspector's dock (engine.dock) included, which the others leave to
+	// the inspector's panel.
+	layerWindow
+	// layerUncounted leaves the work of the layer out of Stats: the
+	// inspector's, which counts the view's.
+	layerUncounted
 )
 
 // Placement places an overlay beside its anchor: on its Side (SideBottom
@@ -286,14 +293,14 @@ func (e *engine) layoutLayer(l *layer) {
 	n := e.n(l.root)
 	if l.flags&layerFill != 0 {
 		e.place(l.root, 0, 0)
-		e.arrange(l.root, e.width, e.height)
+		e.arrange(l.root, e.layerWidth(l), e.height)
 		return
 	}
 	a, ok := e.anchorRect(l)
 	if !ok {
 		return
 	}
-	maxW := max(e.width-2*layerMargin, 0)
+	maxW := max(e.layerWidth(l)-2*layerMargin, 0)
 	w, h := e.measure(l.root, maxW, inf)
 	w = min(w, maxW)
 	side := l.place.Side
@@ -332,9 +339,9 @@ func (e *engine) layoutLayer(l *layer) {
 		if side == SideTop {
 			y = a.Y - gap - h
 		}
-		x = along(a.X, a.W, w, e.width)
+		x = along(a.X, a.W, w, e.layerWidth(l))
 	default:
-		right := e.width - layerMargin - (a.X + a.W + gap)
+		right := e.layerWidth(l) - layerMargin - (a.X + a.W + gap)
 		left := a.X - gap - layerMargin
 		if side == SideRight && w > right && left > right {
 			side = SideLeft
@@ -353,6 +360,15 @@ func (e *engine) layoutLayer(l *layer) {
 		e.place(l.root, x, y)
 	}
 	e.arrange(l.root, w, h)
+}
+
+// layerWidth returns the width l is laid out in: the window's, less the
+// inspector's panel (engine.dock) but for its own layers.
+func (e *engine) layerWidth(l *layer) float32 {
+	if inspectorBuilt && l.flags&layerWindow == 0 {
+		return e.width - e.dock
+	}
+	return e.width
 }
 
 // anchorRect returns the box l is placed by. When its anchor went, l is

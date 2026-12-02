@@ -26,7 +26,12 @@ rounds:
 		root := e.n(e.root)
 		switch {
 		case layoutDirty(root):
-			e.arrange(e.root, e.width, e.height)
+			w := e.width
+			if inspectorBuilt {
+				// Beside the inspector's panel.
+				w -= e.dock
+			}
+			e.arrange(e.root, w, e.height)
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.
@@ -46,6 +51,10 @@ rounds:
 		if l.ghost {
 			continue
 		}
+		var saved Stats
+		if inspectorBuilt {
+			saved = e.stats
+		}
 		e.layoutLayer(l)
 		for range 4 {
 			r := e.n(l.root)
@@ -57,6 +66,9 @@ rounds:
 				break
 			}
 			e.pass++
+		}
+		if inspectorBuilt && l.flags&layerUncounted != 0 {
+			e.stats = saved
 		}
 	}
 }

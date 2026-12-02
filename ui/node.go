@@ -389,6 +389,9 @@ func (e *engine) markTree(id nodeID, bits uint32) {
 
 // setStyle sets the style of id.
 func (e *engine) setStyle(id nodeID, s uint32) {
+	if inspectorBuilt && e.insp != nil {
+		s = e.insp.styled(id, s)
+	}
 	n := e.n(id)
 	if n.style == s {
 		return
@@ -405,7 +408,11 @@ func (e *engine) restyle(id nodeID) {
 		// Leaving: it goes to its Exit whatever its states.
 		return
 	}
-	r := e.styles.resolve(n.style, n.state)
+	states := n.state
+	if inspectorBuilt && e.insp != nil {
+		states |= e.insp.forced(id)
+	}
+	r := e.styles.resolve(n.style, states)
 	if r == n.rstyle {
 		return
 	}

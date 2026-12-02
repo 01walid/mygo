@@ -1,0 +1,695 @@
+//go:build !mygo_noinspector
+
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The inspector's panel: a toolbar with the picker and the tabs, and the
+// tabs: Elements (the tree, and the Styles of the element chosen),
+// Performance and Issues. It is made with the engine's own elements, in a
+// layer of the window (inspector.go).
+
+// pickLabel labels the picker.
+const pickLabel = "Select an element in the window to inspect it"
+
+// The looks of the panel.
+var (
+	inspPanelStyle = Style{Height: Fill, Direction: Horizontal, Align: Stretch, Background: Palette.Background,
+		TextColor: Palette.Text, FontSize: 12}
+	inspMuted   = Style{TextColor: Palette.TextMuted}
+	inspSection = Style{Gap: 2}
+	inspSmall   = Style{Padding: Pad(2, 6), MinHeight: Px(0), FontSize: 11}
+	inspChip    = Style{Padding: Pad(1, 5), Radius: 4, FontSize: 11, TextColor: Palette.TextMuted, Cursor: CursorPointer,
+		Hover: &Style{Background: Palette.SurfaceHover}, Checked: &Style{Background: Palette.Selection, TextColor: Palette.Text}}
+	inspValue = Style{TextColor: Palette.Accent, Cursor: CursorText}
+)
+
+// buildPanel makes the panel.
+func (in *inspector) buildPanel(c *Context) {
+	in.panelEl = Row(c).Style(func() Style {
+		s := inspPanelStyle
+		s.Width = Px(in.dockW.Get())
+		return s
+	}).Label("Inspector").Children(func() {
+		in.edge(c)
+		Column(c).Style(Style{Grow: 1, MinWidth: Px(0), Height: Fill}).Children(func() {
+			in.toolbar(c)
+			Divider(c)
+			TabPanels(c, in.tab, func() { in.elementsTab(c) }, func() { in.perfTab(c) }, func() { in.issuesTab(c) })
+		})
+	})
+	// The element chosen shows in the Styles tab and over the content.
+	Effect(func() {
+		in.sel.Get()
+		Untrack(func() struct{} {
+			in.editing.Set(inspEditing{})
+			in.details = in.describe(in.selected())
+			in.detailsVer.Set(in.detailsVer.Peek() + 1)
+			in.overlayEl.Repaint()
+			return struct{}{}
+		})
+	})
+	// What is typed into a value changes the element as it is typed.
+	Effect(func() {
+		v := in.editValue.Get()
+		Untrack(func() struct{} {
+			if ed := in.editing.Peek(); ed.on && ed.field >= 0 && v != in.editFrom {
+				if id := in.selected(); id != 0 {
+					in.edit(id, ed.sub, ed.field, v, false)
+				}
+			}
+			return struct{}{}
+		})
+	})
+}
+
+// edge is the panel's left edge, which a drag resizes it by.
+func (in *inspector) edge(c *Context) {
+	var from, w0 float32
+	Box(c).Style(Style{Width: 5, Cursor: CursorResizeEW}).Label("Resize the inspector").
+		Draw(func(p *Painter, r Rect) { p.Fill(Rect{r.X, r.Y, 1, r.H}, Palette.Border, 0) }).
+		OnPointer(func(ev PointerEvent) {
+			switch ev.Kind {
+			case PointerPress:
+				from, w0 = ev.Window.X, in.e.dock
+			case PointerMove:
+				in.width = max(w0+from-ev.Window.X, 260)
+				in.updateDock()
+			}
+		})
+}
+
+func (in *inspector) toolbar(c *Context) {
+	Row(c).Style(Style{Gap: 6, Padding: Pad(6, 8), Align: Center}).Children(func() {
+		Button(c, "Pick").Style(inspSmall.With(Style{Checked: &Style{Background: Palette.Selection}})).
+			Label(pickLabel).Checked(in.picking).
+			OnClick(func() { in.setPicking(!in.picking.Peek()) })
+		Tabs(c, in.tab, "Elements", "Performance", "Issues")
+		Text(c, func() string {
+			if n := len(in.issues.Get()); n > 0 {
+				return fmt.Sprintf("%d ⚠", n)
+			}
+			return ""
+		}).Style(Style{TextColor: Palette.Warning})
+		Spacer(c)
+		Button(c, "Close").Style(inspSmall).OnClick(in.close)
+	})
+}
+
+// elementsTab shows the tree, and below it the Styles of the element
+// chosen.
+func (in *inspector) elementsTab(c *Context) {
+	Column(c).Style(Style{Grow: 1, Height: Fill, MinHeight: Px(0)}).Children(func() {
+		in.tree = List(c, in.rows, func(r inspRow) inspKey { return r.key }, in.treeRow).
+			Select(in.sel).RowHeight(20).Label("Elements").
+			Style(Style{Grow: 1, MinHeight: Px(80)})
+		OnCleanup(func() { in.tree = nil })
+		Divider(c)
+		ScrollView(c).Style(Style{Grow: 0, Height: Percent(55)}).Label("Styles").Children(func() {
+			Dynamic(c, func() {
+				in.detailsVer.Get()
+				in.editing.Get()
+				Untrack(func() struct{} { in.stylesView(c); return struct{}{} })
+			})
+		})
+	})
+}
+
+// treeRow makes a row of the tree.
+func (in *inspector) treeRow(c *Context, r inspRow, lr ListRow) {
+	id := r.key.id
+	lr.Element().OnHover(func(on bool) {
+		if on {
+			in.hover(id)
+		} else if in.hovered == id {
+			in.hover(0)
+		}
+	})
+	Row(c).Style(Style{Padding: Pad(0, 8, 0, float32(6+12*r.depth)), Gap: 4, Align: Center, Height: Fill}).Children(func() {
+		if r.kids && !r.key.close {
+			arrow, label := "▸", "Expand"
+			if r.open {
+				arrow, label = "▾", "Collapse"
+			}
+			Text(c, arrow).Style(Style{Width: 10, TextColor: Palette.TextMuted, Cursor: CursorDefault}).Label(label).
+				OnClick(func() { in.setOpen(id, !r.open, in.e.mods&Alt != 0) })
+		} else {
+			Box(c).Style(Style{Width: 10})
+		}
+		Text(c, r.tag).Style(Style{NoWrap: true, MaxLines: 1})
+		if r.badge && !r.key.close {
+			Text(c, "flex").Style(inspChip).Checked(r.layout).Label("Show the layout of " + in.tagOf(id)).
+				OnClick(func() { in.toggleLayout(id) })
+		}
+	})
+}
+
+// setOpen opens or closes id in the tree, and with all what is inside it.
+func (in *inspector) setOpen(id nodeID, open, all bool) {
+	in.opened[id] = open
+	if all {
+		var walk func(nodeID)
+		walk = func(p nodeID) {
+			for k := in.e.n(p).first; k != 0; k = in.e.n(k).next {
+				if in.e.n(k).first != 0 {
+					in.opened[k] = open
+					walk(k)
+				}
+			}
+		}
+		walk(id)
+	}
+	in.refresh()
+}
+
+// inspDetails is what the Styles tab shows of the element chosen.
+type inspDetails struct {
+	id   nodeID
+	tag  string
+	path []inspCrumb
+	// states are the element's states, forced those the inspector
+	// forces.
+	states string
+	forced uint8
+	// own are the fields of its style, subs its states' styles, and
+	// inherited the text styles it takes from the elements around it.
+	own       []inspDecl
+	subs      []inspSub
+	inherited []inspDecl
+	// box is its box in the window, pad and border what of it its padding
+	// and border take; flow says it lays out children, layout that their
+	// layout shows over the content.
+	box          Rect
+	pad          Edges
+	border       float32
+	flow, layout bool
+	props        []string
+	edited       bool
+}
+
+type inspCrumb struct {
+	id  nodeID
+	tag string
+}
+
+// inspSub is a state's style: whether it applies now, and its fields.
+type inspSub struct {
+	sub    int
+	active bool
+	decls  []inspDecl
+}
+
+// describe returns what the Styles tab shows of id.
+func (in *inspector) describe(id nodeID) inspDetails {
+	e := in.e
+	if id == 0 || !in.open {
+		return inspDetails{}
+	}
+	n := e.n(id)
+	d := inspDetails{id: id, tag: in.tagOf(id), forced: in.forced(id)}
+	for a := n.parent; a != 0; a = e.n(a).parent {
+		if e.n(a).kind != kindGroup {
+			d.path = append(d.path, inspCrumb{a, in.tagOf(a)})
+		}
+	}
+	slices.Reverse(d.path)
+	var states []string
+	for _, s := range [...]struct {
+		bit  uint8
+		name string
+	}{{stateHover, "hovered"}, {statePressed, "pressed"}, {stateFocused, "focused"}, {stateDisabled, "disabled"}, {stateChecked, "checked"}} {
+		if (n.state|d.forced)&s.bit != 0 {
+			states = append(states, s.name)
+		}
+	}
+	d.states = strings.Join(states, ", ")
+
+	orig := n.style
+	var edits []inspEdit
+	var bad []bool
+	if ed := in.edits[id]; ed != nil && ed.gen == n.gen {
+		orig, edits, bad = ed.orig, ed.list, ed.bad
+		d.edited = len(edits) > 0
+	}
+	os, cur := e.styles.get(orig), e.styles.get(n.style)
+	d.own = in.decls(os, cur, inspOwn, edits, bad)
+	active := n.state | d.forced
+	for sub := inspHover; sub <= inspExit; sub++ {
+		so, sc := *subStyle(os, sub), *subStyle(cur, sub)
+		has := slices.ContainsFunc(edits, func(x inspEdit) bool { return x.sub == sub })
+		if so == nil && sc == nil && !has {
+			continue
+		}
+		var zero Style
+		if so == nil {
+			so = &zero
+		}
+		if sc == nil {
+			sc = &zero
+		}
+		s := inspSub{sub: sub, decls: in.decls(so, sc, sub, edits, bad)}
+		switch sub {
+		case inspHover:
+			s.active = active&stateHover != 0
+		case inspPressed:
+			s.active = active&statePressed != 0
+		case inspFocused:
+			s.active = active&stateFocused != 0
+		case inspDisabled:
+			s.active = active&stateDisabled != 0
+		case inspChecked:
+			s.active = active&stateChecked != 0
+		}
+		d.subs = append(d.subs, s)
+	}
+	// What the texts inside inherit, from the nearest element setting it.
+	rs := e.style(id)
+	for i := range styleFields {
+		f := &styleFields[i]
+		if !f.text {
+			continue
+		}
+		if _, ok := f.get(rs); ok {
+			continue
+		}
+		for a := n.parent; a != 0; a = e.n(a).parent {
+			if v, ok := f.get(e.style(a)); ok {
+				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a)})
+				break
+			}
+		}
+	}
+	if n.kind != kindGroup {
+		d.box = e.absRect(id)
+		d.pad, d.border = rs.Padding, rs.BorderWidth
+	}
+	d.flow = in.flowKids(id) >= 2
+	d.layout = in.layoutOn[id]
+	if x := e.ext[id]; x != nil {
+		if x.key != nil {
+			d.props = append(d.props, "key: "+fmt.Sprint(x.key))
+		}
+		if x.label != "" {
+			d.props = append(d.props, "label: "+strconv.Quote(clip(x.label, 60)))
+		}
+		if r := roleName(x.role); r != "" {
+			d.props = append(d.props, "role: "+r)
+		}
+	}
+	if n.flags&(flagFocusable|flagTextInput) != 0 {
+		d.props = append(d.props, "keyboard-focusable")
+	}
+	if n.flags&flagHidden != 0 {
+		d.props = append(d.props, "hidden")
+	}
+	if n.flags&flagMoving != 0 {
+		d.props = append(d.props, "moving (a transition)")
+	}
+	return d
+}
+
+// decls returns the fields of a style as the Styles tab shows them: those
+// cur sets, those the edits turned off of orig, and those typed that do
+// not parse.
+func (in *inspector) decls(orig, cur *Style, sub int, edits []inspEdit, bad []bool) []inspDecl {
+	var out []inspDecl
+	for i := range styleFields {
+		f := &styleFields[i]
+		at := slices.IndexFunc(edits, func(x inspEdit) bool { return x.sub == sub && x.field == i })
+		d := inspDecl{field: i, name: f.name, edited: at >= 0}
+		if at >= 0 && at < len(bad) {
+			d.bad = bad[at]
+		}
+		if v, ok := f.get(cur); ok && !d.bad {
+			d.value = v
+		} else if v, ok := f.get(orig); ok {
+			d.value, d.off = v, !d.bad
+		} else if at >= 0 && edits[at].value != "" {
+			d.value = edits[at].value
+		} else {
+			continue
+		}
+		if d.bad {
+			d.value = edits[at].value
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// stylesView makes the Styles of the element chosen.
+func (in *inspector) stylesView(c *Context) {
+	d := in.details
+	if d.id == 0 {
+		Box(c).Style(Style{Padding: Pad(10)}).Children(func() {
+			Text(c, "Choose an element in the tree, or pick one in the window.").Style(inspMuted)
+		})
+		return
+	}
+	id := d.id
+	Column(c).Style(Style{Padding: Pad(8, 10), Gap: 8}).Children(func() {
+		// The path to it, each crumb choosing its element.
+		Row(c).Style(Style{Gap: 4, Align: Center}).Children(func() {
+			for _, cr := range d.path {
+				Text(c, cr.tag).Style(inspChip).OnClick(func() { in.choose(cr.id) })
+				Text(c, "›").Style(inspMuted)
+			}
+			Text(c, d.tag).Style(Style{FontWeight: Semibold})
+		})
+		Row(c).Style(Style{Gap: 6, Align: Center}).Children(func() {
+			if d.flow {
+				label := "Show layout"
+				if d.layout {
+					label = "Hide layout"
+				}
+				Button(c, label).Style(inspSmall).OnClick(func() { in.toggleLayout(id) })
+			}
+			if len(in.edits) > 0 {
+				Button(c, "Copy as Go").Style(inspSmall).OnClick(in.copyGo)
+				Button(c, "Reset").Style(inspSmall).OnClick(in.resetEdits)
+			}
+		})
+		// The states, which the chips force.
+		Row(c).Style(Style{Gap: 4, Align: Center}).Children(func() {
+			Text(c, "Force").Style(inspMuted)
+			for _, s := range inspStates {
+				on := d.forced&s.state == s.state
+				Text(c, s.name).Style(inspChip).Checked(on).Label("Force " + s.name).
+					OnClick(func() { in.toggleForced(id, s.state) })
+			}
+		})
+		if d.states != "" {
+			Text(c, "Now "+d.states).Style(inspMuted)
+		}
+		in.rule(c, id, inspOwn, stylePkg+"Style {", d.own)
+		for _, s := range d.subs {
+			title := subStyleNames[s.sub] + ": &" + stylePkg + "Style {"
+			if s.active {
+				title += "  (applies)"
+			}
+			in.rule(c, id, s.sub, title, s.decls)
+		}
+		if len(d.inherited) > 0 {
+			Column(c).Style(inspSection).Children(func() {
+				Text(c, "Inherited").Style(inspMuted)
+				for _, x := range d.inherited {
+					Row(c).Style(Style{Gap: 6, Padding: Pad(0, 0, 0, 12)}).Children(func() {
+						Text(c, x.name+":")
+						Text(c, x.value).Style(inspMuted)
+						Text(c, "from "+x.inherited).Style(inspMuted)
+					})
+				}
+			})
+		}
+		if d.box != (Rect{}) {
+			Column(c).Style(inspSection).Children(func() {
+				Text(c, "Box").Style(inspMuted)
+				Text(c, fmt.Sprintf("%s × %s at %s, %s", fmtNum(d.box.W), fmtNum(d.box.H), fmtNum(d.box.X), fmtNum(d.box.Y)))
+				if d.pad.isSet() || d.border != 0 {
+					Text(c, fmt.Sprintf("padding %s %s %s %s, border %s", fmtNum(d.pad.Top), fmtNum(d.pad.Right),
+						fmtNum(d.pad.Bottom), fmtNum(d.pad.Left), fmtNum(d.border)))
+				}
+			})
+		}
+		if len(d.props) > 0 {
+			Column(c).Style(inspSection).Children(func() {
+				Text(c, "Properties").Style(inspMuted)
+				for _, p := range d.props {
+					Text(c, p)
+				}
+			})
+		}
+	})
+}
+
+// rule makes a style's fields, each of which a click edits, and a + that
+// adds one.
+func (in *inspector) rule(c *Context, id nodeID, sub int, title string, decls []inspDecl) {
+	ed := in.editing.Peek()
+	Column(c).Style(inspSection).Children(func() {
+		Row(c).Style(Style{Gap: 6, Align: Center}).Children(func() {
+			Text(c, title)
+			Spacer(c)
+			Text(c, "+").Style(inspChip).Label("Add a field to " + subStyleNames[sub]).
+				OnClick(func() { in.startEdit(sub, -1, "") })
+		})
+		for _, x := range decls {
+			f := &styleFields[x.field]
+			Row(c).Style(Style{Gap: 6, Padding: Pad(0, 0, 0, 12), Align: Center}).Children(func() {
+				if f.set != nil {
+					box, verb := "☑", "Turn off "
+					if x.off {
+						box, verb = "☐", "Turn on "
+					}
+					Text(c, box).Style(Style{TextColor: Palette.TextMuted, Cursor: CursorDefault}).Label(verb + x.name).
+						OnClick(func() { in.edit(id, sub, x.field, x.value, !x.off); in.refresh() })
+				}
+				name := Text(c, x.name+":").Style(Style{NoWrap: true, NoShrink: true})
+				if x.off {
+					name.Style(Style{NoWrap: true, NoShrink: true, Strikethrough: true, TextColor: Palette.TextMuted})
+				}
+				if ed.on && ed.sub == sub && ed.field == x.field {
+					in.valueInput(c)
+					return
+				}
+				v := Text(c, x.value)
+				switch {
+				case x.bad:
+					v.Style(Style{TextColor: Palette.Danger, Strikethrough: true})
+				case x.off:
+					v.Style(Style{TextColor: Palette.TextMuted, Strikethrough: true})
+				case f.set != nil:
+					v.Style(inspValue)
+				}
+				if f.set != nil {
+					v.Label(x.name + " value").OnClick(func() { in.startEdit(sub, x.field, x.value) })
+				}
+				if x.bad {
+					Text(c, "⚠ not a value of "+x.name).Style(Style{TextColor: Palette.Danger})
+				}
+			})
+		}
+		if ed.on && ed.sub == sub && ed.field < 0 {
+			Row(c).Style(Style{Padding: Pad(0, 0, 0, 12)}).Children(func() { in.valueInput(c) })
+		}
+		Text(c, "}")
+	})
+}
+
+// editFrom is the value as the typing began.
+func (in *inspector) startEdit(sub, field int, value string) {
+	id := in.selected()
+	if id == 0 {
+		return
+	}
+	in.editBefore = nil
+	if ed := in.edits[id]; ed != nil {
+		in.editBefore = slices.Clone(ed.list)
+	}
+	in.editFrom = value
+	in.editValue.Set(value)
+	in.editing.Set(inspEditing{on: true, sub: sub, field: field})
+}
+
+// valueInput makes the field the value is typed into: Enter or leaving
+// it keeps the value, Escape goes back, Up and Down step its number.
+func (in *inspector) valueInput(c *Context) {
+	Box(c).Style(Style{Grow: 1}).OnKey(func(k KeyEvent) bool {
+		switch {
+		case k.Key == KeyEscape && k.Mods == 0:
+			in.cancelEdit()
+			return true
+		case (k.Key == KeyUp || k.Key == KeyDown) && k.Mods&^(Shift|Alt) == 0:
+			step := float64(1)
+			switch {
+			case k.Mods&Shift != 0:
+				step = 10
+			case k.Mods&Alt != 0:
+				step = 0.1
+			}
+			if k.Key == KeyDown {
+				step = -step
+			}
+			if v, ok := stepNumber(in.editValue.Peek(), step); ok {
+				in.editValue.Set(v)
+			}
+			return true
+		}
+		return false
+	}).Children(func() {
+		ph := "Name: value"
+		if in.editing.Peek().field >= 0 {
+			ph = "value"
+		}
+		ti := TextInput(c, in.editValue).Placeholder(ph).OnSubmit(in.commitEdit)
+		ti.Style(Style{MinHeight: Px(0), Padding: Pad(1, 4), Width: Fill})
+		ti.OnFocus(func(on bool) {
+			if !on {
+				in.commitEdit()
+			}
+		})
+		ti.Focus()
+	})
+}
+
+// commitEdit keeps the value typed.
+func (in *inspector) commitEdit() {
+	ed := in.editing.Peek()
+	if !ed.on {
+		return
+	}
+	if id := in.selected(); id != 0 && ed.field < 0 {
+		// A field added: "Name: value".
+		name, value, _ := strings.Cut(in.editValue.Peek(), ":")
+		if i := fieldIndex(strings.TrimSpace(name)); i >= 0 && strings.TrimSpace(value) != "" {
+			in.edit(id, ed.sub, i, strings.TrimSpace(value), false)
+		}
+	}
+	in.editing.Set(inspEditing{})
+	in.refresh()
+}
+
+// cancelEdit goes back to the value as the typing began.
+func (in *inspector) cancelEdit() {
+	if !in.editing.Peek().on {
+		return
+	}
+	in.editing.Set(inspEditing{})
+	if id := in.selected(); id != 0 {
+		in.setEdits(id, in.editBefore)
+	}
+	in.refresh()
+}
+
+// stepNumber adds step to the first number of s.
+func stepNumber(s string, step float64) (string, bool) {
+	i := strings.IndexAny(s, "-.0123456789")
+	for i >= 0 && s[i] == '.' && (i+1 >= len(s) || s[i+1] < '0' || s[i+1] > '9') {
+		j := strings.IndexAny(s[i+1:], "-.0123456789")
+		if j < 0 {
+			return s, false
+		}
+		i += 1 + j
+	}
+	if i < 0 {
+		return s, false
+	}
+	j := i + 1
+	for j < len(s) && (s[j] == '.' || '0' <= s[j] && s[j] <= '9') {
+		j++
+	}
+	v, err := strconv.ParseFloat(s[i:j], 64)
+	if err != nil {
+		return s, false
+	}
+	return s[:i] + fmtNum(float32(v+step)) + s[j:], true
+}
+
+// perfTab shows the work of the view's last frames.
+func (in *inspector) perfTab(c *Context) {
+	Column(c).Style(Style{Padding: Pad(8, 10), Gap: 8, Grow: 1}).Children(func() {
+		Text(c, "What each frame of the view did: a change costs what it changed, not the size of the window.").Style(inspMuted)
+		Dynamic(c, func() {
+			in.perfVer.Get()
+			Untrack(func() struct{} { in.perfView(c); return struct{}{} })
+		})
+	})
+}
+
+// inspCounters are the counts the Performance tab shows.
+var inspCounters = [...]struct {
+	name string
+	get  func(s *Stats) int
+}{
+	{"Bindings run", func(s *Stats) int { return s.Bindings }},
+	{"Nodes made", func(s *Stats) int { return s.Made }},
+	{"Measured", func(s *Stats) int { return s.Measured }},
+	{"Arranged", func(s *Stats) int { return s.Arranged }},
+	{"Texts shaped", func(s *Stats) int { return s.Shaped }},
+	{"Painted", func(s *Stats) int { return s.Painted }},
+	{"Reused", func(s *Stats) int { return s.Reused }},
+	{"Moved", func(s *Stats) int { return s.Moved }},
+}
+
+// recent returns the frames the Performance tab shows, oldest first.
+func (in *inspector) recent() []Stats {
+	n := min(in.frames, inspHistory)
+	out := make([]Stats, 0, n)
+	for i := in.frames - n; i < in.frames; i++ {
+		out = append(out, in.history[i%inspHistory])
+	}
+	return out
+}
+
+func (in *inspector) perfView(c *Context) {
+	frames := in.recent()
+	if len(frames) == 0 {
+		Text(c, "No frame of the view yet: change something in the window.").Style(inspMuted)
+		return
+	}
+	Text(c, fmt.Sprintf("%d frames of the view", in.frames))
+	col := func(s string, w float32) Element {
+		return Text(c, s).Style(Style{Width: Px(w), TextAlign: AlignEnd})
+	}
+	Column(c).Style(Style{Gap: 2}).Children(func() {
+		Row(c).Style(inspMuted.With(Style{Direction: Horizontal})).Children(func() {
+			Text(c, "").Style(Style{Grow: 1})
+			col("Last", 60)
+			col("Average", 70)
+			col("Most", 60)
+		})
+		last := frames[len(frames)-1]
+		for _, k := range inspCounters {
+			sum, most := 0, 0
+			for i := range frames {
+				v := k.get(&frames[i])
+				sum += v
+				most = max(most, v)
+			}
+			Row(c).Children(func() {
+				Text(c, k.name).Style(Style{Grow: 1})
+				col(strconv.Itoa(k.get(&last)), 60)
+				col(fmtNum(float32(sum)/float32(len(frames))), 70)
+				col(strconv.Itoa(most), 60)
+			})
+		}
+	})
+	// The nodes each frame measured (below) and painted (above).
+	Text(c, "Nodes painted (up) and measured (down) per frame").Style(inspMuted)
+	Box(c).Style(Style{Height: 80, Background: Palette.Surface, Radius: 4}).Label("Frames").
+		Draw(func(p *Painter, r Rect) {
+			most := 1
+			for i := range frames {
+				most = max(most, frames[i].Painted, frames[i].Measured)
+			}
+			mid := r.Y + r.H/2
+			w := r.W / inspHistory
+			for i := range frames {
+				x := r.X + float32(inspHistory-len(frames)+i)*w
+				hp := (r.H/2 - 2) * float32(frames[i].Painted) / float32(most)
+				hm := (r.H/2 - 2) * float32(frames[i].Measured) / float32(most)
+				p.Fill(Rect{x, mid - hp, max(w-1, 1), hp}, Palette.Accent, 0)
+				p.Fill(Rect{x, mid, max(w-1, 1), hm}, Palette.Warning, 0)
+			}
+		})
+}
+
+// issuesTab lists the issues.
+func (in *inspector) issuesTab(c *Context) {
+	ScrollView(c).Style(Style{Padding: Pad(8, 10), Gap: 6}).Children(func() {
+		Show(c, func() bool { return len(in.issues.Get()) == 0 }, func() {
+			Text(c, "No issues.").Style(inspMuted)
+		})
+		For(c, in.issues, func(s string) string { return s }, func(c *Context, s string) {
+			Row(c).Style(Style{Gap: 6}).Children(func() {
+				Text(c, "⚠").Style(Style{TextColor: Palette.Warning})
+				Text(c, s).Style(Style{Grow: 1, MinWidth: Px(0)})
+			})
+		})
+	})
+}
