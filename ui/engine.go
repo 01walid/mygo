@@ -176,6 +176,13 @@ type toucher interface {
 	// its clip; bars returns how much its scroll bars show, from 0 to 1.
 	paint(p *Painter, id nodeID, box Rect)
 	bars(id nodeID) float32
+	// settle springs id's content back to where it rests, as its pull to
+	// refresh starts or ends.
+	settle(id nodeID)
+	// surface reads what the window's surface tells of a touch screen:
+	// its insets. lowMemory lets go of what the next frames make again.
+	surface(s platform.Surface)
+	lowMemory()
 }
 
 // newTouch makes what fingers do in a window, where the platform has
@@ -242,6 +249,9 @@ func newEngine(h host) *engine {
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e, parent: e.root}
+	if newTouch != nil {
+		e.touch = newTouch(e)
+	}
 	return e
 }
 

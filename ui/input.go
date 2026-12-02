@@ -172,6 +172,11 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // event handles an input event of the surface, and reports whether the
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
+	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
+		// What a finger does beyond a press (touch.go): it pans, flings
+		// and long-presses.
+		return false
+	}
 	switch ev.Kind {
 	case platform.PointerMove:
 		e.pointerMoved(Point{float32(ev.X), float32(ev.Y)}, Modifiers(ev.Mods))
@@ -551,8 +556,12 @@ func (e *engine) key(k KeyEvent) bool {
 		// it (surface.Conn.Escape).
 		if k.Mods == 0 && e.escape != nil {
 			e.escape()
+			return true
 		}
-		return true
+		// On a touch screen it is the system's back (Android's), which
+		// goes on to the Back key: letting go of the focus is not taking
+		// it.
+		return e.touch == nil
 	}
 	return false
 }

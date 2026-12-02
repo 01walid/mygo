@@ -191,6 +191,9 @@ func (h *windowHost) size() {
 		e.markAll(dirtyPaint)
 	}
 	e.width, e.height = float32(w), float32(ht)
+	if e.touch != nil {
+		e.touch.surface(h.conn.Surface)
+	}
 }
 
 func (h *windowHost) requestFrame() {
@@ -250,6 +253,10 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 	e := h.e
 	switch ev.Kind {
 	case platform.SurfaceRenew, platform.SurfaceLowMemory:
+		if ev.Kind == platform.SurfaceLowMemory && e.touch != nil {
+			// What the next frames shape again: phones tell.
+			e.touch.lowMemory()
+		}
 		if h.gpu != nil {
 			h.gpu.Release()
 			h.gpu = nil

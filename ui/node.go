@@ -128,6 +128,8 @@ type nodeExt struct {
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
 	overX, overY float32
+	// touch is what it does with fingers beyond presses (touch.go).
+	touch *touchExt
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
 	owner *reactive.Owner
 	// widget is the state of a widget, as a text input's editor.
