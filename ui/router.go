@@ -677,7 +677,9 @@ func (r *Router) keys(c *Context) {
 	if platform.MacKeys {
 		back[1], forward[1], mods = KeyBracketLeft, KeyBracketRight, Super
 	}
-	Shortcut(c, 0, back[0], r.Back)
+	// Back only while there is a page to go back to: on Android, a back
+	// nothing takes leaves the app.
+	shortcutWhen(c, 0, back[0], func() bool { return r.at > 0 }, r.Back)
 	Shortcut(c, mods, back[1], r.Back)
 	Shortcut(c, 0, forward[0], r.Forward)
 	Shortcut(c, mods, forward[1], r.Forward)
