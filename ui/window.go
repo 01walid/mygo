@@ -95,6 +95,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	e.systemTheme()
 	h.size()
 	h.automate()
+	if devAttach != nil {
+		devAttach(h)
+	}
 	// The view runs once NewWindow returned, which it may use (#1053): as
 	// the window's first event comes, as its first frame does, or on the
 	// main loop's next turn, whichever is first.

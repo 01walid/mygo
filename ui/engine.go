@@ -134,6 +134,10 @@ type engine struct {
 	web, drop, touches, glass, bar, winCtl, maxBtn any
 	gesture                                        pointerGesture
 
+	// dev is what the window keeps across mygo dev's restarts
+	// (devstate.go).
+	dev *devState
+
 	access   bool
 	asked    bool
 	inFrame  bool
