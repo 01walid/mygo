@@ -1,0 +1,226 @@
+package style
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+)
+
+// Color is a color with straight (not premultiplied) alpha, or a color of
+// the theme (Palette, LightDark), which follows the window's light or dark
+// appearance. The zero Color is "not set": Transparent is set.
+type Color struct {
+	R, G, B, A uint8
+	// token is the index of a color of Palette plus one, or a pair of
+	// LightDark from adaptiveBase, 0 for none. Its A is a factor applied
+	// to the theme's color.
+	token uint8
+	set   bool
+}
+
+// Transparent is the color of nothing.
+var Transparent = Color{set: true}
+
+// RGB returns an opaque color.
+func RGB(r, g, b uint8) Color { return Color{R: r, G: g, B: b, A: 255, set: true} }
+
+// RGBA returns a color with alpha between 0 and 1.
+func RGBA(r, g, b uint8, alpha float32) Color {
+	return Color{R: r, G: g, B: b, A: alphaByte(alpha), set: true}
+}
+
+// Hex parses "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa". It panics on other
+// input, which is a mistake in the program; ParseHex returns an error.
+func Hex(s string) Color {
+	c, err := ParseHex(s)
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
+
+// ParseHex parses "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa", the # being
+// optional.
+func ParseHex(s string) (Color, error) {
+	h := strings.TrimPrefix(strings.TrimSpace(s), "#")
+	var v [8]uint8
+	for i := 0; i < len(h) && i < len(v); i++ {
+		d, ok := hexDigit(h[i])
+		if !ok {
+			return Color{}, fmt.Errorf("style: invalid color %q", s)
+		}
+		v[i] = d
+	}
+	switch len(h) {
+	case 3, 4:
+		a := uint8(15)
+		if len(h) == 4 {
+			a = v[3]
+		}
+		return Color{R: v[0] * 17, G: v[1] * 17, B: v[2] * 17, A: a * 17, set: true}, nil
+	case 6, 8:
+		a := uint8(255)
+		if len(h) == 8 {
+			a = v[6]<<4 | v[7]
+		}
+		return Color{R: v[0]<<4 | v[1], G: v[2]<<4 | v[3], B: v[4]<<4 | v[5], A: a, set: true}, nil
+	}
+	return Color{}, fmt.Errorf("style: invalid color %q", s)
+}
+
+func hexDigit(c byte) (uint8, bool) {
+	switch {
+	case '0' <= c && c <= '9':
+		return c - '0', true
+	case 'a' <= c && c <= 'f':
+		return c - 'a' + 10, true
+	case 'A' <= c && c <= 'F':
+		return c - 'A' + 10, true
+	}
+	return 0, false
+}
+
+func alphaByte(a float32) uint8 {
+	if a <= 0 {
+		return 0
+	}
+	if a >= 1 {
+		return 255
+	}
+	return uint8(a*255 + 0.5)
+}
+
+// IsSet reports whether the color was set, Transparent included.
+func (c Color) IsSet() bool { return c.set }
+
+// Alpha returns the color with its alpha multiplied by a. A color of the
+// theme keeps following it.
+func (c Color) Alpha(a float32) Color {
+	c.A = alphaByte(float32(c.A) / 255 * a)
+	return c
+}
+
+// Mix returns the color t of the way from c to o, in sRGB.
+func (c Color) Mix(o Color, t float32) Color {
+	t = max(0, min(t, 1))
+	m := func(a, b uint8) uint8 { return uint8(float32(a)*(1-t) + float32(b)*t + 0.5) }
+	return Color{R: m(c.R, o.R), G: m(c.G, o.G), B: m(c.B, o.B), A: m(c.A, o.A), set: true}
+}
+
+// Token returns which color of Palette c is: its field's index in
+// Colors plus one, 0 when c is not one. The theme shows that field's
+// color, its alpha multiplied by c.A/255.
+func (c Color) Token() int {
+	if c.token >= adaptiveBase {
+		return 0
+	}
+	return int(c.token)
+}
+
+// Pair returns the light and dark colors of a color LightDark made, and
+// whether c is one. The theme shows one of them, its alpha multiplied by
+// c.A/255.
+func (c Color) Pair() (light, dark Color, ok bool) {
+	if c.token < adaptiveBase {
+		return Color{}, Color{}, false
+	}
+	i := uint32(c.token - adaptiveBase)
+	if i >= adaptive.n.Load() {
+		return Color{}, Color{}, false
+	}
+	p := &adaptive.pairs[i]
+	return p[0], p[1], true
+}
+
+// Colors are the colors of a theme that styles name through Palette: a
+// ui.Theme has one of each.
+type Colors struct {
+	// Background fills the window.
+	Background Color
+	// Surface is the face of buttons, inputs and other controls;
+	// SurfaceHover and SurfacePressed while hovered or pressed.
+	Surface        Color
+	SurfaceHover   Color
+	SurfacePressed Color
+	// Border outlines controls.
+	Border Color
+	// Text and TextMuted color text.
+	Text      Color
+	TextMuted Color
+	// Accent colors primary buttons, checked controls and focus rings;
+	// AccentText is text on it.
+	Accent        Color
+	AccentHover   Color
+	AccentPressed Color
+	AccentText    Color
+	Danger        Color
+	Warning       Color
+	Success       Color
+	// Selection highlights selected text, Focus rings the control with the
+	// keyboard focus.
+	Selection Color
+	Focus     Color
+	// Scrollbar colors the thumbs of scroll bars.
+	Scrollbar Color
+}
+
+// Palette names the colors of the window's theme: a style that sets
+// Background: s.Palette.Surface shows the theme's Surface, light or dark,
+// and follows it as it changes.
+var Palette = Colors{
+	Background: tok(1), Surface: tok(2), SurfaceHover: tok(3), SurfacePressed: tok(4),
+	Border: tok(5), Text: tok(6), TextMuted: tok(7), Accent: tok(8), AccentHover: tok(9),
+	AccentPressed: tok(10), AccentText: tok(11), Danger: tok(12), Warning: tok(13),
+	Success: tok(14), Selection: tok(15), Focus: tok(16), Scrollbar: tok(17),
+}
+
+func tok(i uint8) Color { return Color{token: i, A: 255, set: true} }
+
+// LightDark returns a color that shows as light while the window's theme
+// is light and as dark while it is dark, chosen as it paints, as the
+// colors of Palette are: a style or a span holding it follows the theme
+// without a binding. Either may be a color of Palette.
+//
+//	alert := s.LightDark(s.Hex("#9a6700"), s.Hex("#d29922"))
+//
+// Make such colors once, as package variables or in a theme: a program
+// tells apart 224 pairs, and pairs past them show light.
+func LightDark(light, dark Color) Color {
+	if light == dark {
+		return light
+	}
+	adaptive.Lock()
+	defer adaptive.Unlock()
+	pair := [2]Color{light, dark}
+	if i, ok := adaptive.index[pair]; ok {
+		return Color{token: i, A: 255, set: true}
+	}
+	n := adaptive.n.Load()
+	if n >= adaptiveMax {
+		return light
+	}
+	adaptive.pairs[n] = pair
+	i := uint8(adaptiveBase + n)
+	if adaptive.index == nil {
+		adaptive.index = map[[2]Color]uint8{}
+	}
+	adaptive.index[pair] = i
+	adaptive.n.Store(n + 1)
+	return Color{token: i, A: 255, set: true}
+}
+
+// The tokens of colors LightDark made start after Palette's.
+const (
+	adaptiveBase = 32
+	adaptiveMax  = 256 - adaptiveBase
+)
+
+// adaptive holds the pairs of LightDark: pairs[i] is token adaptiveBase+i,
+// written before n counts it, so that painting reads it without the lock.
+var adaptive struct {
+	sync.Mutex
+	pairs [adaptiveMax][2]Color
+	index map[[2]Color]uint8
+	n     atomic.Uint32
+}
