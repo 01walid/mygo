@@ -1,0 +1,537 @@
+package ui
+
+import (
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo/internal/reactive"
+)
+
+// A layer is a root of elements above the window's content: a popover, a
+// dialog, a menu drawn in the window, a tooltip, the toasts. Layers are
+// kept in a stack, the last opened on top: they lay out, paint and take
+// the pointer after the view, each from its own root, so that opening
+// one makes, lays out and paints only its nodes while the view copies
+// what it painted.
+//
+// A layer is either anchored, its root being its panel, measured and
+// placed beside an element (or a point) and flipped to stay in the
+// window, or it fills the window, as a dialog's backdrop or the toasts'
+// viewport.
+type layer struct {
+	root  nodeID
+	owner *reactive.Owner
+	flags layerFlags
+	// panel is the element whose box is the layer's inside, which an
+	// outside press is outside of: the root of an anchored layer, a
+	// dialog's panel; 0 for a layer whose elements alone are inside it.
+	panel nodeID
+	// dismiss runs for a press outside the layer (layerOutside), Escape
+	// (layerEscape), and when its anchor goes.
+	dismiss func()
+
+	// anchor is the element the layer is placed by, as it last laid out;
+	// at the box it is placed by when anchor is 0, as a point for a
+	// context menu.
+	anchor    nodeID
+	anchorGen uint32
+	at        Rect
+	place     Placement
+	// side is the side of its anchor it went to, flipped or not.
+	side Side
+	gone bool
+
+	// ret is the element that had the focus as the layer opened, which
+	// gets it back as the layer closes with the focus in it.
+	ret    nodeID
+	retGen uint32
+	open   bool
+}
+
+// layerFlags say how a layer treats input.
+type layerFlags uint8
+
+const (
+	// layerModal blocks the pointer below the layer, keeps the focus in
+	// it, holds the shortcuts made outside it, and hides what is below
+	// from assistive technology.
+	layerModal layerFlags = 1 << iota
+	// layerFill lays the root out over the whole window.
+	layerFill
+	// layerOutside dismisses the layer for a press outside it.
+	layerOutside
+	// layerSwallow takes the press that dismissed the layer: it goes no
+	// further, as the system's pop-up menus take it.
+	layerSwallow
+	// layerEscape dismisses the layer for Escape.
+	layerEscape
+	// layerNoInput lets the pointer through the layer, as a tooltip.
+	layerNoInput
+	// layerKeepFocus leaves the focus where it is for a press in the
+	// layer, as a combobox's options leave it in its field.
+	layerKeepFocus
+	// layerTop keeps the layer above those opened after it, as the
+	// toasts above a dialog.
+	layerTop
+)
+
+// Placement places an overlay beside its anchor: on its Side (SideBottom
+// by default), lined up with it by Align (Start by default, or Center or
+// End), Offset DIPs from it. Where there is not room on that side, it
+// goes to the other one if that has more, and it moves along to stay in
+// the window.
+type Placement struct {
+	Side   Side
+	Align  Align
+	Offset float32
+}
+
+// Side is a side of an overlay's anchor.
+type Side uint8
+
+const (
+	SideBottom Side = iota + 1
+	SideTop
+	SideRight
+	SideLeft
+)
+
+// layerMargin keeps anchored layers from the window's edges.
+const layerMargin = 4
+
+// pushLayer opens l on top of the others, making its elements with fn,
+// which gets the layer's root. What fn makes belongs to the layer, and
+// goes as popLayer closes it.
+func (c *Context) pushLayer(l *layer, fn func(root Element)) {
+	e := c.e
+	if l.open || e.closed {
+		return
+	}
+	l.open, l.gone = true, false
+	l.root = e.alloc(kindBox)
+	l.ret, l.retGen = e.focused, e.n(e.focused).gen
+	if l.anchor != 0 {
+		l.anchorGen = e.n(l.anchor).gen
+	}
+	at := len(e.layers)
+	for l.flags&layerTop == 0 && at > 0 && e.layers[at-1].flags&layerTop != 0 {
+		at--
+	}
+	e.layers = slices.Insert(e.layers, at, l)
+	e.restack = true
+	e.wake()
+	l.owner = reactive.NewRoot()
+	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}
+	l.owner.Run(func() { c.in(l.root, 0, func() { fn(root) }) })
+	if l.panel == 0 && l.flags&layerFill == 0 {
+		l.panel = l.root
+	}
+	if l.flags&layerModal != 0 && !e.within(e.focused, l.root) {
+		// The focus goes into a modal layer: to its first element that
+		// takes it, or else to its panel, which then has the keys.
+		to := e.firstFocusable(l.root)
+		if to == 0 {
+			to = l.panel
+		}
+		e.setFocus(to, e.focusVisible)
+	}
+}
+
+// popLayer closes l, disposing what it made. When the focus was in it, it
+// goes back to the element that had it as l opened.
+func (e *engine) popLayer(l *layer) {
+	if !l.open {
+		return
+	}
+	l.open = false
+	if e.closed {
+		l.owner.Dispose()
+		return
+	}
+	had := e.focused != 0 && e.within(e.focused, l.root)
+	visible := e.focusVisible
+	if i := slices.Index(e.layers, l); i >= 0 {
+		e.layers = slices.Delete(e.layers, i, i+1)
+	}
+	l.owner.Dispose()
+	e.retire(l.root)
+	e.restack = true
+	e.wake()
+	if had || l.flags&layerModal != 0 && e.focused == 0 {
+		if e.alive(l.ret, l.retGen) && e.shown(l.ret) {
+			e.setFocus(l.ret, visible)
+		} else {
+			e.setFocus(0, false)
+		}
+	}
+	l.root, l.panel = 0, 0
+}
+
+// showLayer opens l while show is true, for as long as the component
+// calling it lasts.
+func (c *Context) showLayer(show func() bool, l *layer, fn func(root Element)) {
+	e := c.e
+	reactive.NewEffect(func() {
+		if !show() {
+			return
+		}
+		reactive.Untrack(func() struct{} {
+			c.pushLayer(l, fn)
+			reactive.OnCleanup(func() { e.popLayer(l) })
+			return struct{}{}
+		})
+	})
+}
+
+// alive reports whether id is the node of generation gen still in the
+// window.
+func (e *engine) alive(id nodeID, gen uint32) bool {
+	return id != 0 && int(id) < len(e.nodes) && e.n(id).gen == gen && e.n(id).flags&flagRemoved == 0
+}
+
+// within reports whether id is anc or inside it.
+func (e *engine) within(id, anc nodeID) bool {
+	for ; id != 0; id = e.n(id).parent {
+		if id == anc {
+			return true
+		}
+	}
+	return false
+}
+
+// topOf returns the root of the tree id is in: the window's root or a
+// layer's.
+func (e *engine) topOf(id nodeID) nodeID {
+	for id != 0 && e.n(id).parent != 0 {
+		id = e.n(id).parent
+	}
+	return id
+}
+
+// layerIndex returns the place in the stack of the layer id is in, -1
+// for the view.
+func (e *engine) layerIndex(id nodeID) int {
+	top := e.topOf(id)
+	for i, l := range e.layers {
+		if l.root == top {
+			return i
+		}
+	}
+	return -1
+}
+
+// topModal returns the place of the topmost modal layer, -1 for none.
+func (e *engine) topModal() int {
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		if e.layers[i].flags&layerModal != 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// firstFocusable returns the first node in id's subtree that takes the
+// focus, in tree order.
+func (e *engine) firstFocusable(id nodeID) nodeID {
+	n := e.n(id)
+	if n.flags&flagHidden != 0 {
+		return 0
+	}
+	if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
+		return id
+	}
+	for c := n.first; c != 0; c = e.n(c).next {
+		if f := e.firstFocusable(c); f != 0 {
+			return f
+		}
+	}
+	return 0
+}
+
+// layersDirty reports whether a layer has anything to lay out or paint.
+func (e *engine) layersDirty() bool {
+	if e.restack {
+		return true
+	}
+	for _, l := range e.layers {
+		if e.n(l.root).dirty != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// markAll marks every node of the window, the layers' too.
+func (e *engine) markAll(bits uint32) {
+	e.markTree(e.root, bits)
+	for _, l := range e.layers {
+		e.markTree(l.root, bits)
+	}
+}
+
+// layoutLayer lays a layer out: over the window, or measured and placed
+// by its anchor.
+func (e *engine) layoutLayer(l *layer) {
+	n := e.n(l.root)
+	if l.flags&layerFill != 0 {
+		e.place(l.root, 0, 0)
+		e.arrange(l.root, e.width, e.height)
+		return
+	}
+	a, ok := e.anchorRect(l)
+	if !ok {
+		return
+	}
+	maxW := max(e.width-2*layerMargin, 0)
+	w, h := e.measure(l.root, maxW, inf)
+	w = min(w, maxW)
+	side := l.place.Side
+	if side == 0 {
+		side = SideBottom
+	}
+	gap := l.place.Offset
+	var x, y float32
+	along := func(start, size, length, room float32) float32 {
+		var v float32
+		switch l.place.Align {
+		case Center:
+			v = start + size/2 - length/2
+		case End:
+			v = start + size - length
+		default:
+			v = start
+		}
+		return max(min(v, room-layerMargin-length), layerMargin)
+	}
+	switch side {
+	case SideBottom, SideTop:
+		below := e.height - layerMargin - (a.Y + a.H + gap)
+		above := a.Y - gap - layerMargin
+		if side == SideBottom && h > below && above > below {
+			side = SideTop
+		} else if side == SideTop && h > above && below > above {
+			side = SideBottom
+		}
+		room := below
+		if side == SideTop {
+			room = above
+		}
+		h = min(h, max(room, 0))
+		y = a.Y + a.H + gap
+		if side == SideTop {
+			y = a.Y - gap - h
+		}
+		x = along(a.X, a.W, w, e.width)
+	default:
+		right := e.width - layerMargin - (a.X + a.W + gap)
+		left := a.X - gap - layerMargin
+		if side == SideRight && w > right && left > right {
+			side = SideLeft
+		} else if side == SideLeft && w > left && right > left {
+			side = SideRight
+		}
+		y = along(a.Y, a.H, h, e.height)
+		h = min(h, max(e.height-2*layerMargin, 0))
+		x = a.X + a.W + gap
+		if side == SideLeft {
+			x = a.X - gap - w
+		}
+	}
+	l.side = side
+	if n.x != x || n.y != y {
+		e.place(l.root, x, y)
+	}
+	e.arrange(l.root, w, h)
+}
+
+// anchorRect returns the box l is placed by. When its anchor went, l is
+// dismissed, and keeps its place until it closes.
+func (e *engine) anchorRect(l *layer) (Rect, bool) {
+	if l.anchor == 0 {
+		return l.at, true
+	}
+	if !e.alive(l.anchor, l.anchorGen) || !e.shown(l.anchor) {
+		if !l.gone {
+			l.gone = true
+			if l.dismiss != nil {
+				e.host.post(l.dismiss)
+			}
+		}
+		return Rect{}, e.n(l.root).laid
+	}
+	l.at = e.absRect(l.anchor)
+	return l.at, true
+}
+
+// inPanel reports whether p is in l's panel.
+func (e *engine) inPanel(l *layer, p Point) bool {
+	return l.panel != 0 && e.shown(l.panel) && e.absRect(l.panel).Contains(p)
+}
+
+// hitLayers returns the node at p in the layers, and whether the layers
+// take p: a modal layer takes every point, another the points in its
+// panel.
+func (e *engine) hitLayers(p Point) (nodeID, bool) {
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerNoInput != 0 {
+			continue
+		}
+		if h := e.hitIn(l.root, p, 0, 0); h != 0 {
+			return h, true
+		}
+		if l.flags&layerModal != 0 || e.inPanel(l, p) {
+			return 0, true
+		}
+	}
+	return 0, false
+}
+
+// deepHit returns the innermost node at p, whatever it takes, layers
+// first: what the wheel scrolls, and what a right-click opens the context
+// menu of.
+func (e *engine) deepHit(p Point) nodeID {
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerNoInput != 0 {
+			continue
+		}
+		h := e.hitAny(l.root, p, 0, 0)
+		if h != 0 && (h != l.root || l.flags&layerFill == 0) {
+			return h
+		}
+		if l.flags&layerModal != 0 {
+			return h
+		}
+	}
+	return e.hitAny(e.root, p, 0, 0)
+}
+
+// pressOutside dismisses the layers a press at p is outside of, from the
+// top, and reports whether one of them took the press.
+func (e *engine) pressOutside(p Point) bool {
+	if len(e.layers) == 0 {
+		return false
+	}
+	layers := slices.Clone(e.layers)
+	for i := len(layers) - 1; i >= 0; i-- {
+		l := layers[i]
+		if !l.open || l.flags&layerNoInput != 0 {
+			continue
+		}
+		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
+			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.absRect(l.anchor).Contains(p) {
+			return false
+		}
+		if l.flags&layerOutside != 0 && l.dismiss != nil {
+			handle(l.dismiss)
+		}
+		if l.flags&(layerModal|layerSwallow) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// escapeLayer dismisses the topmost layer that Escape closes, and
+// reports whether there was one. A modal layer holds Escape from the
+// layers below it.
+func (e *engine) escapeLayer() bool {
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerEscape != 0 && l.dismiss != nil {
+			handle(l.dismiss)
+			return true
+		}
+		if l.flags&layerModal != 0 {
+			return false
+		}
+	}
+	return false
+}
+
+// focusOrder returns the nodes the Tab key goes through, in order: those
+// of the view, or of the topmost modal layer, with the elements of a
+// layer anchored to an element after it, and those of the other layers
+// above after them all.
+func (e *engine) focusOrder() []nodeID {
+	var order []nodeID
+	from, start := e.root, 0
+	if m := e.topModal(); m >= 0 {
+		from, start = e.layers[m].root, m+1
+	}
+	var anchored map[nodeID][]nodeID
+	for _, l := range e.layers[start:] {
+		if l.anchor != 0 && l.flags&layerNoInput == 0 {
+			if anchored == nil {
+				anchored = map[nodeID][]nodeID{}
+			}
+			anchored[l.anchor] = append(anchored[l.anchor], l.root)
+		}
+	}
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		if n.flags&flagHidden != 0 {
+			return
+		}
+		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
+			order = append(order, id)
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+		for _, r := range anchored[id] {
+			walk(r)
+		}
+	}
+	walk(from)
+	for _, l := range e.layers[start:] {
+		if l.anchor == 0 && l.flags&layerNoInput == 0 {
+			walk(l.root)
+		}
+	}
+	return order
+}
+
+// shortcutHeld reports whether a modal layer holds the shortcut made in
+// the element at, as it is below the layer.
+func (e *engine) shortcutHeld(at nodeID) bool {
+	m := e.topModal()
+	return m >= 0 && e.layerIndex(at) < m
+}
+
+// timer is a function the engine runs at a time.
+type timer struct {
+	at time.Time
+	fn func()
+}
+
+// clock returns the time: the window's, or a Tester's.
+func (e *engine) clock() time.Time { return e.host.now() }
+
+// schedule runs fn on the main thread once d has passed, as an event
+// handler, and returns a function cancelling it.
+func (e *engine) schedule(d time.Duration, fn func()) (cancel func()) {
+	t := &timer{at: e.clock().Add(d), fn: fn}
+	e.timers = append(e.timers, t)
+	e.host.wakeAt(t.at)
+	return func() {
+		if i := slices.Index(e.timers, t); i >= 0 {
+			e.timers = slices.Delete(e.timers, i, i+1)
+		}
+	}
+}
+
+// runTimers runs the timers due at now.
+func (e *engine) runTimers(now time.Time) {
+	for {
+		i := slices.IndexFunc(e.timers, func(t *timer) bool { return !t.at.After(now) })
+		if i < 0 || e.closed {
+			return
+		}
+		t := e.timers[i]
+		e.timers = slices.Delete(e.timers, i, i+1)
+		handle(t.fn)
+	}
+}

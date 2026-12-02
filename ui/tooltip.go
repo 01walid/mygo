@@ -1,0 +1,202 @@
+package ui
+
+import (
+	"time"
+)
+
+// tipper shows tooltips: the engine tells it when the hover, the focus or
+// a press may change which tip shows. It is set once an element has a
+// tooltip, so that windows without any do not carry the code.
+type tipper interface {
+	update()
+	pressed()
+}
+
+// tooltipDelay is how long the pointer rests on an element before its tip
+// shows, unless the theme says otherwise.
+const tooltipDelay = 600 * time.Millisecond
+
+// Tooltip shows s by the element once the pointer has rested on it, or the
+// keyboard focus comes to it from the keyboard, and describes the element
+// to assistive technology: a string, or a function, signal or memo giving
+// one.
+//
+// The tip shows after the theme's TooltipDelay (0.6 seconds by default),
+// and at once as the keyboard focus comes; within two thirds of the delay
+// after a tip went, the next one shows at once, as the pointer moves
+// along a toolbar. It goes above the element, centered, or below it where
+// there is no room above. It goes as the pointer leaves, and a press on
+// the element or Escape hides it until the pointer leaves and comes
+// back. Over elements inside one another, the innermost one's tip shows;
+// a disabled element shows its tip too, so that it can say why it is
+// disabled.
+func (el Element) Tooltip[V StringValue](v V) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	t, _ := e.tips.(*tipState)
+	if t == nil {
+		t = &tipState{e: e, c: el.c}
+		t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: Center, Offset: 6}}
+		t.l.dismiss = func() {
+			t.dismissed = t.shown
+			t.hide()
+		}
+		e.tips = t
+	}
+	e.n(id).flags |= flagTip | flagHovers
+	bindString(v, func(s string) {
+		if e.n(id).flags&flagRemoved != 0 {
+			return
+		}
+		e.x(id).desc = s
+		e.mark(id, dirtyAccess)
+		if t.shown == id {
+			t.text.Set(s)
+		}
+	})
+	return el
+}
+
+// tipState decides which tooltip shows, and shows it in a layer.
+type tipState struct {
+	e *engine
+	c *Context
+	// hover is the innermost element with a tip under the pointer, focus
+	// the one with the keyboard focus, and since when.
+	hover, focus           nodeID
+	hoverSince, focusSince time.Time
+	// shown is the element whose tip shows, waiting the one whose tip
+	// shows once the delay is over, and dismissed one whose tip a press
+	// or Escape hid, until the pointer and the focus leave it.
+	shown, waiting, dismissed nodeID
+	// hidden is when the last tip went.
+	hidden time.Time
+	cancel func()
+	l      layer
+	text   *Signal[string]
+}
+
+func (t *tipState) delay() (time.Duration, time.Duration) {
+	d := t.e.theme.TooltipDelay
+	switch {
+	case d < 0:
+		return 0, 0
+	case d == 0:
+		d = tooltipDelay
+	}
+	return d, d * 2 / 3
+}
+
+// tipped reports whether id has a tooltip.
+func (t *tipState) tipped(id nodeID) bool {
+	return id != 0 && t.e.n(id).flags&flagTip != 0 && t.e.ext[id] != nil && t.e.ext[id].desc != ""
+}
+
+func (t *tipState) update() {
+	e := t.e
+	now := e.clock()
+	var hover nodeID
+	e.chain(e.hovered, func(a nodeID) bool {
+		if t.tipped(a) {
+			hover = a
+			return true
+		}
+		return false
+	})
+	var focus nodeID
+	if e.focusVisible && t.tipped(e.focused) && e.n(e.focused).flags&flagDisabled == 0 {
+		focus = e.focused
+	}
+	if hover != t.hover {
+		t.hover, t.hoverSince = hover, now
+	}
+	if focus != t.focus {
+		t.focus, t.focusSince = focus, now
+	}
+	if t.dismissed != 0 && t.dismissed != hover && t.dismissed != focus {
+		t.dismissed = 0
+	}
+	if hover == t.dismissed {
+		hover = 0
+	}
+	if focus == t.dismissed {
+		focus = 0
+	}
+	var want nodeID
+	now0 := false
+	switch {
+	case focus != 0 && (hover == 0 || !t.focusSince.Before(t.hoverSince)):
+		want, now0 = focus, true
+	case hover != 0:
+		want = hover
+	}
+	if want == t.shown || want != 0 && want == t.waiting {
+		return
+	}
+	delay, warmFor := t.delay()
+	warm := t.shown != 0 || !t.hidden.IsZero() && now.Sub(t.hidden) <= warmFor
+	t.hide()
+	if want == 0 {
+		return
+	}
+	if now0 || warm || delay == 0 {
+		t.show(want)
+		return
+	}
+	t.waiting = want
+	t.cancel = e.schedule(delay, func() {
+		t.cancel = nil
+		if t.waiting == want {
+			t.waiting = 0
+			t.show(want)
+		}
+	})
+}
+
+func (t *tipState) pressed() {
+	if t.hover != 0 {
+		t.dismissed = t.hover
+	}
+	t.hide()
+}
+
+// show shows the tip of id.
+func (t *tipState) show(id nodeID) {
+	e := t.e
+	if !e.alive(id, e.n(id).gen) {
+		return
+	}
+	t.shown = id
+	t.l.anchor = id
+	if t.text == nil {
+		t.text = NewSignal("")
+	}
+	t.text.Set(e.ext[id].desc)
+	c := t.c
+	c.pushLayer(&t.l, func(tip Element) {
+		tip.baseStyle(Style{
+			MaxWidth: 320, Padding: Pad(4, 8), Radius: 5,
+			Background: Palette.Text, TextColor: Palette.Background,
+			FontSize: e.theme.FontSize - 1,
+			Shadow:   Shadow{Y: 2, Blur: 8, Color: RGBA(0, 0, 0, 0.2)},
+		}).Role(RoleTooltip)
+		Text(c, t.text)
+	})
+}
+
+// hide hides the tip showing, and stops waiting to show one.
+func (t *tipState) hide() {
+	if t.cancel != nil {
+		t.cancel()
+		t.cancel = nil
+	}
+	t.waiting = 0
+	if t.shown != 0 {
+		t.shown = 0
+		t.hidden = t.e.clock()
+		t.e.popLayer(&t.l)
+	}
+}

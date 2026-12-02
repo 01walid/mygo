@@ -33,6 +33,10 @@ func (e *engine) paint() {
 		e.painter = Painter{e: e, s: cur, prev: prev, scale: s, opacity: 1, reuse: reuse,
 			clip: Rect{0, 0, e.width, e.height}}
 		e.painter.node(e.root, 0, 0, [3]int32{}, [3]int32{}, true)
+		// The layers above, each from where it starts in the scenes.
+		for _, l := range e.layers {
+			e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+		}
 		if try == 2 || !e.text.Full() {
 			break
 		}

@@ -11,13 +11,19 @@ const inf = float32(1e30)
 func (e *engine) layout() {
 	if e.width != e.laidW || e.height != e.laidH {
 		e.mark(e.root, dirtyLayout)
+		for _, l := range e.layers {
+			e.mark(l.root, dirtyLayout)
+		}
 		e.laidW, e.laidH = e.width, e.height
 	}
-	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
-		return
-	}
 	e.pass++
-	e.arrange(e.root, e.width, e.height)
+	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 {
+		e.arrange(e.root, e.width, e.height)
+	}
+	// The layers after the view, which they may be placed by.
+	for _, l := range e.layers {
+		e.layoutLayer(l)
+	}
 }
 
 // layoutDirty reports whether id or a node inside it lays out again.
