@@ -318,6 +318,21 @@ element takes the keyboard, not when the window loses it.
   `Theme` stay in `ui`, which does not alias what moved. Done once the
   ports under way land, by one rewrite of everything.
 
+- Components do not take the window's context (2026-12-03, decided on
+  the user's question): where new elements go is a stack of current
+  parents, as the current owner already is, which mounting, `Children`,
+  `Show`, `For` and `Dynamic` push and pop on the main thread.
+  `ui.View(func() {...})`, `ui.Column().Style(...).Children(func() {...})`,
+  `ui.Text(v)`, `ui.Button("+")`, `ui.For(items, key, func(item T)
+  {...})`, `ui.Shortcut(mods, key, fn)`. An element made outside a view
+  panics with what to do ("ui.Button made outside a view: make elements
+  in a view, Show, For or Dynamic"). The window's services (`Theme`,
+  `SetTheme`, `Post`, `Now`, toasts, `ShapeText`) are on the
+  `*ui.Context` that `ui.Current()` returns, valid while a view is made
+  and while the window's handlers run; goroutines capture it, as they
+  capture a context today. Done in the same rewrite as the move to
+  package `style`, once the ports under way land.
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
