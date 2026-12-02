@@ -1,0 +1,617 @@
+package editor
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/ui"
+)
+
+// DiffView makes the diff viewer of d: the new text's editor, with the
+// old text's deleted lines between its lines in a unified view, or the
+// two texts' editors side by side, scrolling together, in a split one.
+// Its separators, the actions on a change, the gutter's button and the
+// annotations are elements of their own, made as they come into view and
+// removed as they leave it.
+func DiffView(c *ui.Context, d *DiffState) ui.Element {
+	if d.New == nil {
+		d.New = NewBuffer("")
+	}
+	// The texts compared: a large comparison runs off the main thread
+	// for a window showing them, which draws again once it is done.
+	if d.unwatch != nil {
+		d.unwatch()
+	}
+	d.unwatch = d.New.watch(func(bool) {
+		c.Post(func() {
+			if d.c != nil {
+				d.update()
+			}
+		})
+	})
+	d.ensure()
+	tx := l10n.In("")
+	d.endMark = "  " + tx.NoNewlineAtEnd()
+	d.c = c
+	d.elems = map[string]*elemNode{}
+	if diffMountHook != nil {
+		diffMountHook(d)
+	}
+	d.sides[0] = diffSide{d: d, old: true, hide: d.sides[0].hide, blks: d.sides[0].blks, hideV: d.sides[0].hideV}
+	d.sides[1] = diffSide{d: d, unified: d.Layout == DiffUnified, hide: d.sides[1].hide, blks: d.sides[1].blks, hideV: d.sides[1].hideV}
+	root := ui.Box(c).Style(ui.Style{Overflow: ui.Clip})
+	d.root = root
+	opts := func(i int) func() options {
+		return func() options {
+			o := d.sideOptions(i == 0)
+			o.decor = &d.sides[i]
+			if d.Indicators == DiffClassic {
+				o.signs = true
+			}
+			if d.Layout != DiffUnified {
+				o.sharedScroll = &d.scroll
+				if d.FitContent {
+					o.sharedScroll = nil
+				}
+				o.noScrollbar = i == 0
+			}
+			return o
+		}
+	}
+	root.Children(func() {
+		// The sides, what is over their lines, their bars, and the
+		// divider's handle, from the bottom up.
+		if d.Layout == DiffUnified {
+			d.oldView.setBuffer(d.Old)
+			d.oldView.sync(nil)
+		} else {
+			d.scroll.eds = []*editor{&d.eds[0], &d.eds[1]}
+			d.eds[0].barsLater = true
+			d.sideEls[0] = d.eds[0].mount(c, nil, d.Old, opts(0))
+			d.divider = d.mountDivider(c)
+		}
+		d.eds[1].barsLater = true
+		d.sideEls[1] = d.eds[1].mount(c, nil, d.New, opts(1))
+		d.over = ui.Box(c).Placer(placedByEditor{})
+		for i := range d.eds {
+			if d.eds[i].c != nil {
+				d.bars[i] = ui.Box(c).Placer(placedByEditor{})
+				d.eds[i].mountBarsIn(c, d.bars[i])
+			}
+		}
+		if d.Layout != DiffUnified {
+			d.grip = d.mountGrip(c)
+		}
+	})
+	for i := range d.eds {
+		ed := &d.eds[i]
+		if ed.c == nil {
+			continue
+		}
+		ed.beforePlace = func(w, h float32) { d.placing(ed, w, h) }
+		ed.afterPlace = func() { d.placeParts() }
+		old := i == 0
+		ed.focusHook = func(on bool) {
+			if on {
+				d.oldActive = old
+			}
+		}
+	}
+	root.Placer(&diffPlacer{d})
+	// The wheel over what is over the lines, as a separator, scrolls the
+	// diff.
+	root.OnScroll(func(dx, dy float32) bool {
+		if d.eds[1].c == nil {
+			return false
+		}
+		return d.eds[1].onScroll(dx, dy)
+	})
+	ui.OnCleanup(func() {
+		if d.unwatch != nil {
+			d.unwatch()
+			d.unwatch = nil
+		}
+		d.c, d.root = nil, ui.Element{}
+		d.elems = nil
+	})
+	return root
+}
+
+// diffMountHook, in tests, hears of the viewers mounted.
+var diffMountHook func(d *DiffState)
+
+// diffPlacer places the sides of a diff viewer and what is over them.
+type diffPlacer struct{ d *DiffState }
+
+func (p *diffPlacer) ContentSize() (float32, float32) {
+	d := p.d
+	if !d.FitContent {
+		return 0, 0
+	}
+	for i := range d.eds {
+		d.eds[i].sync()
+	}
+	d.fit()
+	h := d.eds[1].view.heights.total()
+	if d.Layout != DiffUnified {
+		h = max(h, d.eds[0].view.heights.total())
+	}
+	return 0, float32(h)
+}
+
+func (p *diffPlacer) Place(w, h float32) {
+	d := p.d
+	d.width, d.height = w, h
+	if d.Layout == DiffUnified {
+		d.sideEls[1].Place(0, 0, w, h)
+		d.over.Place(0, 0, w, h)
+		d.bars[1].Place(0, 0, w, h)
+		d.placeParts()
+		return
+	}
+	if w != d.split.width {
+		d.split.width = w
+	}
+	d.shareWidth()
+	ws := d.split.widths(w)
+	d.sideEls[0].Place(0, 0, ws[0], h)
+	d.divider.Place(ws[0], 0, 1, h)
+	d.sideEls[1].Place(ws[0]+1, 0, ws[1], h)
+	d.over.Place(0, 0, w, h)
+	d.bars[0].Place(0, 0, ws[0], h)
+	d.bars[1].Place(ws[0]+1, 0, ws[1], h)
+	d.placeParts()
+	// The handle last, over the separators that span the sides.
+	d.grip.Place(ws[0]-(dividerGrip-1)/2, 0, dividerGrip, h)
+}
+
+// placing lays the diff out around its side ed, which places its lines
+// at w×h: the other side at its size, the blocks and gaps of both
+// (prepare), and the scroll the sides share.
+func (d *DiffState) placing(ed *editor, w, h float32) {
+	scale := ed.scaleOr1()
+	d.ensure()
+	if d.Layout == DiffUnified {
+		d.oldView.setTheme(ed.theme)
+		d.oldView.setBuffer(d.Old)
+		d.oldView.sync(nil)
+		d.oldView.sys = ed.view.sys
+		d.oldView.setStyle(ed.view.font, ed.o.lineHeight, scale, ed.tabSize())
+		d.oldView.setWrap(ed.view.wrap, ed.view.wrapWidth)
+		d.prepare()
+		ed.layout(w, h, scale)
+		return
+	}
+	size := func(e *editor) (float32, float32) {
+		if e == ed {
+			return w, h
+		}
+		return e.r.W, e.r.H
+	}
+	for i := range d.eds {
+		if e := &d.eds[i]; e != ed && e.c != nil && e.r.W > 0 {
+			e.sync()
+			ew, eh := size(e)
+			e.layout(ew, eh, scale)
+		}
+	}
+	if d.Wrap && d.eds[0].view.wrapWidth != d.eds[1].view.wrapWidth {
+		for i := range d.eds {
+			d.eds[i].view.measureWraps(d.eds[i].anchorLine, 0)
+		}
+	}
+	before := d.blocksV
+	d.prepare()
+	for i := range d.eds {
+		if e := &d.eds[i]; e.c != nil && (e == ed || e.r.W > 0) {
+			ew, eh := size(e)
+			e.layout(ew, eh, scale)
+		}
+	}
+	if !d.FitContent {
+		d.scroll.set(d.scroll.y)
+		if ed.reveal != revealNone {
+			ed.doReveal()
+			d.scroll.set(ed.scrollY)
+		}
+	}
+	if d.blocksV != before {
+		// The other side's blocks changed with this one's: it places its
+		// lines again.
+		for i := range d.eds {
+			if e := &d.eds[i]; e != ed {
+				e.update()
+			}
+		}
+	}
+}
+
+// shareWidth shares the split view's width between its sides, as the
+// divider was dragged.
+func (d *DiffState) shareWidth() {
+	room := max(d.split.width-1, 0)
+	minSide := d.sideMin()
+	fits := d.split.width > 0 && room >= 2*minSide
+	share := min(d.SplitPercent, 100) / 100
+	switch {
+	case d.SplitPercent > 0 && fits:
+		shown := max(minSide, min(share*room, room-minSide))
+		d.split.grow = [2]float32{shown, room - shown}
+	case d.SplitPercent > 0 && d.split.width == 0:
+		d.split.grow = [2]float32{share, 1 - share}
+	default:
+		d.split.grow = [2]float32{1, 1}
+	}
+}
+
+// sideMin returns the least width of a side of a split view: its gutter
+// and diffMinColumns columns.
+func (d *DiffState) sideMin() float32 {
+	m := float32(40)
+	for i := range d.eds {
+		ed := &d.eds[i]
+		m = max(m, ed.textX+diffMinColumns*ed.view.charWidth+ed.trackWidth()+4)
+	}
+	return m
+}
+
+// diffMinColumns is how many columns of text a side of a split view
+// keeps at least, besides its gutter, wherever the line between the
+// sides is dragged.
+const diffMinColumns = 12
+
+// mountDivider makes the line between the sides of a split view, which
+// the arrows move, and the handle over it the pointer drags, a few DIPs
+// over either side.
+func (d *DiffState) mountDivider(c *ui.Context) ui.Element {
+	tx := l10n.In("")
+	const step = 10
+	move := func(dx float32) {
+		room := max(d.split.width-1, 0)
+		minSide := d.sideMin()
+		if room < 2*minSide {
+			return
+		}
+		ws := d.split.widths(d.split.width)
+		v := max(minSide, min(ws[0]+dx, room-minSide))
+		if v != ws[0] {
+			d.SplitPercent = v * 100 / room
+			d.root.Relayout()
+		}
+	}
+	held := ui.NewSignal(false)
+	div := ui.Box(c).Role(ui.RoleSplitter).Label(tx.Divider()).Focusable().
+		Style(func() ui.Style {
+			bg := ui.Palette.Border
+			if held.Get() {
+				bg = ui.Palette.Accent
+			}
+			return ui.Style{Background: bg}
+		}).
+		OnKey(func(k ui.KeyEvent) bool {
+			switch {
+			case k.Key == ui.KeyLeft && k.Mods == 0:
+				move(-step)
+			case k.Key == ui.KeyRight && k.Mods == 0:
+				move(step)
+			default:
+				return false
+			}
+			return true
+		})
+	d.held = held
+	d.move = move
+	return div
+}
+
+// mountGrip makes the handle the pointer drags the line between the sides
+// by, a few DIPs over either side, above what is over them.
+func (d *DiffState) mountGrip(c *ui.Context) ui.Element {
+	var grab float32
+	held, move, div := d.held, d.move, d.divider
+	return ui.Box(c).Style(ui.Style{Cursor: ui.CursorResizeEW}).OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			grab = ev.Window.X
+			held.Set(true)
+			div.Focus()
+		case ui.PointerMove, ui.PointerRelease:
+			if dx := ev.Window.X - grab; dx != 0 {
+				grab = ev.Window.X
+				move(dx)
+			}
+			if ev.Kind == ui.PointerRelease {
+				held.Set(false)
+			}
+		default:
+			held.Set(false)
+		}
+	})
+}
+
+// dividerGrip is how wide the handle over the line between the sides is.
+const dividerGrip = 6
+
+// placeParts places what a diff viewer shows over its lines: the
+// separators of unchanged lines and of a patch's hunks, the annotations,
+// the actions of the change under the pointer or the caret, and the
+// gutter's button, making those coming into view and removing those
+// leaving it.
+func (d *DiffState) placeParts() {
+	if d.c == nil || d.elems == nil {
+		return
+	}
+	d.partsPass++
+	ed := &d.eds[1]
+	if ed.c == nil {
+		return
+	}
+	newX := float32(0)
+	if d.Layout != DiffUnified {
+		newX = d.split.widths(d.width)[0] + 1
+	}
+	d.placeSeparators(ed, newX)
+	if d.Layout != DiffUnified && d.eds[0].c != nil {
+		d.placeAnnotations(&d.eds[0], 0, true)
+	}
+	d.placeAnnotations(ed, newX, false)
+	d.placeHunkActions(ed, newX)
+	d.placeGutterButton(ed, newX)
+	for k, n := range d.elems {
+		if n.pass != d.partsPass {
+			n.el.Remove()
+			delete(d.elems, k)
+		}
+	}
+}
+
+// elem returns the element of key, made with fill if it is not.
+func (d *DiffState) elem(key string, fill func(c *ui.Context, e ui.Element)) *elemNode {
+	n := d.elems[key]
+	if n == nil {
+		n = &elemNode{}
+		c := d.c
+		d.over.Children(func() {
+			n.el = ui.Box(c)
+			// What fill makes with c goes into the element.
+			n.el.Children(func() { fill(c, n.el) })
+		})
+		d.elems[key] = n
+	}
+	n.pass = d.partsPass
+	return n
+}
+
+// placeSeparators places the separators in view across the viewer.
+func (d *DiffState) placeSeparators(ed *editor, newX float32) {
+	render := d.RenderSeparator
+	if render == nil {
+		render = DefaultSeparator
+	}
+	tx := l10n.In("")
+	ct := ed.theme
+	h := &ed.view.heights
+	if len(h.blocks) == 0 || h.n == 0 {
+		return
+	}
+	y0, y1 := ed.scrollY, ed.scrollY+float64(ed.viewH)
+	ed.eachBlock(h.lineAt(y0), min(h.lineAt(y1), h.n-1), func(b *block, top float64) {
+		s := &DiffSeparator{d: d, Step: d.expansionLines(), theme: ct, font: ed.view.font}
+		if d.Layout != DiffUnified {
+			s.oldWidth = d.split.widths(d.width)[0]
+		}
+		var key string
+		switch b.kind {
+		case blockSeparator:
+			g := d.gapList[b.hunk]
+			s.Lines, s.First, s.Last, s.a = b.to-b.from, g.before, g.after, g.a
+			key = fmt.Sprint("separator ", g.a, " ", s.Lines, " ", s.First, s.Last)
+		case blockHeader:
+			s.Header, _ = b.id.(string)
+			key = fmt.Sprint("header ", b.hunk, " ", s.Header)
+		default:
+			return
+		}
+		label := s.Header
+		if s.Lines > 0 {
+			label = tx.UnmodifiedLines(s.Lines)
+		}
+		n := d.elem(key, func(c *ui.Context, e ui.Element) {
+			e.Role(ui.RoleGroup).Label(label).Style(ui.Style{Cursor: ui.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+			render(c, e, s)
+		})
+		y := float32(math.Round((top-ed.scrollY)*float64(ed.scaleOr1()))) / ed.scaleOr1()
+		n.el.Place(0, y, max(d.width-ed.trackWidth(), 0), b.height)
+	})
+}
+
+// placeAnnotations places the annotations in view of a side, under their
+// lines, after one another on a line.
+func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
+	if d.RenderAnnotation == nil || len(d.Annotations) == 0 {
+		return
+	}
+	s := &d.sides[1]
+	if old {
+		s = &d.sides[0]
+	}
+	h := &ed.view.heights
+	v := &ed.view
+	if h.n == 0 {
+		return
+	}
+	first, last := h.lineAt(ed.scrollY), h.lineAt(ed.scrollY+float64(ed.viewH))
+	side := DiffNew
+	if old {
+		side = DiffOld
+	}
+	stacked := map[[2]int]float64{}
+	for _, a := range d.Annotations {
+		var top float64
+		var at [2]int
+		line := a.Line
+		if s.unified && a.Side == DiffOld {
+			if nl, ok := d.model.newLineOf(a.Line); ok {
+				line = nl
+			} else {
+				line = -1
+			}
+		}
+		switch {
+		case a.Side == side || s.unified && a.Side == DiffOld && line >= 0:
+			if line < first || line > last || line >= h.n {
+				continue
+			}
+			g := h.geometry(line)
+			if g.hidden {
+				continue
+			}
+			top = g.below
+			_, below := h.blocksOf(line)
+			for _, b := range below {
+				if b.kind == blockAnnotation {
+					break
+				}
+				top += float64(b.height)
+			}
+			at = [2]int{0, line}
+		case s.unified && a.Side == DiffOld:
+			found := false
+			for line := first; line <= last && line < h.n && !found; line++ {
+				above, below := h.blocksOf(line)
+				g := h.geometry(line)
+				for _, blks := range [][]block{above, below} {
+					bt := g.top
+					if len(blks) > 0 && blks[0].below {
+						bt = g.below
+					}
+					for _, b := range blks {
+						if b.kind == blockDeleted && a.Line >= b.from && a.Line < b.to {
+							rows := float64(float32(d.oldView.heights.wraps.rows(a.Line)) * v.lineHeight)
+							top, found = bt+d.deletedTops[b.hunk][a.Line-b.from]+rows, true
+							break
+						}
+						bt += float64(b.height)
+					}
+					if found {
+						break
+					}
+				}
+			}
+			if !found {
+				continue
+			}
+			at = [2]int{1, a.Line}
+		default:
+			continue
+		}
+		top += stacked[at]
+		n := stacked[at]
+		stacked[at] += float64(a.Height)
+		a := a
+		key := fmt.Sprint("annotation ", a.Side, " ", a.Line, " ", a.Key, " ", n, " ", old)
+		el := d.elem(key, func(c *ui.Context, e ui.Element) {
+			e.OnPointer(func(ui.PointerEvent) {})
+			e.Children(func() { d.RenderAnnotation(c, a) })
+		})
+		el.el.Place(x+ed.gutterW, float32(top-ed.scrollY), max(ed.r.W-ed.gutterW-ed.trackWidth(), 0), a.Height)
+	}
+}
+
+// placeHunkActions places Revert and Keep on the change under the
+// pointer, or the caret's.
+func (d *DiffState) placeHunkActions(ed *editor, x float32) {
+	if !d.HunkActions {
+		return
+	}
+	v := &ed.view
+	h := &v.heights
+	if h.n == 0 {
+		return
+	}
+	first, last := h.lineAt(ed.scrollY), h.lineAt(ed.scrollY+float64(ed.viewH))
+	active := d.activeHunk()
+	if active < 0 || active >= len(d.model.hunks) {
+		return
+	}
+	hk := d.model.hunks[active]
+	line := hk.B0
+	if line > last+1 || hk.B1 < first && hk.B0 < first {
+		return
+	}
+	var top float64
+	if d.Layout == DiffUnified && hk.A1 > hk.A0 {
+		if line >= v.text.LineCount() {
+			line = v.text.LineCount() - 1
+			top = h.geometry(line).below
+		} else {
+			top = h.geometry(line).top
+			above, _ := h.blocksOf(line)
+			for _, b := range above {
+				if b.kind == blockDeleted {
+					break
+				}
+				top += float64(b.height)
+			}
+		}
+	} else {
+		line = min(line, v.text.LineCount()-1)
+		top = h.geometry(line).rows
+	}
+	if top < ed.scrollY-float64(v.lineHeight) || top > ed.scrollY+float64(ed.viewH) {
+		return
+	}
+	render := d.RenderHunkActions
+	if render == nil {
+		render = DefaultHunkActions
+	}
+	hunk := DiffHunk{hk.A0, hk.A1, hk.B0, hk.B1}
+	key := fmt.Sprint("hunk actions ", active, " ", hunk)
+	n := d.elem(key, func(c *ui.Context, e ui.Element) {
+		e.Style(ui.Style{Direction: ui.Horizontal, Cursor: ui.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+		render(c, e, &DiffHunkActions{Index: active, Hunk: hunk, d: d})
+	})
+	bw, bh := n.el.MeasureWithin(ed.r.W, v.lineHeight)
+	n.el.Place(x+ed.r.W-ed.trackWidth()-6-bw, float32(top-ed.scrollY)+2, bw, bh)
+}
+
+// placeGutterButton places the gutter's button on the line under the
+// pointer.
+func (d *DiffState) placeGutterButton(ed *editor, x float32) {
+	s := &d.sides[1]
+	v := &ed.view
+	if d.OnGutterButton == nil || s.empty() || !ed.pointerIn || ed.hoverLine < 0 || ed.hoverLine >= v.text.LineCount() || ed.pointer.X >= ed.gutterW+40 {
+		return
+	}
+	g := v.heights.geometry(ed.hoverLine)
+	if g.hidden {
+		return
+	}
+	line := DiffLineRange{Side: DiffNew, Start: ed.hoverLine, End: ed.hoverLine}
+	render := d.RenderGutterButton
+	if render == nil {
+		render = DefaultGutterButton
+	}
+	n := d.elem(fmt.Sprint("gutter button ", ed.hoverLine), func(c *ui.Context, e ui.Element) {
+		e.Style(ui.Style{Cursor: ui.CursorPointer}).OnClick(func() { d.OnGutterButton(line) })
+		render(c, e, line)
+	})
+	n.el.Place(x+2, float32(g.rows-ed.scrollY)+2, 16, v.lineHeight-4)
+}
+
+// update has the viewer show its state in the next frame: its sides
+// place their lines again, and it what is over them.
+func (d *DiffState) update() {
+	for i := range d.eds {
+		d.eds[i].update()
+	}
+	if d.c != nil && d.root.Valid() {
+		d.root.Relayout()
+	}
+}
+
+// Refresh shows the DiffState's options as they are now, after fields
+// changed: the viewer reads them as it is made, and as its methods are
+// called.
+func (d *DiffState) Refresh() { d.update() }

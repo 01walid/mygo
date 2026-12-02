@@ -179,6 +179,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
+		// What the pointer is over hears of them, as a link shown while
+		// Cmd is held.
+		if e.pointerIn && e.pressed == 0 {
+			e.track(e.pointer)
+		}
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:

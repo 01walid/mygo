@@ -530,7 +530,14 @@ func (e *engine) place(id nodeID, x, y float32) {
 	ox, oy := n.x, n.y
 	n.x, n.y = x, y
 	e.moved++
-	e.mark(id, dirtyPaint)
+	// Its parent paints again, and it where it moved to: anew, or what it
+	// painted translated, when it moved by whole device pixels
+	// (Painter.copyMoved).
+	if n.parent != 0 {
+		e.mark(n.parent, dirtyPaint)
+	} else {
+		e.mark(id, dirtyPaint)
+	}
 	// The groups between it and its flow parent stay at the origin.
 	if n.laid && e.motion != nil && !e.resized {
 		// A Position transition glides it from where it showed.

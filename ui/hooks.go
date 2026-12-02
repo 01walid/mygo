@@ -32,10 +32,19 @@ func (el Element) Measure(fn func(maxW, maxH float32) (w, h float32)) Element {
 
 // Relayout lays the element out anew in the next frame, and paints it:
 // its Measure function measures again. In a List, the list places its
-// rows again, and the rows below move if its height changed.
+// rows again, and the rows below move if its height changed. An element
+// with a Placer places its children again, without laying out what is
+// around it: as it scrolls, or what it shows changes.
 func (el Element) Relayout() {
 	if id := el.node(); id != 0 {
-		el.c.e.mark(id, dirtyLayout|dirtyPaint)
+		e := el.c.e
+		if x := e.ext[id]; x != nil {
+			if _, ok := x.virt.(*placer); ok {
+				e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
+				return
+			}
+		}
+		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 }
 
