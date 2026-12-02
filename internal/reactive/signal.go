@@ -1,5 +1,7 @@
 package reactive
 
+import "fmt"
+
 // Signal holds a value that memos and effects read and are run again for
 // when it changes.
 type Signal[T any] struct {
@@ -41,6 +43,16 @@ func (s *Signal[T]) Set(v T) {
 
 // Update sets the value to what fn returns of it.
 func (s *Signal[T]) Update(fn func(T) T) { s.Set(fn(s.value)) }
+
+// Any returns the value as an any, tracked as Get is: for code that takes
+// values of any type, as ui.Textf's arguments.
+func (s *Signal[T]) Any() any { return s.Get() }
+
+// Format formats the value, read as Get reads it, so that a signal
+// prints as its value: fmt.Sprintf("%d", count).
+func (s *Signal[T]) Format(f fmt.State, verb rune) {
+	fmt.Fprintf(f, fmt.FormatString(f, verb), s.Get())
+}
 
 // Notify wakes what reads the signal, for a value changed in place.
 func (s *Signal[T]) Notify() { changed(&s.n) }
@@ -111,6 +123,14 @@ func (m *Memo[T]) Peek() T {
 		refresh(&m.n)
 	}
 	return m.value
+}
+
+// Any returns the value as an any, tracked as Get is.
+func (m *Memo[T]) Any() any { return m.Get() }
+
+// Format formats the value, read as Get reads it.
+func (m *Memo[T]) Format(f fmt.State, verb rune) {
+	fmt.Fprintf(f, fmt.FormatString(f, verb), m.Get())
 }
 
 // Reader is a value that can be read and tracked: a signal or a memo.

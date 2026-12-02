@@ -1,0 +1,503 @@
+package ui
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/text"
+)
+
+// engine is a window's retained interface: its nodes, styles and what
+// they last laid out and painted.
+type engine struct {
+	nodes   []node
+	texts   []string
+	tcache  []textCache
+	ext     []*nodeExt
+	free    []nodeID
+	retired []nodeID
+	styles  styleTable
+
+	root  nodeID
+	owner *reactive.Owner
+	ctx   *Context
+	host  host
+	text  *text.System
+	theme *Theme
+	// themeSet says the app set the theme, which the system's appearance
+	// then does not change.
+	themeSet bool
+
+	width, height, scale float32
+	// laidW and laidH are the size the root was last laid out at.
+	laidW, laidH float32
+	// pass counts layout passes; kidsBuf is the stack of children being
+	// laid out.
+	pass    uint32
+	kidsBuf []kid
+	painter Painter
+
+	// The scenes: cur is built from prev, reusing what did not change.
+	cur, prev *scene.Scene
+	// textGen is the text system's atlas generations prev was painted
+	// with: glyphs of another refer to other places in the atlases.
+	textGen [2]uint64
+	theme0  *Theme
+
+	hovered, pressed, focused nodeID
+	// focusVisible says the focus came from the keyboard.
+	focusVisible bool
+	pointer      Point
+	pointerIn    bool
+	mods         Modifiers
+	cursor       Cursor
+	shortcuts    []*shortcut
+	// textInput is the node a text input method edits, 0 for none.
+	textInput nodeID
+
+	access   bool
+	asked    bool
+	inFrame  bool
+	now      time.Time
+	closed   bool
+	stats    Stats
+	untrackd []string
+}
+
+// host is what the engine draws on: a window's surface, or a Tester's.
+type host interface {
+	requestFrame()
+	present(s *scene.Scene)
+	setCursor(c Cursor)
+	setTextInput(t platform.TextInputState)
+	updateAccessibility(t *platform.AccessTree)
+	post(fn func())
+	clipboard() clipboard
+}
+
+// clipboard is what widgets use of the system clipboard.
+type clipboard interface {
+	ReadText() string
+	WriteText(s string)
+}
+
+// Stats counts the work of a window's frames, for tests and budgets that
+// count work rather than time it.
+type Stats struct {
+	// Frames is how many frames were laid out and painted; Made how many
+	// nodes were made.
+	Frames, Made int
+	// Measured is how many nodes were measured anew, Arranged how many
+	// laid out their children anew, Shaped how many texts were shaped.
+	Measured, Arranged, Shaped int
+	// Painted is how many nodes painted anew, Reused how many subtrees
+	// copied what they painted in the last frame.
+	Painted, Reused int
+	// Bindings is how many times bindings and effects ran.
+	Bindings int
+}
+
+func newEngine(h host) *engine {
+	e := &engine{
+		host:   h,
+		styles: newStyleTable(),
+		text:   text.Shared(),
+		theme:  LightTheme(),
+		cur:    &scene.Scene{},
+		prev:   &scene.Scene{},
+		scale:  1,
+	}
+	// Id 0 is no node.
+	e.nodes = append(e.nodes, node{})
+	e.texts = append(e.texts, "")
+	e.tcache = append(e.tcache, textCache{})
+	e.ext = append(e.ext, nil)
+	e.root = e.alloc(kindBox)
+	root := e.styles.intern(Style{Width: Fill, Height: Fill, Background: Palette.Background, TextColor: Palette.Text})
+	e.n(e.root).base = root
+	e.setStyle(e.root, root)
+	e.ctx = &Context{e: e, parent: e.root}
+	return e
+}
+
+// mount makes the view's elements under the root.
+func (e *engine) mount(view func(c *Context)) {
+	e.owner = reactive.NewOwner()
+	e.owner.Run(func() { view(e.ctx) })
+}
+
+// wake asks for a frame.
+func (e *engine) wake() {
+	if e.asked || e.closed || e.host == nil {
+		return
+	}
+	e.asked = true
+	e.host.requestFrame()
+}
+
+// dirty reports whether the next frame has anything to do.
+func (e *engine) dirty() bool {
+	return e.n(e.root).dirty != 0 || e.width != e.laidW || e.height != e.laidH
+}
+
+// frame lays out and paints what changed, and presents it.
+func (e *engine) frame(now time.Time) {
+	e.asked = false
+	if e.closed {
+		return
+	}
+	e.now = now
+	if !e.dirty() && e.prev.Width > 0 {
+		return
+	}
+	e.inFrame = true
+	defer func() { e.inFrame = false }()
+	e.stats.Frames++
+	e.layout()
+	e.paint()
+	e.host.present(e.prev)
+	e.recycle()
+	e.rehover()
+	if e.access {
+		e.host.updateAccessibility(e.accessTree())
+	}
+	e.updateTextInput()
+}
+
+// setTheme changes the theme the window shows.
+func (e *engine) setTheme(t *Theme) {
+	if t == e.theme {
+		return
+	}
+	text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+	e.theme = t
+	bits := dirtyPaint
+	if text {
+		bits |= dirtyText | dirtyLayout
+	}
+	e.markTree(e.root, bits)
+}
+
+// Context is a window's: the elements made with it go into the element
+// whose Children are being made. Pass it to the functions making parts of
+// the view.
+type Context struct {
+	e *engine
+	// parent is the element new ones go into, before the one before
+	// (0 for at the end).
+	parent, before nodeID
+}
+
+// Theme returns the window's theme.
+func (c *Context) Theme() *Theme { return c.e.theme }
+
+// SetTheme sets the window's theme, which then no longer follows the
+// system's appearance; nil follows it again.
+func (c *Context) SetTheme(t *Theme) {
+	if t == nil {
+		c.e.themeSet = false
+		c.e.systemTheme()
+		return
+	}
+	c.e.themeSet = true
+	c.e.setTheme(t)
+}
+
+// Post runs fn on the main thread soon: the way to change signals from
+// another goroutine. It is safe from any goroutine.
+func (c *Context) Post(fn func()) { c.e.host.post(fn) }
+
+// Now returns the time of the frame being made.
+func (c *Context) Now() time.Time {
+	if c.e.now.IsZero() {
+		return time.Now()
+	}
+	return c.e.now
+}
+
+// add makes a node of kind k into the element being made.
+func (c *Context) add(k kind) Element {
+	e := c.e
+	id := e.alloc(k)
+	e.insert(c.parent, id, c.before)
+	return Element{c: c, id: id, gen: e.n(id).gen}
+}
+
+// in runs fn with new elements going into id, before before.
+func (c *Context) in(id, before nodeID, fn func()) {
+	p, b := c.parent, c.before
+	c.parent, c.before = id, before
+	defer func() { c.parent, c.before = p, b }()
+	fn()
+}
+
+// Element is an element of a window, made by a constructor such as Box,
+// Text or Button. It lasts as long as the element: keep it to change the
+// element later, from an event handler. Its methods do nothing once the
+// element is gone.
+type Element struct {
+	c   *Context
+	id  nodeID
+	gen uint32
+}
+
+// node returns the element's node id, 0 when it is gone.
+func (el Element) node() nodeID {
+	if el.c == nil || el.id == 0 || int(el.id) >= len(el.c.e.nodes) {
+		return 0
+	}
+	n := &el.c.e.nodes[el.id]
+	if n.gen != el.gen || n.flags&flagRemoved != 0 {
+		return 0
+	}
+	return el.id
+}
+
+// Valid reports whether the element is still in its window.
+func (el Element) Valid() bool { return el.node() != 0 }
+
+// Style sets the element's style: a Style, or a function, signal or memo
+// giving one, which the element then follows.
+func (el Element) Style[V StyleValue](v V) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	set := func(s Style) uint32 { return e.styles.intern(e.styles.get(e.n(id).base).With(s)) }
+	switch x := any(v).(type) {
+	case Style:
+		e.setStyle(id, set(x))
+	case func() Style:
+		reactive.Bind(func() uint32 { return set(x()) }, func(s uint32) { e.setStyle(id, s) })
+	case *Signal[Style]:
+		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { e.setStyle(id, s) })
+	case *Memo[Style]:
+		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { e.setStyle(id, s) })
+	}
+	return el
+}
+
+// baseStyle sets a widget's own style, under the app's: Style merges
+// over it.
+func (el Element) baseStyle(s Style) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		b := e.styles.intern(s)
+		e.n(id).base = b
+		e.setStyle(id, b)
+	}
+	return el
+}
+
+// Children makes the elements inside this one: fn runs once, now, with
+// the elements it makes going into this one.
+func (el Element) Children(fn func()) Element {
+	if id := el.node(); id != 0 {
+		el.c.in(id, 0, fn)
+	}
+	return el
+}
+
+// Label names the element for assistive technology, and for Tester's
+// lookups.
+func (el Element) Label[V StringValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindString(v, func(s string) {
+			if e.n(id).flags&flagRemoved == 0 {
+				e.x(id).label = s
+				e.mark(id, dirtyAccess)
+			}
+		})
+	}
+	return el
+}
+
+// Disabled turns the element off: it takes no input, and shows its
+// Disabled style.
+func (el Element) Disabled[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			n := e.n(id)
+			if n.flags&flagRemoved != 0 {
+				return
+			}
+			if on {
+				n.flags |= flagDisabled
+				if e.focused == id {
+					e.setFocus(0, false)
+				}
+			} else {
+				n.flags &^= flagDisabled
+			}
+			e.setState(id, stateDisabled, on)
+			e.mark(id, dirtyAccess)
+		})
+	}
+	return el
+}
+
+// Hidden takes the element out of the window while v is true: it takes
+// no room, shows nothing and takes no input, and keeps what is in it.
+func (el Element) Hidden[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			n := e.n(id)
+			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on {
+				return
+			}
+			if on {
+				n.flags |= flagHidden
+			} else {
+				n.flags &^= flagHidden
+			}
+			e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
+			e.mark(id, dirtyLayout|dirtyPaint)
+		})
+	}
+	return el
+}
+
+// Checked shows the element's Checked style while v is true, and tells
+// assistive technology.
+func (el Element) Checked[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			if e.n(id).flags&flagRemoved == 0 {
+				e.setState(id, stateChecked, on)
+				e.mark(id, dirtyAccess)
+			}
+		})
+	}
+	return el
+}
+
+// OnClick runs fn when the element is clicked, or activated from the
+// keyboard or by assistive technology. It runs between frames, with the
+// changes it makes applied together.
+func (el Element) OnClick(fn func()) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.x(id).onClick = fn
+		e.n(id).flags |= flagClickable
+	}
+	return el
+}
+
+// OnHover runs fn with true as the pointer enters the element and false
+// as it leaves.
+func (el Element) OnHover(fn func(in bool)) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.x(id).onHover = fn
+		e.n(id).flags |= flagHovers
+	}
+	return el
+}
+
+// OnPointer runs fn with the presses, moves and releases of the pointer
+// on the element. A press on it captures the pointer until its release.
+func (el Element) OnPointer(fn func(PointerEvent)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onPointer = fn
+		el.c.e.n(id).flags |= flagClickable
+	}
+	return el
+}
+
+// OnKey runs fn with the keys pressed while the element has the focus;
+// fn reports whether it took the key, which otherwise goes to the
+// element's parent.
+func (el Element) OnKey(fn func(KeyEvent) bool) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onKey = fn
+	}
+	return el
+}
+
+// OnFocus runs fn with true as the element takes the focus and false as
+// it loses it.
+func (el Element) OnFocus(fn func(bool)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onFocus = fn
+	}
+	return el
+}
+
+// Focusable lets the element take the keyboard focus, by Tab and by a
+// press.
+func (el Element) Focusable() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.n(id).flags |= flagFocusable
+	}
+	return el
+}
+
+// Role tells assistive technology what the element is.
+func (el Element) Role(r AccessRole) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).role = platform.AccessRole(r)
+	}
+	return el
+}
+
+// Draw paints the element with fn, after its background and before its
+// children, in the element's box. fn runs as the element paints: after
+// what it read changes, call Repaint.
+func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).draw = fn
+		el.c.e.mark(id, dirtyPaint)
+	}
+	return el
+}
+
+// Repaint paints the element again in the next frame, as a drawing whose
+// data changed.
+func (el Element) Repaint() {
+	if id := el.node(); id != 0 {
+		el.c.e.mark(id, dirtyPaint)
+	}
+}
+
+// Bounds returns the element's box in the window, in DIPs, as last laid
+// out.
+func (el Element) Bounds() Rect {
+	if id := el.node(); id != 0 {
+		return el.c.e.absRect(id)
+	}
+	return Rect{}
+}
+
+// Focus gives the element the keyboard focus.
+func (el Element) Focus() {
+	if id := el.node(); id != 0 {
+		el.c.e.setFocus(id, true)
+	}
+}
+
+// Ref keeps the element in r, to reach it from elsewhere.
+func (el Element) Ref(r *Element) Element {
+	*r = el
+	return el
+}
+
+// Box returns an element that holds others, laid out in a column.
+func Box(c *Context) Element { return c.add(kindBox) }
+
+// Column returns an element laying its children out top to bottom.
+func Column(c *Context) Element { return c.add(kindBox) }
+
+// Row returns an element laying its children out side by side.
+func Row(c *Context) Element {
+	return c.add(kindBox).baseStyle(Style{Direction: Horizontal, Align: Center})
+}
+
+// Spacer returns an element taking the room left in its parent.
+func Spacer(c *Context) Element { return c.add(kindBox).baseStyle(Style{Grow: 1}) }

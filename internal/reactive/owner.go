@@ -29,6 +29,15 @@ func NewOwner() *Owner {
 	return o
 }
 
+// NewRoot returns an owner belonging to none: its maker disposes it.
+func NewRoot() *Owner {
+	o := &Owner{}
+	if p := rt.owner; p != nil {
+		o.depth = p.depth + 1
+	}
+	return o
+}
+
 // Run runs fn with o as the current owner, and without tracking: what fn
 // makes belongs to o, and what it reads subscribes nothing.
 func (o *Owner) Run(fn func()) {

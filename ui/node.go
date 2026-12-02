@@ -1,0 +1,357 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/internal/text"
+)
+
+// nodeID is the index of a node in its engine's store; 0 is none.
+type nodeID uint32
+
+// kind is what a node is.
+type kind uint8
+
+const (
+	kindBox kind = iota + 1
+	kindText
+	// kindGroup holds the nodes of a Show, For or Dynamic: it lays out
+	// and paints nothing of its own, its children taking its place in its
+	// parent, as CSS's display: contents.
+	kindGroup
+)
+
+// node is the hot record of an element, what layout, paint and hit
+// testing walk. It holds no Go pointers, so that the collector does not
+// scan the tree, and what fewer elements need lives in side tables of the
+// engine, by id.
+type node struct {
+	parent, first, last, prev, next nodeID
+	// gen tells apart the elements that had this id: an Element of an
+	// earlier one does nothing.
+	gen   uint32
+	kind  kind
+	state uint8 // stateHover and the others
+	flags uint16
+	// dirty holds what the node must do again in its low half, and what
+	// nodes inside it must do again in its high half.
+	dirty uint32
+	// base is the id of the style a widget gives its element, style that
+	// of the app's Style merged over it, rstyle that of style with the
+	// states' styles merged over it, which layout and paint read.
+	base, style, rstyle uint32
+
+	// The box layout gave the node, relative to its parent's box.
+	x, y, w, h float32
+	// The last measure: within maxW×maxH it measured mw×mh. The node's
+	// size as last arranged is w×h.
+	maxW, maxH float32
+	mw, mh     float32
+	// mpass is the layout pass that measured it, 0 for none.
+	mpass uint32
+	laid  bool
+
+	// What the node and its subtree painted in the last scene, and where:
+	// where its ops, glyphs and stops start, from where its parent's do,
+	// and how many there are, and its origin in window DIPs.
+	opA, opN, glA, glN, stA, stN int32
+	px, py                       float32
+	painted                      bool
+}
+
+// Flags of a node.
+const (
+	flagFocusable uint16 = 1 << iota
+	flagClickable
+	flagHidden
+	flagRemoved
+	// flagHovers says the node follows the pointer: it has a Hover style or
+	// hover handlers.
+	flagHovers
+	flagTextInput
+	flagDisabled
+)
+
+// nodeExt is what some nodes have: handlers, names and the state of
+// widgets.
+type nodeExt struct {
+	label string
+	role  platform.AccessRole
+	value string
+	// onClick runs as the node is clicked, or activated from the
+	// keyboard; onKey takes keys while it has the focus; onHover hears the
+	// pointer enter and leave it; onPointer hears presses, moves and
+	// releases on it.
+	onClick   func()
+	onKey     func(KeyEvent) bool
+	onHover   func(bool)
+	onPointer func(PointerEvent)
+	onFocus   func(bool)
+	onScroll  func(dx, dy float32) bool
+	draw      func(p *Painter, r Rect)
+	// scroll is the offset of a scroll container, content the size of what
+	// it scrolls.
+	scrollX, scrollY   float32
+	contentW, contentH float32
+	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
+	owner *reactive.Owner
+	// widget is the state of a widget, as a text input's editor.
+	widget any
+	// key is the key of a row of a For.
+	key any
+	// checked and the range of a slider, for assistive technology.
+	min, max, now float64
+}
+
+// textCache is what a text node shaped.
+type textCache struct {
+	l *text.Layout
+	// width is the width it was shaped at, gen the text system's
+	// generation then.
+	width float32
+	ts    text.Style
+	color Color
+	ok    bool
+}
+
+// alloc returns a new node of kind k, not yet in the tree.
+func (e *engine) alloc(k kind) nodeID {
+	var id nodeID
+	if n := len(e.free); n > 0 {
+		id = e.free[n-1]
+		e.free = e.free[:n-1]
+	} else {
+		e.nodes = append(e.nodes, node{})
+		e.texts = append(e.texts, "")
+		e.tcache = append(e.tcache, textCache{})
+		e.ext = append(e.ext, nil)
+		id = nodeID(len(e.nodes) - 1)
+	}
+	gen := e.nodes[id].gen + 1
+	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText | dirtyAccess}
+	e.stats.Made++
+	return id
+}
+
+// n returns the node of id.
+func (e *engine) n(id nodeID) *node { return &e.nodes[id] }
+
+// x returns the side record of id, made on first use.
+func (e *engine) x(id nodeID) *nodeExt {
+	x := e.ext[id]
+	if x == nil {
+		x = &nodeExt{}
+		e.ext[id] = x
+	}
+	return x
+}
+
+// insert links id into parent before before (0 for at the end).
+func (e *engine) insert(parent, id, before nodeID) {
+	n := e.n(id)
+	p := e.n(parent)
+	n.parent = parent
+	if before == 0 {
+		n.prev, n.next = p.last, 0
+		if p.last != 0 {
+			e.n(p.last).next = id
+		} else {
+			p.first = id
+		}
+		p.last = id
+	} else {
+		b := e.n(before)
+		n.prev, n.next = b.prev, before
+		if b.prev != 0 {
+			e.n(b.prev).next = id
+		} else {
+			p.first = id
+		}
+		b.prev = id
+	}
+	// Up: the parent lays out again, and paints, and every ancestor paints.
+	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.mark(id, n.dirty)
+}
+
+// unlink takes id out of its parent.
+func (e *engine) unlink(id nodeID) {
+	n := e.n(id)
+	parent := n.parent
+	if parent == 0 {
+		return
+	}
+	p := e.n(parent)
+	if n.prev != 0 {
+		e.n(n.prev).next = n.next
+	} else {
+		p.first = n.next
+	}
+	if n.next != 0 {
+		e.n(n.next).prev = n.prev
+	} else {
+		p.last = n.prev
+	}
+	n.parent, n.prev, n.next = 0, 0, 0
+	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
+}
+
+// remove takes id and its subtree out of the tree. The nodes are freed
+// once the frame is over, so that what still reads them this frame reads
+// them as they were.
+func (e *engine) remove(id nodeID) {
+	e.unlink(id)
+	e.retire(id)
+}
+
+func (e *engine) retire(id nodeID) {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		e.retire(c)
+	}
+	n := e.n(id)
+	n.flags |= flagRemoved
+	if x := e.ext[id]; x != nil && x.owner != nil {
+		x.owner.Dispose()
+	}
+	if e.focused == id {
+		e.focused = 0
+	}
+	if e.hovered == id {
+		e.hovered = 0
+	}
+	if e.pressed == id {
+		e.pressed = 0
+	}
+	e.retired = append(e.retired, id)
+}
+
+// recycle frees the nodes retired.
+func (e *engine) recycle() {
+	for _, id := range e.retired {
+		gen := e.nodes[id].gen
+		e.nodes[id] = node{gen: gen}
+		e.texts[id] = ""
+		e.tcache[id] = textCache{}
+		e.ext[id] = nil
+		e.free = append(e.free, id)
+	}
+	e.retired = e.retired[:0]
+}
+
+// mark notes that id must do bits again, and that its ancestors have a
+// node inside them that must: one word written per ancestor, stopping at
+// the first that knows already.
+func (e *engine) mark(id nodeID, bits uint32) {
+	if id == 0 {
+		return
+	}
+	n := e.n(id)
+	n.dirty |= bits
+	// Layout: the ancestors lay out again too, as their size may follow
+	// their children's.
+	up := bits << 16
+	lay := bits & dirtyLayout
+	for p := n.parent; p != 0; p = e.nodes[p].parent {
+		pn := &e.nodes[p]
+		if pn.dirty&up == up && pn.dirty&lay == lay {
+			break
+		}
+		pn.dirty |= up | lay
+	}
+	e.wake()
+}
+
+// markTree marks id and every node inside it.
+func (e *engine) markTree(id nodeID, bits uint32) {
+	e.mark(id, bits)
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		for c := e.n(id).first; c != 0; c = e.n(c).next {
+			cn := e.n(c)
+			cn.dirty |= bits | bits<<16
+			walk(c)
+		}
+	}
+	walk(id)
+	e.n(id).dirty |= bits << 16
+}
+
+// setStyle sets the style of id.
+func (e *engine) setStyle(id nodeID, s uint32) {
+	n := e.n(id)
+	if n.style == s {
+		return
+	}
+	n.style = s
+	e.restyle(id)
+}
+
+// restyle resolves the style of id with its states, and marks what the
+// change needs.
+func (e *engine) restyle(id nodeID) {
+	n := e.n(id)
+	r := e.styles.resolve(n.style, n.state)
+	if r == n.rstyle {
+		return
+	}
+	a, b := e.styles.get(n.rstyle), e.styles.get(r)
+	n.rstyle = r
+	if b.Hover != nil || e.styles.get(n.style).Hover != nil {
+		n.flags |= flagHovers
+	}
+	d := styleDiff(a, b)
+	if a.Opacity != b.Opacity {
+		e.markTree(id, dirtyPaint)
+	}
+	if d&dirtyInherit != 0 && n.kind != kindText {
+		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
+		return
+	}
+	e.mark(id, d&^dirtyInherit)
+}
+
+// setState turns states of id on or off.
+func (e *engine) setState(id nodeID, states uint8, on bool) {
+	if id == 0 {
+		return
+	}
+	n := e.n(id)
+	s := n.state &^ states
+	if on {
+		s |= states
+	}
+	if s == n.state {
+		return
+	}
+	n.state = s
+	e.restyle(id)
+}
+
+// style returns the resolved style of id.
+func (e *engine) style(id nodeID) *Style { return e.styles.get(e.n(id).rstyle) }
+
+// visible reports whether id and its ancestors are not hidden.
+func (e *engine) shown(id nodeID) bool {
+	for ; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&(flagHidden|flagRemoved) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// absRect returns the box of id in window DIPs, scrolls applied.
+func (e *engine) absRect(id nodeID) Rect {
+	n := e.n(id)
+	x, y := n.x, n.y
+	for p := n.parent; p != 0; p = e.n(p).parent {
+		pn := e.n(p)
+		x += pn.x
+		y += pn.y
+		if xe := e.ext[p]; xe != nil {
+			x -= xe.scrollX
+			y -= xe.scrollY
+		}
+	}
+	return Rect{x, y, n.w, n.h}
+}

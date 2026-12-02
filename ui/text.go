@@ -1,0 +1,148 @@
+package ui
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/internal/text"
+)
+
+// Text returns an element showing text: a string, or a function, signal
+// or memo giving one, which it then follows.
+func Text[V StringValue](c *Context, v V) Element {
+	el := c.add(kindText)
+	id, e := el.id, c.e
+	bindString(v, func(s string) { e.setText(id, s) })
+	return el
+}
+
+// Textf returns an element showing fmt.Sprintf(format, args...). Arguments
+// that are signals or memos are read for their values, and the text
+// follows them.
+func Textf(c *Context, format string, args ...any) Element {
+	el := c.add(kindText)
+	id, e := el.id, c.e
+	reactive := false
+	for _, a := range args {
+		if _, ok := a.(anyReader); ok {
+			reactive = true
+			break
+		}
+	}
+	if !reactive {
+		e.setText(id, fmt.Sprintf(format, args...))
+		return el
+	}
+	// Signals and memos format as their values (fmt.Formatter), read as
+	// the binding runs.
+	bindReactive(func() string { return fmt.Sprintf(format, args...) }, func(s string) { e.setText(id, s) })
+	return el
+}
+
+// bindReactive binds a string read.
+func bindReactive(read func() string, write func(string)) { reactive.Bind(read, write) }
+
+// setText changes the text of a text node.
+func (e *engine) setText(id nodeID, s string) {
+	n := e.n(id)
+	if n.flags&flagRemoved != 0 || e.texts[id] == s && n.dirty&dirtyText == 0 && e.tcache[id].ok {
+		return
+	}
+	e.texts[id] = s
+	e.tcache[id].ok = false
+	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+}
+
+// textStyle is the style a text node shows its text in: its own text
+// properties, then those its ancestors set, then the theme's.
+type textStyle struct {
+	ts        text.Style
+	color     Color
+	align     TextAlign
+	maxLines  int
+	noWrap    bool
+	lineH     float32
+	underline bool
+}
+
+// textStyleOf returns the inherited text style of id.
+func (e *engine) textStyleOf(id nodeID) textStyle {
+	var out textStyle
+	var fam string
+	var size, lh, ls float32
+	var weight Weight
+	var italic, famSet, colorSet, alignSet, linesSet, wrapSet bool
+	for p := id; p != 0; p = e.n(p).parent {
+		s := e.style(p)
+		if !famSet && s.Font != "" {
+			fam, famSet = s.Font, true
+		}
+		if size == 0 {
+			size = s.FontSize
+		}
+		if weight == 0 {
+			weight = s.FontWeight
+		}
+		italic = italic || s.Italic
+		if !colorSet && s.TextColor.set {
+			out.color, colorSet = s.TextColor, true
+		}
+		if lh == 0 {
+			lh = s.LineHeight
+		}
+		if ls == 0 {
+			ls = s.LetterSpacing
+		}
+		if !alignSet && s.TextAlign != 0 {
+			out.align, alignSet = s.TextAlign, true
+		}
+		if !linesSet && s.MaxLines != 0 && p == id {
+			out.maxLines, linesSet = s.MaxLines, true
+		}
+		if !wrapSet && s.NoWrap {
+			out.noWrap, wrapSet = true, true
+		}
+	}
+	if fam == "" {
+		fam = e.theme.Font
+	}
+	if size == 0 {
+		size = e.theme.FontSize
+	}
+	if !colorSet {
+		out.color = Palette.Text
+	}
+	out.ts = text.Style{Family: fam, Size: size, Weight: int(weight), Italic: italic, LineHeight: lh, LetterSpacing: ls}
+	out.lineH = lh
+	return out
+}
+
+// shape returns the layout of a text node at width (inf for none).
+func (e *engine) shape(id nodeID, width float32) *text.Layout {
+	tc := &e.tcache[id]
+	if tc.ok && tc.l != nil && (tc.width == width || tc.l.Params.NoWrap || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1) {
+		return tc.l
+	}
+	ts := e.textStyleOf(id)
+	p := text.Params{Text: e.texts[id], Style: ts.ts, NoWrap: ts.noWrap, MaxLines: ts.maxLines}
+	if width < inf {
+		p.Width = width
+	}
+	switch ts.align {
+	case AlignCenter:
+		p.Align = text.Center
+	case AlignEnd:
+		p.Align = text.End
+	}
+	var l *text.Layout
+	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text {
+		// The same text in the same font: its shaping is kept, only its
+		// lines break again.
+		l = e.text.LayoutFrom(tc.l, p)
+	} else {
+		l = e.text.Layout(p)
+	}
+	e.stats.Shaped++
+	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
+	return l
+}

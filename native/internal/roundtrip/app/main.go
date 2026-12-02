@@ -18,19 +18,17 @@ import (
 )
 
 func main() {
-	result := "running"
+	result := ui.NewSignal("running")
 	mygo.App.WhenReady(func() {
-		var w *mygo.Window
-		w = mygo.NewWindow(mygo.WindowOptions{Title: "Round trip", Content: ui.View(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				ui.Text(c, "roundtrip: "+result).FontSize(20)
+		mygo.NewWindow(mygo.WindowOptions{Title: "Round trip", Content: ui.View(func(c *ui.Context) {
+			ui.Column(c).Style(ui.Style{Width: ui.Fill, Height: ui.Fill, Padding: ui.Pad(24)}).Children(func() {
+				ui.Text(c, func() string { return "roundtrip: " + result.Get() }).Style(ui.Style{FontSize: 20})
 			})
 		})})
 		go func() {
 			failed := run()
 			mygo.RunOnMain(func() {
-				result = map[bool]string{true: "FAIL", false: "PASS"}[failed]
-				w.Invalidate()
+				result.Set(map[bool]string{true: "FAIL", false: "PASS"}[failed])
 			})
 			log.Printf("roundtrip: %s", map[bool]string{true: "FAIL", false: "PASS"}[failed])
 		}()

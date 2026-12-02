@@ -23,8 +23,7 @@ Commands:
 
 	init [dir]           create a new project (Go + TypeScript frontend built with Vite)
 	install-skills [dir] install or update the bundled MyGo agent skills
-	vet [dir]           run Go vet and check native UI build lifetimes
-	migrate-ui [dir]     preview or apply the checked UI value API migration
+	vet [dir]            run Go vet
 	generate             write the typed TypeScript client for bound Go services,
 	                     and the accessors of the app's catalogs of messages
 	i18n check [dir]     check the app's catalogs of messages
@@ -71,9 +70,7 @@ func main() {
 	case "install-skills":
 		err = runInstallSkills(args)
 	case "vet":
-		err = runVetUI(args)
-	case "migrate-ui":
-		err = runMigrateUI(args)
+		err = runVet(args)
 	case "generate", "gen":
 		err = runGenerate(args)
 	case "dev":
