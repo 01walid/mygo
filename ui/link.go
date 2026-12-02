@@ -11,12 +11,19 @@ var linkStyle = Style{TextColor: Palette.Accent, Cursor: CursorPointer, Hover: &
 //	ui.Link(c, "Learn more", "https://example.com")
 //	ui.Link(c, "Undo", "").OnClick(undo)
 //
-// A link within a sentence is a run of a RichText (Span.Link).
+// A url that is a path, as "/notes/42" or "edit", goes to that page of
+// the Router showing the link. A link within a sentence is a run of a
+// RichText (Span.Link).
 func Link[V StringValue](c *Context, label V, url string) Element {
 	el := Text(c, label).baseStyle(linkStyle).Focusable().Role(RoleLink)
 	if url != "" {
-		e := c.e
-		el.OnClick(func() { e.openURL(url) })
+		e, id := c.e, el.id
+		el.OnClick(func() {
+			// A path goes to the page of the router the link is in.
+			if linkNavigate == nil || !linkNavigate(e, id, url) {
+				e.openURL(url)
+			}
+		})
 	}
 	return el
 }

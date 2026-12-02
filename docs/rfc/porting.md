@@ -53,8 +53,14 @@ Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 `Slider`, `ProgressBar`, `TextInput` and `TextArea` (one editor,
 textedit.go, a paragraph at a time), `RichText` with `Spans`,
 `Element.Selectable` (within one text), `Link`, `NumberInput`,
-`DecimalInput`, `ScrollView`, `Divider`, `Spacer`;
-`examples/counter-native`; `native/internal/roundtrip/app`.
+`DecimalInput`, `ScrollView`, `Divider`, `Spacer`; navigation and
+structure: `Router` (history, params, layouts with `Route.View`, pages
+kept hidden near the one shown, focus, Links to paths), `BackButton`,
+`ForwardButton`, `Tabs` with `TabPanels`, `Segmented`, `Sidebar` with
+`SidebarSection`, `SidebarItem` and `Badge`, `Split` (and its vertical
+and percent kinds, `Reset`, `Second`, `Gap`, `Limits`), `Toolbar`,
+`Collapsible`, `Accordion`, `Breadcrumbs`, `Stepper`, `Meter`, `Rating`,
+`Avatar`; `examples/counter-native`; `native/internal/roundtrip/app`.
 
 To port, in waves:
 
@@ -71,8 +77,16 @@ To port, in waves:
    view (popover, tooltip, dialog, alert dialog, menu, context menu,
    toast, select, combobox, autocomplete), with focus and Escape.
 2. **Motion**: transitions and springs of style properties, content
-   transitions, presence (exits that animate). **Navigation**: `Router`,
-   tabs, sidebar, split, toolbar, breadcrumbs. **Drawing**: images,
+   transitions, presence (exits that animate). **Navigation**, what
+   the first port left: the router's transitions (slide, fade, match)
+   and its phones' system stack (`SystemStack`, `HideTabs`, swipe back),
+   the browser's history (router_js.go), announcing a page's title to
+   screen readers as it shows, the history buttons' menu of pages, a
+   toolbar's overflow menu (it waits for menus), a sidebar's item
+   chosen as assistive technology focuses it, collapsibles opening and
+   closing with motion, a stepper repeating while held, the bases
+   without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
+   `AccordionBase`), and right to left. **Drawing**: images,
    bitmaps, SVG, icons, paths, gradients, per-corner radii, transforms,
    shadows, materials, the web view in native UI, drag and drop, file
    drops.
