@@ -4099,61 +4099,38 @@ either.
   `animateExits` sets after the elements built have moved), and comes in
   with its `Enter` in the frame they are gone. Siblings are not laid out around a size moving; they move
   with their own transitions, in step when they share it.
-- **The inspector** (`ui/inspector.go`, `inspector_details.go`,
-  `inspector_panel.go`, `inspector_overlay.go`), as Chrome's developer
-  tools. A window whose DevTools are on (`surface.Conn.DevTools`, from
-  `PageOptions.DevTools`) opens it for the Toggle Developer Tools role
-  (`Conn.ToggleDevTools`), F12, or Alt+Cmd+I (Ctrl+Shift+I), and picks
-  for Shift+Cmd+C (Ctrl+Shift+C). It is a panel built with the view's
-  elements as the last child of the root, keyed, which is narrower by
-  the panel's width (the view sees a narrower window); hits and paint
-  cover the whole window. Its theme is a copy of the default one in
-  Chrome's colors, light or dark, whose accent colors the tree's chosen
-  row. After each frame is laid out, it notes the tree of elements, the
-  keys given them while it is open (`rekey`), and the details of the one
-  chosen (`describe`: its styles as CSS rules, own and inherited, its box
-  model, computed values and properties), and asks for another frame when
-  a hash of them changed, which the panel then shows; frames whose
-  elements stay the same draw no more, and the times of frames, which
-  the Performance tab draws against the display's refresh, ask for
-  none. The tree is a `List` of the opening and closing tags of the nodes
-  shown. Picking takes the pointer
-  over the content before the elements do. Painting highlights the
-  element hovered, or chosen while the tree has the focus, over the
-  content, with a tooltip. The source of the element chosen is the first
-  frame outside package ui on the stack as it is created or keyed
-  (`callSite`), only for that one. Two elements keyed alike under one
-  parent share one state: `rekey` reports it (`duplicateKey`), logged
-  once and listed as an issue, and in a `Tester` it panics
-  (`engine.strict`), without package testing in apps.
-  The Styles tab edits (`inspector_edit.go`): a view builds its elements
-  anew each frame, so edits are kept by element ID and applied to the
-  frame's elements after the view and before layout (`applyEdits`), through
-  `setStyle` and `unsetStyle`, which `ownStyles` must read back; a property
-  they don't know stays read-only (`styleKnown`). `describe` then overlays
-  what the elements can't show: values as typed, declarations turned off or
-  not understood (`overlayEdits`). Rules are keyed by their element, as the
-  bar of changes comes above them. Closing the inspector drops the edits.
-  `changesAsGo` (`inspector_gocode.go`) writes them as calls of package ui,
-  whose methods a test looks up on `Element`, from what `setStyle` parsed.
-  `:hov` forces states by element (`inspector.forced`): `Hovered`, `Pressed`,
-  `Focused`, `FocusVisible`, `FocusWithin` and `ringShown` ask `isForced`,
-  which the stub of `mygo_noinspector` answers with false.
-  The tree's `flex` and `grid` badges show layouts over the content
-  (`inspector_layout.go`). A grid's tracks exist only as it lays out, so
-  `gridLayout` gives them to `noteGridTracks`, behind the constant
-  `inspectorBuilt` since an empty stub would still grow its frame and code,
-  with the layout cache off while a badge is on for it to run.
-  Laying a grid out again after `place` would move its baseline items, which
-  are in window coordinates by then.
-  `main.go:42` opens in the developer's editor (`inspector_editor.go`):
-  `MYGO_EDITOR`, `VISUAL` or `EDITOR` names the command, started in a session
-  of its own so that it outlasts `mygo dev` restarting the app, and failures
-  go to the Issues tab. Browsers and phones keep `os/exec` out
-  (`inspector_editor_none.go`).
-  Production builds of `mygo build` leave the inspector out with the build
-  tag `mygo_noinspector` (`inspector_off.go` stands in for it, never
-  open), added to the tags of `GOFLAGS`, unless `-debug` or
+- **The inspector** (`ui/inspector.go`, `inspector_panel.go`,
+  `inspector_style.go`, `inspector_values.go`, `inspector_overlay.go`;
+  docs/ui/inspector.md), as Chrome's developer tools. A window whose
+  DevTools are on (`surface.Conn.DevTools`, from `PageOptions.DevTools`)
+  gets one (`inspectorAttach`), which opens for the Toggle Developer Tools
+  item (`Conn.ToggleDevTools`), F12, or Alt+Cmd+I (Ctrl+Shift+I), and
+  picks for Shift+Cmd+C (Ctrl+Shift+C). The engine reaches it through
+  `engine.insp`, an interface (`devTools`), behind the constant
+  `inspectorBuilt`: it sees events before the engine (its keys, the
+  pointer while picking) and after (`handled`), frames as they start
+  (`frameStart`, which docks the panel: the view and its layers lay out
+  `engine.dock` narrower, `layerWidth`), once laid out (`laidOut`, which
+  repaints the overlay when what it outlines moved) and once presented
+  (`frameEnd`), styles as they are set (`styled`: the Styles tab's edits,
+  kept by element and applied over what the view sets, so they outlast
+  bindings) and resolved (`forced` states). The panel and the overlay are
+  layers of the window's own engine (`layerWindow`, `layerTop`), whose
+  layout and paint are left out of `Stats` (`layerUncounted`); the
+  Performance tab counts the frames of the view only (a frame whose view
+  and other layers had nothing to lay out or paint is the panel's), less
+  the work of input to the panel. After a frame of the view, the panel
+  follows it in the next: the tree (a `List` of the tags of the elements
+  shown) and the element chosen (`describe`) are read anew and set only
+  when they changed. The values of `Style`'s fields are written as Go and
+  read back from what is typed in one file, `inspector_values.go`
+  (`stylePkg`, `valuePkg`), with a small parser of its own, not go/parser.
+  Signals read outside any binding (`reactive.UntrackedRead`) are noted
+  and logged once in windows with DevTools, and listed as issues, with
+  keys given twice under one parent. Production builds of `mygo build`
+  leave the inspector out with the build tag `mygo_noinspector`
+  (`inspector_off.go`: `inspectorBuilt` false, which removes the engine's
+  calls), added to the tags of `GOFLAGS`, unless `-debug` or
   `MYGO_INSPECTOR=1`.
 - **Automation.** `plugins/automation` drives the app from another
   process over a Unix domain socket (`MYGO_AUTOMATION`), gated with the
