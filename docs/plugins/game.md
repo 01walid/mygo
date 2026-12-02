@@ -53,7 +53,7 @@ func (f *farm) Draw(p *ui.Painter, r ui.Rect, alpha float64) {
 
 mygo.NewWindow(mygo.WindowOptions{
 	Title:   "Farm",
-	Content: ui.View(func(c *ui.Context) { game.View(c, f).Fill() }),
+	Content: ui.View(func(c *ui.Context) { game.View(c, f).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}) }),
 })
 ```
 
@@ -85,17 +85,18 @@ them.
 Keys are by position: `KeyW` is the key in W's place on any layout, as
 WASD wants. The view takes the keyboard focus as it appears and when
 clicked, leaves keys with ⌘, Ctrl or Alt to the menus' shortcuts, and lets
-go of everything held when the window loses the keyboard, whose releases
-never come. Outside the view, as for a cheat sheet of the game's keys,
-[`c.KeyDown`](../ui/input.md#keys-held) tells the keys held in the window
-whichever element has the focus.
+go of everything held when another element takes the keyboard; the
+platform lets go of the keys held as the window loses it. It hears
+presses with `OnKey` and releases with `OnKeyUp`, by `KeyEvent.Physical`.
+A frame runs the steps due and draws (`Painter.AnimationFrame`): no
+binding runs and nothing lays out.
 
 ### Testing
 
 A game's `Update` is plain Go: test its world without a window. The view
-runs in a `ui.Tester`, as any element: `KeyDown` and `KeyUp` hold a key
-between frames, and a step runs once a frame comes a step's time after
-the last.
+runs in a `ui.Tester`, as any element: `KeyPress` and `KeyRelease` hold
+a key between frames, and a step runs once a frame comes a step's time
+after the last.
 
 ## The camera
 
@@ -108,7 +109,7 @@ it, clipped to the view:
 cam := game.Camera{X: player.x, Y: player.y, Zoom: 3}
 cam.Draw(p, r, func() {
 	for _, t := range tiles {
-		p.ImageRegion(sheet, t.src, t.box, ui.ImageOptions{}) // culled where the camera does not look
+		p.ImageRegion(sheet, t.src, t.box) // culled where the camera does not look
 	}
 })
 wx, wy := cam.ToWorld(r, px, py) // the pointer, in the world
@@ -118,7 +119,7 @@ Unturned, the world moves by whole pixels of the screen, so that tiles
 drawn at whole units keep their edges on them, while parts of bitmaps,
 placed where they are under a transform, glide. `Visible` returns the
 world's part in view, for a game that iterates its tiles itself, and
-`Transform` the camera's transform, for `Painter.Transform`.
+`Transform` the camera's transform, a `ui.Matrix` for `Painter.Transform`.
 
 Zooms that are whole numbers give each of a `Pixelated` bitmap's pixels
 the same whole number of the screen's; others keep them square, with
