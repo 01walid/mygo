@@ -40,6 +40,8 @@ type testHost struct {
 	menu   *platform.Menu
 	chosen func(int)
 	native bool
+	// lang is the interface's language (Tester.SetLocale).
+	lang string
 }
 
 func (h *testHost) requestFrame()                              { h.asked = true }

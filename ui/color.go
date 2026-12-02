@@ -114,7 +114,12 @@ func (c Color) resolve(t *Theme) Color {
 	if c.token == 0 {
 		return c
 	}
-	r := t.token(c.token)
+	var r Color
+	if c.token >= adaptiveBase {
+		r = adaptiveColor(c.token, t)
+	} else {
+		r = t.token(c.token)
+	}
 	if c.A != 255 {
 		r.A = alphaByte(float32(r.A) / 255 * float32(c.A) / 255)
 	}

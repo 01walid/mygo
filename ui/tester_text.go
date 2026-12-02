@@ -34,3 +34,12 @@ func (t *Tester) OpenedURLs() []string { return t.h.opened }
 
 // openURL notes a URL a link opened.
 func (h *testHost) openURL(url string) { h.opened = append(h.opened, url) }
+
+// SetLocale sets the language of the window's interface, as a BCP 47 tag
+// (Context.Locale).
+func (t *Tester) SetLocale(tag string) {
+	t.h.lang = tag
+	t.Frame()
+}
+
+func (h *testHost) locale() string { return h.lang }

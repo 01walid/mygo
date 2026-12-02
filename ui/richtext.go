@@ -147,17 +147,26 @@ func (tn *textNode) setSpans(s []Span) {
 		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0
 		links = links || sp.Link != "" || sp.OnClick != nil
 	}
-	tn.enc = ""
+	enc := ""
 	if fonts {
-		tn.enc = text.EncodeSpans(runs)
+		enc = text.EncodeSpans(runs)
 	}
 	tn.links = links
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
 	}
+	str := b.String()
+	if str == e.texts[tn.id] && enc == tn.enc && e.tcache[tn.id].ok {
+		// The same text in the same fonts, as spans fading in: it paints
+		// in its new colors, keeping its shape, its selection and the
+		// link the pointer is on.
+		e.mark(tn.id, dirtyPaint)
+		return
+	}
+	tn.enc = enc
 	tn.hover, tn.press = -1, -1
 	tn.b = nil
-	e.texts[tn.id] = b.String()
+	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
 	tn.caret, tn.anchor = 0, 0
 	e.mark(tn.id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)

@@ -42,6 +42,8 @@ type engine struct {
 	painter   Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*scene.Image
+	// paths is what painting paths reuses, once one is (path.go).
+	paths *pathState
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
