@@ -434,7 +434,10 @@ func TestDiffViewerLineSelectionDragAutoscroll(t *testing.T) {
 	x := ed.gutterW - 8
 	tt.Press(x, y)
 	tt.Move(x, 340)
-	tt.Advance(time.Second)
+	// A second of frames, each running the autoscroll's step.
+	for range 60 {
+		tt.Advance(16 * time.Millisecond)
+	}
 	tt.Release(x, 340)
 	if ed.scrollY <= 0 {
 		t.Fatal("holding the drag below the view did not scroll")

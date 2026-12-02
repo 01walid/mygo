@@ -105,6 +105,11 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 		if d.eds[1].c == nil {
 			return false
 		}
+		// The side the pointer is over, which scrolls sideways as far as
+		// its own lines run.
+		if old := &d.eds[0]; old.c != nil && old.pointerIn {
+			return old.onScroll(dx, dy)
+		}
 		return d.eds[1].onScroll(dx, dy)
 	})
 	ui.OnCleanup(func() {

@@ -319,8 +319,13 @@ func (t *Tester) Drag(from, to Point) {
 	t.Frame()
 }
 
-// Scroll scrolls by (dx, dy) DIPs at p.
+// Scroll scrolls by (dx, dy) DIPs at p, the pointer moved there first.
 func (t *Tester) Scroll(p Point, dx, dy float32) {
+	// The pointer is where it scrolls, as a real one would have moved
+	// there first.
+	if e := t.e; !e.pointerIn || e.pointer != p {
+		e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+	}
 	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy), Precise: true, Mods: platform.Modifiers(t.held)})
 	t.Frame()
 }

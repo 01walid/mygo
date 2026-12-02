@@ -198,6 +198,8 @@ func TestScrollReplaysPixels(t *testing.T) {
 	}
 	got := b.tt.Image()
 	fresh := newBudgetTest(t, goLines(300))
+	// The pointer where the wheel turned, as over the first.
+	fresh.tt.MoveTo(ui.Point{X: 400, Y: 300})
 	fresh.st.SetScrollY(b.st.ScrollY())
 	fresh.tt.Frame()
 	want := fresh.tt.Image()
