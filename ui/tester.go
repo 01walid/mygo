@@ -5,6 +5,7 @@ import (
 	"image"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -30,6 +31,8 @@ type testHost struct {
 	cursor Cursor
 	input  platform.TextInputState
 	access *platform.AccessTree
+	// posted is what Context.Post sent, from any goroutine, under mu.
+	mu     sync.Mutex
 	posted []func()
 	clip   testClipboard
 	// opened are the URLs links opened.
@@ -49,10 +52,23 @@ func (h *testHost) present(s *scene.Scene)                     { h.last = s }
 func (h *testHost) setCursor(c Cursor)                         { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState)     { h.input = t }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) { h.access = t }
-func (h *testHost) post(fn func())                             { h.posted = append(h.posted, fn) }
-func (h *testHost) clipboard() clipboard                       { return &h.clip }
-func (h *testHost) now() time.Time                             { return h.clock }
-func (h *testHost) wakeAt(time.Time)                           {}
+func (h *testHost) post(fn func()) {
+	h.mu.Lock()
+	h.posted = append(h.posted, fn)
+	h.mu.Unlock()
+}
+
+// takePosted returns what was posted, and forgets it.
+func (h *testHost) takePosted() []func() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.posted
+	h.posted = nil
+	return p
+}
+func (h *testHost) clipboard() clipboard { return &h.clip }
+func (h *testHost) now() time.Time       { return h.clock }
+func (h *testHost) wakeAt(time.Time)     {}
 
 func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) bool {
 	if !h.native {
@@ -109,9 +125,7 @@ func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 
 // Frame lays out and paints a frame, after running what was posted.
 func (t *Tester) Frame() {
-	for len(t.h.posted) > 0 {
-		p := t.h.posted
-		t.h.posted = nil
+	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
 			handle(fn)
 		}

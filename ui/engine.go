@@ -238,12 +238,14 @@ func (c *Context) SetTheme(t *Theme) {
 // another goroutine. It is safe from any goroutine.
 func (c *Context) Post(fn func()) { c.e.host.post(fn) }
 
-// Now returns the time of the frame being made.
+// Now returns the time: the frame's while one is being made, else the
+// window's clock, as in handlers and in what After runs (a Tester's clock
+// moves only as the test advances it).
 func (c *Context) Now() time.Time {
-	if c.e.now.IsZero() {
-		return time.Now()
+	if c.e.inFrame && !c.e.now.IsZero() {
+		return c.e.now
 	}
-	return c.e.now
+	return c.e.clock()
 }
 
 // add makes a node of kind k into the element being made.
