@@ -704,6 +704,10 @@ func (v *view) update(now time.Time, all bool) {
 	}
 	v.shownMatches = oldMatches[:0]
 	if v.hover != v.shownHover {
+		if on := t.opts.OnHoverLink; on != nil {
+			link, path, at := t.HoveredLink()
+			on(link, path, at)
+		}
 		for _, h := range [2]linkSpan{v.shownHover, v.hover} {
 			if h.on() {
 				for y := h.row; y <= h.last; y++ {

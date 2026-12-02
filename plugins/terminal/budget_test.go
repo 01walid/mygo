@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,5 +70,27 @@ func TestBudget(t *testing.T) {
 	got = step("idle", func() { tt.Advance(time.Second) })
 	if got != (counts{}) {
 		t.Errorf("idle: %+v", got)
+	}
+}
+
+// OnHoverLink follows the link Command is held over, and its end.
+func TestOnHoverLink(t *testing.T) {
+	loadLib(t)
+	var links []string
+	term, err := New(Options{Conn: newPipe(), OnHoverLink: func(link string, path bool, at ui.Rect) {
+		links = append(links, link)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("see https://example.com/page here"))
+	tt := newTester(func(c *ui.Context) { show(c, term) }, 600, 200)
+	x, y := cellCenter(term, 8, 0)
+	tt.Move(x, y)
+	tt.HoldModifiers(ui.Cmd)
+	tt.HoldModifiers(0)
+	if want := []string{"https://example.com/page", ""}; !slices.Equal(links, want) {
+		t.Errorf("OnHoverLink saw %q, want %q", links, want)
 	}
 }

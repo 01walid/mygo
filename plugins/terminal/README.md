@@ -11,7 +11,7 @@ import "github.com/egoist/mygo/plugins/terminal"
 term, err := terminal.New(terminal.Options{})
 // ...
 mygo.NewWindow(mygo.WindowOptions{Title: "Terminal", Content: ui.View(func(c *ui.Context) {
-	terminal.View(c, term).Fill().AutoFocus()
+	terminal.View(c, term).Style(ui.Style{Width: ui.Fill, Height: ui.Fill}).Focus()
 })})
 ```
 
