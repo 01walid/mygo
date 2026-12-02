@@ -63,6 +63,9 @@ func TestNotes(t *testing.T) {
 	if got := a.current().ID; got != 1 {
 		t.Errorf("chose note %d", got)
 	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside bindings, at %v", u)
+	}
 }
 
 // The paragraph style menu makes the paragraph of the caret a heading,

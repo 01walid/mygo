@@ -89,6 +89,9 @@ func TestEditorShows(t *testing.T) {
 		t.Fatalf("text %q", got)
 	}
 	snapshot(t, tt, "typed")
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside bindings, at %v", u)
+	}
 }
 
 // richTester shows an editor of doc filling a window, focused at the end

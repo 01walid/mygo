@@ -54,6 +54,77 @@ machine).
    use" in AGENTS.md).
 5. `go vet` on darwin, linux, windows and js/wasm; `go test ./ui/...`.
 
+## ui/richtext
+
+Ported (`ui/richtext`, with `examples/notes`): the `Text` value and its
+paragraphs, runs and attributes, `Document` (selection, typing
+attributes, undo with formats, `Edit`, `IdentifyParagraphs`, the
+commands of toolbars: `ToggleBold`, `SetHeading`, `ToggleList`,
+`SetLink`…), `Formatting`, the HTML, RTF, Markdown and JSON codecs (with
+`ui/markdown/parser`, brought back as it was), tables (cells, columns
+worked out once per table and width, Tab, Enter, cells kept by edits
+and pastes), quotations, lists, tasks, blocks of code, links (a hand
+over them, only http, https and mailto opened unless `OnLink`),
+attachments inside lines and as elements of the app's (`Element`,
+focused by Enter, left by Escape), the Markdown shortcuts, the keys of
+word processors, input methods composing at the caret, rich copy and
+paste, the context menu and the menu bar's Edit and Format commands,
+themes in `Palette` colors, and `Document.CaretRect`,
+`VisibleParagraphs` and `ScrollToParagraph`.
+
+How it is built: the editor is a `ui.List` whose rows are paragraphs,
+keyed by their ids. A row sizes itself (`Element.Measure`) and paints
+itself (`Draw`) from the paragraph's layout, which it keeps until what
+the layout was made of changes: its runs, style, composition, width,
+the look, and what its neighbors make of it (spacing, first-line
+indent, list numbers, its table's columns). The `Document` is followed
+through a signal: an edit lays out anew the rows whose paragraphs
+changed (`Relayout`), and a move of the caret or the selection paints
+the rows it touches (`Repaint`). Budgets (budget_test.go), on 10,000
+paragraphs: a key typed lays out and paints 1 paragraph, measures 1
+node and paints 4 (the row and its ancestors); the caret moving in a
+paragraph paints 1, into the next 2; a document of 100,000 paragraphs
+lays out 14 and makes 17 nodes in a view of 400 DIPs; a scroll of 60
+DIPs lays out the 2 paragraphs coming into view.
+
+Engine additions for it (ui/hooks.go, beside the List's): for widgets
+made outside the package, `Element.Measure`, `Relayout`, `BaseStyle`,
+`TextClient` (with `TextClient`, `TextInputState`, an optional
+`PointerCursor` found among the hovered node's ancestors, and an
+optional `Command` taking the menus' `SurfaceCommand`s), `Focused`,
+`FocusWithin`, `Context.Clipboard` (formats beside text),
+`Context.OpenURL`, `Painter.TextColored`, `Painter.Decorate`,
+`Painter.Scale`, `ui.ShapeText`, `ListElement.Reveal` (a part of a
+row, as a caret in a paragraph taller than the view), and on `Tester`
+`Press`, `Release`, `Cursor`, `Command`, `ClipboardData` and
+`SetClipboardData`.
+
+Changed from the old API: `EditorOptions.Font` is `Font`, `FontSize`
+and `LineHeight`; an editor's edits are told by `OnChange`, not
+`Changed()`; `ParagraphStyle.Align` and `Document.SetAlign` take an
+`Alignment` (`AlignStart`, `AlignCenter`, `AlignEnd`, the old values,
+so saved JSON reads as before); `TagStyle` returns a `ui.Style`;
+`HideMarker` takes the style alone; `DefaultTheme()` takes no window
+theme; `Attachment.KeepBuilt` went (an element is made while its
+paragraph is in view or near it). A `Document` is used on the main
+thread.
+
+Left of it: very long paragraphs laid out in windows of lines (old
+chunk.go: a paragraph is laid out whole, so typing in one of 100,000
+runes shapes it all); the input method client beyond the caret's
+paragraph (ranges' bounds, marked ranges, the selection set by on-screen
+keyboards: the engine's bridge takes a paragraph's text and selection);
+caret blinking; assistive technology reading the text and its selection
+(the editor is a labeled text field); `EditorOptions.Spans`,
+`SpansVersion`, `Space` and `NoScrollbar`; `Document.ContentHeight` and
+`ScrollBy`; scrolling while a drag selects past an edge (it follows the
+pointer's moves only); a right click outside the selection moving the
+caret; the caret's line kept still while paragraphs above it change
+height (the list keeps its anchor paragraph); a block's element is
+given the text's width as last laid out, 0 before the first layout;
+the old tests of these (chunk_test, scroll_test, metrics_test and the
+parts of editor_test, block_test and ime_test that read them).
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
@@ -192,7 +263,7 @@ To port, in waves:
    without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
    `AccordionBase`), and right to left. **Drawing**: paths, gradients, per-corner radii,
    shadows, materials.
-3. The subpackages (`ui/editor`, `ui/richtext`, `ui/markdown`,
+3. The subpackages (`ui/editor`, `ui/markdown`,
    `ui/chart`, `ui/command`, `ui/mobile`, `ui/netimage`, `ui/video`,
    `ui/shader`, `ui/golden`), the plugins (`game`, `glass`, `loading`,
    `render`, `sfsymbols`, `terminal`, `updater/native`), the examples,
