@@ -53,6 +53,10 @@ const (
 	RoleNavigation = platform.RoleNavigation
 	RoleMeter      = platform.RoleMeter
 	RoleStepper    = platform.RoleStepper
+	// RoleDeletion and RoleInsertion hold content removed from or added
+	// to a document, as a diff's lines or a price struck out.
+	RoleDeletion  = platform.RoleDeletion
+	RoleInsertion = platform.RoleInsertion
 )
 
 // accessTree describes the window to assistive technology: the nodes
@@ -93,6 +97,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if x := e.ext[id]; x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(&an)
+				}
+				if x.access != nil {
+					handle(func() { x.access(&an) })
 				}
 			}
 			t.Nodes = append(t.Nodes, an)
