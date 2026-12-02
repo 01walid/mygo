@@ -156,9 +156,9 @@ what is closest to today's API:
 
 What it costs, and how the API pays it back:
 
-- **Structure that changes needs nodes**: `ui.Show(c, cond, then)`,
-  `ui.For(c, items, key, row)`, `ui.Switch`. A plain `if` or `for` in a
-  component runs once. `ui.Dynamic(c, func() { … })` runs plain Go again
+- **Structure that changes needs nodes**: `ui.Show(cond, then)`,
+  `ui.For(items, key, row)`, `ui.Switch`. A plain `if` or `for` in a
+  component runs once. `ui.Dynamic(func() { … })` runs plain Go again
   when what it read changes, and matches its children by key, as a restart
   scope does, for the rare view that is easier written that way.
 - **Closures for derived values.** Properties take a value, a signal or a
@@ -166,7 +166,7 @@ What it costs, and how the API pays it back:
   constraints such as `~bool | func() bool | *ui.Signal[bool] |
   *ui.Memo[bool]` let `Disabled(true)`, `Disabled(isEmpty)` and
   `Disabled(func() bool { return n.Get() == 0 })` all compile, and a
-  constant makes no binding at all. `ui.Textf(c, "%d items", count)`
+  constant makes no binding at all. `ui.Textf("%d items", count)`
   tracks the signals among its arguments, with no closure.
 - **Mounting.** A row makes its nodes and one binding per dynamic property.
   Constants and shared styles make none, nodes and bindings come from
@@ -186,7 +186,7 @@ count.Update(func(n int) int { return n + 1 })
 count.Peek()                // reads it without subscribing
 
 total := ui.NewMemo(func() int { return price.Get() * qty.Get() }) // cached, lazy
-ui.Effect(c, func() { save(doc.Get()) })                          // owned by the component
+ui.Effect(func() { save(doc.Get()) })                             // owned by the component
 ```
 
 - Writes in one handler are batched and applied before the next frame, in
@@ -201,45 +201,48 @@ ui.Effect(c, func() { save(doc.Get()) })                          // owned by th
 
 ```go
 var (
-	page   = ui.Style{Width: ui.Fill, Height: ui.Fill, Align: ui.Center, Justify: ui.Center, Gap: 16}
-	big    = ui.Style{FontSize: 56, FontWeight: ui.Bold}
-	square = ui.Style{Width: ui.Px(44)}
-	muted  = ui.Style{FontSize: 12, TextColor: ui.Theme.TextMuted}
+	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+	big    = ui.Style{FontSize: 56, FontWeight: s.Bold}
+	square = ui.Style{Width: s.Px(44)}
+	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
 )
 
-func counter(c *ui.Context) {
+func counter() {
 	n := ui.NewSignal(0)
-	ui.Shortcut(c, ui.KeyUp, func() { n.Update(inc) })
-	ui.Shortcut(c, ui.KeyDown, func() { n.Update(dec) })
-	ui.Column(c).Style(page).Children(func() {
-		ui.Textf(c, "%d", n).Style(big) // the only node that changes
-		ui.Row(c).Style(ui.Style{Gap: 8}).Children(func() {
-			ui.Button(c, "−").Label("Decrement").Style(square).OnClick(func() { n.Update(dec) })
-			ui.Button(c, "Reset").Disabled(func() bool { return n.Get() == 0 }).OnClick(func() { n.Set(0) })
-			ui.PrimaryButton(c, "+").Label("Increment").Style(square).OnClick(func() { n.Update(inc) })
+	ui.Shortcut(0, ui.KeyUp, func() { n.Update(inc) })
+	ui.Shortcut(0, ui.KeyDown, func() { n.Update(dec) })
+	ui.Column().Style(page).Children(func() {
+		ui.Textf("%d", n).Style(big) // the only node that changes
+		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Button("−").Label("Decrement").Style(square).OnClick(func() { n.Update(dec) })
+			ui.Button("Reset").Disabled(func() bool { return n.Get() == 0 }).OnClick(func() { n.Set(0) })
+			ui.PrimaryButton("+").Label("Increment").Style(square).OnClick(func() { n.Update(inc) })
 		})
-		ui.Text(c, "↑ and ↓ count too").Style(muted)
+		ui.Text("↑ and ↓ count too").Style(muted)
 	})
 }
 
-func todos(c *ui.Context, app *model) {
-	ui.Column(c).Style(list).Children(func() {
-		ui.For(c, app.todos, func(t *Todo) int { return t.ID }, func(c *ui.Context, t *Todo) {
-			ui.Checkbox(c, t.Done).Text(t.Title) // t.Done and t.Title are signals
+func todos(app *model) {
+	ui.Column().Style(list).Children(func() {
+		ui.For(app.todos, func(t *Todo) int { return t.ID }, func(t *Todo) {
+			ui.Checkbox(t.Done).Text(t.Title) // t.Done and t.Title are signals
 		})
-		ui.Show(c, func() bool { return len(app.todos.Get()) == 0 }, func() {
-			ui.Text(c, "Nothing to do").Style(muted)
+		ui.Show(func() bool { return len(app.todos.Get()) == 0 }, func() {
+			ui.Text("Nothing to do").Style(muted)
 		})
 	})
 }
 ```
 
-- Components are plain functions that take `*ui.Context`. Children
-  closures run once, as their parent mounts.
+- Components are plain functions. The elements they make go into the
+  current parent, which mounting, `Children`, `Show`, `For` and
+  `Dynamic` set; children closures run once, as their parent mounts.
+  The window's services are methods of the `*ui.Context` that
+  `ui.Current()` returns.
 - Events are handlers (`OnClick`, `OnChange`, `OnSubmit`, `ui.Shortcut`)
   that run between frames, in a batch. Nothing is answered during a build
   any more: `Clicked()` and bound `*string`s go, and inputs bind signals
-  (`ui.TextInput(c, draft)` with a `*ui.Signal[string]`).
+  (`ui.TextInput(draft)` with a `*ui.Signal[string]`).
 - `For` matches rows by key with zgui's plan (keep, move, create, from the
   end, so a suffix already in place never moves). A row is made once per
   key and disposed when its key goes, after its exit animation, as in rune.
@@ -288,8 +291,9 @@ What decides it is what a style becomes when it is a value:
 
 The zero value of every field means "not set", so that a literal names
 only what it sets. Fields whose meaningful zero differs from "not set" use
-small types: `ui.Length` (`ui.Px(0)`, `ui.Percent`, `ui.Fill`, `ui.Auto`),
-`ui.Color` with a set bit (`ui.Transparent` is set), and `ui.Fraction` for
+small types of package `style` (imported as `s`): `s.Length` (`s.Px(0)`,
+`s.Percent`, `s.Fill`, `s.Auto`), `s.Color` with a set bit
+(`s.Transparent` is set), and `s.Fraction` for
 opacity.
 
 Stylesheets with selectors (zgui's Stylo) are not proposed: a cascade
