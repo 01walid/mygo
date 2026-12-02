@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/transfer"
 )
@@ -110,10 +111,8 @@ func (el Element) TextClient(tc TextClient) Element {
 		e := el.c.e
 		e.x(id).widget = textClient{tc}
 		e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
-		if _, ok := tc.(keyReleaser); ok && e.events[platform.KeyReleased] == nil {
-			e.on(platform.KeyReleased, func(ev platform.SurfaceEvent) bool {
-				return e.keyReleased(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods)})
-			})
+		if _, ok := tc.(keyReleaser); ok {
+			e.hearReleases()
 		}
 		if _, ok := tc.(commander); ok && e.events[platform.SurfaceCommand] == nil {
 			e.on(platform.SurfaceCommand, func(ev platform.SurfaceEvent) bool { return e.command(ev.Text, true) })
@@ -301,19 +300,53 @@ type keyReleaser interface {
 	KeyReleased(KeyEvent) bool
 }
 
-// keyReleased tells the focused TextClient of a key let go of.
+// hearReleases has the engine pass the keys let go of to keyReleased.
+func (e *engine) hearReleases() {
+	if e.events[platform.KeyReleased] == nil {
+		e.on(platform.KeyReleased, func(ev platform.SurfaceEvent) bool {
+			return e.keyReleased(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods)})
+		})
+	}
+}
+
+// keyReleased tells the element with the focus, or the innermost around
+// it that hears them, of a key let go of: its OnKeyUp, or its
+// TextClient.
 func (e *engine) keyReleased(k KeyEvent) bool {
-	c, ok := e.editor().(textClient)
-	if !ok {
-		return false
-	}
-	r, ok := c.tc.(keyReleaser)
-	if !ok {
-		return false
-	}
 	took := false
-	handle(func() { took = r.KeyReleased(k) })
+	e.chain(e.focused, func(a nodeID) bool {
+		if fn := e.keyUps[a]; fn != nil {
+			handle(func() { took = fn(k) })
+			return took
+		}
+		if x := e.ext[a]; x != nil && a == e.focused {
+			if c, ok := x.widget.(textClient); ok {
+				if r, ok := c.tc.(keyReleaser); ok {
+					handle(func() { took = r.KeyReleased(k) })
+					return took
+				}
+			}
+		}
+		return false
+	})
 	return took
+}
+
+// OnKeyUp runs fn with the keys let go of while the element or one inside
+// it has the focus, as a game hears a key held and let go of: fn reports
+// whether it took the key. The platform lets go of the keys held as the
+// window loses the keyboard.
+func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		if e.keyUps == nil {
+			e.keyUps = map[nodeID]func(KeyEvent) bool{}
+		}
+		e.keyUps[id] = fn
+		reactive.OnCleanup(func() { delete(e.keyUps, id) })
+		e.hearReleases()
+	}
+	return el
 }
 
 // Modifiers returns the modifier keys held, as of the last input event:

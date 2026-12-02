@@ -123,3 +123,17 @@ func (t *Tester) SetDark(dark bool) {
 	}
 	t.Frame()
 }
+
+// KeyPress presses key, by its place on the keyboard too (KeyEvent.Physical),
+// with mods, and holds it until KeyRelease, as a player holds a key that
+// walks.
+func (t *Tester) KeyPress(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), PhysicalKey: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}
+
+// KeyRelease lets go of key, by its place on the keyboard too.
+func (t *Tester) KeyRelease(mods Modifiers, key Key) {
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), PhysicalKey: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+}

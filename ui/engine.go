@@ -66,7 +66,9 @@ type engine struct {
 	wheel ScrollEvent
 	// again are the elements whose drawings asked to paint again in the
 	// next frame (Painter.AnimationFrame).
-	again     []nodeID
+	again []nodeID
+	// keyUps are the OnKeyUp handlers, by element.
+	keyUps    map[nodeID]func(KeyEvent) bool
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
