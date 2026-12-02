@@ -99,9 +99,10 @@ type Painter struct {
 	copying bool
 	// at is the element whose Draw function paints.
 	at nodeID
-	// conicPaint is the gradient a path fills with
-	// (FillPathConicGradient), nil for its color.
-	conicPaint *ConicGradient
+	// conicPaint and linearPaint are the gradient a path fills with
+	// (FillPathConicGradient, FillPathGradient), nil for its color.
+	conicPaint  *ConicGradient
+	linearPaint *LinearGradient
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves

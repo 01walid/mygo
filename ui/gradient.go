@@ -29,6 +29,85 @@ type ConicGradient struct {
 	Oklab bool
 }
 
+// LinearGradient blends colors along a line across a path's bounds, as
+// CSS's linear-gradient does: two, From and To, or as many as its Stops.
+//
+//	p.FillPathGradient(&path, ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
+type LinearGradient struct {
+	From, To Color
+	// Angle is the direction of the line, in degrees clockwise from
+	// upwards: 180 goes from top to bottom, 90 from left to right.
+	Angle float32
+	// Start and End place From and To along the line, from 0 to 1: the
+	// colors are solid before Start and after End. Both 0 mean 0 and 1.
+	Start, End float32
+	// Oklab mixes the colors in the Oklab color space, whose midpoints
+	// keep the colors' lightness and saturation, instead of in sRGB, as
+	// CSS's "in oklab" does.
+	Oklab bool
+	// Stops, unless empty, are the gradient's colors in place of From and
+	// To (and Start and End), at their places along the line from 0 to 1,
+	// in order.
+	Stops []GradientStop
+}
+
+// FillPathGradient fills a path, by its FillRule, with a linear gradient
+// across its bounds.
+func (p *Painter) FillPathGradient(path *Path, g LinearGradient) {
+	f := &p.e.pathState().flat
+	path.flatten(f, p.scale)
+	p.linearPaint = &g
+	p.drawPath(f, 0, RGB(255, 255, 255))
+	p.linearPaint = nil
+}
+
+// StrokePathGradient draws the outline of a path, as StrokePath does, in a
+// linear gradient across its bounds.
+func (p *Painter) StrokePathGradient(path *Path, width float32, g LinearGradient) {
+	f := &p.e.pathState().flat
+	path.flatten(f, p.scale)
+	p.linearPaint = &g
+	p.drawPath(f, width*p.scale, RGB(255, 255, 255).Alpha(f.capFade(width*p.scale)))
+	p.linearPaint = nil
+}
+
+// linear sets the paint of op to g, along a line across its rectangle.
+func (p *Painter) linear(op *scene.Op, g LinearGradient) {
+	// CSS angles: 0deg points up, 90deg right.
+	a := float64(g.Angle) * math.Pi / 180
+	dx, dy := float32(math.Sin(a)), float32(-math.Cos(a))
+	half := (abs32(op.Rect.W*dx) + abs32(op.Rect.H*dy)) / 2
+	cx, cy := op.Rect.X+op.Rect.W/2, op.Rect.Y+op.Rect.H/2
+	x0, y0, x1, y1 := cx-dx*half, cy-dy*half, cx+dx*half, cy+dy*half
+	if len(g.Stops) > 0 {
+		op.Paint = scene.PaintLinearStops
+		if g.Oklab {
+			op.Paint = scene.PaintLinearStopsOklab
+		}
+		if half < 0.25 {
+			x1, y1 = x0+dx*0.5, y0+dy*0.5
+		}
+		op.Gradient, op.Stops = [4]float32{x0, y0, x1, y1}, p.stops(g.Stops)
+		return
+	}
+	start, end := g.Start, g.End
+	if start == 0 && end == 0 {
+		end = 1
+	}
+	op.Paint = scene.PaintLinear
+	if g.Oklab {
+		op.Paint = scene.PaintOklab
+	}
+	op.Color, op.Color2 = g.From.resolve(p.e.theme).scene(), g.To.resolve(p.e.theme).scene()
+	sx, sy := x0+(x1-x0)*start, y0+(y1-y0)*start
+	ex, ey := x0+(x1-x0)*end, y0+(y1-y0)*end
+	if end-start < 0.5/max(2*half, 1) {
+		// Stops at one place: a hard edge, half a pixel wide.
+		ex, ey = sx+dx*0.5, sy+dy*0.5
+	}
+	op.Gradient = [4]float32{sx, sy, ex, ey}
+}
+
 // FillPathConicGradient fills a path, by its FillRule, with a conic
 // gradient around its bounds.
 func (p *Painter) FillPathConicGradient(path *Path, g ConicGradient) {
