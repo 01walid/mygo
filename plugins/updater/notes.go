@@ -1,4 +1,4 @@
-package native
+package updater
 
 import (
 	"strconv"
@@ -11,7 +11,7 @@ import (
 // notes makes release notes, in the manner of the page of package
 // updater. Their text is selectable, and links open in the browser.
 func notes(c *ui.Context, blocks []markdown.Block) {
-	n := &notesStyle{rtl: rightToLeft(blocks), small: rem(c, 12)}
+	n := &notesStyle{rtl: notesRightToLeft(blocks), small: rem(c, 12)}
 	ui.Column(c).Children(func() { n.blocks(c, blocks, false, 0) })
 }
 
@@ -25,7 +25,7 @@ type notesStyle struct {
 
 // rightToLeft reports whether the first strongly directional letter of
 // blocks is of a script written from right to left, as text does.
-func rightToLeft(blocks []markdown.Block) bool {
+func notesRightToLeft(blocks []markdown.Block) bool {
 	var rtl, found bool
 	var inlines func([]markdown.Inline)
 	text := func(s string) {

@@ -1,4 +1,4 @@
-package native
+package updater
 
 import (
 	"math"
@@ -40,8 +40,8 @@ type shownButton struct {
 	b  frontend.Button
 }
 
-// open creates the window of s, which shows at once.
-func open(s frontend.Session) {
+// openNative creates the window of s, which shows at once.
+func openNative(s frontend.Session) {
 	w := newWindow(s)
 	// Changes made while the window is being created show too.
 	_, changed := s.Current()

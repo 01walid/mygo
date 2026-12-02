@@ -140,8 +140,8 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   `TestKotlinUpToDate` checks the committed Kotlin.
 - Official plugins live in `plugins/<name>`: the Go package and its npm
   package (`@mygo-plugins/<name>`) side by side, released with
-  mygo-runtime's version. The updater plugin is Go only; its `native`
-  package draws the update window in native UI. The terminal plugin is Go
+  mygo-runtime's version. The updater plugin is Go only, its update
+  window drawn in native UI (no webview). The terminal plugin is Go
   only too, for native UI, with libghostty-vt loaded through purego. Its
   `native/` (a Zig package pinning Ghostty's commit) is a native library
   like any: `mygo-plugin.json` names its published builds (release assets

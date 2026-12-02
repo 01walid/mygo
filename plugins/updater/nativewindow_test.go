@@ -1,4 +1,4 @@
-package native
+package updater
 
 import (
 	"bytes"
@@ -16,28 +16,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// session is a frontend.Session that records what the window does.
-type session struct {
+// fakeSession is a frontend.Session that records what the window does.
+type fakeSession struct {
 	texts frontend.Texts
 	icon  []byte
 
 	mu        sync.Mutex
 	view      frontend.View
 	changed   chan struct{}
-	responses []response
+	responses []fakeResponse
 	fits      chan [2]int
 	// onSet tells the window of a view set.
 	onSet func(frontend.View)
 }
 
-type response struct {
+type fakeResponse struct {
 	prompt    int
 	action    frontend.Action
 	automatic bool
 }
 
-func newSession(v frontend.View) *session {
-	return &session{
+func newFakeSession(v frontend.View) *fakeSession {
+	return &fakeSession{
 		texts: frontend.Texts{
 			Title: "Software Update", ReleaseNotes: "Release Notes:",
 			AutomaticDownloads: "Automatically download and install updates in the future", Lang: "en",
@@ -46,20 +46,20 @@ func newSession(v frontend.View) *session {
 	}
 }
 
-func (s *session) NewWindow(mygo.Content) *mygo.Window { panic("no windows in tests") }
-func (s *session) Done() <-chan struct{}               { return nil }
-func (s *session) Texts() frontend.Texts               { return s.texts }
-func (s *session) Icon() []byte                        { return s.icon }
-func (s *session) User() bool                          { return true }
-func (s *session) Fit(width, height int)               { s.fits <- [2]int{width, height} }
+func (s *fakeSession) NewWindow(mygo.Content) *mygo.Window { panic("no windows in tests") }
+func (s *fakeSession) Done() <-chan struct{}               { return nil }
+func (s *fakeSession) Texts() frontend.Texts               { return s.texts }
+func (s *fakeSession) Icon() []byte                        { return s.icon }
+func (s *fakeSession) User() bool                          { return true }
+func (s *fakeSession) Fit(width, height int)               { s.fits <- [2]int{width, height} }
 
-func (s *session) Current() (frontend.View, <-chan struct{}) {
+func (s *fakeSession) Current() (frontend.View, <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.view, s.changed
 }
 
-func (s *session) set(v frontend.View) {
+func (s *fakeSession) set(v frontend.View) {
 	s.mu.Lock()
 	s.view = v
 	close(s.changed)
@@ -70,20 +70,20 @@ func (s *session) set(v frontend.View) {
 	}
 }
 
-func (s *session) Respond(prompt int, a frontend.Action, automatic bool) {
+func (s *fakeSession) Respond(prompt int, a frontend.Action, automatic bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.responses = append(s.responses, response{prompt, a, automatic})
+	s.responses = append(s.responses, fakeResponse{prompt, a, automatic})
 }
 
-func (s *session) answers() []response {
+func (s *fakeSession) answers() []fakeResponse {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.responses)
 }
 
 // fit returns the last size the window asked for.
-func (s *session) fit(t *testing.T) [2]int {
+func (s *fakeSession) fit(t *testing.T) [2]int {
 	t.Helper()
 	var size [2]int
 	asked := false
@@ -102,7 +102,7 @@ func (s *session) fit(t *testing.T) [2]int {
 
 // show makes the window of s in a Tester of width×height, which tells the
 // window of the views that s.set sets, and asks for sizes at once.
-func show(s *session, width, height float32) (*window, *ui.Tester) {
+func show(s *fakeSession, width, height float32) (*window, *ui.Tester) {
 	w := newWindow(s)
 	w.fitter = s.Fit
 	s.onSet = w.set
@@ -134,7 +134,7 @@ func status(prompt int, title, message string) frontend.View {
 }
 
 func TestAvailable(t *testing.T) {
-	s := newSession(available(1, "### Fixed\n\n- [The editor](https://example.com/editor) lost a **bug**\n  - nested\n\n```\ncode\n```"))
+	s := newFakeSession(available(1, "### Fixed\n\n- [The editor](https://example.com/editor) lost a **bug**\n  - nested\n\n```\ncode\n```"))
 	_, tt := show(s, frontend.ReleaseWidth, frontend.ReleaseHeight)
 	for _, want := range []string{"A new version of App is available!", "Release Notes:", "Fixed", "The editor lost a bug", "nested", "code", "•", "◦", s.texts.AutomaticDownloads} {
 		if !tt.HasText(want) {
@@ -152,7 +152,7 @@ func TestAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if got := s.answers(); !slices.Equal(got, []response{{1, frontend.Skip, false}}) {
+	if got := s.answers(); !slices.Equal(got, []fakeResponse{{1, frontend.Skip, false}}) {
 		t.Fatalf("Enter on Skip answered %v", got)
 	}
 	s.set(available(4, "Notes"))
@@ -168,7 +168,7 @@ func TestAvailable(t *testing.T) {
 	// The answer disables the buttons until the next prompt.
 	tt.Click("Remind Me Later")
 	tt.Key(0, ui.KeyEscape)
-	if got := s.answers(); !slices.Equal(got, []response{{4, frontend.Install, true}}) {
+	if got := s.answers(); !slices.Equal(got, []fakeResponse{{4, frontend.Install, true}}) {
 		t.Fatalf("responses %v", got)
 	}
 
@@ -176,22 +176,22 @@ func TestAvailable(t *testing.T) {
 	s.set(available(2, "Notes"))
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	if got := s.answers(); !slices.Equal(got[1:], []response{{2, frontend.Later, false}}) {
+	if got := s.answers(); !slices.Equal(got[1:], []fakeResponse{{2, frontend.Later, false}}) {
 		t.Fatalf("responses %v", got)
 	}
 }
 
 func TestKeys(t *testing.T) {
-	s := newSession(available(1, ""))
+	s := newFakeSession(available(1, ""))
 	_, tt := show(s, frontend.StatusWidth, 200)
 	tt.Key(0, ui.KeyEnter)
-	if got := s.answers(); !slices.Equal(got, []response{{1, frontend.Install, false}}) {
+	if got := s.answers(); !slices.Equal(got, []fakeResponse{{1, frontend.Install, false}}) {
 		t.Fatalf("Enter answered %v", got)
 	}
 	s.set(available(2, ""))
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	if got := s.answers()[1:]; !slices.Equal(got, []response{{2, frontend.Later, false}}) {
+	if got := s.answers()[1:]; !slices.Equal(got, []fakeResponse{{2, frontend.Later, false}}) {
 		t.Fatalf("Escape answered %v", got)
 	}
 	// Disabled buttons do not answer.
@@ -207,7 +207,7 @@ func TestKeys(t *testing.T) {
 }
 
 func TestProgress(t *testing.T) {
-	s := newSession(frontend.View{
+	s := newFakeSession(frontend.View{
 		Prompt: 1, Title: "Downloading update…", Message: "5.0 MB of 20.0 MB", Bar: true, Progress: 0.25,
 		Buttons: []frontend.Button{{Action: frontend.Cancel, Label: "Cancel", Cancel: true}},
 	})
@@ -218,13 +218,13 @@ func TestProgress(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.answers(); !slices.Equal(got, []response{{1, frontend.Cancel, false}}) {
+	if got := s.answers(); !slices.Equal(got, []fakeResponse{{1, frontend.Cancel, false}}) {
 		t.Fatalf("responses %v", got)
 	}
 }
 
 func TestFit(t *testing.T) {
-	s := newSession(status(1, "You’re up to date!", "App 1.0 is currently the newest version available."))
+	s := newFakeSession(status(1, "You’re up to date!", "App 1.0 is currently the newest version available."))
 	_, tt := show(s, frontend.StatusWidth, frontend.StatusHeight)
 	short := s.fit(t)
 	if short[0] > frontend.StatusWidth || short[1] < 60 || short[1] > frontend.StatusHeight+40 {
@@ -268,7 +268,7 @@ func TestLongDetail(t *testing.T) {
 	png.Encode(&icon, image.NewRGBA(image.Rect(0, 0, 128, 128)))
 	v := status(1, "Update Error!", "An error occurred while checking for updates. Please try again later.")
 	v.Detail = "i/o timeout"
-	s := newSession(v)
+	s := newFakeSession(v)
 	s.icon = icon.Bytes()
 	_, tt := show(s, frontend.StatusWidth, frontend.StatusHeight)
 	line, _ := tt.Find(v.Detail)
@@ -297,7 +297,7 @@ func TestLongDetail(t *testing.T) {
 func TestLayout(t *testing.T) {
 	var icon bytes.Buffer
 	png.Encode(&icon, image.NewRGBA(image.Rect(0, 0, 128, 128)))
-	s := newSession(available(1, "- An English item"))
+	s := newFakeSession(available(1, "- An English item"))
 	s.icon = icon.Bytes()
 	_, tt := show(s, frontend.ReleaseWidth, frontend.ReleaseHeight)
 	find := func(text string) ui.Rect {
@@ -327,7 +327,7 @@ func TestLayout(t *testing.T) {
 
 // The window follows the system's appearance in its own colors.
 func TestAppearance(t *testing.T) {
-	s := newSession(status(1, "You’re up to date!", ""))
+	s := newFakeSession(status(1, "You’re up to date!", ""))
 	_, tt := show(s, frontend.StatusWidth, frontend.StatusHeight)
 	bg := func() (uint8, uint8, uint8) {
 		img := tt.Image()
@@ -352,7 +352,7 @@ func TestProgressBudget(t *testing.T) {
 		Prompt: 1, Title: "Downloading update…", Message: "5.0 MB of 20.0 MB", Bar: true, Progress: 0.25,
 		Buttons: []frontend.Button{{Action: frontend.Cancel, Label: "Cancel", Cancel: true}},
 	}
-	s := newSession(v)
+	s := newFakeSession(v)
 	_, tt := show(s, frontend.StatusWidth, frontend.StatusHeight)
 	before := tt.Stats()
 	v.Progress = 0.5
