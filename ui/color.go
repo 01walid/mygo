@@ -133,3 +133,8 @@ func (c Color) gray() Color {
 	l := uint8(0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B) + 0.5)
 	return Color{R: l, G: l, B: l, A: c.A, set: true}
 }
+
+// In returns c as the theme t shows it: a Palette color, or one of
+// LightDark, as t's, and any other color as it is. For drawing that takes
+// colors whole, as a bitmap tinted in the text's color.
+func (c Color) In(t *Theme) Color { return c.resolve(t) }
