@@ -1,9 +1,31 @@
 package ui
 
 import (
+	"runtime"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 )
+
+// macOS is set on macOS, where Control-click is a right-click.
+const macOS = runtime.GOOS == "darwin"
+
+// contextMenu opens the context menu of id or the innermost element
+// around it with one at p, for the keyboard when keys is set, and reports
+// whether there was one.
+func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
+	for ; id != 0; id = e.n(id).parent {
+		n := e.n(id)
+		if n.flags&flagDisabled != 0 {
+			return false
+		}
+		if x := e.ext[id]; x != nil && x.onMenu != nil {
+			handle(func() { x.onMenu(p, keys) })
+			return true
+		}
+	}
+	return false
+}
 
 // KeyEvent is a key pressed.
 type KeyEvent struct {
@@ -40,6 +62,9 @@ type shortcut struct {
 	mods Modifiers
 	key  Key
 	fn   func()
+	// at is the element it was made in, which a modal layer above holds
+	// it in.
+	at nodeID
 }
 
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
@@ -47,7 +72,7 @@ type shortcut struct {
 // calling it lasts.
 func Shortcut(c *Context, mods Modifiers, key Key, fn func()) {
 	e := c.e
-	s := &shortcut{mods, key, fn}
+	s := &shortcut{mods, key, fn, c.parent}
 	e.shortcuts = append(e.shortcuts, s)
 	reactive.OnCleanup(func() {
 		for i, o := range e.shortcuts {
@@ -66,6 +91,11 @@ func handle(fn func()) {
 
 // hit returns the topmost node at p that takes the pointer, 0 for none.
 func (e *engine) hit(p Point) nodeID {
+	if len(e.layers) > 0 {
+		if h, took := e.hitLayers(p); took {
+			return h
+		}
+	}
 	return e.hitIn(e.root, p, 0, 0)
 }
 
@@ -206,6 +236,9 @@ func (e *engine) setHover(id nodeID) {
 		return false
 	})
 	e.updateCursor()
+	if e.tips != nil {
+		e.tips.update()
+	}
 }
 
 // updateCursor shows the cursor of the innermost hovered node that sets
@@ -229,7 +262,22 @@ func (e *engine) updateCursor() {
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.pointer, e.mods = p, mods
+	if e.tips != nil {
+		e.tips.pressed()
+	}
+	// A press outside the layers dismisses them, and a modal one or a
+	// menu takes it.
+	if e.pressOutside(p) {
+		return
+	}
 	id := e.hit(p)
+	// The secondary button, or Control with the primary one on macOS,
+	// opens the innermost context menu.
+	if button == 1 || button == 0 && mods&Ctrl != 0 && macOS {
+		if e.contextMenu(e.deepHit(p), p, false) {
+			return
+		}
+	}
 	// The innermost that takes presses, or the focus.
 	var target nodeID
 	e.chain(id, func(a nodeID) bool {
@@ -248,7 +296,11 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	for focus != 0 && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
 		focus = e.n(focus).parent
 	}
-	e.setFocus(focus, false)
+	// A press in a layer that keeps the focus, as a combobox's options,
+	// leaves it where it is.
+	if i := e.layerIndex(id); id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0 {
+		e.setFocus(focus, false)
+	}
 	if target == 0 {
 		return
 	}
@@ -340,6 +392,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		}
 	}
 	e.mark(e.root, dirtyAccess)
+	if e.tips != nil {
+		e.tips.update()
+	}
 }
 
 // key handles a key: the focus and its ancestors, then shortcuts, then
@@ -356,9 +411,20 @@ func (e *engine) key(k KeyEvent) bool {
 	if took {
 		return true
 	}
+	// Escape closes the layer on top, the menu key or Shift+F10 opens the
+	// context menu of the focus.
+	if k.Key == KeyEscape && k.Mods == 0 && e.escapeLayer() {
+		return true
+	}
+	if (k.Key == KeyContextMenu && k.Mods == 0 || k.Key == KeyF10 && k.Mods == Shift) && e.focused != 0 {
+		r := e.absRect(e.focused)
+		if e.contextMenu(e.focused, Point{r.X, r.Y + min(r.H, 32)}, true) {
+			return true
+		}
+	}
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
 		s := e.shortcuts[i]
-		if s.key == k.Key && s.mods == k.Mods {
+		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) {
 			handle(s.fn)
 			return true
 		}
@@ -381,21 +447,7 @@ func (e *engine) key(k KeyEvent) bool {
 // moveFocus moves the focus to the next node that takes it, in tree
 // order, or the one before.
 func (e *engine) moveFocus(back bool) {
-	var order []nodeID
-	var walk func(nodeID)
-	walk = func(id nodeID) {
-		n := e.n(id)
-		if n.flags&flagHidden != 0 {
-			return
-		}
-		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
-			order = append(order, id)
-		}
-		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c)
-		}
-	}
-	walk(e.root)
+	order := e.focusOrder()
 	if len(order) == 0 {
 		return
 	}
@@ -448,7 +500,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 		dx *= 40
 		dy *= 40
 	}
-	id := e.hitAny(e.root, p, 0, 0)
+	id := e.deepHit(p)
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
 			took := false

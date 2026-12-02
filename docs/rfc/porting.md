@@ -52,7 +52,16 @@ machine).
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 `Slider`, `ProgressBar`, `TextInput` (one line), `ScrollView`,
 `Divider`, `Spacer`; `examples/counter-native`;
-`native/internal/roundtrip/app`.
+`native/internal/roundtrip/app`. Overlays: the engine's layers
+(`ui/layer.go`: anchored and window-filling roots above the view, modal
+ones holding the pointer, the focus, the shortcuts and assistive
+technology, dismissed by a press outside or Escape, the focus given back
+as they close), `Overlay`, `Popover`, `Dialog`, `AlertDialog`,
+`Element.Tooltip`, menus (`Element.ContextMenu`, `Element.Menu`,
+`MenuButton`, the system's through `surface.Conn.PopupMenu`, and drawn in
+the window: `PopoverMenu`, `PopoverMenuButton`, `SetMenuPresentation`),
+`Select`, `Combobox`, toasts (`Context.Toast`, `ToastAction`,
+`AddToast`, `CloseToast`).
 
 To port, in waves:
 
@@ -60,9 +69,14 @@ To port, in waves:
    (rich text) in `Text`, `Link`, number, decimal, date and time inputs,
    `Form`, the input method client (`text_input_client.go`).
    **Collections**: the virtual `List`, `Table`, `Tree`, `GridView`,
-   with keyboard navigation and selection. **Overlays**: layers above the
-   view (popover, tooltip, dialog, alert dialog, menu, context menu,
-   toast, select, combobox, autocomplete), with focus and Escape.
+   with keyboard navigation and selection. **Overlays, what is left**:
+   autocomplete; the headless bases (`PopoverBase`, `DialogBase`,
+   `SelectBase[T]`, `ComboboxBase`, `TooltipBase`, `ToastViewportBase`)
+   and `AttachTo`'s anchors as public API; menus' item `Content`, `Icon`,
+   `ID`, `Highlighted`, `EditItems` and text inputs' own context menus,
+   choosing by press, drag and release, and the pointer's aim toward a
+   submenu; enter and exit motion (with Motion); toasts read out by
+   screen readers.
 2. **Motion**: transitions and springs of style properties, content
    transitions, presence (exits that animate). **Navigation**: `Router`,
    tabs, sidebar, split, toolbar, breadcrumbs. **Drawing**: images,

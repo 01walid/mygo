@@ -70,6 +70,8 @@ const (
 	flagHovers
 	flagTextInput
 	flagDisabled
+	// flagTip says the node has a tooltip (desc).
+	flagTip
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -88,7 +90,9 @@ type nodeExt struct {
 	onPointer func(PointerEvent)
 	onFocus   func(bool)
 	onScroll  func(dx, dy float32) bool
-	draw      func(p *Painter, r Rect)
+	// onMenu opens the node's context menu at a point of the window.
+	onMenu func(at Point, keys bool)
+	draw   func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
 	// it scrolls.
 	scrollX, scrollY   float32
@@ -101,6 +105,10 @@ type nodeExt struct {
 	key any
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
+	// desc describes the node to assistive technology, as its tooltip;
+	// states are the states it tells beyond its flags, as expanded.
+	desc   string
+	states platform.AccessStates
 }
 
 // textCache is what a text node shaped.

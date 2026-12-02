@@ -1,0 +1,230 @@
+package ui
+
+import (
+	"slices"
+	"strconv"
+	"time"
+)
+
+// Toast is a message shown near the bottom of the window for a while, as
+// the outcome of what the user just did (Context.AddToast).
+type Toast struct {
+	// ID names the toast: adding one with the ID of a toast showing
+	// replaces that toast, which shows anew. One is made up when empty.
+	ID string
+	// Title and Description are what it says.
+	Title, Description string
+	// Type is what kind of toast it is, as "error", which shows in the
+	// theme's Danger color.
+	Type string
+	// Timeout is how long it shows: 4 seconds when zero, until closed
+	// when negative.
+	Timeout time.Duration
+	// Action labels a button running OnAction, which closes the toast.
+	Action   string
+	OnAction func()
+	// OnClose runs as it closes: its time over, or its action or
+	// CloseToast closed it.
+	OnClose func()
+}
+
+// toastTimeout is how long a toast shows unless it says otherwise, and
+// toastsShown how many show at once, the newest.
+const (
+	toastTimeout = 4 * time.Second
+	toastsShown  = 3
+)
+
+// Toast shows message near the bottom of the window for a few seconds. A
+// message already showing shows anew; others stack above it, the newest
+// three showing while older ones wait hidden, their time running. Their
+// time stops while the pointer rests on them or the focus is in them.
+//
+//	ui.Button(c, "Save").OnClick(func() {
+//		app.save()
+//		c.Toast("Saved")
+//	})
+func (c *Context) Toast(message string) {
+	c.AddToast(Toast{ID: message, Title: message})
+}
+
+// ToastAction shows message with a button labeled label, which runs
+// action and closes the toast, for longer than Toast: as Undo after
+// deleting.
+func (c *Context) ToastAction(message, label string, action func()) {
+	c.AddToast(Toast{ID: message, Title: message, Action: label, OnAction: action, Timeout: 2 * toastTimeout})
+}
+
+// AddToast shows t, and returns its ID.
+func (c *Context) AddToast(t Toast) string {
+	ts := c.toaster()
+	if t.ID == "" {
+		ts.made++
+		t.ID = "toast-" + strconv.Itoa(ts.made)
+	}
+	ts.add(t)
+	return t.ID
+}
+
+// CloseToast closes the toast of ID id, or every toast for "".
+func (c *Context) CloseToast(id string) {
+	ts, _ := c.e.toasts.(*toaster)
+	if ts == nil {
+		return
+	}
+	for _, en := range slices.Clone(ts.list.Peek()) {
+		if id == "" || en.ID == id {
+			ts.close(en)
+		}
+	}
+}
+
+// toaster keeps the window's toasts, shown in a layer over the window.
+type toaster struct {
+	c    *Context
+	list *Signal[[]*toastEntry]
+	l    layer
+	made int
+	// paused says the pointer or the focus is in the toasts.
+	hover, focus bool
+}
+
+// toastEntry is a toast showing, or waiting to show, and its time.
+type toastEntry struct {
+	Toast
+	left   time.Duration
+	since  time.Time
+	cancel func()
+}
+
+func (c *Context) toaster() *toaster {
+	e := c.e
+	if ts, ok := e.toasts.(*toaster); ok {
+		return ts
+	}
+	ts := &toaster{c: c, list: NewSignalFunc[[]*toastEntry](nil, nil)}
+	ts.l = layer{flags: layerFill | layerTop}
+	e.toasts = ts
+	c.pushLayer(&ts.l, func(root Element) {
+		root.baseStyle(Style{Justify: JustifyEnd, Align: Center, Padding: Pad(16)})
+		Column(c).Style(Style{Gap: 8, Align: Center}).OnHover(func(in bool) {
+			ts.hover = in
+			ts.timers()
+		}).Children(func() {
+			shown := func() []*toastEntry {
+				l := ts.list.Get()
+				return l[max(len(l)-toastsShown, 0):]
+			}
+			For(c, shown, func(t *toastEntry) *toastEntry { return t }, ts.row)
+		})
+	})
+	return ts
+}
+
+// row makes a toast.
+func (ts *toaster) row(c *Context, t *toastEntry) {
+	st := Style{
+		Direction: Horizontal, Align: Center, Gap: 12, Padding: Pad(8, 14), Radius: 8, MaxWidth: 480,
+		Background: Palette.Text, TextColor: Palette.Background,
+		Shadow: Shadow{Y: 4, Blur: 16, Color: RGBA(0, 0, 0, 0.2)},
+	}
+	if t.Type == "error" {
+		st.Background = Palette.Danger
+		st.TextColor = Palette.AccentText
+	}
+	Row(c).Style(st).Role(RoleStatus).Label(t.Title).Children(func() {
+		Column(c).Style(Style{Grow: 1, Gap: 2}).Children(func() {
+			Text(c, t.Title).Style(Style{FontWeight: Medium})
+			if t.Description != "" {
+				Text(c, t.Description).Style(Style{Opacity: Frac(0.75)})
+			}
+		})
+		if t.Action != "" {
+			b := Button(c, t.Action).Style(Style{
+				Background: RGBA(255, 255, 255, 0.15), BorderColor: RGBA(255, 255, 255, 0.3), TextColor: Palette.Background,
+				Hover: &Style{Background: RGBA(255, 255, 255, 0.25)}, Pressed: &Style{Background: RGBA(255, 255, 255, 0.3)},
+			})
+			b.OnClick(func() {
+				ts.close(t)
+				if t.OnAction != nil {
+					t.OnAction()
+				}
+			})
+			b.OnFocus(func(in bool) {
+				ts.focus = in
+				ts.timers()
+			})
+			b.OnKey(func(k KeyEvent) bool {
+				if k.Key == KeyEscape && k.Mods == 0 {
+					ts.close(t)
+					return true
+				}
+				return false
+			})
+		}
+	})
+}
+
+// add shows t, in place of the toast with its ID.
+func (ts *toaster) add(t Toast) {
+	list := slices.Clone(ts.list.Peek())
+	if i := slices.IndexFunc(list, func(o *toastEntry) bool { return o.ID == t.ID }); i >= 0 {
+		if list[i].cancel != nil {
+			list[i].cancel()
+		}
+		list = slices.Delete(list, i, i+1)
+	}
+	en := &toastEntry{Toast: t, left: t.Timeout}
+	if en.left == 0 {
+		en.left = toastTimeout
+	}
+	list = append(list, en)
+	ts.list.Set(list)
+	ts.timers()
+}
+
+// close closes a toast.
+func (ts *toaster) close(en *toastEntry) {
+	list := ts.list.Peek()
+	i := slices.Index(list, en)
+	if i < 0 {
+		return
+	}
+	if en.cancel != nil {
+		en.cancel()
+		en.cancel = nil
+	}
+	if ts.focus && ts.c.e.focused != 0 && ts.c.e.within(ts.c.e.focused, ts.l.root) {
+		ts.focus = false
+	}
+	ts.list.Set(slices.Delete(slices.Clone(list), i, i+1))
+	if en.OnClose != nil {
+		en.OnClose()
+	}
+	ts.timers()
+}
+
+// timers runs the toasts' time, or stops it while the pointer or the
+// focus is in them.
+func (ts *toaster) timers() {
+	e := ts.c.e
+	now := e.clock()
+	paused := ts.hover || ts.focus
+	for _, en := range ts.list.Peek() {
+		if en.left < 0 {
+			continue
+		}
+		switch {
+		case paused && en.cancel != nil:
+			en.cancel()
+			en.cancel = nil
+			en.left -= now.Sub(en.since)
+		case !paused && en.cancel == nil:
+			en.since = now
+			en.cancel = e.schedule(en.left, func() {
+				en.cancel = nil
+				ts.close(en)
+			})
+		}
+	}
+}

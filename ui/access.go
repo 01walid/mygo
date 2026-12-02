@@ -21,6 +21,19 @@ const (
 	RoleListItem  = platform.RoleListItem
 	RoleScroll    = platform.RoleScroll
 	RoleDialog    = platform.RoleDialog
+
+	RoleAlertDialog      = platform.RoleAlertDialog
+	RolePopup            = platform.RolePopup
+	RoleTooltip          = platform.RoleTooltip
+	RoleMenu             = platform.RoleMenu
+	RoleMenuItem         = platform.RoleMenuItem
+	RoleMenuItemCheckBox = platform.RoleMenuItemCheckBox
+	RoleMenuItemRadio    = platform.RoleMenuItemRadio
+	RoleMenuButton       = platform.RoleMenuButton
+	RolePopUpButton      = platform.RolePopUpButton
+	RoleComboBox         = platform.RoleComboBox
+	RoleSeparator        = platform.RoleSeparator
+	RoleStatus           = platform.RoleStatus
 )
 
 // accessTree describes the window to assistive technology: the nodes
@@ -39,6 +52,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if x := e.ext[id]; x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
+				an.Description, an.States = x.desc, x.states
 			}
 			if n.kind == kindText {
 				an.Role = platform.RoleText
@@ -62,7 +76,16 @@ func (e *engine) accessTree() *platform.AccessTree {
 			walk(c, at)
 		}
 	}
-	walk(e.root, -1)
+	// What a modal layer covers is not seen.
+	start := 0
+	if m := e.topModal(); m >= 0 {
+		start = m
+	} else {
+		walk(e.root, -1)
+	}
+	for _, l := range e.layers[start:] {
+		walk(l.root, -1)
+	}
 	return t
 }
 

@@ -32,6 +32,12 @@ type testHost struct {
 	access *platform.AccessTree
 	posted []func()
 	clip   testClipboard
+	clock  time.Time
+	// menu is the system's menu showing, and chosen what gets its choice
+	// (Tester.Menu); native says the host has the system's menus.
+	menu   *platform.Menu
+	chosen func(int)
+	native bool
 }
 
 func (h *testHost) requestFrame()                              { h.asked = true }
@@ -41,6 +47,16 @@ func (h *testHost) setTextInput(t platform.TextInputState)     { h.input = t }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) { h.access = t }
 func (h *testHost) post(fn func())                             { h.posted = append(h.posted, fn) }
 func (h *testHost) clipboard() clipboard                       { return &h.clip }
+func (h *testHost) now() time.Time                             { return h.clock }
+func (h *testHost) wakeAt(time.Time)                           {}
+
+func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) bool {
+	if !h.native {
+		return false
+	}
+	h.menu, h.chosen = m, chosen
+	return true
+}
 
 // testClipboard is a Tester's clipboard.
 type testClipboard struct{ text string }
@@ -55,10 +71,11 @@ var untrackedReads []string
 // paints its first frame.
 func NewTester(view func(c *Context), width, height float32) *Tester {
 	reactive.UntrackedRead = reportUntracked
-	h := &testHost{}
+	h := &testHost{native: true}
 	e := newEngine(h)
 	e.width, e.height = width, height
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
+	h.clock = t.now
 	e.mount(view)
 	t.Frame()
 	return t
@@ -96,8 +113,18 @@ func (t *Tester) Frame() {
 		}
 	}
 	t.now = t.now.Add(16 * time.Millisecond)
+	t.h.clock = t.now
+	t.e.runTimers(t.now)
 	t.e.frame(t.now)
 	t.h.asked = false
+}
+
+// Advance moves the Tester's clock on by d, running what was due by then,
+// and makes a frame: the way to wait in tests, which never wait on the
+// wall clock.
+func (t *Tester) Advance(d time.Duration) {
+	t.now = t.now.Add(d)
+	t.Frame()
 }
 
 // Resize changes the window's size.
@@ -133,6 +160,12 @@ func (t *Tester) find(s string) nodeID {
 			}
 		}
 		return false
+	}
+	// The layers on top first: what shows above is what a user reaches.
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		if walk(e.layers[i].root) {
+			return found
+		}
 	}
 	walk(e.root)
 	return found
@@ -228,6 +261,101 @@ func (t *Tester) Focus(s string) error {
 	return nil
 }
 
+// RightClick clicks the element labeled or showing s with the secondary
+// button, as to open its context menu.
+func (t *Tester) RightClick(s string) error {
+	r, ok := t.Find(s)
+	if !ok {
+		return fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	}
+	t.RightClickAt(r.Center())
+	return nil
+}
+
+// RightClickAt presses and releases the secondary button at p.
+func (t *Tester) RightClickAt(p Point) {
+	e := t.e
+	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
+	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
+	t.Frame()
+}
+
+// Focused reports whether the element labeled or showing s, or the one
+// around it that takes the focus, has the keyboard focus.
+func (t *Tester) Focused(s string) bool {
+	id := t.find(s)
+	for id != 0 && id != t.e.focused && t.e.n(id).flags&(flagFocusable|flagTextInput) == 0 {
+		id = t.e.n(id).parent
+	}
+	return id != 0 && id == t.e.focused
+}
+
+// Menu returns the labels of the items of the system's menu showing, "-"
+// for separators, or nil while none shows.
+func (t *Tester) Menu() []string {
+	if t.h.menu == nil {
+		return nil
+	}
+	var out []string
+	for _, it := range t.h.menu.Items {
+		if it.Type == platform.MenuItemSeparator {
+			out = append(out, "-")
+		} else {
+			out = append(out, it.Label)
+		}
+	}
+	return out
+}
+
+// SystemMenu returns the system's menu showing, nil while none does.
+func (t *Tester) SystemMenu() *platform.Menu { return t.h.menu }
+
+// SetSystemMenus says whether the window has the system's menus: without
+// them, as in browsers, menus are drawn in the window.
+func (t *Tester) SetSystemMenus(on bool) { t.h.native = on }
+
+// ChooseMenuItem chooses the item of the system's menu showing at path:
+// its label, after those of the submenus it is in. The menu closes.
+func (t *Tester) ChooseMenuItem(path ...string) error {
+	m := t.h.menu
+	if m == nil {
+		return fmt.Errorf("ui: no menu shows")
+	}
+	for i, label := range path {
+		var found *platform.MenuItem
+		for _, it := range m.Items {
+			if it.Label == label && it.Type != platform.MenuItemSeparator {
+				found = it
+				break
+			}
+		}
+		switch {
+		case found == nil:
+			return fmt.Errorf("ui: no menu item %q", label)
+		case !found.Enabled:
+			return fmt.Errorf("ui: menu item %q is disabled", label)
+		case i < len(path)-1:
+			if found.Submenu == nil {
+				return fmt.Errorf("ui: menu item %q has no submenu", label)
+			}
+			m = found.Submenu
+		default:
+			chosen := t.h.chosen
+			t.h.menu, t.h.chosen = nil, nil
+			chosen(found.ID)
+			t.Frame()
+		}
+	}
+	return nil
+}
+
+// CloseMenu closes the system's menu showing without a choice.
+func (t *Tester) CloseMenu() {
+	t.h.menu, t.h.chosen = nil, nil
+	t.Frame()
+}
+
 // Texts returns the texts the window shows, in tree order.
 func (t *Tester) Texts() []string {
 	var out []string
@@ -246,6 +374,9 @@ func (t *Tester) Texts() []string {
 		}
 	}
 	walk(e.root)
+	for _, l := range e.layers {
+		walk(l.root)
+	}
 	return out
 }
 
@@ -274,7 +405,7 @@ func (t *Tester) scene() *scene.Scene { return t.h.last }
 // SetScale sets how many device pixels a DIP is, as on a Retina screen.
 func (t *Tester) SetScale(s float32) {
 	t.e.scale = s
-	t.e.markTree(t.e.root, dirtyPaint)
+	t.e.markAll(dirtyPaint)
 	t.Frame()
 }
 

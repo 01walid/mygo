@@ -57,6 +57,21 @@ type engine struct {
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
 
+	// layers are the roots above the view, the last on top (layer.go);
+	// restack says one opened or closed since the last frame.
+	layers  []*layer
+	restack bool
+	timers  []*timer
+	// tips shows tooltips, once an element has one (tooltip.go).
+	tips tipper
+	// toasts are the window's toasts, a *toaster once one shows
+	// (toast.go): not of that type, which would bring its code into
+	// every app.
+	toasts any
+	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
+	// window (SetMenuPresentation).
+	drawnMenus bool
+
 	access   bool
 	asked    bool
 	inFrame  bool
@@ -75,6 +90,13 @@ type host interface {
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
 	clipboard() clipboard
+	// now is the time; wakeAt has the engine's timers run at t.
+	now() time.Time
+	wakeAt(t time.Time)
+	// popupMenu shows m as the system's menu at (x, y), calling chosen
+	// with the ID of the item chosen, if one is; it reports whether the
+	// host has such menus.
+	popupMenu(m *platform.Menu, x, y float32, chosen func(id int)) bool
 }
 
 // clipboard is what widgets use of the system clipboard.
@@ -139,7 +161,7 @@ func (e *engine) wake() {
 
 // dirty reports whether the next frame has anything to do.
 func (e *engine) dirty() bool {
-	return e.n(e.root).dirty != 0 || e.width != e.laidW || e.height != e.laidH
+	return e.n(e.root).dirty != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
 }
 
 // frame lays out and paints what changed, and presents it.
@@ -155,6 +177,7 @@ func (e *engine) frame(now time.Time) {
 	e.inFrame = true
 	defer func() { e.inFrame = false }()
 	e.stats.Frames++
+	e.restack = false
 	e.layout()
 	e.paint()
 	e.host.present(e.prev)
@@ -177,7 +200,7 @@ func (e *engine) setTheme(t *Theme) {
 	if text {
 		bits |= dirtyText | dirtyLayout
 	}
-	e.markTree(e.root, bits)
+	e.markAll(bits)
 }
 
 // Context is a window's: the elements made with it go into the element

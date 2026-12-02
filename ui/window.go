@@ -75,7 +75,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.Changed = e.wake
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
-		e.markTree(e.root, dirtyText|dirtyLayout|dirtyPaint)
+		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 	}
 	conn.Capture = h.capture
 	conn.Detach = h.detach
@@ -161,7 +161,7 @@ func (h *windowHost) size() {
 	e := h.e
 	if float32(s) != e.scale {
 		e.scale = float32(s)
-		e.markTree(e.root, dirtyPaint)
+		e.markAll(dirtyPaint)
 	}
 	e.width, e.height = float32(w), float32(ht)
 }
@@ -185,6 +185,27 @@ func (h *windowHost) clipboard() clipboard {
 	return h.conn.Clipboard
 }
 
+func (h *windowHost) now() time.Time { return time.Now() }
+
+// wakeAt runs the engine's timers due at t, on the main thread.
+func (h *windowHost) wakeAt(t time.Time) {
+	time.AfterFunc(time.Until(t), func() {
+		h.post(func() {
+			if !h.detached {
+				h.e.runTimers(time.Now())
+			}
+		})
+	})
+}
+
+func (h *windowHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) bool {
+	if h.conn.PopupMenu == nil {
+		return false
+	}
+	h.conn.PopupMenu(m, float64(x), float64(y), chosen)
+	return true
+}
+
 func (h *windowHost) setCursor(c Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
 
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
@@ -206,7 +227,7 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 			h.gpu = nil
 		}
 		h.gpuTried = false
-		e.markTree(e.root, dirtyPaint)
+		e.markAll(dirtyPaint)
 		e.prev.Reset(0, 0, scene.Color{})
 		h.requestFrame()
 		return false
@@ -309,7 +330,7 @@ func (h *windowHost) gpuReady() {
 	if h.detached {
 		return
 	}
-	h.e.markTree(h.e.root, dirtyPaint)
+	h.e.markAll(dirtyPaint)
 }
 
 // render draws s with the GPU renderer, and reports whether it did.
@@ -385,6 +406,12 @@ func (e *engine) close() {
 	if e.owner != nil {
 		e.owner.Dispose()
 	}
+	// What the layers opened from handlers made.
+	for _, l := range e.layers {
+		l.open = false
+		l.owner.Dispose()
+	}
+	e.layers = nil
 	e.nodes, e.texts, e.tcache, e.ext = nil, nil, nil, nil
 	e.cur, e.prev = &scene.Scene{}, &scene.Scene{}
 }

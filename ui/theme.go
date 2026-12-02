@@ -1,6 +1,9 @@
 package ui
 
-import "runtime"
+import (
+	"runtime"
+	"time"
+)
 
 // Theme holds the colors and metrics of a window. Styles name its colors
 // through Palette, so that they follow the theme the window shows.
@@ -38,6 +41,11 @@ type Theme struct {
 	Radius   float32
 	FontSize float32
 	Font     string
+	// TooltipDelay is how long the pointer rests on an element before its
+	// tooltip shows: 0 is 0.6 seconds, and a negative delay shows it at
+	// once. Within two thirds of it after a tip went, the next one shows
+	// at once.
+	TooltipDelay time.Duration
 }
 
 // Palette names the colors of the window's theme: a style that sets

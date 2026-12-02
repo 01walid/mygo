@@ -1,0 +1,344 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+// popoverApp is a view with a button toggling a popover, and others
+// around it.
+func popoverApp(open *Signal[bool], clicks *[]string) func(c *Context) {
+	return func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(20), Gap: 10, Align: Start}).Children(func() {
+			Row(c).Style(Style{Gap: 200}).Children(func() {
+				more := Button(c, "More").OnClick(func() { open.Set(!open.Peek()) })
+				Popover(c, more, open, func(panel Element) {
+					Button(c, "Rename").OnClick(func() { *clicks = append(*clicks, "rename"); open.Set(false) })
+					Button(c, "Duplicate").OnClick(func() { *clicks = append(*clicks, "duplicate") })
+				})
+				Button(c, "Other").OnClick(func() { *clicks = append(*clicks, "other") })
+			})
+			for i := range 20 {
+				Text(c, "line "+string(rune('a'+i)))
+			}
+		})
+	}
+}
+
+func TestPopover(t *testing.T) {
+	open := NewSignal(false)
+	var clicks []string
+	tt := NewTester(popoverApp(open, &clicks), 400, 600)
+	if tt.HasText("Rename") {
+		t.Fatal("the popover shows before it opens")
+	}
+	tt.Click("More")
+	if !open.Peek() || !tt.HasText("Rename") {
+		t.Fatalf("the popover did not open: texts %q", tt.Texts())
+	}
+	more, rename := box(t, tt, "More"), box(t, tt, "Rename")
+	if rename.Y < more.Y+more.H {
+		t.Errorf("Rename at %v, not below More at %v", rename, more)
+	}
+	// A click in the popover is the popover's.
+	tt.Click("Duplicate")
+	if !slices.Equal(clicks, []string{"duplicate"}) || !open.Peek() {
+		t.Errorf("clicks %q, open %v", clicks, open.Peek())
+	}
+	// The anchor toggles it.
+	tt.Click("More")
+	if open.Peek() || tt.HasText("Rename") {
+		t.Error("a click on the anchor left the popover open")
+	}
+	// A press outside closes it and goes on.
+	tt.Click("More")
+	tt.Click("Other")
+	if open.Peek() || !slices.Equal(clicks, []string{"duplicate", "other"}) {
+		t.Errorf("a click outside: open %v, clicks %q", open.Peek(), clicks)
+	}
+	// Escape closes it.
+	tt.Click("More")
+	tt.Key(0, KeyEscape)
+	if open.Peek() {
+		t.Error("Escape left the popover open")
+	}
+}
+
+func TestPopoverOnlyMakesItsNodes(t *testing.T) {
+	open := NewSignal(false)
+	var clicks []string
+	tt := NewTester(popoverApp(open, &clicks), 400, 600)
+	before := tt.Stats()
+	open.Set(true)
+	tt.Frame()
+	d := diff(tt.Stats(), before)
+	// The panel, two buttons and their texts.
+	if d.Made != 5 {
+		t.Errorf("opening the popover made %d nodes, want 5", d.Made)
+	}
+	// Its nodes measure at the room the window has, then at their width.
+	if d.Measured > 2*d.Made+1 || d.Arranged > 3 {
+		t.Errorf("opening the popover laid out the view: %+v", d)
+	}
+	if d.Painted > 5 {
+		t.Errorf("opening the popover painted %d nodes, want its own", d.Painted)
+	}
+	before = tt.Stats()
+	open.Set(false)
+	tt.Frame()
+	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted != 0 {
+		t.Errorf("closing the popover laid out or painted: %+v", d)
+	}
+}
+
+func TestPopoverFlips(t *testing.T) {
+	open := NewSignal(true)
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Height: Fill, Justify: JustifyEnd, Align: End}).Children(func() {
+			b := Button(c, "Anchor")
+			Popover(c, b, open, func(panel Element) {
+				panel.Style(Style{Width: 200, Height: 100}).Label("Panel")
+				Text(c, "In the panel")
+			})
+		})
+	}, 300, 300)
+	a, p := box(t, tt, "Anchor"), box(t, tt, "Panel")
+	if p.Y > a.Y {
+		t.Errorf("panel at %v, below the anchor at %v at the window's bottom", p, a)
+	}
+	if p.X+200 > 300-layerMargin+0.5 {
+		t.Errorf("panel at %v leaves the window", p)
+	}
+}
+
+func TestPopoverTabAndFocusReturn(t *testing.T) {
+	open := NewSignal(false)
+	var clicks []string
+	tt := NewTester(popoverApp(open, &clicks), 400, 600)
+	tt.Key(0, KeyTab)
+	if !tt.Focused("More") {
+		t.Fatal("Tab did not focus More")
+	}
+	tt.Key(0, KeyEnter)
+	tt.Key(0, KeyTab)
+	if !tt.Focused("Rename") {
+		t.Fatal("Tab after the anchor did not go into the popover")
+	}
+	tt.Key(0, KeyEscape)
+	if !tt.Focused("More") {
+		t.Error("the focus did not go back to the anchor")
+	}
+}
+
+func TestDialog(t *testing.T) {
+	open := NewSignal(false)
+	var got []string
+	tt := NewTester(func(c *Context) {
+		Shortcut(c, 0, KeyN, func() { got = append(got, "n") })
+		Column(c).Children(func() {
+			Button(c, "Open").OnClick(func() { open.Set(true) })
+			Button(c, "Behind").OnClick(func() { got = append(got, "behind") })
+		})
+		Dialog(c, open, func(panel Element) {
+			Text(c, "Rename")
+			Button(c, "One")
+			Button(c, "Two")
+		})
+	}, 400, 400)
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyEnter)
+	if !open.Peek() || !tt.Focused("One") {
+		t.Fatalf("the dialog did not open with the focus in it: open %v", open.Peek())
+	}
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyTab)
+	if !tt.Focused("One") {
+		t.Error("Tab left the dialog")
+	}
+	tt.Key(0, KeyN)
+	for _, n := range tt.Access().Nodes {
+		if n.Label == "Behind" {
+			t.Error("assistive technology sees behind the dialog")
+		}
+	}
+	// A click behind is the backdrop's, which closes the dialog.
+	tt.Click("Behind")
+	if len(got) != 0 || open.Peek() {
+		t.Errorf("behind the dialog: %q, open %v", got, open.Peek())
+	}
+	if !tt.Focused("Open") {
+		t.Error("the focus did not go back to Open")
+	}
+	tt.Key(0, KeyEnter)
+	tt.Key(0, KeyEscape)
+	if open.Peek() {
+		t.Error("Escape left the dialog open")
+	}
+	tt.Key(0, KeyN)
+	if !slices.Equal(got, []string{"n"}) {
+		t.Errorf("got %q after the dialog closed", got)
+	}
+}
+
+func TestAlertDialog(t *testing.T) {
+	open := NewSignal(true)
+	var got []string
+	tt := NewTester(func(c *Context) {
+		AlertDialog(c, open, "Delete?", "You can't undo this.",
+			AlertButton{Label: "Cancel", OnClick: func() { got = append(got, "cancel") }},
+			AlertButton{Label: "Delete", Destructive: true, OnClick: func() { got = append(got, "delete") }})
+	}, 500, 400)
+	if !tt.Focused("Cancel") {
+		t.Error("the default button has no focus")
+	}
+	tt.ClickAt(Point{5, 5})
+	if !open.Peek() {
+		t.Fatal("a click outside closed the alert")
+	}
+	tt.Click("Delete")
+	if open.Peek() || !slices.Equal(got, []string{"delete"}) {
+		t.Errorf("open %v, got %q", open.Peek(), got)
+	}
+	open.Set(true)
+	tt.Frame()
+	tt.Key(0, KeyEnter)
+	if open.Peek() || !slices.Equal(got, []string{"delete", "cancel"}) {
+		t.Errorf("Enter: open %v, got %q", open.Peek(), got)
+	}
+}
+
+func TestTooltip(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Row(c).Style(Style{Padding: Pad(60, 20), Gap: 0, Align: Start}).Children(func() {
+			Button(c, "Save").Tooltip("Saves the file")
+			Button(c, "Open").Tooltip("Opens a file")
+			Button(c, "Plain")
+		})
+	}, 400, 300)
+	tt.Hover("Save")
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText("Saves the file") {
+		t.Fatal("the tip shows before the delay")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("Saves the file") {
+		t.Fatalf("no tip after the delay: %q", tt.Texts())
+	}
+	s, tip := box(t, tt, "Save"), box(t, tt, "Saves the file")
+	if tip.Y+tip.H > s.Y {
+		t.Errorf("tip at %v, not above the button at %v", tip, s)
+	}
+	// Along the row, the next shows at once.
+	tt.Hover("Open")
+	if tt.HasText("Saves the file") || !tt.HasText("Opens a file") {
+		t.Errorf("moving along: %q", tt.Texts())
+	}
+	// A press hides it until the pointer leaves.
+	tt.Click("Open")
+	tt.Advance(time.Second)
+	if tt.HasText("Opens a file") {
+		t.Error("the tip shows after a click")
+	}
+	tt.Hover("Plain")
+	tt.Advance(time.Second)
+	tt.Hover("Open")
+	tt.Advance(100 * time.Millisecond)
+	if tt.HasText("Opens a file") {
+		t.Error("the tip shows at once long after the last went")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if !tt.HasText("Opens a file") {
+		t.Error("no tip after leaving and coming back")
+	}
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Opens a file") {
+		t.Error("Escape left the tip")
+	}
+	// The keyboard shows it at once.
+	tt.Hover("Plain")
+	tt.Focus("Save")
+	if !tt.HasText("Saves the file") {
+		t.Error("the keyboard focus shows no tip")
+	}
+}
+
+func TestTooltipInnermostAndDisabled(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(60, 20), Align: Start}).Tooltip("Outer tip").Children(func() {
+			Button(c, "Commit").Disabled(true).Tooltip("Stage changes to commit them")
+			Text(c, "plain text")
+		})
+	}, 400, 300)
+	tt.Hover("Commit")
+	tt.Advance(time.Second)
+	if !tt.HasText("Stage changes to commit them") || tt.HasText("Outer tip") {
+		t.Errorf("over a disabled button in an element with a tip: %q", tt.Texts())
+	}
+	tt.Click("Commit")
+	if tt.HasText("Stage changes to commit them") {
+		t.Error("a press left the tip")
+	}
+	for _, n := range tt.Access().Nodes {
+		if n.Label == "Commit" && n.Role == RoleButton && n.Description != "Stage changes to commit them" {
+			t.Errorf("Commit's description is %q", n.Description)
+		}
+	}
+}
+
+func TestTooltipThemeDelayAndBudget(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		th := *c.Theme()
+		th.TooltipDelay = 200 * time.Millisecond
+		c.SetTheme(&th)
+		Column(c).Style(Style{Padding: Pad(60, 20), Align: Start}).Children(func() {
+			for i := range 100 {
+				Button(c, "b"+string(rune('a'+i%26))+string(rune('a'+i/26)))
+			}
+			Button(c, "Save").Tooltip("Saves the file")
+		})
+	}, 400, 4000)
+	tt.Hover("Save")
+	tt.Advance(150 * time.Millisecond)
+	if tt.HasText("Saves the file") {
+		t.Fatal("the tip shows before the theme's delay")
+	}
+	before := tt.Stats()
+	tt.Advance(60 * time.Millisecond)
+	if !tt.HasText("Saves the file") {
+		t.Fatal("no tip after the theme's delay")
+	}
+	d := diff(tt.Stats(), before)
+	if d.Made != 2 || d.Arranged > 1 || d.Painted > 2 {
+		t.Errorf("showing a tip: %+v, want its two nodes alone made, laid out and painted", d)
+	}
+}
+
+func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
+	open := NewSignal(false)
+	tt := NewTester(func(c *Context) {
+		Column(c).Style(Style{Padding: Pad(40)}).Children(func() {
+			Button(c, "row").Tooltip("A row's tooltip")
+		})
+		Dialog(c, open, func(panel Element) {
+			Text(c, "A dialog")
+			TextInput(c, NewSignal("")).Placeholder("Field")
+		})
+	}, 640, 480)
+	tt.Hover("row")
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("A row's tooltip") {
+		t.Fatal("no tooltip before the dialog")
+	}
+	open.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("A row's tooltip") {
+		t.Error("the tip of what the dialog covers stays")
+	}
+	wantFocus(t, tt, "Field")
+	tt.Key(0, KeyEscape)
+	if open.Peek() {
+		t.Error("Escape left the dialog open")
+	}
+}
