@@ -1,0 +1,367 @@
+package ui
+
+import (
+	"bytes"
+	"encoding/binary"
+	"hash/maphash"
+	"image"
+	"image/color"
+	_ "image/gif"  // DecodeBitmap
+	_ "image/jpeg" // DecodeBitmap
+	_ "image/png"  // DecodeBitmap
+	"math"
+	"sync/atomic"
+
+	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/svg"
+	"github.com/egoist/mygo/internal/text"
+)
+
+// Bitmap is a raster image to show with Image. Make it once, outside the
+// view: converting an image is not free.
+type Bitmap struct {
+	img       *scene.Image
+	w, h      int
+	pixelated bool
+}
+
+// NewBitmap converts img.
+func NewBitmap(img image.Image) *Bitmap {
+	s := scene.NewImage(img)
+	return &Bitmap{img: s, w: s.W, h: s.H}
+}
+
+// DecodeBitmap decodes a PNG, JPEG or GIF image (its first frame).
+func DecodeBitmap(data []byte) (*Bitmap, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	return NewBitmap(img), nil
+}
+
+// Size returns the bitmap's size in pixels, which Image shows as DIPs.
+func (b *Bitmap) Size() (w, h int) { return b.w, b.h }
+
+// Pixelated draws the bitmap's pixels as squares where it shows larger
+// than its size, as pixel art draws. It returns the bitmap.
+func (b *Bitmap) Pixelated() *Bitmap {
+	b.pixelated = true
+	return b
+}
+
+// SVG is a vector image: an icon, a logo, an illustration, sharp at any
+// size. Parse it once, outside the view, and show it with Icon, in the
+// color of the text, or with Image, in its own colors.
+type SVG struct {
+	doc  *svg.Doc
+	id   uint64
+	w, h float32
+}
+
+var lastSVG atomic.Uint64
+
+// ParseSVG parses an SVG document.
+func ParseSVG(data []byte) (*SVG, error) {
+	d, err := svg.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	w, h := d.Size()
+	return &SVG{doc: d, id: lastSVG.Add(1), w: float32(w), h: float32(h)}, nil
+}
+
+// MustParseSVG is ParseSVG for SVGs that are part of the program: it
+// panics on one in error.
+func MustParseSVG(data []byte) *SVG {
+	s, err := ParseSVG(data)
+	if err != nil {
+		panic("ui: " + err.Error())
+	}
+	return s
+}
+
+// Size returns the size the SVG says it has, which Image shows as DIPs.
+func (s *SVG) Size() (w, h float32) { return s.w, s.h }
+
+// Unsupported lists what the SVG has that MyGo leaves out as it draws it.
+func (s *SVG) Unsupported() []string { return s.doc.Unsupported() }
+
+func (s *SVG) options(current color.NRGBA, dark bool, sys *text.System) svg.Options {
+	return svg.Options{Current: current, Dark: dark && s.doc.UsesColorScheme(), Fonts: svgFonts{sys}}
+}
+
+// svgFonts lays out and rasterizes the text of SVGs with the system's text
+// stack.
+type svgFonts struct{ sys *text.System }
+
+func (f svgFonts) line(s string, font svg.Font) *text.Line {
+	l := f.sys.Shape(text.Params{Text: s, NoWrap: true, KeepSpaces: true, Style: text.Style{
+		Family: font.Family, Size: float32(font.Size), Weight: font.Weight, Italic: font.Italic, LetterSpacing: float32(font.LetterSpacing),
+	}})
+	if len(l.Lines) == 0 {
+		return nil
+	}
+	return &l.Lines[0]
+}
+
+func (f svgFonts) Measure(s string, font svg.Font) (advance, ascent, descent float64) {
+	line := f.line(s, font)
+	if line == nil {
+		return 0, 0, 0
+	}
+	for _, g := range line.Glyphs {
+		advance += float64(g.Advance)
+	}
+	return advance, float64(line.Ascent), float64(line.Descent)
+}
+
+func (f svgFonts) Rasterize(s string, font svg.Font, x, stroke float64) svg.Bitmap {
+	line := f.line(s, font)
+	if line == nil {
+		return svg.Bitmap{}
+	}
+	type glyph struct {
+		r   image.Rectangle
+		pix []byte
+	}
+	var glyphs []glyph
+	var bounds image.Rectangle
+	for _, g := range line.Glyphs {
+		if g.Object || g.Font == nil {
+			continue
+		}
+		pen := x + float64(line.X+g.X)
+		ix := math.Floor(pen)
+		left, top, w, h, pix := f.sys.GlyphBitmap(g.Font, g.ID, 1, float32(pen-ix), float32(stroke))
+		if w <= 0 || h <= 0 {
+			continue
+		}
+		dy := int(math.Round(float64(g.Y - line.Baseline)))
+		r := image.Rect(int(ix)+left, top+dy, int(ix)+left+w, top+dy+h)
+		glyphs = append(glyphs, glyph{r, pix})
+		bounds = bounds.Union(r)
+	}
+	if bounds.Empty() {
+		return svg.Bitmap{}
+	}
+	w := bounds.Dx()
+	pix := make([]byte, w*bounds.Dy())
+	for _, g := range glyphs {
+		gw := g.r.Dx()
+		for y := range g.r.Dy() {
+			dst := pix[(g.r.Min.Y-bounds.Min.Y+y)*w+g.r.Min.X-bounds.Min.X:]
+			for x, v := range g.pix[y*gw : (y+1)*gw] {
+				dst[x] = uint8(min(int(dst[x])+int(v), 255))
+			}
+		}
+	}
+	return svg.Bitmap{Left: bounds.Min.X, Top: bounds.Min.Y, W: w, H: bounds.Dy(), Pix: pix}
+}
+
+// Fit says how an image fills its element.
+type Fit uint8
+
+const (
+	// Contain scales the image to fit inside the element, keeping its
+	// aspect ratio.
+	Contain Fit = iota
+	// Cover scales the image to cover the element, cropping it.
+	Cover
+	// FillBox stretches the image to the element.
+	FillBox
+	// ScaleDown shows the image at its own size, or as Contain where that
+	// is smaller.
+	ScaleDown
+	// NaturalSize shows the image at its own size, centered and cropped.
+	NaturalSize
+)
+
+// ImageSource is what Image shows: a *Bitmap or an *SVG.
+type ImageSource interface{ imageSize() (float32, float32) }
+
+func (b *Bitmap) imageSize() (float32, float32) { return float32(b.w), float32(b.h) }
+func (s *SVG) imageSize() (float32, float32)    { return s.w, s.h }
+
+// imageState is what an Image element shows.
+type imageState struct {
+	src ImageSource
+	fit Fit
+}
+
+// Image returns an element showing a bitmap or an SVG in its own colors,
+// at its own size in DIPs unless its style sizes it, fitted as Fit says
+// (Contain by default). src may be a signal of one, which it follows.
+func Image(c *Context, src ImageSource) *ImageElement {
+	el := c.add(kindBox).Role(RoleImage)
+	e := c.e
+	id := el.id
+	st := &imageState{src: src}
+	e.x(id).widget = st
+	w, h := float32(0), float32(0)
+	if src != nil {
+		w, h = src.imageSize()
+	}
+	el.baseStyle(Style{Width: Length(max(w, 0.01)), Height: Length(max(h, 0.01))})
+	el.Draw(func(p *Painter, r Rect) { p.Image(st.src, r, st.fit) })
+	return &ImageElement{Element: el, st: st}
+}
+
+// ImageElement is an Image.
+type ImageElement struct {
+	Element
+	st *imageState
+}
+
+// Fit sets how the image fills the element.
+func (i *ImageElement) Fit(f Fit) *ImageElement {
+	i.st.fit = f
+	i.Repaint()
+	return i
+}
+
+// Icon returns an element showing an SVG's shapes in the color of the
+// text, which it inherits as text does, whatever colors the SVG has. It is
+// as high as the font size, keeping the SVG's aspect ratio, unless its
+// style sizes it.
+func Icon(c *Context, s *SVG) Element {
+	el := c.add(kindBox)
+	e := c.e
+	id := el.id
+	size := e.theme.FontSize
+	if st := e.textStyleOf(id); st.ts.Size > 0 {
+		size = st.ts.Size
+	}
+	w := size
+	if s != nil && s.h > 0 {
+		w = size * s.w / s.h
+	}
+	el.baseStyle(Style{Width: Length(w), Height: Length(size), AlignSelf: Center})
+	el.Draw(func(p *Painter, r Rect) { p.Icon(s, r, e.textStyleOf(id).color) })
+	return el
+}
+
+// fitIn returns where an image w×h DIPs shows in box as fit says.
+func fitIn(box Rect, w, h float32, fit Fit) Rect {
+	if w <= 0 || h <= 0 || fit == FillBox {
+		return box
+	}
+	scale := float32(1)
+	switch fit {
+	case Contain:
+		scale = min(box.W/w, box.H/h)
+	case Cover:
+		scale = max(box.W/w, box.H/h)
+	case ScaleDown:
+		scale = min(box.W/w, box.H/h, 1)
+	}
+	w, h = w*scale, h*scale
+	return Rect{box.X + (box.W-w)/2, box.Y + (box.H-h)/2, w, h}
+}
+
+// Image paints a bitmap or an SVG in its own colors in box, fitted as fit
+// says.
+func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
+	switch s := src.(type) {
+	case *Bitmap:
+		if s == nil || s.w == 0 || s.h == 0 {
+			return
+		}
+		dst := fitIn(box, float32(s.w), float32(s.h), fit)
+		p.image(s.img, box, dst, float32(s.w), float32(s.h), s.pixelated)
+	case *SVG:
+		if s == nil || s.w <= 0 || s.h <= 0 {
+			return
+		}
+		dst := fitIn(box, s.w, s.h, fit)
+		d := p.snap(dst)
+		w, h := int(d.W), int(d.H)
+		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
+			return
+		}
+		img := p.e.picture(pictureKey{s: s, w: w, h: h, dark: p.e.theme.Dark, stretch: fit == FillBox})
+		p.image(img, box, dst, float32(w), float32(h), false)
+	}
+}
+
+// image paints img, iw×ih in its pixels, at dst, clipped to box.
+func (p *Painter) image(img *scene.Image, box, dst Rect, iw, ih float32, pixelated bool) {
+	d := p.snap(dst)
+	b := p.snap(box)
+	shown := scene.Rect{X: max(d.X, b.X), Y: max(d.Y, b.Y)}
+	shown.W = min(d.X+d.W, b.X+b.W) - shown.X
+	shown.H = min(d.Y+d.H, b.Y+b.H) - shown.Y
+	if shown.W <= 0 || shown.H <= 0 || d.W <= 0 || d.H <= 0 {
+		return
+	}
+	sx, sy := iw/d.W, ih/d.H
+	src := scene.Rect{X: (shown.X - d.X) * sx, Y: (shown.Y - d.Y) * sy, W: shown.W * sx, H: shown.H * sy}
+	p.add(scene.Op{Kind: scene.OpImage, Rect: shown, Image: img, Src: src, Pixelated: pixelated})
+}
+
+// pictureKey identifies the picture of an SVG drawn w×h pixels.
+type pictureKey struct {
+	s             *SVG
+	w, h          int
+	dark, stretch bool
+}
+
+// picture returns the picture of an SVG at a size, drawing it once.
+func (e *engine) picture(k pictureKey) *scene.Image {
+	if e.pictures == nil {
+		e.pictures = map[pictureKey]*scene.Image{}
+	}
+	if img, ok := e.pictures[k]; ok {
+		return img
+	}
+	img := scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))
+	o := k.s.options(color.NRGBA{A: 255}, k.dark, e.text)
+	o.Stretch = k.stretch
+	k.s.doc.Draw(&image.RGBA{Pix: img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
+	img.Changed()
+	e.pictures[k] = img
+	return img
+}
+
+var svgSeed = maphash.MakeSeed()
+
+// Icon paints an SVG's shapes fitted in r, in c, from a mask the text
+// system keeps in its atlas: once there, the GPU draws it in any color
+// without drawing its shapes again.
+func (p *Painter) Icon(s *SVG, r Rect, c Color) {
+	c = c.resolve(p.e.theme)
+	if s == nil || c.A == 0 {
+		return
+	}
+	d := p.snap(fitIn(r, s.w, s.h, Contain))
+	w, h := int(d.W), int(d.H)
+	if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
+		return
+	}
+	dark := p.e.theme.Dark && s.doc.UsesColorScheme()
+	var buf [17]byte
+	buf[0] = 's'
+	if dark {
+		buf[0] = 'S'
+	}
+	binary.LittleEndian.PutUint64(buf[1:], s.id)
+	binary.LittleEndian.PutUint32(buf[9:], uint32(w))
+	binary.LittleEndian.PutUint32(buf[13:], uint32(h))
+	sys := p.e.text
+	gi := sys.Mask(maphash.Bytes(svgSeed, buf[:]), func() (int, int, []byte) {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		s.doc.Draw(img, s.options(color.NRGBA{A: 255}, dark, sys))
+		mask := make([]byte, w*h)
+		for i := range mask {
+			mask[i] = img.Pix[i*4+3]
+		}
+		return w, h, mask
+	})
+	if !gi.OK {
+		return
+	}
+	start := int32(len(p.s.Glyphs))
+	c = c.Alpha(p.opacity)
+	p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{X: d.X, Y: d.Y, W: float32(gi.W), H: float32(gi.H), U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: c.scene()})
+	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1})
+}
