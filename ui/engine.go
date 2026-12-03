@@ -558,6 +558,9 @@ func (e *engine) frame(now time.Time) {
 	defer e.ctx.enter()()
 	e.fstats.begin(e)
 	e.now = now
+	if e.styles.due() {
+		e.sweepStyles()
+	}
 	e.inFrame = true
 	defer func() {
 		// The next frame, if this one left something to do.

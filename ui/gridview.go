@@ -62,9 +62,9 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	v.role = 0
 	v.same = func(a, b gridChunk) bool { return a == b }
 	v.at = func(i int) gridChunk { return gridChunk{i * g.cols, g.cols, g.gen} }
-	v.rowStyle = e.styles.intern(Style{Direction: style.Horizontal, Align: style.Stretch})
+	v.rowStyle = e.styles.pin(e.styles.intern(Style{Direction: style.Horizontal, Align: style.Stretch}))
 	t := &e.styles
-	g.styles = chosenStyles{t.intern(gridCellStyle), t.intern(gridCellStyle.With(chosenDim)), t.intern(gridCellStyle.With(chosenFocus))}
+	g.styles = chosenStyles{t.pin(t.intern(gridCellStyle)), t.pin(t.intern(gridCellStyle.With(chosenDim))), t.pin(t.intern(gridCellStyle.With(chosenFocus)))}
 	v.sized = func(w float32) {
 		gap := e.style(el.id).Gap
 		cols := max(1, int(math.Floor(float64((w+gap)/(g.minW+gap)))))

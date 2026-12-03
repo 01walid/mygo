@@ -536,15 +536,30 @@ const (
 
 // styleTable keeps one copy of every distinct style of a window, by id.
 // Id 0 is the empty style.
+//
+// An id is a slot of the table and the slot's generation: the styles no
+// element holds any more (a dragged width, an animated pose a binding
+// gave) are swept between frames (sweep), and their slots made again
+// under a new generation, so that an id kept by mistake past its sweep
+// never names another style.
 type styleTable struct {
 	// ids finds styles by their hash (Style.hash): it maps a hash to the
-	// last id with it, plus one, and same, by id, to the id before it
+	// last id with it, plus one, and same, by slot, to the id before it
 	// with the same hash, plus one, 0 for none. A map keyed by Style
 	// would link the hash Go makes for it, of each of its many fields,
 	// into every app.
 	ids  map[uint64]uint32
 	same []uint32
 	list []Style
+	// gens are the generations of the slots; free are the slots swept.
+	gens []uint16
+	free []uint32
+	// pinned are the slots of ids kept outside elements (a list's row
+	// styles), which sweep keeps.
+	pinned []bool
+	// grown counts the styles made since the last sweep, which sweeps
+	// once it passes next.
+	grown, next int
 	// resolved maps a style id, states and a direction to the id of the
 	// style with its states' styles merged over it, its logical sides
 	// made physical.
@@ -553,32 +568,134 @@ type styleTable struct {
 	logical bool
 }
 
+// An id's low styleSlotBits are its slot, the rest its generation.
+const (
+	styleSlotBits = 22
+	styleSlotMask = 1<<styleSlotBits - 1
+	styleGenMask  = 1<<(32-styleSlotBits) - 1
+	// styleSweepAt is the fewest styles made between sweeps.
+	styleSweepAt = 4096
+)
+
 func newStyleTable() styleTable {
 	var empty Style
-	return styleTable{ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []Style{empty}, resolved: map[uint64]uint32{}}
+	return styleTable{ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []Style{empty},
+		gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}}
 }
 
 // intern returns the id of s.
 func (t *styleTable) intern(s Style) uint32 {
 	h := s.hash()
-	for i := t.ids[h]; i != 0; i = t.same[i-1] {
-		if t.list[i-1] == s {
+	for i := t.ids[h]; i != 0; i = t.same[(i-1)&styleSlotMask] {
+		if t.list[(i-1)&styleSlotMask] == s {
 			return i - 1
 		}
 	}
-	id := uint32(len(t.list))
 	if !t.logical && s.anyLogical() {
 		t.logical = true
 	}
-	t.list = append(t.list, s)
-	t.same = append(t.same, t.ids[h])
+	var id uint32
+	if n := len(t.free); n > 0 {
+		slot := t.free[n-1]
+		t.free = t.free[:n-1]
+		t.gens[slot] = (t.gens[slot] + 1) & styleGenMask
+		id = slot | uint32(t.gens[slot])<<styleSlotBits
+		t.list[slot], t.same[slot], t.pinned[slot] = s, t.ids[h], false
+	} else {
+		id = uint32(len(t.list))
+		if id > styleSlotMask {
+			panic("ui: more than 4M distinct styles in a window")
+		}
+		t.list = append(t.list, s)
+		t.same = append(t.same, t.ids[h])
+		t.gens = append(t.gens, 0)
+		t.pinned = append(t.pinned, false)
+	}
 	t.ids[h] = id + 1
+	t.grown++
 	return id
+}
+
+// pin keeps the style of id through sweeps, for an id kept outside the
+// elements, which sweep does not see.
+func (t *styleTable) pin(id uint32) uint32 {
+	t.pinned[id&styleSlotMask] = true
+	return id
+}
+
+// sweepStyles frees the styles no element holds, between frames. The
+// inspector keeps the ids of the styles it edits, which it does not say:
+// its windows keep every style.
+func (e *engine) sweepStyles() {
+	if inspectorBuilt && e.insp != nil {
+		return
+	}
+	e.styles.sweep(func(keep func(uint32)) {
+		for i := range e.nodes {
+			n := &e.nodes[i]
+			keep(n.base)
+			keep(n.style)
+			keep(n.rstyle)
+		}
+	})
+}
+
+// due reports whether enough styles were made since the last sweep to
+// sweep again.
+func (t *styleTable) due() bool { return t.grown > t.next }
+
+// sweep frees the styles of the ids that neither an element (held, as
+// each calls with its ids) nor a pin holds, and the resolved styles of
+// those, between frames, when no id is held in a variable. It keeps the
+// table within twice the styles held, and the new styles made between
+// sweeps.
+func (t *styleTable) sweep(held func(keep func(id uint32))) {
+	live := make([]bool, len(t.list))
+	copy(live, t.pinned)
+	held(func(id uint32) {
+		if slot := id & styleSlotMask; slot < uint32(len(live)) && t.gens[slot] == uint16(id>>styleSlotBits) {
+			live[slot] = true
+		}
+	})
+	// A resolved style lives while what it was resolved from does and an
+	// element shows it.
+	alive := func(id uint32) bool {
+		slot := id & styleSlotMask
+		return live[slot] && t.gens[slot] == uint16(id>>styleSlotBits)
+	}
+	for k, r := range t.resolved {
+		if !alive(uint32(k>>9)) || !alive(r) {
+			delete(t.resolved, k)
+		}
+	}
+	free := make([]bool, len(t.list))
+	for _, slot := range t.free {
+		free[slot] = true
+	}
+	clear(t.ids)
+	n := 0
+	for slot := range t.list {
+		switch {
+		case free[slot]:
+			continue
+		case !live[slot]:
+			t.list[slot] = Style{} // drops what it points to
+			t.free = append(t.free, uint32(slot))
+			continue
+		}
+		n++
+		h := t.list[slot].hash()
+		t.same[slot] = t.ids[h]
+		t.ids[h] = uint32(slot) | uint32(t.gens[slot])<<styleSlotBits + 1
+	}
+	t.grown, t.next = 0, max(styleSweepAt, n)
 }
 
 // hash returns a hash of the fields of s that tell styles apart most
 // often: equal styles hash the same, and the few that differ only in
 // other fields share a hash, which the style table compares them under.
+// Colors hash with what they name: a color of Palette or a pair of
+// LightDark, whose R, G, B and A are not their colors.
 func (s *Style) hash() uint64 {
 	o, _ := s.Opacity.Value()
 	floats := [...]float32{
@@ -598,11 +715,23 @@ func (s *Style) hash() uint64 {
 	}
 	for _, c := range colors {
 		h.add(uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24)
+		if t := c.Token(); t != 0 {
+			h.add(uint32(t))
+		} else if light, dark, ok := c.Pair(); ok {
+			h.add(colorWord(light))
+			h.add(colorWord(dark))
+		}
 	}
 	for _, p := range styles {
 		h.add(uint32(uintptr(unsafe.Pointer(p))))
 	}
 	return uint64(h)
+}
+
+// colorWord is a color in a word, for a hash: its R, G, B and A, or which
+// color of Palette it is.
+func colorWord(c style.Color) uint32 {
+	return uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24 ^ uint32(c.Token())*0x9e3779b1
 }
 
 // styleHash is FNV-1a over 32-bit words.
@@ -611,7 +740,7 @@ type styleHash uint64
 func (h *styleHash) add(v uint32) { *h = (*h ^ styleHash(v)) * 1099511628211 }
 
 // get returns the style of an id.
-func (t *styleTable) get(id uint32) *Style { return &t.list[id] }
+func (t *styleTable) get(id uint32) *Style { return &t.list[id&styleSlotMask] }
 
 // radii returns the radii of the element's corners, in DIPs, from the
 // top left clockwise: its Corners', or its Radius for each.
@@ -673,7 +802,7 @@ func (s *Style) physical(rtl bool) {
 // merged over it, its logical sides put where they go right to left (rtl)
 // or left to right.
 func (t *styleTable) resolve(id uint32, states uint8, rtl bool) uint32 {
-	s := &t.list[id]
+	s := &t.list[id&styleSlotMask]
 	logical := t.logical && s.anyLogical()
 	if (states == 0 || !s.hasStates(states)) && !logical {
 		return id

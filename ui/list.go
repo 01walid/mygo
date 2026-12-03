@@ -226,7 +226,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 func (l *ListElement[T, K]) setRowStyle(s Style) {
 	t := &l.c.e.styles
 	dim, focus := selectionStyles(l.selBg, l.selText)
-	l.styles = chosenStyles{t.intern(s), t.intern(s.With(dim)), t.intern(s.With(focus))}
+	l.styles = chosenStyles{t.pin(t.intern(s)), t.pin(t.intern(s.With(dim))), t.pin(t.intern(s.With(focus)))}
 	l.v.rowStyle = l.styles[0]
 }
 
