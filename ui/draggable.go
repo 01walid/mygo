@@ -139,7 +139,15 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 		if d.dragging || p == d.rest {
 			return
 		}
-		e.dragTo(id, d, p, Point{})
+		// Where the app sends it: going on at the speed it has.
+		e.dragTo(id, d, p, Point{}, true)
+	})
+	// Gone as the pointer drags it, it drags no more.
+	reactive.OnCleanup(func() {
+		if d.dragging && d.o.Dragging != nil {
+			d.o.Dragging.Set(false)
+		}
+		d.pressed, d.dragging = false, false
 	})
 	return el
 }
@@ -216,11 +224,12 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 		} else if d.o.Snap != nil {
 			to = d.axes(d.o.Snap(d.clamp(Point{Project(shown.X, v.X), Project(shown.Y, v.Y)})), shown)
 		}
+		e.dragTo(id, d, to, v, false)
+		d.set(to)
+		// After, so that an offset it sets is where it goes.
 		if dragged && d.o.OnDragEnd != nil {
 			d.o.OnDragEnd(v)
 		}
-		e.dragTo(id, d, to, v)
-		d.set(to)
 	}
 }
 
@@ -319,8 +328,9 @@ func (d *dragState) show(e *engine, id nodeID, p Point) {
 	e.markTree(id, dirtyPaint)
 }
 
-// dragTo sends id to rest at p, going at v.
-func (e *engine) dragTo(id nodeID, d *dragState, p, v Point) {
+// dragTo sends id to rest at p, going at v, or at the speed it has
+// going elsewhere with keep, as an offset the app sets as it flies.
+func (e *engine) dragTo(id nodeID, d *dragState, p, v Point, keep bool) {
 	d.rest = p
 	m := e.motionOf(id)
 	if e.reduceMotion || e.instant || e.n(id).flags&flagRemoved != 0 || !e.n(id).laid {
@@ -334,6 +344,9 @@ func (e *engine) dragTo(id nodeID, d *dragState, p, v Point) {
 		t = &track{}
 		t.jump([]float64{float64(d.x), float64(d.y)}, now)
 		m.tracks[propDrag] = t
+	} else if keep {
+		t.advance(now)
+		v = Point{float32(t.velocity[0]), float32(t.velocity[1])}
 	}
 	t.velocity[0], t.velocity[1] = float64(v.X), float64(v.Y)
 	t.to([]float64{float64(p.X), float64(p.Y)}, d.o.Animation, now)

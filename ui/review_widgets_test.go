@@ -269,3 +269,56 @@ func TestSplitGripRightToLeft(t *testing.T) {
 		t.Errorf("the handle at %v is not over the divider at %v", grip, div)
 	}
 }
+
+// Draggable: an offset OnDragEnd sets wins, one the app sets as the
+// element flies keeps its speed, and unmounted mid-drag it says it no
+// longer drags.
+func TestDraggableEndOrderVelocityUnmount(t *testing.T) {
+	offset := NewSignal(Point{})
+	clicks := 0
+	tt := dragTester(offset, DraggableOptions{OnDragEnd: func(Point) { offset.Set(Point{}) }}, &clicks)
+	tt.PressButton(Point{25, 25}, 0, 1)
+	tt.MoveTo(Point{40, 25})
+	tt.MoveTo(Point{75, 25})
+	tt.Advance(200 * time.Millisecond)
+	tt.ReleaseButton(Point{75, 25}, 0)
+	tt.Advance(2 * time.Second)
+	if offset.Peek() != (Point{}) {
+		t.Errorf("OnDragEnd set the offset to 0, it is %v", offset.Peek())
+	}
+
+	offset2 := NewSignal(Point{})
+	tt2 := dragTester(offset2, DraggableOptions{Snap: Nearest(Point{}, Point{X: 300})}, &clicks)
+	tt2.PressButton(Point{25, 25}, 0, 1)
+	for x := float32(30); x <= 120; x += 15 {
+		tt2.MoveTo(Point{x, 25})
+	}
+	tt2.ReleaseButton(Point{120, 25}, 0)
+	card := tt2.find("card")
+	tr := tt2.e.ext[card].motion.tracks[propDrag]
+	if tr == nil || tr.velocity[0] == 0 {
+		t.Fatal("no throw to follow")
+	}
+	offset2.Set(Point{200, 0})
+	if tr = tt2.e.ext[card].motion.tracks[propDrag]; tr == nil || tr.velocity[0] == 0 {
+		t.Error("an offset set as it flies stopped it dead")
+	}
+
+	on := NewSignal(true)
+	dragging := NewSignal(false)
+	tt3 := NewTester(func() {
+		Show(on, func() {
+			Box().Label("card").Style(Style{Width: 50, Height: 50}).Draggable(NewSignal(Point{}), DraggableOptions{Dragging: dragging})
+		})
+	}, 400, 200)
+	tt3.PressButton(Point{25, 25}, 0, 1)
+	tt3.MoveTo(Point{60, 25})
+	if !dragging.Peek() {
+		t.Fatal("not dragging")
+	}
+	on.Set(false)
+	tt3.Frame()
+	if dragging.Peek() {
+		t.Error("unmounted mid-drag, Dragging stays true")
+	}
+}
