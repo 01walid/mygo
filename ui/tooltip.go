@@ -56,6 +56,78 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	return el
 }
 
+// TooltipTruncated shows the element's text by it, as Tooltip does, only
+// while the layout cuts it: a label ending in "…" (Style.MaxLines), or text
+// on one line (Style.NoWrap) wider than its box. It is the text of the
+// element or of the texts inside it, as a button's label, which assistive
+// technology reads whole already:
+//
+//	ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
+//	ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true}).TooltipTruncated()
+func (el Element) TooltipTruncated() Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	if _, ok := e.tips.(*tipState); !ok {
+		newTips(el.c)
+	}
+	e.n(id).flags |= flagTip | flagHovers
+	e.x(id).tipCut = true
+	return el
+}
+
+// Truncated reports whether the last layout cut the element's text, or
+// the text inside it, as a button's label, that shows: ending it in "…"
+// (Style.MaxLines), or keeping it on one line (Style.NoWrap) wider than
+// its box. It is a query of the last frame, not read as a signal is:
+// TooltipTruncated shows the text whole while it is cut.
+func (el Element) Truncated() bool {
+	id := el.node()
+	return id != 0 && el.c.e.truncated(id)
+}
+
+// truncated reports whether the last layout cut the text of id, or of the
+// texts shown inside it.
+func (e *engine) truncated(id nodeID) bool {
+	n := e.n(id)
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+		return false
+	}
+	if n.kind == kindText {
+		l, _, r, _ := e.style(id).edges()
+		w := max(n.w-l-r, 0)
+		tl := e.shape(id, w)
+		return tl != nil && (tl.Truncated || tl.Params.NoWrap && tl.Width > w+0.5)
+	}
+	for c := n.first; c != 0; c = e.n(c).next {
+		if e.truncated(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// fullText returns the texts of id and of those inside it, joined by
+// spaces.
+func (e *engine) fullText(id nodeID) string {
+	n := e.n(id)
+	if n.kind == kindText {
+		return e.texts[id]
+	}
+	s := ""
+	for c := n.first; c != 0; c = e.n(c).next {
+		if t := e.fullText(c); t != "" {
+			if s != "" {
+				s += " "
+			}
+			s += t
+		}
+	}
+	return s
+}
+
 // TooltipBase gives anchor a tooltip without a look, as Element.Tooltip
 // does: text describes anchor to assistive technology, and shows by it as
 // Tooltip's tip does, which fn makes, styling the tip and filling it, each
@@ -135,7 +207,11 @@ func (t *tipState) delay() (time.Duration, time.Duration) {
 
 // tipped reports whether id has a tooltip.
 func (t *tipState) tipped(id nodeID) bool {
-	return id != 0 && t.e.n(id).flags&flagTip != 0 && t.e.ext[id] != nil && t.e.ext[id].desc != ""
+	if id == 0 || t.e.n(id).flags&flagTip == 0 {
+		return false
+	}
+	x := t.e.ext[id]
+	return x != nil && (x.desc != "" || x.tipCut && t.e.truncated(id))
 }
 
 func (t *tipState) update() {
@@ -217,7 +293,11 @@ func (t *tipState) show(id nodeID) {
 	if t.text == nil {
 		t.text = NewSignal("")
 	}
-	t.text.Set(e.ext[id].desc)
+	if s := e.ext[id].desc; s != "" {
+		t.text.Set(s)
+	} else {
+		t.text.Set(e.fullText(id))
+	}
 	c := t.c
 	look := t.looks[id]
 	c.pushLayer(&t.l, func(tip Element) {
