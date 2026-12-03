@@ -18,9 +18,30 @@ ui.Image(logo).Fit(ui.Contain).Style(ui.Style{Width: 64, Height: 64})
 ## Bitmaps
 
 `ui.NewBitmap` makes a bitmap of an `image.Image`, and `ui.DecodeBitmap`
-decodes PNG, JPEG or GIF (its first frame). Make bitmaps once, outside the
-view: converting an image is not free, and MyGo keeps a bitmap on the GPU
-as long as you use it. `Size` returns its pixel dimensions.
+decodes PNG, JPEG or GIF (its first frame), turning photos upright as
+their EXIF orientation says. Make bitmaps once, outside the view:
+converting an image is not free, and MyGo keeps a bitmap on the GPU as
+long as you use it. `Size` returns its pixel dimensions.
+
+WebP and BMP decode too once the app imports their decoders, which apps
+that show neither leave out of their binaries: `DecodeBitmap` decodes
+the formats registered with package `image`.
+
+```go
+import (
+	_ "golang.org/x/image/bmp"  // ui.DecodeBitmap decodes BMP
+	_ "golang.org/x/image/webp" // and WebP
+)
+```
+
+A bitmap shown much smaller than its pixels, as a photo in a thumbnail,
+draws from copies of it halved again and again, made as it first shows
+that small: as smooth as it is at its size, where a GPU sampling the
+whole picture would show only some of its pixels, which shimmer. For a
+list of thumbnails, `ui.DecodeBitmapScaled(data, maxSide)` keeps no more
+than the thumbnails' pixels. Once a bitmap has shown, `ReleasePixels`
+drops its pixels in memory, which the GPU holds, and makes them again
+when something needs them (see [Drawing](drawing.md)).
 
 `Update` shows another picture in a bitmap, for one that changes as video
 does. Of the same size, it reuses the bitmap's texture and repaints every
@@ -54,6 +75,22 @@ if err != nil {
 }
 tiles.Pixelated()
 ui.Image(tiles).Style(ui.Style{Width: 64, Height: 64}) // 16×16 pixels, each 4×4
+```
+
+## Textures
+
+`ui.Image` also shows a `*native.Texture`, an image a
+[native module](../native-modules.md#textures) draws into on the GPU, as
+a video's frames: the window shows each frame the module presents, with
+no copy through the CPU, painting the `Image` again and nothing else. A
+texture's size is its last frame's, which it has none of before the
+first, so size its `Image` with its style:
+
+```go
+tex := native.NewTexture()
+sub := player.Attach(tex)
+
+ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
 ```
 
 ## Fitting
@@ -124,7 +161,7 @@ if missing := svg.Unsupported(); len(missing) > 0 {
 
 `SVG.Image(w, h, current)` draws an SVG to an `*image.RGBA` outside a
 window, as for a menu icon. In `Draw` callbacks, `Painter.Image` draws a
-bitmap or an SVG, and `Painter.ImageRegion` draws a rectangle of a bitmap,
+bitmap, an SVG or a texture, and `Painter.ImageRegion` draws a rectangle of a bitmap,
 with optional `ui.ImageOptions{FlipX, FlipY, Tint}`.
 
 ## Pictures from the network

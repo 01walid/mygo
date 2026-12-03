@@ -11,18 +11,30 @@ import (
 	"math"
 	"sync/atomic"
 
+	"github.com/egoist/mygo/internal/imagesrc"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/svg"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/internal/texture"
 	"github.com/egoist/mygo/style"
 )
 
 // Bitmap is a raster image to show with Image. Make it once, outside the
 // view: converting an image is not free.
 type Bitmap struct {
+	imageMark
 	img       *scene.Image
 	w, h      int
 	pixelated bool
+	// levels are the bitmap halved again and again, made as it shows
+	// smaller, for drawing it smoothly: levels[k] is 2^(k+1) times
+	// smaller. fresh counts the levels made from the current picture;
+	// Update keeps the others to redo in place, so their textures stay
+	// too. released says ReleasePixels dropped the pixels of the picture
+	// and of the levels, which GPU renderers upload again from remake.
+	levels   []*scene.Image
+	fresh    int
+	released bool
 	// views are the Images showing it, which Update paints again;
 	// videoPix are the pixels a frame of video was converted into, and
 	// chroma the chroma of an I420 frame, interleaved as NV12's
@@ -66,7 +78,8 @@ func DecodeBitmap(data []byte) (*Bitmap, error) {
 func (b *Bitmap) Size() (w, h int) { return b.w, b.h }
 
 // Pixelated draws the bitmap's pixels as squares where it shows larger
-// than its size, as pixel art draws. It returns the bitmap.
+// than its size, as pixel art draws. Where it shows smaller, it is as
+// smooth as any. It returns the bitmap.
 func (b *Bitmap) Pixelated() *Bitmap {
 	b.pixelated = true
 	return b
@@ -76,6 +89,7 @@ func (b *Bitmap) Pixelated() *Bitmap {
 // size. Parse it once, outside the view, and show it with Icon, in the
 // color of the text, or with Image, in its own colors.
 type SVG struct {
+	imageMark
 	doc  *svg.Doc
 	id   uint64
 	w, h float32
@@ -223,11 +237,12 @@ const (
 	NaturalSize
 )
 
-// ImageSource is what Image shows: a *Bitmap or an *SVG.
-type ImageSource interface{ imageSize() (float32, float32) }
+// ImageSource is what Image shows: a *Bitmap, an *SVG in its own colors,
+// or a *native.Texture, which a native module draws into on the GPU.
+type ImageSource interface{ imagesrc.Source }
 
-func (b *Bitmap) imageSize() (float32, float32) { return float32(b.w), float32(b.h) }
-func (s *SVG) imageSize() (float32, float32)    { return s.w, s.h }
+// imageMark makes the types embedding it ImageSources.
+type imageMark = imagesrc.Mark
 
 // imageState is what an Image element shows.
 type imageState struct {
@@ -258,15 +273,19 @@ func (st *imageState) contentTransition(cm *contentMotion) {
 	}
 }
 
-// ImageValue is what Image takes: a *Bitmap or an *SVG, or a function,
-// signal or memo giving an ImageSource, which it follows.
+// ImageValue is what Image takes: a *Bitmap, an *SVG or a
+// *native.Texture, or a function, signal or memo giving an ImageSource,
+// which it follows.
 type ImageValue interface {
-	*Bitmap | *SVG | func() ImageSource | *Signal[ImageSource] | *Memo[ImageSource]
+	*Bitmap | *SVG | *texture.Texture | func() ImageSource | *Signal[ImageSource] | *Memo[ImageSource]
 }
 
-// Image returns an element showing a bitmap or an SVG in its own colors,
-// at its own size in DIPs unless its style sizes it, fitted as Fit says
-// (Contain by default).
+// Image returns an element showing a bitmap, an SVG in its own colors or
+// the frames a native module draws into a texture, at its own size in
+// DIPs unless its style sizes it, fitted as Fit says (Contain by
+// default). A texture's size is its last frame's, in pixels, as a
+// bitmap's: size its Image with its style, as it has none before its
+// first frame.
 //
 // Given a function, signal or memo of its source, it follows it, at the
 // size of the picture it shows unless its style sizes it, and a
@@ -310,6 +329,9 @@ func boundImage(src any) *ImageElement {
 		get = x
 	case interface{ Get() ImageSource }:
 		get = x.Get
+	case ImageSource: // a texture, which shows its frames as they come
+		st.src = x
+		return st.made()
 	}
 	follow(func() { src := get(); untracked(func() { st.set(src) }) })
 	return st.made()
@@ -405,11 +427,22 @@ func (st *imageState) view(src ImageSource) {
 
 // sizeOf returns the size of src, none for nil.
 func sizeOf(src ImageSource) [2]float32 {
-	if src == nil {
-		return [2]float32{}
+	switch s := src.(type) {
+	case *Bitmap:
+		if s != nil {
+			return [2]float32{float32(s.w), float32(s.h)}
+		}
+	case *SVG:
+		if s != nil {
+			return [2]float32{s.w, s.h}
+		}
+	case nil:
+	default:
+		if t := textureOn.Load(); t != nil {
+			return t.size(src)
+		}
 	}
-	w, h := src.imageSize()
-	return [2]float32{w, h}
+	return [2]float32{}
 }
 
 // ImageElement is an Image.
@@ -574,16 +607,36 @@ func fitIn(box Rect, w, h float32, fit Fit) Rect {
 	return Rect{box.X + (box.W-w)/2, box.Y + (box.H-h)/2, w, h}
 }
 
-// Image paints a bitmap or an SVG in its own colors in box, fitted as fit
-// says.
+// Image paints a bitmap, an SVG in its own colors or a texture's last
+// frame in box, fitted as fit says.
 func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 	switch s := src.(type) {
+	case nil:
+	default:
+		if t := textureOn.Load(); t != nil {
+			t.paint(p, src, box, fit)
+		}
 	case *Bitmap:
 		if s == nil || s.w == 0 || s.h == 0 {
 			return
 		}
-		dst := fitIn(box, float32(s.w), float32(s.h), fit)
-		p.image(s.img, box, dst, float32(s.w), float32(s.h), s.pixelated)
+		iw, ih := float32(s.w), float32(s.h)
+		dst := fitIn(box, iw, ih, fit)
+		img, pixelated := s.img, s.pixelated
+		if d := p.snap(dst); d.W > 0 && d.H > 0 {
+			// Far smaller than its pixels, a level of it, as smooth; any
+			// smaller than its pixels, smooth, not pixelated.
+			shrink := min(iw/d.W, ih/d.H)
+			if shrink > 1 {
+				pixelated = false
+			}
+			if shrink >= 2 {
+				img = s.smaller(shrink)
+				iw *= float32(img.W) / float32(s.img.W)
+				ih *= float32(img.H) / float32(s.img.H)
+			}
+		}
+		p.image(img, box, dst, iw, ih, pixelated)
 	case *SVG:
 		if s == nil || s.w <= 0 || s.h <= 0 {
 			return
@@ -701,7 +754,18 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 	if d.W <= 0 || d.H <= 0 {
 		return
 	}
+	// Far smaller than its pixels, a level of the bitmap, as smooth.
+	img, pixelated := b.img, b.pixelated
 	sr := scene.Rect{X: src.X, Y: src.Y, W: src.W, H: src.H}
+	if shrink := min(src.W/d.W, src.H/d.H); shrink > 1 {
+		pixelated = false
+		if shrink >= 2 {
+			img = b.smaller(shrink)
+			// Pixels of the bitmap to those of the level shown.
+			kx, ky := float32(img.W)/float32(b.img.W), float32(img.H)/float32(b.img.H)
+			sr = scene.Rect{X: src.X * kx, Y: src.Y * ky, W: src.W * kx, H: src.H * ky}
+		}
+	}
 	var tint scene.Color
 	if len(opts) > 0 {
 		o := opts[0]
@@ -715,7 +779,7 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 			tint = sceneColor(p.e.theme.Resolve(o.Tint))
 		}
 	}
-	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: b.img, Src: sr, Color: tint, Pixelated: b.pixelated})
+	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: img, Src: sr, Color: tint, Pixelated: pixelated})
 }
 
 // ImageOptions say how ImageRegion draws a part of a bitmap.

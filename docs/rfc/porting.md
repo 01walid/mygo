@@ -690,8 +690,8 @@ measured no smaller, so it keeps them inline.
 Left: `Blur` in transitions (and so
 TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);
 a cached subtree drawn at its pose's scale;
-WebP and BMP in `DecodeBitmap` (they would grow every app that decodes);
-a bitmap's smaller levels; the paths' spill into CPU layers past the
+WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
+an app imports their decoders, as docs/ui/image.md says); the paths' spill into CPU layers past the
 atlas (paths draw in tiles of it); wide colors drawn only inside a
 layer switch no window to a wide gamut. Effect layers in steps of 64
 pixels came later (see "The last of markdown and the rich text
@@ -768,8 +768,8 @@ once NewWindow returned (#1053). Tester: `SetTitleBar`, `WindowDrags`,
 `TitleBarDoubleClicks`, `MaximizeButton`, `DragRegionAt`, `DragFiles`,
 `DropFiles`, `DragData`, `DropData`, `DataDrag`, `FinishDataDrag`,
 `Touch`, `SetNativeGlass`. Examples back: `embed-webview`, `drag-drop`,
-`native-module`'s app (without the motion module's GPU texture, which
-`Image` does not show yet).
+`native-module`'s app (its motion module's GPU texture came back with
+"Images, charts and the rest" below).
 
 Ported since, accessibility, menus and the bases without a look. Engine
 additions: `Element.IgnoreInput` (the pointer and the keys pass a
@@ -850,7 +850,7 @@ by a 16 KB page; a `[]*VideoPlayer` field of the engine had linked the
 players' methods, as the engine's type goes in interfaces, and is an
 `any` now. examples/hello 9,902,786, unchanged.
 
-Left of it: what phones' touch still lacks (below); rows a list drags
+Rows a list drags
 out and drags scrolling the containers they near came with the
 collections' rest (below). internal/e2e's tests and its
 harness are back (docs/rfc/removed-tests.md lists what they skip).
@@ -1133,8 +1133,7 @@ Reduce Motion for the fade came later: see "The last of markdown and
 the rich text editor"); a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
-combobox's states for assistive technology; netimage's EXIF
-orientation; the CPU layers the old atlas spilled into (paths larger than
+combobox's states for assistive technology; the CPU layers the old atlas spilled into (paths larger than
 the atlas draw in tiles of it).
 
 Left of the collections: dragging rows out, reordering a `Table` or a
@@ -1679,9 +1678,9 @@ sight showing it; `mygo.KeepState` of signals (internal/keepstate reads
 and writes what a `Signal` holds), `examples/mobile`'s again; the
 TimePicker's 12-hour clock of the user's region.
 
-Left of them: the wide gamut, and `Bitmap.ReleasePixels`. The router's
-system stack and its gestures going back are ported (see "Phones'
-navigation" below).
+The wide gamut and `Bitmap.ReleasePixels` came with "Drawing, element
+effects and masks" above. The router's system stack and its gestures
+going back are ported (see "Phones' navigation" below).
 
 To port, in waves:
 

@@ -1025,14 +1025,14 @@ func videoDuration(d time.Duration) time.Duration {
 // thread.
 func (b *Bitmap) Update(img image.Image) {
 	s := scene.NewImage(img)
-	b.remake, b.source = nil, nil // its pixels are its own from now on
+	b.keepPixels() // its pixels are its own from now on
 	if s.W == b.img.W && s.H == b.img.H && b.img.Surface == nil && b.img.Scene == nil {
 		b.img.Pix = s.Pix
-		b.img.Restore, b.img.Dropped = nil, nil
 		b.img.Changed()
 	} else {
 		b.img = s
 		b.w, b.h = s.W, s.H
+		b.levels = nil
 	}
 	b.repaint()
 }
@@ -1042,11 +1042,11 @@ func (b *Bitmap) Update(img image.Image) {
 // that need pixels convert it (Picture.RGBA), into a buffer the bitmap
 // keeps for the next frame.
 func (b *Bitmap) showPicture(pic media.Picture) {
-	b.remake, b.source = nil, nil
+	b.keepPixels()
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)
-		b.img, b.w, b.h = img, pic.W, pic.H
+		b.img, b.w, b.h, b.levels = img, pic.W, pic.H, nil
 	}
 	img.Surface = pic.Surface
 	if img.Pix != nil {

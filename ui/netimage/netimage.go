@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"image/draw"
 	_ "image/gif"  // pictures
 	_ "image/jpeg" // pictures
 	_ "image/png"  // pictures
@@ -446,10 +445,11 @@ func safeDecode(data []byte, side int) (src ui.ImageSource, size int64, err erro
 	return decode(data, side)
 }
 
-// decode makes the bitmap, no larger than side pixels a side: on this
+// decode makes the bitmap, no larger than side pixels a side and upright
+// as a photo's EXIF orientation says (ui.DecodeBitmapScaled): on this
 // goroutine, off the main thread.
 func decode(data []byte, side int) (ui.ImageSource, int64, error) {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	b, err := ui.DecodeBitmapScaled(data, side)
 	if err != nil {
 		// An SVG, which has no pixels to scale.
 		s, serr := ui.ParseSVG(data)
@@ -458,56 +458,8 @@ func decode(data []byte, side int) (ui.ImageSource, int64, error) {
 		}
 		return s, int64(len(data)), nil
 	}
-	b := ui.NewBitmap(shrink(img, side))
 	w, h := b.Size()
 	return b, int64(w) * int64(h) * 4, nil
-}
-
-// shrink returns img no larger than side pixels a side, each pixel the
-// average of those it covers.
-func shrink(img image.Image, side int) image.Image {
-	r := img.Bounds()
-	sw, sh := r.Dx(), r.Dy()
-	if side <= 0 || sw <= side && sh <= side {
-		return img
-	}
-	w, h := side, side
-	if sw > sh {
-		h = max(sh*side/sw, 1)
-	} else {
-		w = max(sw*side/sh, 1)
-	}
-	src := image.NewNRGBA(r)
-	draw.Draw(src, r, img, r.Min, draw.Src)
-	out := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		y0, y1 := y*sh/h, max((y+1)*sh/h, y*sh/h+1)
-		for x := range w {
-			x0, x1 := x*sw/w, max((x+1)*sw/w, x*sw/w+1)
-			// Averaged premultiplied, so that clear pixels add no color.
-			var sum [4]int
-			for sy := y0; sy < y1; sy++ {
-				row := src.Pix[sy*src.Stride:]
-				for sx := x0; sx < x1; sx++ {
-					p := row[sx*4 : sx*4+4]
-					a := int(p[3])
-					sum[0] += int(p[0]) * a
-					sum[1] += int(p[1]) * a
-					sum[2] += int(p[2]) * a
-					sum[3] += a
-				}
-			}
-			n := (x1 - x0) * (y1 - y0)
-			o := out.Pix[y*out.Stride+x*4:]
-			if sum[3] > 0 {
-				o[0] = byte(sum[0] / sum[3])
-				o[1] = byte(sum[1] / sum[3])
-				o[2] = byte(sum[2] / sum[3])
-			}
-			o[3] = byte((sum[3] + n/2) / n)
-		}
-	}
-	return out
 }
 
 // evictLocked lets go of the pictures shown longest ago, down to the limit, but
