@@ -164,7 +164,7 @@ c.SetTheme(&t)
 - `c.SetTheme(t)` 把窗口锁定为 `t`；`c.SetTheme(nil)` 恢复跟随系统外观。
 - `c.SetThemes(light, dark)` 以你自己的一对主题跟随系统的浅色/深色设置（`c.SetThemes(nil, nil)` 恢复默认值）。
 - `ui.Theme` 包含 `Dark`、17 种调色板颜色、`Radius`、`FontSize`、`Font` 和 `TooltipDelay`（默认 `0.6s`；为负时立即显示）。
-- 获得键盘焦点的控件会自动以 `Theme.Focus` 绘制焦点环。
+- 获得键盘焦点的控件会自动以 `Theme.Focus` 绘制焦点环，宽 `Theme.FocusRingWidth` 个 DIP（默认为 2），位于其边缘之外 `Theme.FocusRingOffset` 个 DIP（1）；元素自己的焦点环见[自定义控件](custom-widgets.md#焦点环和禁用外观)。
 
 `c.Preferences()`（在 `Draw` 中为 `p.Preferences()`）返回桌面的辅助功能偏好设置，窗口会实时跟踪它们：
 
@@ -185,6 +185,21 @@ ui.Effect(func() {
 
 不接收键盘输入的窗口以 `Theme.InactiveAccent` 绘制强调色（见[窗口](windows.md#活动隐藏和区域)）。
 
+### 视图局部的主题
+
+`ui.Themed(t)` 以主题 `t` 而不是窗口的主题显示它包含的内容：它是一个列，其中 `s.Palette` 的颜色按 `t` 解析，文本采用 `t` 的 `Font`、`FontSize` 和 `Text`，并绘制 `t` 的 `Background`，除非样式另有设置（`s.Transparent` 保留其后的内容）。创建其元素时 `c.Theme()` 返回 `t`，绘制时 `p.Theme()` 返回 `t`，从其中打开的浮层、菜单、工具提示、对话框和弹出框也采用 `t`。它接受 `*ui.Theme`，或给出主题的函数、信号或 memo，并跟随其变化；`nil` 沿用外围的主题。主题选择器可以并排预览两种外观：
+
+```go
+ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
+	for _, t := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		ui.Themed(t).Style(ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Radius: 8}).Children(func() {
+			ui.Text("Preview")
+			ui.Button("OK")
+		})
+	}
+})
+```
+
 ## 1.0 尚未提供
 
-单边边框和虚线边框、渐变以外的遮罩图像、`Corners`、`Shadows` 和 `ClipInset` 的过渡、按子树设置的 `ui.Themed`，以及主题辅助函数（`Spacing`、`Space`、`Rem`、`ScrollbarStyle`、`Inverse`、`FocusRingWidth`、`FocusRingOffset`）尚未进入 1.0。
+单边边框和虚线边框、渐变以外的遮罩图像、`Corners`、`Shadows` 和 `ClipInset` 的过渡，以及主题辅助函数（`Spacing`、`Space`、`Rem`、`ScrollbarStyle`、`Inverse`）尚未进入 1.0。

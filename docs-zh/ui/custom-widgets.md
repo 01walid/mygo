@@ -115,6 +115,24 @@ el := ui.Box().Measure(func(maxW, maxH float32) (w, h float32) {
 
 为自定义控件设置 [`Role`](accessibility.md#角色)、`Label` 以及 `Checked`/`Disabled` 状态，或者附加 `Element.Access` 和 `Element.AccessChildren` 提供更丰富的描述。用 `Focusable`、`OnClick`、`OnPointer`、`OnPointerMove`、`OnKey`、`OnKeyUp`、`OnScroll`、`OnHover` 和 `OnFocus` 处理输入（见[输入](input.md)）。
 
+## 焦点环和禁用外观
+
+可获得焦点的元素在焦点来自键盘时，围绕其方框绘制主题的焦点环。`FocusRing(false)` 关闭它，`FocusRingOffset(d)` 设置它在边缘之外多远，以 DIP 为单位（为负时画在内部），`FocusRingColor(c)` 用 `Theme.Focus` 以外的颜色绘制它。焦点环围绕自身一部分的控件关闭自己的焦点环，并在 `FocusVisible()` 报告焦点来自键盘时用 `p.FocusRing(r, radius)` 绘制一个：
+
+```go
+var pos float32 // 0 to 1
+knob := ui.Box().Style(track).Focusable().FocusRing(false)
+knob.Draw(func(p *ui.Painter, r ui.Rect) {
+	thumb := ui.Rect{X: r.X + pos*(r.W-r.H), Y: r.Y, W: r.H, H: r.H}
+	p.Fill(thumb, s.Palette.Accent, r.H/2)
+	if knob.FocusVisible() {
+		p.FocusRing(thumb, r.H/2)
+	}
+})
+```
+
+禁用的元素会淡化到其样式中 `Disabled` 的不透明度；`DimDisabled(false)` 让它保持不透明，供以自己的外观表示禁用的控件使用。
+
 ## 无外观的基础
 
 内置控件是加上了主题外观的基础：基础具有控件的行为、按键和辅助技术读取的内容，但没有自己的外观，如同 Base UI 的组件，因此你自己设计的控件与内置控件的行为一致。`ui.Button` 就是带背景、边框和文本的 `ui.ButtonBase`：
@@ -145,6 +163,4 @@ ui.ButtonBase().Label("Close").OnClick(close).
 
 状态通过样式显示：选中的标签页、勾选的方框或选中的选项为 `Checked`，菜单或选择器中高亮的项为 `Focused`，组合框中高亮的选项为 `Checked`（焦点留在其文本框中），无法使用的为 `Disabled`。
 
-## 1.0 尚未提供
-
-`FocusRing(false)`、`FocusRingOffset`、`FocusRingColor` 和 `DimDisabled(false)` 在 1.0 中尚未提供。`ui.ToggleBase` 和 `ui.RadioBase` 是无外观的切换按钮和单选按钮（[切换按钮](toggle.md#无外观)、[单选按钮](radio.md#无外观)）。
+`ui.ToggleBase` 和 `ui.RadioBase` 是无外观的切换按钮和单选按钮（[切换按钮](toggle.md#无外观)、[单选按钮](radio.md#无外观)）。

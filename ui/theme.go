@@ -38,10 +38,16 @@ type Theme struct {
 	Danger         style.Color
 	Warning        style.Color
 	Success        style.Color
-	// Selection highlights selected text, Focus rings the control with the
-	// keyboard focus.
-	Selection style.Color
-	Focus     style.Color
+	// Selection highlights selected text. Focus is the ring around the
+	// control with the keyboard focus, FocusRingWidth DIPs wide (2 by
+	// default; 0 is 2) and FocusRingOffset DIPs outside its edge (1 in
+	// LightTheme and DarkTheme): 0 puts the ring on the edge, and a
+	// negative offset inside it. Element.FocusRingOffset and
+	// Element.FocusRingColor change them for one element.
+	Selection       style.Color
+	Focus           style.Color
+	FocusRingWidth  float32
+	FocusRingOffset float32
 	// Scrollbar colors the thumbs of scroll bars.
 	Scrollbar style.Color
 	// Radius rounds the corners of controls, FontSize sizes text, and Font
@@ -108,53 +114,57 @@ func defaultFontSize() float32 {
 // LightTheme returns the theme of a light appearance.
 func LightTheme() *Theme {
 	return &Theme{
-		Background:     style.Hex("#ffffff"),
-		Surface:        style.Hex("#f4f4f5"),
-		SurfaceHover:   style.Hex("#e9e9ec"),
-		SurfacePressed: style.Hex("#dddde1"),
-		Border:         style.Hex("#d9d9de"),
-		Text:           style.Hex("#18181b"),
-		TextMuted:      style.Hex("#71717a"),
-		Accent:         style.Hex("#2563eb"),
-		AccentHover:    style.Hex("#1d4ed8"),
-		AccentPressed:  style.Hex("#1e40af"),
-		AccentText:     style.Hex("#ffffff"),
-		InactiveAccent: style.Hex("#a1a1aa"),
-		Danger:         style.Hex("#dc2626"),
-		Warning:        style.Hex("#d97706"),
-		Success:        style.Hex("#16a34a"),
-		Selection:      style.RGBA(37, 99, 235, 0.25),
-		Focus:          style.RGBA(37, 99, 235, 0.55),
-		Scrollbar:      style.RGBA(0, 0, 0, 0.32),
-		Radius:         6,
-		FontSize:       defaultFontSize(),
+		Background:      style.Hex("#ffffff"),
+		Surface:         style.Hex("#f4f4f5"),
+		SurfaceHover:    style.Hex("#e9e9ec"),
+		SurfacePressed:  style.Hex("#dddde1"),
+		Border:          style.Hex("#d9d9de"),
+		Text:            style.Hex("#18181b"),
+		TextMuted:       style.Hex("#71717a"),
+		Accent:          style.Hex("#2563eb"),
+		AccentHover:     style.Hex("#1d4ed8"),
+		AccentPressed:   style.Hex("#1e40af"),
+		AccentText:      style.Hex("#ffffff"),
+		InactiveAccent:  style.Hex("#a1a1aa"),
+		Danger:          style.Hex("#dc2626"),
+		Warning:         style.Hex("#d97706"),
+		Success:         style.Hex("#16a34a"),
+		Selection:       style.RGBA(37, 99, 235, 0.25),
+		Focus:           style.RGBA(37, 99, 235, 0.55),
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		Scrollbar:       style.RGBA(0, 0, 0, 0.32),
+		Radius:          6,
+		FontSize:        defaultFontSize(),
 	}
 }
 
 // DarkTheme returns the theme of a dark appearance.
 func DarkTheme() *Theme {
 	return &Theme{
-		Dark:           true,
-		Background:     style.Hex("#18181b"),
-		Surface:        style.Hex("#27272a"),
-		SurfaceHover:   style.Hex("#323236"),
-		SurfacePressed: style.Hex("#3c3c41"),
-		Border:         style.Hex("#3f3f46"),
-		Text:           style.Hex("#f4f4f5"),
-		TextMuted:      style.Hex("#a1a1aa"),
-		Accent:         style.Hex("#3b82f6"),
-		AccentHover:    style.Hex("#60a5fa"),
-		AccentPressed:  style.Hex("#2563eb"),
-		AccentText:     style.Hex("#ffffff"),
-		InactiveAccent: style.Hex("#71717a"),
-		Danger:         style.Hex("#ef4444"),
-		Warning:        style.Hex("#f59e0b"),
-		Success:        style.Hex("#22c55e"),
-		Selection:      style.RGBA(59, 130, 246, 0.4),
-		Focus:          style.RGBA(96, 165, 250, 0.6),
-		Scrollbar:      style.RGBA(255, 255, 255, 0.35),
-		Radius:         6,
-		FontSize:       defaultFontSize(),
+		Dark:            true,
+		Background:      style.Hex("#18181b"),
+		Surface:         style.Hex("#27272a"),
+		SurfaceHover:    style.Hex("#323236"),
+		SurfacePressed:  style.Hex("#3c3c41"),
+		Border:          style.Hex("#3f3f46"),
+		Text:            style.Hex("#f4f4f5"),
+		TextMuted:       style.Hex("#a1a1aa"),
+		Accent:          style.Hex("#3b82f6"),
+		AccentHover:     style.Hex("#60a5fa"),
+		AccentPressed:   style.Hex("#2563eb"),
+		AccentText:      style.Hex("#ffffff"),
+		InactiveAccent:  style.Hex("#71717a"),
+		Danger:          style.Hex("#ef4444"),
+		Warning:         style.Hex("#f59e0b"),
+		Success:         style.Hex("#22c55e"),
+		Selection:       style.RGBA(59, 130, 246, 0.4),
+		Focus:           style.RGBA(96, 165, 250, 0.6),
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		Scrollbar:       style.RGBA(255, 255, 255, 0.35),
+		Radius:          6,
+		FontSize:        defaultFontSize(),
 	}
 }
 

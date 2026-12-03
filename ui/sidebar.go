@@ -220,7 +220,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 		e.x(head.id).widget = &sidebarSection{open: open}
 		hovered := NewSignal(false)
 		head.Children(func() {
-			Text(title).Style(Style{FontSize: max(e.theme.FontSize-1, 1), FontWeight: style.Semibold,
+			Text(title).Style(Style{FontSize: max(c.Theme().FontSize-1, 1), FontWeight: style.Semibold,
 				TextColor: style.Palette.TextMuted, Grow: 1, NoWrap: true})
 			if open != nil {
 				arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
@@ -311,7 +311,7 @@ func Badge[V StringValue](text V) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().badgeStyle)
 	el.Children(func() {
-		Text(text).Style(Style{FontSize: max(c.e.theme.FontSize-2, 1)})
+		Text(text).Style(Style{FontSize: max(c.Theme().FontSize-2, 1)})
 	})
 	return el
 }

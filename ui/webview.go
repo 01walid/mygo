@@ -360,6 +360,7 @@ func (w *webViews) place() {
 		shown = append(shown, we)
 	}
 	w.shown = shown
+	e.windowWebViews(list)
 	if slices.EqualFunc(list, w.placed, samePlacement) {
 		return
 	}

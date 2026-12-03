@@ -251,7 +251,10 @@ c.SetTheme(&t)
 - `ui.Theme` holds `Dark`, the 17 palette colors, `Radius`, `FontSize`,
   `Font` and `TooltipDelay` (default `0.6s`; negative shows immediately).
 - Keyboard-focused controls automatically draw a focus ring in
-  `Theme.Focus`.
+  `Theme.Focus`, `Theme.FocusRingWidth` DIPs wide (2 by default) and
+  `Theme.FocusRingOffset` DIPs outside their edge (1); see [Custom
+  widgets](custom-widgets.md#focus-rings-and-disabled-looks) for an
+  element's own.
 
 `c.Preferences()` (and `p.Preferences()` inside `Draw`) returns the
 desktop's accessibility preferences, which the window tracks live:
@@ -283,10 +286,32 @@ ui.Effect(func() {
 A window not taking the keyboard draws the accent in
 `Theme.InactiveAccent` (see [Windows](windows.md#active-hidden-and-region)).
 
+### Themes for part of a view
+
+`ui.Themed(t)` shows what it holds in the theme `t` rather than the
+window's: a column whose `s.Palette` colors resolve in `t`, whose texts
+take `t`'s `Font`, `FontSize` and `Text`, and which paints `t`'s
+`Background` unless styled otherwise (`s.Transparent` keeps what is
+behind it). `c.Theme()` returns `t` while its elements are made and
+`p.Theme()` while they paint, and the popovers, menus, tooltips, dialogs
+and popups opened from inside it take `t` too. It takes a `*ui.Theme`,
+or a function, signal or memo giving one, which it follows; `nil` keeps
+the theme around it. A theme picker previews both looks side by side:
+
+```go
+ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
+	for _, t := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		ui.Themed(t).Style(ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Radius: 8}).Children(func() {
+			ui.Text("Preview")
+			ui.Button("OK")
+		})
+	}
+})
+```
+
 ## Not yet in 1.0
 
 Per-side and dashed borders, mask images other than gradients,
-transitions of `Corners`, `Shadows` and `ClipInset`,
-per-subtree `ui.Themed`, and theme helpers (`Spacing`, `Space`, `Rem`,
-`ScrollbarStyle`, `Inverse`, `FocusRingWidth`, `FocusRingOffset`) are not
-yet in 1.0.
+transitions of `Corners`, `Shadows` and `ClipInset`, and theme helpers
+(`Spacing`, `Space`, `Rem`, `ScrollbarStyle`, `Inverse`) are not yet in
+1.0.

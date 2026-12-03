@@ -187,6 +187,9 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 user's formats, and `tt.SetPreferences(p)` the desktop's settings, each
 as the system would, for the signals of `c.WindowActive()`,
 `c.WindowHidden()`, `c.Region()` and `c.Preferences()`.
+`tt.SetZoom(z)` zooms the content as `c.SetZoom` does; the tester's
+coordinates stay the window's: `Find`, `ClickAt`, `MoveTo`, `Scroll`,
+`Access` and `TextInputState` are in its DIPs, `z` times the view's.
 
 ## Testing the built app
 
@@ -195,7 +198,3 @@ real windows, from another process, as an end-to-end test runner or an
 agent does, import the [automation plugin](../plugins/automation.md) into
 a test build: it reads the elements of every window by their labels or
 their `Element.Key`, acts on them, and drives the app over its socket.
-
-## Not yet in 1.0
-
-- `SetZoom`.

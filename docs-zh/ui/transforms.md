@@ -120,10 +120,13 @@ p.Transform(m, func() {
 
 ## 命中测试和渲染
 
-指针的命中测试会把窗口坐标逐级反向经过每个元素（及其祖先）的 `Pose`，因此单击和悬停会到达控件显示的位置。`Element.Bounds()` 返回元素经其自身和祖先的姿态移动后显示的方框，`Element.LayoutBounds()` 返回布局给它的方框。浮层、菜单和工具提示锚定在其锚点显示的位置，`ScrollIntoView` 和焦点也滚动到元素显示的位置。位于带姿态或缩放的面板中的 [Web 视图](web-view.md)，按自身尺寸排版页面，并随面板一起缩放。
+指针的命中测试会把窗口坐标逐级反向经过每个元素（及其祖先）的 `Pose`，因此单击和悬停会到达控件显示的位置。`Element.Bounds()` 返回元素经其自身和祖先的姿态移动后显示的方框，`Element.LayoutBounds()` 返回布局给它的方框。`Element.LocalToWindow(x, y)` 把元素方框中的一点（从其左上角算起）经这些姿态映射到窗口，`Element.WindowToLocal(x, y)` 把一点映射回来；姿态把元素压成一条线时 `ok` 为 false：
+
+```go
+x, y := card.LocalToWindow(0, 0) // the card's top left corner, where its pose shows it
+lx, ly, ok := card.WindowToLocal(x, y)
+```
+
+浮层、菜单和工具提示锚定在其锚点显示的位置，`ScrollIntoView` 和焦点也滚动到元素显示的位置。位于带姿态或缩放的面板中的 [Web 视图](web-view.md)，按自身尺寸排版页面，并随面板一起缩放。
 
 Metal、Direct3D 11、OpenGL、WebGL 2 和 CPU 渲染器都能绘制带姿态的元素和投影的 `Painter.Transform` 矩阵，并保持填充、边框、阴影、文本、路径、图像和效果清晰。
-
-## 1.0 尚未提供
-
-- `LocalToWindow` / `WindowToLocal` 辅助函数。

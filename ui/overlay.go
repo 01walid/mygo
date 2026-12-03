@@ -263,7 +263,7 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, true, func(back, panel Element) {
 		panel.Role(RoleAlertDialog).Label(title).Style(Style{MaxWidth: 420})
 		c.e.x(panel.id).desc = message
-		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.e.theme.FontSize + 2})
+		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.Theme().FontSize + 2})
 		if message != "" {
 			Text(message).Style(Style{TextColor: style.Palette.TextMuted})
 		}

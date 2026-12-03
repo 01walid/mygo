@@ -168,8 +168,11 @@ type nodeExt struct {
 	dir uint8
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
-	// desc describes the node to assistive technology, as its tooltip.
-	desc string
+	// desc describes the node to assistive technology, as its tooltip;
+	// tipCut shows the node's text as its tooltip while it is cut
+	// (Element.TooltipTruncated).
+	desc   string
+	tipCut bool
 	// virt lays out the children of a flagVirtual node.
 	virt virtualLayout
 	// What assistive technology reads of a row of a collection: its
@@ -238,6 +241,13 @@ type nodeExt struct {
 	// in is what fewer nodes do with input: hit tests, presses outside,
 	// focus leaving, observing (inputmore.go).
 	in *inputExt
+	// ring is how its focus ring shows (FocusRing, FocusRingOffset,
+	// FocusRingColor); undimmed keeps its opacity while it is disabled
+	// (DimDisabled(false)).
+	ring     *ringOpts
+	undimmed bool
+	// theme is the theme it and what is inside it show in (Themed).
+	theme *Theme
 }
 
 // propsTeller is what an element tells assistive technology of what the
@@ -493,6 +503,11 @@ func (e *engine) restyle(id nodeID) {
 		states |= e.insp.forced(id)
 	}
 	r := e.styles.resolve(n.style, states)
+	if states&stateDisabled != 0 {
+		if x := e.ext[id]; x != nil && x.undimmed {
+			r = e.undim(id, r, states)
+		}
+	}
 	if r == n.rstyle {
 		return
 	}

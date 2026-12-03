@@ -44,6 +44,9 @@ type engine struct {
 	lit, dim *Theme
 	dimOf    *Theme
 	inactive bool
+	// themed says a Themed was made, whose elements show in a theme of
+	// their own (themeOf).
+	themed bool
 	// follows is the default theme the window follows the desktop's
 	// preferences with, made from from for prefs.
 	follows struct {
@@ -236,6 +239,11 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// zoom is the content's zoom and the window's own size (zoom.go), nil
+	// until the view zooms; sizeSig is Context.Size's signal, nil until a
+	// view reads it.
+	zoom    *zoomState
+	sizeSig *reactive.Signal[Size]
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
@@ -553,7 +561,7 @@ func (e *engine) frame(now time.Time) {
 	if e.access {
 		t := e.accessTree()
 		e.liveRegions(t)
-		e.host.updateAccessibility(t)
+		e.host.updateAccessibility(e.windowAccess(t))
 	}
 	e.announcing = e.announcing[:0]
 	e.updateTextInput()
@@ -693,6 +701,12 @@ func (e *engine) handle(fn func()) {
 
 // Theme returns the window's theme.
 func (c *Context) Theme() *Theme {
+	if c.e.themed && c.parent != 0 {
+		// Inside a Themed, as its elements are made.
+		if t := c.e.scopedTheme(c.parent); t != nil {
+			return t
+		}
+	}
 	if c.e.lit != nil {
 		return c.e.lit
 	}
@@ -1096,6 +1110,63 @@ func (el Element) Bounds() Rect {
 		return el.c.e.shownBox(id)
 	}
 	return Rect{}
+}
+
+// LocalToWindow maps (x, y), a point of the element's box from its top
+// left corner, to the window, in DIPs, as the poses of the element and its
+// ancestors show it: where to put a popup at a point of a rotated canvas,
+// or what to click in a test. WindowToLocal maps back.
+func (el Element) LocalToWindow(x, y float32) (wx, wy float32) {
+	id := el.node()
+	if id == 0 {
+		return x, y
+	}
+	e := el.c.e
+	r := e.absRect(id)
+	x, y = r.X+x, r.Y+y
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
+			continue
+		}
+		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
+			x, y = m.Point(x, y)
+		}
+	}
+	return x, y
+}
+
+// WindowToLocal maps (x, y), a point of the window in DIPs, to the
+// element's box, from its top left corner, through the poses of it and
+// its ancestors, as pointer events reach it. ok is false where a pose
+// flattens the element to a line, which no point of the window maps back
+// to.
+func (el Element) WindowToLocal(x, y float32) (lx, ly float32, ok bool) {
+	id := el.node()
+	if id == 0 {
+		return x, y, true
+	}
+	e := el.c.e
+	var chain [32]nodeID
+	k := 0
+	for a := id; a != 0 && k < len(chain); a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) != 0 && e.n(a).kind != kindGroup {
+			chain[k] = a
+			k++
+		}
+	}
+	for i := k - 1; i >= 0; i-- {
+		m, posed := e.matrixOf(chain[i], e.absRect(chain[i]))
+		if !posed {
+			continue
+		}
+		inv, ok := m.Inverse()
+		if !ok {
+			return 0, 0, false
+		}
+		x, y = inv.Point(x, y)
+	}
+	r := e.absRect(id)
+	return x - r.X, y - r.Y, true
 }
 
 // LayoutBounds returns the element's box in the window, in DIPs, as the

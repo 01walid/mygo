@@ -20,7 +20,7 @@ func (e *engine) paint() {
 	defer e.markPainted()
 	cur, prev := e.cur, e.prev
 	s := e.scale
-	pw, ph := int(math.Ceil(float64(e.width*s))), int(math.Ceil(float64(e.height*s)))
+	pw, ph := e.pixels()
 	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	reuse := prev.Width == pw && prev.Height == ph && prev.Scale == s && gens == e.textGen && e.theme0 == e.theme
 	// A window whose system does not round its corners (Windows 10,
@@ -63,7 +63,12 @@ func (e *engine) paint() {
 			if inspectorBuilt {
 				saved = e.stats
 			}
-			e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+			if e.themed {
+				// The theme of the element it opened from (Themed).
+				e.withTheme(l.root, func() { e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true) })
+			} else {
+				e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+			}
 			if inspectorBuilt && l.flags&layerUncounted != 0 {
 				e.stats = saved
 			}
@@ -294,17 +299,21 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		return
 	}
 	box := Rect{x, y, n.w, n.h}
-	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
+	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
 	// pushed counts the clips it pushed: its collapsing's, its own.
 	pushed := 0
 	defer func() {
 		for ; pushed > 0; pushed-- {
 			p.popClip()
 		}
-		p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID
+		p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
 	}()
 	p.id = id
 	xe := e.ext[id]
+	if xe != nil && xe.theme != nil {
+		// A Themed's: it and what is inside it paint in its theme.
+		e.theme = xe.theme
+	}
 	// In a layer of its own (an Effect, Cache or Blur: effect.go), the
 	// element renders unposed, unclipped and opaque: the layer takes its
 	// pose, clip and opacity.
@@ -454,13 +463,10 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 	if r, ok := e.ext[id].widgetOf().(ringOwner); ok && r.ownRing() {
 		return // the text rings its link with the focus
 	}
-	const w, off = 2, 1
-	r := Rect{box.X - off - w, box.Y - off - w, box.W + 2*(off+w), box.H + 2*(off+w)}
-	radius := st.Radius
-	if radius > 0 {
-		radius += off + w
+	if x := e.ext[id]; x != nil && x.ring != nil && x.ring.hide {
+		return // the widget rings a part of itself (FocusRing(false))
 	}
-	p.fill(r, radius, style.Transparent, w, e.theme.Focus)
+	p.ringAround(id, box, st.radii())
 }
 
 // scrollbars paints the thumbs of a scroll container.
