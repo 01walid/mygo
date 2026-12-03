@@ -28,6 +28,11 @@ co.Trigger.Label("Details").Style(triggerStyle).Children(func() { ui.Text("Detai
 co.Panel(func(panel ui.Element) { ui.Text("…") })
 ```
 
+The content opens and closes with motion, growing in and collapsing out
+over 200 ms and moving what is below it (`Style.Collapse` in its `Enter`
+and `Exit`); where the desktop asks for less motion, it shows and hides
+at once.
+
 ## Accessibility
 
 Assistive technology sees a disclosure named by its label, expanded or

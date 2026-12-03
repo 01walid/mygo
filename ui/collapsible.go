@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -11,16 +13,25 @@ type collapsibleLooks struct{ collapsibleTrigger, collapsiblePanel, accordionSty
 
 var collapsibleLooksMade *collapsibleLooks
 
+// panelMotion opens and closes a panel, its room growing and shrinking
+// over 200 ms, at once where the desktop asks for less motion.
+var (
+	panelMotion = &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: EaseOut}}
+	collapsed   = &Style{Collapse: true}
+)
+
 func collapsibleLooksOf() *collapsibleLooks {
 	return looks(&collapsibleLooksMade, func() *collapsibleLooks {
 		return &collapsibleLooks{
 			collapsibleTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(4, 8, 4, 2), Radius: 6,
 				AlignSelf: style.Start, NoShrink: true, NoWrap: true, Hover: &Style{Background: style.Palette.SurfaceHover}},
-			collapsiblePanel: Style{Padding: style.Pad(4, 0, 4, 22), Gap: 8, NoShrink: true},
-			accordionStyle:   Style{Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip},
+			collapsiblePanel: Style{Padding: style.Pad(4, 0, 4, 22), Gap: 8, NoShrink: true,
+				Transition: panelMotion, Enter: collapsed, Exit: collapsed},
+			accordionStyle: Style{Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip},
 			accordionTrigger: Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(10, 12), NoShrink: true,
 				Hover: &Style{Background: style.Palette.SurfaceHover}},
-			accordionPanel: Style{Padding: style.Pad(0, 12, 12, 12), Gap: 8, NoShrink: true},
+			accordionPanel: Style{Padding: style.Pad(0, 12, 12, 12), Gap: 8, NoShrink: true,
+				Transition: panelMotion, Enter: collapsed, Exit: collapsed},
 			// accordionRule is the line between an accordion's sections.
 			accordionRule: Style{Height: 1, Background: style.Palette.Border, NoShrink: true},
 		}
@@ -54,7 +65,7 @@ func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, chi
 				if open.Peek() {
 					dir = chevronDown
 				}
-				p.Icon(navIcon(dir), r, style.Palette.TextMuted)
+				p.Icon(navIcon(c.e.along(arrow.id, dir)), r, style.Palette.TextMuted)
 			})
 			Effect(func() { open.Get(); arrow.Repaint() })
 		})

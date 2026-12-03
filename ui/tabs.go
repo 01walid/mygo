@@ -166,7 +166,7 @@ func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole)
 		if at < 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(cb.row.id, k.Key) {
 		case KeyRight, KeyDown:
 			cb.choose(at+1, 1, true)
 		case KeyLeft, KeyUp:

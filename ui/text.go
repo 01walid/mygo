@@ -157,14 +157,22 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if width < inf {
 		p.Width = width
 	}
-	switch ts.align {
-	case style.Center:
+	// Right to left, Start is the right of the element whatever its text
+	// reads, as in CSS, AppKit and GTK; left to right, a paragraph starts
+	// where its text does.
+	p.RTL = e.rtlAt(id)
+	switch {
+	case ts.align == style.Center:
 		p.Align = text.Center
-	case style.End:
+	case ts.align == style.End && p.RTL:
+		p.Align = text.Left
+	case ts.align == style.End:
 		p.Align = text.End
+	case p.RTL:
+		p.Align = text.Right
 	}
 	var l *text.Layout
-	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans {
+	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
 		// The same text in the same font: its shaping is kept, only its
 		// lines break again.
 		l = e.text.LayoutFrom(tc.l, p)

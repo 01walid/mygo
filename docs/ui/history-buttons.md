@@ -21,8 +21,11 @@ and border until hovered.
 The buttons complement the navigation shortcuts that `Router.View`
 registers automatically: Cmd+[ and Cmd+] on macOS, Alt+Left and
 Alt+Right elsewhere, and the back and forward buttons of a mouse or
-keyboard. A right-click history menu on the buttons is not yet in MyGo
-1.0.
+keyboard; right to left, Alt+Right goes back.
+
+A right-click on either button, or a long press on a phone, opens a menu
+of the pages to go to, the nearest first, up to 15, each named by its
+title (`r.Title`) or its path, as browsers' history buttons do.
 
 ## Accessibility
 

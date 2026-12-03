@@ -5,8 +5,8 @@ Read each at 53e31139c, port it to the 1.0 ui, and put it back.
 Back: package mygo's web view, untrusted, session, drag, flyout and fit
 tests and its content tests of what connects native UI to the window
 (webview_test.go, drag_test.go, content_test.go, …), and ui's own
-(ui/webview_test.go, ui/platform_test.go). TestWebViewRoundedScaled is
-back without the scale, until transforms are ported.
+(ui/webview_test.go, ui/platform_test.go), TestWebViewRoundedScaled
+with its scales (a panel's `Pose`).
 
 ## internal/e2e
 
@@ -24,7 +24,13 @@ and columns' counts, places and spans, levels, role descriptions,
 popups, sorting, busy, orientation, key shortcuts, autocomplete.
 
 They compile and vet on darwin, linux and windows; none of them was run
-in a desktop session yet.
+in a desktop session yet. With motion, gestures and right to left
+ported: TestReorderByDragging (`ListElement.Reorder`),
+TestDraggableByDragging, TestContentWindowPerspective (`Pose`'s
+`RotateY` and `Perspective`, `BackfaceHidden`),
+TestContentWindowTransitionBlur (`Blur` in an `Enter` style) and the
+scaled half of TestContentWindowWebViewRoundedScaled (a web view in a
+panel posed at half its size) are back too.
 
 Back with text and input (the shared selection, the Edit menu's
 commands, text inputs' context menus, `OnTextKey`, `TextBuffer`):
@@ -46,14 +52,7 @@ button's children presentational), and TestAccessControlsPopupSortSelected's
 
 Skipped, with what they need:
 
-- TestReorderByDragging: lists reordering by dragging.
-- TestDraggableByDragging: `Draggable`.
 - TestContentWindowInspector: the inspector of native UI.
-- TestContentWindowPerspective: 3D turns of elements (`RotateY`,
-  `Perspective`, `BackfaceHidden`).
-- TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
-- TestContentWindowWebViewRoundedScaled (the scaled half): web views in a
-  scaled panel.
 
 Left out of tests that are back: a List shown as a grid
 (TestAccessGrid on Linux), keys of elements outside
@@ -69,10 +68,11 @@ Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
 `ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (with the
 region, which a date input follows), TestContentFollowsPreferences,
 TestContentMenuRoles (its edit roles too, as text inputs take the Edit
-menu's commands), TestContentDuplicateKeyTellsWhere, TestContentMenuIcon
-and TestMenuIconSVGInADrawnMenu.
+menu's commands), TestContentDuplicateKeyTellsWhere, TestContentMenuIcon,
+TestMenuIconSVGInADrawnMenu, TestContentMenuRightToLeft and
+TestContentDirection (right to left; the direction checked by where a
+row lays a box out, as a view runs once).
 
 Skipped, with what they need:
 
 - TestContentInspector: the inspector of native UI.
-- TestContentMenuRightToLeft, TestContentDirection: right to left layout.

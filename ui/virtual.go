@@ -62,6 +62,10 @@ type vrow[T any, K comparable] struct {
 	// pass is the layout that last placed it, made the generation of the
 	// items it was made or kept from.
 	pass, made uint32
+	// at is where it was last placed in the view, as of the generation
+	// seen, for MoveAnimation.
+	at   float32
+	seen uint32
 }
 
 func (r *vrow[T, K]) index() int {
@@ -109,6 +113,9 @@ type virtual[T any, K comparable] struct {
 	sized func(w float32)
 	// selected reports whether the row of a key is chosen, following it.
 	selected func(K) bool
+	// move, when set, glides rows to their places as the items change
+	// (ListElement.MoveAnimation).
+	move *Animation
 	// rowStyle is the base style of a row's node, and role its role.
 	rowStyle uint32
 	role     AccessRole
@@ -373,7 +380,13 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 
 // put places row r at y in the view, h high.
 func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32) {
-	v.e.place(r.node, x0, y0+float32(y))
+	at := y0 + float32(y)
+	if v.move != nil && r.seen != 0 && r.seen != v.gen && r.at != at && v.e.motion != nil {
+		// The items changed: it glides from where it showed.
+		v.e.motion.slide(v.e, r.node, 0, r.at-at, *v.move)
+	}
+	r.at, r.seen = at, v.gen
+	v.e.place(r.node, x0, at)
 	v.e.arrange(r.node, v.w, h)
 }
 
@@ -899,7 +912,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 		if !in {
 			from = -1
 		}
-		to := ch.step(from, k.Key)
+		// Right to left, a grid's next item is to the left.
+		to := ch.step(from, ch.e.lineKey(ch.e.focused, k.Key))
 		if to == -1 {
 			if how == move {
 				return ch.typeAhead(k, cur, in)

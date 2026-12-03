@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,6 +33,47 @@ var (
 	tile      = ui.Style{Width: 56, Height: 40, Radius: 8, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true},
 		Hover: &ui.Style{Pose: s.Pose{Y: -4, Scale: 1.05}, Shadow: s.Shadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}}}
 )
+
+// The cards thrown, the tiles flying into a detail view, and the card
+// turning over.
+var (
+	flingTrack = ui.Style{Height: 110, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	flingCard  = ui.Style{Position: s.Absolute, Left: 16, Top: 24, Width: 90, Height: 60, Radius: 10, Background: s.Palette.Accent,
+		Align: s.Center, Justify: s.Center, Cursor: s.CursorGrab, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true}}
+	flingLifted  = flingCard.With(ui.Style{Pose: s.Pose{Scale: 1.06}, Cursor: s.CursorGrabbing})
+	flingSprings = []ui.Animation{ui.Smooth, ui.Snappy, ui.Bouncy}
+	onAccent     = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.Palette.AccentText}
+
+	tileSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12}}
+	tileStage  = ui.Style{Height: 190, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	tileFade   = &ui.Transition{Animation: tileSpring}
+	tilesView  = ui.Style{Position: s.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Direction: s.Horizontal, Padding: s.Pad(12), Gap: 12,
+		Transition: tileFade, Enter: &ui.Style{Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}}
+	detailView   = tilesView.With(ui.Style{Direction: s.Vertical, Gap: 10})
+	tileNames    = []string{"Ocean", "Forest", "Desert"}
+	tileHeadings = []string{"Ocean at dusk", "Forest in the rain", "Desert at noon"}
+
+	flipStage = ui.Style{Height: 150, Align: s.Center, Justify: s.Center}
+	flipCard  = ui.Style{Width: 200, Height: 120}
+	flipTurn  = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}
+	flipFront = ui.Style{Position: s.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
+		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.12)},
+		BackfaceHidden: true, Transition: flipTurn, Cursor: s.CursorPointer}
+	flipBack = flipFront.With(ui.Style{Background: s.Palette.Accent, BorderWidth: 0})
+)
+
+// tileMatch and tileTitle are what a tile and its title share with the
+// detail view (Transition.Match).
+type (
+	tileMatch struct{ i int }
+	tileTitle struct{ i int }
+)
+
+// shared returns the transition of what tile i shares with its detail
+// view: it flies from one to the other.
+func shared(id any) *ui.Transition {
+	return &ui.Transition{Animation: tileSpring, Match: id, Fly: true}
+}
 
 func (g *gallery) motion() {
 	ui.Text("Transitions move elements where the layout puts them, and in and out as they come and go, in frames that only paint.").Style(muted)
@@ -112,9 +154,92 @@ func (g *gallery) motion() {
 			})
 		},
 		func() {
-			card("Springs, keyframes, flings and shared elements", func() {
-				ui.Text("Springs that retarget, keyframe sequences, cards thrown and landing, tiles flying into a detail view, and cards turning over in 3D.").Style(small)
-				notYet("keyframes and timelines, Draggable, shared elements (Match, Fly), and turns in 3D")
+			card("Flings that land", func() {
+				ui.Text("Throw the card (Draggable): a spring takes over at the pointer's velocity, to the side the throw carries it to.").Style(small)
+				kind := ui.NewSignal(0)
+				ui.Segmented(kind, "Smooth", "Snappy", "Bouncy").Label("Spring").Style(ui.Style{AlignSelf: s.Start})
+				const travel = 200
+				offset := ui.NewSignal(ui.Point{})
+				ui.Box().Style(flingTrack).Children(func() {
+					ui.Dynamic(func() {
+						dragging := ui.NewSignal(false)
+						ui.Row().Style(func() ui.Style {
+							if dragging.Get() {
+								return flingLifted
+							}
+							return flingCard
+						}).Draggable(offset, ui.DraggableOptions{
+							Axis:      s.Horizontal,
+							Bounds:    &ui.Rect{W: travel},
+							Snap:      ui.Nearest(ui.Point{}, ui.Point{X: travel}),
+							Animation: flingSprings[kind.Get()],
+							Dragging:  dragging,
+						}).Children(func() { ui.Text("Throw me").Style(onAccent) })
+					})
+				})
+			})
+		},
+		func() {
+			card("Magic Move", func() {
+				ui.Text("A tile flies into its detail view from where it was, as the rest fades.").Style(small)
+				open := ui.NewSignal(-1)
+				ui.Box().Style(tileStage).Children(func() {
+					ui.Dynamic(func() {
+						i := open.Get()
+						if i < 0 {
+							ui.Row().Style(tilesView).Children(func() {
+								for i, col := range motionColors[:3] {
+									ui.Column().Style(ui.Style{Width: 80, Height: 80, Padding: s.Pad(8), Justify: s.End, Radius: 12, Background: col,
+										Cursor: s.CursorPointer, Transition: shared(tileMatch{i})}).
+										Label(tileNames[i]).OnClick(func() { open.Set(i) }).Children(func() {
+										ui.Text(tileNames[i]).Style(ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255),
+											Transition: shared(tileTitle{i})})
+									})
+								}
+							})
+							return
+						}
+						ui.Column().Style(detailView).Children(func() {
+							ui.Box().Style(ui.Style{Height: 110, Radius: 16, Background: motionColors[i], Transition: shared(tileMatch{i})})
+							ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+								ui.Text(tileHeadings[i]).Style(ui.Style{FontSize: 18, FontWeight: s.Bold, Grow: 1, Transition: shared(tileTitle{i})})
+								ui.Button("Close").OnClick(func() { open.Set(-1) })
+							})
+						})
+					})
+				})
+			})
+		},
+		func() {
+			card("Cards that turn over", func() {
+				ui.Text("Turned in 3D and seen in perspective, each face hides while it is turned away.").Style(small)
+				flipped := ui.NewSignal(false)
+				turn := func(face ui.Style, back float32) func() ui.Style {
+					return func() ui.Style {
+						t := back
+						if flipped.Get() {
+							t += 180
+						}
+						return face.With(ui.Style{Pose: s.Pose{RotateY: t, Perspective: 800}})
+					}
+				}
+				flip := func() { flipped.Set(!flipped.Peek()) }
+				ui.Box().Style(flipStage).Children(func() {
+					ui.Box().Style(flipCard).Children(func() {
+						ui.Column().Style(turn(flipFront, 0)).OnClick(flip).Children(func() {
+							ui.Text("Front").Style(ui.Style{FontWeight: s.Bold})
+							ui.Text("Click to turn over").Style(small)
+						})
+						ui.Column().Style(turn(flipBack, 180)).OnClick(flip).Children(func() {
+							ui.Text("Back").Style(ui.Style{FontWeight: s.Bold, TextColor: s.Palette.AccentText})
+						})
+					})
+				})
+			})
+		},
+		func() {
+			card("Keyframes and morphing titles", func() {
+				notYet("keyframe sequences and timelines, and a title morphing into a heading (ContentTransition.Morph)")
 			})
 		},
 	)

@@ -130,8 +130,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 		}
 	}
-	if len(e.announcing) > 0 {
-		t.Announcements = slices.Clone(e.announcing)
+	if len(e.announcing) > 0 || len(e.saidNow) > 0 {
+		// What the app announced, and the titles of pages as they show.
+		t.Announcements = append(slices.Clone(e.saidNow), e.announcing...)
 	}
 	var walk func(id nodeID, parent int, off bool)
 	walk = func(id nodeID, parent int, off bool) {
@@ -281,6 +282,13 @@ type accessEditor interface {
 	accessEdit(ev platform.SurfaceEvent)
 }
 
+// accessFocuser is a widget that takes assistive technology's focus its own
+// way, as a sidebar's item, which its sidebar chooses: accessFocus reports
+// whether it did.
+type accessFocuser interface {
+	accessFocus(e *engine, id nodeID) bool
+}
+
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
@@ -317,6 +325,11 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 	}
 	switch ev.Action {
 	case platform.AccessFocus:
+		if x != nil {
+			if f, ok := x.widget.(accessFocuser); ok && f.accessFocus(e, id) {
+				return
+			}
+		}
 		e.setFocus(id, true)
 		e.reveal(id)
 	case platform.AccessScrollIntoView:

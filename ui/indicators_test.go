@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -61,6 +62,43 @@ func TestStepper(t *testing.T) {
 	tt.Key(0, KeyEnd)
 	if n := accessNode(t, tt.Access(), platform.RoleStepper, "Copies"); n.Now != 3 || n.Max != 3 {
 		t.Errorf("for assistive technology: %+v", n)
+	}
+}
+
+// TestStepperRepeats steps again and again while an arrow is held, after a
+// pause, and stops as it is let go; assistive technology's press steps once.
+func TestStepperRepeats(t *testing.T) {
+	v := NewSignal(0.0)
+	tt := NewTester(func() { Stepper(v, 0, 100, 1).Label("Copies") }, 300, 100)
+	r, _ := tt.Find("Increment")
+	tt.PressButton(r.Center(), 0, 1)
+	if v.Peek() != 1 {
+		t.Fatalf("pressed: %v", v.Peek())
+	}
+	tt.Advance(300 * time.Millisecond)
+	if v.Peek() != 1 {
+		t.Fatalf("before the pause ends: %v", v.Peek())
+	}
+	tt.Advance(100 * time.Millisecond)
+	for range 3 {
+		tt.Advance(80 * time.Millisecond)
+	}
+	if v.Peek() != 5 {
+		t.Fatalf("held: %v", v.Peek())
+	}
+	tt.ReleaseButton(r.Center(), 0)
+	held := v.Peek()
+	tt.Advance(time.Second)
+	if v.Peek() != held {
+		t.Errorf("let go at %v, then %v", held, v.Peek())
+	}
+	if tt.FrameRequested() {
+		t.Error("frames are asked for once let go")
+	}
+	tt.e.accessAction(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(tt.find("Increment")), Action: platform.AccessPress})
+	tt.Frame()
+	if v.Peek() != held+1 {
+		t.Errorf("assistive technology's press: %v, after %v", v.Peek(), held)
 	}
 }
 

@@ -48,6 +48,24 @@ func (s *sidebarState) describe(n *platform.AccessNode) { n.States |= platform.A
 type sidebarItem struct {
 	id, label string
 	level     int
+	sb        *sidebarState
+}
+
+// accessFocus chooses the item, assistive technology focusing it, as the
+// keys would: its sidebar takes the focus for it.
+func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
+	if it.sb == nil {
+		return false
+	}
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if x := e.ext[p]; x != nil && x.widget == it.sb {
+			e.setFocus(p, true)
+			break
+		}
+	}
+	e.handle(func() { it.sb.selected.Set(it.id) })
+	e.reveal(id)
+	return true
 }
 
 func (it *sidebarItem) describe(n *platform.AccessNode) { n.Level = it.level }
@@ -214,7 +232,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 					if open.Peek() {
 						dir = chevronDown
 					}
-					p.Icon(navIcon(dir), r, style.Palette.TextMuted)
+					p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
 				})
 				Effect(func() { open.Get(); hovered.Get(); arrow.Repaint() })
 			}
@@ -256,6 +274,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 			}
 		}
 	}
+	it.sb = sb
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }

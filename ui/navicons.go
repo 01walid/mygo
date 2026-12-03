@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -59,8 +61,23 @@ func looks[T any](p **T, make func() *T) *T {
 func chevron(c *Context, dir navShape) Element {
 	el := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true, AlignSelf: style.Center})
 	e, id := c.e, el.id
-	el.Draw(func(p *Painter, r Rect) { p.Icon(navIcon(dir), r, e.textStyleOf(id).color) })
+	el.Draw(func(p *Painter, r Rect) { p.Icon(navIcon(e.along(id, dir)), r, e.textStyleOf(id).color) })
 	return el
+}
+
+// along returns the chevron dir as it points at id: right to left, the
+// one pointing to what comes next, or deeper, points left.
+func (e *engine) along(id nodeID, dir navShape) navShape {
+	if !e.rtlAt(id) {
+		return dir
+	}
+	switch dir {
+	case chevronLeft:
+		return chevronRight
+	case chevronRight:
+		return chevronLeft
+	}
+	return dir
 }
 
 // accessDescriber is the widget of an element that tells assistive
@@ -74,7 +91,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 	var walk func(nodeID)
 	walk = func(n nodeID) {
 		nd := e.n(n)
-		if nd.flags&flagHidden != 0 {
+		if nd.flags&flagHidden != 0 || len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, n) {
 			return
 		}
 		if n == id {

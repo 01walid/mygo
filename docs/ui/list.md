@@ -131,13 +131,36 @@ if _, last := list.Visible(); last >= n-1 {
 }
 ```
 
+## Moving rows
+
+`MoveAnimation(a)` makes the rows in view glide to their places as the items
+change, rather than jump there: a row whose place changed, as rows came, went
+or moved above it, shows where it showed and goes on from there. Scrolling is
+not animated.
+
+`Reorder(move)` lets the user drag rows to another place: the rows chosen
+when the row dragged is one of them, else that row. A line shows where they
+would go, a badge counts several, and the list scrolls while the pointer is
+near its top or bottom. `move` gets the rows' indexes, in order, and the index
+of the row they go before (the number of items for the end); `ui.MoveItems`
+moves the items so. With `SelectMany`, a press on a row chosen among several
+chooses it alone as it is released, so that dragging them keeps them:
+
+```go
+ui.List(tasks, Task.Key, taskRow).
+	SelectMany(chosen).
+	MoveAnimation(ui.Snappy).
+	Reorder(func(rows []int, to int) {
+		tasks.Set(ui.MoveItems(tasks.Peek(), rows, to))
+	})
+```
+
 ## Not yet in MyGo 1.0
 
 The following list features from pre-1.0 are not yet in MyGo 1.0: automatic
-end-following (`FollowEnd`, `FollowAnimation`), animated row moves
-(`MoveAnimation`), sticky section headers (`Header`), horizontal row scrolling
-(`RowWidth`, `ScrollWith`), dragging to reorder (`Reorder`) or drag rows out
-(`DragRows`, `DragLabel`), drag-to-select (`DragSelect`), scroll-end callbacks
+end-following (`FollowEnd`, `FollowAnimation`), sticky section headers
+(`Header`), horizontal row scrolling (`RowWidth`, `ScrollWith`), dragging rows
+out (`DragRows`, `DragLabel`), drag-to-select (`DragSelect`), scroll-end callbacks
 (`EndReached`, `NearEnd`), custom selection colors (`SelectionColor`), and
 right-click selection (`MenuKeepsSelection`).
 

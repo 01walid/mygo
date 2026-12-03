@@ -178,6 +178,7 @@ func atoi(s string) int {
 
 func TestRouterView(t *testing.T) {
 	r := NewRouter("/")
+	r.Transition = PageNone
 	var note string
 	made := 0
 	tt := NewTester(func() {
@@ -260,11 +261,22 @@ func TestRouterView(t *testing.T) {
 	if made != before {
 		t.Errorf("going through the history made %d pages, want those kept", made-before)
 	}
-	r.Go(-10)
-	tt.Frame()
+	// A right click lists the pages before, the nearest first.
+	tt.RightClick("Back")
+	if got := tt.Menu(); !slices.Equal(got, []string{"Note 2", "Note 1", "Home"}) {
+		t.Fatalf("the Back button's menu: %q", got)
+	}
+	if err := tt.ChooseMenuItem("Home"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("Welcome") || r.CanGoBack() {
 		t.Fatalf("back home: %q", tt.Texts())
 	}
+	tt.RightClick("Forward")
+	if got := tt.Menu(); !slices.Equal(got, []string{"Note 1", "Note 2", "Note 3"}) {
+		t.Fatalf("the Forward button's menu: %q", got)
+	}
+	tt.Key(0, KeyEscape)
 	acc := tt.Access()
 	if n := accessNode(t, acc, platform.RoleButton, "Back"); n.States&platform.AccessDisabled == 0 {
 		t.Error("Back is not disabled at the start of the history")
@@ -347,6 +359,7 @@ func TestRouterKeepsPages(t *testing.T) {
 
 func TestRouterFocus(t *testing.T) {
 	r := NewRouter("/")
+	r.Transition = PageNone // pages show at once, to click at once
 	name := NewSignal("")
 	tt := NewTester(func() {
 		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {

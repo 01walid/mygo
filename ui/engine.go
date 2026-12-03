@@ -89,6 +89,15 @@ type engine struct {
 	theme0  *Theme
 
 	hovered, pressed, focused nodeID
+	// pressTaken says a gesture took the press, which then clicks
+	// nothing (Draggable).
+	pressTaken bool
+	// inertRoots are elements in sight that take neither the pointer nor the
+	// keyboard, as a Router's page going away.
+	inertRoots []nodeID
+	// said are texts for assistive technology to read out, as a Router's
+	// page title, said those the last frame told it.
+	said, saidNow []string
 	// focusVisible says the focus came from the keyboard.
 	focusVisible bool
 	pointer      Point
@@ -140,6 +149,13 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// rtl lays the window out right to left; dirs counts the elements
+	// given a direction of their own, which an element's then reads.
+	rtl  bool
+	dirs int
+	// instant says the changes until the next frame is laid out go to
+	// their targets at once (Context.DisableAnimations).
+	instant bool
 	// prefs are the desktop's other settings (Preferences), and again
 	// the nodes whose drawings asked to paint in the next frame
 	// (Painter.RepaintNext).
@@ -184,7 +200,10 @@ type engine struct {
 	// presses beyond what elements do with them, as dragging values and
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
-	gesture                                                  pointerGesture
+	// matches are the elements with a Match, a *matchTable (match.go);
+	// inViews those telling whether they show, an *inViews (inview.go).
+	matches, inViews any
+	gesture          pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
@@ -442,6 +461,7 @@ func (e *engine) frame(now time.Time) {
 			e.layout()
 		}
 	}
+	e.instant = false
 	e.paint()
 	e.host.present(e.prev)
 	for _, fn := range e.framed {
@@ -449,6 +469,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	e.saidNow, e.said = e.said, nil
 	if e.access {
 		e.host.updateAccessibility(e.accessTree())
 	}
@@ -944,8 +965,18 @@ func (el Element) Repaint() {
 }
 
 // Bounds returns the element's box in the window, in DIPs, as last laid
-// out.
+// out and as the poses of it and its ancestors show it: the bounds of
+// what it shows. LayoutBounds is the box the layout gave it.
 func (el Element) Bounds() Rect {
+	if id := el.node(); id != 0 {
+		return el.c.e.shownBox(id)
+	}
+	return Rect{}
+}
+
+// LayoutBounds returns the element's box in the window, in DIPs, as the
+// layout gave it, before any pose moved it.
+func (el Element) LayoutBounds() Rect {
 	if id := el.node(); id != 0 {
 		return el.c.e.absRect(id)
 	}

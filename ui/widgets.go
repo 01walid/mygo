@@ -88,11 +88,13 @@ func Switch(on *Signal[bool], label string) Element {
 			}
 			return Style{}
 		})
+		// Right to left, it turns on to the left.
+		rtl := c.Direction() == RightToLeft
 		track.Children(func() {
 			knob := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Top: 2, Width: 14, Height: 14, Radius: 7,
 				Background: style.RGB(255, 255, 255), Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.25)}})
 			knob.Style(func() Style {
-				if on.Get() {
+				if on.Get() != rtl {
 					return Style{Left: 16}
 				}
 				return Style{Left: 2}
@@ -125,7 +127,13 @@ func ProgressBar[V FloatValue](value V) Element {
 	el.Draw(func(p *Painter, r Rect) {
 		f := float32(max(0, min(v, 1)))
 		if f > 0 {
-			p.Fill(Rect{r.X, r.Y, max(r.W*f, r.H), r.H}, style.Palette.Accent, r.H/2)
+			w := max(r.W*f, r.H)
+			x := r.X
+			if e.rtlAt(id) {
+				// Right to left, it fills from the right.
+				x = r.X + r.W - w
+			}
+			p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2)
 		}
 	})
 	bindFloat(value, func(f float64) {

@@ -428,13 +428,19 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	if len(m.items) == 0 {
 		return
 	}
-	r := e.absRect(id)
+	r := e.shownBox(id)
+	rtl := e.rtlAt(id)
 	if t.button {
 		p = Point{r.X, r.Y + r.H}
+		if rtl {
+			// Its top right corner, at the button's.
+			p.X = r.X + r.W
+		}
 	}
 	if !t.drawn && !e.drawnMenus {
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
+		pm.RightToLeft = rtl
 		if e.host.popupMenu(pm, p.X, p.Y, func(n int) {
 			if n >= 1 && n <= len(byID) && byID[n-1].onClick != nil && !byID[n-1].disabled {
 				e.handle(byID[n-1].onClick)
@@ -1077,11 +1083,11 @@ func (dm *drawnMenu) key(k KeyEvent) bool {
 		dm.setHi(dm.step(-1, 1), true)
 	case k.Key == KeyEnd || k.Key == KeyPageDown:
 		dm.setHi(dm.step(len(dm.m.items), -1), true)
-	case k.Key == KeyRight:
+	case dm.c.e.lineKey(dm.panel.id, k.Key) == KeyRight:
 		if hi >= 0 && dm.m.items[hi].sub != nil {
 			dm.activate(hi, true)
 		}
-	case k.Key == KeyLeft:
+	case dm.c.e.lineKey(dm.panel.id, k.Key) == KeyLeft:
 		if dm.parent != nil {
 			dm.close()
 		}

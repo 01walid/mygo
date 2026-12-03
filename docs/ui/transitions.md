@@ -50,6 +50,8 @@ link none of the animation engine.
   `ui.Bounce(ease)`, and `ui.CubicBezier(x1, y1, x2, y2)`).
 - **`Delay`**: holds a change for `Delay` before starting toward the new
   target.
+- **`Oklab`**: mixes colors on the way in Oklab rather than sRGB, so the
+  midpoints of two saturated colors keep their lightness and saturation.
 
 ```go
 var (
@@ -68,6 +70,15 @@ type Transition struct {
 	Animation Animation
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+
+	ExitDuration time.Duration
+	ExitEase     Easing
+	ExitDelay    time.Duration
+	AfterExits   bool
+
+	Match        any
+	Fly          bool
+	ScaleContent bool
 }
 ```
 
@@ -126,6 +137,42 @@ rendered while animating to `Exit`, taking no layout room, no pointer or
 keyboard input, and hidden from assistive technology; a `Dialog`'s
 backdrop fades automatically with its panel.
 
+- `Style.Collapse` in an `Enter` or `Exit` takes the element's room away
+  along its parent's direction, its content clipped rather than laid out
+  smaller, so it grows in and collapses out, moving its siblings; as a
+  style that changes, it opens and closes a panel.
+- `Style.Blur` blurs the element by that many DIPs, for an `Enter` or
+  `Exit` crossing through a blur.
+- `ExitDuration`, `ExitEase` and `ExitDelay` time the way out apart from
+  the way in (a negative `ExitDelay` does not wait for the animation's
+  `Delay`).
+- `AfterExits` holds an element appearing while siblings of it leave: it
+  takes its place unseen and comes in once they are gone, so its parent
+  shows one at a time.
+- `Element.ChildExit(v)` sends the children leaving the element to `v`
+  rather than to their own `Exit`, for a way out only known as they go:
+
+```go
+ui.Box().ChildExit(func() ui.Style {
+	return ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -40 * dir.Get()}}
+}).Children(step)
+```
+
+A row of a `For` whose key comes back while it leaves comes back from
+where it shows, and goes on to its place.
+
+## Shared elements (`Match`)
+
+`Match` gives an element an identity it shares with another, as a
+photo's thumbnail in a grid and the photo in its detail view: an element
+with a `Match` appearing where one with an equal `Match` showed in the
+frame before comes from there, from its box and in its look, even from
+another parent. `Fly` on both fades the new one in over the old one,
+which goes with it, fading out; `ScaleContent` shows the change of size
+by scaling the element laid out once, so its text keeps its lines. Use a
+type of your own for the identity, so it is no other's. A
+[router](navigation.md) with `PageMatch` lets pages' elements match.
+
 ## Content transitions
 
 `Element.ContentTransition` animates changes to a `ui.Text` or
@@ -147,12 +194,11 @@ snap immediately, and `ContentTransition` crossfades instead of rolling.
 `Colors`, `Opacity`, `Radius` and `Shadow` still animate smoothly so
 fades play in place. Frames are only requested while tracks are moving.
 
+`c.DisableAnimations()` has the changes made until the next frame go to
+their targets at once, transitions, router pages and all: for a change
+that should not show as motion, as restoring a window's state.
+
 ## Not yet in 1.0
 
-- Separate `Width`/`Height` flags (use `Size`), `Collapse` and `Blur` in
-  `Enter`/`Exit`, `ChildExit`, `AfterExits`, `ExitDuration` / `ExitEase`
-  / `ExitDelay`, and Oklab color mixing.
-- Shared-element transitions (`Match`, `Fly`, `ScaleContent`) and
-  `ContentTransition.Morph`.
-- Imperative `AnimateTo`, `Transitioning()`, `DisableAnimations`,
-  keyframes and timelines.
+- Separate `Width`/`Height` flags (use `Size`) and `ContentTransition.Morph`.
+- Imperative `AnimateTo`, `Transitioning()`, keyframes and timelines.

@@ -74,6 +74,21 @@ type Style struct {
 	// Pose moves, scales and turns the element and what is inside it
 	// where it paints, after layout, and where the pointer finds it.
 	Pose style.Pose
+	// BackfaceHidden hides the element, and takes it from the pointer,
+	// while its Pose turns its back to the viewer, as CSS's
+	// backface-visibility: hidden: the two faces of a card turning over,
+	// the back turned 180 degrees more than the front, show one at a time.
+	BackfaceHidden bool
+	// Collapse takes the element's room along its parent's direction
+	// away, its height in a column or its width in a row, its content
+	// clipped rather than laid out smaller: in an Enter or an Exit, it
+	// grows in and collapses out, moving its siblings, and changing, it
+	// opens and closes a panel, with a Transition.
+	Collapse bool
+	// Blur blurs the element and what is in it by that many DIPs, as an
+	// Enter or Exit crossing through a blur. Its code comes with
+	// transitions': it blurs in apps with a Transition.
+	Blur float32
 	// Cursor is the pointer's shape over the element.
 	Cursor style.Cursor
 
@@ -189,6 +204,9 @@ func (s Style) With(o Style) Style {
 	if o.Pose != (style.Pose{}) {
 		s.Pose = o.Pose
 	}
+	s.BackfaceHidden = s.BackfaceHidden || o.BackfaceHidden
+	s.Collapse = s.Collapse || o.Collapse
+	setF(&s.Blur, o.Blur)
 	if o.Cursor != 0 {
 		s.Cursor = o.Cursor
 	}
@@ -383,7 +401,7 @@ func styleDiff(a, b *Style) uint32 {
 		a.NoShrink != b.NoShrink || a.Align != b.Align || a.Justify != b.Justify ||
 		a.AlignSelf != b.AlignSelf || a.Position != b.Position || a.Top != b.Top ||
 		a.Right != b.Right || a.Bottom != b.Bottom || a.Left != b.Left || a.Overflow != b.Overflow ||
-		a.BorderWidth != b.BorderWidth {
+		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse {
 		d |= dirtyLayout | dirtyPaint
 	}
 	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
@@ -397,7 +415,8 @@ func styleDiff(a, b *Style) uint32 {
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
 		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
 		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
-		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset {
+		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
+		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur {
 		d |= dirtyPaint
 	}
 	return d

@@ -96,7 +96,56 @@ func TestContentWindowTransforms(t *testing.T) {
 // TestContentWindowPerspective exercises a real surface, its capture and
 // pointer delivery through a 3D turn seen in perspective.
 func TestContentWindowPerspective(t *testing.T) {
-	t.Skip("1.0: needs 3D turns of elements (RotateY, Perspective, BackfaceHidden)")
+	var clicks atomic.Int32
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 70, Top: 50, Width: 200, Height: 120,
+				Background: style.RGB(220, 30, 40), Pose: style.Pose{RotateY: 45, Perspective: 500}, BackfaceHidden: true}).
+				OnClick(func() { clicks.Add(1) })
+		})
+	}
+	// 28 DIPs right of its middle (170, 110): the turn brings its points
+	// 40 DIPs right of the middle there, give or take what perspective
+	// moves them, well inside it.
+	p := [2]float64{198, 110}
+	w := newWindow(t, mygo.WindowOptions{Title: "Perspective", Width: 340, Height: 240, Content: ui.View(view)})
+	eventually(t, "the window on screen", w.IsVisible)
+	if !click(w, p[0], p[1]) {
+		t.Skip("surface click automation unavailable")
+	}
+	eventually(t, "a click through perspective", func() bool { return clicks.Load() == 1 })
+	// Its far edge, 100 DIPs right of its middle before the turn, is at
+	// most 75 DIPs from it after: 250 is past it.
+	click(w, 250, 110)
+	mygo.RunOnMain(func() {})
+	if clicks.Load() != 1 {
+		t.Fatal("a click past the turned element's edge reached it")
+	}
+	scale := deviceScale(w)
+	deadline := time.Now().Add(wait.Guard)
+	for {
+		data, ok := surfaceOnScreen(w)
+		if !ok {
+			t.Skip("surface capture unavailable")
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := func(x, y float64) (uint32, uint32) {
+			r, g, _, _ := img.At(int(x*scale), int(y*scale)).RGBA()
+			return r >> 8, g >> 8
+		}
+		r, g := at(p[0], p[1])
+		or, og := at(262, 110)
+		if r > 180 && g < 70 && og > 200 && or > 200 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the turned element was not presented: inside %d %d, past its edge %d %d", r, g, or, og)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // TestContentWindowTransitionBlur presents an element entering through a
@@ -104,7 +153,52 @@ func TestContentWindowPerspective(t *testing.T) {
 // (TranslatePercent), on the real surface: drawn by the GPU where the
 // window has one.
 func TestContentWindowTransitionBlur(t *testing.T) {
-	t.Skip("1.0: needs Blur in an Enter style")
+	var frames atomic.Int32
+	show := ui.NewSignal(false)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).
+			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			// Made after the first frame, in a parent it showed, it
+			// enters, blurred for as long as the test looks.
+			ui.Show(show, func() {
+				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 170, Top: 120, Width: 80, Height: 40,
+					Pose:       style.Pose{XPercent: -50, YPercent: -50},
+					Background: style.RGB(220, 30, 40),
+					Transition: &ui.Transition{Animation: ui.Animation{Duration: time.Hour, Ease: ui.Linear}},
+					Enter:      &ui.Style{Opacity: style.Frac(1), Blur: 6}})
+			})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Transition blur", Width: 340, Height: 240, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	w.Update(func() { show.Set(true) })
+	scale := deviceScale(w)
+	deadline := time.Now().Add(wait.Guard)
+	for {
+		data, ok := surfaceOnScreen(w)
+		if !ok {
+			t.Skip("surface capture unavailable")
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := func(x, y float64) (uint32, uint32) {
+			r, g, _, _ := img.At(int(x*scale), int(y*scale)).RGBA()
+			return r >> 8, g >> 8
+		}
+		// Its middle where XPercent and YPercent center it, and red
+		// spread 4 DIPs beyond its right edge, at 210.
+		r, g := at(170, 120)
+		or, og := at(214, 120)
+		if r > 180 && g < 70 && or > og+20 && og < 240 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the blurred element was not presented: middle %d %d, beyond its edge %d %d", r, g, or, og)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // TestContentWindowGroupOpacity presents two boxes overlapping in a column

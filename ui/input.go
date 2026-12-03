@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
@@ -128,7 +129,7 @@ func (e *engine) hit(p Point) nodeID {
 
 func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
 		return 0
 	}
 	if x := e.ext[id]; x != nil && x.ignore {
@@ -136,9 +137,15 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	}
 	x, y := ox+n.x, oy+n.y
 	if n.kind != kindGroup {
+		if n.flags&flagPosed != 0 && e.backfaceAway(id) {
+			return 0
+		}
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
 		if st := e.style(id); st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
 			return 0 // what the clip hides takes no clicks
+		}
+		if cr, ok := e.collapsedClip(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
+			return 0
 		}
 	}
 	if n.kind == kindGroup {
@@ -446,6 +453,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		return
 	}
 	e.pressed = target
+	e.pressTaken = false
 	if button == 0 {
 		e.setState(target, statePressed, true)
 	}
@@ -491,7 +499,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		kind = PointerCancel
 	}
 	e.pointerTo(id, kind, p, button, 0)
-	if !canceled && button == 0 && e.absRect(id).Contains(e.unpose(id, p)) {
+	if !canceled && button == 0 && !e.pressTaken && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
 			e.handle(x.onClick)
 		}
@@ -646,7 +654,7 @@ func (e *engine) moveFocus(back bool) {
 // input taking the focus, its caret, as an editor as high as its lines
 // shows the line it is on rather than its last.
 func (e *engine) reveal(id nodeID) {
-	r := e.absRect(id)
+	r := e.shownBox(id)
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
 			var st platform.TextInputState
@@ -776,6 +784,11 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 // scrollBy scrolls a scroll container by (dx, dy), within its content.
 func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 	x := e.x(id)
+	if e.n(id).flags&flagMoving != 0 && x.motion != nil && x.motion.tracks[propScroll] != nil && !e.inFrame {
+		// The wheel, a finger or the keyboard takes over from a scroll
+		// on its way.
+		x.motion.tracks[propScroll] = nil
+	}
 	n := e.n(id)
 	sx := max(min(x.scrollX+dx, x.contentW-n.w), 0)
 	sy := max(min(x.scrollY+dy, x.contentH-n.h), 0)

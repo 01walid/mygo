@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -446,13 +447,17 @@ func TestWebViewPress(t *testing.T) {
 	}
 }
 
-// A rounded web view: the backend gets the page's corners and the size it
-// lays out at, and the page takes no press where its corners cut it off.
+// A rounded web view in a scaled panel: the backend gets the page's
+// corners and the size it lays out at, scaled as the panel is, and the
+// page takes no press where its corners cut it off.
 func TestWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
+	scale := ui.NewSignal(float32(1))
 	w, _, s := contentWindow(t, func() {
 		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160}).Children(func() {
+			ui.Box().Style(func() ui.Style {
+				return ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160, Pose: style.Pose{Scale: scale.Get()}}
+			}).Children(func() {
 				ui.Dynamic(func() {
 					if v := view.Get(); v != nil {
 						ui.WebView(v).Style(ui.Style{Grow: 1, Radius: 20})
@@ -467,19 +472,25 @@ func TestWebViewRoundedScaled(t *testing.T) {
 	}
 	fv := s.WebViews()[0]
 	w.Update(func() { view.Set(v) })
-	frame(s)
-	p := fv.Placement
-	if !fv.Shown || p.Width != 240 || p.Height != 160 || p.Radii != [4]float64{20, 20, 20, 20} {
-		t.Fatalf("placed %+v: want the page 240 by 160, its corners 20", p)
-	}
-	f := p.Frame
-	if s.WebViewAt(150, 100) != fv || s.WebViewAt(f.X+2, f.Y+2) != nil || s.WebViewAt(f.X+f.W-2, f.Y+f.H-2) != nil {
-		t.Error("the page takes the pointer outside its corners, or not inside them")
-	}
-	var pressed *fake.WebView
-	onMain(func() { pressed = s.Press(f.X+2, f.Y+f.H-2) })
-	if pressed != nil {
-		t.Error("a press in a corner cut off went to the page")
+	for _, k := range []float32{1, 0.9, 0.75, 0.6} {
+		w.Update(func() { scale.Set(k) })
+		frame(s)
+		p := fv.Placement
+		if !fv.Shown || p.Width != 240 || p.Height != 160 || p.Radii != [4]float64{20, 20, 20, 20} {
+			t.Fatalf("scaled %v: placed %+v: want the page 240 by 160, its corners 20", k, p)
+		}
+		if sx, sy := p.Scale(); math.Abs(sx-float64(k)) > 1e-2 || math.Abs(sy-float64(k)) > 1e-2 {
+			t.Errorf("scaled %v: the backend scales the page by %v, %v", k, sx, sy)
+		}
+		f := p.Frame
+		if s.WebViewAt(150, 100) != fv || s.WebViewAt(f.X+2, f.Y+2) != nil || s.WebViewAt(f.X+f.W-2, f.Y+f.H-2) != nil {
+			t.Errorf("scaled %v: the page takes the pointer outside its corners, or not inside them", k)
+		}
+		var pressed *fake.WebView
+		onMain(func() { pressed = s.Press(f.X+2, f.Y+f.H-2) })
+		if pressed != nil {
+			t.Errorf("scaled %v: a press in a corner cut off went to the page", k)
+		}
 	}
 }
 

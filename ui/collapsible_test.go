@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -182,4 +183,49 @@ func TestToolbar(t *testing.T) {
 		t.Error("the app's style of a button was lost")
 	}
 	accessNode(t, tt.Access(), platform.RoleToolbar, "Format")
+}
+
+// TestCollapsibleMoves opens and closes the panel over 200 ms, what is
+// below it moving down and back up, at once with less motion.
+func TestCollapsibleMoves(t *testing.T) {
+	open := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Collapsible("Advanced", open, func() {
+				Box().Style(Style{Height: 100})
+			})
+			Button("After")
+		})
+	}, 400, 400)
+	y := func() float32 { r, _ := tt.Find("After"); return r.Y }
+	closed := y()
+	open.Set(true)
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	mid := y()
+	tt.Advance(200 * time.Millisecond)
+	full := y()
+	if !(closed < mid && mid < full) || full-closed < 100 {
+		t.Fatalf("opening, After at %v, %v, %v", closed, mid, full)
+	}
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Error("frames are asked for once open")
+	}
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	if m := y(); !(closed < m && m < full) {
+		t.Errorf("closing, After at %v", m)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if y() != closed {
+		t.Errorf("closed, After at %v, not %v", y(), closed)
+	}
+	tt.SetReduceMotion(true)
+	open.Set(true)
+	tt.Frame()
+	if y() != full {
+		t.Errorf("with less motion, After at %v, not %v", y(), full)
+	}
 }

@@ -74,7 +74,10 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		h.preferences()
 		e.systemTheme()
 	}
-	conn.Changed = e.wake
+	conn.Changed = func() {
+		h.direction()
+		e.wake()
+	}
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
 		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
@@ -84,6 +87,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		if fn := e.regionChanged; fn != nil {
 			fn()
 		}
+		h.direction()
 	}
 	conn.ActiveChanged = h.activeChanged
 	conn.Capture = h.capture
@@ -97,6 +101,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	h.preferences()
 	h.activeChanged()
 	e.text.SetLanguage(h.locale())
+	h.direction()
 	go text.Shared().Preload()
 	if h.preparesGPU() {
 		prepareGPU(nil)
@@ -214,6 +219,14 @@ type windowHost struct {
 	// the sRGB gamut (see wideHold), until wideUntil.
 	wide      bool
 	wideUntil time.Time
+}
+
+// direction lays the window out in the direction of the app's language,
+// or the one MYGO_DIRECTION asks for (package mygo tells).
+func (h *windowHost) direction() {
+	if h.conn.RightToLeft != nil {
+		h.e.setDirection(h.conn.RightToLeft())
+	}
 }
 
 func (h *windowHost) locale() string {

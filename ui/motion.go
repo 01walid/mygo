@@ -29,6 +29,10 @@ type Animation struct {
 	// scale or a scroll. A Transition knows what it moves, and does not
 	// read it.
 	NonMotion bool
+	// Oklab mixes colors on the way in Oklab rather than sRGB: the
+	// midpoints of two saturated colors keep their lightness and
+	// saturation rather than going through a dull, darker middle.
+	Oklab bool
 }
 
 // Springs that settle without bouncing, with a little bounce, and with a
@@ -273,16 +277,17 @@ func CubicBezier(x1, y1, x2, y2 float32) Easing {
 	}
 }
 
-// maxChannels is the most numbers one track moves: a shadow's offset,
-// blur, spread and color.
-const maxChannels = 8
+// maxChannels is the most numbers one track moves: a pose's.
+const maxChannels = 14
 
 // track moves a few numbers together toward their targets, along one
 // curve or with one spring, as a color's four channels: what a property
 // of an element shows while it animates. It is retained on the node, and
 // stepped by the frames' times, never by the view.
 type track struct {
-	n                       int
+	n int
+	// oklab says the channels of colors are Oklab's.
+	oklab                   bool
 	value, velocity, target [maxChannels]float64
 	// at is the time value and velocity are of.
 	at     time.Time

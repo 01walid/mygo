@@ -48,7 +48,7 @@ func TestDevStateRoundTrip(t *testing.T) {
 	r := NewRouter("/")
 	tt := devTester(devView(r), nil)
 	r.Push("/notes")
-	tt.Frame()
+	tt.Advance(slideTime) // the page slides in
 	notes, ok := tt.Find("Notes")
 	if !ok {
 		t.Fatalf("no notes: %v", tt.Texts())

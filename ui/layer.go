@@ -310,9 +310,22 @@ func (e *engine) layoutLayer(l *layer) {
 	}
 	gap := l.place.Offset
 	var x, y float32
-	along := func(start, size, length, room float32) float32 {
+	// Right to left, a layer below or above what opens it starts at its
+	// right, as a context menu opens to the left of the pointer.
+	rtl := e.rtlAt(l.anchor)
+	along := func(start, size, length, room float32, mirror bool) float32 {
 		var v float32
-		switch l.place.Align {
+		align := l.place.Align
+		if mirror {
+			switch align {
+			case style.End:
+				align = style.Start
+			case style.Center:
+			default:
+				align = style.End
+			}
+		}
+		switch align {
 		case style.Center:
 			v = start + size/2 - length/2
 		case style.End:
@@ -340,7 +353,7 @@ func (e *engine) layoutLayer(l *layer) {
 		if side == SideTop {
 			y = a.Y - gap - h
 		}
-		x = along(a.X, a.W, w, e.layerWidth(l))
+		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
 	default:
 		right := e.layerWidth(l) - layerMargin - (a.X + a.W + gap)
 		left := a.X - gap - layerMargin
@@ -349,7 +362,7 @@ func (e *engine) layoutLayer(l *layer) {
 		} else if side == SideLeft && w > left && right > left {
 			side = SideRight
 		}
-		y = along(a.Y, a.H, h, e.height)
+		y = along(a.Y, a.H, h, e.height, false)
 		h = min(h, max(e.height-2*layerMargin, 0))
 		x = a.X + a.W + gap
 		if side == SideLeft {
@@ -388,7 +401,7 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		}
 		return Rect{}, e.n(l.root).laid
 	}
-	l.at = e.absRect(l.anchor)
+	l.at = e.shownBox(l.anchor)
 	return l.at, true
 }
 
@@ -449,7 +462,7 @@ func (e *engine) pressOutside(p Point) bool {
 			continue
 		}
 		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
-			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.absRect(l.anchor).Contains(p) {
+			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.shownBox(l.anchor).Contains(p) {
 			return false
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {
@@ -501,7 +514,7 @@ func (e *engine) focusOrder() []nodeID {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
+		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 || len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
 			// What is in a disabled element is too.
 			return
 		}

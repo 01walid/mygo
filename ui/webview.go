@@ -333,15 +333,29 @@ func (w *webViews) place() {
 		if b.Empty() || clip.Empty() {
 			continue
 		}
+		// In a posed element, as a panel scaled by half, the page shows
+		// where the poses move and scale its box, laid out at its own
+		// size: a picture of it, as the platform shows it.
+		lw, lh := b.W, b.H
+		posed := func(r Rect) Rect { return r }
+		if lb, sb := e.absRect(we.id), e.shownBox(we.id); lb != sb && lb.W > 0 && lb.H > 0 {
+			sx, sy := sb.W/lb.W, sb.H/lb.H
+			posed = func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
+		}
+		covers := e.covers(we.id, clip)
+		for i, c := range covers {
+			covers[i] = rectF(posed(Rect{float32(c.X), float32(c.Y), float32(c.W), float32(c.H)}))
+		}
+		b, clip = posed(b), posed(clip)
 		// On whole pixels, as the hole is.
 		s := e.scale
 		b = Rect{round(b.X*s) / s, round(b.Y*s) / s, round((b.X+b.W)*s)/s - round(b.X*s)/s, round((b.Y+b.H)*s)/s - round(b.Y*s)/s}
 		p := platform.WebViewPlacement{WebView: n, Frame: rectF(b), Clip: rectF(clip),
-			Width: float64(b.W), Height: float64(b.H), Opacity: float64(we.opacity)}
+			Width: float64(lw), Height: float64(lh), Opacity: float64(we.opacity)}
 		for i, r := range e.holeRadii(we.id, e.absRect(we.id), s) {
 			p.Radii[i] = float64(r / s)
 		}
-		p.Covers = e.covers(we.id, clip)
+		p.Covers = covers
 		list = append(list, p)
 		shown = append(shown, we)
 	}

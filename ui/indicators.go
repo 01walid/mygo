@@ -112,7 +112,7 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 		if k.Mods != 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyUp, KeyRight:
 			set(value.Peek() + step)
 		case KeyDown, KeyLeft:
@@ -139,13 +139,54 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 				}
 				return value.Get() > lo
 			}
-			arrow.OnClick(func() {
+			stepOnce := func() {
 				if up {
 					set(value.Peek() + step)
 				} else {
 					set(value.Peek() - step)
 				}
+			}
+			// A press steps at once, and again while it is held, after
+			// 400 ms every 80 ms, as AppKit's; assistive technology's
+			// press clicks it.
+			var stop func()
+			pressed := false
+			hold := func() {
+				if stop != nil {
+					stop()
+					stop = nil
+				}
+			}
+			var again func()
+			again = func() {
+				stepOnce()
+				stop = e.schedule(80*time.Millisecond, again)
+			}
+			arrow.OnPointer(func(p PointerEvent) {
+				switch p.Kind {
+				case PointerPress:
+					if p.Button != 0 {
+						return
+					}
+					pressed = true
+					e.setFocus(id, false)
+					stepOnce()
+					hold()
+					stop = e.schedule(400*time.Millisecond, again)
+				case PointerRelease, PointerCancel:
+					hold()
+					if n := e.n(arrow.id); p.Kind == PointerCancel || p.X < 0 || p.Y < 0 || p.X >= n.w || p.Y >= n.h {
+						pressed = false // no click follows
+					}
+				}
 			})
+			arrow.OnClick(func() {
+				if !pressed {
+					stepOnce()
+				}
+				pressed = false
+			})
+			OnCleanup(hold)
 			arrow.Draw(func(p *Painter, r Rect) {
 				dir, color := chevronDown, style.Palette.Text
 				if up {
@@ -269,7 +310,7 @@ func Rating(value *Signal[int], max int) Element {
 		if k.Mods != 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyRight, KeyUp:
 			set(value.Peek() + 1)
 		case KeyLeft, KeyDown:

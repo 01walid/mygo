@@ -173,6 +173,7 @@ func TestDemosWork(t *testing.T) {
 
 	tt = demoTester("history-buttons")
 	tt.Click("Notes")
+	tt.Advance(time.Second) // the page slides in
 	tt.Click("Ideas")
 	if !tt.HasText("The note “ideas”") {
 		t.Errorf("history-buttons: %q", tt.Texts())

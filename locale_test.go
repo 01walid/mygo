@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	// MyGo's own strings in the languages the tests show.
@@ -548,7 +549,25 @@ func TestCatalogsReadLocale(t *testing.T) {
 // TestContentDirection checks that native UI is laid out in the direction
 // of the language the app shows.
 func TestContentDirection(t *testing.T) {
-	t.Skip("1.0: needs right to left layout (Context.Direction)")
+	localeTest(t, []string{"en", "ar"}, "en-US")
+	var dir ui.Direction
+	var box ui.Element
+	_, _, s := contentWindow(t, func() {
+		dir = ui.Current().Direction()
+		ui.Row().Style(ui.Style{Width: style.Fill}).Children(func() {
+			box = ui.Box().Style(ui.Style{Width: 50, Height: 20})
+		})
+	})
+	var b ui.Rect
+	onMain(func() { b = box.Bounds() })
+	if dir != ui.LeftToRight || b.X != 0 {
+		t.Errorf("English is laid out %v, the box at %v", dir, b)
+	}
+	App.SetLocale("ar")
+	onMain(func() { s.Frame(); b = box.Bounds() })
+	if b.X != 250 {
+		t.Errorf("in Arabic, the box is at %v: want the row from the right", b)
+	}
 }
 
 // TestBackendTexts checks that the backends' own words (platform.Texts)

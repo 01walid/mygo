@@ -63,6 +63,33 @@ editor or document view) can reveal a specific line or caret rectangle.
 Virtualized lists also provide `ListElement.ScrollTo`,
 `ListElement.ScrollBy` and `ListElement.Reveal`.
 
+`Element.ScrollIntoView` scrolls the containers around an element to show
+it where its pose shows it, at `Align` (`s.Start` at their top,
+`s.Center` in their middle, `s.End` at their bottom, or as little as
+shows it whole), smoothly with an `Animation`:
+
+```go
+row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, Animation: &ui.Smooth})
+```
+
+## Scrolling from code
+
+`Element.ScrollTo(x, y)` scrolls a scroll container to `(x, y)` in its
+content, at once, or, given an animation, smoothly, in frames that only
+paint. The wheel, a finger or another `ScrollTo` takes over from a scroll
+on its way; while the desktop asks for less motion, it scrolls at once:
+
+```go
+var feed ui.Element
+ui.ScrollView().Ref(&feed).Children(posts)
+
+ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
+```
+
+`Element.InView` follows whether an element shows within the containers
+around it, to load what it shows as it nears or bring it in as it
+scrolls into view (see [Motion](motion.md#in-view-and-scrolling)).
+
 ## Pull to refresh
 
 On touch screens, `Element.PullToRefresh` adds pull-to-refresh to a
@@ -122,10 +149,9 @@ area and can scroll elements inside it into view.
 
 ## Not yet in 1.0
 
-- External `ScrollState` / `TrackScroll` and animated `ScrollTo` on
-  `ScrollView` (use `ListElement.ScrollTo` for virtualized lists).
-- `Sticky` elements, `ScrollIntoView` / `ScrollIntoViewOptions`, and
-  `ScrollSnap` / `SnapAlign`.
+- External `ScrollState` / `TrackScroll`, and animated scrolling of
+  virtualized lists.
+- `Sticky` elements and `ScrollSnap` / `SnapAlign`.
 - `ScrollbarStyle`, `ScrollbarInsets`, `Scrollbars(bool)`,
   `ScrollbarAxes`, `KeepScrollbars`, and `ui.Scrollbar` /
   `Painter.Scrollbar` helpers.

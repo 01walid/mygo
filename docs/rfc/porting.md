@@ -608,7 +608,8 @@ this frame; `Placement` is `TweenPlacement`; custom frame-by-frame
 motion is a `FrameLoop`, not `Painter.AnimationFrame` with the painter's
 time. A Canvas draws whole: the old regions drawn at a scale of their
 own, and canvases cached by a drawing, are left out, as no port needed
-them. Also left: `AnimateColor` and mixing in Oklab, `DisableAnimations`,
+them. Also left: `AnimateColor` (mixing in Oklab and `DisableAnimations` came
+with the motion port),
 the list's `FollowEnd` (chat-glow scrolls to its last message with
 `ScrollTo`). counter-native's release build grew by 96 bytes (8,700,994
 to 8,701,090: the frame's check of the nil loop hook, 48; the spring's
@@ -814,11 +815,8 @@ so that package ui does not import package mygo; `AttachTo` returns
 nothing and lasts as long as its component, its old anchors
 (`AttachEdgeMargin`, `AttachedAnchors`, `AttachedOrigin`) not yet back.
 
-Left of it: `Draggable` (an element moved by the pointer, with snapping
-and springs), which needs transforms and motion; web views in a transformed
-or scaled panel (the page laid out at its size and shown scaled); the
-drag label and count badge of rows a list drags out (`DragLabel`), drag
-to scroll near a container's edges, and lists reordering by dragging;
+Left of it: rows a list drags out (`DragRows`, with `DragLabel`), drag
+to scroll near the edges of containers other than a list reordering;
 what phones' touch still lacks (below). internal/e2e's tests and its
 harness are back (docs/rfc/removed-tests.md lists what they skip).
 
@@ -866,9 +864,63 @@ focused with `Focus`, not `AutoFocus`; `OnTextKey`, `TextSelection` and
 Left: scrolling while a drag selects near a container's edges; text
 shadows, strokes and wavy lines in `Style` (`Span` has them); elements
 inline in a text (a `Span`'s object is drawn by `DrawObjects`); the
-selection shown under a drawn menu opened from it; `TextInputBase` and
-`TextAreaBase`; `ShapeRichText` and `TextLayout`; password fields, dates
-and forms (wave 1 above).
+selection shown under a drawn menu opened from it; `ShapeRichText` and
+`TextLayout`.
+
+## Motion, gestures, navigation and right to left
+
+Ported. **Motion**: `Pose` gains `ScaleX`, `ScaleY`, `SkewX`, `SkewY`,
+`RotateX`, `RotateY`, `Z` and `Perspective` (4×4 matrices in the
+renderers and the pointer's unposing), and `Style` gains
+`BackfaceHidden`, `Collapse` (a track of the room taken along the
+parent's direction, its content clipped) and `Blur` (an effect painted
+through `motionEngine.blur`, so only apps with a `Transition` link
+it); `Transition` gains `ExitDuration`, `ExitEase`, `ExitDelay`,
+`AfterExits` (the node held unseen while siblings leave), `Match`,
+`Fly` and `ScaleContent` (the engine keeps the boxes and looks of the
+last frame's matched nodes, keyed); `Animation.Oklab`;
+`Context.DisableAnimations` (`engine.instant`, also `Context.Instant`);
+`Element.ChildExit`; a `For` row whose key comes back while it leaves
+revives where it shows (`motionEngine.revive`). Poses move `Bounds`
+(`LayoutBounds` is the layout's box), overlays' anchors, context menus
+and the focus's reveal; web views in a posed or scaled panel are laid
+out at their size and placed scaled (`WebViewPlacement` keeps the
+layout size). **Gestures**: `Element.Draggable(offset, DraggableOptions)`
+moves an element by a drag offset added to its matrix (a `propDrag`
+spring track, one binding per move, nothing laid out), with `Nearest`,
+`Project` and `Rubberband`; `OnDragEnd` replaces `DragEnded`, and
+`Dragging` the old `Dragging()`. `Element.InView` returns a
+`Reader[bool]`, told after frames that moved boxes;
+`Element.ScrollTo(x, y, anim)` scrolls on a `propScroll` track, and
+`Element.ScrollIntoView(ScrollIntoViewOptions)` aligns and animates.
+**Lists**: `ListElement.Reorder(move)` on the window's drag and drop
+(a `dragShower` value draws the line and the badge and scrolls near the
+list's edges), `ListElement.MoveAnimation` (rows glide from their last
+view position when the items' generation changes,
+`motionEngine.slide`), and `MoveItems`. **Navigation**:
+`Router.Transition` is a `PageTransition` (`PageAuto`, `PageFade`,
+`PageNone`, `PageMatch`) with `Router.Animation`: pages sit in frames
+of a stage the router poses and clips while they move; the page going
+away is inert (`engine.inertRoots`: no hits, focus or Tab); a page's title is
+announced as it shows (`engine.said` into the access tree's
+`Announcements`); the first router in a browser follows the tab's
+history in the URL's fragment (router_js.go); the history buttons'
+context menu of pages; a sidebar item is chosen as assistive technology
+focuses it (`accessFocuser`); collapsibles and accordions open and close
+with `Collapse`; a stepper repeats while held. **Right to left**:
+`Direction` (`LeftToRight`, `RightToLeft`), `Element.Direction`,
+`Context.Direction` and `Tester.SetDirection`; the window takes the
+app's direction (or `MYGO_DIRECTION`) from package mygo; flex children
+mirror, `Start` is the right for alignment and text (shaped with
+`text.Params.RTL`), sideways scrolling starts at the right, the
+vertical scroll bar goes left, `lineKey` swaps Left and Right for the
+widgets moving along the line, chevrons, sliders, progress bars and
+switches mirror, pages slide from the left, menus and popovers open at
+the start, and the inspector and the gallery have an RTL toggle.
+`dirs` counts the elements given a direction, so that apps without one
+pay a comparison per text and layout. Apps without a `Transition`,
+`Draggable` or `MoveAnimation` link none of the motion code; routers
+link it.
 
 ## Plugins and tools: glass, render, automation, devstate
 
@@ -1030,9 +1082,8 @@ orientation; the CPU layers the old atlas spilled into (paths larger than
 the atlas draw in tiles of it).
 
 Left of the collections, from the old `ListState`: following the end
-(`FollowEnd`, its animation), rows that glide as they move
-(`MoveAnimation`), sticky section headers, reordering and dragging rows
-out, drag to choose, a Table's cells chosen as a block (`CellSelect`),
+(`FollowEnd`, its animation), sticky section headers, dragging rows
+out, reordering a `Table` or a `GridView` by dragging, drag to choose, a Table's cells chosen as a block (`CellSelect`),
 its columns moved by dragging, sorting by several columns, frozen and
 virtual columns, header and cell menus, the right-click that chooses,
 editable text in rows, and horizontal scrolling. Rows that scroll by
@@ -1124,25 +1175,13 @@ To port, in waves:
    menus' panels take no style); live regions reading out what changes
    in a `RoleLog`, `RoleAlert` or `RoleStatus` (announce with
    `Context.Announce`).
-2. **Motion, what is left**: gestures (`Draggable`, `DragEnded`),
-   `AnimateColor`, `InView`, animated `ScrollTo`; shared
-   elements (`Match`, `Fly`, `ScaleContent`) and `Morph`; content
-   transitions of icons and images; `Collapse` and `Blur` in an `Enter`
-   or `Exit`, `ChildExit`, `AfterExits`, `ExitDuration`, `ExitEase`,
-   `ExitDelay`; Oklab mixing; `DisableAnimations`; a row of a `For` whose
-   key comes back while it leaves comes back as a new row beside the one
-   leaving, not from where it was; poses do not move overlays' anchors,
-   `Bounds` or scrolling into view, and a posed subtree paints anew in
-   each frame it moves rather than copying its ops with another
-   transform. **Navigation**, what
-   the first port left: the router's transitions (slide, fade, match)
-   and its phones' system stack (`SystemStack`, `HideTabs`, swipe back),
-   the browser's history (router_js.go), announcing a page's title to
-   screen readers as it shows, the history buttons' menu of pages, a
-   toolbar's overflow menu (it waits for menus), a sidebar's item
-   chosen as assistive technology focuses it, collapsibles opening and
-   closing with motion, a stepper repeating while held, and right to
-   left. **Drawing**, what is left: per-side and dashed borders, effect
+2. **Motion, what is left**: an animated color value (the old
+   `AnimateColor`); `Morph` and content transitions of icons and images;
+   a posed subtree paints anew in each frame it moves rather than
+   copying its ops with another transform. **Navigation**, what is
+   left: phones' system stack (`SystemStack`, `HideTabs`, swipe back,
+   Android's predictive back) and a toolbar's overflow menu (it waits
+   for menus). **Drawing**, what is left: per-side and dashed borders, effect
    layers in steps of size, a cached subtree drawn at its pose's scale,
    and transitions of the new style fields (see "Drawing, element effects
    and masks").

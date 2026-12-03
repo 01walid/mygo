@@ -624,5 +624,26 @@ func TestContentDuplicateKeyTellsWhere(t *testing.T) {
 // TestContentMenuRightToLeft shows the context menu of an element laid
 // out right to left right to left, and others left to right.
 func TestContentMenuRightToLeft(t *testing.T) {
-	t.Skip("1.0: needs right to left layout (Style's direction), which a context menu follows")
+	view := func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Style(ui.Style{Width: 100, Height: 100}).ContextMenu(func(m *ui.Menu) { m.Item("Left to right") })
+			ui.Row().Direction(ui.RightToLeft).Style(ui.Style{Width: 100, Height: 100}).ContextMenu(func(m *ui.Menu) { m.Item("Right to left") })
+		})
+	}
+	_, fw, s := contentWindow(t, view)
+	for _, x := range []float64{50, 150} {
+		onMain(func() {
+			s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: x, Y: 50, Button: 1})
+			s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: x, Y: 50, Button: 1})
+			s.Frame()
+		})
+		onMain(func() {}) // the menu, posted
+	}
+	var got []string
+	for _, p := range fb.WindowPopups(fw) {
+		got = append(got, fmt.Sprintf("%s %v", p.Menu.Items[0].Label, p.Menu.RightToLeft))
+	}
+	if want := []string{"Left to right false", "Right to left true"}; !slices.Equal(got, want) {
+		t.Errorf("the menus shown are %q, want %q", got, want)
+	}
 }

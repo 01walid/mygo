@@ -38,6 +38,9 @@ type gallery struct {
 	// drawnMenus draws every menu of the window in it, with the theme's
 	// look: context menus and menu buttons'.
 	drawnMenus *ui.Signal[bool]
+	// rtl lays the gallery out right to left, as an app in Arabic or
+	// Hebrew is.
+	rtl *ui.Signal[bool]
 	// sectionsOpen are which sections of the sidebar show.
 	sectionsOpen [2]*ui.Signal[bool]
 	// dialog is the modal dialog the Overlays page and Enter in the Text
@@ -59,6 +62,7 @@ func newGallery(start string) *gallery {
 		router:       ui.NewRouter(start),
 		palette:      command.NewState(),
 		drawnMenus:   ui.NewSignal(false),
+		rtl:          ui.NewSignal(false),
 		sectionsOpen: [2]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(true)},
 		dialog:       ui.NewSignal(false),
 		samples:      ui.NewSignalFunc[[]float64](nil, nil),
@@ -251,7 +255,15 @@ func (g *gallery) view() {
 			c.SetMenuPresentation(ui.SystemMenus)
 		}
 	})
-	ui.Row().Style(window).Children(func() {
+	root := ui.Row().Style(window)
+	ui.Effect(func() {
+		d := ui.LeftToRight
+		if g.rtl.Get() {
+			d = ui.RightToLeft
+		}
+		root.Direction(d)
+	})
+	root.Children(func() {
 		g.sidebar()
 		ui.Column().Style(mainPane).Children(func() {
 			g.toolbar()
@@ -342,6 +354,9 @@ func (g *gallery) toolbar() {
 		ui.Button("Drawn menus").Style(toggleOn).Checked(g.drawnMenus).
 			Tooltip("Draw every menu in the window, with the theme's look, rather than the system's").
 			OnClick(func() { g.drawnMenus.Set(!g.drawnMenus.Peek()) })
+		ui.Button("Right to left").Style(toggleOn).Checked(g.rtl).
+			Tooltip("Lay the gallery out right to left").
+			OnClick(func() { g.rtl.Set(!g.rtl.Peek()) })
 	}).Label("Navigation").Style(toolbarStyle)
 }
 

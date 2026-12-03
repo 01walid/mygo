@@ -101,6 +101,9 @@ const (
 	flagOverflows
 	// flagDragWindow says the node moves the window (DragWindow).
 	flagDragWindow
+	// flagCollapsing says a Collapse track moves the node (Style.
+	// Collapse): leaving, it still takes the room it collapses from.
+	flagCollapsing
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -128,6 +131,9 @@ type nodeExt struct {
 	// it scrolls.
 	scrollX, scrollY   float32
 	contentW, contentH float32
+	// scrollRTL says it scrolls sideways from the right, as laid out
+	// right to left last.
+	scrollRTL bool
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
@@ -144,6 +150,9 @@ type nodeExt struct {
 	widget any
 	// key is the key of a row of a For.
 	key any
+	// dir is the direction given to it (Element.Direction): 0 for that
+	// of its parent, 1 left to right, 2 right to left.
+	dir uint8
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
 	// desc describes the node to assistive technology, as its tooltip.
@@ -200,6 +209,9 @@ type nodeExt struct {
 	// controls are the elements it controls, for assistive technology
 	// (Controls).
 	controls []Element
+	// childExit is where the children leaving go in place of their Exit
+	// (Element.ChildExit).
+	childExit func() Style
 }
 
 // textCache is what a text node shaped.
@@ -458,7 +470,7 @@ func (e *engine) restyle(id nodeID) {
 	}
 	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
-	} else {
+	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
 	if a.Cursor != b.Cursor && n.state&stateHover != 0 {

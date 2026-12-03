@@ -144,6 +144,7 @@ var styleFields = []styleField{
 		},
 		unset: func(s *Style) { s.Opacity = style.Fraction{} }},
 	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} }},
+	boolField("BackfaceHidden", false, func(s *Style) *bool { return &s.BackfaceHidden }),
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {

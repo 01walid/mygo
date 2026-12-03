@@ -4505,14 +4505,77 @@ func TestContentWindowDrawnEditMenu(t *testing.T) {
 // TestReorderByDragging drags a row of a list below another with the
 // events of a real mouse.
 func TestReorderByDragging(t *testing.T) {
-	t.Skip("1.0: needs lists reordering by dragging (ListState.Reorder)")
+	var frames atomic.Int32
+	items := ui.NewSignalFunc([]string{"a", "b", "c", "d", "e"}, nil)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			ui.List(items, func(s string) string { return s }, func(s string, r ui.ListRow) { ui.Text(s) }).
+				RowHeight(30).Style(ui.Style{Padding: style.Pad(0)}).
+				Reorder(func(rows []int, to int) { items.Set(ui.MoveItems(items.Peek(), rows, to)) })
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Reorder", Width: 300, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	// Row b, from 30 to 60, to the bottom of row d, from 90 to 120.
+	if !drag(w, [][2]float64{{50, 45}, {50, 50}, {50, 70}, {50, 100}, {50, 118}}) {
+		t.Skip("pointer automation not available on this platform")
+	}
+	eventually(t, "the new order", func() bool {
+		return strings.Join(onMain(items.Peek), "") == "acdbe"
+	})
 }
 
 // TestDraggableByDragging throws an element with the events of a real
 // mouse: it comes to rest where Snap chooses, shows there, and takes
 // clicks there.
 func TestDraggableByDragging(t *testing.T) {
-	t.Skip("1.0: needs Draggable (an element thrown by the pointer, snapping with springs)")
+	var frames, clicks atomic.Int32
+	off := ui.NewSignal(ui.Point{})
+	dragging := ui.NewSignal(false)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 20, Top: 20, Width: 60, Height: 40, Background: style.RGB(255, 0, 0)}).
+				Draggable(off, ui.DraggableOptions{
+					Axis:     style.Horizontal,
+					Bounds:   &ui.Rect{W: 200},
+					Snap:     ui.Nearest(ui.Point{}, ui.Point{X: 200}),
+					Dragging: dragging,
+				}).
+				OnClick(func() { clicks.Add(1) })
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Draggable", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if !drag(w, [][2]float64{{50, 40}, {60, 40}, {100, 40}, {150, 40}, {180, 40}}) {
+		t.Skip("pointer automation not available on this platform")
+	}
+	// Thrown, the card goes to the snap point nearest where it would
+	// come to rest.
+	eventually(t, "the card to rest at 200", func() bool {
+		at := onMain(func() ui.Point { return off.Peek() })
+		return at == ui.Point{X: 200} && !onMain(dragging.Peek)
+	})
+	if n := clicks.Load(); n != 0 {
+		t.Fatalf("the drag clicked %d times", n)
+	}
+	red := func(x, y float64) bool {
+		data, err := w.CapturePage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, s := img.Bounds(), deviceScale(w)
+		c := color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
+		return c.R > 200 && c.G < 60
+	}
+	eventually(t, "the card shown at 220 to 280", func() bool { return red(250, 40) && !red(50, 40) })
+	click(w, 250, 40)
+	eventually(t, "a click where the card rests", func() bool { return clicks.Load() == 1 })
 }
 
 // TestRouterSideButtons goes back and forward in a router with the side

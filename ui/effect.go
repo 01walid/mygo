@@ -467,7 +467,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	// content is the same.
 	fx, fy := x*s-x0, y*s-y0
 	look := *e.paintStyle(id)
-	look.Pose, look.Opacity = style.Pose{}, style.Fraction{}
+	look.Pose, look.Opacity, look.Blur = style.Pose{}, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
 	if !st.drawn || st.img.W != w || st.img.H != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
 		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint<<16) != 0 {
