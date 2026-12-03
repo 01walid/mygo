@@ -297,6 +297,7 @@ func (e *engine) alloc(k kind) nodeID {
 		e.texts = append(e.texts, "")
 		e.tcache = append(e.tcache, textCache{})
 		e.ext = append(e.ext, nil)
+		e.clips = append(e.clips, Rect{})
 		id = nodeID(len(e.nodes) - 1)
 	}
 	gen := e.nodes[id].gen + 1

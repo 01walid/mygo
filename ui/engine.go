@@ -21,6 +21,10 @@ type engine struct {
 	texts  []string
 	tcache []textCache
 	ext    []*nodeExt
+	// clips are the clips the nodes last painted anew under, by id: a
+	// node that left part of itself out for being out of view (not
+	// whole) copies what it painted only under the same clip.
+	clips []Rect
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
 	paints  uint64
@@ -491,6 +495,7 @@ func newEngine(h host) *engine {
 	e.texts = append(e.texts, "")
 	e.tcache = append(e.tcache, textCache{})
 	e.ext = append(e.ext, nil)
+	e.clips = append(e.clips, Rect{})
 	e.root = e.alloc(kindBox)
 	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root
