@@ -62,6 +62,7 @@ func (a *app) view(c *ui.Context) {
 		for i := range a.count {
 			ui.Text(c, fmt.Sprint(i)).Margin(4).MarginLeft(8).ZIndex(2).Sticky().Top(0).BorderWidth(0, 1).BorderStyle(ui.BorderDashed)
 		}
+		ui.Row(c).Gap(13).Dividers(1, red).Debug()
 		panel := ui.Column(c)
 		if panel.PressedOutside() {
 			a.on = false

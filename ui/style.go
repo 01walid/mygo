@@ -128,15 +128,6 @@ type Style struct {
 	// assistive technology, as CSS's visibility: hidden. Element.Hidden
 	// takes the room away too.
 	Invisible bool
-	// Dividers draws a line between each two children of a row or a
-	// column, across it inside its border, in the middle of the room
-	// between them (give it a Gap at least as wide), as CSS's
-	// column-rule: s.Rule{Width: 1, Color: s.Palette.Border}. A row that
-	// wraps draws them between the children of each line.
-	Dividers style.Rule
-	// Debug outlines the element and every element inside it, with their
-	// padding and margins, to see the layout.
-	Debug bool
 
 	// Background fills the element; BorderWidth and BorderColor outline
 	// it, inside its edges; Radius rounds its corners, and Corners each
@@ -378,10 +369,6 @@ func (s *Style) merge(o *Style) {
 		s.SnapAlignY = o.SnapAlignY
 	}
 	s.Invisible = s.Invisible || o.Invisible
-	if o.Dividers != (style.Rule{}) {
-		s.Dividers = o.Dividers
-	}
-	s.Debug = s.Debug || o.Debug
 	if o.Background.IsSet() {
 		s.Background = o.Background
 	}
@@ -792,10 +779,10 @@ func styleDiff(a, b *Style) uint32 {
 		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
 		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||
-		a.ZIndex != b.ZIndex || a.Dividers != b.Dividers {
+		a.ZIndex != b.ZIndex {
 		d |= dirtyPaint
 	}
-	if a.Invisible != b.Invisible || a.Debug != b.Debug {
+	if a.Invisible != b.Invisible {
 		d |= dirtyPaint | dirtyAccess | dirtyInherit
 	}
 	return d

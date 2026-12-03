@@ -214,7 +214,6 @@ func init() {
 	}
 	styleMethods["Sticky"] = set(value("Position", "Sticky"))
 	styleMethods["Invisible"] = set(yes("Invisible"))
-	styleMethods["Debug"] = set(yes("Debug"))
 	styleMethods["Reverse"] = set(yes("Reverse"))
 	styleMethods["WrapReverse"] = set(yes("WrapReverse"))
 	styleMethods["Attach"] = func(m *migration, a []ast.Expr) []field {
@@ -222,16 +221,6 @@ func init() {
 			return nil
 		}
 		return []field{{"Attach", m.styleCall("Attach", a...)}}
-	}
-	styleMethods["Dividers"] = func(m *migration, a []ast.Expr) []field {
-		if len(a) != 2 {
-			return nil
-		}
-		lit := &ast.CompositeLit{Type: m.styleValue("Rule"), Elts: []ast.Expr{
-			&ast.KeyValueExpr{Key: ast.NewIdent("Width"), Value: a[0]},
-			&ast.KeyValueExpr{Key: ast.NewIdent("Color"), Value: a[1]},
-		}}
-		return []field{{"Dividers", lit}}
 	}
 	// Wrap is handled by styleChain: dropped from texts, which wrap.
 }
@@ -330,6 +319,14 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	if name == "ScrollbarInsets" && (len(call.Args) == 1 && literal(call.Args[0]) || len(call.Args) == 2 || len(call.Args) == 4) && !call.Ellipsis.IsValid() {
 		// Edges, as Padding's.
 		call.Args = []ast.Expr{m.styleCall("Pad", call.Args...)}
+		return call
+	}
+	if name == "Dividers" && len(call.Args) == 2 && !call.Ellipsis.IsValid() {
+		// A width and a color, as a rule.
+		call.Args = []ast.Expr{&ast.CompositeLit{Type: m.styleValue("Rule"), Lbrace: call.Args[0].Pos(), Elts: []ast.Expr{
+			&ast.KeyValueExpr{Key: ast.NewIdent("Width"), Value: call.Args[0]},
+			&ast.KeyValueExpr{Key: ast.NewIdent("Color"), Value: call.Args[1]},
+		}}}
 		return call
 	}
 	// SplitElement's Gap is a method of its own; elsewhere Gap is a field.

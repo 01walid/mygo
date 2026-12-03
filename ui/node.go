@@ -153,6 +153,9 @@ type nodeExt struct {
 	bars *barConf
 	// snap is where it rests, if it snaps (Element.ScrollSnap, snap.go).
 	snap *snapState
+	// rules are the lines drawn for it (Element.Dividers, Element.Debug,
+	// rules.go).
+	rules *nodeRules
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.

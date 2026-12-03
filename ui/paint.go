@@ -404,8 +404,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.at = id
 			xe.drawOver(p, box)
 		}
-		if st.Debug {
-			p.debugFrom(id, x, y)
+		if xe != nil && xe.rules != nil && xe.rules.debug {
+			e.rules.debug(p, id, x, y)
 		}
 		p.focusRing(id, box, st)
 		return
@@ -462,8 +462,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.child(c, ox, oy, clips, childPrev, start, prevOK)
 		}
 	}
-	if st.Dividers.Width > 0 && st.Dividers.Color.IsSet() {
-		p.dividers(id, box, st)
+	if xe := e.ext[id]; xe != nil && xe.rules != nil {
+		e.rules.dividers(p, id, box, st, xe.rules.dividers)
 	}
 	p.clip, p.xf = outer, outerXF
 	if clips {
@@ -488,22 +488,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.at = id
 		xe.drawOver(p, box)
 	}
-	if st.Debug {
-		p.debugFrom(id, x, y)
+	if xe != nil && xe.rules != nil && xe.rules.debug {
+		e.rules.debug(p, id, x, y)
 	}
 	p.focusRing(id, box, st)
-}
-
-// debugFrom outlines id and what is in it (Style.Debug), unless an
-// element around it does.
-func (p *Painter) debugFrom(id nodeID, x, y float32) {
-	e := p.e
-	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
-		if e.n(a).kind != kindGroup && e.style(a).Debug {
-			return
-		}
-	}
-	p.debug(id, x, y)
 }
 
 // child paints the child c of a node whose children are at (ox, oy),

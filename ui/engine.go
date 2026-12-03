@@ -212,12 +212,14 @@ type engine struct {
 	// so that apps not using it link none of it.
 	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
 	framed []func()
-	// tracked are the ScrollStates bound to containers of the window,
-	// which trackScroll scrolls once laid out and writes once presented
+	// tracks are the ScrollStates bound to containers of the window,
+	// which it scrolls once laid out and writes once presented
 	// (scrollstate.go): nil until TrackScroll, so that apps without it
 	// link none of it.
-	tracked     []*ScrollState
-	trackScroll func(presented bool)
+	tracks scrollSyncer
+	// rules draws Element.Dividers and Element.Debug (rules.go), nil
+	// until either.
+	rules ruleDrawer
 	// snap is scroll snapping (snap.go), nil until ScrollSnap.
 	snap    snapEngine
 	dragWin func(id nodeID, clicks int)
@@ -566,8 +568,8 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
-	if e.trackScroll != nil {
-		e.trackScroll(false)
+	if e.tracks != nil {
+		e.tracks.sync(false)
 	}
 	if e.snap != nil {
 		e.snap.laid()
@@ -602,8 +604,8 @@ func (e *engine) frame(now time.Time) {
 	for _, fn := range e.framed {
 		fn()
 	}
-	if e.trackScroll != nil {
-		e.trackScroll(true)
+	if e.tracks != nil {
+		e.tracks.sync(true)
 	}
 	e.recycle()
 	e.rehover()

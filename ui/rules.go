@@ -5,16 +5,88 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// Lines the engine draws for an element's style: Dividers between its
-// children, and the Debug outlines of the boxes in it.
+// Lines the engine draws for an element: Dividers between its children,
+// and the Debug outlines of the boxes in it. They reach the engine through
+// ruleDrawer, set by the first element given either, so that apps
+// without them link none of it.
 
-// dividers draws the lines between the children of id (Style.Dividers),
+// nodeRules are the lines drawn for an element.
+type nodeRules struct {
+	dividers style.Rule
+	debug    bool
+}
+
+// ruleDrawer draws the lines of nodeRules.
+type ruleDrawer interface {
+	// dividers draws the lines between the children of id, which paints
+	// in box.
+	dividers(p *Painter, id nodeID, box Rect, st *Style, d style.Rule)
+	// debug outlines id, painted at (x, y), and what is in it, unless an
+	// element around it does.
+	debug(p *Painter, id nodeID, x, y float32)
+}
+
+// ruleCode is the ruleDrawer.
+type ruleCode struct{}
+
+// Dividers draws a line between each two children of a row or a column,
+// across it inside its border, in the middle of the room between them
+// (give it a Gap at least as wide), as CSS's column-rule; a row that
+// wraps draws them between the children of each line, and a List below
+// each of its rows but the last:
+//
+//	ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
+func (el Element) Dividers(r style.Rule) Element {
+	if id := el.node(); id != 0 {
+		el.rules(id).dividers = r
+	}
+	return el
+}
+
+// Debug outlines the element and every element inside it, to see the
+// layout: their margins in orange, their content boxes inside their
+// padding in green, and their boxes in blue.
+func (el Element) Debug() Element {
+	if id := el.node(); id != 0 {
+		el.rules(id).debug = true
+	}
+	return el
+}
+
+// rules returns the lines drawn for id, to set, marking it to paint.
+func (el Element) rules(id nodeID) *nodeRules {
+	e := el.c.e
+	e.rules = ruleCode{}
+	xe := e.x(id)
+	if xe.rules == nil {
+		xe.rules = &nodeRules{}
+	}
+	e.mark(id, dirtyPaint)
+	return xe.rules
+}
+
+func (ruleCode) dividers(p *Painter, id nodeID, box Rect, st *Style, d style.Rule) {
+	if d.Width > 0 && d.Color.IsSet() {
+		p.dividers(id, box, st, d)
+	}
+}
+
+func (ruleCode) debug(p *Painter, id nodeID, x, y float32) {
+	e := p.e
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if xe := e.ext[a]; xe != nil && xe.rules != nil && xe.rules.debug && e.n(a).kind != kindGroup {
+			return
+		}
+	}
+	p.debug(id, x, y)
+}
+
+// dividers draws the lines between the children of id (Element.Dividers),
 // in the middle of the room between each two: below each row of a
 // virtual container but its last, else between children next to each
 // other in the tree, on the same line. box is where id paints.
-func (p *Painter) dividers(id nodeID, box Rect, st *Style) {
+func (p *Painter) dividers(id nodeID, box Rect, st *Style, d style.Rule) {
 	e := p.e
-	d := st.Dividers
 	c := e.theme.Resolve(d.Color)
 	if c.A == 0 {
 		return

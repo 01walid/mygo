@@ -176,8 +176,6 @@ var styleFields = []styleField{
 	enumField("SnapAlignX", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignX }),
 	enumField("SnapAlignY", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignY }),
 	boolField("Invisible", false, func(s *Style) *bool { return &s.Invisible }),
-	{name: "Dividers", get: func(s *Style) (string, bool) { return fmtRule(s.Dividers), s.Dividers != style.Rule{} }},
-	boolField("Debug", false, func(s *Style) *bool { return &s.Debug }),
 	colorField("Background", false, func(s *Style) *style.Color { return &s.Background }),
 	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
 	{name: "Borders",

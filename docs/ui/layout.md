@@ -93,13 +93,13 @@ ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 })
 ```
 
-`Dividers` draws a line between each two children of a row or a column,
-in the middle of the gap between them (give it a `Gap` at least as wide),
-as CSS's `column-rule`; a row that wraps draws them between the children
-of each line:
+`Element.Dividers` draws a line between each two children of a row or a
+column, in the middle of the gap between them (give it a `Gap` at least
+as wide), as CSS's `column-rule`; a row that wraps draws them between the
+children of each line, and a [List](list.md) below each row but the last:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 13, Dividers: s.Rule{Width: 1, Color: s.Palette.Border}})
+ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 ```
 
 ## Wrapping
@@ -237,8 +237,9 @@ ui.Column().Hidden(func() bool { return !showDetails.Get() }).Children(func() {
 
 To inspect layout boxes, padding and gaps live, open the
 [inspector](inspector.md#showing-layouts) and toggle a container's layout
-overlay, or set `Debug: true` on an element to outline it and every
-element inside it, with their padding and margins. To animate size or position changes, see [Motion](motion.md).
+overlay, or call `Debug()` on an element to outline it and every
+element inside it, with their padding and margins. To animate size or
+position changes, see [Motion](motion.md).
 
 ## Grids
 

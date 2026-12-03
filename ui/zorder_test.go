@@ -458,13 +458,13 @@ func TestInvisible(t *testing.T) {
 // them, but not after the last nor by an absolute one.
 func TestDividers(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Gap: 5, Dividers: sty.Rule{Width: 1, Color: zRed}}).Children(func() {
+		Column().Style(Style{Width: 100, Gap: 5}).Dividers(sty.Rule{Width: 1, Color: zRed}).Children(func() {
 			Box().Style(Style{Height: 10})
 			Box().Style(Style{Height: 10})
 			Box().Style(Style{Height: 10})
 			Box().Style(Style{Position: sty.Absolute, Top: sty.Px(40), Width: 10, Height: 10})
 		})
-		Row().Style(Style{Height: 20, Dividers: sty.Rule{Width: 2, Color: zBlue}}).Children(func() {
+		Row().Style(Style{Height: 20}).Dividers(sty.Rule{Width: 2, Color: zBlue}).Children(func() {
 			Box().Style(Style{Width: 20})
 			Box().Style(Style{Width: 20})
 		})
@@ -493,7 +493,7 @@ func TestDividers(t *testing.T) {
 // Debug outlines the boxes of the element and of what is inside it.
 func TestDebugOutlines(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Height: 60, Padding: sty.Pad(10), Debug: true}).Children(func() {
+		Column().Style(Style{Width: 100, Height: 60, Padding: sty.Pad(10)}).Debug().Children(func() {
 			Box().Style(Style{Height: 20, Margin: sty.Pad(5)})
 		})
 	}, 120, 80)

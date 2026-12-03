@@ -98,11 +98,6 @@ func fmtAttach(a style.Attachment) string {
 	return valuePkg + "Attach(" + valuePkg + anchorNames[at] + ", " + valuePkg + anchorNames[self] + ")"
 }
 
-// fmtRule writes a rule as a literal.
-func fmtRule(r style.Rule) string {
-	return valuePkg + "Rule{Width: " + fmtNum(r.Width) + ", Color: " + fmtColor(r.Color) + "}"
-}
-
 func isPair(c style.Color) bool { _, _, ok := c.Pair(); return ok }
 
 func fmtFraction(f style.Fraction) string {

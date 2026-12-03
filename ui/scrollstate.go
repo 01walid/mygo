@@ -86,20 +86,35 @@ func (el Element) TrackScroll(s *ScrollState) Element {
 			s.want, s.wantAt, s.wantA = true, [2]float32{p.x, p.y}, nil
 		}
 	}
-	e.tracked = append(e.tracked, s)
-	if e.trackScroll == nil {
-		e.trackScroll = e.syncScrolls
+	t, _ := e.tracks.(*scrollTracks)
+	if t == nil {
+		t = &scrollTracks{e: e}
+		e.tracks = t
 	}
+	t.states = append(t.states, s)
 	e.mark(id, dirtyPaint)
 	return el
 }
 
-// syncScrolls scrolls the containers of the states bound in this window
-// as their ScrollTo asked, once laid out, and writes where they are into
+// scrollSyncer is what the frame calls of the ScrollStates bound in a
+// window, nil until TrackScroll.
+type scrollSyncer interface {
+	sync(presented bool)
+}
+
+// scrollTracks are the ScrollStates bound to containers of a window.
+type scrollTracks struct {
+	e      *engine
+	states []*ScrollState
+}
+
+// sync scrolls the containers of the states bound in this window as
+// their ScrollTo asked, once laid out, and writes where they are into
 // the states once the frame is presented.
-func (e *engine) syncScrolls(presented bool) {
-	kept := e.tracked[:0]
-	for _, s := range e.tracked {
+func (t *scrollTracks) sync(presented bool) {
+	e := t.e
+	kept := t.states[:0]
+	for _, s := range t.states {
 		id := s.el.node()
 		if id == 0 || s.el.c.e != e {
 			continue
@@ -117,8 +132,8 @@ func (e *engine) syncScrolls(presented bool) {
 			s.apply(e, id)
 		}
 	}
-	clear(e.tracked[len(kept):])
-	e.tracked = kept
+	clear(t.states[len(kept):])
+	t.states = kept
 }
 
 // limits returns how far id scrolls, its offset and how far it goes,

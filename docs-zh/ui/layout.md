@@ -62,10 +62,10 @@ ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 })
 ```
 
-`Dividers` 在行或列的每两个子元素之间画一条线，位于它们之间间距的中间（给它至少同样宽的 `Gap`），如同 CSS 的 `column-rule`；换行的行在每一行的子元素之间画线：
+`Element.Dividers` 在行或列的每两个子元素之间画一条线，位于它们之间间距的中间（给它至少同样宽的 `Gap`），如同 CSS 的 `column-rule`；换行的行在每一行的子元素之间画线，[列表](list.md)在除最后一行外的每一行下方画线：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 13, Dividers: s.Rule{Width: 1, Color: s.Palette.Border}})
+ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 ```
 
 ## 换行
@@ -160,7 +160,7 @@ ui.Column().Hidden(func() bool { return !showDetails.Get() }).Children(func() {
 })
 ```
 
-要实时查看布局盒子、内边距和间距，打开[检查器](inspector.md#显示布局)并切换容器的布局叠加层，或者给元素设置 `Debug: true`，勾出它和其中每个元素的轮廓，连同内边距和外边距。要为尺寸或位置的变化添加动画，见[动效](motion.md)。
+要实时查看布局盒子、内边距和间距，打开[检查器](inspector.md#显示布局)并切换容器的布局叠加层，或者对元素调用 `Debug()`，勾出它和其中每个元素的轮廓，连同内边距和外边距。要为尺寸或位置的变化添加动画，见[动效](motion.md)。
 
 ## 网格
 
