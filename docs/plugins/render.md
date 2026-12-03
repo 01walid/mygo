@@ -1,8 +1,8 @@
 # Render
 
 The render plugin makes videos of native UI: a composition is a view of
-package `ui` that builds each frame of a video from the frame's number,
-and the plugin draws the frames on the GPU, as a window's are, or on the
+package `ui` whose bindings follow the number of the video's frame, as a
+window's follow its signals, and the plugin draws the frames on the GPU, as a window's are, or on the
 CPU where there is no GPU, and encodes them with the system's encoders,
 in hardware where it has them. Launch videos, changelog clips, charts
 that animate their data, captions for a recording: what a page made with

@@ -118,13 +118,12 @@ Native UI takes fingers as the systems' own toolkits do:
 `Element.PullToRefresh` lets a finger pull a scroll container past its top:
 
 ```go
-list := ui.Scroll(c).Fill()
-if list.PullToRefresh(&app.refresh) {
+ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).PullToRefresh(app.refreshing, func() {
 	go func() {
 		items := fetch()
-		win.Update(func() { app.items, app.refresh.Refreshing = items, false })
+		win.Update(func() { app.items.Set(items); app.refreshing.Set(false) })
 	}()
-}
+})
 ```
 
 ## Text
@@ -134,7 +133,7 @@ suggestions and input methods. Elements say what they hold, which chooses the
 keyboard:
 
 ```go
-ui.TextInput(c, &app.email).
+ui.TextInput(app.email).
 	Keyboard(ui.KeyboardEmail).ReturnKey(ui.ReturnNext).
 	Capitalize(ui.CapitalizeNone).Autocorrect(false).Autofill(ui.AutofillEmail)
 ```
@@ -179,7 +178,7 @@ them all.
 Pictures from the network take `ui/netimage`, in place of `ui.Image`:
 
 ```go
-netimage.Image(c, user.AvatarURL, netimage.Options{MaxSide: 240}).Size(80, 80).Radius(40)
+netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 40})
 ```
 
 A placeholder holds their place, and they fade in once they come. They stay in

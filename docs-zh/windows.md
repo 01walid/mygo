@@ -76,8 +76,8 @@ win.OnReadyToShow(win.Show)
 原生 UI 的视图在 `NewWindow` 返回后才首次运行，因此它可以使用 `NewWindow` 返回的窗口：
 
 ```go
-app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func(c *ui.Context) {
-	ui.Text(c, app.win.Title()) // never nil
+app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func() {
+	ui.Text(app.win.Title()) // never nil
 })})
 ```
 
@@ -269,13 +269,18 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 在 macOS 上，`Popover` 会改用系统浮层外观：浮出窗口显示在 `NSPopover` 中，由系统绘制材质、圆角、指向锚点中央的箭头及动画。材质和箭头随应用主题变化，打开期间也会更新；不受托盘菜单栏图标的对比度外观影响。AppKit 会选择 `Placement` 指定的一侧或相反一侧，其他对齐设置和 `Gap` 不生效。与 AppKit 浮层一样，它显示期间会获得键盘焦点；设置 `Focusable` 后，点击其他位置会关闭它。内容不应在材质上覆盖背景：原生 UI 的 `c.Vibrancy()` 会报告该材质，视图只需在未使用该材质的场合自行绘制面板背景。`BackgroundColor` 用该颜色替代材质，箭头也是这个颜色（macOS 14），此时 `c.Vibrancy()` 不再报告材质：
 
 ```go
-func (app *App) about(c *ui.Context) {
-	c.Root().Background(ui.Transparent)
-	box := ui.Column(c).Fill() // over the popover's material
-	if !c.Vibrancy() {
-		box = ui.Column(c).Fill().Background(c.Theme().Surface).Radius(10)
-	}
-	box.Padding(12).Children(func() { ui.Text(c, "MyGo") })
+var panel = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12)}
+
+func (app *App) about() {
+	c := ui.Current()
+	vibrant := c.Vibrancy()
+	c.Root().Style(ui.Style{Background: s.Transparent})
+	ui.Column().Style(func() ui.Style {
+		if vibrant.Get() {
+			return panel // over the popover's material
+		}
+		return panel.With(ui.Style{Background: s.Palette.Surface, Radius: 10})
+	}).Children(func() { ui.Text("MyGo") })
 }
 ```
 
@@ -308,7 +313,7 @@ Linux 的托盘图标既不报告点击，也不报告自己的位置：在那�
 原生 UI 的[对话框](ui/dialog.md)绘制在所属窗口内部，因此在浮出窗口中会受到其边界裁切，托盘浮出窗口也可能没有其他可用的窗口。此时应另建一个以浮出窗口为父窗口的模态窗口：将浮出窗口设为 `Parent`，并启用 `Modal`。未指定 `X` 和 `Y` 时，模态窗口在浮出窗口上方居中，并调整位置以落在显示器工作区内；它始终位于浮出窗口之上，父窗口属于托盘时，还会位于其他应用的窗口之上。模态窗口显示期间，浮出窗口不接受输入，也不会因焦点变化而关闭；模态窗口关闭后，可聚焦的浮出窗口重新获得键盘焦点，并恢复失焦关闭的行为。关闭浮出窗口（例如点击托盘图标）也会关闭该模态窗口。
 
 ```go
-if ui.Button(c, "Quit…").Clicked() {
+ui.Button("Quit…").OnClick(func() {
 	mygo.NewWindow(mygo.WindowOptions{
 		Title:          "Quit?",
 		Parent:         panel,
@@ -319,7 +324,7 @@ if ui.Button(c, "Quit…").Clicked() {
 		DisableResize:  true,
 		Content:        ui.View(app.confirmQuit),
 	})
-}
+})
 ```
 
 在 macOS 上，该窗口不是附着式对话框（sheet），而是与它关联、处于同一层级的独立窗口。在 Wayland 上，带 `Parent` 的浮出窗口属于弹出窗口，模态窗口获得键盘焦点后是否保留弹出窗口由合成器决定；托盘浮出窗口属于普通窗口，因此会保留。
@@ -350,19 +355,19 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 	FitContent: true,
 	MinWidth:   260,
 	MaxHeight:  480,
-	Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-			ui.Text(c, "Nodes")
-			ui.Scroll(c).Grow(1).Children(func() { app.nodes(c) })
-			if app.err != nil {
-				ui.Text(c, app.err.Error())
-			}
+	Content: ui.View(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 8}).Children(func() {
+			ui.Text("Nodes")
+			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(app.nodes)
+			ui.Show(func() bool { return app.err.Get() != "" }, func() {
+				ui.Text(app.err) // a signal the app sets as it fails
+			})
 		})
 	}),
 })
 ```
 
-每一帧在布局时都会测量根内容的大小，就像 CSS 的 `width: fit-content; height: auto`：宽度取其子元素最宽的一行（max-content），受 `MinWidth`、`MaxWidth` 和工作区限制；高度取该宽度下的高度，受 `MinHeight` 和 `MaxHeight` 限制，超出时其中的 `Scroll` 会滚动。`Fill` 和 `Grow` 在布局时取浮出窗口的大小，并按它们的内容测量。放置为 `Absolute` 的元素（如菜单和提示条）不占其中任何空间。测量出另一个大小的帧会调整浮出窗口的大小，重新对着其锚点放置（在工作区没有空间的地方翻转），下一帧再按该大小布局内容：变化后的第一帧会以浮出窗口原有的大小显示它。隐藏的浮出窗口不绘制帧：隐藏期间更改的内容（用 `Update` 或 `Invalidate`）会在 `Show` 或 `ShowInactive` 显示它时布局，浮出窗口会按该内容所取的大小显示。测量结果与上一帧相同的帧不会调整任何大小，因此 `SetSize` 给出的大小会保持不变，直到内容的大小改变。在窗口大小（`Context.Size`）确定后才构建内容的视图，会稳定在它所取的大小，而不是来回调整大小。
+每一帧在布局时都会测量根内容的大小，就像 CSS 的 `width: fit-content; height: auto`：宽度取其子元素最宽的一行（max-content），受 `MinWidth`、`MaxWidth` 和工作区限制；高度取该宽度下的高度，受 `MinHeight` 和 `MaxHeight` 限制，超出时其中的 `ScrollView` 会滚动。`s.Fill` 和 `Grow` 在布局时取浮出窗口的大小，并按它们的内容测量。放置为 `Absolute` 的元素（如菜单和提示条）不占其中任何空间。测量出另一个大小的帧会调整浮出窗口的大小，重新对着其锚点放置（在工作区没有空间的地方翻转），下一帧再按该大小布局内容：变化后的第一帧会以浮出窗口原有的大小显示它。隐藏的浮出窗口不绘制帧：隐藏期间更改的内容（用 `Update` 或 `Invalidate`）会在 `Show` 或 `ShowInactive` 显示它时布局，浮出窗口会按该内容所取的大小显示。测量结果与上一帧相同的帧不会调整任何大小，因此 `SetSize` 给出的大小会保持不变，直到内容的大小改变。在窗口大小（`Context.Size`）确定后才构建内容的视图，会稳定在它所取的大小，而不是来回调整大小。
 
 `WindowOptions.FitContent` 对窗口的页面区域做同样的事，例如对[面板](#面板)，在它的 `MinWidth`、`MinHeight`、`MaxWidth` 和 `MaxHeight` 以及其显示器的工作区之内。它只在内容大小改变时跟随内容，且只改变发生变化的那个维度，所以用户给可调整大小的窗口设定的大小会一直保持到那时；窗口最大化或全屏时则不会跟随。
 
@@ -641,7 +646,7 @@ page.OnThemeColorChanged(func(c color.NRGBA, ok bool) {
 	if !ok {
 		c = defaultToolbarColor // the page has none
 	}
-	toolbar.SetBackground(ui.RGB(c.R, c.G, c.B))
+	toolbarColor.Set(s.RGB(c.R, c.G, c.B)) // a signal the toolbar's style reads
 })
 ```
 

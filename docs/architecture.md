@@ -249,7 +249,7 @@ rules are:
      is not: CFRunLoop never runs that observer again meanwhile, and in
      the one AppKit displays views and Core Animation commits in, no
      window, panel or sheet would show. So native UI's frames, whose
-     handlers (`Clicked`) may show a dialog, draw outside it on macOS,
+     handlers (`OnClick`) may show a dialog, draw outside it on macOS,
      but those AppKit asks for, as a resize's (`drawSoon` in
      `internal/darwin/surface.go`).
 4. **Event listeners run on the main thread**, synchronously, so cancelable
@@ -259,6 +259,14 @@ rules are:
 5. **Validate in the caller's goroutine.** Anything that can panic on bad
    input (for example `WindowOptions.BackgroundColor`) is checked before
    hopping to the main thread, so the panic points at the user's call.
+
+Native UI (`ui`) lives on the main thread too. A window's view runs there
+once, as the window opens, and its bindings, handlers, effects, timers
+and frames run there afterwards; the signals they read and write belong
+to it, unguarded. A goroutine takes the window's context (`ui.Current()`)
+before it starts and changes signals through `Context.Post`, or through
+`Window.Update` outside a view, which run a function on the main thread
+and wake the window's next frame (see [Native UI](#native-ui-ui)).
 
 Main-thread-only fields are marked as such in comments (for example
 `Window.native`, `Window.trusted`). Fields shared with other goroutines are
@@ -1789,8 +1797,8 @@ build` like mygo-runtime and released with the same version.
     `internal/themes` writes `ghostty_themes.go` from the themes archive
     the pinned Ghostty names.
 - **game** has what games need beyond what apps do, opt-in, out of core
-  `ui`, on its public API only. `View` is a focusable box that keeps its
-  loop in `ui.Local`: its input handler gathers keys (by `PhysicalKey`),
+  `ui`, on its public API only. `View` is a focusable box whose loop is
+  made with it, once, as the element is: its input handler gathers keys (by `PhysicalKey`),
   buttons and wheel into the `Input` of the next step, and its draw
   function asks for the next frame (`AnimationFrame`), adds the time since
   the last frame (`Painter.Now`, at most a quarter of a second) and runs
@@ -1878,8 +1886,8 @@ build` like mygo-runtime and released with the same version.
   CSS) for native UI, on ui's public API only. Each is a box of
   `RoleProgress` whose draw function asks for the next frame
   (`AnimationFrame`) and computes its pose from how many cycles it has
-  run: since it first showed (its start in `ui.Local`, as a CSS animation
-  starts with its element), or held while `Paused`. Parts are staggered as
+  run: since it was made (its start taken from the window's clock as the
+  element is, as a CSS animation starts with its element), or held while `Paused`. Parts are staggered as
   loading-dev's negative `animation-delay`s, keyframes eased stretch by
   stretch with CSS's `cubic-bezier` (`frames`, `bezier`), and shapes built
   as `ui.Path`s in the SVG's viewBox through an affine transform (`affine`,
@@ -6136,13 +6144,22 @@ which npm allows only for packages that exist: the first release uses an
 5. **Test**: unit test through `internal/fake`, a GUI test in `internal/e2e`
    when behavior depends on the toolkit, and run the Linux GUI tests in the
    container.
-6. **Keep apps that don't use it the same size** (see "Binary size"):
+6. **For native UI**, build on the 1.0 model (`docs/rfc/retained-ui.md`,
+   "Native UI" above): a constructor takes no context and makes its
+   element in the current parent; properties that change take a value, a
+   signal, a memo or a function (`StringValue`, `BoolValue`, `StyleValue`),
+   so that a constant makes no binding; a widget that edits a value takes
+   its signal; actions are handlers (`On…`), looks are fields of
+   `ui.Style` (states included), and window services are methods of
+   `Context`. Test it with `ui.Tester`, with no untracked reads
+   (`Untracked`) and its work checked by counts (`Stats`).
+7. **Keep apps that don't use it the same size** (see "Binary size"):
    build `examples/counter-native` and `examples/hello` before and after.
-7. **If the page runtime changes**, edit `packages/bridge` or
+8. **If the page runtime changes**, edit `packages/bridge` or
    `packages/runtime`, run `bun run test`, `bun run typecheck` and
    `bun run build`, and commit `internal/bridge/bridge.js`. If the generated client changes, update
    `internal/tsgen/generate.go` and its tests.
-8. **Document** the behavior in the Go doc comments and platform
+9. **Document** the behavior in the Go doc comments and platform
    differences in the README.
 
 <!-- repository-only:end -->

@@ -159,17 +159,25 @@ can take and return, errors, events and security.
 ### From native UI
 
 Native UI is Go, so it calls your code directly, with no bindings. The view
-is a function of your app's state that MyGo calls to build each frame; it
-asks its elements what happened since the last one:
+is a function that makes the window's elements once, as it opens. The app's
+state lives in signals: handlers change them, and the elements that show
+them change as they do:
 
 ```go
-func (a *app) view(c *ui.Context) {
-	ui.Column(c).Fill().Center().Gap(16).Children(func() {
-		ui.TextInput(c, &a.name).Placeholder("Your name").Width(240)
-		if ui.PrimaryButton(c, "Greet").Clicked() {
-			a.greeting = greet(a.name) // your Go code
-		}
-		ui.Text(c, a.greeting)
+type app struct {
+	name     *ui.Signal[string]
+	greeting *ui.Signal[string]
+}
+
+var page = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+
+func (a *app) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.TextInput(a.name).Placeholder("Your name").Style(ui.Style{Width: 240})
+		ui.PrimaryButton("Greet").OnClick(func() {
+			a.greeting.Set(greet(a.name.Peek())) // your Go code
+		})
+		ui.Text(a.greeting)
 	})
 }
 ```

@@ -73,13 +73,12 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Draft", OwnScene: true, Content: ui.Vi
 `Element.PullToRefresh` 让手指把滚动容器拉过顶部：
 
 ```go
-list := ui.Scroll(c).Fill()
-if list.PullToRefresh(&app.refresh) {
+ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).PullToRefresh(app.refreshing, func() {
 	go func() {
 		items := fetch()
-		win.Update(func() { app.items, app.refresh.Refreshing = items, false })
+		win.Update(func() { app.items.Set(items); app.refreshing.Set(false) })
 	}()
-}
+})
 ```
 
 ## 文本
@@ -87,7 +86,7 @@ if list.PullToRefresh(&app.refresh) {
 键盘通过输入元素的 `TextInputClient` 编辑文本，带有系统的输入建议和输入法。元素会说明它装的是什么内容，由此选择键盘：
 
 ```go
-ui.TextInput(c, &app.email).
+ui.TextInput(app.email).
 	Keyboard(ui.KeyboardEmail).ReturnKey(ui.ReturnNext).
 	Capitalize(ui.CapitalizeNone).Autocorrect(false).Autofill(ui.AutofillEmail)
 ```
@@ -118,7 +117,7 @@ ui.TextInput(c, &app.email).
 来自网络的图片用 `ui/netimage` 代替 `ui.Image`：
 
 ```go
-netimage.Image(c, user.AvatarURL, netimage.Options{MaxSide: 240}).Size(80, 80).Radius(40)
+netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 40})
 ```
 
 占位符先占住它们的位置，图片加载完成后淡入。只要有空间，它们就留在内存中，并按服务器的缓存头在多次运行之间保存在磁盘上，离线时也能显示。屏幕上的图片先于惯性滑动划过的图片下载，轮到时已经划走的图片根本不会下载。桌面和浏览器也能使用它。

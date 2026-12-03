@@ -7,13 +7,17 @@ or the CPU, and encoded with the system's encoders, with sound, into MP4,
 QuickTime or WebM; or into PNGs and JPEGs.
 
 ```go
-import "github.com/egoist/mygo/plugins/render"
+import (
+	"github.com/egoist/mygo/plugins/render"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 comp := render.Composition{
 	Width: 1920, Height: 1080, FPS: 30, Frames: 90, Scale: 2,
-	View: func(c *ui.Context, f render.Frame) {
-		ui.Text(c, "Hello").Style(func() ui.Style {
-			return ui.Style{FontSize: 64, Opacity: ui.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
+	View: func(f render.Frame) {
+		ui.Text("Hello").Style(func() ui.Style {
+			return ui.Style{FontSize: 64, Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
 		})
 	},
 }
