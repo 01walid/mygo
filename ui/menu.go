@@ -499,7 +499,7 @@ func menuMuted() Style  { return Style{Opacity: style.Frac(0.6)} }
 const typePause = time.Second
 
 // drawnMenu is a menu drawn in the window, in a layer: a context menu,
-// a menu button's, a submenu, or the options of a select or a combobox.
+// a menu button's, or a submenu.
 type drawnMenu struct {
 	c *Context
 	m *Menu
@@ -517,9 +517,6 @@ type drawnMenu struct {
 	typedAt     time.Time
 	// rowsOwner owns what the rows bind, made anew with them (setMenu).
 	rowsOwner *reactive.Owner
-	// list draws a select's options, a list box; keepFocus leaves the
-	// focus where it is, as in a combobox's field.
-	list, keepFocus bool
 	// closed runs once the menu closed, chose with the item chosen.
 	closed func()
 	chose  func(it *MenuItem)
@@ -558,7 +555,7 @@ func (dm *drawnMenu) show(keys bool) {
 		dm.setHi(dm.step(-1, 1), true)
 	case dm.hi.Peek() >= 0:
 		dm.setHi(dm.hi.Peek(), true)
-	case !dm.keepFocus && dm.parent == nil:
+	case dm.parent == nil:
 		// A submenu the pointer opened leaves the keys to its parent.
 		c.e.setFocus(dm.panel.id, false)
 	}
@@ -572,14 +569,7 @@ func (dm *drawnMenu) build() {
 		st.MaxWidth = style.Px(dm.m.maxWidth)
 	}
 	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
-	if dm.list {
-		panel.Role(RoleListBox)
-	} else {
-		panel.Role(RoleMenu)
-	}
-	if !dm.keepFocus {
-		panel.Focusable()
-	}
+	panel.Role(RoleMenu).Focusable()
 	reactive.OnCleanup(func() { dm.rowsOwner.Dispose() })
 	dm.buildRows()
 }
@@ -634,9 +624,7 @@ func (dm *drawnMenu) rowsIn() {
 		if it.id != "" {
 			row.Key(it.id)
 		}
-		if !dm.keepFocus {
-			row.Focusable()
-		}
+		row.Focusable()
 		dm.rows[i] = row.id
 		x := e.x(row.id)
 		if it.tooltip != "" || it.subtitle != "" {
@@ -668,7 +656,7 @@ func (dm *drawnMenu) rowsIn() {
 			if marks {
 				mark := ""
 				switch {
-				case it.checked && it.kind == platform.MenuItemRadio && !dm.list:
+				case it.checked && it.kind == platform.MenuItemRadio:
 					mark = "•"
 				case it.checked:
 					mark = "✓"
@@ -789,8 +777,6 @@ func decodeMenuIcon(ic *platform.MenuIcon) *Bitmap {
 // role returns the role of an item's row.
 func (dm *drawnMenu) role(it *MenuItem) AccessRole {
 	switch {
-	case dm.list:
-		return RoleOption
 	case it.kind == platform.MenuItemCheckbox:
 		return RoleMenuItemCheckBox
 	case it.kind == platform.MenuItemRadio:
@@ -844,9 +830,7 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 		return
 	}
 	e := dm.c.e
-	if !dm.keepFocus {
-		e.setFocus(dm.rows[i], false)
-	}
+	e.setFocus(dm.rows[i], false)
 	if keys {
 		e.reveal(dm.rows[i])
 	}

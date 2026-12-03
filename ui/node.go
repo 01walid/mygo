@@ -115,6 +115,9 @@ type nodeExt struct {
 	// releases on it.
 	onClick   func()
 	onKey     func(KeyEvent) bool
+	// choose runs before onClick as the node is clicked: what choosing it
+	// does as an option of a combobox.
+	choose func()
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	// onMove hears the pointer move over it, not pressed.

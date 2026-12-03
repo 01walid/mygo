@@ -337,6 +337,30 @@ func (el Element) AccessSelected[V BoolValue](v V) Element {
 	return el
 }
 
+// ActiveDescendant tells assistive technology that child, inside the
+// element or a popup it controls, has its focus while the element has
+// the keyboard's, as ARIA's aria-activedescendant: the option highlighted
+// in a list below a field that keeps the focus, as a command palette's,
+// which screen readers then read as the user moves among the options.
+// Element{} for none; a child that leaves the window is none. Set it as
+// the highlight moves, from a handler or an Effect:
+//
+//	ui.Effect(func() {
+//		if row.Selected() {
+//			field.ActiveDescendant(row.Element())
+//		}
+//	})
+//
+// ComboboxBase sets it itself.
+func (el Element) ActiveDescendant(child Element) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.relOf(id).active = child
+		e.mark(id, dirtyAccess)
+	}
+	return el
+}
+
 // PositionInSet tells assistive technology that the element is the pos-th
 // of size, counting from 1, as ARIA's aria-posinset and aria-setsize: an
 // option or a row of a list that makes only those in view, which screen

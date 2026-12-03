@@ -69,78 +69,6 @@ func paintCross(p *Painter, r Rect, width float32, color style.Color) {
 	p.StrokePath(&x, width, color)
 }
 
-// suggestions is the list of what completes the text of an input, drawn
-// below anchor, as Autocomplete's and TokenField's: the focus stays in
-// the input, which passes it its arrows, Enter and Escape (key).
-type suggestions struct {
-	c      *Context
-	anchor nodeID
-	open   *Signal[bool]
-	dm     *drawnMenu
-	choose func(string)
-}
-
-func newSuggestions(c *Context, anchor nodeID, choose func(string)) *suggestions {
-	s := &suggestions{c: c, anchor: anchor, open: NewSignal(false), choose: choose}
-	OnCleanup(s.close)
-	return s
-}
-
-// show shows items, none highlighted, or closes the list for none.
-func (s *suggestions) show(items []string) {
-	if len(items) == 0 {
-		s.close()
-		return
-	}
-	m := &Menu{}
-	for _, it := range items {
-		m.Item(it).OnClick(func() { s.choose(it) })
-	}
-	if s.dm != nil {
-		s.dm.setMenu(m, -1)
-		return
-	}
-	dm := &drawnMenu{c: s.c, m: m, list: true, keepFocus: true}
-	dm.closed = func() {
-		if s.dm == dm {
-			s.dm = nil
-		}
-		s.open.Set(false)
-	}
-	dm.l = layer{flags: layerOutside | layerEscape | layerKeepFocus, anchor: s.anchor, place: Placement{Offset: 4}}
-	s.dm = dm
-	s.open.Set(true)
-	dm.show(false)
-	dm.panel.Style(Style{MinWidth: style.Px(s.c.e.n(s.anchor).w)})
-}
-
-func (s *suggestions) close() {
-	if s.dm != nil {
-		s.dm.close()
-	}
-}
-
-// key takes the keys of the list while it shows: Up and Down move among
-// the suggestions, Enter chooses the one highlighted, Escape closes it.
-func (s *suggestions) key(k KeyEvent) bool {
-	if s.dm == nil || k.Mods != 0 {
-		return false
-	}
-	switch k.Key {
-	case KeyDown, KeyUp:
-		return s.dm.key(k)
-	case KeyEnter:
-		if hi := s.dm.hi.Peek(); hi >= 0 {
-			s.dm.activate(hi, true)
-			return true
-		}
-	case KeyEscape:
-		s.dm.close()
-		return true
-	}
-	return false
-}
-
 // readListNow returns the items of a ListValue, tracked: an effect
 // reading them runs again as they change.
 func readListNow[T any, V ListValue[T]](v V) []T {
@@ -185,44 +113,23 @@ func matching(options []string, query string) []string {
 //	ui.Autocomplete(app.city, cities).Label("City")
 func Autocomplete[V ListValue[string]](value *Signal[string], suggestions V) *TextInputElement {
 	c := cur()
-	e := c.e
 	input := TextInput(value)
-	input.Role(RoleComboBox)
 	input.AutoComplete(AutoCompleteList)
-	ed := input.ed
-	// quiet is the text a suggestion taken set, which suggests nothing.
-	var quiet *string
-	s := newSuggestions(c, input.id, func(v string) {
-		quiet = &v
-		ed.replaceAll(v)
-	})
-	expands(input.Element, s.open.Get)
-	ed.keys = s.key
-	Effect(func() {
-		v := value.Get()
+	cb := newCombobox(c, value, input)
+	cb.anchorTo(input.Element)
+	cb.themedOptions(func() []string {
+		v := cb.Filter()
+		if strings.TrimSpace(v) == "" {
+			return nil
+		}
 		all := readListNow[string](suggestions)
-		if q := quiet; q != nil {
-			quiet = nil
-			if *q == v {
-				return
-			}
-		}
-		if e.focused != input.id || strings.TrimSpace(v) == "" {
-			Untrack(func() struct{} { s.close(); return struct{}{} })
-			return
-		}
 		var shown []string
 		for _, o := range matching(all, v) {
 			if !strings.EqualFold(o, v) {
 				shown = append(shown, o)
 			}
 		}
-		Untrack(func() struct{} { s.show(shown); return struct{}{} })
-	})
-	input.OnFocus(func(in bool) {
-		if !in {
-			s.close()
-		}
+		return shown
 	})
 	return input
 }
@@ -364,13 +271,17 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		input.AutoComplete(AutoCompleteList)
 	}
 	clearText := func() { ed.replaceAll("") }
-	s := newSuggestions(c, field.id, func(v string) {
+	cb := newCombobox(c, text, input)
+	cb.anchorTo(field)
+	if list, ok := any(suggestions).([]string); ok && len(list) == 0 {
+		input.Role(RoleTextField)
+	}
+	cb.chose = func(v string) {
 		add(v)
-		clearText()
-	})
-	expands(input.Element, s.open.Get)
+		cb.setText("")
+	}
 	ed.keys = func(k KeyEvent) bool {
-		if s.key(k) {
+		if cb.key(k) {
 			return true
 		}
 		switch {
@@ -401,16 +312,14 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		}
 		ed.replaceAll(parts[len(parts)-1])
 	})
-	Effect(func() {
-		v := text.Get()
+	cb.themedOptions(func() []string {
+		v := cb.Filter()
+		if strings.TrimSpace(v) == "" {
+			return nil
+		}
 		all := readListNow[string](suggestions)
 		have := tokens.Get()
-		asGiven := given.Get()
-		if e.focused != input.id || strings.TrimSpace(v) == "" {
-			Untrack(func() struct{} { s.close(); return struct{}{} })
-			return
-		}
-		if !asGiven {
+		if !given.Get() {
 			all = matching(all, v)
 		}
 		var shown []string
@@ -419,14 +328,14 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 				shown = append(shown, o)
 			}
 		}
-		Untrack(func() struct{} { s.show(shown); return struct{}{} })
+		return shown
 	})
 	// The field shows the focus of its input, and a press in it beside
 	// the chips gives the input the focus.
 	input.OnFocus(func(in bool) {
 		e.setState(field.id, stateFocused, in)
 		if !in {
-			s.close()
+			cb.Close()
 		}
 	})
 	field.OnClick(func() { e.setFocus(input.id, false) })

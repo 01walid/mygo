@@ -23,4 +23,7 @@ rest of a [text input's](text-input.md) methods.
 
 Assistive technology sees a combo box named by its `Label`, editable as a
 text field, whose suggestions complete what was typed
-(`aria-autocomplete="list"`), expanded while they show.
+(`aria-autocomplete="list"`), expanded while they show. As the focus
+stays in the field, the suggestion highlighted is its active descendant,
+read as the arrows move. Autocomplete is
+[`ComboboxBase`](combobox.md#headless) with the theme's look.

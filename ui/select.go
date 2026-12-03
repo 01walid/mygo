@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
@@ -84,144 +82,39 @@ func optionStyle() Style {
 // Combobox returns a field choosing selected among options, as typing
 // filters them: the field shows the choice, and what is typed in it shows
 // the options matching it below it, those starting with it first; a
-// click on the field or Down shows them all. Up and Down move among them,
-// Enter or a click chooses one, Escape closes them, and the field shows
-// the choice again as it loses the focus. The field keeps the focus while
-// the user types and chooses.
+// click on the field or Down shows them all, the choice highlighted, and
+// the click selects the text for typing to replace it. Up and Down move
+// among them, Enter or a click chooses one, Escape closes them, and the
+// field shows the choice again as it loses the focus. The field keeps the
+// focus while the user types and chooses. options is a slice, or a
+// function, signal or memo giving one, which the options follow.
 //
 //	ui.Combobox(font, fonts).Label("Font")
+//
+// Assistive technology sees a combo box whose options complete what is
+// typed, and reads the option highlighted as the focus is on it.
 func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInputElement {
 	c := cur()
-	e := c.e
 	text := NewSignal(selected.Peek())
-	open := NewSignal(false)
-	var dm *drawnMenu
-	// quiet is the text the combobox set itself, which shows no options,
-	// until the effect following the text saw it.
-	var quiet *string
-	setText := func(s string) {
-		if s != text.Peek() {
-			quiet = &s
-			text.Set(s)
-		}
-	}
-	var input *TextInputElement
-	choose := func(o string) {
-		selected.Set(o)
-		setText(o)
-	}
-	menuOf := func(filter string) (*Menu, int) {
-		opts := readList[string](options)
-		f := strings.ToLower(filter)
-		var first, rest []string
-		for _, o := range opts {
-			l := strings.ToLower(o)
-			switch {
-			case strings.HasPrefix(l, f):
-				first = append(first, o)
-			case strings.Contains(l, f):
-				rest = append(rest, o)
-			}
-		}
-		m := &Menu{}
-		hi := -1
-		cur := selected.Peek()
-		for i, o := range append(first, rest...) {
-			m.Item(o).Radio(o == cur).OnClick(func() { choose(o) })
-			if o == cur && filter == "" {
-				hi = i
-			}
-		}
-		if filter != "" && len(m.items) > 0 {
-			hi = 0
-		}
-		return m, hi
-	}
-	show := func(filter string) {
-		m, hi := menuOf(filter)
-		if len(m.items) == 0 {
-			if dm != nil {
-				dm.close()
-			}
-			return
-		}
-		if dm != nil {
-			dm.setMenu(m, hi)
-			return
-		}
-		dm = &drawnMenu{c: c, m: m, list: true, keepFocus: true, closed: func() { dm = nil; open.Set(false) }}
-		dm.l = layer{flags: layerOutside | layerEscape | layerKeepFocus, anchor: input.id, place: Placement{Offset: 4}}
-		dm.hi = NewSignal(hi)
-		open.Set(true)
-		dm.show(false)
-		dm.panel.Style(Style{MinWidth: style.Px(e.n(input.id).w)})
-		if hi >= 0 {
-			dm.setHi(hi, true)
-		}
-	}
-	box := Box()
-	box.Children(func() { input = TextInput(text) })
-	input.Role(RoleComboBox)
+	input := TextInput(text)
+	cb := newCombobox(c, text, input)
+	cb.anchorTo(input.Element)
+	cb.first, cb.selectAll = true, true
+	cb.current = selected.Peek
 	input.AutoComplete(AutoCompleteList)
-	expands(input.Element, open.Get)
-	// What is typed shows the options matching it.
-	Effect(func() {
-		s := text.Get()
-		if q := quiet; q != nil {
-			quiet = nil
-			if *q == s {
-				return
-			}
+	cb.chose = func(v string) {
+		selected.Set(v)
+		cb.setText(v)
+	}
+	cb.left = func() { cb.setText(selected.Peek()) }
+	cb.themedOptions(func() []string {
+		all := readListNow[string](options)
+		if f := cb.Filter(); f != "" {
+			return matching(all, f)
 		}
-		if e.focused != input.id {
-			return
-		}
-		Untrack(func() struct{} { show(s); return struct{}{} })
+		return all
 	})
 	// The choice changed elsewhere shows in the field.
-	Watch(selected.Get, func(s, _ string) { setText(s) })
-	OnCleanup(func() {
-		if dm != nil {
-			dm.close()
-		}
-	})
-	input.OnClick(func() {
-		if dm == nil {
-			show("")
-		}
-	})
-	input.OnFocus(func(in bool) {
-		if !in {
-			if dm != nil {
-				dm.close()
-			}
-			setText(selected.Peek())
-		}
-	})
-	// The keys the field leaves.
-	box.OnKey(func(k KeyEvent) bool {
-		if k.Mods != 0 {
-			return false
-		}
-		switch k.Key {
-		case KeyDown, KeyUp:
-			if dm == nil {
-				show("")
-				return true
-			}
-			return dm.key(k)
-		case KeyEnter:
-			if dm != nil && dm.hi.Peek() >= 0 {
-				dm.activate(dm.hi.Peek(), true)
-				return true
-			}
-		case KeyEscape:
-			if dm != nil {
-				dm.close()
-				return true
-			}
-		}
-		return false
-	})
+	Watch(selected.Get, func(s, _ string) { cb.setText(s) })
 	return input
 }

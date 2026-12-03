@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -149,14 +150,18 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		r.focus = true
 		sync()
 	}
+	var in *ui.TextInputElement
 	field := ui.Box()
 	field.Children(func() {
-		in := ui.TextInput(s.Query).Placeholder(placeholder).OnSubmit(func() {
+		in = ui.TextInput(s.Query).Placeholder(placeholder).OnSubmit(func() {
 			if id := r.chosenID(); id != "" {
 				pick(id)
 			}
 		})
 		in.Label(label).Role(ui.RoleComboBox).Focus()
+		// Its options always show, the matches of what is typed.
+		in.AutoComplete(ui.AutoCompleteList)
+		in.Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpanded })
 	})
 	// The keys the field leaves move the choice.
 	field.OnKey(func(k ui.KeyEvent) bool {
@@ -179,6 +184,13 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	})
 	list = ui.List(shown, func(it Item) string { return it.ID }, func(it Item, row ui.ListRow) {
 		row.Element().OnClick(func() { pick(it.ID) }).Disabled(it.Disabled)
+		// Assistive technology reads the item chosen, as the field keeps
+		// the focus: the field's active descendant.
+		ui.Effect(func() {
+			if row.Selected() {
+				in.ActiveDescendant(row.Element())
+			}
+		})
 		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
 			ui.Text(it.Title).Style(ui.Style{FontWeight: style.Medium, NoWrap: true, MaxLines: 1})
 			if it.Detail != "" {
@@ -199,6 +211,12 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			Hover:    &ui.Style{Background: style.Palette.SurfaceHover},
 			Disabled: &ui.Style{Opacity: style.Frac(0.45)},
 			Checked:  &ui.Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}})
+	in.Controls(list.Element)
+	ui.Effect(func() {
+		if chosen.Get() == "" {
+			in.ActiveDescendant(ui.Element{})
+		}
+	})
 	list.Label(label).Style(ui.Style{Height: style.Px(height), MinHeight: style.Px(0), Padding: style.Pad(0)})
 	ui.Show(func() bool { return len(shown.Get()) == 0 }, func() {
 		ui.Text(empty).Role(ui.RoleStatus).Style(ui.Style{Padding: style.Pad(12), TextColor: style.Palette.TextMuted})

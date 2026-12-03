@@ -490,7 +490,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, 0)
 	if !canceled && button == 0 && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
-			e.handle(x.onClick)
+			e.click(x)
 		}
 	}
 	e.rehover()
@@ -502,10 +502,24 @@ func (e *engine) activate(id nodeID) bool {
 		return false
 	}
 	if x := e.ext[id]; x != nil && x.onClick != nil {
-		e.handle(x.onClick)
+		e.click(x)
 		return true
 	}
 	return false
+}
+
+// click runs what clicking a node does: what choosing it does as an
+// option of a popup (choose), then its OnClick.
+func (e *engine) click(x *nodeExt) {
+	if x.choose == nil {
+		e.handle(x.onClick)
+		return
+	}
+	choose, then := x.choose, x.onClick
+	e.handle(func() {
+		choose()
+		then()
+	})
 }
 
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the

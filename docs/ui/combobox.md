@@ -37,7 +37,44 @@ For a short list without typing, use a [select](select.md).
 ## Accessibility
 
 Assistive technology sees a combo box (`ui.RoleComboBox`) named by its
-`Label` (or `Placeholder`), editable as a text field, that expands while
-its options are open. While open, the options appear as a list
-(`ui.RoleList`) of list items (`ui.RoleListItem`), with the current choice
-marked selected and checked.
+`Label` (or `Placeholder`), editable as a text field, whose options
+complete what is typed (`AutoCompleteList`), expanded while they show and
+controlling them. The options are a list box (`ui.RoleListBox`) of
+options (`ui.RoleOption`). As the focus stays in the field, the option
+highlighted is the field's active descendant: screen readers read it as
+the arrows move, as on the web's combobox pattern.
+
+## Headless
+
+`ui.ComboboxBase(text)` is the combobox without a look, which
+`Combobox`, [`Autocomplete`](autocomplete.md) and
+[`TokenField`](token-field.md) are made of: a text input (`Input`, a
+`*ui.TextInputElement` to style and name) editing `text`, and a popup of
+options that `Popup` makes with `Item`. The options show as the user
+types, clicks the input or presses Down; `Filter` returns what they
+should match (what was typed, or `""` while they show for a click or
+Down, which shows them all). The input keeps the focus: Up and Down
+highlight an option, which is `Checked` for its `Checked` style, and
+Enter or a click chooses it, which sets `text` to its value and then runs
+its `OnClick`. `Empty` makes what the popup shows while it has no
+options, which screen readers read out as it shows.
+
+```go
+query := ui.NewSignal("")
+cb := ui.ComboboxBase(query)
+cb.Input.Label("Font").Style(fieldStyle)
+cb.Popup(func(panel ui.Element) {
+	panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+	matches := func() []string { return match(fonts, cb.Filter()) }
+	ui.For(matches, func(f string) string { return f }, func(f string) {
+		cb.Item(f).Label(f).Style(optionStyle).OnClick(func() { app.font.Set(f) }).
+			Children(func() { ui.Text(f) })
+	})
+	cb.Empty(func() { ui.Text("No fonts match") })
+})
+```
+
+`Open`, `SetOpen`, `Close`, `Filtering` and `Highlighted` read and
+change its state. Other widgets that keep the focus in a field while
+the user moves among options, as a command palette, tell assistive
+technology the option highlighted with `Element.ActiveDescendant`.
