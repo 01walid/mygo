@@ -192,10 +192,7 @@ func (tn *textNode) setSpans(s []Span) {
 		end += utf8.RuneCountInString(sp.Text)
 		tn.ends = append(tn.ends, end)
 		st := sp.Style
-		run := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-			Italic: st.Italic, LetterSpacing: st.LetterSpacing,
-			ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
-			BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+		run := sp.run(end)
 		shadows = shadows || sp.Shadow.color.A > 0
 		strokes = strokes || sp.Stroke.width > 0 && sp.Stroke.color.A > 0
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
@@ -236,6 +233,16 @@ func (tn *textNode) setSpans(s []Span) {
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }
+
+// run returns the run of the text's layout the span ends at end, in
+// runes: its font, its objects and its shift.
+func (sp *Span) run(end int) text.Span {
+	st := &sp.Style
+	return text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
+		Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
+		BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+}
 
 // sameFont reports whether two runs are in the same font.
 func sameFont(a, b text.Span) bool {
