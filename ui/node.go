@@ -398,6 +398,10 @@ func (e *engine) remove(id nodeID) {
 }
 
 func (e *engine) retire(id nodeID) {
+	if e.n(id).flags&flagRemoved != 0 {
+		// Retired already: once in the list of those to free.
+		return
+	}
 	for c := e.n(id).first; c != 0; c = e.n(c).next {
 		e.retire(c)
 	}
@@ -412,13 +416,28 @@ func (e *engine) retire(id nodeID) {
 		}
 	}
 	if e.focused == id {
-		e.focused = 0
+		// What follows the focus hears it went nowhere in the next frame
+		// (focusGone), not as what holds it is being taken apart.
+		e.focused, e.focusLost = 0, true
+		e.mark(e.root, dirtyAccess)
+		e.wake()
 	}
 	if e.hovered == id {
-		e.hovered = 0
+		// The ancestors it leaves are left as the frame ends (rehover).
+		e.hovered, e.hoverLost = 0, true
+		e.wake()
 	}
 	if e.pressed == id {
 		e.pressed = 0
+	}
+	if e.under == id {
+		e.under = 0
+	}
+	if e.barOver == id {
+		e.barOver, e.barOverAxis = 0, 0
+	}
+	if e.barDrag.id == id {
+		e.barDrag = barDrag{}
 	}
 	e.retired = append(e.retired, id)
 }

@@ -132,6 +132,15 @@ type engine struct {
 	theme0  *Theme
 
 	hovered, pressed, focused nodeID
+	// hoverChain is the hovered node and its ancestors as setHover last
+	// entered them, innermost first, which the next move of the hover
+	// leaves; hoverNext the buffer of the next. hoverLost says the
+	// hovered node went (retire), which the frame's end leaves.
+	hoverChain, hoverNext []movingRef
+	hoverLost             bool
+	// focusLost says the node with the focus went (retire), which the
+	// next frame tells.
+	focusLost bool
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
@@ -588,6 +597,9 @@ func (e *engine) frame(now time.Time) {
 			e.wake()
 		}
 	}()
+	if e.focusLost {
+		e.focusGone()
+	}
 	// The frame loops run first, and what they changed lays out and
 	// paints in this frame.
 	if e.loops != nil {
@@ -680,6 +692,23 @@ func (e *engine) frame(now time.Time) {
 		e.insp.frameEnd()
 	}
 	e.fstats.end(e)
+}
+
+// focusGone tells what follows the focus that the node holding it went
+// since the last frame, unless the focus moved on since: it is nowhere.
+// The elements around it do not hear it leave them (OnFocusLeave), as a
+// list's row may go as it changes while the list keeps the keyboard.
+func (e *engine) focusGone() {
+	e.focusLost = false
+	if e.focused != 0 {
+		return
+	}
+	if e.tips != nil {
+		e.tips.update()
+	}
+	for _, fn := range e.focusMoved {
+		fn(0, 0)
+	}
 }
 
 // tellAccess tells assistive technology the window's tree, while one

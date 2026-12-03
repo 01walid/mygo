@@ -467,6 +467,11 @@ func (e *engine) rehover() {
 	if e.pointerIn && e.pressed == 0 {
 		e.hoverAt(e.pointer)
 	}
+	if e.hoverLost {
+		// The hovered node went, the pointer elsewhere or pressing: what
+		// held it is left.
+		e.setHover(e.hovered)
+	}
 }
 
 // setHover moves the hover to id and its ancestors.
@@ -474,38 +479,42 @@ func (e *engine) setHover(id nodeID) {
 	if id == 0 {
 		e.setUnder(0)
 	}
-	if id == e.hovered {
+	if id == e.hovered && !e.hoverLost {
 		return
 	}
-	old := e.hovered
-	e.hovered = id
-	// Leave what the pointer left, enter what it entered.
-	in := map[nodeID]bool{}
-	e.chain(id, func(a nodeID) bool { in[a] = true; return false })
-	e.chain(old, func(a nodeID) bool {
-		if in[a] {
-			return true
+	e.hovered, e.hoverLost = id, false
+	// Leave what the pointer left, enter what it entered: the chains of
+	// the nodes it was in, as entered, and is in now. A handler moving
+	// the hover again makes its own chain.
+	old := e.hoverChain
+	next := e.hoverNext[:0]
+	for a := id; a != 0; a = e.n(a).parent {
+		next = append(next, movingRef{a, e.n(a).gen})
+	}
+	e.hoverChain, e.hoverNext = next, nil
+	for _, r := range old {
+		if !e.alive(r.id, r.gen) || hoverHas(next, r) {
+			continue
 		}
-		e.setState(a, stateHover, false)
-		if x := e.ext[a]; x != nil && x.onHover != nil {
+		e.setState(r.id, stateHover, false)
+		if x := e.ext[r.id]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(false) })
 		}
-		return false
-	})
-	wasIn := map[nodeID]bool{}
-	e.chain(old, func(a nodeID) bool { wasIn[a] = true; return false })
-	e.chain(id, func(a nodeID) bool {
-		if wasIn[a] {
-			return true
+	}
+	for _, r := range next {
+		if hoverHas(old, r) || !e.alive(r.id, r.gen) {
+			continue
 		}
-		if e.n(a).flags&flagDisabled == 0 {
-			e.setState(a, stateHover, true)
+		if e.n(r.id).flags&flagDisabled == 0 {
+			e.setState(r.id, stateHover, true)
 		}
-		if x := e.ext[a]; x != nil && x.onHover != nil {
+		if x := e.ext[r.id]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(true) })
 		}
-		return false
-	})
+	}
+	if e.hoverNext == nil {
+		e.hoverNext = old[:0]
+	}
 	if id == 0 && e.barOver != 0 {
 		e.overBars(e.pointer)
 	}
@@ -513,6 +522,16 @@ func (e *engine) setHover(id nodeID) {
 	if e.tips != nil {
 		e.tips.update()
 	}
+}
+
+// hoverHas reports whether the chain of the hover holds r.
+func hoverHas(chain []movingRef, r movingRef) bool {
+	for _, c := range chain {
+		if c == r {
+			return true
+		}
+	}
+	return false
 }
 
 // updateCursor shows the cursor of the innermost hovered node that sets
