@@ -4573,7 +4573,11 @@ func TestDraggableByDragging(t *testing.T) {
 		c := color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
 		return c.R > 200 && c.G < 60
 	}
-	eventually(t, "the card shown at 220 to 280", func() bool { return red(250, 40) && !red(50, 40) })
+	// At rest, not on its way there: a spring overshoots, and a click
+	// lands where the card shows then.
+	eventually(t, "the card shown at 220 to 280", func() bool {
+		return red(222, 40) && red(278, 40) && !red(217, 40) && !red(283, 40) && !red(50, 40)
+	})
 	click(w, 250, 40)
 	eventually(t, "a click where the card rests", func() bool { return clicks.Load() == 1 })
 }
