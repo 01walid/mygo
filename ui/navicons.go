@@ -80,7 +80,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 		if n == id {
 			start = len(order)
 		}
-		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 && !e.skipsTab(n) {
+		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 && (e.skipTab == nil || !e.skipTab(n)) {
 			order = append(order, n)
 		}
 		for c := nd.first; c != 0; c = e.n(c).next {

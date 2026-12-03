@@ -113,6 +113,7 @@ func (l *toggleLooks) segmentOn() *Style {
 // roveIn makes the members of the group id one stop of Tab, the first
 // the one Tab stops at until rove moves it.
 func (e *engine) roveIn(id nodeID) []nodeID {
+	e.skipTab = e.skipsTab
 	members := e.roving(id)
 	for _, m := range members {
 		e.x(m).rove = id

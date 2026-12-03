@@ -501,7 +501,7 @@ func (e *engine) focusOrder() []nodeID {
 			// What is in a disabled element is too.
 			return
 		}
-		if n.flags&(flagFocusable|flagTextInput) != 0 && (id == e.focused || !e.skipsTab(id)) {
+		if n.flags&(flagFocusable|flagTextInput) != 0 && (id == e.focused || e.skipTab == nil || !e.skipTab(id)) {
 			order = append(order, id)
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
