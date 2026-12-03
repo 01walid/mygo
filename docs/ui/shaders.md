@@ -257,7 +257,10 @@ for each draw in `Options.Uniforms`, by name. A number sets a scalar; a
 slice or an array of numbers sets a vector, a matrix (by columns) or an
 array (elements in order); a `style.Color` (`s.RGBA`, `s.Palette.Accent`)
 sets a `vec3` or `vec4`, resolved in the window's theme with components
-from 0 to 1, not premultiplied. A uniform the options leave out is zero.
+from 0 to 1, not premultiplied; a color beyond sRGB (`s.Oklch`, `s.P3`)
+has components beyond 0 to 1 (extended sRGB) where the window draws a
+wide gamut, and its nearest sRGB color elsewhere. A uniform the options
+leave out is zero.
 
 ```go
 var Taps [6]vec4 // x, y, when, how hard
@@ -326,6 +329,4 @@ is not a number.
 ## Not yet in 1.0
 
 - Off-screen canvases (`ui.Canvas`) for multi-pass shaders.
-- Wide-gamut colors (extended sRGB / `Oklch`) in shader uniforms; colors
-  currently resolve in sRGB.
 - `Painter.Accelerated()` for detecting software rendering.

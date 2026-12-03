@@ -46,19 +46,39 @@ drawing code inspects its channels.
 - `p.Fill(r, c, radius)` and `p.FillRadii(r, [4]float32{tl, tr, br, bl}, c)`
   fill rounded rectangles.
 - `p.FillGradient(r, ui.LinearGradient{From: a, To: b, Angle: 135}, radius)`
-  fills a rounded rectangle with a two-color linear gradient.
+  fills a rounded rectangle with a linear gradient, of two colors or of
+  `Stops`, mixed in sRGB or, with `Oklab: true`, in Oklab.
+  `p.FillRadialGradient(r, ui.RadialGradient{…}, radius)` and
+  `p.FillConicGradient(r, ui.ConicGradient{…}, radius)` fill with the
+  other kinds, as an element's `Gradient` does (see
+  [Styling](styling.md#gradients-shadows-and-corners)).
 - `p.Border(r, c, width, radius)` draws an inside border.
-- `p.Shadow(r, radius, x, y, blur, spread, c)` casts a box shadow.
+- `p.Shadow(r, radius, x, y, blur, spread, c)` casts a box shadow, and
+  `p.InsetShadow(r, radius, x, y, blur, spread, c)` an inner one, inside
+  the rectangle's edges.
 - `p.Line(x0, y0, x1, y1, width, c)` draws a horizontal or vertical line.
 - `p.Clip(r, radius, fn)` clips everything `fn` paints to a rounded
-  rectangle.
+  rectangle, and `p.ClipPath(&path, fn)` to the inside of a path, by its
+  `FillRule`, smoothed at its edges. Clips nest, and turn with
+  `p.Transform`; a path's clip is a mask made once for each shape and size
+  it is drawn at:
+
+```go
+var star ui.Path
+star.MoveTo(50, 0).LineTo(61, 35).LineTo(98, 35).LineTo(68, 57).LineTo(79, 91).
+	LineTo(50, 70).LineTo(21, 91).LineTo(32, 57).LineTo(2, 35).LineTo(39, 35).Close()
+p.ClipPath(&star, func() {
+	p.FillGradient(r, ui.LinearGradient{From: gold, To: orange, Angle: 135}, 0)
+})
+```
 
 ## Paths and polylines
 
 Build vector shapes in DIPs with `ui.Path` (`MoveTo`, `LineTo`, `QuadTo`,
 `CubeTo`, `Circle`, `Close`, `Reset`, `Bounds`) and paint them with
 `p.FillPath`, `p.StrokePath`, `p.FillPathGradient`,
-`p.StrokePathGradient` or `p.FillPathConicGradient`.
+`p.StrokePathGradient`, `p.FillPathConicGradient` or
+`p.FillPathRadialGradient`.
 
 A stroke has round ends and joins by default:
 
@@ -76,8 +96,10 @@ p.StrokePath(edge.Cap(ui.ButtCap).Dash(0, 6, 4), 1.5, s.Palette.TextMuted)
 ```
 
 Path gradients take `ui.LinearGradient` (with `From`/`To` or `Stops`,
-`Angle`, `Start`, `End` and `Oklab: true`) or `ui.ConicGradient` (with
-`Stops`, `Center`, `Angle` and `Oklab: true`):
+`Angle`, `Start`, `End` and `Oklab: true`), `ui.ConicGradient` (with
+`Stops`, `Center`, `Angle` and `Oklab: true`) or `ui.RadialGradient`
+(with `Stops`, `Center`, `Radius` in DIPs, the farthest corner without
+one, and `Oklab: true`), across the path's bounds:
 
 ```go
 p.FillPathGradient(&area, ui.LinearGradient{
@@ -161,6 +183,21 @@ box.Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
+`ui.DecodeBitmap` decodes PNG, JPEG and GIF, turning photos upright as
+their EXIF orientation says. `ui.DecodeBitmapScaled(data, maxSide)` decodes
+to a bitmap no longer than `maxSide` pixels on either side, as a list of
+thumbnails needs, and `ui.DecodeImage(data)` returns a `*ui.SVG` for SVG
+data and a `*ui.Bitmap` for the others. Once a bitmap has shown,
+`b.ReleasePixels()` drops its pixels in memory, which the GPU holds: the
+CPU renderer makes them again from what the bitmap was made of when it
+needs them. A bitmap made of an image the app no longer keeps, or changed
+by `Update`, keeps them.
+
+Frames of video in YUV, as decoders give them, show without a conversion
+on the CPU: `b.UpdateYUV(&ui.YUVImage{Format: ui.NV12, Width: w, Height: h,
+Matrix: ui.BT709, Planes: …, Strides: …})` (or `ui.I420`, `ui.BT601`,
+`ui.BT2020`, `FullRange`) has the GPU convert them as it draws.
+
 ## Transforms
 
 `p.Transform(m, fn)` transforms everything `fn` paints (fills, borders,
@@ -216,10 +253,8 @@ declarative transitions on styles, see [Motion](motion.md).
 
 ## Not yet in 1.0
 
-`DrawOver`, `ui.ParsePath`/`MustParsePath`, `Painter.ClipPath`,
-`Element.HitTest`, `ui.Canvas` (render-to-texture),
-`Painter.FillRadialGradient`, `Painter.FillConicGradient`,
-`Painter.StrokeDashed`, `Painter.FocusRing`, `Painter.AnimationFrameRate`,
-multi-stop/Oklab `Painter.FillGradient` (paths support both `Stops` and
-`Oklab`), and `ui.Transform` helper constructors (`Translation`,
-`Scaling`, `Rotation` — construct `ui.Matrix` directly) are not yet in 1.0.
+`DrawOver`, `ui.ParsePath`/`MustParsePath`, `Element.HitTest`,
+`ui.Canvas` (render-to-texture), `Painter.StrokeDashed`,
+`Painter.FocusRing`, `Painter.AnimationFrameRate`, and `ui.Transform`
+helper constructors (`Translation`, `Scaling`, `Rotation` — construct
+`ui.Matrix` directly) are not yet in 1.0.
