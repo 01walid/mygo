@@ -114,20 +114,23 @@ func (ed *editor) deleteRange(a, z int, typing bool) {
 }
 
 // commitCompose puts the composition into the text, in the typing
-// attributes.
+// attributes, as part of the step of undo its start made, if it made one,
+// and ends the input method's edit.
 func (ed *editor) commitCompose() {
-	if ed.compose == "" {
-		return
+	if ed.compose != "" {
+		s := ed.compose
+		ed.setCompose("", 0)
+		ed.imeReplace(ed.caret, ed.caret, s)
 	}
-	s := normalizeNewlines(ed.compose)
-	ed.compose, ed.composeCaret = "", 0
-	ed.replace(ed.caret, ed.caret, s, false)
+	ed.composeSelected = ui.TextInputRange{}
+	ed.imeEdit, ed.imeStep = false, false
 }
 
 // endCompose drops the composition.
 func (ed *editor) endCompose() {
+	ed.imeEdit, ed.imeStep = false, false
 	if ed.compose != "" {
-		ed.compose, ed.composeCaret = "", 0
+		ed.dropCompose()
 		ed.refresh()
 	}
 }
@@ -696,66 +699,4 @@ func knownCommand(name string) bool {
 	}
 	level, ok := strings.CutPrefix(name, "heading")
 	return ok && len(level) == 1 && level[0] >= '0' && level[0] <= '6'
-}
-
-// The ui.TextClient methods: what input methods type and compose.
-
-// InsertText types s, or puts it in place of the runes from to to of the
-// paragraph input methods read.
-func (ed *editor) InsertText(s string, replace bool, from, to int) {
-	if ed.opts.ReadOnly {
-		return
-	}
-	ed.sync()
-	ed.compose, ed.composeCaret = "", 0
-	if replace {
-		pa, pz := ed.imeBase+from, ed.imeBase+to
-		ed.replace(min(pa, pz), max(pa, pz), normalizeNewlines(s), false)
-	} else if s == "\n" {
-		ed.enter()
-		return
-	} else {
-		ed.insert(s)
-	}
-	ed.typed(s)
-}
-
-// Compose shows s as what an input method composes at the caret.
-func (ed *editor) Compose(s string, caret int, replace bool, from, to int) {
-	if ed.opts.ReadOnly {
-		return
-	}
-	ed.sync()
-	if replace {
-		pa, pz := ed.imeBase+from, ed.imeBase+to
-		if pa != pz {
-			ed.replace(min(pa, pz), max(pa, pz), "", false)
-		}
-	} else if a, z := ed.selection(); a != z && s != "" {
-		ed.replace(a, z, "", false)
-	}
-	ed.compose = strings.ReplaceAll(normalizeNewlines(s), "\n", " ")
-	ed.composeCaret = max(0, min(caret, utf8.RuneCountInString(ed.compose)))
-	ed.reveal = true
-	ed.refresh()
-}
-
-// EndComposition drops what is composed.
-func (ed *editor) EndComposition() { ed.endCompose() }
-
-// TextInputState tells input methods where the caret is, and the
-// paragraph around it.
-func (ed *editor) TextInputState() ui.TextInputState {
-	ed.sync()
-	i := ed.caretPara()
-	ps, pe := ed.text.ParagraphRange(ed.caret)
-	ed.imeBase = ps
-	a, z := ed.selection()
-	return ui.TextInputState{
-		Caret:     ed.caretRect(),
-		Text:      lineOf(ed.text, i),
-		Start:     max(0, min(a-ps, pe-ps)),
-		End:       max(0, min(z-ps, pe-ps)),
-		Multiline: true,
-	}
 }

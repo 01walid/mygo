@@ -55,8 +55,11 @@ func (el Element) Relayout() {
 // not the type, so that apps without Placers do not link them.
 type placesAlone interface{ placesAlone() bool }
 
-// TextClient is what an editor of its own, as ui/richtext's, gives its
-// element (Element.TextClient) for input methods to type into it.
+// TextClient is what an editor of its own, as a terminal's, gives its
+// element (Element.TextClient) for input methods to type into it: the
+// caret's paragraph alone. An editor whose input methods read, select
+// and compose across all of its text, as ui/richtext's, is a
+// TextInputClient.
 type TextClient interface {
 	// InsertText puts s in place of the selection, or, with replace, of
 	// the runes from to to of the text TextInputState last gave.
