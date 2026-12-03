@@ -303,6 +303,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if ev.Handled != nil {
 			*ev.Handled = took
 		}
+		// The backends hear whether the content took the key: a menu's
+		// shortcut does not run for a key a field acted on (Ctrl+V on
+		// Windows pastes once), nor Android's back close the app a
+		// Router went back in.
+		return took
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
 		// What the pointer is over hears of them, as a link shown while
