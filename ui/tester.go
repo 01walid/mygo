@@ -40,6 +40,8 @@ type testHost struct {
 	access *platform.AccessTree
 	// told are the texts the access trees announced.
 	told []string
+	// alerts are the texts the access trees read out at once.
+	alerts []string
 	// posted is what Context.Post sent, from any goroutine, under mu.
 	mu     sync.Mutex
 	posted []func()
@@ -64,6 +66,7 @@ func (h *testHost) setCursor(c style.Cursor)               { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) {
 	h.access, h.told = t, append(h.told, t.Announcements...)
+	h.alerts = append(h.alerts, t.Alerts...)
 }
 func (h *testHost) post(fn func()) {
 	h.mu.Lock()
@@ -529,10 +532,19 @@ func (t *Tester) UseScreenReader() {
 }
 
 // Announcements returns what the view asked screen readers to read out
-// (Context.Announce, a toast) since UseScreenReader, and forgets it.
+// (Context.Announce, a toast, what changed in a log or a status) since
+// UseScreenReader, and forgets it.
 func (t *Tester) Announcements() []string {
 	told := t.h.told
 	t.h.told = nil
+	return told
+}
+
+// Alerts returns what alerts (RoleAlert) had screen readers read out at
+// once since UseScreenReader, as they showed or changed, and forgets it.
+func (t *Tester) Alerts() []string {
+	told := t.h.alerts
+	t.h.alerts = nil
 	return told
 }
 

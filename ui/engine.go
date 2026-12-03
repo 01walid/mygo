@@ -223,6 +223,9 @@ type engine struct {
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string
+	// live is what the live regions of the last tree sent held
+	// (access_live.go).
+	live *liveState
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -444,7 +447,9 @@ func (e *engine) frame(now time.Time) {
 	e.recycle()
 	e.rehover()
 	if e.access {
-		e.host.updateAccessibility(e.accessTree())
+		t := e.accessTree()
+		e.liveRegions(t)
+		e.host.updateAccessibility(t)
 	}
 	e.announcing = e.announcing[:0]
 	e.updateTextInput()

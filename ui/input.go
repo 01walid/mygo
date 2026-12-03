@@ -243,7 +243,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.activeFn(on)
 		}
 	case platform.AccessibilityOn:
-		e.access = true
+		e.access, e.live = true, nil
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
 		e.accessAction(ev)
