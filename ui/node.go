@@ -175,10 +175,11 @@ type nodeExt struct {
 	// hover or press (Painter.Hovered), which then repaint it.
 	material    Material
 	paintStates bool
-	// noTab keeps Tab from stopping at the node, which still takes the
-	// focus from a press or the arrows: the members of a group that is
-	// one stop of Tab, but the one Tab enters it at (rove).
-	noTab bool
+	// rove is the group whose members are one stop of Tab, for a member
+	// of it, and stop the member Tab stops at, for the group: Tab passes
+	// the others, which take the focus from a press or the arrows, as
+	// ARIA's roving tab index (skipsTab).
+	rove, stop nodeID
 }
 
 // textCache is what a text node shaped.

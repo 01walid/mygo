@@ -497,10 +497,11 @@ func (e *engine) focusOrder() []nodeID {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 {
+		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
+			// What is in a disabled element is too.
 			return
 		}
-		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 && (id == e.focused || !e.skipsTab(id)) {
+		if n.flags&(flagFocusable|flagTextInput) != 0 && (id == e.focused || !e.skipsTab(id)) {
 			order = append(order, id)
 		}
 		for c := n.first; c != 0; c = e.n(c).next {

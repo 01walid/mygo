@@ -65,12 +65,14 @@ const (
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
 	t := &platform.AccessTree{Focus: uint64(e.focused)}
-	var walk func(id nodeID, parent int)
-	walk = func(id nodeID, parent int) {
+	var walk func(id nodeID, parent int, off bool)
+	walk = func(id nodeID, parent int, off bool) {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
+		// What is in a disabled element is too.
+		off = off || n.flags&flagDisabled != 0
 		at := parent
 		if n.kind != kindGroup && e.says(id) {
 			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
@@ -94,7 +96,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if n.flags&flagFocusable != 0 {
 				an.States |= platform.AccessFocusable
 			}
-			if n.flags&flagDisabled != 0 {
+			if off {
 				an.States |= platform.AccessDisabled
 			}
 			if n.state&stateChecked != 0 {
@@ -115,7 +117,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 			x.accessIn(t, at)
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at)
+			walk(c, at, off)
 		}
 	}
 	// What a modal layer covers is not seen.
@@ -123,10 +125,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1)
+		walk(e.root, -1, false)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1)
+		walk(l.root, -1, false)
 	}
 	return t
 }
@@ -173,7 +175,7 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		return
 	}
 	n := e.n(id)
-	if n.flags&flagDisabled != 0 {
+	if e.disabledIn(id, 0) {
 		// What is unavailable takes the focus, is scrolled to and has its
 		// text selected, but is neither pressed nor edited.
 		switch ev.Action {

@@ -723,7 +723,7 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			}
 			if on {
 				n.flags |= flagDisabled
-				if e.focused == id {
+				if e.within(e.focused, id) {
 					e.setFocus(0, false)
 				}
 			} else {

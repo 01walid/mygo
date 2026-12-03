@@ -99,10 +99,7 @@ func ToggleGroup(fn func()) Element {
 		}
 		nd.base = segment
 	})
-	members := e.roving(id)
-	if len(members) > 0 {
-		e.rove(members, members[0])
-	}
+	e.roveIn(id)
 	el.OnKey(func(k KeyEvent) bool { return e.groupKey(id, k, false) })
 	return el
 }
@@ -113,28 +110,21 @@ func (l *toggleLooks) segmentOn() *Style {
 	return choiceLooksOf().segment.Checked
 }
 
-// roving returns the members of the group id that take the focus: the
-// elements inside it that do, but those disabled.
-func (e *engine) roving(id nodeID) []nodeID {
-	var items []nodeID
-	e.eachShown(id, func(n nodeID) {
-		if f := e.n(n).flags; n != id && f&(flagFocusable|flagTextInput) != 0 && f&flagDisabled == 0 {
-			items = append(items, n)
-		}
-	})
-	return items
+// roveIn makes the members of the group id one stop of Tab, the first
+// the one Tab stops at until rove moves it.
+func (e *engine) roveIn(id nodeID) []nodeID {
+	members := e.roving(id)
+	for _, m := range members {
+		e.x(m).rove = id
+	}
+	if len(members) > 0 {
+		e.x(id).stop = members[0]
+	}
+	return members
 }
 
-// rove makes at the one of members that Tab stops at, the others taking
-// the focus only from the arrows or a press: the group is one stop of
-// Tab, as ARIA's roving tab index.
-func (e *engine) rove(members []nodeID, at nodeID) {
-	for _, m := range members {
-		if e.n(m).flags&flagRemoved == 0 {
-			e.x(m).noTab = m != at
-		}
-	}
-}
+// rove makes at the member of the group id that Tab stops at.
+func (e *engine) rove(id, at nodeID) { e.x(id).stop = at }
 
 // groupKey moves the focus among the members of the group id as the
 // arrows ask, round, and Home and End to the ends; choose clicks the
@@ -183,7 +173,7 @@ func (e *engine) groupKey(id nodeID, k KeyEvent, choose bool) bool {
 	if choose {
 		e.activate(items[to])
 	} else {
-		e.rove(items, items[to])
+		e.rove(id, items[to])
 	}
 	return true
 }
@@ -271,7 +261,7 @@ func RadioGroup(fn func()) Element {
 	el := c.add(kindBox).baseStyle(toggleLooksOf().group).Role(RoleRadioGroup)
 	id := el.id
 	el.Children(fn)
-	members := e.roving(id)
+	members := e.roveIn(id)
 	var ons []*Memo[bool]
 	for _, m := range members {
 		if r, ok := e.x(m).widget.(radioOn); ok {
@@ -283,15 +273,12 @@ func RadioGroup(fn func()) Element {
 	// Tab stops at the one chosen.
 	Effect(func() {
 		at := nodeID(0)
-		if len(members) > 0 {
-			at = members[0]
-		}
 		for i, on := range ons {
 			if on != nil && on.Get() {
 				at = members[i]
 			}
 		}
-		e.rove(members, at)
+		e.rove(id, at)
 	})
 	el.OnKey(func(k KeyEvent) bool { return e.groupKey(id, k, true) })
 	return el
