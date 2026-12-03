@@ -421,3 +421,54 @@ func TestInteractiveGlassAnimates(t *testing.T) {
 		t.Error("grown, the glass asks for frames")
 	}
 }
+
+// Panes close together merge into one surface; far apart, they do not.
+// The glass follows the panes as they lay out anew.
+func TestGroupMergesNearPanes(t *testing.T) {
+	gap := ui.NewSignal(float32(8))
+	width := ui.NewSignal(float32(80))
+	view := func() {
+		ui.Box().Style(filled(style.RGB(0, 0, 0))).Children(func() {
+			g := NewGroup(Group{Radius: 22})
+			g.Style(func() ui.Style { return ui.Style{Gap: gap.Get(), Width: style.Px(300)} }).Children(func() {
+				g.Pane(ui.Box().Style(func() ui.Style {
+					return ui.Style{Width: style.Px(width.Get()), Height: style.Px(44)}
+				}))
+				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
+			})
+		})
+	}
+	tt := ui.NewTester(view, 320, 100)
+	tt.SetScale(2)
+	// The first pane ends at 80, the second starts at 88: their gap's
+	// middle is 84, which the glass bridges.
+	if p := pixelAt(tt.Image(), 168, 44); p[0] < 30 {
+		t.Errorf("the gap between close panes is %v, not glass", p)
+	}
+	// Far apart, nothing bridges the gap.
+	gap.Set(40)
+	tt.Frame()
+	if p := pixelAt(tt.Image(), 200, 44); p[0] > 10 {
+		t.Errorf("the gap between far panes is %v, not the background", p)
+	}
+	// The first pane grows over where the gap was: the glass follows.
+	width.Set(116)
+	tt.Frame()
+	if p := pixelAt(tt.Image(), 200, 44); p[0] < 30 {
+		t.Errorf("the first pane, grown, is %v there, not glass", p)
+	}
+	// A negative Merge keeps close panes apart.
+	tt2 := ui.NewTester(func() {
+		ui.Box().Style(filled(style.RGB(0, 0, 0))).Children(func() {
+			g := NewGroup(Group{Radius: 22, Merge: -1})
+			g.Style(ui.Style{Gap: 8}).Children(func() {
+				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
+				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
+			})
+		})
+	}, 320, 100)
+	tt2.SetScale(2)
+	if p := pixelAt(tt2.Image(), 168, 44); p[0] > 10 {
+		t.Errorf("the gap between unmerged panes is %v, not the background", p)
+	}
+}
