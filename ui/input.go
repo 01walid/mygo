@@ -40,7 +40,11 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 	return false
 }
 
-// KeyEvent is a key pressed.
+// KeyEvent is a key pressed. Key is what the layout names it, and Code
+// where it is on the keyboard. A key with no name, as a modifier pressed
+// on its own (Shift, Super), a lock key or one of the keypad's, comes by
+// Code alone, Key KeyUnknown, to OnKey and OnKeyUp and nowhere else:
+// taking it keeps it from the system, as Alt opening the menu bar.
 type KeyEvent struct {
 	Key  Key
 	Code KeyCode
@@ -303,6 +307,8 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if ev.Handled != nil {
 			*ev.Handled = took
 		}
+	case platform.RawKeyPressed:
+		return e.rawKey(KeyEvent{Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
 		// What the pointer is over hears of them, as a link shown while
@@ -732,6 +738,21 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 
 // key handles a key: the focus and its ancestors, then shortcuts, then
 // Tab and activation.
+// rawKey gives a key no shortcut can name (KeyEvent) to the OnKey of the
+// element with the focus, or of the innermost around it that takes it,
+// and reports whether one did. It goes nowhere else in the window.
+func (e *engine) rawKey(k KeyEvent) bool {
+	e.mods = k.Mods
+	took := false
+	e.chain(e.focused, func(a nodeID) bool {
+		if x := e.ext[a]; x != nil && x.onKey != nil {
+			e.handle(func() { took = x.onKey(k) })
+		}
+		return took
+	})
+	return took
+}
+
 func (e *engine) key(k KeyEvent) bool {
 	e.mods = k.Mods
 	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {

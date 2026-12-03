@@ -308,9 +308,9 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 	var at nodeID
 	p := Point{float32(ev.X), float32(ev.Y)}
 	switch ev.Kind {
-	case platform.KeyPressed:
+	case platform.KeyPressed, platform.RawKeyPressed:
 		in.Kind, at = InputKeyDown, e.focused
-	case platform.KeyReleased:
+	case platform.KeyReleased, platform.RawKeyReleased:
 		in.Kind, at = InputKeyUp, e.focused
 	case platform.TextInput:
 		in.Kind, at = InputText, e.focused
