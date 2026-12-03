@@ -950,6 +950,11 @@ func (e *engine) tick(now time.Time) {
 				e.scrollStep(r.id, x, float32(t.value[0])-ox, float32(t.value[1])-oy)
 			}
 			if !t.moving && !t.pending {
+				if prop == propDrag {
+					// At rest where it went, which show, finding the track
+					// gone, would not put it.
+					m.drag.x, m.drag.y = float32(t.value[0]), float32(t.value[1])
+				}
 				m.tracks[prop] = nil
 			} else {
 				rest = false
