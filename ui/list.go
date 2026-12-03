@@ -79,6 +79,9 @@ type ListElement[T any, K comparable] struct {
 	// (DragLabel).
 	out      func(rows []int) any
 	outLabel func(rows []int) string
+	// ownLook says the rows show they are chosen by what holds the list,
+	// as a table choosing cells, not by their styles.
+	ownLook bool
 	// drag is a drag choosing rows (DragSelect).
 	drag *dragSel
 	// editors are the EditableTexts of rows, by row; rename cancels
@@ -274,7 +277,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 			l.ch.menuPress(r.i)
 		}
 	}
-	if l.ch.sel != nil || l.ch.set != nil {
+	if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {
 		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
 	}
 	switch {

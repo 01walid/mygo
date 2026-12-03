@@ -150,9 +150,10 @@ func TestTableSortBy(t *testing.T) {
 		if first.Peek() != w {
 			t.Errorf("%s: Sort %+v, want the first %+v", step, first.Peek(), w)
 		}
+		shown := sortArrows(tt)
 		for _, a := range arrows {
-			if !tt.HasText(a) {
-				t.Errorf("%s: no %q among %q", step, a, tt.Texts())
+			if !slices.Contains(shown, a) {
+				t.Errorf("%s: no %q among %q", step, a, shown)
 			}
 		}
 		for _, o := range want {
@@ -205,4 +206,37 @@ func TestListAsAGrid(t *testing.T) {
 	l.Role(RoleList)
 	tt.Frame()
 	accessNode(t, tt.Access(), RoleListItem, "File 1")
+}
+
+// sortArrows returns the arrows the headers of a table show, each after
+// its place among the columns sorting when they show one: "▲", or "2 ▼".
+func sortArrows(tt *Tester) []string {
+	var out []string
+	for _, n := range tt.Access().Nodes {
+		if n.Role != RoleColumnHeader {
+			continue
+		}
+		arrow := ""
+		switch {
+		case n.States&platform.AccessSortAscending != 0:
+			arrow = "▲"
+		case n.States&platform.AccessSortDescending != 0:
+			arrow = "▼"
+		default:
+			continue
+		}
+		e := tt.e
+		var walk func(id nodeID)
+		walk = func(id nodeID) {
+			for c := e.n(id).first; c != 0; c = e.n(c).next {
+				if e.n(c).kind == kindText && e.texts[c] != "" && e.texts[c] != n.Label {
+					arrow = e.texts[c] + " " + arrow
+				}
+				walk(c)
+			}
+		}
+		walk(nodeID(n.ID))
+		out = append(out, arrow)
+	}
+	return out
 }

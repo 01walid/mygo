@@ -18,6 +18,11 @@ type sideScroll struct {
 	pinned float32
 	// with are the elements going sideways with the rows (ScrollWith).
 	with []Element
+	// moved, when set, runs as the rows are placed scrolled sideways
+	// elsewhere than when it last ran (told): a table places its header
+	// again.
+	moved func()
+	told  float32
 }
 
 // room returns how far the rows of v scroll sideways.
@@ -85,6 +90,10 @@ func (s *sideScroll) follow(e *engine, w float32, rtl bool) {
 	}
 	clear(s.with[k:])
 	s.with = s.with[:k]
+	if s.moved != nil && s.told != s.sx {
+		s.told = s.sx
+		s.moved()
+	}
 }
 
 // revealX scrolls the rows sideways as little as shows the part of them
