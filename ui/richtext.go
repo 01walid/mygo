@@ -94,9 +94,9 @@ type textNode struct {
 	ends  []int
 	enc   string
 	links bool
-	// hover is the link the pointer is on, press the one it pressed, -1
-	// for none.
-	hover, press int
+	// hover is the link the pointer is on, press the one it pressed, fl
+	// the one with the keyboard's focus, -1 for none.
+	hover, press, fl int
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
@@ -121,7 +121,7 @@ func (e *engine) textNode(id nodeID) *textNode {
 	if tn, ok := x.widget.(*textNode); ok {
 		return tn
 	}
-	tn := &textNode{e: e, id: id, hover: -1, press: -1}
+	tn := &textNode{e: e, id: id, hover: -1, press: -1, fl: -1}
 	x.widget = tn
 	x.onPointer = tn.pointer
 	x.onHover = tn.hovered
@@ -164,6 +164,7 @@ func (tn *textNode) setSpans(s []Span) {
 	tn.links = links
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
+		tn.takeLinks()
 	}
 	str := b.String()
 	if str == e.texts[tn.id] && enc == tn.enc && e.tcache[tn.id].ok {
@@ -174,7 +175,7 @@ func (tn *textNode) setSpans(s []Span) {
 		return
 	}
 	tn.enc = enc
-	tn.hover, tn.press = -1, -1
+	tn.hover, tn.press, tn.fl = -1, -1, -1
 	tn.b = nil
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
@@ -274,6 +275,9 @@ func (tn *textNode) pointer(ev PointerEvent) {
 	switch ev.Kind {
 	case PointerPress:
 		tn.press = tn.linkAt(ev.X, ev.Y)
+		if tn.press >= 0 && e.focused == tn.id {
+			tn.focusLink(tn.press)
+		}
 		tn.scoped = nil
 		if tn.press < 0 && !tn.selectable && !tn.unselectable {
 			// A press beside the links of a text in a Selectable
@@ -372,6 +376,12 @@ func (tn *textNode) sel() (int, int) { return min(tn.caret, tn.anchor), max(tn.c
 
 // key copies and selects the text while it has the focus.
 func (tn *textNode) key(k KeyEvent) bool {
+	if tn.links && tn.linkKey(k) {
+		return true
+	}
+	if !tn.selectable {
+		return false
+	}
 	runes := []rune(tn.e.texts[tn.id])
 	n := len(runes)
 	tn.caret, tn.anchor = min(tn.caret, n), min(tn.anchor, n)
@@ -512,6 +522,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		p.decorate(l, x, y, start, tn.ends[k], colors[k], ts.underline || st.Underline, ts.strike || st.Strikethrough)
 		start = tn.ends[k]
 	}
+	tn.paintRing(p, x, y)
 }
 
 // Selectable lets the text be selected with the pointer, by dragging, a

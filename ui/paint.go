@@ -343,11 +343,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	p.focusRing(id, box, st)
 }
 
+// ringOwner is a widget that paints the focus ring itself, as a text
+// around its link with the focus.
+type ringOwner interface{ ownRing() bool }
+
 // focusRing rings the node with the focus, when the keyboard gave it.
 func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 	e := p.e
 	if e.focused != id || !e.focusVisible || e.n(id).flags&flagTextInput != 0 {
 		return
+	}
+	if r, ok := e.ext[id].widgetOf().(ringOwner); ok && r.ownRing() {
+		return // the text rings its link with the focus
 	}
 	const w, off = 2, 1
 	r := Rect{box.X - off - w, box.Y - off - w, box.W + 2*(off+w), box.H + 2*(off+w)}
