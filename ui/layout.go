@@ -772,7 +772,10 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 					}
 				case row:
 					// A text wraps anew at its new width, and so is taller.
-					_, k.cross = e.measure(k.id, k.main, mh)
+					_, cross := e.measure(k.id, k.main, mh)
+					// Measuring may grow kidsBuf, and move it.
+					k = &e.kidsBuf[i]
+					k.cross = cross
 				case e.n(k.id).kind == kindText:
 					k.cross, _ = e.measure(k.id, mw, k.main)
 				}
@@ -790,6 +793,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 					w, h = h, w
 				}
 				e.arrange(k.id, w, h)
+				// Arranging it may grow kidsBuf, and move it.
+				k = &e.kidsBuf[i]
 				b, ok := e.baselineOf(k.id)
 				if !ok {
 					b = k.cross
@@ -944,6 +949,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			}
 			e.place(k.id, x, y)
 			e.arrange(k.id, cw, ch)
+			k = &e.kidsBuf[i] // arranging it may have moved kidsBuf
 			if k.f < 1 {
 				e.collapseBox(k.id, row, k.main)
 			}
