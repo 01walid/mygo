@@ -60,7 +60,7 @@ func TestNativeDataRepresentations(t *testing.T) {
 	}
 	before := frames.Load()
 	opts.Operations = transfer.Move
-	options.Set(opts)
+	mygo.RunOnMain(func() { options.Set(opts) })
 	eventually(t, "move-only destination frame", func() bool { return frames.Load() > before })
 	if op, dropped, _ := dropNativeData(w, 50, 50, transfer.TextData("move"), transfer.Copy|transfer.Move); op != transfer.Move || !dropped {
 		t.Fatalf("move negotiation: %v, %v", op, dropped)
@@ -69,7 +69,7 @@ func TestNativeDataRepresentations(t *testing.T) {
 		t.Fatalf("incompatible effects: %v, %v", op, dropped)
 	}
 	before = frames.Load()
-	options.Set(transfer.DropOptions{Formats: []transfer.Format{custom}})
+	mygo.RunOnMain(func() { options.Set(transfer.DropOptions{Formats: []transfer.Format{custom}}) })
 	eventually(t, "custom-only destination", func() bool { return frames.Load() > before })
 	broken := transfer.New(transfer.NewItem(transfer.Lazy(custom, func() ([]byte, error) { return nil, errors.New("cannot serialize") })))
 	if _, dropped, _ := dropNativeData(w, 50, 50, broken, transfer.Copy); dropped {

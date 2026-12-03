@@ -56,7 +56,7 @@ func TestConsumeActivationClick(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					view.Set(v)
+					mygo.RunOnMain(func() { view.Set(v) })
 					page = v.Page()
 				}
 				if kind != "page" {
