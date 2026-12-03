@@ -440,10 +440,12 @@ func (l *ListElement[T, K]) ScrollTo(i int, align style.Align, a ...Animation) {
 
 // Reveal scrolls the list as little as shows the part of the row of
 // index i from y down, h high, in DIPs from the row's top: a caret in a
-// row taller than the list.
+// row taller than the list. The point HoldRow holds, as the caret it
+// moves, is held from where this leaves it.
 func (l *ListElement[T, K]) Reveal(i int, y, h float32) {
 	if l.Valid() {
 		v := l.v
+		v.held = nil
 		v.want, v.wantPart, v.wantY, v.wantH = i, true, y, h
 		v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 	}

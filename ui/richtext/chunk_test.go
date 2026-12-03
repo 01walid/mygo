@@ -220,7 +220,12 @@ func TestChunkedClickAndDrag(t *testing.T) {
 	if a < ct.chunks[1].r0 || a > ct.chunks[1].r0+20 {
 		t.Fatalf("a click on the first line of the second chunk put the caret at %d, the chunk starting at %d", a, ct.chunks[1].r0)
 	}
+	top := doc.VisibleParagraphs()[0].Top
 	tt.Press(ui.Point{X: eb.X + 30, Y: y - 30}, 0)
+	// The caret the press moves is not held where it was: the text stays.
+	if now := doc.VisibleParagraphs()[0].Top; now != top {
+		t.Errorf("a press moving the caret scrolled the text from %v to %v", top, now)
+	}
 	tt.MoveTo(ui.Point{X: eb.X + 30, Y: y + 30})
 	tt.Release(ui.Point{X: eb.X + 30, Y: y + 30})
 	if s, e := doc.Selection(); s >= ct.chunks[1].r0 || e <= ct.chunks[1].r0 {
