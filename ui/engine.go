@@ -250,18 +250,18 @@ type engine struct {
 	dock  float32
 	dockH float32
 
-	access   bool
-	asked    bool
-	inFrame  bool
+	access  bool
+	asked   bool
+	inFrame bool
 	// painting says the frame is painting, and paintMarks are the marks
 	// made meanwhile, as by a widget learning the display's scale as it
 	// paints, which go on once it painted: painting clears what it marked.
 	painting   bool
 	paintMarks []paintMark
-	now      time.Time
-	closed   bool
-	stats    Stats
-	untrackd []string
+	now        time.Time
+	closed     bool
+	stats      Stats
+	untrackd   []string
 
 	// menuRelease is what releasing the pointer's button does after its
 	// press opened a menu drawn in the window, which took the press.
