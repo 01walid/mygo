@@ -68,20 +68,31 @@ func (e *engine) checkInView(v *inViews) {
 		return
 	}
 	v.first, v.moved = false, e.moved
-	live := v.list[:0]
-	for _, w := range v.list {
-		n := e.n(w.id)
-		if n.gen != w.gen || n.flags&flagRemoved != 0 {
+	// What a handler makes as it hears appends to the list, after those
+	// looked through, which keeps them.
+	n, live := len(v.list), 0
+	for i := range n {
+		w := v.list[i]
+		if nd := e.n(w.id); nd.gen != w.gen || nd.flags&flagRemoved != 0 {
 			continue
 		}
-		live = append(live, w)
+		v.list[live] = w
+		live++
 		in := e.inViewOf(w.id, w.o)
 		if in != w.in.Peek() {
 			e.handle(func() { w.in.Set(in) })
 		}
 	}
-	clear(v.list[len(live):])
-	v.list = live
+	v.list = compact(v.list, n, live)
+}
+
+// compact moves list[n:], appended while list[:n] was looked through,
+// after the live of these, which were moved to its start, and clears what
+// is left.
+func compact[T any](list []T, n, live int) []T {
+	m := live + copy(list[live:], list[n:])
+	clear(list[m:])
+	return list[:m]
 }
 
 // inViewOf reports whether id shows as o says.
