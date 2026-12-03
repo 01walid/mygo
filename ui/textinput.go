@@ -103,6 +103,66 @@ func (t *TextInputElement) ReadOnly[V BoolValue](v V) *TextInputElement {
 	return t
 }
 
+// Password hides what the input holds while v is true: it shows a bullet
+// for each character, copies and cuts nothing, tells input methods and
+// assistive technology none of its text (which sees a password field)
+// and moves by words over all of it. v is a bool, or a function, signal
+// or memo giving one, as a field's eye button shows the text again:
+//
+//	show := ui.NewSignal(false)
+//	ui.TextInput(pin).Password(func() bool { return !show.Get() }).Label("Password")
+//	ui.Toggle(show, "Show")
+//
+// A text area takes no Password: only one line hides its text, as on
+// every platform.
+func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
+	ed := t.ed
+	if ed.multi {
+		return t
+	}
+	bindBool(v, func(on bool) {
+		if ed.password == on {
+			return
+		}
+		ed.password = on
+		ed.composing = ""
+		ed.changed()
+	})
+	return t
+}
+
+// AutoComplete is what the suggestions of a text input complete as the
+// user types, which assistive technology tells with the field, as ARIA's
+// aria-autocomplete.
+type AutoComplete = platform.AccessAutoComplete
+
+// The kinds of AutoComplete.
+const (
+	// AutoCompleteNone suggests nothing.
+	AutoCompleteNone = platform.AutoCompleteNone
+	// AutoCompleteInline completes the text in place: the rest of the
+	// value the input guesses is inserted after the caret, selected.
+	AutoCompleteInline = platform.AutoCompleteInline
+	// AutoCompleteList shows a popup of the values that complete what was
+	// typed, as the options of a Combobox or an Autocomplete.
+	AutoCompleteList = platform.AutoCompleteList
+	// AutoCompleteBoth shows the popup, and completes the text in place
+	// with the option the arrows are on.
+	AutoCompleteBoth = platform.AutoCompleteBoth
+)
+
+// AutoComplete tells assistive technology what the suggestions of an
+// input of your own complete as the user types: AutoCompleteList for a
+// popup of the values matching what was typed, which screen readers
+// announce with the field so that the user knows to look there. It only
+// tells it: the view shows the suggestions itself. Combobox,
+// Autocomplete and TokenField tell AutoCompleteList themselves.
+func (t *TextInputElement) AutoComplete(kind AutoComplete) *TextInputElement {
+	t.ed.complete = kind
+	t.ed.e.mark(t.ed.id, dirtyAccess)
+	return t
+}
+
 // setPlaceholder shows s in the empty input, and names it.
 func (ed *textEdit) setPlaceholder(s string) {
 	ed.placeholder = s

@@ -45,9 +45,7 @@ func TestAccessAutoComplete(t *testing.T) {
 	if _, ok := accessibility(w); !ok {
 		t.Skip("accessibility automation not available on this platform")
 	}
-	// 1.0's Combobox does not tell what its suggestions complete yet
-	// ("list" for City).
-	for label, want := range map[string]string{"Word": "both"} {
+	for label, want := range map[string]string{"City": "list", "Word": "both"} {
 		eventually(t, label+"'s autocomplete", func() bool {
 			n, ok := find(label)
 			return ok && n.Role == "combo box" && n.SupportsAutocompletion && n.Attributes["autocomplete"] == want

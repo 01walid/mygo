@@ -55,7 +55,7 @@ const (
 // textTraits are the traits the input tells the system.
 func (ed *textEdit) textTraits() platform.TextTraits {
 	t := ed.traits
-	t.Multiline = ed.multi
+	t.Multiline, t.Secure = ed.multi, ed.password
 	return t
 }
 

@@ -30,9 +30,7 @@ func TestAccessAutoComplete(t *testing.T) {
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Autocomplete", Width: 400, Height: 300, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
-	// 1.0's Combobox does not tell what its suggestions complete yet
-	// ("list" for City).
-	for label, want := range map[string]string{"Word": "both"} {
+	for label, want := range map[string]string{"City": "list", "Word": "both"} {
 		eventually(t, label+"'s AXAutocompleteValue", func() bool {
 			v, _, named, ok := axAttribute(w, label, "AXAutocompleteValue")
 			return ok && named && v == want
