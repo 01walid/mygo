@@ -120,7 +120,7 @@ resources/
 └── windows-amd64/bin/server.exe    Windows on x86-64
 ```
 
-目录名采用与 `-platform` 目标相同的命名：只写系统（`darwin`、`linux` 或 `windows`）时适用于该系统的所有架构；同时指定系统和架构（如 `darwin-arm64` 或 `windows-amd64`）时只适用于对应目标。构建会将当前目标的平台资源与通用资源合并，所以上例的 Linux x86-64 应用包含 `data/seed.db` 和对应的 `bin/server`，不包含其他平台的资源。如果两个目录的文件会安装到同一路径，构建就会失败；使用其他工具的平台命名（如 `darwin-x64` 或 `macos`）也会报错，避免这些目录被误当作通用资源带入所有平台。如果同一系统下已有其他架构的目录，构建还会提示缺少专用目录的目标，例如已有 `linux-amd64` 时提示 `linux/arm64`。
+目录名采用与 `-platform` 目标相同的命名：只写系统（`darwin`、`linux` 或 `windows`）时适用于该系统的所有架构；同时指定系统和架构（如 `darwin-arm64` 或 `windows-amd64`）时只适用于对应目标。构建会将当前目标的平台资源与通用资源合并，所以上例的 Linux x86-64 应用包含 `data/seed.db` 和对应的 `bin/server`，不包含其他平台的资源。如果两个目录的文件会安装到同一路径，构建就会失败（两个目录都有、内容也相同的点文件，如 `.gitkeep`，只放入一次）；使用其他工具的平台命名（如 `darwin-x64` 或 `macos`）也会报错，避免这些目录被误当作通用资源带入所有平台。如果同一系统下已有其他架构的目录，构建还会提示缺少专用目录的目标，例如已有 `linux-amd64` 时提示 `linux/arm64`。
 
 通用 macOS 应用（`darwin/universal`）会带上 `darwin` 和 `darwin-universal`，并合并 `darwin-arm64` 与 `darwin-amd64`：一边的每个文件都必须在另一边有对应文件，程序和库会变成通用二进制文件（如 `lipo` 生成的那样），其他文件必须完全相同。两种架构都要用的内容，例如已经是通用二进制文件的程序，放在 `darwin` 里。
 
@@ -229,8 +229,8 @@ export default defineConfig({
 
 ```sh
 #!/bin/sh
-# scripts/sign-macos.sh：用 Developer ID 为应用签名，再用 App Store Connect
-# API 密钥公证，并附加公证票据。
+# scripts/sign-macos.sh: sign the app with a Developer ID, then notarize
+# it with an App Store Connect API key and staple the ticket.
 set -e
 rcodesign sign --p12-file "$MACOS_CERTIFICATE_FILE" --p12-password "$MACOS_CERTIFICATE_PASSWORD" \
   --code-signature-flags runtime "$1"
@@ -390,10 +390,10 @@ Var RemoveData
 Var RemoveDataBox
 
 !macro customUnPage
-  !insertmacro MUI_HEADER_TEXT "卸载 My App" "选择要删除的内容。"
+  !insertmacro MUI_HEADER_TEXT "Uninstall My App" "Choose what to remove."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateCheckbox} 0 0 100% 12u "同时删除我的数据和设置"
+  ${NSD_CreateCheckbox} 0 0 100% 12u "Also remove my data and settings"
   Pop $RemoveDataBox
   nsDialogs::Show
 !macroend

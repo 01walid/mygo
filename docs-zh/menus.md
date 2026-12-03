@@ -37,6 +37,8 @@ menu := mygo.NewMenu([]*mygo.MenuItem{
 - `Disabled`、`Hidden` 和 `ToolTip`；
 - `Icon`，显示在标签旁边的图像（见[图标](#图标)）；
 - `Subtitle`，标签下方第二行较小的文字。macOS 14 和浏览器这样显示它；更早的 macOS、Windows 和 Linux 把它显示在标签之后，即 `Label — Subtitle`；
+- `Badge`，菜单项末端的文字，如计数或延迟，以及 `BadgeAlign`，即它在菜单各徽标共用的那一列中的位置：`BadgeAlignLeft`、`BadgeAlignCenter` 或 `BadgeAlignRight`（默认值）。macOS 把这一列放在菜单最长的标签之后（副标题跟在标签后面时，也算上副标题），并用数字等宽的字体绘制徽标，所以一个数值在数字变化时宽度不变。标签、徽标或菜单项的可见性变化时，这一列会移动。例外是这样的菜单：它的菜单项都让菜单保持打开，徽标都有背景，并且都是右对齐（或未设置对齐）。这时每个徽标位于各自那一行的末端，菜单的宽度是最宽的一行中标签与徽标并排的宽度，而不是最宽的标签加上最宽的徽标。只要有纯文字徽标，或左对齐、居中对齐，就仍共用一列，菜单宽度取两者之和。`BadgeShape` 在徽标后面绘制背景：任何 macOS 菜单项都可用 `BadgeShapeSquare`，`KeepOpen` 菜单项还可用 `BadgeShapeRounded` 或 `BadgeShapePill`（其他菜单项无论哪种形状都显示为方形）。`BadgeColor`（CSS 颜色）是背景色，`BadgeTextColor` 是文字颜色，有没有背景都适用。其他平台把徽标显示在标签和副标题之后，忽略形状和颜色；
+- `KeepOpen`，在 macOS 上选中该菜单项时让菜单保持打开。MyGo 自己在一个处理单击的视图中绘制这个菜单项，包括它的标签、徽标和勾选标记：菜单项所在的菜单及其上一级菜单都保持显示，所以单击可以就地显示状态变化或开始工作。这个视图像任何菜单项一样响应键盘和 VoiceOver。它不适用于带子菜单的菜单项，也不适用于其他平台；
 - `ID`，用于通过 `Menu.ItemByID` 找到该菜单项；
 - `Role`，一种内置行为，带有它的标签和快捷键。
 
@@ -58,7 +60,7 @@ menu := mygo.NewMenu([]*mygo.MenuItem{
 
 ### 修改菜单项
 
-用菜单项自身的方法修改正在使用的菜单项，让原生菜单随之更新：`SetLabel`、`SetEnabled`、`SetVisible`、`SetChecked`、`SetAccelerator`、`SetSubtitle` 和 `SetIcon`：
+用菜单项自身的方法修改正在使用的菜单项，让原生菜单随之更新：`SetLabel`、`SetBadge`、`SetBadgeAlign`、`SetBadgeShape`、`SetBadgeColor`、`SetBadgeTextColor`、`SetEnabled`、`SetVisible`、`SetChecked`、`SetAccelerator`、`SetSubtitle` 和 `SetIcon`：
 
 ```go
 item := menu.ItemByID("sidebar")
@@ -66,6 +68,19 @@ item.SetChecked(false)
 ```
 
 `Menu.Append` 和 `Menu.Insert` 添加菜单项。
+
+### 保持菜单打开
+
+用户选中一项后，菜单通常会关闭。`KeepOpen` 让菜单项所在的菜单及其上一级菜单保持打开，这样一个节点子菜单无需关闭再打开，就能显示选中了哪一个：
+
+```go
+mygo.NewMenu([]*mygo.MenuItem{
+	{Label: "Hong Kong 01", Badge: "45 ms", Type: mygo.MenuItemCheckbox, KeepOpen: true},
+	{Label: "Tokyo IEPL", Badge: "120 ms", Type: mygo.MenuItemCheckbox, KeepOpen: true},
+})
+```
+
+MyGo 在单独的视图中绘制每个这样的菜单项，包括它的标签、徽标、勾选标记，以及它有的图标和副标题；视图只有一行，所以副标题跟在标签之后。`Click` 照常运行，`SetLabel`、`SetBadge` 和 `SetChecked` 会更新视图。在 macOS 上，这个菜单项让菜单保持打开；其他平台照常关闭菜单。
 
 ### 图标
 
@@ -201,7 +216,7 @@ webview 的菜单项在每个支持它们的平台上都有相同的 ID：
 - **Linux** 就地修改 WebKitGTK 的菜单。WebKitGTK 会告知链接、图像、媒体以及元素是否可编辑，页面则会告知选区。应用的菜单项不显示快捷键或图标，单选按钮项显示为复选框，只有 WebKitGTK 标准操作的菜单项可以重命名。`FrameURL` 保持为空。
 - **Windows** 从 WebView2（1.0.1185 及更高版本；更旧的运行时不调用监听器）获得一切。应用修改过的菜单由 MyGo 绘制，与其他弹出菜单一样，其中 WebView2 的菜单项仍做它们原本做的事；保持原样的菜单则是 WebView2 自己的。WebView2 不给拼写建议提供词，因此 MyGo 绘制的菜单会略去它们；它也不提供 `data:` 图像的 URL，这个 URL 改由页面的 `contextmenu` 事件提供。
 
-应用修改过的菜单会隐藏开头、结尾和连续重复的分隔符，避免移除菜单项后留下多余分隔符。
+应用修改过的菜单不会在开头、结尾或另一个分隔符之后显示分隔符，移除两个分隔符之间的菜单项时就会留下这样的分隔符。
 
 ## Dock 菜单
 
@@ -254,7 +269,15 @@ func speed(mbps float64) string {
 tray.SetTitle(speed(rate))
 ```
 
-只有数字等宽，字母仍有各自的宽度，因此切换单位的标题（先 `9 KB/s`，后 `1.2 MB/s`）仍会改变宽度。应用可自行保持宽度稳定，例如像上面那样始终使用同一单位。
+只有数字等宽：字母和标点仍有各自的宽度，所以切换单位的标题（先 `9 KB/s`，后 `1.2 MB/s`）会随单位改变宽度。要让它保持稳定，可以像上面那样只用一个单位显示数值，或者创建托盘时设置 `MonospacedTitle`：它的标题用系统的等宽字体绘制，其中每个字符都与数字一样宽，数字空格也是。
+
+```go
+tray, err := mygo.NewTray(mygo.TrayOptions{Icon: icon, MonospacedTitle: true})
+
+// "↓  0B ↑ 60K", "↓1.3M ↑999M": all as wide, each rate padded to four
+// characters.
+tray.SetTitle("↓" + pad(down) + " ↑" + pad(up))
+```
 
 应用可以显示多个图标，例如菜单栏应用把它的各项指标分别放在自己的菜单项中。在 macOS 上，新图标出现在已有图标的左边，用户按住 ⌘ 拖动图标来移动它们：给每个图标一个在应用的图标中唯一的 `ID`，每当它再次被创建时（下次启动或 `Destroy` 之后），它都会回到用户放置的位置。在 Windows 上，用户选择哪些图标显示在任务栏上，而不是溢出区域中，带 `ID` 的图标会保持这一选择，无论应用以什么顺序创建它的图标。
 

@@ -141,7 +141,7 @@ doc.Edit(func(e *richtext.Edit) {
 
 除非设置了 `NoMarkdown`，Markdown 快捷方式会在键入时设置格式：`# ` 到 `###### `、`- `、`* `、`+ `、`1. `、`[ ] `、`[x] `、`> `、```` ``` ````+Enter，以及行内的 `**bold**`、`*italic*`、`_italic_`、`` `code` `` 和 `~~strikethrough~~`。
 
-[“格式”菜单的角色](../menus.md#roles)（`RoleFormatMenu`、`RoleBold`……）会自动路由到获得焦点的富文本编辑器。
+[“格式”菜单的角色](../menus.md#角色)（`RoleFormatMenu`、`RoleBold`……）会自动路由到获得焦点的富文本编辑器。
 
 ## 主题
 

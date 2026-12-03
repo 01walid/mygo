@@ -54,7 +54,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Inspector", Content: ui.View(app.view)
 | `BackgroundColor` | 在页面绘制之前填充窗口，使用 CSS 语法，如 `"#1e1e1e"`，或 `"light-dark(#f5f5f7, #1e1e1e)"` 以跟随外观 |
 | `Opacity` | 0 到 1 之间 |
 | `IgnoreMouseEvents` | 创建窗口时就让鼠标穿透到它背后的内容，如同之后调用 `SetIgnoreMouseEvents(true)`（见[点击穿透窗口](#点击穿透窗口)） |
-| `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFullScreen`, `DisableShadow` | 去掉相应能力。在 Wayland 下的 Linux 上，`DisableShadow` 让无边框窗口或隐藏式标题栏去掉 GTK 在它们周围绘制的阴影和边框。在 Windows 上，同时设置 `DisableShadow` 和 `DisableResize`、且没有 `CornerRadius` 的无边框窗口不显示任何系统的东西：它可以是任意大小，小于 Windows 给带标题栏的窗口保留的 136×39 像素，面板也保持直角 |
+| `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFocus`, `DisableFullScreen`, `DisableShadow` | 去掉相应能力。`DisableFocus` 让窗口在显示或被点击时不获得焦点，也不激活应用，适合 HUD 和屏幕边缘感应区；它从不获得键盘焦点，所以无法接收文本输入（仅限桌面；浮出窗口用 `FlyoutOptions.Focusable`）。在 Wayland 下的 Linux 上，`DisableShadow` 让无边框窗口或隐藏式标题栏去掉 GTK 在它们周围绘制的阴影和边框。在 Windows 上，同时设置 `DisableShadow` 和 `DisableResize`、且没有 `CornerRadius` 的无边框窗口不显示任何系统的东西：它可以是任意大小，小于 Windows 给带标题栏的窗口保留的 136×39 像素，面板也保持直角 |
 | `AlwaysOnTop` | 让窗口保持在其他窗口之上；在 Wayland 下仅限不在任务栏中的无边框窗口，见[点击穿透窗口](#点击穿透窗口) |
 | `SkipTaskbar` | 让窗口不出现在任务栏中（Linux、Windows） |
 | `AutoHideMenuBar` | 只在键盘焦点进入菜单栏时（按 Alt 或 F10）显示菜单栏（Linux、Windows），见[菜单栏](menus.md#菜单栏) |
@@ -85,7 +85,7 @@ app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func(c *ui.Context)
 
 ## 记住窗口的位置
 
-带有 `StateKey` 时，窗口会在用户数据目录的 `window-state.json` 中记住自己的位置、尺寸以及最大化和全屏状态，该文件在窗口关闭和应用退出时写入。下一个用相同键创建的窗口（例如下次启动时）会取回这些状态，只要保存的位置能落在已连接的显示器上。它们会覆盖 `X`、`Y`、`Width`、`Height`、`UseContentSize`、`Maximized` 和 `FullScreen`，这些仍是首次启动的默认值。每种窗口用各自的键：`"main"`、`"preferences"`。
+带有 `StateKey` 时，窗口会在用户数据目录的 `window-state.json` 中记住自己的位置、尺寸以及最大化和全屏状态，该文件在窗口关闭和应用退出时写入。下一个用相同键创建的窗口（例如下次启动时）会取回这些状态，只要它会显示在某个已连接的显示器上、不大于该显示器的工作区，且标题栏位于工作区之内。它们会覆盖 `X`、`Y`、`Width`、`Height`、`UseContentSize`、`Maximized` 和 `FullScreen`，这些仍是首次启动的默认值。每种窗口用各自的键：`"main"`、`"preferences"`。
 
 在 Windows 上，状态还会以屏幕像素保存窗口的边界（`PixelX`、`PixelY`、`PixelWidth`、`PixelHeight`）：各显示器的缩放不同时，窗口在 DIP 中的位置会随缩放变化，而早期版本的状态无法区分这些显示器。
 
@@ -171,6 +171,12 @@ win.Focus()             // Blur, IsFocused
 ```
 
 `IsVisible` 告诉你窗口是否被 `Show` 显示过，且此后没有被 `Hide` 隐藏：在任何平台上，最小化的窗口仍然算可见，被其他窗口覆盖或位于另一个桌面的窗口也一样。`IsMinimized` 表示窗口已最小化，而在原生 UI 的窗口中，[`Context.WindowHidden`](ui/windows.md#活动隐藏和区域) 则表示它是否有任何部分显示在屏幕上。
+
+`CornerRadius` 返回窗口的圆角在屏幕上的半径，以 DIP 计，供从窗口边缘向内缩进的内容让自己的圆角与之同心：缩进 8 的卡片用 `CornerRadius() - 8`。在 macOS 上，它是无边框窗口的 `CornerRadius`，或系统绘制窗口时所用的圆角，取决于系统和标题栏（在 macOS 26 上，带 `TitleBarHiddenInset` 工具栏时为 26，不带时为 16）。在 Windows 11 上它是 8。圆角为直角的地方它是 0：全屏时、Windows 上的最大化窗口、Linux 上、浏览器中。
+
+```go
+inner := max(win.CornerRadius()-8, 0) // a card 8 DIPs in from the edges
+```
 
 尺寸和位置以窗口的 DIP 计，无论其页面（`Page.SetZoomFactor`）或其[原生 UI](ui/windows.md#10-尚未提供)的缩放如何：在 1.25 的缩放下，1000 DIP 的页面区域显示页面的 800 个 CSS 像素，或视图的 800 个 DIP。`Bounds`、`ContentBounds`、`Size`、`ContentSize` 和 `Position` 会读回这些值；[`mygo.Screen`](native.md#显示器) 告诉你显示器的位置。`Bounds` 是整个窗口的边界，包括标题栏和边框（在 Linux X11 上是窗口管理器的框架），`ContentBounds` 则是页面或原生 UI 显示的区域（在菜单栏下方）的边界。在 Wayland 下的 Linux 上，合成器决定窗口去向，并忽略应用设置的位置，其装饰也不属于 `Bounds`。
 
@@ -426,7 +432,7 @@ mygo.App.WhenReady(func() {
 |---|---|---|---|
 | 窗口 | 一个带不激活样式的 `NSPanel`，从不是主窗口 | 一个工具窗口（`_NET_WM_WINDOW_TYPE_UTILITY`），保持在上面，不出现在任务栏和分页器中；Wayland 下是覆盖层的绘制表面（gtk-layer-shell） | 一个置顶的工具窗口（`WS_EX_TOOLWINDOW`），由一个隐藏窗口拥有，因此从不会有任务栏按钮，带 Windows 11 的圆角，同时设置 `DisableShadow` 和 `DisableResize` 的无边框面板除外 |
 | 工作区 | 每个 Space，作为全屏辅助窗口（`CanJoinAllSpaces`、`FullScreenAuxiliary`），不在 Mission Control 和窗口循环中 | 每个工作区（粘性） | 它显示所在的虚拟桌面 |
-| 键盘 | 键窗口，应用保持非活动 | 活动窗口；在层 shell 的绘制表面上，显示期间独占 | 前台窗口，全局快捷键的按键让它取得 |
+| 键盘 | 键窗口，应用保持非活动 | 活动窗口；在层 shell 的绘制表面上，显示期间独占，或由 `ShowInactive` 显示时按需获取，在 KWin 上则只在第一次在它上面按下时才请求 | 前台窗口，全局快捷键的按键让它取得 |
 
 在 Wayland 下，应用不能自行设置普通窗口的位置或将其移到最前。若合成器支持 layer shell 协议（Sway、Hyprland、KDE Plasma、COSMIC……），且已安装 `libgtk-layer-shell.so.0`，面板会像这些桌面的启动器一样，使用该协议的绘制表面：显示在覆盖层，位于全屏窗口之上，不出现在任务栏中，默认在用户当前显示器上居中，也可通过 `X`、`Y` 或 `SetPosition` 定位。它与这些桌面的其他启动器一样，显示期间始终保持键盘焦点，从一开始就能接收按键；只有隐藏时才失焦，因此应处理 Escape 来关闭它，这也是用户预期的操作。在不支持该协议的桌面（例如 GNOME）上，面板与普通窗口一样，位置和层级由合成器决定。
 
@@ -602,7 +608,7 @@ WebKitGTK 和 WebView2 默认开启捏合，WebView2 还默认开启滑动：除
 
 ### 表单自动填充
 
-WebView2 会记住输入到页面字段里的内容，并在字段聚焦时给出建议。MyGo 会关掉这项（`ICoreWebView2Settings4` 的 `IsGeneralAutofillEnabled`），因为 WKWebView 和 WebKitGTK 不保留表单历史。这个设置属于会话，所以同一个会话里的每个页面都是关着的，窗口页面和 [web view](ui/web-view.md) 页面都一样。没有 Settings4 的 WebView2 Runtime（1.0.902.49 之前）保持它自己的行为，即开启。密码保存保持关闭，这已经是 WebView2 的默认值。
+WebView2 会记住输入到页面字段里的内容，并在字段聚焦时给出建议。MyGo 会关掉这项（`ICoreWebView2Settings4` 的 `IsGeneralAutofillEnabled`），因为 WKWebView 和 WebKitGTK 不保留表单历史。这个设置属于配置文件（profile），所以同一个会话里的每个页面都是关着的，窗口页面和 [web view](ui/web-view.md) 页面都一样。没有 Settings4 的 WebView2 Runtime（1.0.902.49 之前）保持它自己的行为，即开启。密码保存保持关闭，这已经是 WebView2 的默认值。
 
 ### 用户的缩放
 
