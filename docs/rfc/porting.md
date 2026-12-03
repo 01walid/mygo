@@ -2128,6 +2128,11 @@ browsing data's and sessions' tests hang on both. What the port broke:
   knows the generation of the text system it was made in, and one of an
   earlier generation is shaped anew
   (`TestLayoutFromShapesAnewInAnotherLanguage`, `TestLocaleShapesTextAnew`).
+- **Scrolls taken**: as with keys, the engine told the backends of no
+  scroll it took, so on macOS a two-finger swipe sideways went back or
+  forward even as a list scrolled under it, and in a browser the page
+  scrolled on with the content. `event` reports a scroll a handler or a
+  scroll container took (`TestScrollTakenReachesSurface`).
 
 Tests ported wrong: signals set from the test's goroutine (`setOnMain`),
 a click before the window showed (a frame built for an early event

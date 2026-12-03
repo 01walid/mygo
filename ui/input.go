@@ -301,7 +301,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.mods = Modifiers(ev.Mods)
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
 			Precise: ev.Precise, Momentum: ev.Momentum, Mods: Modifiers(ev.Mods)}
-		e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
+		return e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 	case platform.KeyPressed:
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 		if ev.Handled != nil {
@@ -979,7 +979,10 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 
 // scroll scrolls the innermost scroll container under p that can scroll
 // that way.
-func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
+// scroll scrolls what is at p by the wheel, and reports whether a handler
+// or a scroll container took it: a swipe nothing took goes back on macOS,
+// and a page scrolls on in a browser.
+func (e *engine) scroll(p Point, dx, dy float32, precise bool) bool {
 	// Handlers hear the wheel as it turned; Shift turns it sideways for
 	// the scroll containers, which move only for what handlers leave.
 	hdx, hdy := dx, dy
@@ -991,7 +994,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
 			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
 				// A list that snaps, to the next place it rests at.
-				return
+				return true
 			}
 			took := false
 			e.handle(func() { took = x.onScroll(hdx, hdy) })
@@ -999,7 +1002,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 				if x.snap != nil && precise {
 					e.snap.scrolled(id)
 				}
-				return
+				return true
 			}
 		}
 		st := e.style(id)
@@ -1020,22 +1023,23 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 			}
 			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
 				// To the next place it rests at.
-				return
+				return true
 			}
 			if !precise && !e.reduceMotion {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
-				return
+				return true
 			}
 			e.scrollBy(id, dx, dy)
 			if e.snap != nil {
 				e.snap.scrolled(id)
 			}
 			e.rehover()
-			return
+			return true
 		}
 	}
+	return false
 }
 
 // hitAny returns the innermost node at p, whatever it takes.
