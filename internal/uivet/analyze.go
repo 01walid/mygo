@@ -313,8 +313,8 @@ func (a *analysis) roleOf(fn ast.Node) result {
 // component, a view given by its name to a registry) makes a view's
 // elements if it makes any.
 func (a *analysis) declRole(d *ast.FuncDecl) result {
-	if d.Recv == nil && d.Name.Name == "init" {
-		return result{role: roleInit}
+	if d.Recv == nil && (d.Name.Name == "init" || d.Name.Name == "main" && a.pkg.Name() == "main") {
+		return result{role: roleInit} // before any window opens
 	}
 	obj, _ := a.info.Defs[d.Name].(*types.Func)
 	if obj == nil {
@@ -389,9 +389,20 @@ func (a *analysis) useRole(id *ast.Ident) result {
 func (a *analysis) valueRole(e ast.Expr) result {
 	p := a.parents[e]
 	for {
-		if paren, ok := p.(*ast.ParenExpr); ok {
-			e, p = paren, a.parents[paren]
+		switch x := p.(type) {
+		case *ast.ParenExpr:
+			e, p = x, a.parents[x]
 			continue
+		case *ast.IndexExpr: // a generic function given its type arguments
+			if x.X == e {
+				e, p = x, a.parents[x]
+				continue
+			}
+		case *ast.IndexListExpr:
+			if x.X == e {
+				e, p = x, a.parents[x]
+				continue
+			}
 		}
 		break
 	}
@@ -565,7 +576,7 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 		return roleInline
 	case recv == "" && name == "Untrack":
 		return roleUntracked
-	case recv == "" && (name == "Spring" || name == "AnimateTo"):
+	case recv == "" && (name == "Spring" || name == "AnimateTo" || name == "AnimateColorTo"):
 		return roleTracked
 	case name == "MaterialFunc":
 		return roleTracked
@@ -573,14 +584,14 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 		return roleHandler
 	case recv == "Context":
 		return roleHandler // Post, After, ToastAction
-	case name == "Draw" || name == "DrawObjects":
+	case name == "Draw" || name == "DrawOver" || name == "DrawObjects":
 		return roleDraw
 	case recv == "Painter":
 		return roleInline // Clip, Transform, ShaderFill: inside a Draw
 	case name == "PullToRefresh", name == "DragFrom", name == "DragDataFrom", name == "CopyData",
 		name == "Breadcrumbs" && param.Name() == "choose":
 		return roleHandler
-	case strings.HasPrefix(name, "On"):
+	case strings.HasPrefix(name, "On"), name == "OverlayShortcut", name == "ObserveInput", name == "EndReached", name == "Reorder":
 		return roleHandler
 	case name == "Content" && recv == "MenuItem", name == "Measure", name == "Access", name == "AccessChildren",
 		name == "Do" || name == "Frame" || name == "FindBar":
@@ -642,7 +653,7 @@ func (a *analysis) makesElements(d *ast.FuncDecl) bool {
 var makers = map[string]bool{
 	"Show": true, "For": true, "Dynamic": true, "Shortcut": true, "Overlay": true, "Dialog": true,
 	"DialogBase": true, "Popover": true, "PopoverBase": true, "AttachTo": true, "TooltipBase": true,
-	"ToastViewportBase": true, "FindBar": true, "ErrorBoundary": true,
+	"ToastViewportBase": true, "FindBar": true, "ErrorBoundary": true, "AlertDialog": true,
 }
 
 // isConstructor reports whether fn makes elements into the current
@@ -704,8 +715,14 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 		}
 	case uiPath:
 		switch tn.Name() {
-		case "Animated":
-			return name == "Get", false
+		case "Animated", "AnimatedColor":
+			return name == "Get" || name == "Any" || name == "Settled",
+				name == "Set" || name == "Animate" || name == "Jump" || name == "Play"
+		case "VideoPlayer":
+			switch name {
+			case "IsPlaying", "Ended", "Ready", "Buffering", "Size", "Err", "Duration", "Position":
+				return true, false
+			}
 		case "Resource":
 			return name == "Value" || name == "Loading" || name == "Ready" || name == "Err", name == "Mutate"
 		case "Router":
@@ -715,8 +732,8 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 	return false, false
 }
 
-// reactiveValue reports whether t is a signal or a memo, which fmt reads
-// with Get as it formats them.
+// reactiveValue reports whether t is a signal, a memo or an animated
+// number, which fmt reads with Get as it formats them.
 func reactiveValue(t types.Type) bool {
 	if t == nil {
 		return false
@@ -725,10 +742,16 @@ func reactiveValue(t types.Type) bool {
 		t = p.Elem()
 	}
 	n, ok := types.Unalias(t).(*types.Named)
-	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != reactivePath {
+	if !ok || n.Obj().Pkg() == nil {
 		return false
 	}
-	return n.Obj().Name() == "Signal" || n.Obj().Name() == "Memo"
+	switch n.Obj().Pkg().Path() {
+	case reactivePath:
+		return n.Obj().Name() == "Signal" || n.Obj().Name() == "Memo"
+	case uiPath:
+		return n.Obj().Name() == "Animated" // its Format reads it
+	}
+	return false
 }
 
 // fmtReads are fmt's functions that format their arguments.
