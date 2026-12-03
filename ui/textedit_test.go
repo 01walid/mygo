@@ -579,3 +579,19 @@ func TestTextAreaIME(t *testing.T) {
 		t.Errorf("committed %q", s.Peek())
 	}
 }
+
+// TestTextAreaTraits: an area tells the system its keyboard, its return
+// key and what to fill it with, as an input does.
+func TestTextAreaTraits(t *testing.T) {
+	s := NewSignal("")
+	tt := NewTester(func() {
+		TextArea(s).Keyboard(KeyboardEmail).ReturnKey(ReturnSend).Autofill(AutofillAddress).
+			Capitalize(CapitalizeNone).Autocorrect(false).Label("area")
+	}, 400, 300)
+	tt.Focus("area")
+	tr := tt.TextInputState().Traits
+	if tr.Keyboard != KeyboardEmail || tr.ReturnKey != ReturnSend || tr.Autofill != AutofillAddress ||
+		tr.Capitalize != CapitalizeNone || tr.Autocorrect != platform.AutocorrectOff || !tr.Multiline {
+		t.Errorf("traits %+v", tr)
+	}
+}

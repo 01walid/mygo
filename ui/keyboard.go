@@ -91,6 +91,26 @@ func (t *TextInputElement) Autofill(k AutofillKind) *TextInputElement {
 	return t
 }
 
+// Keyboard sets the keys an on-screen keyboard shows for the area.
+func (t *TextAreaElement) Keyboard(k KeyboardKind) *TextAreaElement {
+	t.ed.traits.Keyboard = k
+	return t
+}
+
+// ReturnKey sets what the return key of an on-screen keyboard says; in
+// an area it still starts a new line, unless OnTextKey takes it.
+func (t *TextAreaElement) ReturnKey(k ReturnKeyKind) *TextAreaElement {
+	t.ed.traits.ReturnKey = k
+	return t
+}
+
+// Autofill sets what the system offers to fill the area with, as an
+// address.
+func (t *TextAreaElement) Autofill(k AutofillKind) *TextAreaElement {
+	t.ed.traits.Autofill = k
+	return t
+}
+
 // Capitalize sets what an on-screen keyboard capitalizes as the user
 // types.
 func (t *TextAreaElement) Capitalize(k CapitalizeKind) *TextAreaElement {
