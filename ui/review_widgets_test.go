@@ -246,3 +246,26 @@ func TestPopoverKeepsEdgeMargin(t *testing.T) {
 		t.Errorf("the panel at %v ends within 30 DIPs of the window's edge", r)
 	}
 }
+
+// Right to left, a split's handle goes where its divider is as the size
+// changes, with no frame after to move it there.
+func TestSplitGripRightToLeft(t *testing.T) {
+	size := NewSignal[float32](100)
+	var sp *SplitElement
+	tt := NewTester(func() {
+		sp = Split(size, func() { Text("A") }, func() { Text("B") })
+		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+	}, 400, 200)
+	tt.SetDirection(RightToLeft)
+	tt.Frame()
+	size.Set(150)
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Error("the frame after the size changed asked for another")
+	}
+	e, s := tt.e, sp.s
+	grip, div := e.absRect(s.grip), e.absRect(s.div)
+	if mid := grip.X + grip.W/2; abs32(mid-(div.X+div.W/2)) > 0.5 {
+		t.Errorf("the handle at %v is not over the divider at %v", grip, div)
+	}
+}

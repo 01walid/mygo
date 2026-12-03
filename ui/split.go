@@ -307,6 +307,10 @@ func (s *splitState) layout() {
 		if s.second {
 			pos = total - gap - pos
 		}
+		if !s.vertical && e.rtlAt(s.box) {
+			// Right to left, the first pane is on the right.
+			pos = total - gap - pos
+		}
 		s.placeGripAt(pos)
 	}
 }
