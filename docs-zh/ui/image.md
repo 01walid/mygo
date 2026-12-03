@@ -51,7 +51,7 @@ ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).C
 })
 ```
 
-要随信号变化切换来源或适应方式，把 `ui.Image` 放进 `ui.Dynamic` 或 `ui.Show`。
+要随信号变化显示另一张图片，就把来源的函数、信号或 memo（`func() ui.ImageSource`）而不是来源本身交给 `ui.Image`：它会跟随变化，并在样式没有设定尺寸时取所显示图片的尺寸；加上 `ContentTransition`，图片之间会交叉淡入淡出（见[过渡](transitions.md#内容过渡)）。要切换适应方式，把 `ui.Image` 放进 `ui.Dynamic` 或 `ui.Show`。
 
 ## SVG
 

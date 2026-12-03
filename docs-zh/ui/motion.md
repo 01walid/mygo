@@ -146,7 +146,7 @@ ui.Box().Style(sheet).Draggable(offset, ui.DraggableOptions{
 
 ## 内容过渡
 
-`Element.ContentTransition` 在 `ui.Text` 元素的字符串变化时为它添加动画。默认情况下，旧文本交叉淡化为新文本。设置 `Numeric: true` 时，只有变化的字符向上滚动（数字变大时）或向下滚动（数字变小时），未变化的字符保持不动：
+`Element.ContentTransition` 在元素所显示的内容变化时为它添加动画：`ui.Text`、`ui.Textf` 或 `ui.RichText` 的字符串，`ui.Icon` 的 SVG，`ui.Image` 的图片。默认情况下，旧文本交叉淡化为新文本。设置 `Numeric: true` 时，只有变化的字符向上滚动（数字变大时）或向下滚动（数字变小时），未变化的字符保持不动：
 
 ```go
 ui.Textf("%d", count).
@@ -154,7 +154,27 @@ ui.Textf("%d", count).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
-内容过渡完全在绘制帧中运行。在“减少动效”下，数字过渡退回为交叉淡化。
+设置 `Morph: true` 时，两段文本共有的字符从原来的位置移动到新的位置，过渡到新的字号和颜色，其余字符淡出或淡入，就像 Keynote 按字符进行的神奇移动：单词重新排布、标题改写、字母重新排列。字符先沿两段文本共有的最长序列配对，剩下的再与最近的相同字符配对。途中再次变化的文本从其字符当前显示的位置开始变形。带 `Transition.Match` 的文本，会在它的方框从之前显示的、带相同 `Match` 的文本的方框飞来的同时，从那个文本的字符变形而来：
+
+```go
+type heading struct{}
+
+title := ui.Style{FontSize: 13, Transition: &ui.Transition{Animation: ui.Snappy, Match: heading{}}}
+ui.Text(item.Name).Style(title).ContentTransition(ui.ContentTransition{Morph: true, Animation: ui.Snappy})
+```
+
+给 `Icon` 或 `Image` 传入其来源的函数、信号或 memo 时，它会跟随其变化；设置 `ContentTransition` 后，旧图标缩小消失、新图标放大出现，就像 SwiftUI 的替换符号效果，图像则交叉淡化：
+
+```go
+ui.Icon(func() *ui.SVG {
+	if muted.Get() {
+		return speakerOff
+	}
+	return speakerOn
+}).ContentTransition(ui.ContentTransition{})
+```
+
+内容过渡完全在绘制帧中运行：改变内容会运行提供它的那个绑定，之后的各帧只做绘制，不运行绑定，也不布局任何东西。在“减少动效”下，它们都退回为交叉淡化。从不调用 `ContentTransition` 的应用不会链接它们的任何代码。
 
 ## 动画值
 
@@ -268,7 +288,3 @@ ui.Button("Stop").OnClick(spin.Stop)
 `c.DisableAnimations()` 让直到下一帧之前所做的更改立即到达目标，就像 SwiftUI 的 `disablesAnimations`：用于不应显示为动效的更改，例如恢复窗口的状态或跳到搜索结果。`Animation.Oklab` 让颜色在途中于 Oklab 而不是 sRGB 中混合，这样两种饱和颜色的中间色能保持亮度。
 
 在 `ui.Tester` 上的测试中，用 `t.Advance(d)` 推进时钟，检查 `t.Animating()`（有过渡、动画值、时间线或帧循环在运动时为 true）和 `t.FrameRequested()`，并用 `t.SetReduceMotion(true)` 切换减少动效。`ui.Recorder` 按视频的时间运行帧循环。
-
-## 1.0 尚未提供
-
-`ContentTransition.Morph` 以及图标/图像的内容过渡在 1.0 中尚未提供。

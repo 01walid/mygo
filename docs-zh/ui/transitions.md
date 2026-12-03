@@ -128,7 +128,7 @@ ui.Box().ChildExit(func() ui.Style {
 
 ## 内容过渡
 
-`Element.ContentTransition` 为 `ui.Text` 或 `ui.Textf` 元素的字符串变化播放动画。默认情况下，旧文本交叉淡化为新文本；设置 `Numeric: true` 时，只有变化的字符向上或向下滚动，未变化的数字保持不动：
+`Element.ContentTransition` 为元素所显示内容的变化播放动画：`ui.Text`、`ui.Textf` 或 `ui.RichText` 的字符串，`ui.Icon` 的 SVG，`ui.Image` 的图片。默认情况下，旧文本交叉淡化为新文本；设置 `Numeric: true` 时，只有变化的字符向上或向下滚动，未变化的数字保持不动：
 
 ```go
 ui.Textf("%d", count).
@@ -136,9 +136,39 @@ ui.Textf("%d", count).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
+设置 `Morph: true` 时，新旧文本共有的字符从原来的位置移动到新的位置，同时放大或缩小到新的字号、过渡到新的颜色；只属于旧文本的字符淡出，只属于新文本的字符淡入，就像 Keynote 按字符进行的神奇移动。`RichText` 也能变形，其字符过渡到各自文本段的颜色，下划线和高亮则淡入淡出：
+
+```go
+ui.Text(func() string {
+	if expanded.Get() {
+		return "Daily deals"
+	}
+	return "Deals"
+}).ContentTransition(ui.ContentTransition{Morph: true, Animation: ui.Snappy})
+```
+
+同时带 `Match` 和 `Morph` 的文本，出现在另一个带相同 `Match` 和 `Morph` 的文本显示过的位置时，会在它的方框从那个文本的方框出发的同时，从那个文本的字符变形而来：卡片的标题逐个字母地变成详情页的大标题。即使设置了 `Fly`，它也不会整体淡入，淡入的是它的字符。
+
+给 `Icon` 或 `Image` 传入函数、信号或 memo 时，它会跟随其变化。设置 `ContentTransition` 后，旧图标缩小消失、新图标放大出现，就像 SwiftUI 的替换符号效果；图像则是旧图片淡出、新图片淡入：
+
+```go
+ui.Icon(func() *ui.SVG {
+	if playing.Get() {
+		return pauseIcon
+	}
+	return playIcon
+}).ContentTransition(ui.ContentTransition{Animation: ui.Snappy})
+
+ui.Image(func() ui.ImageSource { return photos[shown.Get()] }).
+	Fit(ui.Cover).
+	ContentTransition(ui.ContentTransition{})
+```
+
+除非样式指定了尺寸，图像采用它所显示图片的尺寸。改变内容只运行提供它的那个绑定：过渡的各帧只做绘制，不布局任何东西。
+
 ## 减少动效
 
-桌面要求减少动效时（`c.Preferences().ReduceMotion`，测试中为 `tt.SetReduceMotion(true)`），`Pose`、`Position` 和 `Size` 立即跳到目标，`ContentTransition` 以交叉淡化代替滚动。`Colors`、`Opacity`、`Radius` 和 `Shadow` 仍平滑地播放动画，让淡入淡出在原地进行。只有轨道在移动时才请求帧。
+桌面要求减少动效时（`c.Preferences().ReduceMotion`，测试中为 `tt.SetReduceMotion(true)`），`Pose`、`Position` 和 `Size` 立即跳到目标，`ContentTransition` 以交叉淡化代替滚动、变形或图标的缩放。`Colors`、`Opacity`、`Radius` 和 `Shadow` 仍平滑地播放动画，让淡入淡出在原地进行。只有轨道在移动时才请求帧。
 
 `c.DisableAnimations()` 让下一帧之前所做的变化立即到达目标，过渡、路由器页面等全部如此：用于不应表现为动效的变化，如恢复窗口的状态。
 
@@ -154,7 +184,3 @@ ui.Watch(moving.Get, func(on, _ bool) {
 	}
 })
 ```
-
-## 1.0 尚未提供
-
-- `ContentTransition.Morph`（动画值、关键帧和时间线见[动效](motion.md)）。
