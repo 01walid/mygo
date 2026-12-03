@@ -62,8 +62,9 @@ each paragraph's first strongly directional character.
 
 `Selectable` lets the user select text within a `ui.Text`, `ui.Textf` or
 `ui.RichText` element by dragging, double-clicking a word or
-triple-clicking a paragraph, and copy it with Cmd+C (Ctrl+C on Linux and
-Windows); Cmd+A selects all of it:
+triple-clicking a paragraph, or with Shift and the arrows, and copy it
+with Cmd+C (Ctrl+C on Linux and Windows) or the Edit menu's Copy; Cmd+A
+selects all of it. Its context menu has Copy and Select All:
 
 ```go
 ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
@@ -71,6 +72,47 @@ ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
 
 The selection highlight uses the theme's `Selection` color and clears
 when another element takes the focus.
+
+On a container, `Selectable` gives its texts one selection, from one to
+the next in the order they were built, as a page of a document or a chat
+transcript: a drag crosses paragraphs, Shift with the arrows moves on
+into the next text (Up and Down keep their column; Home, End, Ctrl+Home
+and Ctrl+End, or Cmd+Up and Cmd+Down on macOS, go to the ends), and Copy
+joins the selected parts with newlines:
+
+```go
+ui.Column().Selectable().Children(func() {
+	ui.Text("First paragraph.")
+	ui.RichText(ui.Spans{{Text: "A "}, {Text: "styled", Style: ui.Style{FontWeight: s.Bold}}, {Text: " one."}})
+	ui.Text("Posted 2 hours ago").Unselectable()
+	ui.Button("Reply")
+})
+```
+
+The texts of controls (buttons, text inputs, links) keep the control's
+interaction, `Unselectable` keeps a text or a container out, and a
+`Selectable` container inside has a selection of its own. A press on a
+link of a `RichText` opens it; beside it, it selects. The selection
+shows while the container has the focus and the window has the
+keyboard, and it goes as a text it holds is removed, hidden, disabled or
+changed (text added at its end, as a reply being written, keeps it).
+
+`CopyData` replaces what Copy puts on the clipboard: its function gets
+the parts, each a `ui.SelectedText` (the paragraph's `Element`, its
+`Text`, and the `Start` and `End` runes selected), and returns
+`transfer.Data`, as a document copies paragraphs with blank lines
+between them, and as HTML too. `SelectedTexts` returns the parts, and
+`Selecting` whether the pointer is still selecting; both track the
+selection in a binding or an effect, as an app shows actions beside the
+selection once the button goes up:
+
+```go
+var doc ui.Element
+doc = ui.Column().Selectable().CopyData(copyParagraphs).Children(paragraphs)
+ui.Show(func() bool { return len(doc.SelectedTexts()) > 0 && !doc.Selecting() }, func() {
+	ui.Button("Quote").OnClick(quote)
+})
+```
 
 ## Rich text
 
@@ -96,7 +138,50 @@ ui.RichText(ui.Spans{
 
 Spans with `Link` or `OnClick` default to `s.Palette.Accent` and
 underline on hover unless their `Style` overrides them (including
-`Style.Hover`).
+`Style.Hover`). Tab and Shift+Tab stop at each link in turn, as at a
+`ui.Link`, with the focus ring around its words on each line they take,
+and Enter or Space opens it; assistive technology reads each link as a
+link inside the text, and can focus or press it.
+
+A span also takes what only a run of text has:
+
+- `WavyUnderline` and `DottedUnderline` underline it in a wave, as spell
+  checkers mark a word, or in dots; `DecorationColor`,
+  `DecorationThickness` and `UnderlineOffset` set the color, thickness
+  and place of its underline and strikethrough, as CSS's
+  `text-decoration-color`, `text-decoration-thickness` and
+  `text-underline-offset`.
+- `PaddingX` and `PaddingY` pad its `Style.Background`, which then hugs
+  its glyphs, as a key cap or a mention chip: `PaddingX` takes room in
+  the line, `PaddingY` only paints. `Style.Radius` rounds the
+  background. `PaddingStart` takes room at the start of each line's piece
+  of the span, for an icon the app draws there.
+- `BaselineShift` raises it above the baseline, or lowers it, for
+  superscripts and subscripts with a smaller `FontSize`.
+- `Shadow` (`ui.NewTextShadow(x, y, blur, color)`) casts a shadow of its
+  glyphs, and `Stroke` (`ui.NewTextStroke(width, color)`) strokes their
+  outlines under them, a halo that keeps a label readable over a chart
+  or a photo. Apps that make none link none of their painting.
+- `ObjectWidth`, `ObjectHeight` and `ObjectDescent` make its object
+  replacement characters (U+FFFC) inline objects: boxes standing on the
+  baseline, reaching below it by the descent, which lines break around.
+  `DrawObjects` draws them after the glyphs, getting each one's rune and
+  box in the window, and `TextObjects` returns where they are in the
+  element.
+
+```go
+ui.RichText(ui.Spans{
+	{Text: "recieve", WavyUnderline: true, DecorationColor: s.Palette.Danger},
+	{Text: " · press "},
+	{Text: "⌘S", Style: ui.Style{Background: s.Palette.Surface, Radius: 4}, PaddingX: 6, PaddingY: 2},
+	{Text: " · E = mc"},
+	{Text: "2", Style: ui.Style{FontSize: 9}, BaselineShift: 6},
+	{Text: " · "},
+	{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)},
+	{Text: " · the area is "},
+	{Text: "\uFFFC", ObjectWidth: f.W, ObjectHeight: f.Ascent, ObjectDescent: f.Descent},
+}).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
+```
 
 ## Fonts and shaping
 
@@ -137,11 +222,9 @@ For custom drawing inside `Element.Draw`:
   `DecorationColor`, `DecorationThickness`, `UnderlineOffset`,
   `TextBackground`, `TextStroke`, `TextShadow`, `TabSize`, `Balance`,
   `Pretty`, `Ellipsis`, `Truncated`, `CaretColor`, `SelectionColor`, and
-  OpenType `FontFeatures` on `ui.Style` (OpenType features are available
-  on `ui.Font` with `ui.Shape`).
-- Container-level `Selectable` sharing one selection across multiple
-  paragraphs (`CopyData`, `SelectedTexts`, `Selecting`, `Unselectable`).
-- Inline child elements inside `Text`/`RichText`, inline objects
-  (`ObjectWidth`/`DrawObjects`), `BaselineShift`, and span `Radius` /
-  `PaddingX` / `PaddingY`.
+  OpenType `FontFeatures` on `ui.Style`, for a whole text and the texts
+  inside an element (the lines, shadows and strokes are a `Span`'s;
+  OpenType features are available on `ui.Font` with `ui.Shape`).
+- Inline child elements inside `Text`/`RichText`, and drag to scroll
+  while selecting near a scroll container's edges.
 - `ui.FontFamilies()`.
