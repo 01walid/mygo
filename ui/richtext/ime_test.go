@@ -325,7 +325,9 @@ func TestBoundsForRangeLineBreak(t *testing.T) {
 		t.Fatalf("newline cross: rect=%+v actual=%+v ok=%v, want rect=%+v", cross, actual, ok, startCaret)
 	}
 
-	const wrapped = "aa bbbbbb"
+	// Two words that wrap at the width, the second on a line of its own,
+	// whatever the system's font.
+	const wrapped = "aaaa bbbb"
 	wrapDoc := NewDocument(NewText(wrapped))
 	tt := ui.NewTester(func() {
 		Editor(wrapDoc).Style(ui.Style{Width: style.Px(80), Height: style.Px(200), MinHeight: style.Px(0)})
