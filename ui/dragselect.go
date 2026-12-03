@@ -170,6 +170,7 @@ func (l *ListElement[T, K]) dragScroll() {
 	if dy == 0 || !l.v.scrollBy(float64(dy)) {
 		return
 	}
+	l.v.noteUser()
 	d.cancel = l.c.e.schedule(16*time.Millisecond, func() {
 		d.cancel = nil
 		if !l.Valid() || !d.on {

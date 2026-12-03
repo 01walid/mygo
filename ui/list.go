@@ -67,7 +67,10 @@ type ListElement[T any, K comparable] struct {
 	focus    *Signal[bool]
 	styles   chosenStyles
 	rowStyle Style
-	activate func(T)
+	// selBg and selText color the rows chosen in place of the accent
+	// (SelectionColor, SelectionTextColor).
+	selBg, selText style.Color
+	activate       func(T)
 	// reorder moves rows dragged (Reorder); held is a press on a row
 	// chosen among several, which chooses it alone as it is released.
 	reorder func(rows []int, to int)
@@ -181,7 +184,10 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 		e:     c.e,
 		count: func() int { return len(l.items) },
 		key:   func(i int) K { return key(l.items[i]) },
-		show:  func(i int) { v.show(i, 0) },
+		show: func(i int) {
+			v.show(i, 0)
+			v.noteUser()
+		},
 	}
 	l.ch.step = stepList(l.ch.count, v.page)
 	v.selected = l.ch.chosen
@@ -208,7 +214,8 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 // setRowStyle sets the styles of the rows, chosen or not.
 func (l *ListElement[T, K]) setRowStyle(s Style) {
 	t := &l.c.e.styles
-	l.styles = chosenStyles{t.intern(s), t.intern(s.With(chosenDim)), t.intern(s.With(chosenFocus))}
+	dim, focus := selectionStyles(l.selBg, l.selText)
+	l.styles = chosenStyles{t.intern(s), t.intern(s.With(dim)), t.intern(s.With(focus))}
 	l.v.rowStyle = l.styles[0]
 }
 

@@ -76,7 +76,7 @@ func MoveItems[T any](items []T, rows []int, to int) []T {
 // reorderRow makes row r drag the rows to reorder.
 func (l *ListElement[T, K]) reorderRow(r *vrow[T, K]) {
 	r.element().DragFrom(func() any {
-		return &rowDrag{e: l.c.e, list: l.id, rows: l.dragged(r.i), at: l.dropAt, line: l.lineAt, scroll: l.v.scrollBy}
+		return &rowDrag{e: l.c.e, list: l.id, rows: l.dragged(r.i), at: l.dropAt, line: l.lineAt, scroll: l.v.scrollBy, user: l.v.noteUser}
 	})
 }
 
@@ -150,6 +150,7 @@ type rowDrag struct {
 	// scroll scrolls the list; p is where the pointer is, speed how fast
 	// the list scrolls near an edge, and stop stops it.
 	scroll func(float64) bool
+	user   func()
 	p      Point
 	speed  float32
 	stop   func()
@@ -186,7 +187,9 @@ func (d *rowDrag) step() {
 	if d.speed == 0 {
 		return
 	}
-	d.scroll(float64(d.speed))
+	if d.scroll(float64(d.speed)) && d.user != nil {
+		d.user()
+	}
 	d.stop = d.e.schedule(16*time.Millisecond, d.step)
 }
 

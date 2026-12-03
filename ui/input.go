@@ -722,6 +722,9 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
 			x.virt.reveal((r.Y-box.Y)/k, r.H/k)
+			if s, ok := x.virt.(sideRevealer); ok {
+				s.revealX((r.X-box.X)/k, r.W/k)
+			}
 			return
 		}
 		dy := float32(0)
