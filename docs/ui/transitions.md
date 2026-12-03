@@ -146,8 +146,21 @@ backdrop fades automatically with its panel.
   along its parent's direction, its content clipped rather than laid out
   smaller, so it grows in and collapses out, moving its siblings; as a
   style that changes, it opens and closes a panel.
-- `Style.Blur` blurs the element by that many DIPs, for an `Enter` or
-  `Exit` crossing through a blur.
+- `Style.Blur` blurs the element and what is inside it by that many
+  DIPs, for an `Enter` or `Exit` crossing through a blur. The element
+  renders into a layer, which is then drawn blurred with its `Pose` and
+  `Opacity`, so it comes into focus as it fades in where its pose puts
+  it:
+
+  ```go
+  var toastStyle = ui.Style{
+  	Background: s.Palette.Surface,
+  	Padding:    s.Pad(12),
+  	Transition: &ui.Transition{Animation: ui.Smooth},
+  	Enter:      &ui.Style{Opacity: s.Frac(0), Blur: 8},
+  	Exit:       &ui.Style{Opacity: s.Frac(0), Blur: 8, Pose: s.Pose{YPercent: 20}},
+  }
+  ```
 - `ExitDuration`, `ExitEase` and `ExitDelay` time the way out apart from
   the way in (a negative `ExitDelay` does not wait for the animation's
   `Delay`).

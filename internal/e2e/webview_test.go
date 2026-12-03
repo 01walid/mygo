@@ -26,12 +26,13 @@ mygo.call("Greeter.WindowID").then((id) => { window.windowId = id; window.ready 
 func TestContentWindowWebView(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	open := ui.NewSignal(false)
-	var frames, items atomic.Int32
+	var frames, items, panel atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view", Width: 400, Height: 300, Content: ui.View(func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
 			menu := ui.Button("Menu").Style(ui.Style{Width: 100, Height: 40}).OnClick(func() { open.Set(true) })
 			ui.Popover(menu, open, func(ui.Element) {
-				ui.Box().Style(ui.Style{Width: 150, Height: 100, Background: style.RGB(255, 0, 0)}).OnClick(func() { items.Add(1) })
+				ui.Box().Style(ui.Style{Width: 150, Height: 100, Background: style.RGB(255, 0, 0)}).
+					Draw(countFrames(&panel)).OnClick(func() { items.Add(1) })
 			})
 			webViewSlot(view, ui.Style{Grow: 1})
 		})
@@ -45,7 +46,7 @@ func TestContentWindowWebView(t *testing.T) {
 	if v.Window() != w || v.Page().WebView() != v {
 		t.Error("the web view's window or page")
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(webViewPage, "")
 	waitForPage(t, v.Page(), "window.ready")
 	if id, err := mygo.EvalAs[float64](v.Page(), "window.windowId"); err != nil || int(id) != w.ID() {
@@ -64,6 +65,10 @@ func TestContentWindowWebView(t *testing.T) {
 
 	click(w, 50, 20)
 	eventually(t, "the popover", isOpen)
+	// Opened by the click, before a frame laid it out: the frame that
+	// paints it places it over the page, which then leaves the pointer
+	// to the window there. A click before it reaches the page.
+	eventually(t, "the popover painted", func() bool { return panel.Load() > 0 })
 	click(w, 50, 80) // on the popover, over the page
 	eventually(t, "the click on the popover", func() bool { return items.Load() == 1 })
 	if n := clicks(); n != 1 {
@@ -111,7 +116,7 @@ func TestContentWindowWebViewTab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<input id=a> <input id=b><script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready")
 	w.Focus()
@@ -162,7 +167,7 @@ func TestContentWindowWebViewDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<body style="margin:0;height:100vh"><script>
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("dragleave", () => (window.left = true));
@@ -236,7 +241,7 @@ func TestContentWindowWebViewEditMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleEditMenu}}))
 	defer mygo.App.SetMenu(nil)
 	clipboard := mygo.Clipboard.ReadText()
@@ -378,7 +383,7 @@ func TestContentWindowWebViewUnhandledKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { shown.Store(0); view.Set(v) })
 	v.Page().LoadHTML(`<p>Text to read.</p><input id=i>
 <script>
 addEventListener("keydown", (e) => { if (e.key === "l") { e.preventDefault(); window.took = (window.took || "") + "l"; } });
@@ -444,7 +449,7 @@ func TestContentWindowWebViewUnhandledKeysInFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { shown.Store(0); view.Set(v) })
 	v.Page().LoadHTML(`<p>Outside the frame.</p><iframe srcdoc="<p id=x tabindex=0>In the frame.</p>"></iframe>
 <script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready && document.querySelector('iframe').contentDocument?.getElementById('x')")

@@ -349,12 +349,15 @@ type keyReleaser interface {
 	KeyReleased(KeyEvent) bool
 }
 
-// hearReleases has the engine pass the keys let go of to keyReleased.
+// hearReleases has the engine pass the keys let go of to keyReleased,
+// those no shortcut can name (KeyEvent) too.
 func (e *engine) hearReleases() {
 	if e.events[platform.KeyReleased] == nil {
-		e.on(platform.KeyReleased, func(ev platform.SurfaceEvent) bool {
+		released := func(ev platform.SurfaceEvent) bool {
 			return e.keyReleased(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods)})
-		})
+		}
+		e.on(platform.KeyReleased, released)
+		e.on(platform.RawKeyReleased, released)
 	}
 }
 

@@ -33,6 +33,15 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 				paintedBlue.Store(!w.IsMinimized())
 			}
 		})
+		// A frame painting it blue while minimized noted it out of sight:
+		// it paints again as the window shows, as the view ran again then
+		// before 1.0.
+		hidden := ui.Current().WindowHidden()
+		ui.Effect(func() {
+			if !hidden.Get() {
+				root.Repaint()
+			}
+		})
 	})})
 	self.Store(w)
 	waitOnScreen(w)
@@ -59,7 +68,7 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 		width, height, _ := size()
 		return width == 1 && height == 1
 	})
-	blue.Set(true)
+	mygo.RunOnMain(func() { blue.Set(true) })
 
 	w.Restore()
 	eventually(t, "a frame at the window's size, with the change, as it shows", func() bool { return paintedBlue.Load() && full() })

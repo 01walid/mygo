@@ -38,7 +38,8 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 	})
 
 	// The room and the buttons, read together on the main thread, once GTK
-	// has laid the controls out.
+	// has laid the controls out: the view hears of the room as the window
+	// is made, before GTK gives the buttons their sizes.
 	var right float32
 	var buttons [][2]int
 	read := func() bool {
@@ -49,6 +50,9 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 				right = bar.Peek().Right
 			}
 			ok = len(buttons) > 0 && right > 0
+			for _, s := range buttons {
+				ok = ok && s[0] > 0
+			}
 		})
 		return ok
 	}

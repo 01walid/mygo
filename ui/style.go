@@ -157,8 +157,10 @@ type Style struct {
 	// included, to its box inset by so much on each side, as CSS's
 	// clip-path: inset(): what the clip hides takes no clicks.
 	ClipInset style.Inset
-	// Opacity fades the element and what is inside it (Opaque by
-	// default).
+	// Opacity fades the element and what is inside it as one group, as
+	// CSS's opacity does (opaque by default): what overlaps inside it,
+	// children or its own background, renders into a layer drawn at the
+	// opacity, rather than each faded through the others.
 	Opacity style.Fraction
 	// Pose moves, scales and turns the element and what is inside it
 	// where it paints, after layout, and where the pointer finds it.

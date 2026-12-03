@@ -51,7 +51,7 @@ ui.Box().Style(func() ui.Style {
 - **渐变：** `Gradient` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
 - **阴影：** `Shadow: s.Shadow{X, Y, Blur, Spread, Color, Inset}`，更多阴影写在 `Shadows: &s.Shadows{…}` 中，画在它之后。
 - **裁剪：** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
-- **不透明度：** `Opacity: s.Frac(0.5)`（`0` 到 `1`；未设置时不透明）。
+- **不透明度：** `Opacity: s.Frac(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
 - **姿态：** `Pose: s.Pose{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY}` 在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。
 - **光标：** `Cursor` 接受任何 `s.Cursor...` 值（`s.CursorPointer`、`s.CursorText`、`s.CursorGrab`、`s.CursorGrabbing`、`s.CursorMove`、`s.CursorResizeEW`、`s.CursorResizeNS`、`s.CursorResizeColumn`、`s.CursorResizeRow`、`s.CursorNotAllowed`、`s.CursorCrosshair`、`s.CursorNone`、`s.CursorProgress`、`s.CursorWait`、`s.CursorHelp`、`s.CursorCell`、`s.CursorZoomIn`、`s.CursorZoomOut`、`s.CursorAllScroll`、`s.CursorNoDrop`……）。
 - **文本（由后代继承）：** `Font`、`FontSize`、`FontWeight`（`s.Thin` 100、`s.Light` 300、`s.Regular` 400、`s.Medium` 500、`s.Semibold` 600、`s.Bold` 700、`s.Black` 900）、`Italic`、`TextColor`、`LineHeight`（`FontSize` 的倍数）、`LetterSpacing`、`TextAlign`（`s.Start`、`s.Center`、`s.End`）、`NoWrap`、`Underline`、`Strikethrough`。`MaxLines` 以 `"…"` 截断单个文本元素，不被继承。

@@ -43,7 +43,7 @@ func TestZoomControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views.Set([2]*mygo.WebView{plainView, onView})
+	mygo.RunOnMain(func() { views.Set([2]*mygo.WebView{plainView, onView}) })
 
 	// The pages load, so that the web views are made: WebView2 makes its
 	// own after the window.

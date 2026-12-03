@@ -934,7 +934,7 @@ func TestNativeGlassOverWebView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<body style="margin:0;height:3000px;background:#ff0000"><script>requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true }))</script></body>`, "")
 	waitForPage(t, v.Page(), "window.ready")
 	eventually(t, "the system's glass", func() bool { class, _, _, _ := nativeGlass(w); return class != "" })
@@ -982,7 +982,7 @@ func TestNativeGlassOverWebView(t *testing.T) {
 		t.Errorf("the view at the page is %q, not the web view", class)
 	}
 	// The glass of an element that goes away is removed, not only hidden.
-	show.Set(false)
+	mygo.RunOnMain(func() { show.Set(false) })
 	eventually(t, "the glass removed", func() bool { class, _, _, ok := nativeGlass(w); return !ok || class == "" })
 }
 
@@ -4183,7 +4183,7 @@ func TestContentWindow(t *testing.T) {
 	}
 
 	before := frames.Load()
-	label.Set("after")
+	mygo.RunOnMain(func() { label.Set("after") })
 	eventually(t, "a frame after the label changed", func() bool { return frames.Load() > before })
 
 	if !click(w, 100, 50) {
@@ -4373,7 +4373,7 @@ func TestContentWindowRepaintsWhatChanged(t *testing.T) {
 		return shown
 	}
 	for _, to := range []int{2, 0, 1} {
-		red.Set(to)
+		mygo.RunOnMain(func() { red.Set(to) })
 		want := strings.Repeat("ww", to) + "rr" + strings.Repeat("ww", 2-to)
 		var shown string
 		if !wait.Poll(func() bool { shown = rows(); return shown == want }) {

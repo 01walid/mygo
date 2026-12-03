@@ -165,6 +165,9 @@ type nodeExt struct {
 	// the effect it paints through (Element.Effect, effect.go).
 	touch *touchExt
 	fx    any // *effectState, whose type apps without effects lack
+	// fading is the layer it paints into, faded with what is inside it
+	// (group.go), while that overlaps.
+	fading *effectState
 	// mask masks it and what is inside it (Element.Mask, mask.go).
 	mask masker // *maskState
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
@@ -560,7 +563,7 @@ func (e *engine) restyle(id nodeID) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
-		if xe := e.ext[id]; xe != nil && xe.fx != nil && layerDrawn(xe.fx) {
+		if xe := e.ext[id]; xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn) {
 			// In a layer, which takes its pose and opacity, what is inside
 			// it paints the same (effect.go).
 			e.mark(id, dirtyPaint)
