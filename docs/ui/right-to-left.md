@@ -20,7 +20,10 @@ Right to left:
   of tabs, segmented controls, radio groups, lists, grid views, the cells of a
   [table](table.md) and steppers, which
   way a [router](navigation.md)'s pages slide and which of Alt+Left and
-  Alt+Right goes back, and where menus and popovers open;
+  Alt+Right goes back, and where menus and popovers open; a range
+  slider fills from the right, its pointer and keys mirrored, and a split
+  view's first pane is on the right, Left and dragging its divider left
+  widening it;
 - paragraphs without a strongly directional character, as numbers, read
   right to left; the others take the direction of their first strong
   character either way.
@@ -30,6 +33,29 @@ right, in `ui.Rect`, in `Draw`'s painter and in pointer positions, and
 what is physical stays so, as in CSS: `Left`, `Right`, the left and right
 of `Padding`, scroll offsets. Text, images and icons are not mirrored;
 draw what must point the other way after reading `c.Direction()`.
+
+## Logical edges
+
+What should follow the direction says so, as CSS's logical properties:
+
+- `Start` and `End` place an absolute or sticky element from the left and
+  the right, the right and the left right to left, over `Left` and
+  `Right`.
+- `Padding`, `Margin` and `Borders` made with `.Logical()` have their
+  right as the end and their left as the start:
+  `s.Pad(0, 16, 0, 0).Logical()` is room at the end.
+- `s.Attach`'s anchors ending in `Start` and `End` (`s.AnchorTopEnd`,
+  `s.AnchorStart`…) follow the direction.
+- A `ui.ScrollState`'s `X()` counts from the start of the content, at the
+  right right to left.
+
+```go
+// A close button at the end of a card's header, room for it at the end.
+ui.Row().Style(ui.Style{Padding: s.Pad(8, 40, 8, 12).Logical()}).Children(func() {
+	ui.Text(title)
+	ui.Button("Close").Style(ui.Style{Position: s.Absolute, End: s.Px(8), Top: s.Px(8)})
+})
+```
 
 ## An element's direction
 
@@ -62,9 +88,3 @@ Bidirectional text works in either direction: `ui.Text` and `ui.Shape`
 order Arabic, Hebrew and mixed-direction runs with Unicode's
 bidirectional algorithm (`ui.Glyph.RTL` marks right-to-left glyphs), and
 `ui/richtext` aligns paragraphs to the direction of their text.
-
-## Not yet in 1.0
-
-Logical `Start`/`End` edges for `Padding`, `Margin` and absolute
-positions, and mirroring the pointer and keys of a split view and a
-range slider.

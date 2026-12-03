@@ -61,7 +61,14 @@ match.Reveal(ui.Rect{W: b.W, H: b.H})
 `r` is relative to the element's box, so a tall widget (such as a code
 editor or document view) can reveal a specific line or caret rectangle.
 Virtualized lists also provide `ListElement.ScrollTo`,
-`ListElement.ScrollBy` and `ListElement.Reveal`.
+`ListElement.ScrollBy` and `ListElement.Reveal`. `ListElement.ScrollTo`
+(and `GridElement.ScrollTo`) glides to the row given an `Animation`: to
+where the heights known put it, rows not measured yet being estimated,
+and the row lands in place as the glide ends:
+
+```go
+list.ScrollTo(0, s.Start, ui.Smooth) // back to the top
+```
 
 `Element.ScrollIntoView` scrolls the containers around an element to show
 it where its pose shows it, at `Align` (`s.Start` at their top,
@@ -85,6 +92,79 @@ ui.ScrollView().Ref(&feed).Children(posts)
 
 ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 ```
+
+On a [List](list.md) or a [GridView](grid-view.md), `y` is as far down as
+the heights of its rows known put it, and it glides there too.
+
+## Keeping the place
+
+A `ui.ScrollState` keeps where a scroll container (a `ScrollView`, a
+`List`, a `GridView`, any element whose `Overflow` scrolls) shows its
+content, bound with `Element.TrackScroll`. Its reads are reactive:
+`X()`, `Y()`, `MaxX()` and `MaxY()` follow the user scrolling, once each
+frame is shown, and `Scrolling()` tells whether a `ScrollTo` with an
+animation is on its way. `ScrollTo(x, y, a...)` scrolls the container
+once it is laid out; `math.MaxFloat32` is the end. Right to left, `X()`
+counts from the start at the right.
+
+```go
+feed := ui.NewScrollState()
+
+ui.ScrollView().TrackScroll(feed).Children(posts)
+ui.Show(func() bool { return feed.Y() > 400 }, func() {
+	ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
+})
+```
+
+A state outlives its container: bound to another, as a page shown again,
+it scrolls it to where the last one was. Keep one per page:
+
+```go
+pages := map[string]*ui.ScrollState{}
+ui.Dynamic(func() {
+	name := current.Get()
+	if pages[name] == nil {
+		pages[name] = ui.NewScrollState()
+	}
+	ui.ScrollView().TrackScroll(pages[name]).Children(pageView(name))
+})
+```
+
+## Sticky elements
+
+An element with `Position: s.Sticky` stays in the flow and is held inside
+the scroll containers around it while its parent shows: a section's
+header stays at the top while its rows scroll under it (see
+[Layout](layout.md#positioning)).
+
+## Snapping
+
+`Element.ScrollSnap` makes a scroll container come to rest at the places
+the elements in it mark with `Style.SnapAlign` (`SnapAlignX` and
+`SnapAlignY` for one axis), as CSS's `scroll-snap-type` and
+`scroll-snap-align`: where their `s.Start`, `s.Center` or `s.End` lines
+up with the container's content box, inside its padding.
+
+- `s.SnapMandatory` always rests at a place: a notch of the wheel and a
+  press on a scroll bar's track go on to the next place that way, and a
+  touchpad, a finger and a dragged thumb glide to the nearest once they
+  settle or let go.
+- `s.SnapProximity` rests at a place only where the scrolling stops
+  within a third of the view of it.
+
+```go
+ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12, Padding: s.Pad(16)}).Children(func() {
+	ui.For(cards, func(c Card) int { return c.ID }, func(c Card) {
+		cardView(c).Style(ui.Style{SnapAlign: s.Start})
+	})
+})
+```
+
+An element larger than the view rests anywhere it fills it. Resting at an
+element, the container stays at it as the layout moves it, as when the
+window resizes; where the app scrolls it (`ScrollTo`, `ScrollIntoView`, a
+`ScrollState`), it stays. A `List` snaps at its rows' places. While the
+desktop asks for less motion, it rests at once.
 
 `Element.InView` follows whether an element shows within the containers
 around it, to load what it shows as it nears or bring it in as it
@@ -137,10 +217,58 @@ re-places only the visible slice whenever an ancestor scroll view moves.
 
 ## Scroll bars
 
-When content overflows a scroll container, MyGo paints a 6 DIP rounded
-thumb inset 2 DIPs from the edge using `Theme.Scrollbar`
-(`s.Palette.Scrollbar`). On touch screens, scroll indicators appear while
+A scroll container whose content overflows shows its bars while the
+pointer is over it or drags a thumb: a 6 DIP rounded thumb in a 12 DIP
+bar, 2 DIPs clear of its ends, in `Theme.Scrollbar`
+(`s.Palette.Scrollbar`), which widens toward the view while dragged.
+Dragging the thumb scrolls the content, and a press on the track pages
+toward the press; over a bar the cursor is the arrow, and the bars take
+no clicks elsewhere. On touch screens, thin indicators appear while
 scrolling and fade out when idle.
+
+`ui.ScrollbarStyle` styles them: the widths of the bar (`TrackWidth`) and
+its thumb (`ThumbWidth`), `Radius` or `Square` corners, `Flush` ends, the
+shortest thumb (`MinLength`), and the colors of the `Track` and of the
+`Thumb` at rest, `Hover`ed and `Active` while dragged. A zero field
+follows the theme. Set it in a theme for every bar of the app
+(`Theme.ScrollbarStyle`, with `Theme.ScrollbarWidth` the thumb's width),
+or on a container:
+
+```go
+// As VS Code's editor: a 14 DIP square thumb in a 14 DIP bar, flush with
+// its ends.
+t.ScrollbarStyle = ui.ScrollbarStyle{
+	TrackWidth: 14, ThumbWidth: 14, Square: true, Flush: true, MinLength: 20,
+	Thumb:  s.RGBA(121, 121, 121, 0.4),
+	Hover:  s.RGBA(100, 100, 100, 0.7),
+	Active: s.RGBA(191, 191, 191, 0.4),
+}
+```
+
+A container's own bars:
+
+- `Element.ScrollbarStyle(st)` styles them.
+- `Element.ScrollbarInsets(s.Pad(64, 0, 0, 0))` keeps them clear of what
+  covers the container's edges, as a toolbar over its top.
+- `Element.Scrollbars(false)` hides them, and
+  `Element.ScrollbarAxes(horizontal, vertical)` shows one only; the
+  container scrolls still.
+- `Element.KeepScrollbars(true)` shows them while the content overflows,
+  pointer or not.
+
+Right to left, the vertical bar runs along the left edge.
+
+A view that scrolls itself, as a code editor or a terminal does, draws
+the same bars with `ui.Scrollbar` and `Painter.Scrollbar`: the bar's box,
+the lengths of the view and of the content and the offset, in any unit.
+`Scrollbar.Thumb` and `OffsetAt` map a drag of the thumb to an offset:
+
+```go
+bar := ui.Scrollbar{Box: r, View: viewH, Content: contentH, Offset: scrollY}
+if hovered || dragging {
+	p.Scrollbar(bar, ui.ScrollbarState{Hovered: hovered, Dragging: dragging})
+}
+```
 
 ## Accessibility
 
@@ -149,9 +277,7 @@ area and can scroll elements inside it into view.
 
 ## Not yet in 1.0
 
-- External `ScrollState` / `TrackScroll`, and animated scrolling of
-  virtualized lists.
-- `Sticky` elements and `ScrollSnap` / `SnapAlign`.
-- `ScrollbarStyle`, `ScrollbarInsets`, `Scrollbars(bool)`,
-  `ScrollbarAxes`, `KeepScrollbars`, and `ui.Scrollbar` /
-  `Painter.Scrollbar` helpers.
+- The arrow keys, Page Up, Page Down, Home and End scrolling a scroll
+  container, and snapping following them.
+- A container that snaps lining up an element scrolled into view at its
+  place.
