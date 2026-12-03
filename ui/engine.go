@@ -1066,6 +1066,63 @@ func (el Element) Bounds() Rect {
 	return Rect{}
 }
 
+// LocalToWindow maps (x, y), a point of the element's box from its top
+// left corner, to the window, in DIPs, as the poses of the element and its
+// ancestors show it: where to put a popup at a point of a rotated canvas,
+// or what to click in a test. WindowToLocal maps back.
+func (el Element) LocalToWindow(x, y float32) (wx, wy float32) {
+	id := el.node()
+	if id == 0 {
+		return x, y
+	}
+	e := el.c.e
+	r := e.absRect(id)
+	x, y = r.X+x, r.Y+y
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
+			continue
+		}
+		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
+			x, y = m.Point(x, y)
+		}
+	}
+	return x, y
+}
+
+// WindowToLocal maps (x, y), a point of the window in DIPs, to the
+// element's box, from its top left corner, through the poses of it and
+// its ancestors, as pointer events reach it. ok is false where a pose
+// flattens the element to a line, which no point of the window maps back
+// to.
+func (el Element) WindowToLocal(x, y float32) (lx, ly float32, ok bool) {
+	id := el.node()
+	if id == 0 {
+		return x, y, true
+	}
+	e := el.c.e
+	var chain [32]nodeID
+	k := 0
+	for a := id; a != 0 && k < len(chain); a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) != 0 && e.n(a).kind != kindGroup {
+			chain[k] = a
+			k++
+		}
+	}
+	for i := k - 1; i >= 0; i-- {
+		m, posed := e.matrixOf(chain[i], e.absRect(chain[i]))
+		if !posed {
+			continue
+		}
+		inv, ok := m.Inverse()
+		if !ok {
+			return 0, 0, false
+		}
+		x, y = inv.Point(x, y)
+	}
+	r := e.absRect(id)
+	return x - r.X, y - r.Y, true
+}
+
 // LayoutBounds returns the element's box in the window, in DIPs, as the
 // layout gave it, before any pose moved it.
 func (el Element) LayoutBounds() Rect {
