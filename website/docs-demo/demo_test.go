@@ -195,6 +195,24 @@ func TestDemosWork(t *testing.T) {
 	if !tt.HasText("Text comes in at an even pace and fades in. Pick how much shows at a time above, and stream it again.") {
 		t.Errorf("markdown: the reply did not end: %q", tt.Texts())
 	}
+	tt = demoTester("transitions")
+	tt.Click("Tile 2")
+	tt.Advance(time.Second)
+	if !tt.HasText("Tile 2") || !tt.HasText("Back") {
+		t.Errorf("transitions: %q", tt.Texts())
+	}
+	tt.Click("Back")
+	tt.Advance(time.Second)
+	if tt.HasText("Back") {
+		t.Errorf("transitions after Back: %q", tt.Texts())
+	}
+
+	tt = demoTester("video")
+	tt.Click("Pause")
+	if !tt.HasText("Play") {
+		t.Errorf("video: %q", tt.Texts())
+	}
+
 	for _, name := range []string{"chart"} {
 		tt = demoTester(name)
 		for _, kind := range []string{"Line", "Stacked", "Donut", "Bars"} {

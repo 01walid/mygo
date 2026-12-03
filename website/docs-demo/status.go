@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"io"
 	"math"
 	"time"
 
@@ -47,6 +48,29 @@ func statusPhoto() *image.RGBA {
 	statusSunset(img, 112)
 	return img
 }
+
+// statusClip is a video decoder of the sunset's sun sinking behind the
+// hills and rising again, drawn into one picture frame after frame: two
+// seconds of 24 frames a second.
+type statusClip struct {
+	pic  *image.RGBA
+	next int
+}
+
+func (d *statusClip) Next() (ui.VideoFrame, error) {
+	const frames = 48
+	if d.next == frames {
+		return ui.VideoFrame{}, io.EOF
+	}
+	if d.pic == nil {
+		d.pic = image.NewRGBA(image.Rect(0, 0, 320, 180))
+	}
+	statusSunset(d.pic, 112+24*math.Sin(2*math.Pi*float64(d.next)/frames))
+	d.next++
+	return ui.VideoFrame{Image: d.pic, Duration: time.Second / 24}, nil
+}
+
+func (d *statusClip) Rewind() error { d.next = 0; return nil }
 
 // statusSunset draws a sunset over hills into img, of 320×180 pixels, its
 // sun's center sunY pixels from the top.
@@ -242,7 +266,26 @@ func init() {
 		})
 	})
 
-	notYet("video", "Video and VideoPlayer (package ui/video)")
+	demo("video", func() {
+		clip, err := ui.NewVideoPlayer(&statusClip{})
+		if err != nil {
+			panic(err)
+		}
+		clip.SetLoop(true)
+		ui.Video(clip).Fit(ui.Cover).Style(ui.Style{Width: 240, Height: 135, Radius: 12})
+		ui.Button(func() string {
+			if clip.IsPlaying() {
+				return "Pause"
+			}
+			return "Play"
+		}).Style(ui.Style{Width: 96}).OnClick(func() {
+			if clip.Playing() {
+				clip.Pause()
+			} else {
+				clip.Play()
+			}
+		})
+	})
 
 	demo("icon", func() {
 		ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
