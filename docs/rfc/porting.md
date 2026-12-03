@@ -223,10 +223,11 @@ code and diff demos and examples/text-buffer came back on it (see
 ## The examples, the benchmarks' app and the docs' demos
 
 Ported, each with tests on `Tester` that end checking `Untracked`:
-`examples/gallery`, `clipboard`, `documents`, `effort-slider`,
-`flyout`, `launcher`, `mayoi`, `menubar-flyout`, `menubar-native`,
-`piano`, `rust-native` (with its crate, `adder`), `tabs`,
-`text-buffer`, `text-input`, `timeline`, `vibrancy`;
+`examples/gallery`, `blackhole`, `chat-glow`, `clipboard`, `confetti`,
+`documents`, `effort-slider`, `flyout`, `launcher`, `mayoi`,
+`menubar-flyout`, `menubar-native`, `piano`, `rust-native` (with its
+crate, `adder`), `tabs`, `text-buffer`, `text-input`, `timeline`,
+`vibrancy`, `wind`;
 `benchmarks/mygo`, `internal/inputlatency` and `website/docs-demo`.
 
 How they are built:
@@ -254,9 +255,21 @@ How they are built:
   toolbar with its path, the command palette, and the pages; a page's
   own state is made by the page, which the router keeps while near.
   Where a widget is missing, the card says what it waits for.
-- **timeline** keeps a small timeline of its own (timeline.go): the
-  playhead a signal moved by the window's clock (`Context.After`), the
-  tweens functions of it that the moving elements' styles read.
+- **timeline** plays its intro on a `ui.Timeline`, the tweens' values
+  read by the moving elements' styles; its controls are the timeline's
+  methods (`Play`, `Pause`, `Reverse`, `Seek`) and its scrubber follows
+  `Progress`.
+- **blackhole**, **wind**, **chat-glow** and **confetti** draw as they
+  did, on the frame clock and canvases (below): blackhole's camera and
+  chat-glow's ring and edges move in an `OnFrame` loop that repaints
+  their drawings alone and stops as they come to rest; wind wakes its
+  texture with `Context.After` as before; confetti's pieces fly in one
+  overlay drawing that a loop repaints while any is in the air, each
+  piece's turn and tilt a `Matrix`. Blackhole shows a note in place of
+  its shaders where `Painter.Accelerated` says the frame draws on the
+  CPU. chat-glow's edges, conic gradients blurred by the element's
+  `Blur` in the old ui, are a shader of their own (edge.kage), as 1.0
+  has no element blur.
 - **piano** and the docs' and gallery's Markdown streams play on the
   window's clock (`Context.After`), not goroutines sleeping, so their
   tests advance a `Tester`'s; the piano strikes its keys through a
@@ -293,8 +306,7 @@ Simplified, waiting for what is not in 1.0 yet:
   a selection shared by a container's texts, `Image`'s grayscale,
   Oklch colors, and font features (the gallery's tabular digits).
 - **Motion**: `Draggable` (the docs' motion card moves on a click, the
-  inputlatency drag moves its box by a pose from `OnPointer`),
-  keyframes, timelines, `Loop` (no spinning icons), shared elements
+  inputlatency drag moves its box by a pose from `OnPointer`), shared elements
   (`Match`), turns in 3D (`RotateY`, `Perspective`), the list's
   `FollowEnd` and sticky headers (the gallery's chat opens at its end
   and scrolls there as one sends), and reordering a grid by dragging.
@@ -555,6 +567,53 @@ all of it (8,700,994 to 8,701,426: the `Invalid` field of every `Style`
 and its merging, the access tree's relations and active descendant, the
 disabled ancestors' check of presses and Tab, the locale hook); hello
 did not change (9,902,786).
+
+## Canvases, the frame clock and animated values
+
+Ported: `Canvas` (`NewCanvas`, `Draw`, `Bitmap`, `Size`), a frame clock
+(`OnFrame`, `FrameLoop`, `Frame`), animated values (`NewAnimated`,
+`AnimateTo`, `Spring`, `Keyframes` with `Keyframe` and
+`KeyframeOptions`, `Loop`, and an `Animated`'s `Jump`, `Velocity`,
+`Settled`, `Target`, `Stop`, `Play`), `Project` and `Rubberband`,
+timelines (`NewTimeline`, `TimelineOptions`, `Tween`, `AfterPrevious`,
+`WithPrevious`, `AtTime`, `AtLabel`, `Label`), and the examples
+blackhole, wind, chat-glow and confetti (above). Their tests are on
+`Tester`, with budgets of what a frame costs and checks that nothing asks
+for frames once at rest.
+
+Engine additions: frame loops run in one batch before the motion engine
+steps, through a hook (`engine.loops`) that apps without one leave nil;
+`Tester.Animating`, `FrameRequested` and the `Recorder`'s frames count
+and run them, at the video's times in a recording. An `Animated` and a
+`Timeline` are frame loops whose value is a signal, so bindings and
+`Draw` functions read them as they move. `Painter.Accelerated` tells a
+drawing whether the frame draws on a GPU, and paints again if that
+changed as the frame presented. `Animation.NonMotion` keeps a value
+moving under Reduce Motion; `SpringOptions.Velocity` sets a spring off
+at a speed (a fling's). Fixed on the way: a style's `Cursor` changing
+under the pointer shows at once, and a row that shrinks its children,
+or a box whose `MaxWidth` bounds it, measures their heights as arranging
+lays them out (wrapped text in a shrunk child measured too short).
+
+Changed from the old API: values keyed on an element and read in a
+frame (`e.AnimateTo(key, target, a)`, `e.Spring`, `e.Jump`,
+`e.Velocity`, `e.Settled`, `e.Keyframes(key, …)`, `e.Timeline(key, o)`)
+are values made once in a component, which follow a target function
+(`AnimateTo(func() float32, a)`) or are set (`Set`, `Animate`, `Jump`,
+`Play`); `Arrived` is a `Watch` of `Settled`; `KeyframeOptions.Run` and
+`TimelineOptions`'s `Run`, `Reverse`, `Seek` and `Progress` are methods
+(`Play`, `Restart`, `Reverse`, `Pause`, `Seek`, `SeekProgress`); a
+timeline's `Tween` returns a `*Memo[float32]` rather than the value in
+this frame; `Placement` is `TweenPlacement`; custom frame-by-frame
+motion is a `FrameLoop`, not `Painter.AnimationFrame` with the painter's
+time. A Canvas draws whole: the old regions drawn at a scale of their
+own, and canvases cached by a drawing, are left out, as no port needed
+them. Also left: `AnimateColor` and mixing in Oklab, `DisableAnimations`,
+the list's `FollowEnd` (chat-glow scrolls to its last message with
+`ScrollTo`). counter-native's release build grew by 96 bytes (8,700,994
+to 8,701,090: the frame's check of the nil loop hook, 48; the spring's
+`Velocity` checked with its options, 16; the window's fields for
+`Accelerated`, 32); examples/hello did not change.
 
 ## What is left
 
@@ -822,8 +881,7 @@ marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
 orientation; the paths' linear and radial gradients, clip paths and the CPU
-layers the old atlas spilled into; a frame clock for animations (the
-examples tick with `After`).
+layers the old atlas spilled into.
 
 Left of the collections, from the old `ListState`: following the end
 (`FollowEnd`, its animation), rows that glide as they move
@@ -904,10 +962,8 @@ containers reaching under the bottom inset, and `Context` reporting the
 insets (sheets and bars do not pad for the home indicator); a video
 held while its window is out of sight, and a muted one for less motion;
 a decoder's video wakes only through the window it is attached to
-(one at a time); canvases (`ui.Canvas`), the wide gamut, and
-`Bitmap.ReleasePixels`; the examples blackhole and wind (canvases),
-chat-glow and confetti (frame-by-frame animation, which waits for a
-frame clock); `mygo.KeepState` of `examples/mobile`, whose state is
+(one at a time); the wide gamut, and
+`Bitmap.ReleasePixels`; `mygo.KeepState` of `examples/mobile`, whose state is
 signals; the TimePicker's 12-hour clock of the user's region.
 
 To port, in waves:
@@ -923,10 +979,8 @@ To port, in waves:
    (they animate when the app gives the panel a `Transition`, `Enter`
    and `Exit`, but tooltips' and drawn menus' panels take no style);
    toasts read out by screen readers.
-2. **Motion, what is left**: values the view or a `Draw` reads as they
-   animate (the old `AnimateTo`, `Spring`, `Jump`, `Velocity`, `Loop`,
-   `Keyframes`, `Timeline`), gestures (`Draggable`, `DragEnded`,
-   `Project`, `Rubberband`), `InView`, animated `ScrollTo`; shared
+2. **Motion, what is left**: gestures (`Draggable`, `DragEnded`),
+   `AnimateColor`, `InView`, animated `ScrollTo`; shared
    elements (`Match`, `Fly`, `ScaleContent`) and `Morph`; content
    transitions of icons and images; `Collapse` and `Blur` in an `Enter`
    or `Exit`, `ChildExit`, `AfterExits`, `ExitDuration`, `ExitEase`,
@@ -949,7 +1003,6 @@ To port, in waves:
    draws neither stops nor Oklab yet), clip paths, per-corner radii,
    shadows; materials are in (above).
 3. What the tests of package `mygo` and `internal/e2e` skip
-   (docs/rfc/removed-tests.md), the examples blackhole, wind, chat-glow
-   and confetti (canvases, a frame clock), `mygo vet`'s and `mygo migrate-ui`'s checks
+   (docs/rfc/removed-tests.md), `mygo vet`'s and `mygo migrate-ui`'s checks
    for the new API, and the Chinese docs (`docs-zh`, which still need
    regenerating after the English docs rewrite).

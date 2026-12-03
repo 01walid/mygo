@@ -22,6 +22,13 @@ type Animation struct {
 	// Delay is how long a value keeps going as it was after its target
 	// changes, before it heads for the new one.
 	Delay time.Duration
+	// NonMotion says that an animated value (NewAnimated, AnimateTo)
+	// moves nothing on screen, as an opacity or a crossfade: it still
+	// animates while the desktop asks for less motion, where other values
+	// go to their targets at once. Leave it off for a position, a size, a
+	// scale or a scroll. A Transition knows what it moves, and does not
+	// read it.
+	NonMotion bool
 }
 
 // Springs that settle without bouncing, with a little bounce, and with a
@@ -49,16 +56,22 @@ const defaultSpringDuration = 500 * time.Millisecond
 // Precision is how close to its target a value rests there, in the units
 // of what moves (colors and opacity from 0 to 1, lengths in DIPs, angles
 // in degrees): 0.001 when zero.
+//
+// Velocity is how fast an animated value (Animated.Animate) sets off
+// toward a new target, in its units per second, in place of the speed it
+// has: a fling's, as Project tells where it comes to rest. A Transition's
+// spring keeps the speed of what it moves, and does not read it.
 type SpringOptions struct {
 	Duration                 time.Duration
 	Bounce                   float64
 	Mass, Stiffness, Damping float64
 	Precision                float64
+	Velocity                 float32
 }
 
 // physics returns the mass, stiffness and damping of o, and the precision.
 func (o SpringOptions) physics() (m, k, c, eps float64) {
-	finiteMotion("spring", o.Bounce, o.Mass, o.Stiffness, o.Damping, o.Precision)
+	finiteMotion("spring", o.Bounce, o.Mass, o.Stiffness, o.Damping, o.Precision, float64(o.Velocity))
 	if o.Mass < 0 || o.Stiffness < 0 || o.Damping < 0 || o.Precision < 0 || o.Duration < 0 {
 		panic("ui: spring options must not be negative")
 	}

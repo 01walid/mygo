@@ -449,6 +449,11 @@ func (e *engine) restyle(id nodeID) {
 	} else {
 		n.flags &^= flagPosed
 	}
+	if a.Cursor != b.Cursor && n.state&stateHover != 0 {
+		// The pointer shows the cursor it set, or no more: as a drag
+		// grabs, under the pointer that does not move.
+		e.updateCursor()
+	}
 	d := styleDiff(a, b)
 	if a.Opacity != b.Opacity || a.Pose != b.Pose {
 		// What is inside it paints faded or posed anew, and what follows

@@ -185,6 +185,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	s := e.style(id)
 	w, hasW := s.Width.Resolve(maxW)
 	h, hasH := s.Height.Resolve(maxH)
+	if hasW {
+		// What is inside lays out within the width it is bounded to, as
+		// arranging it does.
+		w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
+	}
 	l, t, r, b := s.edges()
 	var cw, ch float32
 	if !hasW || !hasH {
@@ -201,6 +206,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		if ih < inf {
 			ih = max(ih-t-b, 0)
 		}
+		if mx, ok := s.MaxWidth.Resolve(maxW); ok && !hasW {
+			// What is inside lays out within its widest, as arranging it
+			// does: a text wraps there.
+			iw = min(iw, max(mx-l-r, 0))
+		}
 		if n.kind == kindText {
 			if n.dirty&dirtyText != 0 {
 				// Shaped anew here, which arranging it need not do again.
@@ -215,9 +225,6 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 			}
 			cw = float32(math.Ceil(float64(cw)))
 		} else if m := e.measurer(id); m != nil {
-			if mx, ok := s.MaxWidth.Resolve(maxW); ok && iw < inf {
-				iw = min(iw, max(mx-l-r, 0))
-			}
 			cw, ch = m.measureContent(iw, ih)
 		} else {
 			cw, ch = e.content(id, s, iw, ih)
@@ -284,16 +291,23 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 	if sy {
 		ih = inf
 	}
-	var main, cross float32
+	var main, cross, shrinkable float32
 	count := 0
+	start := len(e.kidsBuf)
+	defer func() { e.kidsBuf = e.kidsBuf[:start] }()
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		if e.style(c).Position == style.Absolute {
+		cs := e.style(c)
+		if cs.Position == style.Absolute {
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
 		if row {
 			main += cw
 			cross = max(cross, ch)
+			if !cs.NoShrink {
+				shrinkable += cw
+			}
+			e.kidsBuf = append(e.kidsBuf, kid{id: c, main: cw, cross: ch, basis: cw})
 		} else {
 			main += ch
 			cross = max(cross, cw)
@@ -302,6 +316,22 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 	}
 	if count > 1 {
 		main += s.Gap * float32(count-1)
+	}
+	if over := main - iw; row && !sx && iw < inf && over > 0 && shrinkable > 0 {
+		// Wider than the room: the children shrink as arrange shrinks
+		// them, and a text wraps at its narrower width, taller.
+		main, cross = s.Gap*float32(count-1), 0
+		for _, k := range e.kidsBuf[start:] {
+			cs := e.style(k.id)
+			if !cs.NoShrink {
+				k.main = clampSize(max(k.main-over*k.basis/shrinkable, 0), cs.MinWidth, cs.MaxWidth, iw)
+				if k.main != k.basis {
+					_, k.cross = e.measure(k.id, k.main, ih)
+				}
+			}
+			main += k.main
+			cross = max(cross, k.cross)
+		}
 	}
 	if row {
 		return main, cross

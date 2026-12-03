@@ -177,6 +177,52 @@ p.Transform(ui.Matrix{A: 1, D: 1, X: r.X, Y: r.Y}, func() {
 Transforms nest. Input coordinates are not transformed by `p.Transform`:
 invert your view transform when mapping pointer events in `OnPointer`.
 
+## Canvases
+
+A `*ui.Canvas` is a bitmap that a painter draws into. Where the window
+draws on a GPU, the canvas is drawn there too (render to texture). Draw
+what seldom changes into one once, such as a chart's grid or a map's
+ground, and show it every frame for the price of an image. Shader passes
+can also draw into canvases that the next pass reads, and a canvas can
+draw at a resolution of its own and be shown scaled, such as pixel art
+scaled up crisply:
+
+```go
+grid := ui.NewCanvas(400, 300) // pixels
+drawn := false
+ui.Box().Style(ui.Style{Width: 400, Height: 300}).Draw(func(p *ui.Painter, r ui.Rect) {
+	if !drawn {
+		drawn = true
+		grid.Draw(p, func(cp *ui.Painter) {
+			for x := float32(0); x < 400; x += 20 {
+				cp.Line(x, 0, x, 300, 1, s.Palette.Border)
+			}
+		})
+	}
+	p.Image(grid.Bitmap(), r, ui.FillBox)
+})
+```
+
+- `ui.NewCanvas(w, h)` makes a transparent canvas of `w×h` pixels.
+  `Size` returns its size.
+- `cv.Draw(p, fn)` clears the canvas and has `fn` paint into it, in the
+  canvas's pixels, during the frame that `p` (a `Draw` function's
+  painter) paints. `fn`'s painter paints what any painter does: shapes,
+  paths, text, images, other canvases, and shaders, under transforms and
+  clips. The canvas keeps what was drawn last until it is drawn again,
+  and drawing it again lays out and paints nothing else.
+- `cv.Bitmap()` shows it wherever a bitmap shows: an `Image` element,
+  `p.Image` or `p.ImageRegion`, and `ui/shader`'s `Options.Images`. Make
+  the bitmap `Pixelated` to scale pixel art up crisply.
+
+`p.Accelerated()` reports whether the frame draws on a GPU. A drawing
+that only a GPU draws fast enough, such as shaders over the whole window
+every frame, draws something plainer where it does not. If the GPU goes
+away or comes back while a frame presents, the window paints again. A
+`ui.Tester` draws on the CPU. `examples/blackhole` draws its scene into
+canvases in three shader passes, and `examples/wind` draws its wind's
+field into a canvas of a pixel per sample that the glyphs' shader reads.
+
 ## Visible area, states and frame-by-frame animation
 
 Inside `Draw`:
@@ -208,7 +254,10 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 A `Draw` animation paints only that element and its ancestors without
 running bindings or laying out, and stops asking for frames while the
-element is scrolled out of view or the window is out of sight.
+element is scrolled out of view or the window is out of sight. For
+simulations and drawings that step state every frame, use a frame loop
+(`ui.OnFrame`, see [Motion](motion.md#frame-loops)) that calls
+`Repaint`.
 
 For custom materials and GPU shaders, see [`Element.Material`](styling.md#materials-and-effects),
 [Shaders](shaders.md), and [Liquid Glass](../plugins/glass.md). For
@@ -217,7 +266,7 @@ declarative transitions on styles, see [Motion](motion.md).
 ## Not yet in 1.0
 
 `DrawOver`, `ui.ParsePath`/`MustParsePath`, `Painter.ClipPath`,
-`Element.HitTest`, `ui.Canvas` (render-to-texture),
+`Element.HitTest`, `Canvas` regions and caches (a canvas draws whole),
 `Painter.FillRadialGradient`, `Painter.FillConicGradient`,
 `Painter.StrokeDashed`, `Painter.FocusRing`, `Painter.AnimationFrameRate`,
 multi-stop/Oklab `Painter.FillGradient` (paths support both `Stops` and

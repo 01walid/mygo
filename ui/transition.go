@@ -782,9 +782,12 @@ func (s *Style) hasTokens() bool {
 	return themed(s.Background) || themed(s.BorderColor) || themed(s.TextColor) || themed(s.Shadow.Color)
 }
 
-// Animating reports whether the window's elements are moving: it draws
-// frames until they come to rest.
-func (t *Tester) Animating() bool { return len(t.e.moving) > 0 }
+// Animating reports whether the window's elements are moving, or its
+// frame loops run (OnFrame, animated values, timelines): it draws frames
+// until they come to rest.
+func (t *Tester) Animating() bool {
+	return len(t.e.moving) > 0 || t.e.loops != nil && t.e.loops.running()
+}
 
 // FrameRequested reports whether the window asked for a frame after its
 // last one: while something moves, and never at rest.

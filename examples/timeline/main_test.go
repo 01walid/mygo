@@ -13,11 +13,12 @@ import (
 func TestTimelineIntro(t *testing.T) {
 	s := newApp()
 	tt := ui.NewTester(s.view, windowW, windowH)
-	if !tt.HasText("0 / 870 ms") {
+	// The first frame plays the intro by its own time already.
+	if !tt.HasText("16 / 870 ms") {
 		t.Fatalf("the intro does not show that it lasts 870ms: %q", tt.Texts())
 	}
 	tt.Advance(200 * time.Millisecond)
-	if tt.HasText("0 / 870 ms") {
+	if tt.HasText("16 / 870 ms") {
 		t.Fatalf("the intro does not play: %q", tt.Texts())
 	}
 	if err := tt.Click("Pause"); err != nil {
@@ -48,14 +49,15 @@ func TestTimelineIntro(t *testing.T) {
 	if err := tt.Click("Restart"); err != nil {
 		t.Fatal(err)
 	}
-	if s.runs != 1 || !tt.HasText("870 / 870 ms") {
+	// Played back from the end, by the click's frame.
+	if s.runs != 1 || !tt.HasText("854 / 870 ms") {
 		t.Fatalf("Restart in reverse played from %q, runs %d", tt.Texts(), s.runs)
 	}
 	// A frame of the intro runs the bindings of what it moves alone.
 	tt.Click("Reverse")
 	tt.Click("Restart")
 	before := tt.Stats()
-	tt.Advance(frame)
+	tt.Advance(time.Second / 60)
 	after := tt.Stats()
 	// The bindings: the card's, its title's, three rows', the playhead's
 	// text and the scrubber's two effects and its own.

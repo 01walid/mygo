@@ -228,9 +228,11 @@ func (r *Recorder) Size() (w, h int) {
 }
 
 // Animating reports whether something the view shows moves, as a
-// Transition: frames after the last differ though nothing the view reads
-// changes.
-func (r *Recorder) Animating() bool { return len(r.e.moving) > 0 || len(r.e.again) > 0 }
+// Transition or a frame loop (OnFrame, animated values, timelines):
+// frames after the last differ though nothing the view reads changes.
+func (r *Recorder) Animating() bool {
+	return len(r.e.moving) > 0 || len(r.e.again) > 0 || r.e.loops != nil && r.e.loops.running()
+}
 
 // Stats returns the counts of the work the Recorder's frames did.
 func (r *Recorder) Stats() Stats {
