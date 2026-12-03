@@ -435,3 +435,137 @@ func TestSnapList(t *testing.T) {
 		}
 	}
 }
+
+// The arrows, a page and the ends go to a place, as notches of the wheel
+// do: on to the next place that way, from the container the pointer is
+// over or the one holding the focus.
+func TestSnapKeysGoToNext(t *testing.T) {
+	s := NewScrollState()
+	tt := NewTester(cardStrip(s, style.SnapMandatory, 10, 150, style.Start), 400, 200)
+	tt.MoveTo(Point{200, 50})
+	tt.Key(0, KeyRight)
+	settle(tt)
+	if s.X() != 150 {
+		t.Errorf("after Right: at %v, want 150", s.X())
+	}
+	tt.Key(0, KeyRight)
+	tt.Key(0, KeyRight)
+	settle(tt)
+	if s.X() != 450 {
+		t.Errorf("after Right twice: at %v, want 450", s.X())
+	}
+	tt.Key(0, KeyLeft)
+	settle(tt)
+	if s.X() != 300 {
+		t.Errorf("after Left: at %v, want 300", s.X())
+	}
+
+	// Down the page, the keys go to the places of the rows.
+	v := NewScrollState()
+	tt = NewTester(func() {
+		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(v).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+			Button("First").Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+			for range 29 {
+				Box().Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+			}
+		})
+	}, 200, 100)
+	if err := tt.Focus("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyDown)
+	settle(tt)
+	if v.Y() != 30 {
+		t.Errorf("after Down: at %v, want 30", v.Y())
+	}
+	// A page, 60 DIPs, on to the place nearest it past where it was.
+	tt.Key(0, KeyPageDown)
+	settle(tt)
+	if v.Y() != 90 {
+		t.Errorf("after PageDown: at %v, want 90", v.Y())
+	}
+	tt.Key(0, KeyEnd)
+	settle(tt)
+	if v.Y() != 800 {
+		t.Errorf("after End: at %v, want 800", v.Y())
+	}
+	tt.Key(0, KeyHome)
+	settle(tt)
+	if v.Y() != 0 {
+		t.Errorf("after Home: at %v, want 0", v.Y())
+	}
+}
+
+// A container that snaps lines up the place of an element scrolled into
+// view: the card around it is centered, not just shown, and stays there.
+func TestSnapRevealLinesUp(t *testing.T) {
+	s := NewScrollState()
+	var inner [10]Element
+	tt := NewTester(func() {
+		Row().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200}).Children(func() {
+			for i := range 10 {
+				Box().Style(Style{Width: 150, Height: 100, NoShrink: true, SnapAlign: style.Center}).Children(func() {
+					// Inside the card, what comes into view.
+					inner[i] = Button(fmt.Sprintf("Card %d", i)).Style(Style{Width: 20, Height: 20})
+				})
+			}
+		})
+	}, 400, 200)
+	inner[4].ScrollIntoView(ScrollIntoViewOptions{})
+	tt.Frame()
+	// Card 4, from 600 to 750, is centered.
+	if s.X() != 475 {
+		t.Errorf("revealed: at %v, want 475", s.X())
+	}
+	settle(tt)
+	if s.X() != 475 {
+		t.Errorf("revealed, at rest: at %v, want 475", s.X())
+	}
+	// The focus moving to card 6 lines it up too.
+	if err := tt.Focus("Card 5"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyTab)
+	settle(tt)
+	if !tt.Focused("Card 6") || s.X() != 775 {
+		t.Errorf("Tab to card 6: at %v, want 775", s.X())
+	}
+	// Smoothly, it glides to the place.
+	inner[1].ScrollIntoView(ScrollIntoViewOptions{Align: style.End, Animation: &Smooth})
+	tt.Frame()
+	if !tt.Animating() {
+		t.Error("a smooth reveal does not glide")
+	}
+	settle(tt)
+	if s.X() != 25 {
+		t.Errorf("revealed smoothly: at %v, want 25", s.X())
+	}
+}
+
+// Down a page, an element taller than the view rests anywhere it fills
+// it: the reveal shows its start.
+func TestSnapRevealLargeElement(t *testing.T) {
+	s := NewScrollState()
+	var tall Element
+	tt := NewTester(func() {
+		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+			for i := range 10 {
+				b := Box().Style(Style{Height: 60, NoShrink: true, SnapAlign: style.Start})
+				if i == 5 {
+					b.Style(Style{Height: 300, NoShrink: true, SnapAlign: style.Start}).Children(func() {
+						Box().Style(Style{Height: 250, NoShrink: true})
+						tall = Box().Style(Style{Height: 20, NoShrink: true})
+					})
+				}
+			}
+		})
+	}, 200, 100)
+	// The box at 550 in the tall element from 300 to 600: shown at the
+	// bottom of the view, within the element's places.
+	tall.ScrollIntoView(ScrollIntoViewOptions{})
+	tt.Frame()
+	settle(tt)
+	if s.Y() != 470 {
+		t.Errorf("revealed: at %v, want 470", s.Y())
+	}
+}

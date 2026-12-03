@@ -33,7 +33,9 @@ type ScrollIntoViewOptions struct {
 }
 
 // ScrollIntoView scrolls the scroll containers around the element to
-// show it, as o says, where its pose shows it.
+// show it, as o says, where its pose shows it. A container that snaps
+// (ScrollSnap) lines up the place of the element, or of the element
+// around it that marks one, in place of o.Align.
 func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	id := el.node()
 	if id == 0 {
@@ -56,7 +58,8 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		}
 		box := e.absRect(p)
 		dx, dy := intoView(r.X, r.W, box.X, box.W, o.Align), intoView(r.Y, r.H, box.Y, box.H, o.Align)
-		if dx == 0 && dy == 0 {
+		snaps := e.snap != nil && x.snap != nil
+		if dx == 0 && dy == 0 && !snaps {
 			continue
 		}
 		tx := min(max(x.scrollX+dx, 0), max(x.contentW-e.n(p).w, 0))
@@ -64,6 +67,19 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		var a []Animation
 		if o.Animation != nil {
 			a = append(a, *o.Animation)
+		}
+		if snaps {
+			// A container that snaps lines up the place of what comes
+			// into view.
+			ox, oy := x.scrollX, x.scrollY
+			if sx, sy, ok := e.snap.reveal(p, id, tx, ty, a); ok {
+				r.X -= sx - ox
+				r.Y -= sy - oy
+				continue
+			}
+			if dx == 0 && dy == 0 {
+				continue
+			}
 		}
 		dx, dy = tx-x.scrollX, ty-x.scrollY
 		e.scrollTo(p, tx, ty, a)

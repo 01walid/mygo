@@ -37,8 +37,11 @@ var snapAnimation = Animation{Spring: SpringOptions{Duration: 400 * time.Millise
 // starts. An element larger than the view rests anywhere it fills it.
 // Resting at an element, the container stays at it as the layout moves
 // it, as when the window resizes. Where the app scrolls the container
-// (ScrollTo, ScrollIntoView, a ScrollState), it stays. While the desktop
-// asks for less motion, it rests at once. 0 stops snapping.
+// (ScrollTo, a ScrollState), it stays. An element scrolled into view
+// (ScrollIntoView, the focus) lines up at its place, or at the place of
+// the element around it that marks one. The scrolling keys go on to the
+// next place that way, as a wheel's notch. While the desktop asks for
+// less motion, it rests at once. 0 stops snapping.
 //
 //	ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12}).Children(func() {
 //		for _, card := range cards {
@@ -91,6 +94,11 @@ type snapEngine interface {
 	scrolled(id nodeID)
 	// halt stops container id where it is: the app scrolled it.
 	halt(id nodeID)
+	// reveal scrolls container id, which scrolling to (x, y) shows
+	// element el, so that the element around el marking a place of it
+	// lines up there, as a says, and returns where it scrolls to; ok
+	// reports whether it did: id snaps, and such an element is in it.
+	reveal(id, el nodeID, x, y float32, a []Animation) (tx, ty float32, ok bool)
 }
 
 // snapper is the window's scroll snapping: the containers that snap.
@@ -271,11 +279,65 @@ func (s *snapper) halt(id nodeID) {
 	}
 }
 
+func (s *snapper) reveal(id, el nodeID, x, y float32, a []Animation) (float32, float32, bool) {
+	sn := s.of(id)
+	if sn == nil {
+		return x, y, false
+	}
+	e := s.e
+	// The innermost element around el that marks a place of the
+	// container: those inside another scroll container are its own.
+	mark := nodeID(0)
+	for n := el; n != id && n != 0; n = e.n(n).parent {
+		if cx, cy := e.style(n).scrolls(); n != el && (cx || cy) {
+			mark = 0
+		}
+		if ax, ay := snapAligns(e.style(n)); mark == 0 && (ax != 0 || ay != 0) {
+			mark = n
+		}
+	}
+	if mark == 0 {
+		return x, y, false
+	}
+	sn.places(e, id)
+	ref := snapRef{mark, e.n(mark).gen}
+	var refs [2]snapRef
+	for _, ar := range sn.x {
+		if ar.ref == ref {
+			x, refs[0] = max(ar.lo, min(x, ar.hi)), ref
+		}
+	}
+	for _, ar := range sn.y {
+		if ar.ref == ref {
+			y, refs[1] = max(ar.lo, min(y, ar.hi)), ref
+		}
+	}
+	if refs[0].id == 0 && refs[1].id == 0 {
+		return x, y, false
+	}
+	sn.stopSettling()
+	if len(a) == 0 {
+		s.gliding = true
+		e.scrollTo(id, x, y, nil)
+		s.gliding = false
+		sn.glide, sn.rest = nil, refs
+		return x, y, true
+	}
+	s.glideWith(id, sn, x, y, refs, a[0])
+	return x, y, true
+}
+
 // glideTo sends container id to rest at (x, y), the places of refs.
 func (s *snapper) glideTo(id nodeID, sn *snapState, x, y float32, refs [2]snapRef) {
+	s.glideWith(id, sn, x, y, refs, snapAnimation)
+}
+
+// glideWith sends container id to rest at (x, y), the places of refs,
+// gliding as a says.
+func (s *snapper) glideWith(id nodeID, sn *snapState, x, y float32, refs [2]snapRef, a Animation) {
 	e := s.e
 	s.gliding = true
-	e.scrollTo(id, x, y, []Animation{snapAnimation})
+	e.scrollTo(id, x, y, []Animation{a})
 	s.gliding = false
 	sn.glide, sn.to, sn.rest = nil, refs, [2]snapRef{}
 	if m := e.ext[id].motion; m != nil && m.tracks[propScroll] != nil {

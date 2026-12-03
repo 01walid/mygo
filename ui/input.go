@@ -771,8 +771,12 @@ func (e *engine) key(k KeyEvent) bool {
 		e.moveFocus(k.Mods&Shift != 0)
 		return true
 	case (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0:
-		if e.n(e.focused).flags&flagTextInput == 0 {
-			return e.activate(e.focused)
+		// A link takes Enter alone, as in a web page: Space scrolls, as
+		// elsewhere.
+		x := e.ext[e.focused]
+		link := k.Key == KeySpace && x != nil && x.role == RoleLink
+		if e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused) {
+			return true
 		}
 	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):
 		e.setFocus(0, false)
@@ -787,7 +791,9 @@ func (e *engine) key(k KeyEvent) bool {
 		// it.
 		return e.touch == nil
 	}
-	return false
+	// What nothing took scrolls the container around the focus, or under
+	// the pointer.
+	return e.scrollKey(k)
 }
 
 // moveFocus moves the focus to the next node that takes it, in tree
@@ -864,15 +870,35 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 			}
 			return
 		}
-		dy := float32(0)
-		if r.Y < box.Y {
-			dy = r.Y - box.Y
-		} else if r.Y+r.H > box.Y+box.H {
-			dy = r.Y + r.H - box.Y - box.H
+		var dx, dy float32
+		if sx, sy := e.style(p).scrolls(); sx || sy {
+			if sy {
+				dy = intoView(r.Y, r.H, box.Y, box.H, 0)
+			}
+			if sx {
+				dx = intoView(r.X, r.W, box.X, box.W, 0)
+			}
+		} else if x.contentH > 0 {
+			// What scrolls itself by its content, as a text area.
+			dy = intoView(r.Y, r.H, box.Y, box.H, 0)
 		}
-		if dy != 0 {
-			e.scrollBy(p, 0, dy/k)
-			r.Y -= dy
+		if e.snap != nil && x.snap != nil {
+			// A container that snaps lines up the place of what comes
+			// into view.
+			ox, oy := x.scrollX, x.scrollY
+			_, _, mx, my, _ := e.scrollLimits(p)
+			tx, ty := max(0, min(ox+dx/k, mx)), max(0, min(oy+dy/k, my))
+			if sx, sy, ok := e.snap.reveal(p, id, tx, ty, nil); ok {
+				r.X -= (sx - ox) * k
+				r.Y -= (sy - oy) * k
+				continue
+			}
+		}
+		if dx != 0 || dy != 0 {
+			ox, oy := x.scrollX, x.scrollY
+			e.scrollBy(p, dx/k, dy/k)
+			r.X -= (x.scrollX - ox) * k
+			r.Y -= (x.scrollY - oy) * k
 		}
 	}
 }
