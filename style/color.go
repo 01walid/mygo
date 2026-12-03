@@ -17,6 +17,9 @@ type Color struct {
 	// to the theme's color.
 	token uint8
 	set   bool
+	// wide is the color outside the sRGB gamut that R, G and B are the
+	// nearest of, as Oklch makes (widecolor.go), none for the others.
+	wide wideRGB
 }
 
 // Transparent is the color of nothing.
@@ -105,6 +108,14 @@ func (c Color) Alpha(a float32) Color {
 func (c Color) Mix(o Color, t float32) Color {
 	t = max(0, min(t, 1))
 	m := func(a, b uint8) uint8 { return uint8(float32(a)*(1-t) + float32(b)*t + 0.5) }
+	if c.wide.ok() || o.wide.ok() {
+		// The wide colors mix, so that the mix draws the same on every
+		// renderer when it is inside the sRGB gamut, and wide only when
+		// it is not.
+		r := mixWide(c, o, t)
+		r.A = m(c.A, o.A)
+		return r
+	}
 	return Color{R: m(c.R, o.R), G: m(c.G, o.G), B: m(c.B, o.B), A: m(c.A, o.A), set: true}
 }
 
