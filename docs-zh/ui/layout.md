@@ -89,7 +89,7 @@ ui.Row().Style(tags).Children(func() {
 - **`Justify`** 沿容器的方向放置子元素：`s.Start`（默认值）、`s.Center`、`s.End`、`s.SpaceBetween`、`s.SpaceAround` 和 `s.SpaceEvenly`。
 - **`Align`** 在容器方向的交叉方向上放置子元素：`s.Stretch`（列的默认值）、`s.Start`、`s.Center`（行的默认值）和 `s.End`。
 - **`AlignSelf`** 为单个子元素覆盖父元素的 `Align`。
-- **`s.Baseline`** 用作行的 `Align` 或子元素的 `AlignSelf` 时，让子元素的第一行文本对齐，如同 CSS 的 `baseline`：大号数字旁的标签，或文本框旁的文本。没有文本的子元素用它第一个子元素的基线，或者它的底部。
+- **`s.Baseline`** 用作行或网格的 `Align` 或子元素的 `AlignSelf` 时，让子元素的第一行文本对齐，如同 CSS 的 `baseline`：大号数字旁的标签，或文本框旁的文本。没有文本的子元素用它第一个子元素的基线，或者它的底部。
 
 ```go
 ui.Column().Style(ui.Style{
@@ -173,7 +173,3 @@ var cards = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
 ## 从右到左
 
 用 `.Logical()` 构建的 `Padding`、`Margin` 和 `Borders`，如 `s.Pad(0, 16, 0, 0).Logical()`，以右边为末端、左边为起始端：从右到左时，两边互换。`Start` 和 `End` 对定位也是如此，`Attach` 中以 `Start` 和 `End` 结尾的锚点同样如此。见[从右到左](right-to-left.md)。
-
-## 1.0 尚未提供
-
-[网格](grid.md)子元素的外边距和基线对齐在 1.0 中尚未提供。

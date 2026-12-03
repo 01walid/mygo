@@ -82,6 +82,22 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 		if it.Align == 0 {
 			it.Align = gridlayout.Align(s.Align)
 		}
+		if m := &cs.Margin; m.IsSet() {
+			// Automatic margins take the room left in the cell, before
+			// it is aligned, as CSS's: the item goes to the other side,
+			// or in the middle between two. Right to left, the start is
+			// at the right.
+			ls, le := m.Left, m.Right
+			if f.rtl {
+				ls, le = le, ls
+			}
+			if a, ok := autoAlign(ls, le); ok {
+				it.Justify = a
+			}
+			if a, ok := autoAlign(m.Top, m.Bottom); ok {
+				it.Align = a
+			}
+		}
 		g.kids = append(g.kids, c)
 		g.items = append(g.items, it)
 		g.area = append(g.area, 0)
@@ -105,6 +121,32 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 	return &top.g, g.items[f.kids:], f.kids, &g.scratch
 }
 
+// autoAlign returns where automatic margins at an item's start and end
+// put it in its cell, and false where neither is automatic.
+func autoAlign(start, end float32) (gridlayout.Align, bool) {
+	as, ae := style.IsAutoMargin(start), style.IsAutoMargin(end)
+	switch {
+	case as && ae:
+		return gridlayout.Align(style.Center), true
+	case as:
+		return gridlayout.Align(style.End), true
+	case ae:
+		return gridlayout.Align(style.Start), true
+	}
+	return 0, false
+}
+
+// gridMargins returns the margins of a child of a grid across and down,
+// automatic ones none, and those at its left and top.
+func gridMargins(cs *Style) (mx, my, left, top float32) {
+	m := &cs.Margin
+	if !m.IsSet() {
+		return 0, 0, 0, 0
+	}
+	left, top = noAuto(m.Left), noAuto(m.Top)
+	return left + noAuto(m.Right), top + noAuto(m.Bottom), left, top
+}
+
 func (g *gridState) GridEnd(id uint32, base int, commit bool, r gridlayout.Result) {
 	f := g.grids[len(g.grids)-1]
 	if inspectorBuilt && commit && g.e.insp != nil {
@@ -120,6 +162,7 @@ func (g *gridState) GridIntrinsic(k int, least bool) float32 {
 	if g.mem == nil {
 		g.mem = map[nodeID]gridMem{}
 	}
+	mx, _, _, _ := gridMargins(e.style(c))
 	m := g.mem[c]
 	if m.gen != n.gen || layoutDirty(n) && m.pass != e.pass {
 		m = gridMem{pass: e.pass, gen: n.gen}
@@ -144,34 +187,45 @@ func (g *gridState) GridIntrinsic(k int, least bool) float32 {
 		g.mem[c] = m
 	}
 	if least {
-		return m.least
+		return m.least + mx
 	}
-	return m.most
+	return m.most + mx
 }
+
+// The sizes the methods below take and return are of the items' margin
+// boxes: their boxes with their margins.
 
 func (g *gridState) GridWidth(k int, w float32, stretch bool) float32 {
 	e, c := g.e, g.kids[k]
 	g.area[k] = w
 	cs := e.style(c)
+	mx, _, _, _ := gridMargins(cs)
+	room := max(w-mx, 0)
 	if _, set := cs.Width.Resolve(w); stretch && !set {
-		return clampSize(w, cs.MinWidth, cs.MaxWidth, w)
+		return clampSize(room, cs.MinWidth, cs.MaxWidth, w) + mx
 	}
-	v, _ := e.measure(c, w, inf)
-	return v
+	v, _ := e.measure(c, room, inf)
+	return v + mx
 }
 
 func (g *gridState) GridHeight(k int, w, ah float32, stretch bool) float32 {
 	e, c := g.e, g.kids[k]
 	cs := e.style(c)
-	if _, set := cs.Height.Resolve(ah); stretch && !set && ah < inf {
-		return clampSize(ah, cs.MinHeight, cs.MaxHeight, ah)
+	mx, my, _, _ := gridMargins(cs)
+	room := ah
+	if ah < inf {
+		room = max(ah-my, 0)
 	}
+	if _, set := cs.Height.Resolve(ah); stretch && !set && ah < inf {
+		return clampSize(room, cs.MinHeight, cs.MaxHeight, ah) + my
+	}
+	w = max(w-mx, 0)
 	if _, set := cs.Width.Resolve(1); set {
 		// Its width is a percentage of its cell, or its own.
-		w = g.area[k]
+		w = max(g.area[k]-mx, 0)
 	}
-	_, v := e.measure(c, w, ah)
-	return v
+	_, v := e.measure(c, w, room)
+	return v + my
 }
 
 func (g *gridState) GridArrange(k int, x, y, w, h float32) {
@@ -180,6 +234,20 @@ func (g *gridState) GridArrange(k int, x, y, w, h float32) {
 	if f.rtl {
 		x = f.w - x - w
 	}
-	g.e.place(c, f.x0+x, f.y0+y)
-	g.e.arrange(c, w, h)
+	mx, my, left, top := gridMargins(g.e.style(c))
+	g.e.place(c, f.x0+x+left, f.y0+y+top)
+	g.e.arrange(c, max(w-mx, 0), max(h-my, 0))
+}
+
+func (g *gridState) GridBaseline(k int, w, h float32) float32 {
+	e, c := g.e, g.kids[k]
+	mx, my, _, top := gridMargins(e.style(c))
+	w, h = max(w-mx, 0), max(h-my, 0)
+	// Laid out to find it: a child without text lines up its bottom.
+	e.arrange(c, w, h)
+	b, ok := e.baselineOf(c)
+	if !ok {
+		b = h
+	}
+	return top + b
 }

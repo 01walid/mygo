@@ -58,6 +58,9 @@ type Host interface {
 	GridHeight(k int, w, h float32, stretch bool) float32
 	// GridArrange gives item k its box, from the content box's origin.
 	GridArrange(k int, x, y, w, h float32)
+	// GridBaseline returns how far below its top item k, laid out w×h,
+	// has its first baseline, for an item aligned by its baseline.
+	GridBaseline(k int, w, h float32) float32
 }
 
 // Align places the tracks in the room they leave, with the values of
@@ -72,6 +75,9 @@ const (
 	alignBetween
 	alignAround
 	alignEvenly
+	// alignBaseline lines up the first baselines of the items of a row
+	// that span one row; across rows it is Start.
+	alignBaseline
 )
 
 // Grid is a grid: its tracks, the gaps between them, and how its tracks
@@ -140,14 +146,15 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 	cfirst := len(s.cs)
 	defer func() { s.cs = s.cs[:cfirst] }()
 	at := len(s.f)
-	for range 3*nc + 3*nr + len(items) {
+	for range 3*nc + 4*nr + 2*len(items) {
 		s.f = append(s.f, 0)
 	}
 	f := s.f[at:]
 	cols, climits, colAt := f[:nc], f[nc:2*nc], f[2*nc:3*nc]
 	f = f[3*nc:]
-	rows, rlimits, rowAt := f[:nr], f[nr:2*nr], f[2*nr:3*nr]
-	widths := f[3*nr:]
+	rows, rlimits, rowAt, rowBase := f[:nr], f[nr:2*nr], f[2*nr:3*nr], f[3*nr:4*nr]
+	f = f[4*nr:]
+	widths, bases := f[:len(items)], f[len(items):2*len(items)]
 
 	// The columns, from what the items ask of those that fit their
 	// content.
@@ -175,7 +182,21 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 		}
 		widths[i] = h.GridWidth(base+i, area, stretches(it.Justify))
 		v := h.GridHeight(base+i, widths[i], Unbounded, false)
+		if byBaseline(it) {
+			// How far below the top of its row its baseline is, which
+			// the row's highest sets.
+			bases[i] = h.GridBaseline(base+i, widths[i], v)
+			rowBase[it.Row] = max(rowBase[it.Row], bases[i])
+		}
 		cs[i] = contrib{start: it.Row, span: it.RowSpan, min: v, max: v}
+	}
+	// An item aligned by its baseline asks for the room above it that
+	// lines its baseline up with its row's.
+	for i := range items {
+		if it := &items[i]; byBaseline(it) {
+			cs[i].min += rowBase[it.Row] - bases[i]
+			cs[i].max = cs[i].min
+		}
 	}
 	sizeTracks(g.Rows, nr, ch, g.GapY, cs, g.AlignContent == 0, rows, rlimits)
 
@@ -220,12 +241,20 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 			w = h.GridWidth(base+i, aw, stretches(it.Justify))
 		}
 		v := h.GridHeight(base+i, w, ah, stretches(it.Align))
-		h.GridArrange(base+i, colAt[it.Col]+inCell(it.Justify, aw-w), rowAt[it.Row]+inCell(it.Align, ah-v), w, v)
+		y := rowAt[it.Row] + inCell(it.Align, ah-v)
+		if byBaseline(it) {
+			y = rowAt[it.Row] + rowBase[it.Row] - bases[i]
+		}
+		h.GridArrange(base+i, colAt[it.Col]+inCell(it.Justify, aw-w), y, w, v)
 	}
 	return r
 }
 
 func stretches(a Align) bool { return a == 0 || a == alignStretch }
+
+// byBaseline reports whether an item lines up its baseline with its
+// row's: aligned by it, in one row.
+func byBaseline(it *Item) bool { return it.Align == alignBaseline && it.RowSpan == 1 }
 
 // inCell returns where an item goes in its cell, with free room left.
 func inCell(a Align, free float32) float32 {

@@ -416,3 +416,87 @@ func TestTrackListsCompare(t *testing.T) {
 		t.Error("styles with the same tracks differ")
 	}
 }
+
+// In a grid, the items of a row aligned by their baselines line them up,
+// and the row is as high as that takes; elements without text line up
+// their bottoms, below their top margins.
+func TestGridBaseline(t *testing.T) {
+	b, _ := boxesOf(t, func() {
+		Column().Style(Style{Align: sty.Start}).Children(func() {
+			Box().Label("grid").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.Fixed(100)), Align: sty.Baseline}).Children(func() {
+				cellBox("a", Style{Height: 20, Margin: sty.Pad(5, 0, 0, 0)})
+				cellBox("b", Style{Height: 50})
+				cellBox("c", Style{Height: 10})
+				cellBox("d", Style{Height: 30, Margin: sty.Pad(0, 0, 4, 0), AlignSelf: sty.Start})
+			})
+			Box().Label("fixed").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.Fixed(100)), Rows: sty.Tracks(sty.Fixed(200)), Align: sty.Baseline}).Children(func() {
+				cellBox("e", Style{Height: 20})
+				cellBox("f", Style{Height: 50, Margin: sty.Pad(3, 0, 0, 0)})
+			})
+		})
+	}, 400, 600, "grid", "a", "b", "c", "d", "fixed", "e", "f")
+	checkBoxes(t, b, map[string]Rect{
+		"grid":  {0, 0, 200, 84},
+		"a":     {0, 30, 100, 20},
+		"b":     {100, 0, 100, 50},
+		"c":     {0, 50, 100, 10},
+		"d":     {100, 50, 100, 30},
+		"fixed": {0, 84, 200, 200},
+		"e":     {0, 84 + 33, 100, 20},
+		"f":     {100, 84 + 3, 100, 50},
+	})
+}
+
+// Texts of different sizes in a grid's row line up their first lines.
+func TestGridBaselineText(t *testing.T) {
+	tt := NewTester(func() {
+		Box().Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.FitContent()), Align: sty.Baseline}).Children(func() {
+			Text("Big").Style(Style{FontSize: 40})
+			Text("small").Style(Style{FontSize: 12, Margin: sty.Pad(2, 0, 0, 0)})
+		})
+	}, 400, 200)
+	big, small := tt.find("Big"), tt.find("small")
+	bb, _ := tt.e.baselineOf(big)
+	sb, _ := tt.e.baselineOf(small)
+	if by, sy := tt.e.absRect(big).Y+bb, tt.e.absRect(small).Y+sb; !nearF(by, sy) {
+		t.Errorf("baselines at %v and %v", by, sy)
+	}
+}
+
+// The margins of a grid's children keep them from their cells' edges,
+// count in the tracks fitting their content, and, automatic, take the
+// room left in the cell, as CSS's; right to left, they mirror.
+func TestGridMargins(t *testing.T) {
+	view := func(rtl bool) func() {
+		return func() {
+			g := Box().Label("grid").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.FitContent()), Rows: sty.Repeat(2, sty.Fixed(60)), Width: 300, Justify: sty.Start})
+			if rtl {
+				g.Direction(RightToLeft)
+			}
+			g.Children(func() {
+				cellBox("stretched", Style{Margin: sty.Pad(5, 10, 15, 20)})
+				cellBox("fit", Style{Width: 50, Height: 10, Margin: sty.Pad(0, 7, 0, 3)})
+				cellBox("centered", Style{Width: 40, Height: 20, Margin: sty.Pad(sty.AutoMargin)})
+				cellBox("end", Style{Width: 40, Height: 20, Margin: sty.Pad(0, 0, 0, sty.AutoMargin)})
+			})
+		}
+	}
+	b, _ := boxesOf(t, view(false), 400, 300, "stretched", "fit", "centered", "end")
+	checkBoxes(t, b, map[string]Rect{
+		// 100 less 20 and 10 across, 60 less 5 and 15 down.
+		"stretched": {20, 5, 70, 40},
+		// The second column is 60 wide: its box and margins.
+		"fit":      {103, 0, 50, 10},
+		"centered": {30, 80, 40, 20},
+		"end":      {100 + 20, 60, 40, 20},
+	})
+	// Right to left, the first column is at the right of the 300 DIPs,
+	// the second, 60 wide, beside it; the margins stay on their sides.
+	b, _ = boxesOf(t, view(true), 400, 300, "stretched", "fit", "centered", "end")
+	checkBoxes(t, b, map[string]Rect{
+		"stretched": {200 + 20, 5, 70, 40},
+		"fit":       {140 + 3, 0, 50, 10},
+		"centered":  {200 + 30, 80, 40, 20},
+		"end":       {140 + 20, 60, 40, 20},
+	})
+}

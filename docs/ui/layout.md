@@ -134,7 +134,7 @@ One alignment type, `s.Align`, serves `Align`, `Justify` and `AlignSelf`:
   `s.Stretch` (default for columns), `s.Start`, `s.Center` (default for
   rows) and `s.End`.
 - **`AlignSelf`** overrides the parent's `Align` for a single child.
-- **`s.Baseline`**, as a row's `Align` or a child's `AlignSelf`, lines up
+- **`s.Baseline`**, as a row's or a grid's `Align` or a child's `AlignSelf`, lines up
   the first lines of text of the children, as CSS's `baseline`: a label
   beside a larger number, or text beside a field. A child without text
   lines up its first child's baseline, or its bottom.
@@ -257,8 +257,3 @@ var cards = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
 as the start: right to left, they swap. `Start` and `End` do the same for
 positions, and the anchors ending in `Start` and `End` for `Attach`. See
 [Right to left](right-to-left.md).
-
-## Not yet in 1.0
-
-Margins and baselines of the children of a [grid](grid.md) are not yet in
-1.0.
