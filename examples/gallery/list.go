@@ -15,16 +15,17 @@ import (
 
 // tableFile is a file of the table on the List page.
 type tableFile struct {
-	id         int
-	name, kind string
-	size       int
+	id   int
+	name *ui.Signal[string] // renamed in place
+	kind string
+	size int
 }
 
 func tableFiles() []tableFile {
 	var files []tableFile
 	for i, name := range []string{"report.pdf", "photo.jpg", "notes.md", "budget.xlsx", "slides.key", "song.mp3", "archive.zip", "logo.svg"} {
 		kind := map[string]string{"pdf": "PDF document", "jpg": "JPEG image", "md": "Markdown", "xlsx": "Spreadsheet", "key": "Presentation", "mp3": "MP3 audio", "zip": "ZIP archive", "svg": "SVG image"}[name[strings.LastIndexByte(name, '.')+1:]]
-		files = append(files, tableFile{id: i, name: name, kind: kind, size: (i*37%11 + 1) * 173})
+		files = append(files, tableFile{id: i, name: ui.NewSignal(name), kind: kind, size: (i*37%11 + 1) * 173})
 	}
 	return files
 }
@@ -36,7 +37,7 @@ func sortFiles(files []tableFile, order ui.SortOrder) []tableFile {
 		var d int
 		switch order.Column {
 		case "Name":
-			d = strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
+			d = strings.Compare(strings.ToLower(a.name.Peek()), strings.ToLower(b.name.Peek()))
 		case "Kind":
 			d = strings.Compare(a.kind, b.kind)
 		case "Size":
@@ -131,20 +132,20 @@ func (g *gallery) list() {
 			ui.Table(sorted, func(f tableFile) int { return f.id }, cols, func(f tableFile, col int) {
 				switch col {
 				case 0:
-					ui.Text(f.name).Style(noWrap)
+					ui.EditableText(f.name).Style(noWrap)
 				case 1:
 					ui.Text(f.kind).Style(noWrap)
 				case 2:
 					ui.Textf("%d KB", f.size)
 				}
-			}).Sort(order).SelectMany(chosen).RowLabel(func(f tableFile) string { return f.name }).
-				OnActivate(func(f tableFile) { c.Toast("Opened " + f.name) }).Label("Files").Style(fillList)
-			cmd := "Ctrl"
+			}).Sort(order).SelectMany(chosen).RowLabel(func(f tableFile) string { return f.name.Peek() }).
+				OnActivate(func(f tableFile) { c.Toast("Opened " + f.name.Peek()) }).Label("Files").Style(fillList)
+			cmd, rename := "Ctrl", "F2"
 			if runtime.GOOS == "darwin" {
-				cmd = "Cmd"
+				cmd, rename = "Cmd", "Return"
 			}
 			ui.Text(func() string {
-				return fmt.Sprintf("%d chosen. Shift-click or %s-click to choose several; type a name to go to it. Click a header to sort, and drag its edge to resize it.", chosen.Len(), cmd)
+				return fmt.Sprintf("%d chosen. Shift-click or %s-click to choose several; type a name to go to it; %s renames. Click a header to sort, and drag its edge to resize it.", chosen.Len(), cmd, rename)
 			}).Style(small)
 		}).Style(growCard)
 	})

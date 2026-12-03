@@ -48,7 +48,6 @@ Skipped, with what they need:
 - TestWindowHiddenBuildsAsItHides: `Context.WindowHidden`. TestWindowActive
   is back without native UI drawn active or not (`Context.WindowActive`).
 - TestTextLanguage (the overrides): an element's `Lang`.
-- TestContentWindowInspector: the inspector of native UI.
 - TestContentWindowPerspective: 3D turns of elements (`RotateY`,
   `Perspective`, `BackfaceHidden`).
 - TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
@@ -80,7 +79,6 @@ take the Edit menu's commands).
 
 Skipped, with what they need:
 
-- TestContentInspector: the inspector of native UI.
 - TestContentFollowsPreferences (the rest): `Context.Preferences` (the
   accent, the scale of text, the pointer and hover).
 - TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).

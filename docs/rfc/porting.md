@@ -280,13 +280,11 @@ change.
 Simplified, waiting for what is not in 1.0 yet:
 
 - **Widgets** the gallery and the docs' demos name where they would
-  show: progress bars of unknown progress, renaming a table's rows in
-  place (the tables' names are plain text), the bases (`TabsBase`,
+  show: progress bars of unknown progress, the bases (`TabsBase`,
   `SwitchBase`, `SelectBase`, `SegmentedBase`, `CollapsibleBase`,
   `TooltipBase`), and `Video` (ui/video). The form controls and the
   forms, dates, colors and outlines are back (below).
-- **Layout and drawing**: grids (`Grid`, `ColumnTracks`, `Fr`, spans),
-  borders of each side and dashed ones (the gallery draws its dashed
+- **Layout and drawing**: borders of each side and dashed ones (the gallery draws its dashed
   box with a path), gradients and stripes as an element's background
   (drawn with paths), wavy and dotted underlines and their colors,
   thickness and offset, `Reverse`, auto margins, baseline alignment,
@@ -295,9 +293,8 @@ Simplified, waiting for what is not in 1.0 yet:
 - **Motion**: `Draggable` (the docs' motion card moves on a click, the
   inputlatency drag moves its box by a pose from `OnPointer`),
   keyframes, timelines, `Loop` (no spinning icons), shared elements
-  (`Match`), turns in 3D (`RotateY`, `Perspective`), the list's
-  `FollowEnd` and sticky headers (the gallery's chat opens at its end
-  and scrolls there as one sends), and reordering a grid by dragging.
+  (`Match`), turns in 3D (`RotateY`, `Perspective`), and reordering a
+  grid by dragging.
 - **The window**: `Context.Size` (the gallery has no compact layout of
   a phone's width; effort-slider centers a stage of the demo's size),
   zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), right to left
@@ -497,11 +494,12 @@ with `Context.After` rather than asking `Changed` every frame);
 keeps turning while the desktop asks for less motion, as before and as
 the system's.
 
-Left: `EditableText` in a `List`'s or `Table`'s rows (Return or F2 on
-the row chosen, a click on the text of a row already chosen) and its
-passing a click on to a card around it, which need the collections'
-editing hooks; a token field's chips wrapping onto more lines (1.0's
-flex does not wrap: they share one line, clipped); `ToggleGroup`'s
+`EditableText` in a `List`'s, `Table`'s or `Tree`'s rows and its passing
+a click on to a card around it, and a token field's chips wrapping onto
+more lines, came later (see "Layout, collections and the inspector's
+rest" below).
+
+Left: `ToggleGroup`'s
 `FillEqually`; a split button without a face of its own in a toolbar and
 its two items in the toolbar's overflow menu; right-to-left arrows.
 
@@ -791,13 +789,11 @@ fields of `ui.Style`, not CSS declarations; the Computed and Properties
 tabs are one section below the style; Performance counts work instead of
 timing it; the panel follows the view a frame later.
 
-Left of it: the element's source (the file and line that made it) and
-opening it in the editor (`MYGO_EDITOR`), which the retained engine would
-have to note as every element is made; finding in the tree (Cmd+F),
-Left and Right in the tree, copying an element as markup and the tabs
-as text; editing fields of a `Shadow`, `Pose` or `Transition`; the RTL
-toggle; the panel docked along the bottom on phones; grids' tracks
-(the engine lays out flex only).
+The element's source, finding, Left and Right in the tree, the copies,
+editing a `Shadow`, `Pose` or `Transition`, grids' tracks and the panel
+along a phone's bottom came later (see "Layout, collections and the
+inspector's rest" below). Left of it: the RTL toggle, with right to left
+layout.
 
 The subpackages, first wave: `ui/markdown` and its parser (blocks keyed
 by where they start, so a streamed token changes the last block alone,
@@ -825,15 +821,112 @@ orientation; the paths' linear and radial gradients, clip paths and the CPU
 layers the old atlas spilled into; a frame clock for animations (the
 examples tick with `After`).
 
-Left of the collections, from the old `ListState`: following the end
-(`FollowEnd`, its animation), rows that glide as they move
-(`MoveAnimation`), sticky section headers, reordering and dragging rows
-out, drag to choose, a Table's cells chosen as a block (`CellSelect`),
-its columns moved by dragging, sorting by several columns, frozen and
-virtual columns, header and cell menus, the right-click that chooses,
-editable text in rows, and horizontal scrolling. Rows that scroll by
+Left of the collections: rows that glide as they move
+(`MoveAnimation`), reordering and dragging rows out, a Table's cells
+chosen as a block (`CellSelect`), its columns moved by dragging, frozen
+and virtual columns, and horizontal scrolling (see "Layout, collections
+and the inspector's rest" for what came since). Rows that scroll by
 whole device pixels replay what they painted, translated; a posed
 subtree, or one moved by a fraction of a pixel, paints anew.
+
+## Layout, collections and the inspector's rest
+
+Ported, with their tests on `Tester` (count budgets), their docs pages
+and the gallery's cards:
+
+- **Grids and wrapping** (docs/ui/grid.md, docs/ui/layout.md): a grid is `Style`'s
+  `Columns` and `Rows`, tracks made with `style.Tracks` and
+  `style.Repeat` (`Fixed`, `Fr`, `FitContent`, with `Min` and `MinContent`), its
+  children placed by `ColumnStart`, `RowStart`, `ColumnSpan` and
+  `RowSpan`, aligned by `JustifyItems`, `JustifySelf`, `Align` and
+  `AlignSelf`, its tracks by `Justify` and `AlignContent`. `Wrap` breaks
+  a flex container's children onto lines, `GapX` and `GapY` set the room
+  each way over `Gap`, `AlignContent` places the lines. A token field's
+  chips wrap. The gallery's grid cards and the docs' demo are back.
+- **Following the end** (docs/ui/list.md): `ListElement.FollowEnd`,
+  `FollowAnimation` (the view glides to the end with an `Animation` as
+  rows come or grow below its top, not above), `AtEnd`, `ScrollToEnd`;
+  sticky section headers (`Header`), which the keys pass over. The
+  gallery's chat uses them, its "Jump to latest" disabled at the end.
+- **Choosing**: `DragSelect` on `List`, `Table` and `Tree` (a drag over
+  the rows chooses from the row pressed, Cmd adding; near the edges it
+  scrolls; `DragSelecting` tells a drag is on); a right-click that opens
+  a row's context menu chooses the row alone unless it is chosen
+  (`MenuKeepsSelection` keeps the rows chosen), in lists, tables, trees
+  and grid views.
+- **Tables**: `HeaderMenu`, `CellMenu`, `SortBy` (several columns,
+  added by Cmd- or Shift-clicking a header, numbered in the header);
+  `Element.Sort` with `SortDirection` tells assistive technology a
+  header's order.
+- **Editable text in rows** (docs/ui/editable-text.md): in a `List`'s,
+  `Table`'s or `Tree`'s rows `EditableText` takes no focus; F2, and
+  Return on macOS, edit the row chosen, a click on the text of a row
+  already chosen edits it after half a second unless a double click
+  comes. Outside rows a click on it goes on to a card around it. The
+  gallery's and the docs' tables rename their files in place again.
+- **Assistive technology**: `ListElement.Role` shows a list as a grid,
+  a table or a tree grid, its rows `RoleRow` (TestAccessGrid on Linux
+  reads them again).
+- **The inspector** (docs/ui/inspector.md): where each element was made
+  (`runtime.Callers` as it is made, in windows with developer tools only,
+  about half a microsecond an element, read only for the element chosen),
+  shown in the Styles tab and opened in `MYGO_EDITOR`, `VISUAL` or
+  `EDITOR` at its line, or the system's application; Cmd+F finds elements
+  by tag, text, label or key; Left and Right close and open the element
+  chosen or move out and in; Cmd+C and the rows' menu copy an element as
+  markup and its styles as Go; Performance and Issues copy as text;
+  `Shadow`, `Pose` and `Transition` edit as Go literals (durations as
+  `200 * time.Millisecond`); a grid's tracks in the layout overlay; the
+  panel along the bottom of a phone held upright, which leaves the view
+  the top 45%.
+
+Tests back: TestAccessGrid, TestAutomation and TestAutomationOutOfSight
+(internal/e2e, pressing the counter by its `Element.Key` again),
+TestContentInspector (package mygo, on the fake backend) and
+TestContentWindowInspector (internal/e2e).
+
+Engine additions:
+
+- `gridState`, reached through a function `style.Tracks`' constructors
+  set, and `internal/gridlayout`, the algorithm: apps without grids link
+  neither. What children ask of tracks fitting their content is kept
+  while they do not change. Wrapping lines in `arrangeFlex`.
+- The virtual container: following the end (a glide marks the
+  container's window dirty after its layout cleared it, and asks the next
+  frame through `engine.again`), the stuck header linked last, the row
+  pressed kept made like the row focused (`holdsFocus`), and its widget
+  holding the rows' editors (`rowEditHost`).
+- `nodeExt.menuPress`, run from the deepest element up before a context
+  menu opens from the pointer; `choice.menuPress` and `keepOnMenu`.
+- `devTools.made` (sources) and `devTools.gridTracks` (the overlay);
+  `engine.dockH` and `layerHeight` beside `engine.dock` and
+  `layerWidth`, for the panel along a phone's bottom.
+- `Tester.FailOpenURL`, to test what fails to open.
+
+API changes from before 1.0: the old `ListState` fields (`FollowEnd`,
+`FollowAnimation`, `AtEnd`, `DragSelect`, `Header`, …) are methods of
+the collections, and their values signals; `TableState.SortBy` is
+`Table.SortBy(*Signal[[]SortOrder])`, `HeaderMenu` and `CellMenu` take a
+function filling a `*Menu`; `Grid`, `ColumnTracks` and `Fr` are fields
+of `Style` and values of package `style`; `EditableText` takes a
+`*Signal[string]` and tells no `Changed`.
+
+Left, and why: rows gliding as they move (`MoveAnimation`) and dragging
+rows out or reordering them wait for the motion and gestures ports; a
+Table's horizontal scrolling, frozen and virtual columns, cells chosen as
+a block (`CellSelect`, `ColumnRange`) and columns moved by dragging are a
+second virtual axis of the table, larger than this port; the inspector's
+RTL toggle waits for right to left layout.
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,718,162
+→ 8,719,826 bytes (+1,664: wrapping lines in `arrangeFlex` and the new
+fields of `Style` resolved for every element, +1,648; the
+`menuPress` walk before context menus, +16); examples/hello 9,902,786,
+unchanged. Development builds of counter-native, with the inspector:
+9,537,250 → 9,874,882 (+330 KB: the find bar, the source opener, the
+values of `Shadow`, `Pose` and `Transition` and the motion they link,
+grids' overlay with `internal/gridlayout` and paths, and the `List`
+features its tree links).
 
 ## Phones, ui/mobile, ui/video and ui/shader
 
