@@ -27,7 +27,7 @@ func choiceLooksOf() *choiceLooks {
 				Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 			},
 			segment: Style{
-				Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Padding: style.Pad(3, 10), Radius: 4,
+				Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Padding: style.Pad(4, 12), Radius: 4,
 				NoShrink: true, NoWrap: true,
 				Hover:    &Style{Background: style.Palette.SurfaceHover},
 				Pressed:  &Style{Background: style.Palette.SurfacePressed},

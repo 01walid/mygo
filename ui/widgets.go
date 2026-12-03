@@ -37,7 +37,10 @@ func PrimaryButton[V StringValue](label V) Element {
 
 func button[V StringValue](c *Context, label V, st Style) Element {
 	el := buttonBase(c).baseStyle(st)
-	el.Children(func() { Text(label) })
+	// Button("") holds what its children make instead.
+	if s, ok := any(label).(string); !ok || s != "" {
+		el.Children(func() { Text(label) })
+	}
 	return el.Label(label)
 }
 

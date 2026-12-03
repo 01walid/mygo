@@ -26,24 +26,14 @@ var textinputFonts = []string{"Arial", "Courier New", "Georgia", "Helvetica", "T
 
 var (
 	field320  = ui.Style{Width: 320}
-	notesArea = ui.Style{Width: 320, MinHeight: 48, MaxHeight: 96}
-	form      = ui.Style{Gap: 8}
-	formRow   = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
-	formName  = ui.Style{Width: 72, TextColor: s.Palette.TextMuted}
+	notesArea = ui.Style{Width: 320, MaxHeight: 96}
 )
-
-// formField lines a label up beside its control, as a form would.
-func formField(label string, control func()) {
-	ui.Row().Style(formRow).Children(func() {
-		ui.Text(label).Style(formName)
-		control()
-	})
-}
 
 func init() {
 	demo("text-input", func() {
-		name, notes, greeted := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+		name, password, notes, greeted := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 		ui.TextInput(name).Placeholder("Name").OnSubmit(func() { greeted.Set(name.Peek()) }).Label("Name").Style(field320)
+		ui.TextInput(password).Password(true).Placeholder("Password").Label("Password").Style(field320)
 		ui.TextArea(notes).Placeholder("Notes, on as many lines as you like").Label("Notes").Style(notesArea)
 		status(func() string {
 			n := utf8.RuneCountInString(notes.Get())
@@ -70,9 +60,9 @@ func init() {
 
 	demo("number-input", func() {
 		copies, opacity := ui.NewSignal(2.0), ui.NewSignal(0.5)
-		ui.Column().Style(form).Children(func() {
-			formField("Copies", func() { ui.NumberInput(copies, 1, 99, 1).Label("Copies").Style(ui.Style{Width: 140}) })
-			formField("Opacity", func() { ui.NumberInput(opacity, 0, 1, 0.05).Label("Opacity").Style(ui.Style{Width: 140}) })
+		ui.Form(func() {
+			ui.Field("Copies", func() { ui.NumberInput(copies, 1, 99, 1).Label("Copies").Style(ui.Style{Width: 140}) })
+			ui.Field("Opacity", func() { ui.NumberInput(opacity, 0, 1, 0.05).Label("Opacity").Style(ui.Style{Width: 140}) })
 		})
 		status(func() string {
 			return fmt.Sprintf("%d copies at %d%% opacity", int(copies.Get()), int(math.Round(opacity.Get()*100)))
@@ -81,9 +71,9 @@ func init() {
 
 	demo("decimal-input", func() {
 		price, discount := ui.NewSignal("1234.50"), ui.NewSignal("0.00")
-		ui.Column().Style(form).Children(func() {
-			formField("Price", func() { ui.DecimalInput(price, "0", "", "0.01").Label("Price").Style(ui.Style{Width: 180}) })
-			formField("Discount", func() { ui.DecimalInput(discount, "0", "100", "0.25").Label("Discount").Style(ui.Style{Width: 180}) })
+		ui.Form(func() {
+			ui.Field("Price", func() { ui.DecimalInput(price, "0", "", "0.01").Label("Price").Style(ui.Style{Width: 180}) })
+			ui.Field("Discount", func() { ui.DecimalInput(discount, "0", "100", "0.25").Label("Discount").Style(ui.Style{Width: 180}) })
 		})
 		status(func() string { return "Price " + price.Get() + ", " + discount.Get() + "% off" })
 	})
@@ -161,7 +151,7 @@ const textinputText = "The quick brown fox jumps over the lazy dog. The dog slee
 // textinputFindBar finds in a text, its matches highlighted.
 func textinputFindBar() {
 	demo("find-bar", func() {
-		finding, query, match := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
+		finding, query, match := ui.NewSignal(true), ui.NewSignal("fox"), ui.NewSignal(0)
 		// The app finds: the matches of the query, by their byte offsets.
 		matches := ui.NewMemoFunc(func() []int {
 			var at []int

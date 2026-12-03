@@ -8,10 +8,8 @@ import (
 )
 
 var (
-	groupTitle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 0, 0, 0)}
-	group      = ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}
-	switches   = ui.Style{Width: 240, Gap: 10}
-	wide       = ui.Style{Width: 280}
+	switches = ui.Style{Width: 240, Gap: 10}
+	wide     = ui.Style{Width: 280}
 )
 
 func init() {
@@ -26,8 +24,7 @@ func init() {
 		ui.Column().Style(column).Children(func() {
 			ui.Checkbox(sync, "Sync across devices")
 			ui.Checkbox(hidden, "Show hidden files")
-			ui.Text("Notifications").Style(groupTitle)
-			ui.Column().Style(group).Label("Notifications").Role(ui.RoleGroup).Children(func() {
+			ui.CheckboxGroup("Notifications", func() {
 				ui.Checkbox(mail, "Mail")
 				ui.Checkbox(calendar, "Calendar")
 				ui.Checkbox(messages, "Messages")

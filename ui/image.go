@@ -231,8 +231,9 @@ func (s *SVG) imageSize() (float32, float32)    { return s.w, s.h }
 
 // imageState is what an Image element shows.
 type imageState struct {
-	src ImageSource
-	fit Fit
+	src  ImageSource
+	fit  Fit
+	gray bool
 }
 
 // Image returns an element showing a bitmap or an SVG in its own colors,
@@ -250,7 +251,12 @@ func Image(src ImageSource) *ImageElement {
 		w, h = src.imageSize()
 	}
 	el.baseStyle(Style{Width: style.Length(max(w, 0.01)), Height: style.Length(max(h, 0.01))})
-	el.Draw(func(p *Painter, r Rect) { p.Image(st.src, r, st.fit) })
+	el.Draw(func(p *Painter, r Rect) {
+		// The style's corners round the picture, where it shows.
+		p.imageRadii, p.imageGray = e.style(id).radii(), st.gray
+		p.Image(st.src, r, st.fit)
+		p.imageRadii, p.imageGray = [4]float32{}, false
+	})
 	if b, ok := src.(*Bitmap); ok && b != nil {
 		// Bitmap.Update paints it again.
 		b.views = append(b.views, el)
@@ -271,6 +277,17 @@ func (i *ImageElement) Fit(f Fit) *ImageElement {
 	return i
 }
 
+// Grayscale shows the image in shades of gray while v is true, as a
+// picture of something unavailable.
+func (i *ImageElement) Grayscale[V BoolValue](v V) *ImageElement {
+	st, el := i.st, i.Element
+	bindBool(v, func(on bool) {
+		st.gray = on
+		el.Repaint()
+	})
+	return i
+}
+
 // Icon returns an element showing an SVG's shapes in the color of the
 // text, which it inherits as text does, whatever colors the SVG has. It is
 // as high as the font size, keeping the SVG's aspect ratio, unless its
@@ -280,17 +297,30 @@ func Icon(s *SVG) Element {
 	el := c.add(kindBox)
 	e := c.e
 	id := el.id
-	size := e.theme.FontSize
-	if st := e.textStyleOf(id); st.ts.Size > 0 {
+	e.x(id).widget = iconSize{e, id, s}
+	el.baseStyle(Style{AlignSelf: style.Center})
+	el.Draw(func(p *Painter, r Rect) { p.Icon(s, r, e.textStyleOf(id).color) })
+	return el
+}
+
+// iconSize sizes an Icon: as high as its font size, which its style may
+// set, keeping the SVG's aspect ratio.
+type iconSize struct {
+	e  *engine
+	id nodeID
+	s  *SVG
+}
+
+func (z iconSize) measureContent(maxW, maxH float32) (float32, float32) {
+	size := z.e.theme.FontSize
+	if st := z.e.textStyleOf(z.id); st.ts.Size > 0 {
 		size = st.ts.Size
 	}
 	w := size
-	if s != nil && s.h > 0 {
-		w = size * s.w / s.h
+	if z.s != nil && z.s.h > 0 {
+		w = size * z.s.w / z.s.h
 	}
-	el.baseStyle(Style{Width: style.Length(w), Height: style.Length(size), AlignSelf: style.Center})
-	el.Draw(func(p *Painter, r Rect) { p.Icon(s, r, e.textStyleOf(id).color) })
-	return el
+	return w, size
 }
 
 // fitIn returns where an image w×h DIPs shows in box as fit says.
@@ -348,7 +378,11 @@ func (p *Painter) image(img *scene.Image, box, dst Rect, iw, ih float32, pixelat
 	}
 	sx, sy := iw/d.W, ih/d.H
 	src := scene.Rect{X: (shown.X - d.X) * sx, Y: (shown.Y - d.Y) * sy, W: shown.W * sx, H: shown.H * sy}
-	p.add(scene.Op{Kind: scene.OpImage, Rect: shown, Image: img, Src: src, Pixelated: pixelated})
+	op := scene.Op{Kind: scene.OpImage, Rect: shown, Image: img, Src: src, Pixelated: pixelated, Grayscale: p.imageGray}
+	if p.imageRadii != [4]float32{} {
+		op.Radii, op.Continuous = p.pixelRadii(p.imageRadii), continuousCorners
+	}
+	p.add(op)
 }
 
 // pictureKey identifies the picture of an SVG drawn w×h pixels.

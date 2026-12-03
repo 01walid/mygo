@@ -201,6 +201,11 @@ func init() {
 }
 
 // actionsIconUnderline is the toggle demo's underline.
+var (
+	actionsIconList = icon(`<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>`)
+	actionsIconGrid = icon(`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`)
+)
+
 var actionsIconUnderline = icon(`<path d="M6 4v6a6 6 0 0 0 12 0V4M4 20h16"/>`)
 
 func init() {
@@ -252,7 +257,19 @@ var (
 func init() {
 	demo("segmented", func() {
 		view := ui.NewSignal(0)
-		ui.Segmented(view, "List", "Grid").Label("View")
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 12}).Children(func() {
+			ui.Segmented(view, "List", "Grid").Label("View")
+			// The same choice, in icons of your own look.
+			seg := ui.SegmentedBase(view)
+			seg.Group.Label("View").Style(ui.Style{Direction: s.Horizontal, Padding: s.Pad(3), Radius: 8, Background: s.Palette.Surface})
+			seg.Group.Children(func() {
+				for i, ic := range []*ui.SVG{actionsIconList, actionsIconGrid} {
+					seg.Segment().Label([]string{"List", "Grid"}[i]).
+						Style(ui.Style{Padding: s.Pad(4, 10), Radius: 6, Checked: &ui.Style{Background: s.Palette.Background}}).
+						Children(func() { ui.Icon(ic) })
+				}
+			})
+		})
 		ui.TabPanels(view, func() {
 			ui.Column().Style(listBox).Children(func() {
 				for _, name := range files {
@@ -278,7 +295,6 @@ func init() {
 var (
 	toolbarBox = ui.Style{Width: 460, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}
 	chapter    = ui.Style{Padding: s.Pad(12, 16), Gap: 8}
-	toggled    = ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
 )
 
 func init() {
@@ -289,8 +305,10 @@ func init() {
 			ui.Toolbar(func() {
 				ui.BackButton(router)
 				ui.ForwardButton(router)
-				ui.Button("Bold").Style(toggled).Checked(bold).OnClick(func() { bold.Set(!bold.Peek()) })
-				ui.Button("Italic").Style(toggled).Checked(italic).OnClick(func() { italic.Set(!italic.Peek()) })
+				ui.ToggleGroup(func() {
+					ui.Toggle(bold, "Bold")
+					ui.Toggle(italic, "Italic")
+				})
 				ui.Spacer()
 				ui.Button("Share").OnClick(func() { shared.Update(inc) })
 			}).Label("Format")

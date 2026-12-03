@@ -38,18 +38,16 @@ func init() {
 		logging := ui.NewSignal(false)
 		ui.Column().Style(tabsBox).Children(func() {
 			ui.Tabs(tab, "General", "Appearance", "Advanced")
-			ui.Column().Style(tabPanel).Children(func() {
-				ui.TabPanels(tab, func() {
-					ui.Checkbox(notify, "Show notifications")
-					ui.Checkbox(sounds, "Play sounds")
-				}, func() {
-					ui.Checkbox(dark, "Dark sidebar")
-					ui.Checkbox(compact, "Compact rows")
-				}, func() {
-					ui.Checkbox(logging, "Write a debug log")
-					status("Changes apply after a restart")
-				})
-			})
+			ui.TabPanels(tab, func() {
+				ui.Checkbox(notify, "Show notifications")
+				ui.Checkbox(sounds, "Play sounds")
+			}, func() {
+				ui.Checkbox(dark, "Dark sidebar")
+				ui.Checkbox(compact, "Compact rows")
+			}, func() {
+				ui.Checkbox(logging, "Write a debug log")
+				status("Changes apply after a restart")
+			}).Style(tabPanel)
 		})
 	})
 
