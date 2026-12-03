@@ -1,6 +1,9 @@
 package ui
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // After runs fn on the main thread once d has passed, as an event handler
 // runs, batched and untracked, and returns a function cancelling it: a
@@ -33,3 +36,26 @@ type localeHost interface{ locale() string }
 // ShortcutText writes a key with modifiers as menus show it: "⇧⌘K" on a
 // Mac, "Ctrl+Shift+K" elsewhere.
 func ShortcutText(mods Modifiers, key Key) string { return shortcutText(mods, key) }
+
+// SafeToOpen reports whether a link to url can open in the system when
+// others wrote it, as a message, a language model's reply or a pasted
+// document: an http, https or mailto address. Other schemes and paths
+// open files and run programs (on Windows, "calc" and \\host\x.exe
+// run), and javascript: runs script in a browser. Markdown views and the
+// rich text editor open only these, unless the app opens links itself.
+func SafeToOpen(url string) bool {
+	for i := 0; i < len(url); i++ {
+		if c := url[i]; c < ' ' || c == 0x7f || c == '\\' {
+			return false
+		}
+	}
+	scheme, _, ok := strings.Cut(url, ":")
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(scheme) {
+	case "http", "https", "mailto":
+		return true
+	}
+	return false
+}

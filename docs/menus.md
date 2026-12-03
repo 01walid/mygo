@@ -120,8 +120,8 @@ template serves every platform.
 The items of the editing roles, in menu bars and popups alike, are enabled
 only while the focus can act on them, as in other apps: in
 [native UI](ui/README.md), Cut and Copy with text selected, Undo with
-something to undo, Paste in a text input, all of them for an element that
-takes its input (`HandleInput`), and on macOS a role whose key a
+something to undo, Paste in a text input, those an element's `TextClient`
+or `TextInputClient` enables with its `Command`, and on macOS a role whose key a
 [shortcut](ui/input.md) of the focus or the window takes.
 On macOS the menus holding them ask the focus: a page's web view enables
 them, and the Speech items, as WebKit does, and native UI, which does not

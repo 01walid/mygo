@@ -220,6 +220,13 @@ func (p *Painter) FillPathConicGradient(path *Path, g ConicGradient) {
 	p.fillPathWith(path, 0, &g)
 }
 
+// StrokePathConicGradient draws the outline of a path, as StrokePath
+// does, in a conic gradient around its bounds: a ring whose color goes
+// round it, as a progress ring's.
+func (p *Painter) StrokePathConicGradient(path *Path, width float32, g ConicGradient) {
+	p.fillPathWith(path, width, &g)
+}
+
 // FillPathRadialGradient fills a path, by its FillRule, with a radial
 // gradient across its bounds.
 func (p *Painter) FillPathRadialGradient(path *Path, g RadialGradient) {

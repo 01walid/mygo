@@ -52,6 +52,31 @@ func Checkbox(checked *Signal[bool], label string) Element {
 		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
+	checkboxLook(c, el, func() CheckState {
+		if checked.Get() {
+			return CheckOn
+		}
+		return CheckOff
+	}, label)
+	return el
+}
+
+// CheckboxState returns a check box that can be mixed, with a label, as
+// Checkbox looks: checked, empty, or with a dash while state is
+// CheckMixed, as a box selecting all the rows of a table while some are.
+// A click sets it to CheckOn, or to CheckOff when it is CheckOn
+// (CheckboxStateBase).
+func CheckboxState(state *Signal[CheckState], label string) Element {
+	c := here()
+	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+		Label(label)
+	checkboxLook(c, el, state.Get, label)
+	return el
+}
+
+// checkboxLook gives a check box its box, drawn as state says, and its
+// label.
+func checkboxLook(c *Context, el Element, state func() CheckState, label string) {
 	el.Children(func() {
 		box := c.add(kindBox).baseStyle(Style{
 			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
@@ -59,23 +84,21 @@ func Checkbox(checked *Signal[bool], label string) Element {
 			Hover: &Style{BorderColor: style.Palette.Accent},
 		})
 		box.Style(func() Style {
-			if checked.Get() {
+			if state() != CheckOff {
 				return Style{Background: style.Palette.Accent, BorderColor: style.Palette.Accent}
 			}
 			return Style{}
 		})
 		box.Draw(func(p *Painter, r Rect) {
-			if !checked.Peek() {
-				return
+			if s := Untrack(state); s != CheckOff {
+				paintCheck(p, r, s == CheckMixed)
 			}
-			paintCheck(p, r, false)
 		})
-		Effect(func() { checked.Get(); box.Repaint() })
+		Effect(func() { state(); box.Repaint() })
 		if label != "" {
 			Text(label)
 		}
 	})
-	return el
 }
 
 // paintCheck paints the check of a check box's box r, or its dash when

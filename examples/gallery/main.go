@@ -233,11 +233,6 @@ func card(title string, body func()) ui.Element {
 	})
 }
 
-// notYet says what a part of a page waits for in the 1.0 ui.
-func notYet(what string) {
-	ui.Text("Not yet in MyGo 1.0: " + what + ".").Style(small)
-}
-
 // columns lays cards out two by two, in a grid of two columns.
 func columns(cards ...func()) {
 	ui.Box().Style(cardGrid).Children(func() {
@@ -317,8 +312,7 @@ func (g *gallery) page(r *ui.Route) {
 	case "Drawing":
 		g.drawing()
 	case "Glass":
-		ui.Text("Liquid Glass: a toolbar floating over content that scrolls under it, a tinted button and a lens.").Style(muted)
-		notYet("the glass plugin (plugins/glass), which another port brings back")
+		g.glassPage()
 	case "Overlays":
 		g.overlays()
 	case "Motion":

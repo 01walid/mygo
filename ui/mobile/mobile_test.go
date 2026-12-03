@@ -332,3 +332,64 @@ func TestSheetListHandsOver(t *testing.T) {
 		t.Errorf("down the list, its content stays at %v", y)
 	}
 }
+
+// A drawer slides in from its start, the right right to left; Escape
+// closes it, as a tap outside does; it sets no timer while closed, and
+// leaves none as it goes.
+func TestDrawer(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		open := ui.NewSignal(false)
+		mounted := ui.NewSignal(true)
+		tt := ui.NewTester(func() {
+			root := ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+			if rtl {
+				root.Direction(ui.RightToLeft)
+			}
+			root.Children(func() {
+				ui.Show(mounted, func() {
+					Drawer(open, DrawerOptions{Width: 200}, func() {
+						ui.Box().Style(ui.Style{Width: style.Fill, Grow: 1}).Label("menu")
+					})
+				})
+			})
+		}, 400, 600)
+		if n := tt.Timers(); n != 0 {
+			t.Fatalf("a closed drawer set %d timers", n)
+		}
+		open.Set(true)
+		advance(tt, time.Second)
+		r, ok := tt.Find("menu")
+		if !ok {
+			t.Fatal("no menu shows")
+		}
+		if left := r.X < 100; left == rtl {
+			t.Errorf("right to left %v, the drawer is at %v", rtl, r)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if open.Peek() {
+			t.Error("Escape left it open")
+		}
+		mounted.Set(false) // gone while it closes
+		tt.Frame()
+		if n := tt.Timers(); n != 0 {
+			t.Errorf("the drawer left %d timers set", n)
+		}
+	}
+}
+
+// A sheet gone while it closes leaves no timer set.
+func TestSheetCancelsTimers(t *testing.T) {
+	open := ui.NewSignal(true)
+	mounted := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Show(mounted, func() { Sheet(open, SheetOptions{}, func() {}) })
+	}, 400, 800)
+	advance(tt, time.Second)
+	open.Set(false)
+	tt.Frame()
+	mounted.Set(false)
+	tt.Frame()
+	if n := tt.Timers(); n != 0 {
+		t.Errorf("the sheet left %d timers set", n)
+	}
+}

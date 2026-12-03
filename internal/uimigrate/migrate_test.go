@@ -109,6 +109,7 @@ func TestFeatures(t *testing.T) {
 		"ui.Local is gone",
 		"ui.Handle is gone",
 		"PressedPointer is gone",
+		".Draggable takes a *ui.Signal[ui.Point] in 1.0",
 	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("missing note %q in:\n%s", want, notes)
@@ -120,7 +121,8 @@ func TestFeatures(t *testing.T) {
 }
 
 // TestCounterBuilds builds old examples/counter-native once migrated, with
-// the 1.0 ui of this checkout: it needs no hand-work to build.
+// the 1.0 ui of this checkout: it needs no hand-work to build. So does
+// testdata/layout.
 func TestCounterBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles package ui")
@@ -156,7 +158,18 @@ func TestCounterBuilds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("go", "vet", ".")
+	// And the layout methods' fields, in a package of their own.
+	layout, err := os.ReadFile("testdata/layout.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "layout"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "layout", "layout.go"), layout, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "vet", "./...")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the migrated counter does not build: %v\n%s", err, out)
@@ -172,5 +185,37 @@ func TestDotImport(t *testing.T) {
 	}
 	if got.Changed || len(got.Notes) != 1 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestImports fixes the imports of files with more than one import
+// declaration, and of files that used ui only for what moved to style.
+func TestImports(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{
+			"blocks",
+			"package p\n\nimport \"fmt\"\n\nimport \"github.com/egoist/mygo/ui\"\n\nvar red = ui.Hex(\"#f00\")\n\nfunc v(c *ui.Context) { ui.Text(c, fmt.Sprintf(\"%d\", 1)) }\n",
+			"package p\n\nimport (\n\ts \"github.com/egoist/mygo/style\"\n\t\"github.com/egoist/mygo/ui\"\n)\n\nvar red = s.Hex(\"#f00\")\n\nfunc v() { ui.Textf(\"%d\", 1) }\n",
+		},
+		{
+			"style only",
+			"package p\n\nimport \"github.com/egoist/mygo/ui\"\n\nvar red = ui.Hex(\"#f00\")\n",
+			"package p\n\nimport s \"github.com/egoist/mygo/style\"\n\nvar red = s.Hex(\"#f00\")\n",
+		},
+		{
+			"style only in a group",
+			"package p\n\nimport (\n\t\"os\"\n\n\t\"github.com/egoist/mygo/ui\"\n)\n\nvar red = ui.Hex(\"#f00\")\nvar _ = os.Args\n",
+			"package p\n\nimport (\n\t\"os\"\n\n\ts \"github.com/egoist/mygo/style\"\n)\n\nvar red = s.Hex(\"#f00\")\nvar _ = os.Args\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := File("p.go", []byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got.Source) != tc.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got.Source, tc.want)
+			}
+		})
 	}
 }

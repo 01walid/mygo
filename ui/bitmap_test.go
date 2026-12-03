@@ -146,6 +146,26 @@ func TestDecodeImageOfBitmapsAndSVGs(t *testing.T) {
 	}
 }
 
+// TestImageSize: the size Image shows a picture at, of a bitmap, an SVG
+// and nothing.
+func TestImageSize(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, stripedImage(6, 4, 1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := DecodeImage(buf.Bytes())
+	s, _ := DecodeImage([]byte(`<svg width="30" height="20"/>`))
+	var none *Bitmap
+	for _, c := range []struct {
+		src  ImageSource
+		w, h float32
+	}{{b, 6, 4}, {s, 30, 20}, {nil, 0, 0}, {none, 0, 0}} {
+		if w, h := ImageSize(c.src); w != c.w || h != c.h {
+			t.Errorf("%T: %v×%v, want %v×%v", c.src, w, h, c.w, c.h)
+		}
+	}
+}
+
 func heapInuse() uint64 {
 	runtime.GC()
 	var s runtime.MemStats

@@ -628,8 +628,20 @@ type SelectParts[T comparable] struct {
 // options, the one chosen selected. Select is SelectBase with the theme's
 // look.
 func SelectBase[T comparable](selected *Signal[T]) *SelectParts[T] {
-	c := cur()
-	p := newPopup(c, NewSignal(false))
+	return selectBase(cur(), selected, NewSignal(false))
+}
+
+// SelectBaseOpen is SelectBase whose options show while open is true, a
+// signal the caller owns, as PopoverBase's: the select sets it as it
+// opens and closes, and the caller may set it too, as typing on the
+// closed trigger opens the options, or keep them a little longer as they
+// close, to shrink them back into the trigger.
+func SelectBaseOpen[T comparable](selected *Signal[T], open *Signal[bool]) *SelectParts[T] {
+	return selectBase(cur(), selected, open)
+}
+
+func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool]) *SelectParts[T] {
+	p := newPopup(c, open)
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}

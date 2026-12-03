@@ -34,7 +34,7 @@ func DiffView(d *DiffState) ui.Element {
 		})
 	})
 	d.ensure()
-	tx := l10n.In("")
+	tx := l10n.In(c.Locale())
 	d.endMark = "  " + tx.NoNewlineAtEnd()
 	d.c = c
 	d.elems = map[string]*elemNode{}
@@ -298,7 +298,7 @@ const diffMinColumns = 12
 // the arrows move, and the handle over it the pointer drags, a few DIPs
 // over either side.
 func (d *DiffState) mountDivider() ui.Element {
-	tx := l10n.In("")
+	tx := l10n.In(d.c.Locale())
 	const step = 10
 	move := func(dx float32) {
 		room := max(d.split.width-1, 0)
@@ -463,7 +463,7 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 	if render == nil {
 		render = DefaultSeparator
 	}
-	tx := l10n.In("")
+	tx := l10n.In(d.c.Locale())
 	ct := ed.theme
 	h := &ed.view.heights
 	if len(h.blocks) == 0 || h.n == 0 {

@@ -600,3 +600,38 @@ func TestPreload(t *testing.T) {
 		t.Errorf("downloaded %d times", hits.Load())
 	}
 }
+
+// An image leaves no timer set as it goes: neither its fade's next step
+// nor the retry of a picture that failed.
+func TestImageCancelsTimers(t *testing.T) {
+	data := picture(t, 8, 8)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(data)
+	}))
+	defer s.Close()
+	m, _ := testCache(t)
+	was := shared
+	shared = m
+	defer func() { shared = was }()
+	shown := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Show(shown, func() {
+			Image(s.URL + "/bad")
+			Image(s.URL + "/good")
+		})
+	}, 200, 200)
+	// The failure sets a retry, the picture a fade, in a frame each.
+	for tt.Timers() < 2 {
+		wait.Until(t, "a picture or its failure", tt.FrameRequested)
+		tt.Frame()
+	}
+	shown.Set(false)
+	tt.Frame()
+	if n := tt.Timers(); n != 0 {
+		t.Errorf("the images left %d timers set", n)
+	}
+}

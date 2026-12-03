@@ -47,3 +47,81 @@ func TestStyleTableIntern(t *testing.T) {
 		t.Fatalf("the table holds %d styles, not %d", n, len(styles)+1)
 	}
 }
+
+// Colors of Palette and of LightDark differ only in what they name, not
+// in R, G, B and A: they hash apart, so that the table does not compare
+// every themed style under one hash.
+func TestStyleHashThemedColors(t *testing.T) {
+	pair := style.LightDark(style.Hex("#123456"), style.Hex("#654321"))
+	other := style.LightDark(style.Hex("#abcdef"), style.Hex("#fedcba"))
+	colors := []style.Color{style.Palette.Text, style.Palette.TextMuted, style.Palette.Accent, pair, other}
+	seen := map[uint64]style.Color{}
+	for _, c := range colors {
+		s := Style{TextColor: c}
+		h := s.hash()
+		if was, ok := seen[h]; ok {
+			t.Fatalf("%+v and %+v hash the same", was, c)
+		}
+		seen[h] = c
+	}
+}
+
+// A sweep frees the styles nothing holds, and keeps the held and the
+// pinned; a slot made again has a new id, which the old one never names.
+func TestStyleTableSweep(t *testing.T) {
+	tb := newStyleTable()
+	held := tb.intern(Style{Width: 1, Hover: &Style{Opacity: style.Frac(0.5)}})
+	pinned := tb.pin(tb.intern(Style{Width: 2}))
+	gone := tb.intern(Style{Width: 3})
+	hovered := tb.resolve(held, stateHover, false)
+	goneHovered := tb.resolve(tb.intern(Style{Width: 4, Hover: &Style{Width: 5}}), stateHover, false)
+	tb.sweep(func(keep func(uint32)) { keep(held); keep(hovered) })
+	if len(tb.free) != 3 {
+		t.Fatalf("%d slots freed, not 3 (Width 3 and 4, and 4 hovered)", len(tb.free))
+	}
+	if tb.get(held).Width != 1 || tb.get(pinned).Width != 2 || tb.get(hovered).Opacity != style.Frac(0.5) {
+		t.Fatal("a held style was swept")
+	}
+	if *tb.get(gone) != (Style{}) || *tb.get(goneHovered) != (Style{}) {
+		t.Fatal("a swept style was kept")
+	}
+	if again := tb.intern(Style{Width: 1, Hover: tb.get(held).Hover}); again != held {
+		t.Fatalf("a kept style is %d, not %d", again, held)
+	}
+	if r := tb.resolve(held, stateHover, false); r != hovered {
+		t.Fatalf("a kept resolved style is %d, not %d", r, hovered)
+	}
+	if len(tb.resolved) != 1 {
+		t.Fatalf("%d resolved styles kept, not 1", len(tb.resolved))
+	}
+	slots := len(tb.list)
+	made := tb.intern(Style{Width: 6})
+	if made == gone || made == goneHovered || int(made&styleSlotMask) >= slots {
+		t.Fatalf("a new style is %d: a swept id, or not a swept slot", made)
+	}
+	if tb.get(made).Width != 6 || tb.intern(Style{Width: 6}) != made {
+		t.Fatal("a style made in a swept slot is not found")
+	}
+	if len(tb.list) != slots {
+		t.Fatalf("the table grew to %d slots, not reusing a swept one", len(tb.list))
+	}
+}
+
+// A style a binding changes on every frame, as a dragged width, keeps
+// the window's style table bounded.
+func TestStyleTableBounded(t *testing.T) {
+	w := NewSignal(float32(0))
+	tt := NewTester(func() {
+		Box().Style(func() Style {
+			return Style{Width: style.Px(w.Get()), Height: 10, Hover: &Style{Opacity: style.Frac(0.5)}}
+		})
+	}, 400, 300)
+	tt.Frame()
+	for i := range 3 * styleSweepAt {
+		w.Set(float32(i) / 4)
+		tt.Frame()
+	}
+	if n, most := len(tt.e.styles.list), 2*styleSweepAt+64; n > most {
+		t.Fatalf("the style table holds %d styles, more than %d", n, most)
+	}
+}

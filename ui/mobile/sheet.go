@@ -54,12 +54,15 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	// says it is in the window, which it stays in as it goes down.
 	detent := ui.NewSignal(len(detents))
 	shown := ui.NewSignal(false)
+	stop := func() {} // cancels the timer set, as the sheet goes
+	ui.OnCleanup(func() { stop() })
 	ui.Effect(func() {
 		if open.Get() {
 			ui.Untrack(func() struct{} {
 				shown.Set(true)
 				// From below the window, up to the first detent.
-				c.After(time.Millisecond, func() {
+				stop()
+				stop = c.After(time.Millisecond, func() {
 					if open.Peek() {
 						detent.Set(0)
 					}
@@ -68,7 +71,8 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 			})
 		} else if ui.Untrack(shown.Peek) {
 			detent.Set(len(detents))
-			c.After(closing, func() {
+			stop()
+			stop = c.After(closing, func() {
 				if !open.Peek() {
 					shown.Set(false)
 				}
@@ -92,7 +96,6 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	safe := c.SafeArea()
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
-			ui.Shortcut(0, ui.KeyEscape, dismiss)
 			var panel ui.Element
 			back := ui.Box().Style(func() ui.Style {
 				frac := 1 - rest(detent.Get())/100
@@ -101,7 +104,7 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 				}
 				return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
 					Background: scrim(frac), Transition: d.transition()}
-			}).OnClick(dismiss)
+			}).Modal().OverlayShortcut(0, ui.KeyEscape, dismiss).OnClick(dismiss)
 			back.Children(func() {
 				panel = ui.Column().Style(func() ui.Style {
 					return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Percent(tall * 100),

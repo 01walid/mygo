@@ -652,6 +652,9 @@ func (ed *editor) Command(name string, run bool) bool {
 	if ed.opts.OnCommand != nil && run && ed.opts.OnCommand(name) {
 		return true
 	}
+	if ed.opts.ReadOnly && name != "copy" && name != "selectAll" {
+		return false
+	}
 	a, z := ed.selection()
 	switch name {
 	case "copy":

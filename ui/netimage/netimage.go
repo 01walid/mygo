@@ -77,6 +77,8 @@ func Image(url string, o ...Options) ui.Element {
 	var came time.Time
 	opacity := ui.NewSignal(float32(1))
 	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
+	// stop cancels the fade's next step, as the image goes.
+	stop := func() {}
 	var fade func()
 	fade = func() {
 		k := float32(c.Now().Sub(came)) / float32(fadeTime)
@@ -86,8 +88,9 @@ func Image(url string, o ...Options) ui.Element {
 		}
 		// In sixteenths, which keep a few styles.
 		opacity.Set(float32(int(k*16)) / 16)
-		c.After(16*time.Millisecond, fade)
+		stop = c.After(16*time.Millisecond, fade)
 	}
+	ui.OnCleanup(func() { stop() })
 	root.Children(func() {
 		ui.Show(func() bool { return src.Get() == nil }, func() {
 			ui.Box().Style(ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Background: fill})
@@ -96,7 +99,7 @@ func Image(url string, o ...Options) ui.Element {
 			if age := shared.age(url, side(opt.MaxSide)); !opt.NoFade && age >= 0 && age < fadeTime {
 				came = c.Now().Add(-age)
 				opacity.Set(0)
-				c.After(16*time.Millisecond, fade)
+				stop = c.After(16*time.Millisecond, fade)
 			}
 			ui.Image(func() ui.ImageSource { return s }).Fit(fit).Style(func() ui.Style {
 				return ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Opacity: style.Frac(opacity.Get())}
@@ -119,6 +122,7 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 	out := ui.NewSignal[ui.ImageSource](nil)
 	w := &waiter{}
 	alive := true
+	retry := func() {} // cancels the next ask
 	var ask func()
 	ask = func() {
 		if !alive {
@@ -129,13 +133,14 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 			out.Set(src)
 		} else if err != nil {
 			// Failed: ask again once it may be asked again.
-			c.After(retryAfter, ask)
+			retry = c.After(retryAfter, ask)
 		}
 	}
 	w.fn = func() { c.Post(ask) }
 	ask()
 	ui.OnCleanup(func() {
 		alive = false
+		retry()
 		shared.leave(url, k, w)
 	})
 	return out

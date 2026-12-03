@@ -51,6 +51,9 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	if a > b {
 		a, b = b, a
 	}
+	if ed.maxLen > 0 && s != "" {
+		s = ed.fit(a, b, s)
+	}
 	if a == b && s == "" {
 		return
 	}
@@ -454,10 +457,10 @@ func (ed *textEdit) Command(name string, run bool) bool {
 			return false
 		}
 		s := cb.ReadText()
-		if s == "" {
+		if s == "" && ed.onPaste == nil {
 			return false
 		}
-		if run {
+		if run && (ed.onPaste == nil || !ed.onPaste(s)) && s != "" {
 			ed.composing = ""
 			ed.edit(a, b, ed.clean(s), editOther)
 		}

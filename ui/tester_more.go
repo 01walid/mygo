@@ -108,3 +108,7 @@ func (h *testHost) openURLThen(url string, done func(error)) {
 		h.post(func() { done(err) })
 	}
 }
+
+// Timers returns how many timers are set (Context.After) and have neither
+// run nor been cancelled: what a component sets, it cancels as it goes.
+func (t *Tester) Timers() int { return len(t.e.timers) }

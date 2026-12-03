@@ -280,6 +280,8 @@ type viewState struct {
 	// set.
 	tick    *ui.Signal[int]
 	ticking bool
+	// stopTick cancels the timer ticking, as the view goes.
+	stopTick func()
 	// pass counts the syncs, which mark the rows they keep.
 	pass int
 	// elems notes, for copying, the block each text of the view shows,
@@ -339,6 +341,11 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	th := &st.th
 	sv := ui.Style{FontSize: th.FontSize, LineHeight: th.LineHeight, TextColor: th.Text, Font: th.Font}
 	root := ui.Column().BaseStyle(sv)
+	ui.OnCleanup(func() {
+		if st.ticking {
+			st.stopTick()
+		}
+	})
 	if o.ShareSelection {
 		if outer := building; outer != nil && outer.cur != nil {
 			n := &nestedView{st, outer.cur}
@@ -431,7 +438,7 @@ func (st *viewState) update(text string, streaming bool) {
 		st.reveal.last = time.Time{}
 	} else if !st.ticking {
 		st.ticking = true
-		st.c.After(16*time.Millisecond, func() {
+		st.stopTick = st.c.After(16*time.Millisecond, func() {
 			st.ticking = false
 			st.tick.Update(func(n int) int { return n + 1 })
 		})
@@ -788,28 +795,11 @@ func (st *viewState) linkSpan(sp *ui.Span, dest string) {
 	case strings.HasPrefix(dest, "#"):
 		// To a heading, or the block AnchorBlock finds.
 		sp.OnClick = func() { st.scrollToAnchor(dest) }
-	case linkAllowed(dest):
+	case ui.SafeToOpen(dest):
 		sp.Link = dest
 	default:
 		sp.OnClick = func() {}
 	}
-}
-
-// linkAllowed reports whether a link's destination opens in the browser
-// without OnLink: http, https and mailto addresses.
-func linkAllowed(dest string) bool {
-	if strings.ContainsAny(dest, "\\\x00") {
-		return false
-	}
-	i := strings.IndexByte(dest, ':')
-	if i < 0 {
-		return false
-	}
-	switch strings.ToLower(dest[:i]) {
-	case "http", "https", "mailto":
-		return true
-	}
-	return false
 }
 
 // resolvers says which of Resolve and CodeLink are set, as bits.

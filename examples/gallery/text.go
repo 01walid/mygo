@@ -72,6 +72,12 @@ func (g *gallery) text() {
 	card("Text selection", func() {
 		ui.Text("Drag across this paragraph, double-click a word or triple-click the paragraph, then copy it.").Selectable()
 		ui.RichText(ui.Spans{{Text: "Each text keeps its own selection. "}, {Text: "Bold runs are selected with it.", Style: ui.Style{FontWeight: s.Bold}}}).Selectable()
-		notYet("a selection shared by the texts of a container")
+		// A selection shared by the texts of a container, from a heading
+		// to the end of a list, as a web page's.
+		ui.Column().Style(ui.Style{Gap: 4, Padding: s.Pad(10), Radius: 8, Background: s.Palette.Surface}).Selectable().Children(func() {
+			ui.Text("One selection across texts").Style(ui.Style{FontWeight: s.Bold})
+			ui.Text("Drag from this heading down to the last line: the texts of the box are selected as one, and copy as one.")
+			ui.Text("— the last line")
+		})
 	})
 }

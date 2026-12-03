@@ -139,6 +139,8 @@ func (g *gallery) languages() {
 				ui.Field("Time", func() { ui.TimeInput(meeting) })
 			})
 		})
-		notYet("right-to-left layout")
+		// The toolbar's Right to left too: the controls mirror, as in
+		// Arabic or Hebrew.
+		ui.Switch(g.rtl, "Lay the gallery out right to left")
 	})
 }

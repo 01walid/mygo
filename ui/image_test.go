@@ -50,3 +50,41 @@ func TestImageShowsBitmapAndSVG(t *testing.T) {
 		t.Errorf("icon shows %v, want the text's blue", c)
 	}
 }
+
+// TestSVGWithDark: an SVG with a dark color scheme draws it in a dark
+// theme, and WithDark fixes one scheme whatever the theme.
+func TestSVGWithDark(t *testing.T) {
+	s := MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+<style>:root { --bg: #ffffff } @media (prefers-color-scheme: dark) { :root { --bg: #0d1117 } } rect { fill: var(--bg) }</style>
+<rect width="20" height="20"/></svg>`))
+	light, dark := color.RGBA{255, 255, 255, 255}, color.RGBA{0x0d, 0x11, 0x17, 255}
+	tt := NewTester(func() {
+		Row().Style(Style{Align: style.Start}).Children(func() {
+			Image(s).Label("theme")
+			Image(s.WithDark(false)).Label("light")
+			Image(s.WithDark(true)).Label("dark")
+		})
+	}, 200, 100)
+	check := func(label string, want color.RGBA) {
+		t.Helper()
+		if c := pixel(tt, box(t, tt, label).Center()); c != want {
+			t.Errorf("%s: %v, want %v", label, c, want)
+		}
+	}
+	check("theme", light)
+	check("light", light)
+	check("dark", dark)
+	tt.SetDark(true)
+	check("theme", dark)
+	check("light", light)
+	check("dark", dark)
+	if c := s.WithDark(true).Image(4, 4, nil).RGBAAt(2, 2); c != dark {
+		t.Errorf("Image of WithDark(true): %v", c)
+	}
+	if c := s.Image(4, 4, nil).RGBAAt(2, 2); c != light {
+		t.Errorf("Image: %v", c)
+	}
+	if w, h := s.WithDark(true).Size(); w != 20 || h != 20 {
+		t.Errorf("WithDark's size %v×%v", w, h)
+	}
+}

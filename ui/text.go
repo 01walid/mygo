@@ -87,8 +87,10 @@ type textStyle struct {
 	stroke     TextStroke
 	shadow     TextShadow
 	// selection and caret are the colors of its selection and of a text
-	// input's caret, unset for the theme's.
-	selection, caret style.Color
+	// input's caret, unset for the theme's; placeholder that of an empty
+	// input's placeholder, and caretW its caret's width, 0 for 1.
+	selection, caret, placeholder style.Color
+	caretW                        float32
 	// balance, pretty and ellipsis are the element's own (Style.Balance,
 	// Pretty, Ellipsis).
 	balance, pretty bool
@@ -229,6 +231,12 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 	if !out.caret.IsSet() {
 		out.caret = s.CaretColor
 	}
+	if !out.placeholder.IsSet() {
+		out.placeholder = s.PlaceholderColor
+	}
+	if out.caretW == 0 {
+		out.caretW = s.CaretWidth
+	}
 }
 
 // setLanguage has the texts naming no language of their own shaped in
@@ -324,6 +332,8 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		if x.inline != nil {
 			p.Text, p.Spans = x.inline.text, x.inline.spans
 		}
+		p.TruncateMiddle, p.TruncateStart = x.textCut&cutMiddle != 0, x.textCut&cutStart != 0
+		p.KeepSpaces = x.textCut&keepSpaces != 0
 	}
 	if width < inf {
 		p.Width = width

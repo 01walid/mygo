@@ -13,7 +13,10 @@ import (
 var (
 	header     = ui.Style{Padding: s.Pad(6, 0), Gap: 1}
 	accented   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 12), Gap: 8, Background: s.Palette.Surface}
-	dashed     = ui.Style{Height: 56, Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border, Align: s.Center, Justify: s.Center}
+	dashed     = ui.Style{Height: 56, Radius: 8, BorderWidth: 2, BorderStyle: s.Dashed, BorderColor: s.Palette.TextMuted, Align: s.Center, Justify: s.Center}
+	sides      = ui.Style{Padding: s.Pad(8, 12), Borders: s.Pad(0, 0, 2, 4), BorderColor: s.Palette.Accent, Background: s.Palette.Surface}
+	fillSwatch = ui.Style{Grow: 1, Height: 56, Radius: 8, Align: s.Center, Justify: s.Center}
+	spinner    = ui.Style{Width: 28, Height: 28, Radius: 14, Borders: s.Pad(3, 0, 0, 0), BorderColor: s.Palette.Accent}
 	fillBar    = ui.Style{Height: 30, Padding: s.Pad(0, 10), Radius: 6, Justify: s.Center}
 	onFill     = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
 	easeRow    = ui.Style{Direction: s.Horizontal, Height: 18, Align: s.Center}
@@ -63,13 +66,8 @@ func (g *gallery) styling() {
 				ui.Box().Style(ui.Style{Width: 4, Background: s.Palette.Accent, AlignSelf: s.Stretch})
 				ui.Text("A note with an accent on its left")
 			})
-			ui.Column().Style(dashed).Draw(func(p *ui.Painter, r ui.Rect) {
-				var path ui.Path
-				roundRect(&path, ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, 7)
-				path.Dash(0, 6, 4).Cap(ui.ButtCap)
-				p.StrokePath(&path, 2, p.Theme().TextMuted)
-			}).Children(func() { ui.Text("Dashed, as a place to drop files").Style(muted) })
-			notYet("borders of each side, and dashed borders of elements (drawn here with a path)")
+			ui.Column().Style(dashed).Children(func() { ui.Text("Dashed, as a place to drop files").Style(muted) })
+			ui.Row().Style(sides).Children(func() { ui.Text("A border of its own on each side: 4 on the left, 2 below") })
 		})
 	},
 		func() {
@@ -78,7 +76,14 @@ func (g *gallery) styling() {
 				gradientBar("sRGB", ui.LinearGradient{From: blue, To: yellow, Angle: 90})
 				gradientBar("Oklab", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
 				gradientBar("Stops at 40% and 60%", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.4, End: 0.6})
-				notYet("gradients, radial gradients and stripes as an element's background (drawn here with paths)")
+				ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 8}).Children(func() {
+					ui.Box().Style(fillSwatch.With(ui.Style{Gradient: &ui.LinearGradient{From: blue, To: yellow, Angle: 135}})).
+						Children(func() { ui.Text("Linear").Style(onFill) })
+					ui.Box().Style(fillSwatch.With(ui.Style{Gradient: &ui.RadialGradient{Stops: []ui.GradientStop{{Color: yellow, At: 0}, {Color: blue, At: 1}}}})).
+						Children(func() { ui.Text("Radial").Style(onFill) })
+					ui.Box().Style(fillSwatch.With(ui.Style{Background: blue, Gradient: &ui.Stripes{Color: s.RGBA(0, 0, 0, 0.18), Width: 6, Gap: 10, Angle: 45}})).
+						Children(func() { ui.Text("Stripes").Style(onFill) })
+				})
 			})
 		},
 		func() {
@@ -88,7 +93,10 @@ func (g *gallery) styling() {
 				ui.Text("Underlined").Style(ui.Style{Underline: true})
 				ui.Text("Struck through").Style(ui.Style{Strikethrough: true})
 				ui.Text(strings.Repeat("A line cut with an ellipsis. ", 4)).Style(noWrap)
-				notYet("wavy and dotted underlines, their colors, thickness and offset")
+				ui.Text("Misspeled, in a wave").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
+				ui.Text("Dotted, as a term with a definition").Style(ui.Style{DottedUnderline: true})
+				ui.Text("Thick, in the accent, set apart").Style(ui.Style{Underline: true, DecorationColor: s.Palette.Accent,
+					DecorationThickness: 2, UnderlineOffset: 3})
 			})
 		},
 		func() { g.easings() },
@@ -195,7 +203,14 @@ func (g *gallery) easings() {
 				})
 			})
 		}
-		notYet("values that loop (Loop), as a spinner turning")
+		// A value that loops, turning a spinner once a second.
+		turn := ui.Loop(time.Second, ui.Linear)
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center}).Children(func() {
+			ui.Box().Label("Turning").Style(func() ui.Style {
+				return spinner.With(ui.Style{Pose: s.Pose{Rotate: turn.Get() * 360}})
+			})
+			ui.Text("Loop turns it, once a second").Style(small)
+		})
 	})
 }
 

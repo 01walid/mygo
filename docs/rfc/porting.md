@@ -284,34 +284,21 @@ build grew by 112 bytes with them (8,683,458 to 8,683,570: the drawing
 of paths checking for a linear gradient); examples/hello did not
 change.
 
-Simplified, waiting for what is not in 1.0 yet:
+Simplified, waiting for what is not in 1.0 yet (the gallery's notes of
+what was not, `notYet`, went on 2026-12-04, its pages showing them all:
+progress bars of unknown progress, the bases, borders of each side and
+dashed ones, gradients and stripes as backgrounds, wavy and dotted
+underlines, `Loop`, keyframes and timelines, a container's shared
+selection, right to left and the Glass page):
 
-- **Widgets** the gallery and the docs' demos name where they would
-  show: progress bars of unknown progress, the bases (`TabsBase`,
-  `SwitchBase`, `SelectBase`, `SegmentedBase`, `CollapsibleBase`,
-  `TooltipBase`), and `Video` (ui/video). The form controls and the
-  forms, dates, colors and outlines are back (below).
-- **Layout and drawing**: gradients and stripes as an element's
-  background (drawn with paths), wavy and dotted underlines and their
-  colors, thickness and offset, a selection shared by a container's
-  texts, `Image`'s grayscale, Oklch colors, and font features (the
-  gallery's tabular digits). Borders of each side and dashed ones,
-  `Reverse`, auto margins and baseline alignment came back since (see
-  "Layout, styling and scrolling, the rest"); the gallery still draws
-  its dashed box with a path.
-- **Motion**: `Draggable` (the docs' motion card moves on a click, the
-  inputlatency drag moves its box by a pose from `OnPointer`). The
-  gallery's swatches and the docs' photos reorder by dragging again.
 - **The window**: `Context.Size` (the gallery has no compact layout of
   a phone's width; effort-slider centers a stage of the demo's size),
-  zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), right to left
-  (`Direction(RightToLeft)`, the gallery's toggle), the Languages page's
+  zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), the Languages page's
   formats in the language chosen (the window's language stays the
   system's), `Context.Locale` followed as it changes by apps' own
   bindings, and the router's system stack
   and `HideTabs` (the tabs example's settings show a back button of
   their own on every platform).
-- **Glass**: the gallery's Glass page waits for plugins/glass.
 
 ## Decisions
 

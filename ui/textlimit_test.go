@@ -1,0 +1,76 @@
+package ui
+
+import "testing"
+
+// TestMaxLength cuts what the user types, pastes and commits to what
+// fits, in UTF-16 units, and replaces a selection with what fits in its
+// place; a value the app sets is not cut.
+func TestMaxLength(t *testing.T) {
+	v := NewSignal("")
+	tt := NewTester(func() { TextInput(v).MaxLength(5).Label("field") }, 400, 100)
+	tt.Focus("field")
+	tt.Type("abcdefg")
+	if v.Peek() != "abcde" {
+		t.Fatalf("typed to %q", v.Peek())
+	}
+	tt.Command("selectAll")
+	tt.SetClipboard("x😀😀y") // 😀 is two units
+	tt.Command("paste")
+	if v.Peek() != "x😀😀" {
+		t.Errorf("pasted %q, want what fits without half an emoji", v.Peek())
+	}
+	tt.Command("selectAll")
+	tt.SetClipboard("1234")
+	tt.Command("paste")
+	tt.Type("56789")
+	if v.Peek() != "12345" {
+		t.Errorf("pasted and typed %q", v.Peek())
+	}
+	v.Set("a longer value")
+	tt.Frame()
+	if v.Peek() != "a longer value" {
+		t.Errorf("the app's value cut to %q", v.Peek())
+	}
+	area := NewSignal("")
+	tt = NewTester(func() { TextArea(area).MaxLength(3).Label("area") }, 400, 100)
+	tt.Focus("area")
+	tt.Type("a")
+	tt.Key(0, KeyEnter)
+	tt.Type("bc")
+	if area.Peek() != "a\nb" {
+		t.Errorf("area %q, a newline counting as one", area.Peek())
+	}
+}
+
+// TestOnPaste: a paste OnPaste takes changes nothing; one it leaves
+// pastes; with it, Paste is on whatever the clipboard holds.
+func TestOnPaste(t *testing.T) {
+	v := NewSignal("hi")
+	var seen []string
+	take := true
+	tt := NewTester(func() {
+		TextArea(v).OnPaste(func(s string) bool {
+			seen = append(seen, s)
+			return take
+		}).Label("area")
+	}, 400, 100)
+	tt.Focus("area")
+	tt.SetClipboard("")
+	if !commandEnabled(tt, "paste") {
+		t.Error("paste off with OnPaste and an empty clipboard")
+	}
+	tt.Command("paste")
+	tt.SetClipboard("there")
+	tt.Command("paste")
+	if v.Peek() != "hi" || len(seen) != 2 || seen[0] != "" || seen[1] != "there" {
+		t.Errorf("taken pastes: %q, seen %q", v.Peek(), seen)
+	}
+	if commandEnabled(tt, "undo") {
+		t.Error("a paste taken left a step of undo")
+	}
+	take = false
+	tt.Command("paste")
+	if v.Peek() != "hithere" {
+		t.Errorf("a paste left: %q", v.Peek())
+	}
+}

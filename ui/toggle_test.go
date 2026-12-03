@@ -301,3 +301,37 @@ func TestToggleBases(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckboxState: a box that can be mixed shows a dash while mixed and
+// a check while on, tells assistive technology so, and a click checks it,
+// then clears it.
+func TestCheckboxState(t *testing.T) {
+	all := NewSignal(CheckMixed)
+	tt := NewTester(func() { CheckboxState(all, "Select all") }, 300, 100)
+	center := func() color.RGBA {
+		r := box(t, tt, "Select all")
+		return pixel(tt, Point{r.X + 8, r.Y + r.H/2})
+	}
+	ink := tt.e.theme.Resolve(tt.e.theme.AccentText)
+	inkRGBA := color.RGBA{ink.R, ink.G, ink.B, 255}
+	if c := center(); c != inkRGBA {
+		t.Errorf("mixed: the middle of the box %v, want the dash %v", c, inkRGBA)
+	}
+	if n := accessNode(t, tt.Access(), platform.RoleCheckBox, "Select all"); n.States&platform.AccessMixed == 0 {
+		t.Errorf("mixed: %+v", n)
+	}
+	tt.Click("Select all")
+	if all.Peek() != CheckOn || !tt.Checked("Select all") {
+		t.Fatalf("a click from mixed: %v", all.Peek())
+	}
+	if c := center(); c == inkRGBA {
+		t.Error("checked: a dash in the middle of the box")
+	}
+	tt.Click("Select all")
+	if all.Peek() != CheckOff || tt.Checked("Select all") {
+		t.Errorf("a click when on: %v", all.Peek())
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}

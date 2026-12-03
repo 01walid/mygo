@@ -2,9 +2,11 @@ package style
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"weak"
 
 	"github.com/egoist/mygo/internal/gridlayout"
 )
@@ -76,9 +78,13 @@ func (t Track) Spec() (kind TrackKind, size, min float32, minContent bool) {
 // TrackList is not set.
 type TrackList struct{ l *[]Track }
 
-// trackLists holds every list of tracks made, by its tracks, so that the
-// same tracks make the same TrackList.
-var trackLists sync.Map
+// trackLists holds the lists of tracks in use, by their tracks, so that
+// the same tracks make the same TrackList. It holds them weakly: a list
+// no style holds any more goes, and its entry with it.
+var trackLists struct {
+	sync.Mutex
+	m map[string]weak.Pointer[[]Track]
+}
 
 // Tracks returns the tracks of a grid, its columns or its rows in order:
 //
@@ -92,12 +98,29 @@ func Tracks(tracks ...Track) TrackList {
 	for _, t := range tracks {
 		fmt.Fprintf(&b, "%d,%t,%g,%g;", t.kind, t.minContent, t.v, t.min)
 	}
-	if l, ok := trackLists.Load(b.String()); ok {
-		return TrackList{l.(*[]Track)}
+	key := b.String()
+	trackLists.Lock()
+	defer trackLists.Unlock()
+	if l := trackLists.m[key].Value(); l != nil {
+		return TrackList{l}
 	}
 	own := slices.Clone(tracks)
-	l, _ := trackLists.LoadOrStore(b.String(), &own)
-	return TrackList{l.(*[]Track)}
+	if trackLists.m == nil {
+		trackLists.m = map[string]weak.Pointer[[]Track]{}
+	}
+	trackLists.m[key] = weak.Make(&own)
+	runtime.AddCleanup(&own, forgetTracks, key)
+	return TrackList{&own}
+}
+
+// forgetTracks removes the entry of a list of tracks gone, unless the
+// same tracks were made again since.
+func forgetTracks(key string) {
+	trackLists.Lock()
+	defer trackLists.Unlock()
+	if trackLists.m[key].Value() == nil {
+		delete(trackLists.m, key)
+	}
 }
 
 // Repeat returns n tracks t: Repeat(3, Fr(1)) is three columns of equal

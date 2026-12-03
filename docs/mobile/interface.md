@@ -107,10 +107,11 @@ Native UI takes fingers as the systems' own toolkits do:
   content moves.
 - What drags along a way takes what goes that way: a sideways `Draggable` in a
   list, even with buttons inside it, leaves what goes down to the list.
-- Held still for half a second, a finger long-presses: `Element.LongPressed`,
+- Held still for half a second, a finger long-presses: `Element.OnLongPress`,
   a context menu, a word of text, or what drags a value, as a list's rows that
   `Reorder` moves. The device gives a tick.
-- Two fingers pinch and turn (`InputEvent`'s `InputZoom`, with `Rotation`).
+- Two fingers pinch and turn (`Element.OnPinch`, a `ui.Pinch` with `Scale` and
+  `Rotation`).
 - From the left edge on iOS, a finger takes a `ui.Router`'s page back, following
   it, as UIKit's stacks do. A tap on iOS's status bar sends what scrolls back to
   its top.

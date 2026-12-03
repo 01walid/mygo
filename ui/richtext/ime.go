@@ -186,6 +186,13 @@ func (ed *editor) ReplaceText(r *ui.TextInputRange, s string) {
 	ed.refresh()
 }
 
+// ReadOnly keeps input methods out of a read-only editor
+// (ui.TextInputOptions), which still copies and selects.
+func (ed *editor) ReadOnly() bool { return ed.opts.ReadOnly }
+
+// NoInputMethod lets input methods compose in the editor.
+func (ed *editor) NoInputMethod() bool { return false }
+
 // SetMarkedText shows s as what is composed, in place of the composition,
 // or of the selection, or of range r of the text with the composition,
 // its selection selected in it.

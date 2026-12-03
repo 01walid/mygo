@@ -83,3 +83,8 @@ func (a *app) view(c *ui.Context) {
 	})
 	_ = ui.Local(c, "x", func() io.Closer { return nil })
 }
+
+// drag keeps the offset in a field: 1.0 takes a signal.
+func drag(c *ui.Context, at ui.Point) ui.Element {
+	return ui.Box(c).Draggable(&at, ui.DraggableOptions{})
+}

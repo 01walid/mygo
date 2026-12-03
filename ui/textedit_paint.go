@@ -41,15 +41,15 @@ func (ed *textEdit) scrollBy(dx, dy float32) bool {
 }
 
 // place scrolls the text so that the caret shows, and lays out the
-// paragraphs in view, in a view w×h.
-func (ed *textEdit) place(w, h float32) {
+// paragraphs in view, in a view w×h, with a caret cw wide.
+func (ed *textEdit) place(w, h, cw float32) {
 	cx, cy, ch := ed.caretXY(ed.caret)
 	if !ed.multi {
 		// The caret stays in view, and the text fills the input as it can.
-		tw := ed.layoutOf(0).Width + 1
+		tw := ed.layoutOf(0).Width + cw
 		ed.scrollX = max(0, min(ed.scrollX, tw-w))
-		if cx-ed.scrollX > w-1 {
-			ed.scrollX = cx - w + 1
+		if cx-ed.scrollX > w-cw {
+			ed.scrollX = cx - w + cw
 		} else if cx < ed.scrollX {
 			ed.scrollX = cx
 		}
@@ -90,24 +90,29 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	x0, y0 := r.X+l, r.Y+t
 	w, h := max(r.W-l-rr, 0), max(r.H-t-b, 0)
 	ed.viewW, ed.viewH = w, h
-	ed.setWidth(caretRoom(w))
-	ed.place(w, h)
+	ts := e.textStyleOf(ed.id)
+	caretW := ts.caretWidth()
+	ed.setWidth(caretRoom(w, caretW))
+	ed.place(w, h, caretW)
 	caret := e.caretShown(ed.id) && !ed.readOnly
 	selected := e.focused == ed.id && !e.unfocused
 	cx, cy, ch := ed.caretXY(ed.caret)
 	bw := st.BorderWidth
-	ts := e.textStyleOf(ed.id)
 	color, sel := ts.color, ts.selectionColor()
 	caretColor := style.Palette.Text
 	if ts.caret.IsSet() {
 		caretColor = ts.caret
+	}
+	placeholder := style.Palette.TextMuted
+	if ts.placeholder.IsSet() {
+		placeholder = ts.placeholder
 	}
 	last := ed.top
 	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
 			pl := e.text.Layout(ed.params(ed.placeholder))
-			p.Text(pl, ox, oy, style.Palette.TextMuted)
+			p.Text(pl, ox, oy, placeholder)
 		}
 		a, b := ed.sel()
 		cp := -1
@@ -142,7 +147,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			}
 		}
 		if caret && (a == b || ed.composing != "") {
-			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, caretColor, 0)
+			p.Fill(Rect{ox + cx, oy + cy, caretW, max(ch, 1)}, caretColor, 0)
 		}
 	})
 	if ed.multi {

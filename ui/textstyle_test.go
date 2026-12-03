@@ -570,6 +570,50 @@ func TestCaretColor(t *testing.T) {
 	}
 }
 
+// TestCaretWidthAndPlaceholderColor: CaretWidth widens the caret, and
+// PlaceholderColor colors an empty input's placeholder, on the input or
+// around it.
+func TestCaretWidthAndPlaceholderColor(t *testing.T) {
+	magenta := style.RGB(255, 0, 255)
+	count := func(tt *Tester) int {
+		img, n := tt.Image(), 0
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+				if c := img.RGBAAt(x, y); c.R > 200 && c.B > 200 && c.G < 80 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	caret := func(w float32) int {
+		v := NewSignal("")
+		tt := NewTester(func() {
+			TextInput(v).Label("field").Style(Style{Width: style.Px(100), CaretColor: magenta, CaretWidth: w})
+		}, 200, 100)
+		tt.Focus("field")
+		tt.Frame()
+		return count(tt)
+	}
+	if thin, wide := caret(0), caret(3); thin == 0 || wide < 3*thin {
+		t.Errorf("caret of %d pixels, %d at CaretWidth 3", thin, wide)
+	}
+	v := NewSignal("")
+	tt := NewTester(func() {
+		Box().Style(Style{PlaceholderColor: magenta}).Children(func() {
+			TextInput(v).Placeholder("Name").Label("field").Style(Style{Width: style.Px(100)})
+		})
+	}, 200, 100)
+	if count(tt) == 0 {
+		t.Error("the placeholder is not in PlaceholderColor")
+	}
+	v.Set("Ann")
+	tt.Frame()
+	if n := count(tt); n != 0 {
+		t.Errorf("with a value, %d pixels in PlaceholderColor", n)
+	}
+}
+
 // TestSelectionColor highlights a selection in the color SelectionColor
 // sets around it, and others in the theme's.
 func TestSelectionColor(t *testing.T) {

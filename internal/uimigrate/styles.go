@@ -83,7 +83,7 @@ func init() {
 	styleMethods["Italic"] = set(yes("Italic"))
 	styleMethods["NoWrap"] = set(yes("NoWrap"))
 	styleMethods["SingleLine"] = set(func(*migration) field { return field{"MaxLines", &ast.BasicLit{Kind: token.INT, Value: "1"}} })
-	for _, name := range []string{"FixedLineHeight", "DecorationColor", "DecorationThickness", "UnderlineOffset", "TextBackground", "TabSize", "Ellipsis", "CaretColor", "SelectionColor"} {
+	for _, name := range []string{"FixedLineHeight", "DecorationColor", "DecorationThickness", "UnderlineOffset", "TextBackground", "TabSize", "Ellipsis", "CaretColor", "SelectionColor", "PlaceholderColor", "CaretWidth"} {
 		styleMethods[name] = plain(name)
 	}
 	styleMethods["WavyUnderline"] = set(yes("WavyUnderline"))
@@ -126,7 +126,73 @@ func init() {
 		}
 		return []field{{"Width", m.length(a[0])}, {"Height", m.length(a[1])}}
 	}
-	styleMethods["Radius"] = plain("Radius") // one radius; per corner is not in 1.0
+	styleMethods["Radius"] = func(m *migration, a []ast.Expr) []field {
+		switch len(a) {
+		case 1:
+			return []field{{"Radius", a[0]}}
+		case 4: // top left, top right, bottom right, bottom left
+			return []field{{"Corners", m.styleCall("Round", a...)}}
+		}
+		return nil
+	}
+	for _, name := range []string{"GapX", "GapY", "AlignContent", "JustifyItems", "JustifySelf"} {
+		styleMethods[name] = plain(name)
+	}
+	// A grid: the columns set make an element one.
+	styleMethods["Grid"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 0 {
+			return nil
+		}
+		return []field{}
+	}
+	styleMethods["Columns"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		return []field{{"Columns", m.styleCall("Repeat", a[0], m.styleCall("Fr", &ast.BasicLit{Kind: token.INT, Value: "1"}))}}
+	}
+	tracks := func(name string) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			return []field{{name, m.styleCall("Tracks", a...)}}
+		}
+	}
+	styleMethods["ColumnTracks"] = tracks("Columns")
+	styleMethods["RowTracks"] = tracks("Rows")
+	// Cells, an int16 each.
+	for _, name := range []string{"ColumnStart", "RowStart", "ColumnSpan", "RowSpan"} {
+		styleMethods[name] = func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			if literal(a[0]) {
+				return []field{{name, a[0]}}
+			}
+			return []field{{name, &ast.CallExpr{Fun: ast.NewIdent("int16"), Args: a}}}
+		}
+	}
+	// Gradients, held by pointer.
+	styleMethods["Gradient"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 3 {
+			return nil
+		}
+		lit := &ast.CompositeLit{Type: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("LinearGradient")}}
+		for i, name := range []string{"From", "To", "Angle"} {
+			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
+		}
+		return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: lit}}}
+	}
+	for _, name := range []string{"LinearGradient", "RadialGradient", "ConicGradient"} {
+		styleMethods[name] = func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			switch a[0].(type) {
+			case *ast.CompositeLit, *ast.Ident:
+				return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: a[0]}}}
+			}
+			return nil
+		}
+	}
 	styleMethods["BorderWidth"] = func(m *migration, a []ast.Expr) []field {
 		switch len(a) {
 		case 1:
@@ -222,7 +288,9 @@ func init() {
 		}
 		return []field{{"Attach", m.styleCall("Attach", a...)}}
 	}
-	// Wrap is handled by styleChain: dropped from texts, which wrap.
+	// Wrap: styleChain drops it from texts, which wrap; containers wrap
+	// their children.
+	styleMethods["Wrap"] = set(yes("Wrap"))
 }
 
 // sidePad is a padding of some sides, merged into the padding set
@@ -234,7 +302,7 @@ type sidePad struct {
 }
 
 // lengths are the fields of ui.Style that are a style.Length.
-var lengths = set("Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left")
+var lengths = set("Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left", "Start", "End")
 
 // zeros rewrites the fields given a zero, which in a 1.0 Style means
 // "not set": a length of 0 is s.Px(0), a zero color s.Transparent, and
@@ -329,8 +397,12 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		}}}
 		return call
 	}
-	// SplitElement's Gap is a method of its own; elsewhere Gap is a field.
-	if uiMethods[name] && (name != "Gap" || strings.HasPrefix(m.rootName(sel.X), "Split")) {
+	if name == "Draggable" && len(call.Args) == 2 {
+		if u, ok := call.Args[0].(*ast.UnaryExpr); ok && u.Op == token.AND {
+			m.todo(call, ".Draggable takes a *ui.Signal[ui.Point] in 1.0, not a pointer: keep "+exprString(u.X)+" in a signal and pass it")
+		}
+	}
+	if m.isMethod(name, sel.X) {
 		return call
 	}
 	if name == "Wrap" && len(call.Args) == 0 && m.textRoot(sel.X) {
@@ -484,6 +556,8 @@ func (m *migration) merge(lit *ast.CompositeLit, fields []field) {
 						sides = [4]ast.Expr{a[0], a[0], a[0], a[0]}
 					case 2:
 						sides = [4]ast.Expr{a[0], a[1], a[0], a[1]}
+					case 3:
+						sides = [4]ast.Expr{a[0], a[1], a[2], a[1]}
 					case 4:
 						sides = [4]ast.Expr{a[0], a[1], a[2], a[3]}
 					}
@@ -561,4 +635,16 @@ func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
 			replaceValue(e, fn)
 		}
 	}
+}
+
+// stylesElsewhere are 1.0's methods of some elements (SplitElement's
+// Gap, TableElement's Columns) that are fields of ui.Style on others.
+var stylesElsewhere = map[string]string{"Gap": "Split", "Columns": "Table"}
+
+// isMethod reports whether .name on the chain x is a method of 1.0.
+func (m *migration) isMethod(name string, x ast.Expr) bool {
+	if root, ok := stylesElsewhere[name]; ok {
+		return strings.HasPrefix(m.rootName(x), root)
+	}
+	return uiMethods[name]
 }

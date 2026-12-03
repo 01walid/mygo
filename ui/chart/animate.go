@@ -21,10 +21,11 @@ import "github.com/egoist/mygo/ui"
 //		return nil
 //	}}, func(area ui.Element) {
 //		area.Draw(func(p *ui.Painter, r ui.Rect) {
-//			for _, tick := range y.Ticks(4) {
+//			for _, tick := range y.PeekTicks(4) {
 //				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
 //			}
 //		})
+//		ui.Watch(y.Get, func(_, _ chart.Linear) { area.Repaint() }) // a Draw follows nothing
 //	})
 //
 // The scale's Format and Clamp are the target's at once. While the
@@ -75,6 +76,14 @@ func (s *AnimatedLinear) Get() Linear {
 	return sc
 }
 
+// Peek returns the scale as it is in this frame without subscribing, for
+// a Draw function, which an Effect or a Watch reading Get repaints.
+func (s *AnimatedLinear) Peek() Linear {
+	sc := s.to
+	sc.Lo, sc.Hi = s.domain(float64(s.t.Peek()))
+	return sc
+}
+
 // Target returns the scale it heads for, target's last, and subscribes
 // what is being bound or computed to it.
 func (s *AnimatedLinear) Target() Linear {
@@ -86,8 +95,12 @@ func (s *AnimatedLinear) Target() Linear {
 // as it is in this frame, without those off it: the round values the
 // axis ends at, and on the way there, new ticks come in from where their
 // values were. It subscribes what is being bound or computed, as Get.
-func (s *AnimatedLinear) Ticks(count int) []Tick {
-	now := s.Get()
+func (s *AnimatedLinear) Ticks(count int) []Tick { return s.ticks(s.Get(), count) }
+
+// PeekTicks returns Ticks without subscribing, as Peek.
+func (s *AnimatedLinear) PeekTicks(count int) []Tick { return s.ticks(s.Peek(), count) }
+
+func (s *AnimatedLinear) ticks(now Linear, count int) []Tick {
 	now.Clamp = false
 	const eps = 1e-4
 	ticks := s.to.Ticks(count)
