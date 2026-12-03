@@ -221,7 +221,10 @@ type engine struct {
 	// until either.
 	rules ruleDrawer
 	// snap is scroll snapping (snap.go), nil until ScrollSnap.
-	snap    snapEngine
+	snap snapEngine
+	// inline lays out the elements inside texts (inline.go), nil until
+	// Element.Inline.
+	inline  inliner
 	dragWin func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is
 	// one stop of Tab (skipsTab), set as the first such group is made, so
@@ -837,6 +840,11 @@ func (c *Context) add(k kind) Element {
 		panic(madeOutside())
 	}
 	e := c.e
+	if e.inline == nil && e.n(c.parent).kind == kindText {
+		// Elements go in a text's lines through Inline, which links
+		// their layout (inline.go).
+		panic("ui: elements go inside a Text or RichText with Element.Inline, not Children")
+	}
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
 	if inspectorBuilt && e.insp != nil {
@@ -973,7 +981,8 @@ func (el Element) baseStyle(s Style) Element {
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one.
+// the elements it makes going into this one. Those inside a Text or a
+// RichText go in its lines, with Inline.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)

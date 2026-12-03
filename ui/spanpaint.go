@@ -426,10 +426,13 @@ func (tn *textNode) objects(l *text.Layout, x, y float32) []TextObject {
 			if !g.Object {
 				continue
 			}
-			h, d := float32(0), float32(0)
-			if k := tn.spanAt(g.Cluster); k >= 0 {
-				h, d = tn.spans[k].ObjectHeight, tn.spans[k].ObjectDescent
+			// The objects of its spans; those of the elements inside it
+			// are theirs (inline.go).
+			k := tn.spanAt(g.Cluster)
+			if k < 0 || tn.spans[k].ObjectWidth <= 0 {
+				continue
 			}
+			h, d := tn.spans[k].ObjectHeight, tn.spans[k].ObjectDescent
 			out = append(out, TextObject{Index: g.Cluster, Rect: Rect{x + g.X, y + g.Y - h, g.Advance, h + d}})
 		}
 	}

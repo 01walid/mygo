@@ -315,9 +315,9 @@ func (sc *selScope) hit(id nodeID, p Point) textPoint {
 	case y < 0:
 		return textPoint{id, 0}
 	case y >= lay.Height:
-		return textPoint{id, len(lay.Runes)}
+		return textPoint{id, sc.e.ownRune(id, len(lay.Runes))}
 	}
-	return textPoint{id, lay.IndexAt(x, y)}
+	return textPoint{id, sc.e.ownRune(id, lay.IndexAt(x, y))}
 }
 
 // unitAt returns what a press at p selects: the place, the word around
@@ -525,6 +525,11 @@ func (sc *selScope) copy() {
 		if i > 0 {
 			out.WriteByte('\n')
 		}
+		if e := sc.e; e.inline != nil && e.n(p.Element.id).first != 0 {
+			// The elements in its lines, as their text.
+			out.WriteString(e.inline.plain(p.Element.id, p.Start, p.End))
+			continue
+		}
 		out.WriteString(string([]rune(p.Text)[p.Start:p.End]))
 	}
 	if cb := sc.e.host.clipboard(); cb != nil {
@@ -626,20 +631,20 @@ func (sc *selScope) vertical(c textPoint, down bool) textPoint {
 		y -= h / 2
 	}
 	if y >= 0 && y < lay.Height {
-		return textPoint{c.id, lay.IndexAt(sc.goalX-ox, y)}
+		return textPoint{c.id, sc.e.ownRune(c.id, lay.IndexAt(sc.goalX-ox, y))}
 	}
 	i := sc.index(c.id)
 	switch {
 	case down && i+1 < len(list):
 		next := list[i+1]
 		l2, ox2, _ := sc.layout(next)
-		return textPoint{next, l2.IndexAt(sc.goalX-ox2, 0)}
+		return textPoint{next, sc.e.ownRune(next, l2.IndexAt(sc.goalX-ox2, 0))}
 	case !down && i > 0:
 		prev := list[i-1]
 		l2, ox2, _ := sc.layout(prev)
-		return textPoint{prev, l2.IndexAt(sc.goalX-ox2, l2.Height-1)}
+		return textPoint{prev, sc.e.ownRune(prev, l2.IndexAt(sc.goalX-ox2, l2.Height-1))}
 	case down:
-		return textPoint{c.id, len(lay.Runes)}
+		return textPoint{c.id, sc.e.ownRune(c.id, len(lay.Runes))}
 	}
 	return textPoint{c.id, 0}
 }

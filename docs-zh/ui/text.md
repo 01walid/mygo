@@ -141,6 +141,33 @@ ui.RichText(ui.Spans{
 }).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
 ```
 
+## 句中的元素
+
+`Inline` 把元素放进 `Text` 或 `RichText` 的行中：按钮、键帽、徽标或提及随文字排列，并随文字换行，如同 CSS 的 `inline-block`。每个元素按创建顺序占据文本中一个对象替换字符（U+FFFC，写作 `"\uFFFC"`）的位置，`Show` 和 `For` 的组在各自的位置给出它们的元素；剩下的元素跟在文本末尾之后：
+
+```go
+badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
+
+ui.Text("Press \uFFFC to save. Drafts: ").Inline(func() {
+	ui.Button("Save").OnClick(save)
+	ui.Textf("%d", drafts).Style(badge) // after the text's end
+})
+
+ui.RichText(ui.Spans{
+	{Text: "Assigned to "},
+	{Text: "\uFFFC"},
+	{Text: " by "},
+	{Text: "\uFFFC"},
+}).Inline(func() {
+	ui.Link(assignee.Name, assignee.URL).Style(badge)
+	ui.Link(author.Name, author.URL).Style(badge)
+})
+```
+
+每个元素的宽度是它在文本宽度内测得的宽度，并以自己的第一条基线（按钮或徽标的是其文字的基线）立在行的基线上，没有基线时以底边立在基线上；外边距围绕在它周围，它也像其他元素中的任何元素一样继承文本的文本属性。这些元素和在别处一样接受点击、悬停和工具提示，Tab 在文本的链接之后到达它们。被文本的行截掉的元素（如 `MaxLines` 截掉的）会隐藏，直到放得下为止，`Truncated` 会报告这一截断。辅助技术读文本时在每个元素的位置读出它的名称，并在文本的节点内找到其中的控件。选择并复制文本时，每个元素的位置复制的是它显示的文字。
+
+在 `RichText` 中，带 `ObjectWidth` 的文本段里的 U+FFFC 仍是应用自己的对象，由 `DrawObjects` 绘制；元素占据其余的 U+FFFC。元素只能通过 `Inline` 放进文本，不使用它的应用不会链接它的代码：在文本上调用 `Children` 会 panic。要在链接内或以自己的样式换行的文字应使用文本段，而不是元素。
+
 ## 字体与塑形
 
 文本由系统的文本引擎（macOS 上为 Core Text，Windows 上为 DirectWrite，Linux 上为 Pango）以系统界面字体排版和绘制，其他文字和 emoji 回退到系统字体。`Font: "monospace"` 选择系统的等宽字体，`ui.RegisterFont` 注册嵌入的 TrueType 或 OpenType 字体：
@@ -164,7 +191,3 @@ func init() {
 
 - `ui.ShapeText(text, style, width)`（或 `c.ShapeText` / `p.ShapeText`）为 `Painter.Text`、`Painter.TextColored` 和 `Painter.Decorate` 塑形一个自动换行的段落。
 - `ui.Shape(text, ui.Font{...})` 把单行文本塑形为 `[]ui.Glyph`，供 `Painter.Glyphs` 使用（`ui.Font` 支持 `Family`、`Size`、`Weight`、`Italic`、用于 `"liga=0"` 等 OpenType 标签的 `Features`、`Lang`、`Thicken`、`Antialiased` 和 `Metrics()`）。
-
-## 1.0 尚未提供
-
-- `Text`/`RichText` 中的内嵌子元素（片段的内联对象用 `DrawObjects` 绘制）。

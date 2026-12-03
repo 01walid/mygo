@@ -145,8 +145,9 @@ type nodeExt struct {
 	// under is how far it goes on under the window's inset at the
 	// bottom, past where layout ended it (extendUnderBottom).
 	under float32
-	// over says its toolbar hid the node, as it did not fit, with
-	// flagHidden: the toolbar shows it again, unless the app hid it since.
+	// over says its toolbar hid the node, as it did not fit, or the
+	// lines of the text it is in cut it (inline.go), with flagHidden:
+	// they show it again, unless the app hid it since.
 	over bool
 	// bars is how its scroll bars show (scrollbar.go), nil as the theme
 	// says.
@@ -238,6 +239,8 @@ type nodeExt struct {
 	// controls are the elements it controls, for assistive technology
 	// (Controls).
 	controls []Element
+	// inline is what a text holding elements lays out with (inline.go).
+	inline *inlineText
 	// childExit is where the children leaving go in place of their Exit
 	// (Element.ChildExit).
 	childExit func() Style

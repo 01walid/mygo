@@ -233,8 +233,17 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 
 // shape returns the layout of a text node at width (inf for none).
 func (e *engine) shape(id nodeID, width float32) *text.Layout {
+	if e.inline != nil {
+		if e.n(id).first != 0 {
+			// Its children, as objects in its lines.
+			e.inline.fit(id, width)
+		} else if x := e.ext[id]; x != nil && x.inline != nil {
+			x.inline = nil
+			e.tcache[id].ok = false
+		}
+	}
 	tc := &e.tcache[id]
-	if tc.ok && tc.l != nil && (tc.width == width || tc.l.Params.NoWrap || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1) {
+	if tc.ok && tc.l != nil && (tc.width == width || tc.l.Params.NoWrap || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
 	ts := e.textStyleOf(id)
@@ -247,6 +256,9 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if x := e.ext[id]; x != nil {
 		if s, ok := x.widget.(spanSource); ok {
 			p.Spans = s.spanParams()
+		}
+		if x.inline != nil {
+			p.Text, p.Spans = x.inline.text, x.inline.spans
 		}
 	}
 	if width < inf {
@@ -277,6 +289,18 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	e.stats.Shaped++
 	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
 	return l
+}
+
+// atLeft reports whether the lines of l start at its left: a layout
+// that fits a narrower width lays out the same there, but for lines
+// aligned elsewhere, as right to left.
+func atLeft(l *text.Layout) bool {
+	for i := range l.Lines {
+		if l.Lines[i].X > 0.01 {
+			return false
+		}
+	}
+	return true
 }
 
 // lineHeight returns the height of a line of the theme's text, rounded up

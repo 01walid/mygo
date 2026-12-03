@@ -561,9 +561,9 @@ screen's keyboard since (the hours and minutes segments are the input
 method's, `digitsEditor`, with the digits' keyboard, as a finger taps
 them: the engine's `byFinger`). Left out: `Generation` (the items are walked again as
 the signals the roots and `children` read change), the find bar's
-`Radius` (style the element around it), and the platforms' expand
-action flag (`AccessNode.Actions`, not set by the 1.0 engine for any
-element). The widgets' looks are made as the first of them is (`lazy`),
+`Radius` (style the element around it). (The platforms' action flags,
+`AccessNode.Actions`, which this port left unset, came back with the
+Linux GUI tests' fixes below.) The widgets' looks are made as the first of them is (`lazy`),
 not by ui's init: counter-native's release build grew by 432 bytes with
 all of it (8,700,994 to 8,701,426: the `Invalid` field of every `Style`
 and its merging, the access tree's relations and active descendant, the
@@ -903,9 +903,9 @@ scrolling while a drag selects near a container's edges, and
 `ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
 `*text.Layout` `ShapeText` does (offsets in runes, its caret types named
 `TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
-wrapper counting UTF-16). Left: elements inline in a text (a `Span`'s
-object is drawn by `DrawObjects`); the selection shown under a drawn
-menu opened from it.
+wrapper counting UTF-16). Left: the selection shown under a drawn menu
+opened from it. Elements inline in a text came later ("Elements in a
+text").
 
 ## Motion, gestures, navigation and right to left
 
@@ -1478,10 +1478,7 @@ shortcuts; `snapEngine.reveal`; `gridState`'s margins and
 API changes: none; `ScrollSnap`'s and `ScrollIntoView`'s docs say how a
 container that snaps lines up what comes into view.
 
-Left, and why: rows named by their content (pre-1.0 named rows, list
-items, headers, headings, links and statuses without a name by what
-they hold; 1.0 names only presentational leaves, so a grid of the app's
-own names its rows with `Label`), and rows or cells chosen with
+Left, and why: rows or cells chosen with
 `Checked` rather than `AccessSelected` (1.0's `Checked` does not tell
 false from unset, so a row cannot say it is not chosen with it); a
 virtual list that snaps does not line up a row revealed (the list's own
@@ -1496,6 +1493,51 @@ snapping reveal reach every app of native UI, as does the accessibility
 tree's pass for grids' choice and menu buttons; the grid's margins and
 baselines are in `internal/gridlayout`, which counter-native does not
 link. examples/hello 9,902,786, unchanged.
+
+## Elements in a text
+
+Ported, as `Element.Inline(fn)` (ui/inline.go): the elements made in a
+`Text` or a `RichText` stand in its lines as CSS's inline-blocks, each
+at an object replacement character of the text (U+FFFC) in the order
+made, groups giving theirs in their place, the rest after the text's
+end. The text measures each within its width, lays out the child's box
+as an inline object (`text.Span.ObjectWidth`, the runs the text already
+had split around it), standing on the baseline by the child's first
+baseline (`baselineOf`), and places the child where its object went;
+a child its lines cut (`MaxLines`) is hidden as a toolbar's overflow is
+(`nodeExt.over`), and shown again once it fits. They paint, take the
+pointer, the focus (in tree order, after the text's links) and
+tooltips as any element; assistive technology reads the text with each
+child's name in its place (`readText`), and the controls among them as
+nodes inside the text's, plain texts inside it reading only in it.
+Selecting a text holding elements clamps to its own runes
+(`ownRune`), and copying gives what each child shows in its place
+(`inliner.plain`). `RichText`'s own objects stay the app's
+(`DrawObjects`, `TextObjects`). Tests: ui/inline_test.go (layout and
+baselines, pixels of a badge, clicks, Tab, Space, the access tree,
+cutting and showing again, selection and copying alone and in a
+`Selectable` container, a RichText's own objects beside a child, right
+to left, and the work a hover and a child's change do).
+
+Changed from before 1.0, where a text's `Children` were text elements
+continuing its words, styled over them: elements in a text are boxes
+that do not break, of any kind, and go in with `Inline`; `Children` on
+a text panics, saying so. Words that wrap with a link, a click or a
+style of their own are `Span`s (`Link`, `OnClick`, `Style`, the
+padding and radius of a chip), which migrate-ui does not rewrite.
+
+Fixed on the way: a text of one line laid out at a width narrower than
+it was shaped at kept the wider layout, whose line a centered or
+right-to-left alignment had put away from its left, so it painted
+outside its box, as a centered `Text` in a column aligned at its start,
+or any `Text` in a right-to-left row (`atLeft`,
+`TestTextAlignedNarrowerThanShaped`).
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,958,658
+→ 8,959,106 bytes (+448: the nil checks of `engine.inline` in shaping,
+arranging and the access tree, `atLeft`, and `Context.add`'s panic for
+`Children` on a text). The layout is reached only through `Inline`,
+which sets `engine.inline`. examples/hello 9,902,786, unchanged.
 
 ## Phones, ui/mobile, ui/video and ui/shader
 
@@ -1596,3 +1638,32 @@ To port, in waves:
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
    still need regenerating after the English docs rewrite).
+
+## Fixes from the Linux GUI tests
+
+The whole of internal/e2e, run on Linux (Xvfb in Docker), found what
+the ports' unit tests could not:
+
+- **Assistive technology's actions**: the engine set no
+  `AccessNode.Actions`, which every backend gates them on, so VoiceOver
+  pressed no button, UIA offered no Invoke, Value, RangeValue or
+  ExpandCollapse pattern and ATK no action or focus. `accessActions`
+  gives them as pre-1.0 did: focus where it takes the focus, press what
+  takes clicks (`OnClick`, `OnPress`, `OnPointer`) and a `RichText`'s
+  links, step sliders and steppers, expand what is expandable, set what
+  an editor edits, scroll into view in a scroll container; an
+  unavailable element (`AccessDisabled`) only focused and scrolled to, a
+  disabled one nothing, a read-only one no new value
+  (TestAccessActions).
+- **Choosing**: a list box, a List or GridView choosing (`Select`,
+  `SelectMany`) and a table, list or tree choosing several say they are
+  selectable, as pre-1.0's did, for ATK's selection and list box role.
+- **Names**: rows, list and tree items, headers, headings, links and
+  statuses without a `Label` are named by their content, as before 1.0;
+  an element of the text role reads alone, so a breadcrumb's current
+  page is not read twice.
+- **Closing in a frame**: a window closed from its own frame (a `Draw`
+  closing it, at once on GTK) dropped the nodes the frame was painting;
+  the engine now closes as the frame ends (TestCloseInFrame).
+- TestNativeGTKDataDrag's port changed a variable its view no longer
+  reads again; its destination follows a signal.

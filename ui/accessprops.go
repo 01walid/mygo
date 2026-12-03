@@ -222,7 +222,7 @@ func (e *engine) innerText(id nodeID) string {
 		case x != nil && x.label != "":
 			s = x.label
 		case n.kind == kindText:
-			s = e.texts[id]
+			s = e.readText(id)
 		default:
 			for c := n.first; c != 0; c = e.n(c).next {
 				walk(c)
