@@ -42,7 +42,7 @@ ui.Column().Style(ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}).
 
 ## 状态与样式
 
-`Disabled` 接受一个 bool，或者一个返回 bool 的信号、memo 或函数，并跟随它。`Style` 合并到复选框自身的行样式之上。要做自己设计的复选框，使用 `ui.CheckboxBase(checked)`，或者用 `ui.CheckboxStateBase(state)` 做一个可以处于混合状态的复选框：见[自定义控件](custom-widgets.md#headless-bases)。
+`Disabled` 接受一个 bool，或者一个返回 bool 的信号、memo 或函数，并跟随它。`Style` 合并到复选框自身的行样式之上。要做自己设计的复选框，使用 `ui.CheckboxBase(checked)`，或者用 `ui.CheckboxStateBase(state)` 做一个可以处于混合状态的复选框：见[自定义控件](custom-widgets.md#无外观的基础)。
 
 ## 辅助功能
 

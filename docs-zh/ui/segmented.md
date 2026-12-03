@@ -30,7 +30,7 @@ seg := ui.Segmented(mode, "Local", "Cloud", "Offline").Label("Mode")
 seg.Choice(2).Disabled(func() bool { return !offlineReady.Get() })
 ```
 
-要使用带图标或自定义外观的分段，`ui.SegmentedBase(selected)` 提供一个 `Group` 行，其中的 `Segment()` 创建无外观的分段，具有 `Segmented` 的按键和角色；选中的那个为 `Checked`：见[自定义控件](custom-widgets.md#headless-bases)。
+要使用带图标或自定义外观的分段，`ui.SegmentedBase(selected)` 提供一个 `Group` 行，其中的 `Segment()` 创建无外观的分段，具有 `Segmented` 的按键和角色；选中的那个为 `Checked`：见[自定义控件](custom-widgets.md#无外观的基础)。
 
 ## 辅助功能
 

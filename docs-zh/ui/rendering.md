@@ -19,7 +19,7 @@ MyGo 在 GPU 上绘制：macOS 和 iOS 上用 Metal，Windows 上用 Direct3D 11
 
 在 macOS 上播放动画时，窗口保留三个 drawable，使 120 Hz 显示器不会因等待缓冲区而卡顿（动画期间每像素大约 4 字节，空闲时释放）。
 
-要查看每帧的工作（绘制、复用、移动、塑形的节点数以及运行的绑定数），打开[检查器](inspector.md#performance-and-issues)的 **Performance** 标签页，或在测试中读取 `Tester.Stats()`。（按帧记录挂钟时间的 `MYGO_FRAME_STATS` 日志尚未接入 1.0 引擎。）
+要查看每帧的工作（绘制、复用、移动、塑形的节点数以及运行的绑定数），打开[检查器](inspector.md#性能与问题)的 **Performance** 标签页，或在测试中读取 `Tester.Stats()`。（按帧记录挂钟时间的 `MYGO_FRAME_STATS` 日志尚未接入 1.0 引擎。）
 
 ## 无窗口渲染和视频渲染
 

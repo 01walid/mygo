@@ -62,7 +62,7 @@ ui.ScrollView().Ref(&feed).Children(posts)
 ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 ```
 
-`Element.InView` 跟随元素是否显示在周围的容器中，用来在它接近时加载它要显示的内容，或在它滚动进入视口时让它入场（见[动效](motion.md#in-view-and-scrolling)）。
+`Element.InView` 跟随元素是否显示在周围的容器中，用来在它接近时加载它要显示的内容，或在它滚动进入视口时让它入场（见[动效](motion.md#进入视图和滚动)）。
 
 ## 下拉刷新
 

@@ -36,7 +36,7 @@ ui.Effect(func() {
 ## 形状和填充
 
 - `p.Fill(r, c, radius)` 和 `p.FillRadii(r, [4]float32{tl, tr, br, bl}, c)` 填充圆角矩形。
-- `p.FillGradient(r, ui.LinearGradient{From: a, To: b, Angle: 135}, radius)` 用线性渐变填充圆角矩形，渐变可以是两种颜色或一组 `Stops`，在 sRGB 中混合，设置 `Oklab: true` 时在 Oklab 中混合。`p.FillRadialGradient(r, ui.RadialGradient{…}, radius)` 和 `p.FillConicGradient(r, ui.ConicGradient{…}, radius)` 用另外两种渐变填充，与元素的 `Gradient` 一样（见[样式](styling.md#gradients-shadows-and-corners)）。
+- `p.FillGradient(r, ui.LinearGradient{From: a, To: b, Angle: 135}, radius)` 用线性渐变填充圆角矩形，渐变可以是两种颜色或一组 `Stops`，在 sRGB 中混合，设置 `Oklab: true` 时在 Oklab 中混合。`p.FillRadialGradient(r, ui.RadialGradient{…}, radius)` 和 `p.FillConicGradient(r, ui.ConicGradient{…}, radius)` 用另外两种渐变填充，与元素的 `Gradient` 一样（见[样式](styling.md#渐变阴影和圆角)）。
 - `p.Border(r, c, width, radius)` 绘制内侧边框。
 - `p.Shadow(r, radius, x, y, blur, spread, c)` 投射盒子阴影，`p.InsetShadow(r, radius, x, y, blur, spread, c)` 则在矩形边缘内侧投射内阴影。
 - `p.Line(x0, y0, x1, y1, width, c)` 绘制水平或垂直的线。
@@ -194,7 +194,7 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 `Draw` 动画只绘制该元素及其祖先，不运行绑定，也不重新布局；元素被滚出视图或窗口不可见时，它便停止请求帧。对于每帧推进状态的模拟和绘制，用调用 `Repaint` 的帧循环（`ui.OnFrame`，见[动效](motion.md#帧循环)）。
 
-自定义材质和 GPU 着色器见 [`Element.Material`](styling.md#materials-and-effects)、[着色器](shaders.md)和 [Liquid Glass](../plugins/glass.md)。样式上的声明式过渡见[动效](motion.md)。
+自定义材质和 GPU 着色器见 [`Element.Material`](styling.md#材质和效果)、[着色器](shaders.md)和 [Liquid Glass](../plugins/glass.md)。样式上的声明式过渡见[动效](motion.md)。
 
 ## 1.0 尚未提供
 

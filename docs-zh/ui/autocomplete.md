@@ -13,4 +13,4 @@ ui.Autocomplete(city, cities).Label("City")
 
 ## 辅助功能
 
-辅助技术将其识别为一个由 `Label` 命名、可像文本框一样编辑的组合框，它的建议用于补全输入的内容（`aria-autocomplete="list"`），建议显示时处于展开状态。由于焦点一直留在文本框中，高亮的建议是它的活动后代（active descendant），会随方向键的移动被读出。自动补全就是带主题外观的 [`ComboboxBase`](combobox.md#headless)。
+辅助技术将其识别为一个由 `Label` 命名、可像文本框一样编辑的组合框，它的建议用于补全输入的内容（`aria-autocomplete="list"`），建议显示时处于展开状态。由于焦点一直留在文本框中，高亮的建议是它的活动后代（active descendant），会随方向键的移动被读出。自动补全就是带主题外观的 [`ComboboxBase`](combobox.md#无外观)。

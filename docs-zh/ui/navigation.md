@@ -86,7 +86,7 @@ func (app *notesApp) sidebar() {
 - `ui.PageAuto`（默认值）在深入时让页面从右侧滑入，例如从 `/notes` 到 `/notes/42`，后退时向右侧滑出，下方的页面朝相反方向稍稍移动；平级的页面，例如从 `/notes` 到 `/settings`，则淡入。在从右到左的界面中，滑动方向镜像。
 - `ui.PageFade` 让页面淡入。
 - `ui.PageNone` 立即显示页面。
-- `ui.PageMatch` 让离开的页面淡出，同时进入的页面淡入，进入页面中带 `Transition.Match` 的元素从离开页面中带相同键的元素所在处移过来（见[过渡](transitions.md#shared-elements-match)）。
+- `ui.PageMatch` 让离开的页面淡出，同时进入的页面淡入，进入页面中带 `Transition.Match` 的元素从离开页面中带相同键的元素所在处移过来（见[过渡](transitions.md#共享元素match)）。
 
 设置了 `Router.Animation` 时，它决定页面如何移动：默认情况下，滑动时在 250 ms 内缓出，淡入时为 150 ms，相互淡化时为 300 ms。桌面要求减少动效时，页面只淡入淡出；`c.DisableAnimations()` 让下一个页面立即显示。页面离开期间，它不接收单击和焦点。在测试中，在新页面中单击之前，先把时钟推进到过渡之后（`tt.Advance(time.Second)`），或者使用 `PageNone`。
 

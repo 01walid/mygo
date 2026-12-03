@@ -1,6 +1,6 @@
 # 使用原生 UI 的窗口
 
-带 `Content` 的窗口接受任何窗口的[窗口选项](../windows.md#options)，如大小、`StateKey`、`Frameless`、`Parent`，也支持菜单、对话框和其他[桌面 API](../native.md)。它没有页面：`Page()` 为 nil，`URL` 和 `WindowOptions.Page` 会被忽略。它的 Go 代码不需要 IPC 绑定，`CapturePage` 返回它所显示内容的 PNG。
+带 `Content` 的窗口接受任何窗口的[窗口选项](../windows.md#选项)，如大小、`StateKey`、`Frameless`、`Parent`，也支持菜单、对话框和其他[桌面 API](../native.md)。它没有页面：`Page()` 为 nil，`URL` 和 `WindowOptions.Page` 会被忽略。它的 Go 代码不需要 IPC 绑定，`CapturePage` 返回它所显示内容的 PNG。
 
 ```go
 mygo.NewWindow(mygo.WindowOptions{
@@ -136,7 +136,7 @@ ui.Effect(func() {
 
 ## 适应其内容的浮出窗口
 
-以 `FitContent: true` 创建的浮出窗口会测量其原生 UI 的最大内容宽度（限制在 `MinWidth`/`MaxWidth` 和工作区内），以及该宽度下的高度，并在内容变化时自动调整大小（见[让浮出窗口适应其内容](../windows.md#size-a-flyout-to-its-content)）。
+以 `FitContent: true` 创建的浮出窗口会测量其原生 UI 的最大内容宽度（限制在 `MinWidth`/`MaxWidth` 和工作区内），以及该宽度下的高度，并在内容变化时自动调整大小（见[让浮出窗口适应其内容](../windows.md#让浮出窗口适应其内容)）。
 
 ## 关闭
 

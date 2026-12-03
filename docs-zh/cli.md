@@ -63,7 +63,7 @@ mygo install-skills [dir]
 
 ## mygo vet
 
-`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间或从 goroutine 写入信号，`For` 的键不稳定，以及 `ui.Style` 中什么也不设置的零值。目录默认为当前目录。[UI 迁移指南](ui/migration.md#checking-with-mygo-vet)解释了每项检查以及应该怎么改。
+`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间或从 goroutine 写入信号，`For` 的键不稳定，以及 `ui.Style` 中什么也不设置的零值。目录默认为当前目录。[UI 迁移指南](ui/migration.md#用-mygo-vet-检查)解释了每项检查以及应该怎么改。
 
 编辑器和 CI 可用 `mygo vet -json [dir]` 将两项检查的结果汇总为 stdout 上的
 一个 JSON 对象。`schemaVersion` 为 `1`。`go` 是 `go vet -json` 的非空报告数组，
@@ -82,7 +82,7 @@ mygo migrate-ui [-write] [dir]
 
 把为 1.0 之前的 `ui` 编写的原生 UI 改写为 1.0 的写法：去掉 `*ui.Context` 参数和实参，样式方法变成使用 `style` 包的 `ui.Style` 字面量，移动和改名的名称随之更新，简单的 `if el.Clicked() { … }` 变成 `.OnClick(func() { … })`。无法机械改写的地方，上方会加一行 `// TODO(mygo 1.0): …` 注释。目录默认为当前目录。
 
-不加 `-write` 时，它列出将要修改的文件和 TODO，行号为迁移后的行号；加 `-write` 时，它写入文件，并列出剩下的 TODO。再运行一次不会有任何改动。它改写了哪些内容见 [UI 迁移指南](ui/migration.md#migrating-with-mygo-migrate-ui)，之后再运行 `mygo vet`。
+不加 `-write` 时，它列出将要修改的文件和 TODO，行号为迁移后的行号；加 `-write` 时，它写入文件，并列出剩下的 TODO。再运行一次不会有任何改动。它改写了哪些内容见 [UI 迁移指南](ui/migration.md#用-mygo-migrate-ui-迁移)，之后再运行 `mygo vet`。
 
 ## mygo dev
 
@@ -240,7 +240,7 @@ mygo keygen [flags]
 |---|---|
 | `CGO_ENABLED` | 未设置或为空时默认为 `0`；对于需要 cgo 的应用依赖，设为 `1`，包括在 `mygo dev`、`mygo build` 和 `mygo generate` 中 |
 | `MYGO_LDFLAGS` | `mygo build` 的构建所用的额外 `-ldflags`，加在它自己使用的 `-ldflags` 之后，例如 `-X example.com/app/internal/crash.DSN=…` 或 `-buildid=`；按引号外的空格拆分，和 `go build -ldflags` 的拆分方式一样 |
-| `GOFLAGS` | Go 的参数；`mygo build` 会把其中 `-tags=…` 的标签加到它自己的标签里，例如用 `-tags=mygo_nowebview` 构建[不含 WebView2](ui/windows.md#没有-webview) 的 Windows 应用 |
+| `GOFLAGS` | Go 的参数；`mygo build` 会把其中 `-tags=…` 的标签加到它自己的标签里，例如用 `-tags=mygo_nowebview` 构建[不含 WebView2](ui/windows.md#不使用-webview) 的 Windows 应用 |
 | `MYGO_INSPECTOR` | `1` 让 `mygo build` 的生产构建保留[原生 UI 的检查器](ui/inspector.md)，默认的生产构建不含它 |
 | `MYGO_UPDATER_PRIVATE_KEY` | 用于为更新签名的私钥，供 `mygo build` 使用 |
 | `MYGO_WINDOWS_CERTIFICATE_PASSWORD` | `windows.certificate` 的密码，供 `mygo build` 使用 |

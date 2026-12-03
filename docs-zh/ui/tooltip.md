@@ -62,7 +62,7 @@ ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
 })
 ```
 
-在工具提示中说明原因的禁用按钮，用 `AccessDisabled` 代替 `Disabled` 来保留指针操作（见[辅助功能](accessibility.md#states-and-visibility)）。
+在工具提示中说明原因的禁用按钮，用 `AccessDisabled` 代替 `Disabled` 来保留指针操作（见[辅助功能](accessibility.md#状态与可见性)）。
 
 ## MyGo 1.0 尚未提供
 

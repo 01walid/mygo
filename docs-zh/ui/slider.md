@@ -26,7 +26,7 @@ ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(ui.Style{Width: 280})
 
 ## 样式
 
-滑块默认高 20 DIP（有刻度线时为 28），宽至少 80 DIP；`Style` 合并到这一外观之上（`Width`、`Grow`），`Disabled` 接受布尔值，或给出它的信号、memo 或函数。要按自己的设计绘制滑块，`ui.SliderBase(value, lo, hi)` 具有指针操作、按键和滑块的角色，但什么都不绘制：根据 `value` 自行绘制（见[自定义控件](custom-widgets.md#headless-bases)）。
+滑块默认高 20 DIP（有刻度线时为 28），宽至少 80 DIP；`Style` 合并到这一外观之上（`Width`、`Grow`），`Disabled` 接受布尔值，或给出它的信号、memo 或函数。要按自己的设计绘制滑块，`ui.SliderBase(value, lo, hi)` 具有指针操作、按键和滑块的角色，但什么都不绘制：根据 `value` 自行绘制（见[自定义控件](custom-widgets.md#无外观的基础)）。
 
 ## 辅助功能
 

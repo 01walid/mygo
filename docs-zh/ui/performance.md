@@ -73,7 +73,7 @@ func TestCounterBudget(t *testing.T) {
 }
 ```
 
-运行时，[检查器](inspector.md#performance-and-issues)的 **Performance** 标签页会显示窗口每一帧的这些计数（不含检查器自己的面板）。
+运行时，[检查器](inspector.md#性能与问题)的 **Performance** 标签页会显示窗口每一帧的这些计数（不含检查器自己的面板）。
 
 <!-- repository-only:start -->
 

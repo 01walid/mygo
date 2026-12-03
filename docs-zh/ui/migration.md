@@ -193,4 +193,4 @@ func appView() {
 
 ## 验证
 
-在 `ui.Tester` 上运行你的测试套件，在每个 UI 测试结束时断言 `len(tt.Untracked()) == 0`，在热路径上检查 `tt.Stats()`（见[性能](performance.md#count-budgets)），并在 CI 中运行 `mygo vet`（见上文）。
+在 `ui.Tester` 上运行你的测试套件，在每个 UI 测试结束时断言 `len(tt.Untracked()) == 0`，在热路径上检查 `tt.Stats()`（见[性能](performance.md#计数预算)），并在 CI 中运行 `mygo vet`（见上文）。

@@ -19,7 +19,7 @@ ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
 })
 ```
 
-要在开关变化时执行副作用，在 `ui.Effect` 中读取信号。若某个选择要在表单保存时才生效，用[复选框](checkbox.md)。要按自己的设计绘制开关，用 `ui.SwitchBase(on)`（见[自定义控件](custom-widgets.md#headless-bases)）。
+要在开关变化时执行副作用，在 `ui.Effect` 中读取信号。若某个选择要在表单保存时才生效，用[复选框](checkbox.md)。要按自己的设计绘制开关，用 `ui.SwitchBase(on)`（见[自定义控件](custom-widgets.md#无外观的基础)）。
 
 ## 辅助功能
 

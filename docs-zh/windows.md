@@ -170,9 +170,9 @@ win.Hide()              // Show, ShowInactive (without focusing), IsVisible
 win.Focus()             // Blur, IsFocused
 ```
 
-`IsVisible` 告诉你窗口是否被 `Show` 显示过，且此后没有被 `Hide` 隐藏：在任何平台上，最小化的窗口仍然算可见，被其他窗口覆盖或位于另一个桌面的窗口也一样。`IsMinimized` 表示窗口已最小化，而在原生 UI 的窗口中，[`Context.WindowHidden`](ui/windows.md#隐藏的窗口) 则表示它是否有任何部分显示在屏幕上。
+`IsVisible` 告诉你窗口是否被 `Show` 显示过，且此后没有被 `Hide` 隐藏：在任何平台上，最小化的窗口仍然算可见，被其他窗口覆盖或位于另一个桌面的窗口也一样。`IsMinimized` 表示窗口已最小化，而在原生 UI 的窗口中，[`Context.WindowHidden`](ui/windows.md#活动隐藏和区域) 则表示它是否有任何部分显示在屏幕上。
 
-尺寸和位置以窗口的 DIP 计，无论其页面（`Page.SetZoomFactor`）或其[原生 UI](ui/windows.md#缩放)的缩放如何：在 1.25 的缩放下，1000 DIP 的页面区域显示页面的 800 个 CSS 像素，或视图的 800 个 DIP。`Bounds`、`ContentBounds`、`Size`、`ContentSize` 和 `Position` 会读回这些值；[`mygo.Screen`](native.md#显示器) 告诉你显示器的位置。`Bounds` 是整个窗口的边界，包括标题栏和边框（在 Linux X11 上是窗口管理器的框架），`ContentBounds` 则是页面或原生 UI 显示的区域（在菜单栏下方）的边界。在 Wayland 下的 Linux 上，合成器决定窗口去向，并忽略应用设置的位置，其装饰也不属于 `Bounds`。
+尺寸和位置以窗口的 DIP 计，无论其页面（`Page.SetZoomFactor`）或其[原生 UI](ui/windows.md#10-尚未提供)的缩放如何：在 1.25 的缩放下，1000 DIP 的页面区域显示页面的 800 个 CSS 像素，或视图的 800 个 DIP。`Bounds`、`ContentBounds`、`Size`、`ContentSize` 和 `Position` 会读回这些值；[`mygo.Screen`](native.md#显示器) 告诉你显示器的位置。`Bounds` 是整个窗口的边界，包括标题栏和边框（在 Linux X11 上是窗口管理器的框架），`ContentBounds` 则是页面或原生 UI 显示的区域（在菜单栏下方）的边界。在 Wayland 下的 Linux 上，合成器决定窗口去向，并忽略应用设置的位置，其装饰也不属于 `Bounds`。
 
 其他属性：
 
@@ -212,7 +212,7 @@ win.Focus()             // Blur, IsFocused
 
 - 在 macOS 上，窗口处于非活动状态时，其材质（`Vibrancy`）会淡化为不透明的灰色，如同 AppKit 的侧边栏；Windows 11 则将其 Mica 或 Acrylic 绘制为纯色填充。面板和浮出窗口则让自己的材质保持活动，浮在任何位于前面的应用之上；用 `SetActiveAppearance(true)` 保持活动的窗口也是如此。
 - 窗口非活动时，页面会在 `<html>` 上获得 `data-mygo-window-inactive` 属性（供 CSS 使用），`mygo-runtime` 的 `windowActive()` 也会反映这一点（见[非活动窗口](frontend.md#非活动窗口)）。
-- 原生 UI 读取 `c.WindowActive()`，其内置控件把强调色淡化为灰色（见[原生 UI](ui/windows.md#活动与非活动窗口)）。
+- 原生 UI 读取 `c.WindowActive()`，其内置控件把强调色淡化为灰色（见[原生 UI](ui/windows.md#活动隐藏和区域)）。
 
 窗口所属的可聚焦浮出窗口获得键盘焦点时，父窗口仍保持活动状态，在 Windows 上其标题栏和 Mica 材质也保持活动外观。尚未获得过键盘焦点的窗口默认视为活动，以便即将获得焦点的窗口从第一帧起就呈现活动外观；通过 `ShowInactive` 显示的窗口除外。面板和没有父窗口的浮出窗口始终保持活动状态。
 

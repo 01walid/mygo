@@ -242,7 +242,7 @@ ui.Button("Stop").OnClick(spin.Stop)
 
 返回的 `*ui.FrameLoop` 有 `Start`、`Stop` 和 `Running`，并随创建它的组件一同消失。一个窗口的所有循环在这一帧的过渡之前一起批量运行，因此读取多个循环所设置内容的绑定每帧只运行一次。只重绘一个 `Draw` 的循环不运行绑定，也不布局任何东西。
 
-对于随时间运动的单个绘制，`Element.Draw` 也可以用 `p.Now()`、`p.AnimationFrame()` 和 `p.ReduceMotion()` 自己控制节奏（见[绘制](drawing.md#可见区域状态和逐帧动画)）。对于节奏较慢的工作，窗口的定时器（`c.After`，见[视图](views.md#the-windows-services)）只在到期时重绘。`examples/blackhole` 和 `examples/confetti` 靠帧循环运动；`examples/wind` 用定时器控制节奏。
+对于随时间运动的单个绘制，`Element.Draw` 也可以用 `p.Now()`、`p.AnimationFrame()` 和 `p.ReduceMotion()` 自己控制节奏（见[绘制](drawing.md#可见区域状态和逐帧动画)）。对于节奏较慢的工作，窗口的定时器（`c.After`，见[视图](views.md#窗口的服务)）只在到期时重绘。`examples/blackhole` 和 `examples/confetti` 靠帧循环运动；`examples/wind` 用定时器控制节奏。
 
 ## 减少动效、不可见的窗口和测试
 

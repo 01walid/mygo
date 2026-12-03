@@ -9,7 +9,7 @@ tags := ui.NewSignalFunc([]string{"go"}, slices.Equal[[]string])
 ui.TokenField(tags, allTags).Label("Tags")
 ```
 
-建议是一个切片，或给出它的函数、信号或 memo；`[]string(nil)` 表示不提供建议。`Label` 为字段的输入框命名，`Placeholder` 在输入框为空时显示一段文字，如“Add a tag…”；`Style` 设置字段的布局。小标签填满字段后会换到更多行（[换行](layout.md#wrapping)），输入框占用最后一行剩余的空间，剩余不足 80 DIP 时则独占一行；添加标记只会单独创建它的小标签，并重新布局字段。
+建议是一个切片，或给出它的函数、信号或 memo；`[]string(nil)` 表示不提供建议。`Label` 为字段的输入框命名，`Placeholder` 在输入框为空时显示一段文字，如“Add a tag…”；`Style` 设置字段的布局。小标签填满字段后会换到更多行（[换行](layout.md#换行)），输入框占用最后一行剩余的空间，剩余不足 80 DIP 时则独占一行；添加标记只会单独创建它的小标签，并重新布局字段。
 
 ## 随输入给出建议
 

@@ -108,7 +108,7 @@ ui.Show(app.unread, func() {
   open)` 在指针处打开菜单。
 - `ui.ComboboxBase(text)`：一个文本输入及其选项的弹出层，焦点留在输入框中（见[组合框](combobox.md#无外观)）。
 - `ui.TooltipBase(anchor, text, fn)`：由 `fn` 构建提示内容的工具提示。
-- `ui.ToastViewportBase(viewport, toast)`：视口中 `c.AddToast` 的 toast，以及你自己的 toast（见 [toast](toast.md#custom-toasts)）。
+- `ui.ToastViewportBase(viewport, toast)`：视口中 `c.AddToast` 的 toast，以及你自己的 toast（见 [toast](toast.md#自定义-toast)）。
 
 ```go
 ui.DialogBase(open, func(backdrop, panel ui.Element) {

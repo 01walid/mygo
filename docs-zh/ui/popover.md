@@ -35,9 +35,9 @@ ui.Popover(anchor, open, func(panel ui.Element) {
 }, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 8})
 ```
 
-`ui.PopoverBase` 接受相同的参数，提供无外观的面板，用于按自己的设计绘制的浮层；`ui.AttachTo` 把面板放在某个元素旁，但不负责打开或关闭它（见[浮层](overlays.md#attached-to-an-element)）。
+`ui.PopoverBase` 接受相同的参数，提供无外观的面板，用于按自己的设计绘制的浮层；`ui.AttachTo` 把面板放在某个元素旁，但不负责打开或关闭它（见[浮层](overlays.md#附着在元素上)）。
 
-要显示一组菜单项，用[菜单按钮](menu-button.md)或 [`PopoverMenuButton`](menu-button.md#drawn-in-the-window)；要显示提示，用[工具提示](tooltip.md)。浮层会被裁剪在窗口内：要让面板伸出窗口之外，用[浮出窗口](../windows.md#flyouts)。
+要显示一组菜单项，用[菜单按钮](menu-button.md)或 [`PopoverMenuButton`](menu-button.md#在窗口中绘制)；要显示提示，用[工具提示](tooltip.md)。浮层会被裁剪在窗口内：要让面板伸出窗口之外，用[浮出窗口](../windows.md#浮出窗口)。
 
 ## 辅助功能
 

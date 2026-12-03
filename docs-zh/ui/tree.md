@@ -37,7 +37,7 @@ ui.Tree(roots,
 - `r.Expanded()`：条目当前是否显示子条目（读取它的绑定会跟随该条目）；
 - `r.HasChildren()`：条目是否有子条目；
 - `r.Toggle()`：展开或折叠条目；
-- `r.Arrow()`：在 `Prefix` 中创建展开和折叠条目的方框（[自定义行](outline.md#rows-of-your-own)）。
+- `r.Arrow()`：在 `Prefix` 中创建展开和折叠条目的方框（[自定义行](outline.md#自己的行)）。
 
 ## 展开、选择和滚动
 

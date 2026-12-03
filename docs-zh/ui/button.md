@@ -74,7 +74,7 @@ var pill = ui.Style{
 ui.Button("Follow").Style(pill).OnClick(follow)
 ```
 
-自己设计的按钮是一个 `ui.ButtonBase()`，即一个无外观、能接收焦点和单击的按钮，由你设置样式并填充内容：见[自定义控件](custom-widgets.md#headless-bases)。
+自己设计的按钮是一个 `ui.ButtonBase()`，即一个无外观、能接收焦点和单击的按钮，由你设置样式并填充内容：见[自定义控件](custom-widgets.md#无外观的基础)。
 
 ## 辅助功能
 

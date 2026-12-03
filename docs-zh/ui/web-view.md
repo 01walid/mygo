@@ -58,7 +58,7 @@ func main() {
 
 `WebView.Page()` 返回它的 `*mygo.Page`（`LoadURL`、`LoadHTML`、`Eval`、`GoBack`、`OnDidNavigate`、`OnWillNavigate` 等）。`WebView.Focus()` 让它接收键盘输入，`SetBackgroundColor` 更改它的填充色，`CapturePage` 截取页面，`Destroy` 关闭它。
 
-Web 视图像窗口一样信任应用自己的页面；第三方或用户提供的 HTML 应显示在[不受信任的页面](../frontend.md#untrusted-pages)中（`PageOptions.Untrusted`）。
+Web 视图像窗口一样信任应用自己的页面；第三方或用户提供的 HTML 应显示在[不受信任的页面](../frontend.md#不受信任的页面)中（`PageOptions.Untrusted`）。
 
 页面需要比显示它的元素存在更久时，把 Web 视图保存在应用状态中。元素被移除（如由 `ui.Show`）或隐藏（`Element.Hidden`）时，Web 视图会隐藏并保留页面状态，因此切换标签页后会回到用户离开时的位置：
 
@@ -166,7 +166,7 @@ ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 
 Web 视图的页面和窗口的页面一样工作（见[绑定](../bindings.md)）。`mygo.CallerPage(ctx)` 返回发起调用的 `*mygo.Page`，`Page.WebView` 返回它的 `*mygo.WebView`，`mygo.CallerWindow(ctx)` 则返回宿主窗口。`Event.Emit` 到达该窗口中的所有 Web 视图，`Event.EmitPage` 针对一个页面，`Broadcast` 到达每个页面。Web 视图中的 `window.close()` 不会关闭宿主窗口。内容规则通过 `WebViewOptions.Page.ContentRules` 或 `Page.SetContentRules` 生效。
 
-要在嵌入的 Web 视图中使用生成的 TypeScript 客户端（`mygo generate`），在 `mygo.json` 中配置前端字段（[配置](../configuration.md#development-and-the-frontend)），并在 Web 视图中加载 `"/"`。绑定的 Go 方法在主线程上运行，因此可以直接更新信号：
+要在嵌入的 Web 视图中使用生成的 TypeScript 客户端（`mygo generate`），在 `mygo.json` 中配置前端字段（[配置](../configuration.md#开发与前端)），并在 Web 视图中加载 `"/"`。绑定的 Go 方法在主线程上运行，因此可以直接更新信号：
 
 ```go
 type Notes struct{ likes *ui.Signal[int] }
