@@ -32,6 +32,26 @@ func blockTester(t *testing.T, doc *Document, opts ...EditorOptions) *ui.Tester 
 	return tt
 }
 
+// A block's element is made for the text's width, the first layout's
+// too.
+func TestBlockElementTakesTheTextsWidth(t *testing.T) {
+	var widths []float32
+	at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
+		widths = append(widths, width)
+		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+	}}
+	// The block first: no paragraph of text is laid out before it.
+	doc := NewDocument(TextOf(
+		Paragraph{Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}}},
+		para("After"),
+	))
+	tt := blockTester(t, doc)
+	r, ok := tt.Find("Card")
+	if !ok || len(widths) != 1 || widths[0] <= 100 || widths[0] != r.W {
+		t.Fatalf("made for %v, as wide as %v (%v)", widths, r.W, ok)
+	}
+}
+
 // The element of a block is made where its paragraph is, once, and the
 // text below it is below it.
 func TestBlockElementIsPlaced(t *testing.T) {

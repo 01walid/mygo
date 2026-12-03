@@ -259,7 +259,14 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.anchor, ed.caret = doc.anchor, doc.caret
 	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
-		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows)
+		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
+		OnWidth(func(w float32) {
+			// The rows' width, before they are made: a block's element is
+			// made for it.
+			if w > 0 {
+				ed.width = w
+			}
+		})
 	el := ed.list.Element
 	ed.el = el
 	st := baseEditorStyle
@@ -296,6 +303,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	} else {
 		el.ContextMenu(ed.menu)
 	}
+	el.OnMenuPress(ed.menuPress)
 	if madeEditor != nil {
 		madeEditor(ed)
 	}

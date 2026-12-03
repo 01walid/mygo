@@ -402,3 +402,24 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
 // which hear them change while the pointer rests.
 func (c *Context) Modifiers() Modifiers { return c.e.mods }
+
+// OnMenuPress runs fn as a press of the secondary button, or a
+// Control-click on macOS, opens the context menu of the element or of one
+// around it, before the menu is made, with where the press was in the
+// window (as PointerEvent.Window): an editor puts its caret there unless
+// the press is in its selection, so that the menu's commands act where
+// the user clicked. The menu key and Shift+F10 open the menu without it.
+func (el Element) OnMenuPress(fn func(at Point)) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		x := e.x(id)
+		prev := x.menuPress
+		x.menuPress = func() {
+			if prev != nil {
+				prev()
+			}
+			fn(e.pointer)
+		}
+	}
+	return el
+}

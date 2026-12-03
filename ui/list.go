@@ -474,6 +474,21 @@ func (l *ListElement[T, K]) Keep(rows func() []int) *ListElement[T, K] {
 	return l
 }
 
+// OnWidth tells fn the width of the list's view, which its rows are as
+// wide as, as it first lays out and whenever it changes, before it makes
+// the rows in view: a row made then knows how wide it is to be, as an
+// editor's block makes an element for the text's width.
+func (l *ListElement[T, K]) OnWidth(fn func(w float32)) *ListElement[T, K] {
+	prev := l.v.sized
+	l.v.sized = func(w float32) {
+		if prev != nil {
+			prev(w)
+		}
+		fn(w)
+	}
+	return l
+}
+
 // ContentHeight returns how tall the list's rows are together, with the
 // gaps between them, as its last layout found them: the rows measured at
 // their heights, the others estimated. An app that sizes the list to its
