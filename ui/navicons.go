@@ -80,7 +80,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 		if n == id {
 			start = len(order)
 		}
-		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 {
+		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 && (e.skipTab == nil || !e.skipTab(n)) {
 			order = append(order, n)
 		}
 		for c := nd.first; c != 0; c = e.n(c).next {
@@ -92,6 +92,44 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 	}
 	walk(e.root)
 	return order, start, end
+}
+
+// skipsTab reports whether Tab passes over id: a member of a group that
+// is one stop of Tab (nodeExt.rove) other than the one Tab stops at.
+func (e *engine) skipsTab(id nodeID) bool {
+	x := e.ext[id]
+	if x == nil || x.rove == 0 || e.ext[x.rove] == nil {
+		return false
+	}
+	return e.tabStop(x.rove) != id
+}
+
+// tabStop returns the member of the group g that Tab stops at: its stop,
+// or while that one takes no focus, as disabled, its first that does.
+func (e *engine) tabStop(g nodeID) nodeID {
+	members := e.roving(g)
+	stop := e.ext[g].stop
+	for _, m := range members {
+		if m == stop {
+			return m
+		}
+	}
+	if len(members) > 0 {
+		return members[0]
+	}
+	return 0
+}
+
+// roving returns the members of the group id that take the focus: the
+// elements inside it that do, but those disabled or hidden.
+func (e *engine) roving(id nodeID) []nodeID {
+	var items []nodeID
+	e.eachShown(id, func(n nodeID) {
+		if f := e.n(n).flags; n != id && f&(flagFocusable|flagTextInput) != 0 && f&flagDisabled == 0 {
+			items = append(items, n)
+		}
+	})
+	return items
 }
 
 // focusPast moves the focus from inside id to the element Tab reaches

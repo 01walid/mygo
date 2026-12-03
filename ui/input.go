@@ -394,7 +394,8 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			return
 		}
 	}
-	// The innermost that takes presses, or the focus.
+	// The innermost that takes presses, or the focus, unless it or what
+	// holds it is disabled.
 	var target nodeID
 	e.chain(id, func(a nodeID) bool {
 		n := e.n(a)
@@ -402,9 +403,8 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			target = 0
 			return true
 		}
-		if n.flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
+		if target == 0 && n.flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 			target = a
-			return true
 		}
 		return false
 	})
@@ -420,8 +420,12 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		focus = e.n(focus).parent
 	}
 	// A press in a layer that keeps the focus, as a combobox's options,
-	// leaves it where it is.
-	if i := e.layerIndex(id); id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0 {
+	// or on what keeps it, leaves it where it is.
+	keep := false
+	if x := e.ext[target]; target != 0 && x != nil {
+		keep = x.keepFocus
+	}
+	if i := e.layerIndex(id); !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
 		e.setFocus(focus, false)
 	}
 	if target == 0 {
@@ -478,7 +482,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 
 // activate clicks id, as Space or Enter on it does.
 func (e *engine) activate(id nodeID) bool {
-	if e.n(id).flags&flagDisabled != 0 {
+	if e.disabledIn(id, 0) {
 		return false
 	}
 	if x := e.ext[id]; x != nil && x.onClick != nil {

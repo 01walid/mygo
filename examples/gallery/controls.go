@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"math"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -20,7 +20,6 @@ var (
 	binOver = bin.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
 	task    = ui.Style{Padding: s.Pad(7, 10), Radius: 6, Background: s.Palette.Background, BorderWidth: 1,
 		BorderColor: s.Palette.Border, Cursor: s.CursorPointer}
-	group    = ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}
 	value    = ui.Style{Width: 48, TextAlign: s.End}
 	rangeRow = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
 	rowLabel = ui.Style{Width: 64}
@@ -33,7 +32,7 @@ func (g *gallery) controls() {
 	c := ui.Current()
 	card("Choices", func() {
 		agree, notify, size := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("Medium")
-		plan := ui.NewSignal(1)
+		plan, tier := ui.NewSignal(1), ui.NewSignal("Pro")
 		ui.Checkbox(agree, "I agree to the terms")
 		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
 			ui.Switch(notify, "").Label("Notifications")
@@ -49,14 +48,25 @@ func (g *gallery) controls() {
 			ui.Text("Size")
 			ui.Select(size, []string{"Small", "Medium", "Large", "Extra large"}).Label("Size")
 		})
-		notYet("radio buttons (Radio, RadioGroup)")
+		ui.RadioGroup(func() {
+			for _, t := range []string{"Free", "Pro", "Team"} {
+				ui.Radio(tier, t, t)
+			}
+		}).Label("Tier").Style(ui.Style{Direction: s.Horizontal, Gap: 18})
 	})
 	card("Search and choose", func() {
-		font := ui.NewSignal("Helvetica")
-		ui.Combobox(font, []string{"Avenir", "Courier", "Futura", "Georgia", "Gill Sans", "Helvetica", "Menlo", "Optima", "Palatino", "Times"}).
-			Label("Font").Style(ui.Style{Width: 200})
-		ui.Text("Type to filter; Up and Down move, Enter chooses.").Style(muted)
-		notYet("SearchField, Autocomplete and TokenField")
+		search, font, city := ui.NewSignal(""), ui.NewSignal("Helvetica"), ui.NewSignal("")
+		tags := ui.NewSignalFunc([]string{"go", "native"}, slices.Equal[[]string])
+		ui.SearchField(search).Label("Search").Style(ui.Style{Width: 220})
+		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+			ui.Combobox(font, []string{"Avenir", "Courier", "Futura", "Georgia", "Gill Sans", "Helvetica", "Menlo", "Optima", "Palatino", "Times"}).
+				Label("Font").Style(ui.Style{Width: 200})
+			ui.Autocomplete(city, []string{"Amsterdam", "Berlin", "Lisbon", "London", "Madrid", "Paris", "Prague", "Rome", "Vienna"}).
+				Placeholder("City").Label("City").Style(ui.Style{Width: 200})
+		})
+		ui.TokenField(tags, []string{"design", "go", "native", "performance", "release", "typescript"}).Label("Tags").
+			Style(ui.Style{AlignSelf: s.Stretch})
+		ui.Text("Type to filter; Up and Down move, Enter chooses. In the tags, Enter or a comma adds a tag, and Backspace takes out the last.").Style(muted)
 	})
 	card("Drag and drop", func() {
 		tasks := []galleryTask{{"Write the docs", ui.NewSignal(false)}, {"Fix the layout", ui.NewSignal(false)},
@@ -88,8 +98,7 @@ func (g *gallery) controls() {
 	})
 	card("Groups and paths", func() {
 		mail, calendar, messages := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
-		ui.Text("Notifications").Style(small)
-		ui.Column().Style(group).Role(ui.RoleGroup).Label("Notifications").Children(func() {
+		ui.CheckboxGroup("Notifications", func() {
 			ui.Checkbox(mail, "Mail")
 			ui.Checkbox(calendar, "Calendar")
 			ui.Checkbox(messages, "Messages")
@@ -118,8 +127,7 @@ func (g *gallery) controls() {
 	})
 	card("Ranges", func() {
 		volume, copies, quality := ui.NewSignal(35.0), ui.NewSignal(1.0), ui.NewSignal(75.0)
-		// The quality steps by 25: what the slider sets snaps to a step.
-		ui.Effect(func() { quality.Set(math.Round(quality.Get()/25) * 25) })
+		low, high := ui.NewSignal(100.0), ui.NewSignal(350.0)
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Slider(volume, 0, 100).Label("Volume").Style(grow)
 			ui.Text(func() string { return fmt.Sprintf("%3.0f%%", volume.Get()) }).Style(value)
@@ -131,10 +139,15 @@ func (g *gallery) controls() {
 		})
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Text("Quality").Style(rowLabel)
-			ui.Slider(quality, 0, 100).Label("Quality").Style(grow)
+			ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(grow)
 			ui.Text(func() string { return fmt.Sprintf("%3.0f%%", quality.Get()) }).Style(value)
 		})
-		notYet("RangeSlider, and progress bars of unknown progress")
+		ui.Row().Style(rangeRow).Children(func() {
+			ui.Text("Price").Style(rowLabel)
+			ui.RangeSlider(low, high, 0, 500, 10).Label("Price").Style(grow)
+			ui.Text(func() string { return fmt.Sprintf("$%.0f–%.0f", low.Get(), high.Get()) }).Style(ui.Style{Width: 72, TextAlign: s.End})
+		})
+		notYet("progress bars of unknown progress")
 	})
 	card("Dates, times and colors", func() {
 		notYet("Calendar, DateInput, TimeInput, ColorWell and ColorPicker")
@@ -142,7 +155,8 @@ func (g *gallery) controls() {
 	card("Indicators", func() {
 		stars, battery := ui.NewSignal(4), ui.NewSignal(35.0)
 		ui.Row().Style(rangeRow).Children(func() {
-			ui.Text("Rate it").Style(muted.With(grow))
+			ui.Spinner().Label("Syncing")
+			ui.Text("Syncing…").Style(muted.With(grow))
 			ui.Rating(stars, 5).Label("Rating")
 		})
 		disk := 412.0
@@ -158,7 +172,6 @@ func (g *gallery) controls() {
 				ui.Avatar(name, nil).Tooltip(name)
 			}
 		})
-		notYet("Spinner")
 	})
 	card("Buttons", func() {
 		ui.Row().Style(row).Children(func() {
@@ -170,26 +183,36 @@ func (g *gallery) controls() {
 					m.Item("As " + as).OnClick(func() { c.Toast("Exported as " + as) })
 				}
 			})
+			share := ui.SplitButton("Share")
+			share.Button.OnClick(func() { c.Toast("Shared") })
+			share.Arrow.Menu(func(m *ui.Menu) {
+				m.Item("Copy Link").OnClick(func() { c.Toast("Copied the link") })
+				m.Item("Share by Email…").OnClick(func() { c.Toast("Shared by email") })
+			})
 			ui.Link("Open mygo.dev", "https://github.com/egoist/mygo")
 		})
 		ui.Text("Tab moves the focus; Enter or Space presses the focused button.").Style(muted)
-		notYet("split buttons (SplitButton)")
 	})
 	card("Toolbar", func() {
 		bold, italic, underline, inspector := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 		layout := ui.NewSignal(0)
-		toggle := func(label string, on *ui.Signal[bool]) {
-			ui.Button(label).Style(toggleOn).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
-		}
 		ui.Toolbar(func() {
-			ui.Button("New").OnClick(func() { c.Toast("New document") })
+			create := ui.SplitButton("New")
+			create.Button.OnClick(func() { c.Toast("New document") })
+			create.Arrow.PopoverMenuButton(func(m *ui.Menu) {
+				for _, from := range []string{"Letter", "Report", "Résumé"} {
+					m.Item("New " + from).OnClick(func() { c.Toast("New " + from) })
+				}
+			})
 			ui.Button("Open")
-			toggle("Bold", bold)
-			toggle("Italic", italic)
-			toggle("Underline", underline)
+			ui.ToggleGroup(func() {
+				ui.Toggle(bold, "Bold")
+				ui.Toggle(italic, "Italic")
+				ui.Toggle(underline, "Underline")
+			}).Label("Style")
 			ui.Segmented(layout, "List", "Grid", "Columns").Label("View")
 			ui.Spacer()
-			toggle("Inspector", inspector)
+			ui.Toggle(inspector, "Inspector")
 		}).Label("Document").Style(toolbar)
 		ui.Text("Tab stops once in the toolbar, and the arrows move between its controls.").Style(muted)
 	})

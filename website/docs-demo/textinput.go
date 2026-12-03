@@ -3,12 +3,23 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
+
+// textinputFruits are what the search field searches.
+var textinputFruits = []string{"Apple", "Apricot", "Banana", "Blueberry", "Cherry", "Grape", "Lemon", "Mango", "Orange", "Peach", "Pear", "Plum"}
+
+// textinputCities are the autocomplete's suggestions.
+var textinputCities = []string{"Amsterdam", "Berlin", "Lisbon", "London", "Madrid", "Paris", "Prague", "Rome", "Vienna"}
+
+// textinputTags are the token field's suggestions.
+var textinputTags = []string{"design", "docs", "go", "native", "performance", "release", "typescript"}
 
 // textinputFonts are the combobox's options.
 var textinputFonts = []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Trebuchet MS", "Verdana"}
@@ -77,7 +88,21 @@ func init() {
 		status(func() string { return "Price " + price.Get() + ", " + discount.Get() + "% off" })
 	})
 
-	notYet("search-field", "SearchField")
+	demo("search-field", func() {
+		query := ui.NewSignal("")
+		ui.SearchField(query).Label("Search fruits").Style(field320)
+		found := ui.NewMemoFunc(func() []string {
+			var found []string
+			for _, f := range textinputFruits {
+				if strings.Contains(strings.ToLower(f), strings.ToLower(query.Get())) {
+					found = append(found, f)
+				}
+			}
+			return found
+		}, slices.Equal[[]string])
+		ui.Text(func() string { return strings.Join(found.Get(), ", ") }).Style(ui.Style{Width: 320, TextAlign: s.Center})
+		status(func() string { return fmt.Sprintf("%d of %d fruits", len(found.Get()), len(textinputFruits)) })
+	})
 
 	demo("combobox", func() {
 		font := ui.NewSignal("Georgia")
@@ -86,8 +111,47 @@ func init() {
 		ui.Spacer() // room below for the options
 	})
 
-	notYet("autocomplete", "Autocomplete")
-	notYet("token-field", "TokenField")
-	notYet("editable-text", "EditableText")
+	demo("autocomplete", func() {
+		city := ui.NewSignal("")
+		ui.Autocomplete(city, textinputCities).Placeholder("City").Label("City").Style(ui.Style{Width: 240})
+		status(func() string {
+			if c := strings.TrimSpace(city.Get()); c != "" {
+				return "Shipping to " + c
+			}
+			return "Type a city, or any place"
+		})
+		ui.Spacer() // room below for the suggestions
+	})
+
+	demo("token-field", func() {
+		tags := ui.NewSignalFunc([]string{"go", "native"}, slices.Equal[[]string])
+		ui.TokenField(tags, textinputTags).Label("Tags").Style(ui.Style{Width: 360})
+		status(func() string {
+			if t := tags.Get(); len(t) > 0 {
+				return fmt.Sprintf("%d tags: %s", len(t), strings.Join(t, ", "))
+			}
+			return "No tags: type one and press Enter"
+		})
+		ui.Spacer() // room below for the suggestions
+	})
+
+	demo("editable-text", func() {
+		file, renamed := ui.NewSignal("Quarterly report.pdf"), ui.NewSignal(0)
+		ui.Watch(file.Get, func(_, prev string) {
+			if prev != "" {
+				renamed.Update(inc)
+			}
+		})
+		ui.Row().Style(row).Children(func() {
+			ui.Icon(iconFile).Style(icon16)
+			ui.EditableText(file)
+		})
+		status(func() string {
+			if n := renamed.Get(); n > 0 {
+				return fmt.Sprintf("Renamed %d times", n)
+			}
+			return "Double-click the name to rename it"
+		})
+	})
 	notYet("find-bar", "FindBar (the code editor has its own)")
 }

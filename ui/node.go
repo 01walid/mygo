@@ -164,6 +164,10 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// keepFocus leaves the focus where it is for a press on the node, as
+	// on a token's remove button beside the field's input, which is no
+	// stop of Tab.
+	keepFocus bool
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)
@@ -175,6 +179,11 @@ type nodeExt struct {
 	// hover or press (Painter.Hovered), which then repaint it.
 	material    Material
 	paintStates bool
+	// rove is the group whose members are one stop of Tab, for a member
+	// of it, and stop the member Tab stops at, for the group: Tab passes
+	// the others, which take the focus from a press or the arrows, as
+	// ARIA's roving tab index (skipsTab).
+	rove, stop nodeID
 }
 
 // textCache is what a text node shaped.

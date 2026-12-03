@@ -5,7 +5,7 @@
 `ui.Slider` makes a slider setting a `*ui.Signal[float64]` between a low
 and a high value: dragging the knob or pressing on the track sets it, and
 the arrow keys step by one twentieth of the range while it has the
-keyboard focus.
+keyboard focus, Home and End going to the ends.
 
 ```go
 volume := ui.NewSignal(35.0)
@@ -17,25 +17,25 @@ ui.Textf("Volume: %.0f", volume)
 The slider updates the signal directly as the user drags or steps it. To
 react to changes, read the signal in a binding, `ui.Watch` or `ui.Effect`.
 
-## Snapping to steps
+## Steps
 
-To restrict a slider to discrete steps, snap the signal in a `ui.Effect`:
+`ui.StepSlider` sets the value to the low bound or a multiple of a step
+from it, with a tick mark at each while they are few enough to tell apart,
+as AppKit's sliders with tick marks: dragging snaps to them, the arrows
+move by a step, and Home and End go to the ends.
 
 ```go
 quality := ui.NewSignal(75.0)
-ui.Effect(func() {
-	quality.Set(math.Round(quality.Get()/25) * 25)
-})
-
-ui.Slider(quality, 0, 100).Label("Quality").Style(ui.Style{Width: 280})
+ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(ui.Style{Width: 280})
 ```
 
-For exact numbers, use a [number input](number-input.md) or a
+For two values, a low and a high one, use a
+[range slider](range-slider.md). For exact numbers, use a [number input](number-input.md) or a
 [stepper](stepper.md).
 
 ## Style
 
-A slider defaults to 20 DIPs tall and at least 80 DIPs wide; `Style` merges
+A slider defaults to 20 DIPs tall (28 with tick marks) and at least 80 DIPs wide; `Style` merges
 over that look (`Width`, `Grow`), and `Disabled` takes a bool, signal, memo
 or function giving one. For a slider of your own design, build on `ui.Box`
 with `OnPointer`, `OnKey` and `Draw`: see [custom widgets](custom-widgets.md).

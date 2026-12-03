@@ -69,7 +69,19 @@ type textEdit struct {
 	hist        textHistory
 	placeholder string
 	submit      func()
-	readOnly    bool
+	// keys takes the keys first, for a widget built on the input, as the
+	// arrows and Enter of its suggestions.
+	keys     func(KeyEvent) bool
+	readOnly bool
+	// search tells assistive technology that the input is for searching
+	// (SearchField).
+	search bool
+	// password shows the text as bullets and keeps it from being copied
+	// or read by assistive technology (TextInputElement.Password).
+	password bool
+	// complete is what the input's suggestions complete, for assistive
+	// technology (TextInputElement.AutoComplete).
+	complete platform.AccessAutoComplete
 }
 
 // editPara is a paragraph of a textEdit's text: its text, its first rune
@@ -190,6 +202,10 @@ func (ed *textEdit) layout(width float32) {
 		if k == cp {
 			at := runeOffset(s, ed.caret-pa.start)
 			s = s[:at] + ed.composing + s[at:]
+		}
+		if ed.password {
+			// A bullet a rune: the caret's places are the text's.
+			s = strings.Repeat("•", utf8.RuneCountInString(s))
 		}
 		p := ed.params(s)
 		if pa.l == nil || pa.l.Params != p {
@@ -340,6 +356,12 @@ func (ed *textEdit) nextGrapheme(i int) int {
 }
 
 func (ed *textEdit) prevWord(i int) int {
+	if ed.password {
+		// A password is one word, as AppKit's secure fields treat it: its
+		// words would tell what it holds.
+		s, _ := ed.lineEdges(i)
+		return s
+	}
 	k := ed.paraOf(i)
 	if i <= ed.paras[k].start && k > 0 {
 		k--
@@ -350,6 +372,10 @@ func (ed *textEdit) prevWord(i int) int {
 }
 
 func (ed *textEdit) nextWord(i int) int {
+	if ed.password {
+		_, e := ed.lineEdges(i)
+		return e
+	}
 	k := ed.paraOf(i)
 	if i >= ed.paras[k].start+ed.paras[k].n && k < len(ed.paras)-1 {
 		k++
@@ -382,6 +408,9 @@ func (ed *textEdit) lineEdges(i int) (int, int) {
 // unitAt returns what a press at rune i selects by unit: the place, the
 // word around it, or its paragraph.
 func (ed *textEdit) unitAt(i, unit int) (int, int) {
+	if unit == 2 && ed.password {
+		unit = 3 // a password is one word
+	}
 	switch unit {
 	case 2:
 		k := ed.paraOf(i)
@@ -494,6 +523,21 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	h.last, h.at = k, ed.caret
 }
 
+// replaceAll makes s the whole text, as an edit the user can undo, with
+// the caret at its end: a suggestion chosen, a field cleared.
+func (ed *textEdit) replaceAll(s string) {
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.changed()
+	}
+	if s == ed.text {
+		ed.caret, ed.anchor = len(ed.runes), len(ed.runes)
+		ed.moved()
+		return
+	}
+	ed.edit(0, len(ed.runes), s, editOther)
+}
+
 // write makes s the text, with the caret at caret, and sets the value.
 func (ed *textEdit) write(s string, caret int) {
 	ed.goal = false
@@ -537,6 +581,7 @@ func (ed *textEdit) clean(s string) string {
 
 func (ed *textEdit) insert(s string, replace bool, from, to int) {
 	ed.composing = ""
+	replace = replace && !ed.password // it told the input method no text
 	a, b := ed.sel()
 	if replace {
 		a, b = ed.imeBase+from, ed.imeBase+to
@@ -557,7 +602,7 @@ func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	if ed.readOnly {
 		return
 	}
-	if replace {
+	if replace && !ed.password {
 		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
 	} else if a, b := ed.sel(); a != b {
 		ed.edit(a, b, "", editOther)
@@ -583,7 +628,7 @@ func (ed *textEdit) inputState() platform.TextInputState {
 	pa := &ed.paras[k]
 	ed.imeBase = pa.start
 	a, b := ed.sel()
-	return platform.TextInputState{
+	st := platform.TextInputState{
 		Active: true,
 		Caret:  rectF(Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch}),
 		Text:   pa.s,
@@ -591,10 +636,40 @@ func (ed *textEdit) inputState() platform.TextInputState {
 		End:    max(0, min(b-pa.start, pa.n)),
 		Traits: ed.textTraits(),
 	}
+	if ed.password {
+		// Input methods read none of a password, as the system's secure
+		// fields tell them nothing.
+		st.Text, st.Start, st.End = "", 0, 0
+	}
+	return st
+}
+
+// describe tells assistive technology what the editor is beyond its
+// role: a password, whose text it does not read, read only, or
+// completed by suggestions.
+func (ed *textEdit) describe(n *platform.AccessNode) {
+	if ed.password {
+		n.States |= platform.AccessPassword
+		n.Value = ""
+	}
+	if ed.readOnly {
+		n.States |= platform.AccessReadOnly
+	}
+	if ed.multi {
+		n.States |= platform.AccessMultiline
+	}
+	if ed.search {
+		n.States |= platform.AccessSearch
+	}
+	n.Placeholder = ed.placeholder
+	n.AutoComplete = ed.complete
 }
 
 // key handles a key pressed while the input has the focus.
 func (ed *textEdit) key(k KeyEvent) bool {
+	if ed.keys != nil && ed.keys(k) {
+		return true
+	}
 	mac := platform.MacKeys
 	shift := k.Mods&Shift != 0
 	mods := k.Mods &^ Shift
@@ -678,7 +753,7 @@ func (ed *textEdit) key(k KeyEvent) bool {
 		ed.anchor, ed.caret = 0, n
 		ed.moved()
 	case (k.Key == KeyC || k.Key == KeyX) && k.Mods == Cmd:
-		if a != b {
+		if a != b && !ed.password {
 			if cb := ed.e.host.clipboard(); cb != nil {
 				cb.WriteText(string(ed.runes[a:b]))
 			}

@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"strconv"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -408,4 +409,51 @@ func hslColor(h, s, l float64) style.Color {
 		r, b = c, x
 	}
 	return style.RGB(uint8((r+m)*255), uint8((g+m)*255), uint8((b+m)*255))
+}
+
+// Spinner returns an indicator of work of unknown length, as AppKit's
+// spinning progress indicator: spokes turning, as high as 1.25 times the
+// font size, in the theme's muted text color, or the TextColor a Style
+// gives it. It paints a twelfth of a turn on every twelfth of 0.9 s,
+// while it shows, without running a binding or laying anything out. It
+// goes on turning while the desktop asks for less motion, as the system's
+// spinners do: it shows that something is going on. Assistive technology
+// sees a progress indicator of unknown length; name it with Label.
+func Spinner() Element {
+	c := cur()
+	e := c.e
+	size := e.theme.FontSize * 1.25
+	el := c.add(kindBox).baseStyle(Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true, TextColor: style.Palette.TextMuted}).
+		Role(RoleProgress)
+	id := el.id
+	x := e.x(id)
+	x.min, x.max, x.now = 0, 1, -1
+	// next is the frame's time the spinner waits for, zero for none.
+	var next time.Time
+	el.Draw(func(p *Painter, r Rect) {
+		const spokes, turn = 12, 900
+		now := p.Now()
+		ms := int(now.UnixMilli() % turn)
+		lead := ms * spokes / turn
+		if due := now.Add(time.Duration((lead+1)*turn/spokes-ms) * time.Millisecond); !due.Equal(next) {
+			next = due
+			c.After(due.Sub(now), func() {
+				next = time.Time{}
+				el.Repaint()
+			})
+		}
+		ink := e.textStyleOf(id).color
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		in, out, w := r.W*0.22, r.W*0.46, r.W*0.09
+		for i := range spokes {
+			s, co := math.Sincos(float64(i) * 2 * math.Pi / spokes)
+			sx, sy := float32(s), -float32(co)
+			// Fading behind the spoke leading.
+			age := (lead - i + spokes) % spokes
+			var path Path
+			path.MoveTo(cx+sx*in, cy+sy*in).LineTo(cx+sx*out, cy+sy*out)
+			p.StrokePath(&path, w, ink.Alpha(1-float32(age)/spokes*0.85))
+		}
+	})
+	return el
 }

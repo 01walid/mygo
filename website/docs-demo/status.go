@@ -151,7 +151,23 @@ func init() {
 		status("A bar of unknown progress is not yet in MyGo 1.0")
 	})
 
-	notYet("spinner", "Spinner")
+	demo("spinner", func() {
+		loading := ui.NewSignal(true)
+		ui.Row().Style(row.With(ui.Style{Height: 24})).Children(func() {
+			ui.Show(loading, func() {
+				ui.Spinner().Label("Loading")
+				ui.Text("Loading messages…")
+			}, func() {
+				ui.Text("12 messages")
+			})
+		})
+		ui.Button(func() string {
+			if loading.Get() {
+				return "Stop"
+			}
+			return "Reload"
+		}).OnClick(func() { loading.Set(!loading.Peek()) })
+	})
 
 	demo("meter", func() {
 		const size = 500

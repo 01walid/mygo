@@ -129,6 +129,8 @@ func (g *gallery) languages() {
 		}
 	})
 	card("Controls", func() {
-		notYet("Calendar, DateInput, TimeInput and SearchField, which say MyGo's own strings in the language; and right-to-left layout")
+		search := ui.NewSignal("")
+		ui.SearchField(search).Label("Search").Style(ui.Style{Width: 220})
+		notYet("Calendar, DateInput and TimeInput, which say MyGo's own strings in the language; and right-to-left layout")
 	})
 }

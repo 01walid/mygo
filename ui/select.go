@@ -186,6 +186,7 @@ func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInp
 	box := Box()
 	box.Children(func() { input = TextInput(text) })
 	input.Role(RoleComboBox)
+	input.AutoComplete(AutoCompleteList)
 	expands(input.Element, open.Get)
 	// What is typed shows the options matching it.
 	Effect(func() {

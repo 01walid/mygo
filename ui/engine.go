@@ -120,6 +120,10 @@ type engine struct {
 	events  map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
 	framed  []func()
 	dragWin func(id nodeID, clicks int)
+	// skipTab reports whether Tab passes over a member of a group that is
+	// one stop of Tab (skipsTab), set as the first such group is made, so
+	// that apps without one link none of it.
+	skipTab func(id nodeID) bool
 	// moved counts what moved or resized boxes (layout, scrolls, layers
 	// opening and closing, opacity), for what follows boxes, as web
 	// views, to skip the frames that moved none.
@@ -723,7 +727,7 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			}
 			if on {
 				n.flags |= flagDisabled
-				if e.focused == id {
+				if e.within(e.focused, id) {
 					e.setFocus(0, false)
 				}
 			} else {
