@@ -483,8 +483,9 @@ func (ed *textEdit) forget(from, to int) {
 // past which it scrolls.
 func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	ts := ed.e.textStyleOf(ed.id).ts
+	// A line as tall as a Text's, which an EditableText shows in its
+	// place.
 	_, _, lh := ed.e.text.Metrics(ts)
-	lh = float32(int(lh + 0.999))
 	if !ed.multi {
 		return 0, lh
 	}

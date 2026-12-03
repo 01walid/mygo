@@ -334,8 +334,8 @@ func TestUnderlineOffset(t *testing.T) {
 func TestTabSize(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(Style{TabSize: 4, Font: "monospace", Align: style.Start}).Children(func() {
-			Text("a b").Label("space")
-			Text("ab").Label("none")
+			Text("    b").Label("four spaces")
+			Text("  b").Label("two spaces")
 			Text("\tb").Label("four")
 			Text("\tb").Label("two").Style(Style{TabSize: 2})
 		})
@@ -350,13 +350,16 @@ func TestTabSize(t *testing.T) {
 	if four, two := layoutOf(t, tt, "four").Params.Style.TabSize, layoutOf(t, tt, "two").Params.Style.TabSize; four != 4 || two != 2 {
 		t.Errorf("tab sizes %v and %v, want 4 and 2", four, two)
 	}
-	space := width("space") - width("none")
-	letter := width("none") / 2
-	if d := width("four") - (4*space + letter); d < -0.5 || d > 0.5 {
-		t.Errorf("a tab of 4 spaces of %v with a letter of %v is %v wide", space, letter, width("four"))
+	// A tab of 4 columns is as wide as 4 spaces, the box of each rounded
+	// up to a whole pixel.
+	if a, b := width("four"), width("four spaces"); a != b {
+		t.Errorf("a tab of 4 and a letter is %v wide, 4 spaces and the letter %v", a, b)
 	}
-	if d := width("two") - (2*space + letter); d < -0.5 || d > 0.5 {
-		t.Errorf("a tab of 2 spaces of %v with a letter of %v is %v wide", space, letter, width("two"))
+	if a, b := width("two"), width("two spaces"); a != b {
+		t.Errorf("a tab of 2 and a letter is %v wide, 2 spaces and the letter %v", a, b)
+	}
+	if width("four") <= width("two") {
+		t.Errorf("a tab of 4 is no wider than one of 2")
 	}
 }
 
