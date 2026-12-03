@@ -24,7 +24,12 @@ and columns' counts, places and spans, levels, role descriptions,
 popups, sorting, busy, orientation, key shortcuts, autocomplete.
 
 They compile and vet on darwin, linux and windows; none of them was run
-in a desktop session yet.
+in a desktop session yet. With motion, gestures and right to left
+ported: TestDraggableByDragging, TestContentWindowPerspective (`Pose`'s
+`RotateY` and `Perspective`, `BackfaceHidden`),
+TestContentWindowTransitionBlur (`Blur` in an `Enter` style) and the
+scaled half of TestContentWindowWebViewRoundedScaled (a web view in a
+panel posed at half its size) are back too.
 
 Skipped, with what they need:
 
@@ -46,18 +51,12 @@ Skipped, with what they need:
   `OnSubmit` in place of a text area's `OnTextKey`.)
 - TestContentWindowVibrancy: `Context.Vibrancy`.
 - TestReorderByDragging: lists reordering by dragging.
-- TestDraggableByDragging: `Draggable`.
 - TestWindowHiddenBuildsAsItHides: `Context.WindowHidden`. TestWindowActive
   is back without native UI drawn active or not (`Context.WindowActive`).
 - TestTextLanguage (the overrides): an element's `Lang`.
 - TestContentWindowInspector: the inspector of native UI.
 - TestContentWindowTextBufferInputMethod: `ui.TextBuffer` and
   `TextAreaBuffer`.
-- TestContentWindowPerspective: 3D turns of elements (`RotateY`,
-  `Perspective`, `BackfaceHidden`).
-- TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
-- TestContentWindowWebViewRoundedScaled (the scaled half): web views in a
-  scaled panel.
 - TestAccessDisabled (darwin, linux): `AccessDisabled`.
 - TestAccessListBox: `SelectBase` and the list box roles.
 - TestAccessDescribedByErrorMessageSearch,
@@ -82,7 +81,9 @@ content.
 Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
 `ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (without the
 region), TestContentFollowsPreferences (less motion alone),
-TestContentMenuRoles (the page roles alone).
+TestContentMenuRoles (the page roles alone), TestContentMenuRightToLeft
+and TestContentDirection (right to left; the direction checked by where
+a row lays a box out, as a view runs once).
 
 Skipped, with what they need:
 
@@ -92,7 +93,6 @@ Skipped, with what they need:
 - TestContentMenuRoles (the edit roles): the Edit menu's commands in
   `TextInput`.
 - TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).
-- TestContentMenuRightToLeft, TestContentDirection: right to left layout.
 - TestContentLocale (the region): `Context.Region`.
 - TestContentMenuIcon, TestMenuIconSVGInADrawnMenu: menu items' `Icon`
   and `IconColor`.

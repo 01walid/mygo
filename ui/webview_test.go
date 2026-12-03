@@ -405,3 +405,28 @@ func TestNativeViewGone(t *testing.T) {
 		t.Errorf("a view gone: closed %v, placed %d, kept %d", native.closed, len(tt.h.plat.placed), len(tt.e.webs().views))
 	}
 }
+
+// TestWebViewScaled shows a web view in a panel scaled by half where the
+// panel shows, laid out at its own size, a picture of it.
+func TestWebViewScaled(t *testing.T) {
+	page := newTestWebView()
+	scale := NewSignal(float32(1))
+	tt := NewTester(func() {
+		Box().Style(func() Style {
+			return Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200,
+				Pose: style.Pose{Scale: scale.Get(), OriginX: style.Frac(0), OriginY: style.Frac(0)}}
+		}).Children(func() {
+			WebView(page).Style(Style{Grow: 1})
+		})
+	}, 400, 300)
+	p, ok := webPlaced(tt, page)
+	if !ok || p.Frame != (platform.RectF{X: 60, Y: 50, W: 280, H: 200}) {
+		t.Fatalf("unscaled, placed %+v", p)
+	}
+	scale.Set(0.5)
+	tt.Frame()
+	p, ok = webPlaced(tt, page)
+	if !ok || p.Frame != (platform.RectF{X: 60, Y: 50, W: 140, H: 100}) || p.Width != 280 || p.Height != 200 || p.Clip.W != 140 {
+		t.Errorf("scaled by half, placed %+v", p)
+	}
+}

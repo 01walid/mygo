@@ -51,17 +51,20 @@ func greenish(r, g, b uint8) bool { return g > 150 && r < 80 && b < 80 }
 // peek panel over a live window does, in a panel that then scales by
 // half: the page shows inside its corners only, keeps its layout as it
 // shows scaled, and takes clicks where it shows, at its own coordinates,
-// but in the corners cut off. (The scaled half waits for 1.0's web views
-// in a scaled panel: the test skips there.)
+// but in the corners cut off.
 func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
+	scale := ui.NewSignal(float32(1))
 	var panel ui.Element // main thread only
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view rounded", Width: 400, Height: 300, Content: ui.View(func() {
 		clearBackground()
 		// A patch of native UI, where the display is read to tell it can
 		// be.
 		ui.Box().Style(ui.Style{Position: style.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: style.RGB(0, 200, 0)})
-		panel = ui.Box().Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200}).Children(func() {
+		panel = ui.Box().Style(func() ui.Style {
+			return ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200,
+				Pose: style.Pose{Scale: scale.Get(), OriginX: style.Frac(0), OriginY: style.Frac(0)}}
+		}).Children(func() {
 			webViewSlot(view, ui.Style{Grow: 1, Radius: 40})
 		})
 	})})
@@ -155,7 +158,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true })
 		t.Fatal(err)
 	}
 
-	t.Skip("1.0: needs web views in a scaled panel (Pose's Scale over a WebView)")
+	w.Update(func() { scale.Set(0.5) })
 	f = at(0.5)
 	shows("scaled by half", f)
 	drawn()
