@@ -183,9 +183,9 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 		}
 		if !ed.tx {
 			// The composition is one step of the history, from the text
-			// before it to the text it commits.
-			ed.pushHistory()
-			ed.tx = true
+			// before it to the text it commits, which its first change
+			// makes: given up, it leaves none.
+			ed.tx, ed.txStep = true, false
 		}
 		if a != z {
 			ed.edit(a, z, "", editComposing)

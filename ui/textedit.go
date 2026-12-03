@@ -105,9 +105,11 @@ type textEdit struct {
 	keySeq    uint64
 	keying    bool
 	// tx says an input method's composition is a step of the history
-	// still open; cl is the editor as the platform's client.
-	tx bool
-	cl *clientEditor
+	// still open, which txStep says its first change made: one that
+	// changes nothing makes none. cl is the editor as the platform's
+	// client.
+	tx, txStep bool
+	cl         *clientEditor
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while

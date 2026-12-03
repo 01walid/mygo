@@ -56,7 +56,11 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	}
 	h := &ed.hist
 	if k == editComposing && ed.tx {
-		// In the composition's step.
+		// In the composition's step, which its first change makes.
+		if !ed.txStep {
+			ed.pushHistory()
+			ed.txStep = true
+		}
 	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
 		ed.pushHistory()
 	}
