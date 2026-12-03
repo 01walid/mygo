@@ -301,7 +301,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.KeyPressed:
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 		if ev.Handled != nil {
-			*ev.Handled = took
+			// A key that types, taken by an element taking text itself,
+			// still goes to the input method (keyTypes).
+			*ev.Handled = took && !e.keyTypes
 		}
 	case platform.ModifiersChanged:
 		e.mods = Modifiers(ev.Mods)
@@ -738,9 +740,17 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	took := false
+	e.keyTypes = false
 	e.chain(e.focused, func(a nodeID) bool {
 		if x := e.ext[a]; x != nil && x.onKey != nil {
 			e.handle(func() { took = x.onKey(k) })
+			// An element taking text itself (TextClient), as a terminal,
+			// takes the keys that type to wait for their text, which the
+			// input method brings after them: kept to type, as a text
+			// input keeps them. It drops the text of one it acted on.
+			if took && a == e.focused && typingKey(k) {
+				_, e.keyTypes = x.widget.(textClient)
+			}
 		}
 		return took
 	})
@@ -800,6 +810,20 @@ func (e *engine) key(k KeyEvent) bool {
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.
 	return e.scrollKey(k)
+}
+
+// typingKey reports whether k is one that types a character, as a
+// letter, a digit or a punctuation mark, with Shift or Option at most.
+func typingKey(k KeyEvent) bool {
+	if k.Mods&^(Shift|Alt) != 0 {
+		return false
+	}
+	switch k.Key {
+	case KeyUnknown, KeySpace, KeyMinus, KeyEqual, KeyComma, KeyPeriod, KeySlash, KeySemicolon, KeyQuote,
+		KeyBracketLeft, KeyBracketRight, KeyBackslash, KeyBackquote:
+		return true
+	}
+	return k.Key >= Key0 && k.Key <= Key9 || k.Key >= KeyA && k.Key <= KeyZ
 }
 
 // moveFocus moves the focus to the next node that takes it, in tree
