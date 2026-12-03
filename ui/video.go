@@ -277,7 +277,7 @@ func (p *VideoPlayer) setWake(fn func()) {
 func Video(p *VideoPlayer) *ImageElement {
 	c := cur()
 	if p == nil {
-		return Image(nil)
+		return Image((*Bitmap)(nil))
 	}
 	img := Image(p.bmp)
 	if p.bmp.w == 0 {

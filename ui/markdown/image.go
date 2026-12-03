@@ -122,7 +122,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			}
 			ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {
 				s := src.Get()
-				img := ui.Image(s).Fit(ui.Contain)
+				img := ui.Image(func() ui.ImageSource { return s }).Fit(ui.Contain)
 				img.Style(ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}).Label(ref.alt)
 				if ref.title != "" {
 					img.Tooltip(ref.title)

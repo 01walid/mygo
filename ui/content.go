@@ -4,25 +4,44 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
-// ContentTransition animates what a text shows as it changes: the old
-// text fades out as the new one fades in, or, with Numeric, the
-// characters that change roll, those that stay staying, as a counter's
-// digits do: up as the number grows, down as it shrinks. Its Animation is
-// Smooth's spring when zero. Like a Transition, it runs in frames that
-// only paint; while the desktop asks for less motion, the texts only
-// fade.
+// ContentTransition animates what an element shows as it changes: the
+// text of a Text, Textf or RichText, the SVG of an Icon, the picture of
+// an Image. Its Animation is Smooth's spring when zero. Like a
+// Transition, it runs in frames that only paint.
+//
+// By default, the old content fades out as the new fades in; an icon
+// shrinks away as the new one grows in, as SwiftUI's replace symbol
+// effect does.
+//
+// Numeric rolls the characters of a text that change, those that stay
+// staying, as a counter's digits do: up as the number grows, down as it
+// shrinks, as SwiftUI's numericText.
+//
+// Morph moves the characters the old and the new text have in common
+// from where they were to where they are, growing or shrinking to their
+// size and going to their color, those of the old text alone fading out
+// and those of the new fading in, as Keynote's Magic Move by characters:
+// words reflowing, a title rewritten, letters rearranged. A RichText
+// morphs too, its characters going to the colors of their runs, its
+// lines and highlights fading. A text with a Match (Transition.Match)
+// appearing where another text with a Morph and the same Match showed
+// morphs from that one's characters as its box comes from that one's.
+//
+// While the desktop asks for less motion, content only fades.
 //
 //	ui.Textf("%d", count).ContentTransition(ui.ContentTransition{Numeric: true})
+//	ui.Icon(func() *ui.SVG { return icons[playing.Get()] }).ContentTransition(ui.ContentTransition{})
 type ContentTransition struct {
-	Numeric   bool
-	Animation Animation
+	Numeric, Morph bool
+	Animation      Animation
 }
 
-// contentMotion is a text's ContentTransition, and the text it goes from.
+// contentMotion is an element's ContentTransition, and what it goes from.
 type contentMotion struct {
 	t ContentTransition
 	// old is the layout of the text going, and oldText its text; changed
@@ -34,28 +53,109 @@ type contentMotion struct {
 	changedNew       []bool
 	down             bool
 	numeric          bool
+	// morphing says the text morphs, from what morph (a *morphPairs,
+	// morph.go) holds.
+	morphing bool
+	morph    any
+	// oldSrc is the picture going, of an Icon or an Image, oldColor the
+	// color of an icon going, and still says the pictures fade without
+	// moving (less motion).
+	oldSrc   ImageSource
+	oldColor style.Color
+	still    bool
 }
 
-// ContentTransition animates the text of a Text element as it changes.
+// contentNode is an element's ContentTransition, as the engine reaches
+// it: a *contentMotion, whose type and code apps without a
+// ContentTransition do not link.
+type contentNode interface {
+	// changeText starts the transition of text id, whose text goes from
+	// what it showed to s, before it changes.
+	changeText(e *engine, id nodeID, s string)
+	// paintText paints text id changing, v of the way, l its new layout
+	// at (x, y), and reports whether it did.
+	paintText(p *Painter, id nodeID, v float32, l *text.Layout, x, y float32, ts *textStyle) bool
+	// rest lets go of what the content went from.
+	rest()
+	// morphs reports whether the text morphs (Morph); shot returns what
+	// text id shows, for a text of its Match to morph from, reusing prev;
+	// matchFrom has text id morph from shot, and reports whether it does.
+	morphs() bool
+	shot(e *engine, id nodeID, prev any) any
+	matchFrom(e *engine, id nodeID, shot any) bool
+}
+
+// contentSource is the widget of an element whose content may change
+// with a ContentTransition beside texts: an Icon's or an Image's, which
+// takes cm's hooks.
+type contentSource interface{ contentTransition(cm *contentMotion) }
+
+// ContentTransition animates the element's content as it changes, as t
+// says: the text of a Text, Textf or RichText, the SVG of an Icon, the
+// picture of an Image. It does nothing on other elements.
 func (el Element) ContentTransition(t ContentTransition) Element {
-	if id := el.node(); id != 0 && el.c.e.n(id).kind == kindText {
-		e := el.c.e
-		e.x(id).content = &contentMotion{t: t}
-		if e.motion == nil {
-			e.motion = motionCode{}
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	cm := &contentMotion{t: t}
+	if e.n(id).kind != kindText {
+		x := e.ext[id]
+		if x == nil {
+			return el
 		}
+		w, ok := x.widget.(contentSource)
+		if !ok {
+			return el
+		}
+		w.contentTransition(cm)
+	}
+	e.x(id).content = cm
+	if e.motion == nil {
+		e.motion = motionCode{}
 	}
 	return el
 }
 
-// changeContent starts the ContentTransition of id, whose text goes from
-// what it showed to s.
-func (e *engine) changeContent(id nodeID, cm *contentMotion, s string) {
+// startContent starts the content track of id, from 0 to 1.
+func (e *engine) startContent(id nodeID, cm *contentMotion) {
+	m := e.motionOf(id)
+	now := e.clock()
+	t := &track{}
+	t.jump([]float64{0}, now)
+	t.to([]float64{1}, cm.t.Animation, now)
+	m.tracks[propContent] = t
+	e.startMoving(id, m)
+}
+
+// stopContent shows id's content at rest at once.
+func (e *engine) stopContent(id nodeID, cm *contentMotion) {
+	if x := e.ext[id]; x != nil && x.motion != nil && x.motion.tracks[propContent] != nil {
+		x.motion.tracks[propContent] = nil
+		e.markTree(id, dirtyPaint)
+	}
+	cm.rest()
+}
+
+// changes reports whether a change of id's content shows: it showed in
+// the frame before, does not leave, and animations are not disabled.
+func (e *engine) changes(id nodeID) bool {
 	n := e.n(id)
+	return n.laid && n.flags&flagExiting == 0 && !e.instant
+}
+
+func (cm *contentMotion) changeText(e *engine, id nodeID, s string) {
 	old := e.tcache[id].l
-	if !n.laid || old == nil || n.flags&flagExiting != 0 {
+	if !e.changes(id) || old == nil {
+		e.stopContent(id, cm)
 		return
 	}
+	if cm.t.Morph && !e.reduceMotion {
+		e.startMorph(id, cm)
+		return
+	}
+	cm.rest()
 	cm.old, cm.oldText, cm.newText = old, e.texts[id], s
 	cm.numeric = cm.t.Numeric && !e.reduceMotion
 	if cm.numeric {
@@ -64,13 +164,43 @@ func (e *engine) changeContent(id nodeID, cm *contentMotion, s string) {
 		b, errB := strconv.ParseFloat(numberOf(s), 64)
 		cm.down = errA == nil && errB == nil && b < a
 	}
-	m := e.motionOf(id)
-	now := e.clock()
-	t := &track{}
-	t.jump([]float64{0}, now)
-	t.to([]float64{1}, cm.t.Animation, now)
-	m.tracks[propContent] = t
-	e.startMoving(id, m)
+	e.startContent(id, cm)
+}
+
+// changePicture starts the transition of an Icon or an Image, whose
+// source changed from old.
+func (cm *contentMotion) changePicture(e *engine, id nodeID, old ImageSource) {
+	if !e.changes(id) {
+		e.stopContent(id, cm)
+		return
+	}
+	cm.oldSrc, cm.still = old, e.reduceMotion
+	cm.oldColor = e.themeOf(id).Resolve(e.textStyleOf(id).color)
+	e.startContent(id, cm)
+}
+
+func (cm *contentMotion) morphs() bool { return cm.t.Morph }
+
+func (cm *contentMotion) rest() {
+	cm.old, cm.oldSrc = nil, nil
+	if cm.morphing {
+		cm.morphing = false
+		restMorph(cm)
+	}
+}
+
+func (cm *contentMotion) paintText(p *Painter, id nodeID, v float32, l *text.Layout, x, y float32, ts *textStyle) bool {
+	if cm.morphing {
+		p.morph(id, cm, v, l, x, y, ts)
+		return true
+	}
+	if cm.old == nil {
+		return false
+	}
+	n := p.e.n(id)
+	le, _, r, _ := p.e.style(id).edges()
+	p.paintContent(cm, v, l, x, y, Rect{x, y, n.w - le - r, n.h}, ts.color)
+	return true
 }
 
 // numberOf returns the number a text shows: its digits, sign and point.
@@ -136,4 +266,53 @@ func (p *Painter) paintContent(cm *contentMotion, v float32, l *text.Layout, x, 
 		p.glyphs(cm.old, x, y+dir*v*h, c, pick(cm.changedOld, true, 1-v))
 		p.glyphs(l, x, y-dir*(1-v)*h, c, pick(cm.changedNew, true, v))
 	})
+}
+
+// paintIcon paints an icon changing to s, v of the way, in r and c: the
+// old shrinking away as the new grows in, or, with less motion, fading.
+func (cm *contentMotion) paintIcon(p *Painter, v float32, s *SVG, r Rect, c style.Color) {
+	saved, savedXF := p.opacity, p.xf
+	defer func() { p.opacity, p.xf = saved, savedXF }()
+	scaled := func(k float32) {
+		p.xf = savedXF
+		if !cm.still && k != 1 {
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			m := scene.Translation(cx, cy).Mul(scene.Scaling(k, k)).Mul(scene.Translation(-cx, -cy))
+			p.xf = savedXF.Mul(m.Pixels(p.scale))
+		}
+	}
+	if old, ok := cm.oldSrc.(*SVG); ok && old != nil {
+		p.opacity = saved * (1 - v)
+		scaled(1 - 0.5*v)
+		p.Icon(old, r, cm.oldColor)
+	}
+	p.opacity = saved * v
+	scaled(0.5 + 0.5*v)
+	p.Icon(s, r, c)
+}
+
+// paintImage paints a picture changing to src, v of the way, fitted in r
+// as fit says: the old fading out as the new fades in.
+func (cm *contentMotion) paintImage(p *Painter, v float32, src ImageSource, r Rect, fit Fit) {
+	saved := p.opacity
+	defer func() { p.opacity = saved }()
+	if cm.oldSrc != nil {
+		p.opacity = saved * (1 - v)
+		p.Image(cm.oldSrc, r, fit)
+	}
+	p.opacity = saved * v
+	p.Image(src, r, fit)
+}
+
+// contentMoving returns how far the content transition of id has come,
+// and the transition, if it moves.
+func (e *engine) contentMoving(id nodeID) (contentNode, float32, bool) {
+	if e.n(id).flags&flagMoving == 0 {
+		return nil, 0, false
+	}
+	x := e.ext[id]
+	if x == nil || x.content == nil || x.motion == nil || x.motion.tracks[propContent] == nil {
+		return nil, 0, false
+	}
+	return x.content, float32(x.motion.tracks[propContent].value[0]), true
 }

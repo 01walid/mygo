@@ -861,16 +861,12 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
 	ts := e.textStyleOf(id)
+	if cm, v, ok := e.contentMoving(id); ok && cm.paintText(p, id, v, l2, x, y, &ts) {
+		return
+	}
 	if xe := e.ext[id]; xe != nil {
 		if tp, ok := xe.widget.(textPainter); ok {
 			tp.paintText(p, l2, x, y, &ts)
-			return
-		}
-	}
-	if n.flags&flagMoving != 0 {
-		if xe := e.ext[id]; xe.content != nil && xe.motion.tracks[propContent] != nil {
-			v := float32(xe.motion.tracks[propContent].value[0])
-			e.motion.paint(p, xe.content, v, l2, x, y, Rect{x, y, n.w - l - r, n.h}, ts.color)
 			return
 		}
 	}

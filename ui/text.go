@@ -54,7 +54,7 @@ func (e *engine) setText(id nodeID, s string) {
 		return
 	}
 	if x := e.ext[id]; x != nil && x.content != nil && e.texts[id] != s {
-		e.motion.content(e, id, x.content, s)
+		x.content.changeText(e, id, s)
 	}
 	e.texts[id] = s
 	e.tcache[id].ok = false

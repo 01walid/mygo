@@ -16,6 +16,10 @@ type matchRec struct {
 	look  Style
 	frame int
 	fly   bool
+	// text is what a text with a Morph showed (contentCode.shot), for a
+	// text of its Match to morph from: a *morphShot, whose type apps
+	// without a ContentTransition lack.
+	text any
 }
 
 // matchTable is the window's elements with a Match.
@@ -65,7 +69,11 @@ func (e *engine) recordMatches(t *matchTable) {
 			rec = &matchRec{}
 			t.recs[tr.Match] = rec
 		}
-		*rec = matchRec{id: r.id, gen: r.gen, box: e.shownRect(r.id), look: *e.paintStyle(r.id), frame: e.stats.Frames, fly: tr.Fly}
+		var shot any
+		if x := e.ext[r.id]; x != nil && x.content != nil && x.content.morphs() {
+			shot = x.content.shot(e, r.id, rec.text)
+		}
+		*rec = matchRec{id: r.id, gen: r.gen, box: e.shownRect(r.id), look: *e.paintStyle(r.id), frame: e.stats.Frames, fly: tr.Fly, text: shot}
 	}
 	t.nodes = live
 	for k, rec := range t.recs {
@@ -102,6 +110,8 @@ func (e *engine) matched(id nodeID, b *Style, tr *Transition) bool {
 	}
 	m := e.motionOf(id)
 	m.match = &matchState{from: *rec, start: true}
+	// Its text, if it morphs from the other's, is its own now.
+	rec.text = nil
 	e.n(id).flags |= flagEntering
 	look := rec.look
 	look.Pose = b.Pose
@@ -132,6 +142,14 @@ func (e *engine) matchStart(id nodeID, m *motionState, tr *Transition, w, h floa
 	size.jump([]float64{float64(ms.from.box.W), float64(ms.from.box.H)}, now)
 	size.to([]float64{float64(w), float64(h)}, tr.Animation, now)
 	m.tracks[propSize] = size
+	if ms.from.text != nil {
+		// A text with a Morph: its characters move from the other's,
+		// which fade no more as it fades in.
+		if x := e.ext[id]; x != nil && x.content != nil && x.content.matchFrom(e, id, ms.from.text) && tr.Fly {
+			m.tracks[propOpacity] = nil
+		}
+		ms.from.text = nil
+	}
 	e.startMoving(id, m)
 	m.show(e.style(id))
 	if tr.ScaleContent {
