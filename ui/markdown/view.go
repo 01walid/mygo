@@ -51,6 +51,14 @@ type Options struct {
 	// A link it leaves empty keeps the view's menu, as do links to
 	// #a-heading and a link whose destination is still coming.
 	LinkMenu func(m *ui.Menu, url string)
+	// Preview, when set, returns what shows while the pointer rests on a
+	// link to dest, a mention's or a reference's included: a function
+	// filling the tip, as ui.TooltipBase's does, or nil for the theme's
+	// tip of the link's title or address alone. It runs as the tip shows,
+	// so it shows what the app has at hand, fetching the rest in the
+	// background. Without it, a link's tip says its title, or its address
+	// where its text is not the address itself.
+	Preview func(dest string) func(tip ui.Element)
 	// LinkIcon, when set, makes an object at the start of a link's text,
 	// from its destination and the size of the text around it in DIPs:
 	// one on the baseline, inside the link, which stays on the line of
@@ -466,6 +474,10 @@ type blockRow struct {
 	built bool
 	para  para
 	dests []string
+	// tips are what the tips of the links say, by span (Options.Preview),
+	// and live whether a link's destination is all there.
+	tips  []string
+	live  []bool
 	spans *ui.Signal[[]ui.Span]
 	// The blocks inside it, and their rows by key.
 	kids   *ui.Signal[[]*blockRow]
@@ -667,7 +679,8 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
 	var p para
-	var dests []string
+	var dests, tips []string
+	var live []bool
 	sb := &st.sb
 	sb.d, sb.th, sb.block = d, &st.th, j
 	sb.fade = st.fade
@@ -689,18 +702,25 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	sb.link = func(sp *ui.Span, in *parser.Inline, dest string) {
 		st.linkSpan(sp, dest)
 		for len(dests) < len(p.spans) {
-			dests = append(dests, "")
+			dests, tips, live = append(dests, ""), append(tips, ""), append(live, false)
 		}
-		dests = append(dests, dest)
+		// What the tip says, which describes the link to assistive
+		// technology: its title, or where it goes when its text does not
+		// say it already.
+		tip := in.Title
+		if tip == "" && !in.Auto && !in.Pending && dest != "" && !strings.HasPrefix(dest, "#") {
+			tip = dest
+		}
+		dests, tips, live = append(dests, dest), append(tips, tip), append(live, !in.Pending && dest != "")
 	}
 	sb.build(&p, base)
 	for len(dests) < len(p.spans) {
-		dests = append(dests, "")
+		dests, tips, live = append(dests, ""), append(tips, ""), append(live, false)
 	}
 	// Objects may draw otherwise with the same size: their text paints
 	// anew.
 	same := r.spans != nil && len(p.objects) == 0 && slices.Equal(dests, r.dests) && slices.EqualFunc(p.spans, r.para.spans, sameSpan)
-	r.para, r.dests = p, dests
+	r.para, r.dests, r.tips, r.live = p, dests, tips, live
 	if r.spans == nil {
 		r.spans = ui.NewSignalFunc[[]ui.Span](p.spans, nil)
 	} else if !same {
@@ -952,6 +972,21 @@ func (st *viewState) text(r *blockRow, s ui.Style) ui.Element {
 			}
 		})
 	}
+	var preview func(k int) func(tip ui.Element)
+	if pv := st.o.Preview; pv != nil {
+		preview = func(k int) func(tip ui.Element) {
+			if k < len(r.live) && r.live[k] {
+				return pv(r.dests[k])
+			}
+			return nil
+		}
+	}
+	el.LinkTooltip(func(k int) string {
+		if k < len(r.tips) {
+			return r.tips[k]
+		}
+		return ""
+	}, preview)
 	if menu := st.o.LinkMenu; menu != nil {
 		el.LinkMenu(func(m *ui.Menu, k int) {
 			if k >= len(r.dests) {

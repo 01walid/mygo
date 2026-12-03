@@ -144,6 +144,8 @@ type textNode struct {
 	// hover is the link the pointer is on, press the one it pressed, fl
 	// the one with the keyboard's focus, -1 for none.
 	hover, press, fl int
+	// tips make the tooltips of the links (LinkTooltip).
+	tips *linkTips
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
@@ -323,6 +325,9 @@ func (tn *textNode) pointerOver(x, y float32) style.Cursor {
 	if k != tn.hover {
 		tn.hover = k
 		tn.e.mark(tn.id, dirtyPaint)
+		if tn.tips != nil && tn.e.tips != nil {
+			tn.e.tips.update()
+		}
 	}
 	if k >= 0 {
 		return style.CursorPointer

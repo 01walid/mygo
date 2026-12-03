@@ -49,7 +49,7 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 		}
 		e.x(id).desc = s
 		e.mark(id, dirtyAccess)
-		if t.shown == id {
+		if t.shown == id && t.link < 0 {
 			t.text.Set(s)
 		}
 	})
@@ -151,7 +151,7 @@ func TooltipBase[V StringValue](anchor Element, text V, fn func(tip Element)) {
 
 // newTips has the window show tooltips.
 func newTips(c *Context) *tipState {
-	t := &tipState{e: c.e, c: c}
+	t := &tipState{e: c.e, c: c, link: -1, waitLink: -1}
 	t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: style.Center, Offset: 6}}
 	t.l.dismiss = func() {
 		t.dismissed = t.shown
@@ -173,6 +173,9 @@ type tipState struct {
 	// shows once the delay is over, and dismissed one whose tip a press
 	// or Escape hid, until the pointer and the focus leave it.
 	shown, waiting, dismissed nodeID
+	// link and waitLink are the link runs of a text whose tips show and
+	// wait (Element.LinkTooltip), -1 for the element's own.
+	link, waitLink int
 	// hidden is when the last tip went.
 	hidden time.Time
 	cancel func()
@@ -195,29 +198,40 @@ func (t *tipState) delay() (time.Duration, time.Duration) {
 	return d, d * 2 / 3
 }
 
-// tipped reports whether id has a tooltip.
-func (t *tipState) tipped(id nodeID) bool {
+// tipped reports whether id has a tooltip, and which of its links' it
+// is, -1 for its own: the link the pointer is on, or with focus, the one
+// with the focus.
+func (t *tipState) tipped(id nodeID, focus bool) (bool, int) {
 	if id == 0 || t.e.n(id).flags&flagTip == 0 {
-		return false
+		return false, -1
 	}
 	x := t.e.ext[id]
-	return x != nil && (x.desc != "" || x.tipCut && t.e.truncated(id))
+	if x == nil {
+		return false, -1
+	}
+	if tn, ok := x.widget.(*textNode); ok && tn.tips != nil {
+		if k := tn.tipLink(focus); k >= 0 {
+			return true, k
+		}
+	}
+	return x.desc != "" || x.tipCut && t.e.truncated(id), -1
 }
 
 func (t *tipState) update() {
 	e := t.e
 	now := e.clock()
 	var hover nodeID
+	hoverLink, focusLink := -1, -1
 	e.chain(e.hovered, func(a nodeID) bool {
-		if t.tipped(a) {
-			hover = a
+		if ok, k := t.tipped(a, false); ok {
+			hover, hoverLink = a, k
 			return true
 		}
 		return false
 	})
 	var focus nodeID
-	if e.focusVisible && t.tipped(e.focused) && e.n(e.focused).flags&flagDisabled == 0 {
-		focus = e.focused
+	if ok, k := t.tipped(e.focused, true); ok && e.focusVisible && e.n(e.focused).flags&flagDisabled == 0 {
+		focus, focusLink = e.focused, k
 	}
 	if hover != t.hover {
 		t.hover, t.hoverSince = hover, now
@@ -235,14 +249,15 @@ func (t *tipState) update() {
 		focus = 0
 	}
 	var want nodeID
+	link := -1
 	now0 := false
 	switch {
 	case focus != 0 && (hover == 0 || !t.focusSince.Before(t.hoverSince)):
-		want, now0 = focus, true
+		want, link, now0 = focus, focusLink, true
 	case hover != 0:
-		want = hover
+		want, link = hover, hoverLink
 	}
-	if want == t.shown || want != 0 && want == t.waiting {
+	if want == t.shown && link == t.link || want != 0 && want == t.waiting && link == t.waitLink {
 		return
 	}
 	delay, warmFor := t.delay()
@@ -252,15 +267,15 @@ func (t *tipState) update() {
 		return
 	}
 	if now0 || warm || delay == 0 {
-		t.show(want)
+		t.show(want, link)
 		return
 	}
-	t.waiting = want
+	t.waiting, t.waitLink = want, link
 	t.cancel = e.schedule(delay, func() {
 		t.cancel = nil
-		if t.waiting == want {
+		if t.waiting == want && t.waitLink == link {
 			t.waiting = 0
-			t.show(want)
+			t.show(want, link)
 		}
 	})
 }
@@ -272,24 +287,30 @@ func (t *tipState) pressed() {
 	t.hide()
 }
 
-// show shows the tip of id.
-func (t *tipState) show(id nodeID) {
+// show shows the tip of id, or of its link run link.
+func (t *tipState) show(id nodeID, link int) {
 	e := t.e
 	if !e.alive(id, e.n(id).gen) {
 		return
 	}
-	t.shown = id
+	t.shown, t.link = id, link
 	t.l.anchor = id
 	if t.text == nil {
 		t.text = NewSignal("")
 	}
-	if s := e.ext[id].desc; s != "" {
+	look := t.looks[id]
+	if tn, ok := e.ext[id].widget.(*textNode); ok && link >= 0 {
+		// By the link's first line, which it describes.
+		s, fill, box := tn.linkTip(link)
+		t.l.anchor, t.l.at = 0, box
+		t.text.Set(s)
+		look = fill
+	} else if s := e.ext[id].desc; s != "" {
 		t.text.Set(s)
 	} else {
 		t.text.Set(e.fullText(id))
 	}
 	c := t.c
-	look := t.looks[id]
 	c.pushLayer(&t.l, func(tip Element) {
 		if look != nil {
 			tip.Role(RoleTooltip)
@@ -314,7 +335,7 @@ func (t *tipState) hide() {
 	}
 	t.waiting = 0
 	if t.shown != 0 {
-		t.shown = 0
+		t.shown, t.link = 0, -1
 		t.hidden = t.e.clock()
 		t.e.popLayer(&t.l)
 	}
