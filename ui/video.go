@@ -344,8 +344,14 @@ func videosOf(e *engine) *[]*VideoPlayer {
 	return vs
 }
 
-// out reports whether nothing of the window e shows.
+// out reports whether nothing of the window e shows, as WindowHidden
+// says once a video made it: as the events that change it told. The
+// surface may report a window out of sight until it is on screen, with
+// no event as it comes into sight, which would have the video wait.
 func (e *engine) out() bool {
+	if s, ok := e.hiddenSig.(*reactive.Signal[bool]); ok {
+		return s.Peek()
+	}
 	h, ok := e.host.(windowStateHost)
 	return ok && h.occluded()
 }
@@ -784,7 +790,7 @@ func (p *VideoPlayer) Close() {
 // where resume says.
 func (p *VideoPlayer) start() {
 	if p.done != nil {
-		<-p.done
+		waitGraph(p.done)
 	}
 	frames, done, stop := make(chan videoFrame, videoAhead), make(chan struct{}), make(chan struct{})
 	p.frames, p.done, p.stop = frames, done, stop
@@ -798,7 +804,10 @@ func (p *VideoPlayer) stopRun() {
 		close(p.stop)
 	}
 	if p.done != nil {
-		<-p.done
+		// A composition's frames, as plugins/render's player decodes
+		// them, are made on the main thread (Recorder): it makes the one
+		// being decoded meanwhile.
+		waitGraph(p.done)
 	}
 	p.frames, p.done, p.stop = nil, nil, nil
 	p.dec.waiting.Store(false)
@@ -1025,14 +1034,14 @@ func videoDuration(d time.Duration) time.Duration {
 // thread.
 func (b *Bitmap) Update(img image.Image) {
 	s := scene.NewImage(img)
-	b.remake, b.source = nil, nil // its pixels are its own from now on
+	b.keepPixels() // its pixels are its own from now on
 	if s.W == b.img.W && s.H == b.img.H && b.img.Surface == nil && b.img.Scene == nil {
 		b.img.Pix = s.Pix
-		b.img.Restore, b.img.Dropped = nil, nil
 		b.img.Changed()
 	} else {
 		b.img = s
 		b.w, b.h = s.W, s.H
+		b.levels = nil
 	}
 	b.repaint()
 }
@@ -1042,11 +1051,11 @@ func (b *Bitmap) Update(img image.Image) {
 // that need pixels convert it (Picture.RGBA), into a buffer the bitmap
 // keeps for the next frame.
 func (b *Bitmap) showPicture(pic media.Picture) {
-	b.remake, b.source = nil, nil
+	b.keepPixels()
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)
-		b.img, b.w, b.h = img, pic.W, pic.H
+		b.img, b.w, b.h, b.levels = img, pic.W, pic.H, nil
 	}
 	img.Surface = pic.Surface
 	if img.Pix != nil {

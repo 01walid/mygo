@@ -61,7 +61,7 @@ ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
 - `IgnoreInput(v)` 让指针和键盘越过元素及其内部的元素，它们仍会显示，也仍会被读出：例如只在指针悬停于行上时才显示的删除按钮。同时设置 `AccessHidden` 时，它们完全惰性。
 - `AccessDisabled(v)` 告诉辅助技术元素及其内部的元素不可用，与 HTML 的 `aria-disabled` 相同，但它们仍接收焦点和指针：例如表单无效时的提交按钮，它的 `Tooltip` 说明原因。
 - `AccessSelected(v)` 表示选项、标签页、行或单元格已被选中，但不把它显示为 `Checked`；在选项上，它取代 `Checked`。行或单元格这样表示时，它们所在的表格或网格就是选择它们的容器，如同 ARIA 的 grid 持有其单元格的 `aria-selected`。
-- `PositionInSet(pos, size)` 给出元素在整个集合中的位置，用于只创建可见条目的列表（“第 12 项，共 50 项”）。
+- `PositionInSet(pos, size)` 给出元素在整个集合中的位置，用于只创建可见条目的列表（“第 12 项，共 50 项”）。列表框的选项、菜单的菜单项和标签列表的标签没有设置时，会像浏览器那样在同类的兄弟元素中计数。
 - `Controls(target)` 指明元素所控制的元素，例如展开按钮所控制的区域；屏幕阅读器会提示用户跳转过去。
 - `Lang(tag)` 设置元素内部文本的语言，是一个 BCP 47 标签，文本栈会按这种语言绘制文本，例如把日语的汉字与中文区分开。
 - `LabelledBy(label)` 用另一个元素为元素命名，例如表单中输入框旁的标签；`Description(text)` 和 `DescribedBy(desc)` 给出名称之外的说明，例如名称之后读出的帮助文本。

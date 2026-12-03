@@ -105,26 +105,35 @@ func chartScale(vs []float64) chart.Linear {
 	return chart.NewLinear(0, hi).Nice(4)
 }
 
-// The plots are made anew as their scales change, when new data needs
-// other ticks; their bars follow the data within a scale, moving to their
-// new heights.
+// The bars' scale moves to new data's as the bars, bound to the scale it
+// heads for, move with a Transition of the same length; its grid lines and
+// the labels of its axis slide along.
 
 func chartBars(d *chartData) {
 	x := chart.NewBand(chartMonths...).Padding(0.35, 0.2)
-	y := ui.NewMemoFunc(func() chart.Linear { return chartScale(d.search.Get()) }, nil)
-	hi := ui.NewMemo(func() float64 { return y.Get().Ticks(4)[len(y.Get().Ticks(4))-1].Value })
-	ui.Dynamic(func() {
-		hi.Get()
-		y := ui.Untrack(y.Peek)
-		ticks := y.Ticks(4)
-		chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(), Gap: 6}, func(area ui.Element) {
-			chartGrid(area, ticks)
-			for i := range chartMonths {
-				ui.Box().Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, d.search.Get()[i])).With(barStyle) }).
-					Tooltip(func() string { return fmt.Sprintf("%s: %.0f visits", chartMonths[i], d.search.Get()[i]) })
+	y := chart.AnimateLinear(func() chart.Linear { return chartScale(d.search.Get()) }, barMove.Animation)
+	axes := chart.Axes{Label: chartLabel(), Gap: 6, Ticks: func(side chart.Side) []chart.Tick {
+		switch side {
+		case chart.Left:
+			return y.Ticks(4)
+		case chart.Bottom:
+			return x.Ticks()
+		}
+		return nil
+	}}
+	chart.Plot(axes, func(area ui.Element) {
+		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			for _, tick := range y.Ticks(4) {
+				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
 			}
-		}).Label("Visits by month").Style(plotStyle)
-	})
+		})
+		for i := range chartMonths {
+			ui.Box().Style(func() ui.Style {
+				return chart.RectStyle(x.Band(i), y.Target().Span(0, d.search.Get()[i])).With(barStyle)
+			}).
+				Tooltip(func() string { return fmt.Sprintf("%s: %.0f visits", chartMonths[i], d.search.Get()[i]) })
+		}
+	}).Label("Visits by month").Style(plotStyle)
 }
 
 func chartLine(d *chartData) {

@@ -78,6 +78,12 @@ type Conn struct {
 	// Post runs fn on the main thread soon, unless the window has closed;
 	// it is safe from any goroutine.
 	Post func(fn func())
+	// PostMain runs fn on the main thread soon, whatever window shows,
+	// and reports false once the app has quit, which drops it;
+	// IsMainThread reports whether the caller runs on the main thread.
+	// Both are safe from any goroutine.
+	PostMain     func(fn func()) bool
+	IsMainThread func() bool
 	// Ready tells that the content presented its first frame: the window
 	// is ready to show (Window.OnReadyToShow).
 	Ready func()

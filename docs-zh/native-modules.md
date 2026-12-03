@@ -731,7 +731,7 @@ func read(buf: NativeBuffer) throws -> Int {
 
 ### 纹理
 
-`*native.Texture` 是 GPU 上的一张图像，实现向其中绘制，原生 UI 显示它，全程不经过 CPU 复制：它是 `ui.ImageSource`，如同 `*ui.Bitmap` 一样。（在 MyGo 1.0 中它还不是：保留式引擎的 `ui.Image` 在纹理移植完成之前不显示纹理，所以下面的代码在 1.0 下无法构建。）
+`*native.Texture` 是 GPU 上的一张图像，实现向其中绘制，原生 UI 显示它，全程不经过 CPU 复制：它是 `ui.ImageSource`，如同 `*ui.Bitmap` 一样。
 
 ```go
 type Frames interface {
@@ -764,7 +764,7 @@ func (a *app) view() {
 }
 ```
 
-Swift 提交的内容会在窗口的下一帧显示，应用无需调用 `Invalidate`。原生 UI 会保留当前显示的绘制表面，并将 GPU 尚可能读取的表面标记为使用中（`IOSurfaceIncrementUseCount`）。直到没有任何帧使用某个表面，像素缓冲区池才会再次将它交给实现；因此每一帧都应从池中取缓冲区绘制，不要反复写入同一个缓冲区。`displayLink` 的回调会收到该帧显示时的主机时间，单位为秒，与 `CACurrentMediaTime` 使用同一时间基准；`invalidate()` 会停止回调。与[视图](#视图)不同，纹理由原生 UI 自己绘制：它可以像其他图像一样被覆盖、裁剪、缩放、旋转和淡出，也可以由[着色器](ui/shaders.md)绘制。
+Swift 提交的内容会在窗口的下一帧显示，只重绘显示该纹理的 Image，不重绘其他内容。原生 UI 会保留当前显示的绘制表面，并将 GPU 尚可能读取的表面标记为使用中（`IOSurfaceIncrementUseCount`）。直到没有任何帧使用某个表面，像素缓冲区池才会再次将它交给实现；因此每一帧都应从池中取缓冲区绘制，不要反复写入同一个缓冲区。`displayLink` 的回调会收到该帧显示时的主机时间，单位为秒，与 `CACurrentMediaTime` 使用同一时间基准；`invalidate()` 会停止回调。与[视图](#视图)不同，纹理由原生 UI 自己绘制：它可以像其他图像一样被覆盖、裁剪、缩放、旋转和淡出，也可以由[着色器](ui/shaders.md)绘制。
 
 ## 依赖
 

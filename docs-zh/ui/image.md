@@ -15,7 +15,18 @@ ui.Image(logo).Fit(ui.Contain).Style(ui.Style{Width: 64, Height: 64})
 
 ## 位图
 
-`ui.NewBitmap` 从 `image.Image` 创建位图，`ui.DecodeBitmap` 解码 PNG、JPEG 或 GIF（取第一帧）。位图只需在视图之外创建一次：转换图像有开销，而且只要你还在使用位图，MyGo 就会把它保留在 GPU 上。`Size` 返回它的像素尺寸。
+`ui.NewBitmap` 从 `image.Image` 创建位图，`ui.DecodeBitmap` 解码 PNG、JPEG 或 GIF（取第一帧），并按照片的 EXIF 方向把它们摆正。位图只需在视图之外创建一次：转换图像有开销，而且只要你还在使用位图，MyGo 就会把它保留在 GPU 上。`Size` 返回它的像素尺寸。
+
+应用导入 WebP 和 BMP 的解码器后，也能解码这两种格式；不显示它们的应用不会把解码器打包进二进制文件：`DecodeBitmap` 解码在 `image` 包中注册过的格式。
+
+```go
+import (
+	_ "golang.org/x/image/bmp"  // ui.DecodeBitmap decodes BMP
+	_ "golang.org/x/image/webp" // and WebP
+)
+```
+
+位图显示得比其像素小很多时（例如缩略图中的照片），会从它一再减半的副本绘制，这些副本在它第一次显示得那么小时生成：和原尺寸时一样平滑；如果 GPU 直接对整幅图片采样，只会取到部分像素，画面会闪烁。对于缩略图列表，`ui.DecodeBitmapScaled(data, maxSide)` 只保留缩略图那么多的像素。位图显示过一次后，`ReleasePixels` 会释放它在内存中的像素（GPU 仍保留着它们），需要时再重新生成（见[绘制](drawing.md)）。
 
 `Update` 在位图中显示另一幅图片，用于像视频那样变化的位图。尺寸相同时，它复用位图的纹理，并在下一帧重绘每个显示它的 `Image`，不运行绑定，也不重新布局。由 `image.NewRGBA` 创建的 `*image.RGBA` 会被直接采用而不复制：在下一次 `Update` 之前不要改动它的像素。在主线程上调用 `Update`；在 goroutine 中，通过 `Context.Post`（或 `Window.Update`）投递它：
 
@@ -39,6 +50,17 @@ if err != nil {
 }
 tiles.Pixelated()
 ui.Image(tiles).Style(ui.Style{Width: 64, Height: 64}) // 16×16 pixels, each 4×4
+```
+
+## 纹理
+
+`ui.Image` 也能显示 `*native.Texture`：[原生模块](../native-modules.md#纹理)在 GPU 上向其中绘制的图像，例如视频的帧。窗口显示模块呈现的每一帧，不经过 CPU 复制，只重绘这个 `Image`，不重绘其他内容。纹理的尺寸是它最后一帧的尺寸，第一帧之前没有尺寸，所以用样式设置它的 `Image` 的尺寸：
+
+```go
+tex := native.NewTexture()
+sub := player.Attach(tex)
+
+ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
 ```
 
 ## 适应
@@ -83,7 +105,7 @@ if missing := svg.Unsupported(); len(missing) > 0 {
 }
 ```
 
-`SVG.Image(w, h, current)` 在窗口之外把 SVG 绘制为 `*image.RGBA`，例如用作菜单图标。在 `Draw` 回调中，`Painter.Image` 绘制位图或 SVG，`Painter.ImageRegion` 绘制位图中的一个矩形区域，可选 `ui.ImageOptions{FlipX, FlipY, Tint}`。
+`SVG.Image(w, h, current)` 在窗口之外把 SVG 绘制为 `*image.RGBA`，例如用作菜单图标。在 `Draw` 回调中，`Painter.Image` 绘制位图、SVG 或纹理，`Painter.ImageRegion` 绘制位图中的一个矩形区域，可选 `ui.ImageOptions{FlipX, FlipY, Tint}`。
 
 ## 来自网络的图片
 

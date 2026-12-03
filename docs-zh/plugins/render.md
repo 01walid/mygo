@@ -116,6 +116,20 @@ f.Audio(music, render.AudioOptions{
 
 `Options{Encoder: render.FFmpeg}` 改用 ffmpeg 编码（`Options.FFmpeg` 指定它，默认是 `PATH` 中的 `ffmpeg`）：任意编解码器写入任意容器。帧通过管道传给它；绘制仍由 MyGo 完成。H.264 在未设置 `Bitrate` 时使用 libx264 的 CRF 18。
 
+## 预览
+
+`render.NewPlayer(comp)` 返回合成的 `ui.VideoPlayer`，供 `ui.Video` 在制作视频的同时在窗口中显示：它的帧就是视频的帧，到期时在 CPU 上绘制；跳转时会构建目标帧之前的各帧，但不绘制它们。它不播放声音。合成的视图与窗口共享信号图，所以它的帧在主线程上构建，与窗口的帧轮流进行，并在播放器的 goroutine 上绘制。
+
+```go
+player, err := render.NewPlayer(comp)
+if err != nil {
+	log.Fatal(err)
+}
+ui.Video(player).Style(ui.Style{Width: s.Fill})
+```
+
+`go run ./examples/render -preview` 显示它，并带有暂停和跳转的控件。
+
 ## 速度
 
 一个包含 24 张卡片、带阴影、渐变和文字的仪表盘，1920×1080、每秒 60 帧，在 Apple M5 上用 Metal 和硬件编码器以每秒 242 帧的速度渲染，每帧使用 1.7 毫秒 CPU 时间（包括构建）：0.4 个核心。CPU 渲染器用全部核心以每秒 167 帧制作同一个视频，每帧 34 毫秒 CPU 时间。

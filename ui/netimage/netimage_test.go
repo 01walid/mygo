@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -224,6 +225,43 @@ func TestScales(t *testing.T) {
 	b := get(t, m, s.URL, 100).(*ui.Bitmap)
 	if w, h := b.Size(); w != 100 || h != 50 {
 		t.Errorf("scaled to %d×%d", w, h)
+	}
+}
+
+// A photo stored on its side, as cameras store them, shows upright, as its
+// EXIF orientation says, and scaled.
+func TestTurnsPhotosUpright(t *testing.T) {
+	// 40×20 as stored, red on the left: turned 90° clockwise (6), 20×40
+	// with red at the top.
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for y := range 20 {
+		for x := range 40 {
+			c := color.RGBA{255, 0, 0, 255}
+			if x >= 20 {
+				c = color.RGBA{0, 0, 255, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	// An APP1 segment of EXIF data saying 6, big-endian.
+	tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0}
+	app1 := append([]byte("Exif\x00\x00"), tiff...)
+	seg := append([]byte{0xff, 0xe1, byte((2 + len(app1)) >> 8), byte(2 + len(app1))}, app1...)
+	data := append(append(append([]byte{}, buf.Bytes()[:2]...), seg...), buf.Bytes()[2:]...)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) }))
+	defer s.Close()
+	m, _ := testCache(t)
+	b := get(t, m, s.URL, 20).(*ui.Bitmap)
+	if w, h := b.Size(); w != 10 || h != 20 {
+		t.Fatalf("upright and scaled to %d×%d", w, h)
+	}
+	shot := ui.NewTester(func() { ui.Image(b) }, 10, 20).Image()
+	if top, bottom := shot.RGBAAt(5, 2), shot.RGBAAt(5, 17); top.R < 200 || top.B > 60 || bottom.B < 200 || bottom.R > 60 {
+		t.Errorf("top %v, bottom %v", top, bottom)
 	}
 }
 

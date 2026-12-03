@@ -996,9 +996,7 @@ stream of buffers allocates none once it runs.
 
 A `*native.Texture` is an image on the GPU that the implementation draws
 into and native UI shows, with no copy through the CPU: it is a
-`ui.ImageSource`, as a `*ui.Bitmap` is. (In MyGo 1.0 it is not one yet:
-the retained engine's `ui.Image` does not show textures until their port
-is done, so the code below does not build with 1.0.)
+`ui.ImageSource`, as a `*ui.Bitmap` is.
 
 ```go
 type Frames interface {
@@ -1034,9 +1032,9 @@ func (a *app) view() {
 }
 ```
 
-The window shows what Swift presents in its next frame, without the app
-calling `Invalidate`. Native UI holds the surface it shows, and those
-frames on the GPU may still read, in use (`IOSurfaceIncrementUseCount`):
+The window shows what Swift presents in its next frame, painting the
+Images showing the texture again and nothing else. Native UI holds the
+surface it shows, and those frames on the GPU may still read, in use (`IOSurfaceIncrementUseCount`):
 a pool of pixel buffers gives a surface to the implementation again only
 once no frame shows it, so draw each frame into a buffer of a pool rather
 than into one again and again. `displayLink`'s callback gets the host

@@ -48,6 +48,12 @@ const (
 // a scale's Ticks, or ticks of your own.
 type Axes struct {
 	Left, Right, Top, Bottom []Tick
+	// Ticks, when set, gives the ticks of each side in place of Left,
+	// Right, Top and Bottom, in a binding: as what it reads changes, the
+	// plot makes the axes whose ticks changed again, while its area and
+	// the marks in it stay, so that they move as their bindings and
+	// Transitions say, as with a scale that AnimateLinear moves.
+	Ticks func(side Side) []Tick
 	// Label makes the label of a tick on a side, centered on the tick;
 	// nil shows its Label as text on one line. Labels of the top and
 	// bottom axes are as high as their first.
@@ -69,60 +75,61 @@ type Axes struct {
 //		})
 //	}).Style(ui.Style{Height: s.Px(160)})
 //
+// The plot is a grid of three columns and three rows: its area is the
+// middle cell, the left and right axes the columns beside it, as wide as
+// their labels, and the top and bottom axes the rows above and below it,
+// as high as theirs.
+//
 // Name the plot's area for assistive technology with Label.
 func Plot(axes Axes, build func(area ui.Element)) ui.Element {
-	label, ghostLabel := axes.Label, axes.Label
+	label := axes.Label
 	if label == nil {
 		label = func(_ Side, t Tick) { ui.Text(t.Label).Style(ui.Style{NoWrap: true}) }
-		// A line of the labels' text, without words to read.
-		ghostLabel = func(Side, Tick) { ui.Text("\u00a0").Style(ui.Style{NoWrap: true}) }
 	}
-	// A row of the left axis, the middle and the right axis. The axes'
-	// columns leave room above and below them as high as the top and
-	// bottom axes, with a ghost of their first label.
-	root := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Align: style.Stretch, Gap: axes.Gap})
-	root.Children(func() { plotRow(axes, label, ghostLabel, build) })
+	root := ui.Box().BaseStyle(plotGrid)
+	root.Children(func() {
+		area := ui.Box().BaseStyle(plotArea)
+		area.Children(func() { build(area) })
+		for side, ticks := range [...][]Tick{Left: axes.Left, Right: axes.Right, Top: axes.Top, Bottom: axes.Bottom} {
+			side := Side(side)
+			if axes.Ticks == nil {
+				if len(ticks) > 0 {
+					axis(side, ticks, label).Style(axisCell(side, axes.Gap))
+				}
+				continue
+			}
+			ticks := ui.NewMemoFunc(func() []Tick { return axes.Ticks(side) }, slices.Equal)
+			ui.Dynamic(func() {
+				if t := ticks.Get(); len(t) > 0 {
+					axis(side, t, label).Style(axisCell(side, axes.Gap))
+				}
+			})
+		}
+	})
 	return root
 }
 
-// plotRow makes the axes and the area of a plot.
-func plotRow(axes Axes, label, ghostLabel func(Side, Tick), build func(area ui.Element)) {
-	gap := axes.Gap
-	side := func(s Side, ticks []Tick) {
-		ui.Column().Style(ui.Style{Gap: gap}).Children(func() {
-			ghost(axes.Top, Top, ghostLabel)
-			axis(s, ticks, label).Style(ui.Style{Grow: 1})
-			ghost(axes.Bottom, Bottom, ghostLabel)
-		})
+var (
+	// plotGrid is a plot's grid: the area in the middle, the axes
+	// around it, each as wide or high as its labels.
+	plotGrid = ui.Style{
+		Columns: style.Tracks(style.FitContent(), style.Fr(1), style.FitContent()),
+		Rows:    style.Tracks(style.FitContent(), style.Fr(1), style.FitContent()),
 	}
-	if len(axes.Left) > 0 {
-		side(Left, axes.Left)
-	}
-	ui.Column().Style(ui.Style{Grow: 1, Gap: gap, MinWidth: style.Px(0)}).Children(func() {
-		if len(axes.Top) > 0 {
-			axis(Top, axes.Top, label)
-		}
-		area := ui.Box().BaseStyle(ui.Style{Grow: 1, MinHeight: style.Px(0)})
-		area.Children(func() { build(area) })
-		if len(axes.Bottom) > 0 {
-			axis(Bottom, axes.Bottom, label)
-		}
-	})
-	if len(axes.Right) > 0 {
-		side(Right, axes.Right)
-	}
-}
+	plotArea = ui.Style{ColumnStart: 2, RowStart: 2, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+)
 
-// ghost makes the room a top or bottom axis takes beside the left and
-// right ones: an invisible copy of its first label, or of a line of text
-// for labels of text.
-func ghost(ticks []Tick, s Side, label func(Side, Tick)) {
-	if len(ticks) == 0 {
-		return
+// axisCell places the axis of a side in its cell, gap clear of the area.
+func axisCell(side Side, gap float32) ui.Style {
+	switch side {
+	case Left:
+		return ui.Style{ColumnStart: 1, RowStart: 2, Padding: style.Pad(0, gap, 0, 0)}
+	case Right:
+		return ui.Style{ColumnStart: 3, RowStart: 2, Padding: style.Pad(0, 0, 0, gap)}
+	case Top:
+		return ui.Style{ColumnStart: 2, RowStart: 1, Padding: style.Pad(0, 0, gap, 0)}
 	}
-	ui.Column().Style(ui.Style{Width: style.Px(0), Opacity: style.Frac(0)}).Children(func() {
-		label(s, ticks[0])
-	})
+	return ui.Style{ColumnStart: 2, RowStart: 3, Padding: style.Pad(gap, 0, 0, 0)}
 }
 
 // axis lays out the labels of ticks along a side of the plot: each in a

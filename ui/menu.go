@@ -907,7 +907,7 @@ func (dm *drawnMenu) icon(it *MenuItem, sel *Selector[int], i int) {
 		if ic.Template {
 			o.Tint = e.textStyleOf(id).color
 		}
-		w, h := b.imageSize()
+		w, h := float32(b.w), float32(b.h)
 		p.ImageRegion(b, Rect{0, 0, w, h}, fitIn(r, w, h, Contain), o)
 	})
 }

@@ -444,6 +444,30 @@ func TestVideoHeldOutOfSight(t *testing.T) {
 	}
 }
 
+// A window's surface may report it out of sight until it is on screen,
+// with no event as it comes into sight (macOS's occlusion state as a
+// window first shows): a video goes by the events, and plays.
+func TestVideoPlaysAsSurfaceReportsOutOfSightFirst(t *testing.T) {
+	p := newVideo(t, videoRed, videoGreen, videoBlue)
+	visible := NewSignal(false)
+	var plat *testPlatform
+	tt := newTesterWith(func(h *testHost) { plat = &h.plat }, func() {
+		// In sight, as the window is before it shows.
+		Current().WindowHidden()
+		plat.hidden = true // the surface says out of sight, with no event
+		Show(visible, func() {
+			Video(p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
+		})
+	}, 40, 40)
+	visible.Set(true)
+	tt.Frame()
+	decodedAhead(t, p, 1)
+	tt.Advance(100 * time.Millisecond)
+	if got := tt.Image().RGBAAt(8, 8); got != videoGreen {
+		t.Errorf("after 100 ms: %v", got)
+	}
+}
+
 // A video two windows show moves on through the other as one closes, and
 // through one in sight before one out of it.
 func TestVideoAnyWindow(t *testing.T) {

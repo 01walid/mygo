@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -129,5 +130,88 @@ func TestCombobox(t *testing.T) {
 	ed := tt.e.ext[tt.find("Font")].widget.(*textEdit)
 	if ed.value.Peek() != "Times" {
 		t.Errorf("the field shows %q after it lost the focus", ed.value.Peek())
+	}
+}
+
+// TestComboboxAccessibility checks what assistive technology reads of a
+// combobox: a combo box, expanded with its value, its options a list box
+// of selectable items, and the option the arrows are on as the focus,
+// chosen, and where it is among them.
+func TestComboboxAccessibility(t *testing.T) {
+	font := NewSignal("Arial")
+	fonts := []string{"Arial", "Helvetica", "Times", "Courier", "Comic Sans"}
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			Combobox(font, fonts).Label("Font")
+		})
+	}, 400, 400)
+	tt.UseScreenReader()
+	tt.Focus("Font")
+	tt.Key(0, KeyDown) // the options, on Arial
+	tt.Key(0, KeyDown)
+	tree := tt.Access()
+	var cb, list, focus platform.AccessNode
+	for _, n := range tree.Nodes {
+		switch {
+		case n.Role == platform.RoleComboBox:
+			cb = n
+		case n.Role == platform.RoleList:
+			list = n
+		}
+		if n.ID == tree.Focus {
+			focus = n
+		}
+	}
+	if cb.Label != "Font" || cb.States&platform.AccessExpanded == 0 || cb.Value != "Arial" || !slices.Contains(cb.Controls, list.ID) {
+		t.Errorf("the combobox: %+v", cb)
+	}
+	if list.States&platform.AccessSelectable == 0 {
+		t.Errorf("the options: %+v", list)
+	}
+	if focus.Role != platform.RoleListItem || focus.Label != "Helvetica" || focus.PosInSet != 2 || focus.SetSize != 5 ||
+		focus.States&platform.AccessSelected == 0 {
+		t.Errorf("the focus is on %+v", focus)
+	}
+	// Typing narrows the options, and the places follow.
+	tt.Key(Cmd, KeyA)
+	tt.Type("co")
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyDown)
+	tree = tt.Access()
+	for _, n := range tree.Nodes {
+		if n.ID == tree.Focus && (n.Label != "Comic Sans" || n.PosInSet != 2 || n.SetSize != 2) {
+			t.Errorf("with co typed, the focus is on %+v", n)
+		}
+	}
+}
+
+// TestPositionsInSets checks that menu items and tabs say where they are
+// among theirs, where the app gave no PositionInSet, and that an app's
+// own places win.
+func TestPositionsInSets(t *testing.T) {
+	open := NewSignal(true)
+	tab := NewSignal(0)
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+			Tabs(tab, "General", "Advanced", "About").Label("Settings")
+			m := MenuBase(open)
+			m.Trigger.Label("Actions").Children(func() { Text("⋯") })
+			m.Popup(func(panel Element) {
+				for _, a := range []string{"Copy", "Cut"} {
+					m.Item().Label(a).Children(func() { Text(a) })
+				}
+				m.Separator()
+				m.Item().Label("Paste").PositionInSet(7, 9).Children(func() { Text("Paste") })
+			})
+		})
+	}, 400, 400)
+	tt.UseScreenReader()
+	for _, w := range []struct {
+		label     string
+		pos, size int
+	}{{"General", 1, 3}, {"About", 3, 3}, {"Copy", 1, 3}, {"Cut", 2, 3}, {"Paste", 7, 9}} {
+		if n, _ := accessNodeOf(tt, w.label); n.PosInSet != w.pos || n.SetSize != w.size {
+			t.Errorf("%s is %d of %d, not %d of %d", w.label, n.PosInSet, n.SetSize, w.pos, w.size)
+		}
 	}
 }

@@ -3,7 +3,8 @@
 // with Apple's NaturalLanguage framework, tells the language and the
 // sentences of the text typed; package places in modules/places shows a
 // map of MapKit, a view of the platform, in the window, and the system's
-// share menu.
+// share menu; package motion in modules/motion draws into a texture on
+// the GPU, which the window shows as any image.
 //
 //	go run ./cmd/mygo dev examples/native-module
 //
@@ -20,7 +21,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/examples/native-module/modules/language"
+	"github.com/egoist/mygo/examples/native-module/modules/motion"
 	"github.com/egoist/mygo/examples/native-module/modules/places"
+	"github.com/egoist/mygo/native"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -36,6 +39,11 @@ type app struct {
 	sharing places.Sharing
 	center  *ui.Signal[places.Place]
 	moved   io.Closer
+
+	// A texture the motion module draws into on the GPU, which the view
+	// shows as any image.
+	hues     *native.Texture
+	animated io.Closer
 }
 
 var (
@@ -45,6 +53,8 @@ var (
 	coords  = ui.Style{Position: s.Absolute, Right: 8, Bottom: 8, Padding: s.Pad(8), Background: s.Palette.Surface, Radius: 6}
 	muted   = ui.Style{TextColor: s.Palette.TextMuted}
 	bold    = ui.Style{FontWeight: s.Bold}
+	disc    = ui.Style{Width: 160, Height: 160}
+	gpu     = ui.Style{Position: s.Absolute, Left: 62, Top: 68, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
 )
 
 func (a *app) view() {
@@ -87,6 +97,12 @@ func (a *app) visit(p places.Place, span float64, greeting string) {
 // analysis shows the text typed, its language and its sentences, made
 // again as the text changes.
 func (a *app) analysis() {
+	if a.hues != nil {
+		ui.Box().Style(disc).Children(func() {
+			ui.Image(a.hues).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 80})
+			ui.Text("GPU").Style(gpu)
+		})
+	}
 	ui.TextArea(a.text).Placeholder("Type in any language…").Style(ui.Style{Height: s.Px(120)})
 	if a.err != nil {
 		ui.Text(a.err.Error()).Style(muted)
@@ -121,6 +137,10 @@ func main() {
 	}
 	// errors.ErrUnsupported where a module has no implementation.
 	a.analyzer, a.err = language.NewAnalyzer()
+	if anim, err := motion.NewAnimation(); err == nil {
+		a.hues = native.NewTexture()
+		a.animated = anim.Attach(a.hues, 320)
+	}
 	mygo.App.WhenReady(func() {
 		// Views are made on the main thread, once the app runs.
 		if m, err := places.NewMap(); err == nil {

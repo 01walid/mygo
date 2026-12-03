@@ -153,6 +153,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	// the window's first event comes, as its first frame does, or on the
 	// main loop's next turn, whichever is first.
 	h.view = v.view
+	if conn.PostMain != nil && conn.IsMainThread != nil && windowsMain.Load() == nil {
+		useMain(&graphHost{post: conn.PostMain, isMain: conn.IsMainThread})
+	}
 	if conn.Post != nil {
 		conn.Post(h.mount)
 	}

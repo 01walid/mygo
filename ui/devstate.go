@@ -8,23 +8,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/mygo/internal/keepstate"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/surface"
 )
 
 // Under mygo dev, a change of the code restarts the app, and Go can't
 // carry a running program across: so each window writes down what it can
 // tell of itself, as it goes, and the next run takes it back as its
-// elements come. How far its scroll containers are scrolled and what its
-// Routers show bring the view back as the developer left it. Elements are
-// known by their place in the tree, the indexes of the children leading
-// to them, and the locations of the routers' pages, which a change of the
-// code elsewhere keeps. Nothing of this is
+// elements come. How far its scroll containers are scrolled, what its
+// Routers show and the values of the signals its views make bring the
+// view back as the developer left it. Elements are known by their place
+// in the tree, the indexes of the children leading to them, and the
+// locations of the routers' pages, which a change of the code elsewhere
+// keeps; a signal by the element it is made in, the function making it,
+// and how many that function made there before it. Nothing of this is
 // in release builds (mygo_noinspector).
 
 // devStateEvery is how far behind the app the last words before a restart
@@ -41,17 +46,27 @@ type keptScroll struct {
 }
 
 // keptRouter is what a router showed: its history's locations, and the
-// one shown.
+// one shown, and the pages of each entry, with the layouts among them,
+// so that entries sharing a layout (Route.View) share it again.
 type keptRouter struct {
-	Locs []string `json:"locs"`
-	At   int      `json:"at"`
+	Locs    []string       `json:"locs"`
+	At      int            `json:"at"`
+	Pages   [][]uint64     `json:"pages,omitempty"`
+	Layouts map[uint64]int `json:"layouts,omitempty"`
 }
 
-// keptWindow is what a window writes down, by the places of elements.
+// keptWindow is what a window writes down, by the places of elements, and
+// of the signals its views made.
 type keptWindow struct {
-	Scrolls map[string]keptScroll  `json:"scrolls,omitempty"`
-	Routers map[string]*keptRouter `json:"routers,omitempty"`
+	Scrolls map[string]keptScroll      `json:"scrolls,omitempty"`
+	Routers map[string]*keptRouter     `json:"routers,omitempty"`
+	Signals map[string]json.RawMessage `json:"signals,omitempty"`
 }
+
+// devSignalMax is the most a signal's value may take written down: a
+// larger one, as a chart's thousands of samples, is data to load again,
+// not state to write every few hundred milliseconds.
+const devSignalMax = 64 << 10
 
 // devState is a window's, under mygo dev.
 type devState struct {
@@ -62,6 +77,12 @@ type devState struct {
 	// firsts are where the routers brought back would have started, had
 	// they not come back, until their first frame.
 	firsts map[*Router]devFirstRoute
+	// signals are the signals the views made, by where they were made;
+	// counts how many of them each function made in an element; large
+	// the signals whose values are too large to write down.
+	signals map[string]any
+	counts  map[string]int
+	large   map[any]bool
 }
 
 // devFirstRoute is where a router would have started.
@@ -138,7 +159,8 @@ func attachDevState(h *windowHost) {
 // startDevState readies the window to take back data, what the last run
 // wrote (nil for nothing), as its elements come.
 func (e *engine) startDevState(data []byte) {
-	d := &devState{routers: map[*Router]Element{}, firsts: map[*Router]devFirstRoute{}}
+	d := &devState{routers: map[*Router]Element{}, firsts: map[*Router]devFirstRoute{},
+		signals: map[string]any{}, counts: map[string]int{}, large: map[any]bool{}}
 	if data != nil {
 		var k keptWindow
 		if json.Unmarshal(data, &k) == nil {
@@ -147,6 +169,7 @@ func (e *engine) startDevState(data []byte) {
 	}
 	e.dev = d
 	devRouter = noteDevRouter
+	devSignal = noteDevSignal
 	done := false
 	e.afterFrame(func() {
 		if done {
@@ -247,17 +270,110 @@ func (e *engine) keptNow() []byte {
 		kr := &keptRouter{At: r.at}
 		for _, en := range r.entries {
 			kr.Locs = append(kr.Locs, en.loc)
+			kr.Pages = append(kr.Pages, en.pages)
+			for _, pg := range en.pages {
+				if k, ok := r.layouts[pg]; ok {
+					if kr.Layouts == nil {
+						kr.Layouts = map[uint64]int{}
+					}
+					kr.Layouts[pg] = k
+				}
+			}
 		}
 		if k.Routers == nil {
 			k.Routers = map[string]*keptRouter{}
 		}
 		k.Routers[place] = kr
 	}
+	for key, sig := range e.dev.signals {
+		if e.dev.large[sig] {
+			continue
+		}
+		data, err := keepstate.EncodeSignal(sig)
+		if err != nil || data == nil || string(data) == "null" {
+			continue
+		}
+		if len(data) > devSignalMax {
+			e.dev.large[sig] = true
+			continue
+		}
+		if k.Signals == nil {
+			k.Signals = map[string]json.RawMessage{}
+		}
+		k.Signals[key] = data
+	}
 	data, err := json.Marshal(&k)
 	if err != nil {
 		return nil
 	}
 	return data
+}
+
+// devApp is the start of the functions of the framework, whose signals
+// are its own state (an Animated's, a widget's), not a view's: those of
+// its examples are apps'.
+var devApp = struct{ framework, examples string }{"github.com/egoist/mygo/", "github.com/egoist/mygo/examples/"}
+
+// noteDevSignal brings a signal a view makes back to the value it had in
+// the last run, and keeps it to write down while it lasts.
+func noteDevSignal(s any) {
+	c := top
+	if c == &outside || c.parent == 0 || reactive.CurrentOwner() == nil {
+		return // not in a view, as in a handler
+	}
+	e := c.e
+	d := e.dev
+	if d == nil {
+		return
+	}
+	fn := signalMaker()
+	if fn == "" {
+		return
+	}
+	place, ok := e.placeOf(c.parent)
+	if !ok {
+		return
+	}
+	base := place + placeSep + "#" + fn
+	n := d.counts[base]
+	d.counts[base] = n + 1
+	key := base + placeSep + strconv.Itoa(n)
+	if d.kept != nil {
+		if data, ok := d.kept.Signals[key]; ok {
+			delete(d.kept.Signals, key) // taken once
+			keepstate.DecodeSignal(data, s)
+		}
+	}
+	d.signals[key] = s
+	reactive.OnCleanup(func() {
+		if d.signals[key] == s {
+			delete(d.signals, key)
+		}
+		delete(d.large, s)
+		d.counts[base]--
+	})
+}
+
+// signalMaker returns the function that called NewSignal or
+// NewSignalFunc, "" for one of the framework's.
+func signalMaker() string {
+	var pcs [8]uintptr
+	n := runtime.Callers(3, pcs[:])
+	frames := runtime.CallersFrames(pcs[:n])
+	past := false
+	for {
+		f, more := frames.Next()
+		if past {
+			if strings.HasPrefix(f.Function, devApp.framework) && !strings.HasPrefix(f.Function, devApp.examples) {
+				return ""
+			}
+			return f.Function
+		}
+		past = strings.HasPrefix(f.Function, "github.com/egoist/mygo/ui.NewSignal")
+		if !more {
+			return ""
+		}
+	}
 }
 
 // noteDevRouter brings a router back to where it was as its View is
@@ -286,8 +402,26 @@ func noteDevRouter(r *Router, box Element) {
 	delete(d.kept.Routers, place) // taken once
 	d.firsts[r] = devFirstRoute{slices.Clone(r.entries), r.at}
 	r.entries = r.entries[:0]
-	for _, loc := range k.Locs {
-		r.entries = append(r.entries, &routeEntry{loc: loc})
+	pages := len(k.Pages) == len(k.Locs)
+	for i, loc := range k.Locs {
+		en := &routeEntry{loc: loc}
+		if pages {
+			// The same pages as before, so that entries share the
+			// layouts they shared.
+			en.pages = slices.Clone(k.Pages[i])
+			for _, pg := range en.pages {
+				r.pages = max(r.pages, pg)
+			}
+		}
+		r.entries = append(r.entries, en)
+	}
+	if pages && len(k.Layouts) > 0 {
+		if r.layouts == nil {
+			r.layouts = map[uint64]int{}
+		}
+		for pg, n := range k.Layouts {
+			r.layouts[pg] = n
+		}
 	}
 	r.at, r.base = k.At, 0
 }

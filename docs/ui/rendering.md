@@ -68,7 +68,10 @@ present may wait for it too; to see how fast frames could come, set
   on the CPU and returns an `*image.RGBA`.
 - `ui.NewRecorder(view, ui.RecorderOptions{...})` drives a retained view
   frame by frame at explicit timestamps for offscreen GPU or CPU video
-  encoding (used by `plugins/render`).
+  encoding (used by `plugins/render`). Recorders share the signals'
+  graph with the windows: while a window of package `ui` shows, a
+  Recorder on another goroutine builds its frames on the main thread,
+  between the window's, and its caller draws them where it runs.
 
 ## Frame pacing
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image"
+	"math"
 	"weak"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -134,17 +135,18 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	return s, nil
 }
 
-// ReleasePixels drops the CPU pixels of a bitmap, keeping the copies a GPU
-// renderer uploaded: the bitmap draws as before. The pixels are made
-// again when something needs them, a renderer that lost its textures or
-// let one go, or the CPU renderer, and a GPU renderer's upload drops them
-// again: decoded again from the data DecodeBitmap took, or converted
-// again from the image NewBitmap took, which the bitmap keeps from then
-// on, without a copy. Either must stay as it was. A bitmap NewBitmap made
-// of an image the app no longer keeps (or of a type other than package
-// image's), a canvas's, or one Update changed has nothing else to make
-// them from and keeps them. Call it once the bitmap has shown, on the
-// main thread, as drawing does.
+// ReleasePixels drops the CPU pixels of a bitmap, those of its picture and
+// of its smaller levels, keeping the copies a GPU renderer uploaded: the
+// bitmap draws as before. The pixels are made again when something needs
+// them, a renderer that lost its textures or let one go, the CPU
+// renderer, or a level for drawing the bitmap smaller, and a GPU
+// renderer's upload drops them again: decoded again from the data
+// DecodeBitmap took, or converted again from the image NewBitmap took,
+// which the bitmap keeps from then on, without a copy. Either must stay
+// as it was. A bitmap NewBitmap made of an image the app no longer keeps
+// (or of a type other than package image's), a canvas's, or one Update
+// changed has nothing else to make them from and keeps them. Call it once
+// the bitmap has shown, on the main thread, as drawing does.
 func (b *Bitmap) ReleasePixels() {
 	if b.img.Scene != nil || b.img.Surface != nil {
 		return
@@ -160,6 +162,7 @@ func (b *Bitmap) ReleasePixels() {
 		b.remake = func() (*scene.Image, error) { return scene.NewImage(img), nil }
 		b.source = nil
 	}
+	b.released = true
 	b.img.Restore = func() []byte {
 		s, err := b.remake()
 		if err != nil {
@@ -169,6 +172,112 @@ func (b *Bitmap) ReleasePixels() {
 	}
 	b.img.Dropped = func() { b.img.Pix = nil }
 	b.img.Pix = nil
+	for i, lvl := range b.levels {
+		lvl.Restore, lvl.Dropped = b.levelPix(i), func() { lvl.Pix = nil }
+		lvl.Pix = nil
+	}
+}
+
+// levelPix makes again the pixels of levels[i], i+1 halvings of the
+// picture made again.
+func (b *Bitmap) levelPix(i int) func() []byte {
+	return func() []byte {
+		s, err := b.remake()
+		if err != nil {
+			return nil
+		}
+		for range i + 1 {
+			s = halve(s)
+		}
+		return s.Pix
+	}
+}
+
+// keepPixels has the bitmap keep the pixels of a picture of its own from
+// now on, which Update and video's frames give: nothing makes them again,
+// and its levels made of the last picture are made again in place, from
+// the next (fresh).
+func (b *Bitmap) keepPixels() {
+	b.remake, b.source = nil, nil
+	if b.released {
+		b.released = false
+		b.img.Restore, b.img.Dropped = nil, nil
+		for _, lvl := range b.levels {
+			lvl.Restore, lvl.Dropped = nil, nil
+		}
+	}
+	b.fresh = 0
+}
+
+// smaller returns the smallest of the bitmap and its levels that is no
+// smaller than shrink times smaller, for drawing it at that size: a GPU
+// sampling a bitmap far larger than it shows sees only some of its
+// pixels, which shimmer, where a level averages them all.
+func (b *Bitmap) smaller(shrink float32) *scene.Image {
+	if b.img.Scene != nil || b.img.Surface != nil || shrink < 2 {
+		// A layer's, whose pixels the GPU keeps, or a frame of video,
+		// where its decoder left it.
+		return b.img
+	}
+	k := int(math.Log2(float64(shrink))) // halvings that stay as large
+	img := b.img
+	for i := range k {
+		switch {
+		case i == len(b.levels):
+			if img.W < 2 && img.H < 2 {
+				return img
+			}
+			lvl := halve(img)
+			if b.released {
+				lvl.Restore, lvl.Dropped = b.levelPix(i), func() { lvl.Pix = nil }
+				// The level was made of the larger one's pixels: released,
+				// they go again.
+				img.Pix = nil
+			}
+			b.levels = append(b.levels, lvl)
+		case i >= b.fresh: // made from an earlier picture
+			if lvl := b.levels[i]; lvl.Pix == nil {
+				// Released before Update, with no pixels to redo in
+				// place: a buffer of its size, which halveInto fills.
+				lvl.Pix = make([]byte, 4*lvl.W*lvl.H)
+			}
+			halveInto(b.levels[i], img)
+			b.levels[i].Changed()
+		}
+		b.fresh = max(b.fresh, i+1)
+		img = b.levels[i]
+	}
+	return img
+}
+
+// halve returns img half as large, each pixel the average of the 2×2 it
+// covers, of premultiplied colors; an odd last row or column counts twice.
+func halve(img *scene.Image) *scene.Image {
+	w, h := max(1, (img.W+1)/2), max(1, (img.H+1)/2)
+	out := scene.NewImageRGBA(w, h, make([]byte, 4*w*h))
+	halveInto(out, img)
+	return out
+}
+
+// halveInto is halve into dst, an image of halve's size.
+func halveInto(dst, img *scene.Image) {
+	w, h := dst.W, dst.H
+	out := dst.Pix
+	src, stride := img.Pixels(), 4*img.W
+	if len(src) < stride*img.H || len(out) < 4*w*h {
+		return // data that no longer decodes, changed after DecodeBitmap
+	}
+	for y := range h {
+		y0, y1 := 2*y, min(2*y+1, img.H-1)
+		r0, r1 := src[y0*stride:], src[y1*stride:]
+		o := out[4*w*y:]
+		for x := range w {
+			x0, x1 := 4*2*x, 4*min(2*x+1, img.W-1)
+			for c := range 4 {
+				o[4*x+c] = uint8((uint32(r0[x0+c]) + uint32(r0[x1+c]) + uint32(r1[x0+c]) + uint32(r1[x1+c]) + 2) / 4)
+			}
+		}
+	}
 }
 
 // exifOrientation returns the orientation of a JPEG's EXIF data, 1 to 8,
