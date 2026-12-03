@@ -61,7 +61,7 @@ cut := name.Truncated()
 
 ## 选择
 
-`Selectable` 让用户在 `ui.Text`、`ui.Textf` 或 `ui.RichText` 元素中选择文本：拖动、双击选择单词、三击选择段落，或用 Shift 加方向键；用 Cmd+C（Linux 和 Windows 上为 Ctrl+C）或“编辑”菜单的“拷贝”复制它；Cmd+A 全选。它的上下文菜单有“拷贝”和“全选”：
+`Selectable` 让用户在 `ui.Text`、`ui.Textf` 或 `ui.RichText` 元素中选择文本：拖动、双击选择单词、三击选择段落，或用 Shift 加方向键；用 Cmd+C（Linux 和 Windows 上为 Ctrl+C）或“编辑”菜单的“拷贝”复制它；Cmd+A 全选。在所在滚动容器的边缘附近或越过边缘拖动会滚动容器，越近越快，选择跟随滚入的文本。它的上下文菜单有“拷贝”和“全选”：
 
 ```go
 ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
@@ -167,4 +167,4 @@ func init() {
 
 ## 1.0 尚未提供
 
-- `Text`/`RichText` 中的内嵌子元素（片段的内联对象用 `DrawObjects` 绘制），以及选择时在靠近滚动容器边缘处拖动以滚动。
+- `Text`/`RichText` 中的内嵌子元素（片段的内联对象用 `DrawObjects` 绘制）。

@@ -106,7 +106,9 @@ cut := name.Truncated()
 `ui.RichText` element by dragging, double-clicking a word or
 triple-clicking a paragraph, or with Shift and the arrows, and copy it
 with Cmd+C (Ctrl+C on Linux and Windows) or the Edit menu's Copy; Cmd+A
-selects all of it. Its context menu has Copy and Select All:
+selects all of it. Dragging near the edges of the scroll container it is
+in, or past them, scrolls it, faster nearer, the selection following the
+text coming in. Its context menu has Copy and Select All:
 
 ```go
 ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
@@ -282,5 +284,4 @@ For custom drawing inside `Element.Draw`:
 ## Not yet in 1.0
 
 - Inline child elements inside `Text`/`RichText` (a span's inline objects
-  are drawn with `DrawObjects`), and drag to scroll while selecting near
-  a scroll container's edges.
+  are drawn with `DrawObjects`).

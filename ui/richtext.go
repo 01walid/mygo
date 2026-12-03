@@ -148,8 +148,11 @@ type textNode struct {
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
 	// as in a text input.
-	selectable    bool
-	unselectable  bool
+	selectable   bool
+	unselectable bool
+	// edge scrolls the container around while the pointer selecting
+	// drags near its edges.
+	edge          edgeScroll
 	caret, anchor int
 	unit          int
 	from, to      int
@@ -369,13 +372,11 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		if tn.press >= 0 || !tn.selectable || tn.unit == 0 {
 			return
 		}
-		a, b := tn.unitAt(tn.indexAt(ev.X, ev.Y), tn.unit)
-		if a < tn.from {
-			tn.anchor, tn.caret = tn.to, a
-		} else {
-			tn.anchor, tn.caret = tn.from, max(b, tn.to)
-		}
-		e.mark(tn.id, dirtyPaint)
+		tn.dragTo(ev.X, ev.Y)
+		tn.edge.drag(e, tn.id, ev.Window, func() bool { return tn.unit != 0 && tn.press < 0 }, func(p Point) {
+			r := e.absRect(tn.id)
+			tn.dragTo(p.X-r.X, p.Y-r.Y)
+		})
 	case PointerRelease, PointerCancel:
 		if sc := tn.scoped; sc != nil {
 			tn.scoped = nil
@@ -393,6 +394,19 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			}
 		}
 	}
+}
+
+// dragTo moves the end of the selection the pointer drags to (x, y), in
+// the element's box.
+func (tn *textNode) dragTo(x, y float32) {
+	e := tn.e
+	a, b := tn.unitAt(tn.indexAt(x, y), tn.unit)
+	if a < tn.from {
+		tn.anchor, tn.caret = tn.to, a
+	} else {
+		tn.anchor, tn.caret = tn.from, max(b, tn.to)
+	}
+	e.mark(tn.id, dirtyPaint)
 }
 
 // indexAt returns the rune closest to (x, y) in the element.
