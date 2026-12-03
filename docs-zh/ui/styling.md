@@ -47,6 +47,7 @@ ui.Box().Style(func() ui.Style {
 ## 盒子和文本属性
 
 - **背景和边框：** `Background`、`BorderWidth`、`BorderColor`、`Radius`（在 macOS 上以连续曲线绘制，其他平台为圆弧），或用 `Corners: s.Round(tl, tr, br, bl)` 分别设置各个角。边框位于元素尺寸之内（`border-box`）。
+- **每边宽度不同的边框：** `Borders: s.Pad(0, 0, 1, 0)`（标题下方的一条线）优先于 `BorderWidth`，如同四个值的 CSS `border-width`；宽度为 0 的一边不绘制。`BorderStyle: s.Dashed` 画出虚线，每段约为该边宽度的三倍，两端各有一段；`s.Solid` 是默认值。
 - **渐变：** `Gradient` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
 - **阴影：** `Shadow: s.Shadow{X, Y, Blur, Spread, Color, Inset}`，更多阴影写在 `Shadows: &s.Shadows{…}` 中，画在它之后。
 - **裁剪：** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
@@ -126,7 +127,7 @@ var pill = ui.Style{
 
 ### 主题令牌和自适应颜色对
 
-- **`s.Palette`** 指代当前主题的 17 种颜色：`Background`、`Surface`、`SurfaceHover`、`SurfacePressed`、`Border`、`Text`、`TextMuted`、`Accent`、`AccentHover`、`AccentPressed`、`AccentText`、`Danger`、`Warning`、`Success`、`Selection`、`Focus`、`Scrollbar`。
+- **`s.Palette`** 指代当前主题的 20 种颜色：`Background`、`Surface`、`SurfaceHover`、`SurfacePressed`、`Border`、`Text`、`TextMuted`、`Accent`、`AccentHover`、`AccentPressed`、`AccentText`、`Danger`、`Warning`、`Success`、`Selection`、`Focus`、`Scrollbar`、`BorderStrong`，以及 `Inverse` 和 `InverseText`：反转的主题，浅色主题中为深色，深色主题中为浅色，让工具提示和 toast 从下面的内容中突出。
 - **`s.LightDark(light, dark)`** 创建一个自适应颜色，在绘制时于浅色主题中解析为 `light`，在深色主题中解析为 `dark`，无需绑定（作为包变量只定义一次；最多追踪 224 个不同的颜色对）：
 
 ```go
@@ -163,7 +164,16 @@ c.SetTheme(&t)
 - `c.Theme()` 返回窗口当前的 `*ui.Theme`。
 - `c.SetTheme(t)` 把窗口锁定为 `t`；`c.SetTheme(nil)` 恢复跟随系统外观。
 - `c.SetThemes(light, dark)` 以你自己的一对主题跟随系统的浅色/深色设置（`c.SetThemes(nil, nil)` 恢复默认值）。
-- `ui.Theme` 包含 `Dark`、17 种调色板颜色、`Radius`、`FontSize`、`Font` 和 `TooltipDelay`（默认 `0.6s`；为负时立即显示）。
+- `ui.Theme` 包含 `Dark`、20 种调色板颜色、`Radius`、`FontSize`、`Font`、`Spacing`、`FocusRingWidth`、`FocusRingOffset`、`ScrollbarWidth`、`ScrollbarStyle` 和 `TooltipDelay`（默认 `0.6s`；为负时立即显示）。
+- `Theme.Space(n)` 返回主题 `Spacing`（默认 4 DIP）的 `n` 倍，`Theme.Rem(n)` 返回它 `FontSize` 的 `n` 倍，如同 CSS 的 `rem`，让应用自己的元素保持一致的比例：`Spacing` 更大的主题会把它们排得更开。内置控件保留自己的尺寸。
+
+```go
+t := ui.Current().Theme()
+ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
+ui.Icon(star).Style(ui.Style{Width: s.Px(t.Rem(1.25))})
+```
+
+- `ScrollbarStyle` 设置窗口中滚动条的样式（见[滚动视图](scroll.md#滚动条)）。
 - 获得键盘焦点的控件会自动以 `Theme.Focus` 绘制焦点环，宽 `Theme.FocusRingWidth` 个 DIP（默认为 2），位于其边缘之外 `Theme.FocusRingOffset` 个 DIP（1）；元素自己的焦点环见[自定义控件](custom-widgets.md#焦点环和禁用外观)。
 
 `c.Preferences()`（在 `Draw` 中为 `p.Preferences()`）返回桌面的辅助功能偏好设置，窗口会实时跟踪它们：
@@ -199,7 +209,3 @@ ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
 	}
 })
 ```
-
-## 1.0 尚未提供
-
-单边边框和虚线边框、渐变以外的遮罩图像、`Corners`、`Shadows` 和 `ClipInset` 的过渡，以及主题辅助函数（`Spacing`、`Space`、`Rem`、`ScrollbarStyle`、`Inverse`）尚未进入 1.0。

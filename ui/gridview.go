@@ -266,10 +266,10 @@ func (g *GridElement[T, K]) ItemLabel(fn func(T) string) *GridElement[T, K] {
 }
 
 // ScrollTo scrolls the grid to show the item of index i, as a List's
-// ScrollTo does a row.
-func (g *GridElement[T, K]) ScrollTo(i int, align style.Align) {
+// ScrollTo does a row, gliding there given an Animation.
+func (g *GridElement[T, K]) ScrollTo(i int, align style.Align, a ...Animation) {
 	if g.Valid() {
-		g.v.show(i/max(g.cols, 1), align)
+		g.v.glideTo(i/max(g.cols, 1), align, a)
 	}
 }
 

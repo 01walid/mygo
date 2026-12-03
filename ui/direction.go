@@ -116,6 +116,10 @@ func (e *engine) redirect(id nodeID) {
 		if e.n(n).kind == kindText && int(n) < len(e.tcache) {
 			e.tcache[n].ok = false
 		}
+		if e.styles.logical {
+			// Its logical sides swap.
+			e.restyle(n)
+		}
 		for c := e.n(n).first; c != 0; c = e.n(c).next {
 			walk(c)
 		}

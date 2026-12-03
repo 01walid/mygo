@@ -121,6 +121,7 @@ func enumField[T ~uint8](name string, text bool, names []string, f func(*Style) 
 // (Hover…Checked) are shown as styles of their own (stateFields).
 var styleFields = []styleField{
 	enumField("Direction", false, directionNames, func(s *Style) *style.Direction { return &s.Direction }),
+	boolField("Reverse", false, func(s *Style) *bool { return &s.Reverse }),
 	lengthField("Width", func(s *Style) *style.Length { return &s.Width }),
 	lengthField("Height", func(s *Style) *style.Length { return &s.Height }),
 	lengthField("MinWidth", func(s *Style) *style.Length { return &s.MinWidth }),
@@ -134,12 +135,21 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *Style) { s.Padding = style.Edges{} }},
+	{name: "Margin",
+		get: func(s *Style) (string, bool) { return fmtEdges(s.Margin), s.Margin.IsSet() },
+		set: func(s *Style, xs []valExpr, _ string) (err error) {
+			s.Margin, err = toEdges(xs)
+			return err
+		},
+		unset: func(s *Style) { s.Margin = style.Edges{} }},
 	floatField("Gap", false, func(s *Style) *float32 { return &s.Gap }),
 	floatField("GapX", false, func(s *Style) *float32 { return &s.GapX }),
 	floatField("GapY", false, func(s *Style) *float32 { return &s.GapY }),
 	boolField("Wrap", false, func(s *Style) *bool { return &s.Wrap }),
+	boolField("WrapReverse", false, func(s *Style) *bool { return &s.WrapReverse }),
 	floatField("Grow", false, func(s *Style) *float32 { return &s.Grow }),
 	boolField("NoShrink", false, func(s *Style) *bool { return &s.NoShrink }),
+	floatField("AspectRatio", false, func(s *Style) *float32 { return &s.AspectRatio }),
 	enumField("Align", false, alignNames, func(s *Style) *style.Align { return &s.Align }),
 	enumField("Justify", false, alignNames, func(s *Style) *style.Align { return &s.Justify }),
 	enumField("AlignSelf", false, alignNames, func(s *Style) *style.Align { return &s.AlignSelf }),
@@ -157,9 +167,25 @@ var styleFields = []styleField{
 	lengthField("Right", func(s *Style) *style.Length { return &s.Right }),
 	lengthField("Bottom", func(s *Style) *style.Length { return &s.Bottom }),
 	lengthField("Left", func(s *Style) *style.Length { return &s.Left }),
+	lengthField("Start", func(s *Style) *style.Length { return &s.Start }),
+	lengthField("End", func(s *Style) *style.Length { return &s.End }),
+	{name: "Attach", get: func(s *Style) (string, bool) { return fmtAttach(s.Attach), s.Attach != 0 }},
+	intField("ZIndex", func(s *Style) *int16 { return &s.ZIndex }),
 	enumField("Overflow", false, overflowNames, func(s *Style) *style.Overflow { return &s.Overflow }),
+	enumField("SnapAlign", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlign }),
+	enumField("SnapAlignX", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignX }),
+	enumField("SnapAlignY", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignY }),
+	boolField("Invisible", false, func(s *Style) *bool { return &s.Invisible }),
 	colorField("Background", false, func(s *Style) *style.Color { return &s.Background }),
 	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
+	{name: "Borders",
+		get: func(s *Style) (string, bool) { return fmtEdges(s.Borders), s.Borders.IsSet() },
+		set: func(s *Style, xs []valExpr, _ string) (err error) {
+			s.Borders, err = toEdges(xs)
+			return err
+		},
+		unset: func(s *Style) { s.Borders = style.Edges{} }},
+	enumField("BorderStyle", false, borderStyleNames, func(s *Style) *style.BorderStyle { return &s.BorderStyle }),
 	colorField("BorderColor", false, func(s *Style) *style.Color { return &s.BorderColor }),
 	floatField("Radius", false, func(s *Style) *float32 { return &s.Radius }),
 	{name: "Corners", get: func(s *Style) (string, bool) { return fmtCorners(s.Corners), s.Corners.IsSet() }},

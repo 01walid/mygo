@@ -298,7 +298,7 @@ func (t *tipState) show(id nodeID) {
 		}
 		tip.baseStyle(Style{
 			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,
-			Background: style.Palette.Text, TextColor: style.Palette.Background,
+			Background: style.Palette.Inverse, TextColor: style.Palette.InverseText,
 			FontSize: e.themeOf(id).FontSize - 1,
 			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
 		}.With(overlayMotion()).With(t.style)).Role(RoleTooltip)

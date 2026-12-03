@@ -674,7 +674,7 @@ func (in *inspector) flowKids(id nodeID) int {
 	}
 	n := 0
 	for c := e.firstKid(id); c != 0 && n < 2; c = e.nextKid(c, id) {
-		if e.style(c).Position != style.Absolute {
+		if !e.style(c).outOfFlow() {
 			n++
 		}
 	}

@@ -298,12 +298,14 @@ Simplified, waiting for what is not in 1.0 yet:
   `SwitchBase`, `SelectBase`, `SegmentedBase`, `CollapsibleBase`,
   `TooltipBase`), and `Video` (ui/video). The form controls and the
   forms, dates, colors and outlines are back (below).
-- **Layout and drawing**: borders of each side and dashed ones (the gallery draws its dashed
-  box with a path), gradients and stripes as an element's background
-  (drawn with paths), wavy and dotted underlines and their colors,
-  thickness and offset, `Reverse`, auto margins, baseline alignment,
-  a selection shared by a container's texts, `Image`'s grayscale,
-  Oklch colors, and font features (the gallery's tabular digits).
+- **Layout and drawing**: gradients and stripes as an element's
+  background (drawn with paths), wavy and dotted underlines and their
+  colors, thickness and offset, a selection shared by a container's
+  texts, `Image`'s grayscale, Oklch colors, and font features (the
+  gallery's tabular digits). Borders of each side and dashed ones,
+  `Reverse`, auto margins and baseline alignment came back since (see
+  "Layout, styling and scrolling, the rest"); the gallery still draws
+  its dashed box with a path.
 - **Motion**: `Draggable` (the docs' motion card moves on a click, the
   inputlatency drag moves its box by a pose from `OnPointer`). The
   gallery's swatches and the docs' photos reorder by dragging again.
@@ -686,8 +688,7 @@ constructor to hang them off), and the new methods' names in `Painter`'s
 and `Element`'s descriptors. A `Color` without its wide components
 measured no smaller, so it keeps them inline.
 
-Left: per-side and dashed borders; mask images other than gradients;
-`Blur` and the new fields in transitions (and so
+Left: `Blur` in transitions (and so
 TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);
 effect layers made in steps of 64 pixels, kept as an element resizes
 (each size makes a layer); a cached subtree drawn at its pose's scale;
@@ -1334,6 +1335,90 @@ Sizes, release builds with `mygo_noinspector`: counter-native 8,821,410
 and `revealRect`'s sideways reveal, which every scroll container
 reaches); examples/hello 9,902,786, unchanged.
 
+## Layout, styling and scrolling, the rest
+
+Ported, with their tests on `Tester` and pixel checks, and the docs'
+pages (docs/ui/layout.md, styling.md, motion.md, scroll.md,
+right-to-left.md, with their docs-zh twins):
+
+- **Layout** (ui/layout.go, zorder.go): `Margin`, its sides
+  and `s.AutoMargin` (auto margins take the room left, as CSS's);
+  `Reverse` and `WrapReverse`; `s.Baseline` in `Align` and `AlignSelf`
+  (the first line of text, nested); `AspectRatio`; `Position:
+  s.Sticky` with `Top`, `Bottom`, `Left` and `Right` (inside the nearest
+  scroll container, sideways too, and in a virtual list); `Attach`
+  (an absolute element placed by an anchor of its parent's box and one
+  of its own, with `Start` and `End` anchors); `ZIndex` among siblings,
+  groups flattened; `Invisible`; logical edges, mirrored right to
+  left: `Padding`, `Margin` and `Borders` made with `Edges.Logical`, and
+  `Style.Start` and `End` for absolute positions. `Element.Dividers` and `Element.Debug` draw lines between the
+  children and the layout's boxes, through `ruleDrawer`, which the first
+  element given either sets.
+- **Styling**: `Borders`, the border's width on each side (`s.Pad`'s
+  shape), and `BorderStyle: s.Dashed`, clipping and inset shadows inside
+  each side;
+  transitions of `Corners`, `Shadows` and `ClipInset`; the theme's
+  `Spacing` with `Theme.Space` and `Theme.Rem`, and `Palette.Inverse`
+  and `InverseText` (tooltips use them).
+- **Scrolling** (ui/scrollbar.go, scrollstate.go, snap.go): scroll bars
+  as before 1.0, shown while the pointer is over the container or drags
+  a thumb, a press on the track paging, styled by `ScrollbarStyle` (in
+  the theme, `Element.ScrollbarStyle`) with `ScrollbarInsets`,
+  `Scrollbars(false)`, `ScrollbarAxes` and `KeepScrollbars`; bars take no
+  clicks from what is under them (the engine keeps the container under
+  the pointer apart from the element hit, `engine.under`);
+  `ui.Scrollbar` and `Painter.Scrollbar` for views that scroll
+  themselves, which plugins/terminal's bar uses. `ScrollState` with
+  `Element.TrackScroll` (signals of the place, `ScrollTo` with an
+  `Animation`, a place kept across a page shown again, right to left
+  from the right); `ListElement.ScrollTo` and `GridElement.ScrollTo`
+  glide with an `Animation`, the wheel taking over. `Element.ScrollSnap`
+  with `SnapAlign`, `SnapAlignX` and `SnapAlignY` (mandatory and
+  proximity, a touchpad's and a finger's fling, a wheel's notch going on
+  to the next place, the track's pages, lists, both axes, an element
+  longer than the view resting anywhere in it), as pre-1.0's tests check.
+- **Right to left**: `RangeSlider` and `Split` mirror their pointer and
+  keys (a split view's first pane on the right).
+
+Engine additions: `kid.margins` and baseline in `arrangeFlex`;
+`stickyShift` in painting and hit testing; `zKids` ordering the children
+painted and hit; `engine.tracks` (a `scrollSyncer`), `engine.snap` (a
+`snapEngine`) and `engine.rules` (a `ruleDrawer`), nil until
+`TrackScroll`, `ScrollSnap`, `Dividers` or `Debug`; `engine.scrollStep`
+and `scrollOffset`, through which a `ScrollTo` moves a virtual list
+(`virtual.scrollFor`, which does not count as the user's scrolling for
+`EndReached`); `toucher.holds`, for snapping to wait for a finger.
+
+API changes from before 1.0: the element methods of layout and borders
+are `Style` fields (`Margin`, `Reverse`, `ZIndex`, `Position:
+s.Sticky`, `Attach`, `Invisible`, `Borders`, `BorderStyle`,
+`AspectRatio`, `SnapAlign`), as `mygo migrate-ui` rewrites; `ScrollSnap`,
+`TrackScroll`, `Dividers` (a `style.Rule`), `Debug` and the scroll bars'
+methods stay element methods; `ScrollState` is made by
+`NewScrollState` and read through signals.
+
+Left, and why: the arrow keys, Page Up, Page Down, Home and End do not
+scroll a container in 1.0 (only the collections' keys move), so
+snapping cannot follow them; snapping does not line up an element
+scrolled into view (`Reveal`, the focus), which before 1.0 did through
+the keys' reveal; margins and baselines of a grid's children
+(`internal/gridlayout` places cells without them); masks of images
+other than gradients, which pre-1.0 did not have either (`Mask.Image`
+was a gradient); `Theme.Spacing` does not scale the built-in widgets,
+whose metrics are their own.
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,891,026
+→ 8,958,658 bytes (+67,632, in steps of the 16 KB pages of Mach-O's
+segments: `__text` +22,480, `__gopclntab` +18,952, `__go_type` +8,064,
+`__data` +1,472). Every app of native UI lays out and paints with the
+new fields of `Style` (margins, baselines, sticky elements, z-order,
+borders of each side, logical edges: about 13 KB of code), and its
+scroll containers show the new bars (about 6 KB, in place of
+`virtualBar`); `Style` itself grew, its equality function and every
+style variable with it. `ScrollState`, snapping, dividers and Debug's
+outlines are linked only by apps that use them. examples/hello
+9,902,786, unchanged.
+
 ## Phones, ui/mobile, ui/video and ui/shader
 
 Ported. **Phones** (ui/touch.go, linked only on ios, android and js by
@@ -1427,10 +1512,9 @@ To port, in waves:
    a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**, what is
    left: phones' system stack (`SystemStack`, `HideTabs`, swipe back,
-   Android's predictive back). **Drawing**, what is left: per-side and dashed borders, effect
-   layers in steps of size, a cached subtree drawn at its pose's scale,
-   and transitions of the new style fields (see "Drawing, element effects
-   and masks").
+   Android's predictive back). **Drawing**, what is left: effect layers
+   in steps of size, a cached subtree drawn at its pose's scale, and
+   transitions of `Blur` (see "Drawing, element effects and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
    still need regenerating after the English docs rewrite).

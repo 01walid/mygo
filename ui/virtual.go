@@ -186,6 +186,11 @@ type virtual[T any, K comparable] struct {
 	content     float64
 	atEnd       bool
 	laid        bool
+	// land is a ScrollTo's glide to row landRow at landAlign: where the
+	// glide ends, the row lands as the heights then known put it.
+	land      *track
+	landRow   int
+	landAlign style.Align
 }
 
 // newVirtual makes a virtual container in c, of no rows yet.
@@ -309,6 +314,9 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 // scroll is the container's wheel: it scrolls, and reports whether it
 // could, so that what is around it scrolls at its ends.
 func (v *virtual[T, K]) scroll(dx, dy float32) bool {
+	// The wheel, a finger or the keys take over from a ScrollTo on its
+	// way, which scrolls it in frames through scrollFor.
+	v.e.stopScroll(v.id)
 	if v.side != nil {
 		if v.e.mods&Shift != 0 && dx == 0 {
 			// Shift turns the wheel sideways.
@@ -326,6 +334,12 @@ func (v *virtual[T, K]) scroll(dx, dy float32) bool {
 	return false
 }
 
+// scrollFor scrolls the rows dy down for a ScrollTo on its way, which is not
+// the user's scrolling.
+func (v *virtual[T, K]) scrollFor(dy float32) {
+	v.scrollBy(float64(dy))
+}
+
 func (v *virtual[T, K]) reveal(y, h float32) {
 	switch {
 	case y < 0:
@@ -333,6 +347,54 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 	case y+h > v.h:
 		v.scrollBy(float64(min(y+h-v.h, y)))
 	}
+}
+
+// glideTo scrolls to row i at align, as show does, gliding there as a
+// says: to where the heights known put it, the row landing where its own
+// put it as the glide ends.
+func (v *virtual[T, K]) glideTo(i int, align style.Align, a []Animation) {
+	e := v.e
+	if len(a) == 0 || e.reduceMotion || e.instant || !v.laid || i < 0 || i >= v.n {
+		v.show(i, align)
+		return
+	}
+	off, total, view := v.bar()
+	top, h := v.top(i), v.height(i)
+	var y float64
+	switch align {
+	case style.Start:
+		y = top
+	case style.End:
+		y = top + h - view
+	case style.Center:
+		y = top + h/2 - view/2
+	default:
+		switch {
+		case top < off:
+			y = top
+		case top+h > off+view:
+			y = min(top+h-view, top)
+		default:
+			return
+		}
+	}
+	y = max(0, min(y, total-view))
+	e.scrollTo(v.id, 0, float32(y), a)
+	if m := e.ext[v.id].motion; m != nil && m.tracks[propScroll] != nil {
+		v.land, v.landRow, v.landAlign = m.tracks[propScroll], i, align
+	}
+}
+
+// landed shows the row a glide went to once it ends there, not when
+// the wheel or another scroll stopped it on its way.
+func (v *virtual[T, K]) landed() {
+	if m := v.e.ext[v.id].motion; m != nil && m.tracks[propScroll] == v.land {
+		return
+	}
+	if !v.land.moving && !v.land.pending && v.landRow < v.n {
+		v.want, v.wantAlign, v.wantPart = v.landRow, v.landAlign, false
+	}
+	v.land = nil
 }
 
 // show scrolls to row i at align when the rows are next placed: Start
@@ -554,6 +616,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	if v.follow {
 		v.followEnd()
+	}
+	if v.land != nil {
+		v.landed()
 	}
 	if v.want >= 0 && v.want < v.n {
 		if v.wantPart {

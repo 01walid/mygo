@@ -74,6 +74,23 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
+	// zUsed says a style ordering an element among its siblings, or
+	// making it sticky, was resolved; stickies are the sticky elements,
+	// and stuckMoved the count of moves when they last painted anew; zBuf
+	// is the stack of the children ordered by zKids (zorder.go).
+	zUsed      bool
+	stickies   []stickyRef
+	stuckMoved uint32
+	zBuf       []nodeID
+	// barDrag is the scroll bar's thumb the pointer drags, barOver the
+	// scroll container whose bar it is over and which (scrollbar.go).
+	barDrag     barDrag
+	barOver     nodeID
+	barOverAxis uint8
+	// under is the innermost node under the pointer within the scroll
+	// containers it is over, which show their bars, hitScroller where
+	// hitIn finds it.
+	under, hitScroller nodeID
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine
@@ -193,8 +210,18 @@ type engine struct {
 	// engine's own, functions run after each frame, and what a press on a
 	// DragWindow handle does. Each is set by the feature's constructor,
 	// so that apps not using it link none of it.
-	events  map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
-	framed  []func()
+	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	framed []func()
+	// tracks are the ScrollStates bound to containers of the window,
+	// which it scrolls once laid out and writes once presented
+	// (scrollstate.go): nil until TrackScroll, so that apps without it
+	// link none of it.
+	tracks scrollSyncer
+	// rules draws Element.Dividers and Element.Debug (rules.go), nil
+	// until either.
+	rules ruleDrawer
+	// snap is scroll snapping (snap.go), nil until ScrollSnap.
+	snap    snapEngine
 	dragWin func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is
 	// one stop of Tab (skipsTab), set as the first such group is made, so
@@ -357,6 +384,8 @@ type toucher interface {
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)
+	// holds reports whether a finger holds container id, panning it.
+	holds(id nodeID) bool
 	// surface reads what the window's surface tells of a touch screen:
 	// its insets. lowMemory lets go of what the next frames make again.
 	surface(s platform.Surface)
@@ -539,6 +568,12 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	if e.tracks != nil {
+		e.tracks.sync(false)
+	}
+	if e.snap != nil {
+		e.snap.laid()
+	}
 	e.fstats.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
@@ -568,6 +603,9 @@ func (e *engine) frame(now time.Time) {
 	e.fstats.lap(phasePresent)
 	for _, fn := range e.framed {
 		fn()
+	}
+	if e.tracks != nil {
+		e.tracks.sync(true)
 	}
 	e.recycle()
 	e.rehover()

@@ -148,6 +148,14 @@ type nodeExt struct {
 	// over says its toolbar hid the node, as it did not fit, with
 	// flagHidden: the toolbar shows it again, unless the app hid it since.
 	over bool
+	// bars is how its scroll bars show (scrollbar.go), nil as the theme
+	// says.
+	bars *barConf
+	// snap is where it rests, if it snaps (Element.ScrollSnap, snap.go).
+	snap *snapState
+	// rules are the lines drawn for it (Element.Dividers, Element.Debug,
+	// rules.go).
+	rules *nodeRules
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
@@ -250,6 +258,8 @@ type nodeExt struct {
 	undimmed bool
 	// theme is the theme it and what is inside it show in (Themed).
 	theme *Theme
+	// zmode says its children painted in z order last (zorder.go).
+	zmode bool
 }
 
 // propsTeller is what an element tells assistive technology of what the
@@ -504,7 +514,7 @@ func (e *engine) restyle(id nodeID) {
 	if inspectorBuilt && e.insp != nil {
 		states |= e.insp.forced(id)
 	}
-	r := e.styles.resolve(n.style, states)
+	r := e.styles.resolve(n.style, states, e.styles.logical && e.rtlAt(id))
 	if states&stateDisabled != 0 {
 		if x := e.ext[id]; x != nil && x.undimmed {
 			r = e.undim(id, r, states)
@@ -528,6 +538,9 @@ func (e *engine) restyle(id nodeID) {
 	if e.motion != nil && (b.Transition != nil || n.flags&flagMoving != 0) {
 		// What its transition animates paints from what it showed.
 		e.motion.restyled(e, id, a, b)
+	}
+	if b.ZIndex != 0 || b.Position == style.Sticky {
+		e.noteOrder(id, b)
 	}
 	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
@@ -631,6 +644,15 @@ func (e *engine) absRect(id nodeID) Rect {
 		if xe := e.ext[p]; xe != nil {
 			x -= xe.scrollX + xe.overX
 			y -= xe.scrollY + xe.overY
+		}
+	}
+	if len(e.stickies) > 0 {
+		// Where the scroll containers around them hold sticky elements.
+		for a := id; a != 0; a = e.n(a).parent {
+			if e.isSticky(a) {
+				dx, dy := e.stickyShift(a)
+				x, y = x+dx, y+dy
+			}
 		}
 	}
 	return Rect{x, y, n.w, n.h}

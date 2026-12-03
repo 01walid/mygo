@@ -26,12 +26,14 @@ type Transition struct {
 	Animation Animation
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+	ClipInset                             bool
 }
 ```
 
 元素解析后的样式变化时，无论来自状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、动态的 `Style` 绑定还是主题切换，`Transition` 都会把变化的属性从元素当前显示的值动画到新的目标：
 
-- 没有设置任何属性标志时，`Transition` 为每个只影响绘制的属性添加动画：`Colors`（背景、边框和文本颜色）、`Opacity`、`Radius`、`Shadow` 和 `Pose`。
+- 没有设置任何属性标志时，`Transition` 为每个只影响绘制的属性添加动画：`Colors`（背景、边框和文本颜色）、`Opacity`、`Radius`（`Radius` 和 `Corners` 的每个角）、`Shadow`（`Shadow` 和 `Shadows`，逐个阴影过渡，缺少的阴影从透明来或变为透明）、`ClipInset` 和 `Pose`。
+- `ClipInset: true` 把 `Style.ClipInset` 的变化做成揭开元素的擦除动画：在两个都用 DIP 或都用百分比的内缩之间，或者从无内缩开始、到无内缩结束。
 - 设置一个或多个标志会把过渡限制在这些属性上。
 - `Position: true` 让元素从它在父元素中的旧位置滑到新的布局位置（例如 `ui.For` 中重新排序的行），无需每帧布局。
 - `Size: true` 为宽度和高度的变化添加动画，在每个中间尺寸下布局元素的内容。

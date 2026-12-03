@@ -32,6 +32,7 @@ type Transition struct {
 	Animation Animation
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+	ClipInset                             bool
 }
 ```
 
@@ -42,7 +43,12 @@ what the element currently shows to the new target:
 
 - With none of the property flags set, `Transition` animates every
   paint-only property: `Colors` (background, border and text color),
-  `Opacity`, `Radius`, `Shadow` and `Pose`.
+  `Opacity`, `Radius` (`Radius` and each of `Corners`), `Shadow` (`Shadow`
+  and `Shadows`, shadow by shadow, a missing one coming from or going to
+  transparent), `ClipInset` and `Pose`.
+- `ClipInset: true` animates `Style.ClipInset` as a wipe revealing the
+  element: between insets both in DIPs or both in percent, or to or from
+  none.
 - Setting one or more flags restricts the transition to those properties.
 - `Position: true` glides an element from its previous place in its
   parent to its new layout position (for example, rows reordering in a

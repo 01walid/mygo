@@ -950,24 +950,23 @@ func (v *view) drawPreedit(p *ui.Painter, ox, oy, cw, ch, base float32) {
 }
 
 // drawScrollbar shows where the viewport is in the scrollback, as a
-// scroll container's bar does, while the pointer is over the terminal or
-// drags the thumb; in the terminal's text color, as its colors are its
-// own.
+// scroll container's bar does (ui.Scrollbar), while the pointer is over
+// the terminal or drags the thumb; in the terminal's text color, as its
+// colors are its own.
 func (v *view) drawScrollbar(p *ui.Painter, r ui.Rect) {
-	sb := v.scrollbar
-	if !v.inView && !v.barHeld || sb.Total <= sb.Len {
+	v.barStyle = ui.ScrollbarStyle{}.Resolve(p.Theme())
+	if !v.inView && !v.barHeld {
 		return
 	}
-	y, h := thumb(sb, r.H)
-	// A thumb 6 wide amid the strip, in the theme's thumb's alpha, 2
-	// wider toward the text while it is dragged.
-	const w = 6
-	x, bw, radius := r.X+r.W-(scrollbarStrip+w)/2, float32(w), float32(w/2)
-	if v.barHeld {
-		x, bw, radius = x-2, bw+2, radius+1
-	}
-	alpha := float32(p.Theme().Resolve(p.Theme().Scrollbar).A) / 255
-	p.Fill(ui.Rect{X: x, Y: r.Y + y, W: bw, H: h}, color(v.colors.Foreground).Alpha(alpha), radius)
+	b := bar(v.scrollbar, r)
+	b.Style = v.barStyle
+	p.Scrollbar(b, ui.ScrollbarState{Hovered: v.barHover, Dragging: v.barHeld, Color: color(v.colors.Foreground)})
+}
+
+// bar returns the scroll bar of the scrollback sb, along the right edge of
+// box.
+func bar(sb vt.Scrollbar, box ui.Rect) ui.Scrollbar {
+	return ui.Scrollbar{Box: box, View: float32(sb.Len), Content: float32(sb.Total), Offset: float32(sb.Offset)}
 }
 
 // lru caches shaped text.

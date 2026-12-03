@@ -357,10 +357,14 @@ func (s *splitState) key(k KeyEvent) bool {
 		return false
 	}
 	back, forth := KeyLeft, KeyRight
+	key := k.Key
 	if s.vertical {
 		back, forth = KeyUp, KeyDown
+	} else {
+		// Right to left, the first pane is on the right: Left widens it.
+		key = s.e.lineKey(s.div, key)
 	}
-	switch k.Key {
+	switch key {
 	case back:
 		s.set(s.shown() - s.toward()*splitStep)
 	case forth:
@@ -396,7 +400,12 @@ func (s *splitState) pointer(ev PointerEvent) {
 		e.mark(s.div, dirtyPaint)
 	case PointerMove:
 		if s.dragging {
-			s.set(s.dragFrom + (along-s.dragPointer)*s.toward())
+			d := along - s.dragPointer
+			if !s.vertical && e.rtlAt(s.box) {
+				// Right to left, the first pane is on the right.
+				d = -d
+			}
+			s.set(s.dragFrom + d*s.toward())
 		}
 	case PointerRelease, PointerCancel:
 		s.dragging = false

@@ -419,10 +419,16 @@ func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
 
 // ScrollTo scrolls the list to show the row of index i at align: Start
 // at the top, End at the bottom, Center in the middle, and 0 as little as
-// shows it whole.
-func (l *ListElement[T, K]) ScrollTo(i int, align style.Align) {
+// shows it whole. Given an Animation, it glides there, in frames that
+// only paint, the wheel or a finger taking over: to where the heights
+// known put the row, as rows not measured yet are estimated, and the row
+// lands in place as the glide ends. While the desktop asks for less
+// motion, it scrolls at once.
+//
+//	list.ScrollTo(0, s.Start, ui.Smooth) // back to the top
+func (l *ListElement[T, K]) ScrollTo(i int, align style.Align, a ...Animation) {
 	if l.Valid() {
-		l.v.show(i, align)
+		l.v.glideTo(i, align, a)
 	}
 }
 

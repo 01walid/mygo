@@ -59,6 +59,11 @@ ui.Box().Style(func() ui.Style {
   `Radius` (drawn with continuous curves on macOS, circular arcs
   elsewhere), or `Corners: s.Round(tl, tr, br, bl)` for corners of their
   own. Borders sit inside the element's size (`border-box`).
+- **Borders of their own width on each side:** `Borders: s.Pad(0, 0, 1, 0)`
+  (a line below a header) over `BorderWidth`, as CSS's `border-width`
+  with four values; a side of width 0 draws nothing.
+  `BorderStyle: s.Dashed` draws dashes about three times as long as the
+  side is wide, with a dash at both ends; `s.Solid` is the default.
 - **Gradients:** `Gradient` paints a `*ui.LinearGradient`,
   `*ui.RadialGradient`, `*ui.ConicGradient` or `*ui.Stripes` in place of
   the background (stripes over it), and `BorderGradient` the border (see
@@ -194,10 +199,13 @@ Create colors with package `style`:
 
 ### Theme tokens and adaptive pairs
 
-- **`s.Palette`** names the 17 colors of the active theme: `Background`,
+- **`s.Palette`** names the 20 colors of the active theme: `Background`,
   `Surface`, `SurfaceHover`, `SurfacePressed`, `Border`, `Text`,
   `TextMuted`, `Accent`, `AccentHover`, `AccentPressed`, `AccentText`,
-  `Danger`, `Warning`, `Success`, `Selection`, `Focus`, `Scrollbar`.
+  `Danger`, `Warning`, `Success`, `Selection`, `Focus`, `Scrollbar`,
+  `BorderStrong`, and `Inverse` with `InverseText`: the theme turned over,
+  dark in a light theme and light in a dark one, as tooltips and toasts
+  stand out from what they are over.
 - **`s.LightDark(light, dark)`** creates an adaptive color that resolves
   to `light` in light themes and `dark` in dark themes at paint time,
   without bindings (define pairs once as package variables; up to 224
@@ -248,8 +256,23 @@ c.SetTheme(&t)
   following the system appearance.
 - `c.SetThemes(light, dark)` follows the system's light/dark setting with
   your own pair of themes (`c.SetThemes(nil, nil)` resets to defaults).
-- `ui.Theme` holds `Dark`, the 17 palette colors, `Radius`, `FontSize`,
-  `Font` and `TooltipDelay` (default `0.6s`; negative shows immediately).
+- `ui.Theme` holds `Dark`, the 20 palette colors, `Radius`, `FontSize`,
+  `Font`, `Spacing`, `FocusRingWidth`, `FocusRingOffset`,
+  `ScrollbarWidth`, `ScrollbarStyle` and `TooltipDelay` (default `0.6s`;
+  negative shows immediately).
+- `Theme.Space(n)` returns `n` units of the theme's `Spacing` (4 DIPs by
+  default), and `Theme.Rem(n)` `n` times its `FontSize`, as CSS's `rem`,
+  to size an app's own elements in step: a theme with a larger
+  `Spacing` spaces them out. The built-in widgets keep their own metrics.
+
+```go
+t := ui.Current().Theme()
+ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
+ui.Icon(star).Style(ui.Style{Width: s.Px(t.Rem(1.25))})
+```
+
+- `ScrollbarStyle` styles the window's scroll bars (see
+  [Scroll view](scroll.md#scroll-bars)).
 - Keyboard-focused controls automatically draw a focus ring in
   `Theme.Focus`, `Theme.FocusRingWidth` DIPs wide (2 by default) and
   `Theme.FocusRingOffset` DIPs outside their edge (1); see [Custom
@@ -308,10 +331,3 @@ ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
 	}
 })
 ```
-
-## Not yet in 1.0
-
-Per-side and dashed borders, mask images other than gradients,
-transitions of `Corners`, `Shadows` and `ClipInset`, and theme helpers
-(`Spacing`, `Space`, `Rem`, `ScrollbarStyle`, `Inverse`) are not yet in
-1.0.

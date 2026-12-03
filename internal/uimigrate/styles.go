@@ -127,7 +127,15 @@ func init() {
 		return []field{{"Width", m.length(a[0])}, {"Height", m.length(a[1])}}
 	}
 	styleMethods["Radius"] = plain("Radius") // one radius; per corner is not in 1.0
-	styleMethods["BorderWidth"] = plain("BorderWidth")
+	styleMethods["BorderWidth"] = func(m *migration, a []ast.Expr) []field {
+		switch len(a) {
+		case 1:
+			return []field{{"BorderWidth", a[0]}}
+		case 2, 4:
+			return []field{{"Borders", m.styleCall("Pad", a...)}}
+		}
+		return nil
+	}
 	styleMethods["Border"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) != 2 {
 			return nil
@@ -173,21 +181,47 @@ func init() {
 		}
 		return []field{{"Padding", m.styleCall("Pad", a...)}}
 	}
-	// One side: the four sides of the padding set so far, with this one.
-	side := func(sides ...int) func(*migration, []ast.Expr) []field {
+	styleMethods["Margin"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) == 0 || len(a) == 3 || len(a) > 4 {
+			return nil
+		}
+		return []field{{"Margin", m.styleCall("Pad", a...)}}
+	}
+	// One side: the four sides of the padding or margin set so far, with
+	// this one.
+	side := func(name string, sides ...int) func(*migration, []ast.Expr) []field {
 		return func(m *migration, a []ast.Expr) []field {
 			if len(a) != 1 {
 				return nil
 			}
-			return []field{{"Padding", &sidePad{sides: sides, value: a[0]}}}
+			return []field{{name, &sidePad{sides: sides, value: a[0]}}}
 		}
 	}
-	styleMethods["PaddingTop"] = side(0)
-	styleMethods["PaddingRight"] = side(1)
-	styleMethods["PaddingBottom"] = side(2)
-	styleMethods["PaddingLeft"] = side(3)
-	styleMethods["PaddingY"] = side(0, 2)
-	styleMethods["PaddingX"] = side(1, 3)
+	for _, name := range []string{"Padding", "Margin"} {
+		styleMethods[name+"Top"] = side(name, 0)
+		styleMethods[name+"Right"] = side(name, 1)
+		styleMethods[name+"Bottom"] = side(name, 2)
+		styleMethods[name+"Left"] = side(name, 3)
+		styleMethods[name+"Y"] = side(name, 0, 2)
+		styleMethods[name+"X"] = side(name, 1, 3)
+	}
+	for _, name := range []string{"Start", "End"} {
+		styleMethods[name] = length(name)
+		styleMethods[name+"Percent"] = percent(name)
+	}
+	for _, name := range []string{"AspectRatio", "ZIndex", "SnapAlign", "SnapAlignX", "SnapAlignY", "BorderStyle"} {
+		styleMethods[name] = plain(name)
+	}
+	styleMethods["Sticky"] = set(value("Position", "Sticky"))
+	styleMethods["Invisible"] = set(yes("Invisible"))
+	styleMethods["Reverse"] = set(yes("Reverse"))
+	styleMethods["WrapReverse"] = set(yes("WrapReverse"))
+	styleMethods["Attach"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 2 {
+			return nil
+		}
+		return []field{{"Attach", m.styleCall("Attach", a...)}}
+	}
 	// Wrap is handled by styleChain: dropped from texts, which wrap.
 }
 
@@ -282,6 +316,19 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		return call
 	}
 	name := sel.Sel.Name
+	if name == "ScrollbarInsets" && (len(call.Args) == 1 && literal(call.Args[0]) || len(call.Args) == 2 || len(call.Args) == 4) && !call.Ellipsis.IsValid() {
+		// Edges, as Padding's.
+		call.Args = []ast.Expr{m.styleCall("Pad", call.Args...)}
+		return call
+	}
+	if name == "Dividers" && len(call.Args) == 2 && !call.Ellipsis.IsValid() {
+		// A width and a color, as a rule.
+		call.Args = []ast.Expr{&ast.CompositeLit{Type: m.styleValue("Rule"), Lbrace: call.Args[0].Pos(), Elts: []ast.Expr{
+			&ast.KeyValueExpr{Key: ast.NewIdent("Width"), Value: call.Args[0]},
+			&ast.KeyValueExpr{Key: ast.NewIdent("Color"), Value: call.Args[1]},
+		}}}
+		return call
+	}
 	// SplitElement's Gap is a method of its own; elsewhere Gap is a field.
 	if uiMethods[name] && (name != "Gap" || strings.HasPrefix(m.rootName(sel.X), "Split")) {
 		return call

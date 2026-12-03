@@ -11,11 +11,13 @@ import (
 )
 
 // TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type app struct {
 	count int
 	draft string
 	on    bool
 	el    ui.Handle
+	feed  ui.ScrollState
 }
 
 var red = style.Hex("#f00")
@@ -71,9 +73,9 @@ func (a *app) view() {
 		}
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range a.count {
-			// TODO(mygo 1.0): margins are gone: use the parent's Gap or Padding
-			ui.Text(fmt.Sprint(i)).Margin(4)
+			ui.Text(fmt.Sprint(i)).Style(ui.Style{Margin: style.Pad(4, 4, 4, 8), ZIndex: 2, Position: style.Sticky, Top: style.Px(0), Borders: style.Pad(0, 1), BorderStyle: style.Dashed})
 		}
+		ui.Row().Style(ui.Style{Gap: 13}).Dividers(style.Rule{Width: 1, Color: red}).Debug()
 		panel := ui.Column()
 		// TODO(mygo 1.0): this handler changes a.on, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		panel.OnPressOutside(func() {
@@ -86,6 +88,7 @@ func (a *app) view() {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
+		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed).ScrollSnap(style.SnapProximity)
 		ui.ScrollView().Children(func() {
 			ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})
 		})

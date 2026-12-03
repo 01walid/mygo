@@ -155,9 +155,17 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y
+	if len(e.stickies) > 0 && e.isSticky(id) {
+		dx, dy := e.stickyShift(id)
+		x, y = x+dx, y+dy
+	}
 	if n.kind != kindGroup {
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
-		if st := e.style(id); st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
+		st := e.style(id)
+		if st.Invisible {
+			return 0
+		}
+		if st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
 			return 0 // what the clip hides takes no clicks
 		}
 		if cr, ok := e.visiblePart(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
@@ -182,16 +190,35 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind == kindGroup {
 		cx, cy = ox, oy
 	}
-	for c := n.last; c != 0; c = e.n(c).prev {
-		if h := e.hitIn(c, p, cx, cy); h != 0 {
-			return h
+	if e.zUsed && n.kind != kindGroup && e.zOrdered(id) {
+		// Those painted last first, groups flattened.
+		base := e.zKids(id)
+		for i := len(e.zBuf) - 1; i >= base; i-- {
+			if h := e.hitIn(e.zBuf[i], p, cx, cy); h != 0 {
+				e.zBuf = e.zBuf[:base]
+				return h
+			}
+		}
+		e.zBuf = e.zBuf[:base]
+	} else {
+		for c := n.last; c != 0; c = e.n(c).prev {
+			if h := e.hitIn(c, p, cx, cy); h != 0 {
+				return h
+			}
 		}
 	}
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return id
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
-		return id
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil {
+		if e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+			return id
+		}
+		if e.hitScroller == 0 && e.overflowing(id) {
+			// The innermost scroll container at p, whose bars show, though
+			// it takes no clicks.
+			e.hitScroller = id
+		}
 	}
 	return 0
 }
@@ -311,12 +338,63 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 	if e.gesture != nil && e.gesture.move(p) {
 		return
 	}
+	if e.barDrag.id != 0 {
+		e.dragBar(p)
+		return
+	}
 	if e.pressed != 0 {
 		e.pointerTo(e.pressed, PointerMove, p, 0, 0)
 		return
 	}
-	e.setHover(e.hit(p))
+	e.hoverAt(p)
 	e.track(p)
+	e.overBars(p)
+}
+
+// hoverAt moves the hover to what is at p.
+func (e *engine) hoverAt(p Point) {
+	h, under := e.hitUnder(p)
+	e.setHover(h)
+	e.setUnder(under)
+}
+
+// hitUnder returns the node at p, as hit does, and the innermost node at
+// p within the scroll containers p is over, which take no clicks but show
+// their bars to the pointer (scrollbar.go).
+func (e *engine) hitUnder(p Point) (hit, under nodeID) {
+	e.hitScroller = 0
+	h := e.hit(p)
+	s := e.hitScroller
+	e.hitScroller = 0
+	if s == 0 || h == s {
+		return h, h
+	}
+	for a := s; a != 0; a = e.n(a).parent {
+		if a == h {
+			return h, s
+		}
+	}
+	if h == 0 {
+		return h, s
+	}
+	return h, h
+}
+
+// setUnder moves what the pointer is over, for the scroll bars, to id:
+// the scroll containers it entered or left paint anew.
+func (e *engine) setUnder(id nodeID) {
+	if id == e.under {
+		return
+	}
+	for _, c := range [2]nodeID{e.under, id} {
+		for a := c; a != 0; a = e.n(a).parent {
+			if e.n(a).flags&flagRemoved != 0 {
+				break
+			}
+			e.barsHover(a)
+		}
+	}
+	e.under = id
 }
 
 // pointerTracker is a widget that follows the pointer over its element,
@@ -368,12 +446,15 @@ func (e *engine) track(p Point) {
 // rehover finds what is under the pointer after a frame moved things.
 func (e *engine) rehover() {
 	if e.pointerIn && e.pressed == 0 {
-		e.setHover(e.hit(e.pointer))
+		e.hoverAt(e.pointer)
 	}
 }
 
 // setHover moves the hover to id and its ancestors.
 func (e *engine) setHover(id nodeID) {
+	if id == 0 {
+		e.setUnder(0)
+	}
 	if id == e.hovered {
 		return
 	}
@@ -406,6 +487,9 @@ func (e *engine) setHover(id nodeID) {
 		}
 		return false
 	})
+	if id == 0 && e.barOver != 0 {
+		e.overBars(e.pointer)
+	}
 	e.updateCursor()
 	if e.tips != nil {
 		e.tips.update()
@@ -416,7 +500,11 @@ func (e *engine) setHover(id nodeID) {
 // one.
 func (e *engine) updateCursor() {
 	c := style.CursorDefault
+	// Over a scroll bar, the arrow.
 	e.chain(e.hovered, func(a nodeID) bool {
+		if e.barOver != 0 {
+			return true
+		}
 		if cur := e.style(a).Cursor; cur != 0 {
 			c = cur
 			return true
@@ -447,6 +535,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	// A press outside the layers dismisses them, and a modal one or a
 	// menu takes it.
 	if e.pressOutside(p) {
+		return
+	}
+	if button == 0 && e.barPress(p) {
 		return
 	}
 	if e.gesture != nil {
@@ -527,6 +618,12 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointer, e.mods = p, mods
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
+		return
+	}
+	if d := e.barDrag.id; d != 0 {
+		e.endBarDrag(d)
+		e.rehover()
+		e.overBars(p)
 		return
 	}
 	id := e.pressed
@@ -792,9 +889,16 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 	id := e.deepHit(p)
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
+			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
+				// A list that snaps, to the next place it rests at.
+				return
+			}
 			took := false
 			e.handle(func() { took = x.onScroll(hdx, hdy) })
 			if took {
+				if x.snap != nil && precise {
+					e.snap.scrolled(id)
+				}
 				return
 			}
 		}
@@ -814,6 +918,10 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 			if !sy {
 				dy = 0
 			}
+			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
+				// To the next place it rests at.
+				return
+			}
 			if !precise && !e.reduceMotion {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
@@ -821,6 +929,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 				return
 			}
 			e.scrollBy(id, dx, dy)
+			if e.snap != nil {
+				e.snap.scrolled(id)
+			}
 			e.rehover()
 			return
 		}
@@ -841,6 +952,13 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	if group {
 		x, y = ox, oy
 	} else {
+		if len(e.stickies) > 0 && e.isSticky(id) {
+			dx, dy := e.stickyShift(id)
+			x, y = x+dx, y+dy
+		}
+		if e.style(id).Invisible {
+			return 0
+		}
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
 	}
 	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
@@ -851,6 +969,17 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	if xe := e.ext[id]; xe != nil && !group {
 		cx -= xe.scrollX + xe.overX
 		cy -= xe.scrollY + xe.overY
+	}
+	if e.zUsed && !group && e.zOrdered(id) {
+		base := e.zKids(id)
+		for i := len(e.zBuf) - 1; i >= base; i-- {
+			if h := e.hitAny(e.zBuf[i], p, cx, cy); h != 0 {
+				e.zBuf = e.zBuf[:base]
+				return h
+			}
+		}
+		e.zBuf = e.zBuf[:base]
+		return id
 	}
 	for c := n.last; c != 0; c = e.n(c).prev {
 		if h := e.hitAny(c, p, cx, cy); h != 0 {

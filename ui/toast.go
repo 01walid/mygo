@@ -236,7 +236,7 @@ func (ts *toaster) custom(t *toastEntry) {
 func (ts *toaster) row(t *toastEntry) {
 	st := Style{
 		Direction: style.Horizontal, Align: style.Center, Gap: 12, Padding: style.Pad(8, 14), Radius: 8, MaxWidth: 480,
-		Background: style.Palette.Text, TextColor: style.Palette.Background,
+		Background: style.Palette.Inverse, TextColor: style.Palette.InverseText,
 		Shadow: style.Shadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)},
 	}
 	if t.Type == "error" {
@@ -252,7 +252,7 @@ func (ts *toaster) row(t *toastEntry) {
 		})
 		if t.Action != "" {
 			b := Button(t.Action).Style(Style{
-				Background: style.RGBA(255, 255, 255, 0.15), BorderColor: style.RGBA(255, 255, 255, 0.3), TextColor: style.Palette.Background,
+				Background: style.RGBA(255, 255, 255, 0.15), BorderColor: style.RGBA(255, 255, 255, 0.3), TextColor: style.Palette.InverseText,
 				Hover: &Style{Background: style.RGBA(255, 255, 255, 0.25)}, Pressed: &Style{Background: style.RGBA(255, 255, 255, 0.3)},
 			})
 			b.OnClick(func() {

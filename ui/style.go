@@ -20,16 +20,24 @@ import (
 // the same style share it.
 type Style struct {
 	// Direction lays the children out side by side (Horizontal) or top to
-	// bottom (Vertical, the default).
+	// bottom (Vertical, the default); Reverse lays them out the other way,
+	// a row from its end, a column from its bottom, as CSS's row-reverse
+	// and column-reverse: Justify's Start is then the end or the bottom.
 	Direction style.Direction
+	Reverse   bool
 	// Width and Height size the element: a number of DIPs, Percent of the
 	// parent's content box, Fill (all of it) or Auto (its content's size,
 	// the default). Min and Max bound them.
 	Width, Height       style.Length
 	MinWidth, MinHeight style.Length
 	MaxWidth, MaxHeight style.Length
-	// Padding is the room inside the element's edges, around its children.
+	// Padding is the room inside the element's edges, around its
+	// children; Margin the room outside them, which its parent keeps
+	// around it, a side of s.AutoMargin taking the room left on it, as
+	// CSS's margin: auto. Logical edges (Edges.Logical) swap their left
+	// and right right to left.
 	Padding style.Edges
+	Margin  style.Edges
 	// Gap is the room between the children: along the direction, between
 	// the lines of a Wrap, and between the columns and the rows of a grid.
 	// GapX and GapY set the room horizontally and vertically over it: a
@@ -38,8 +46,9 @@ type Style struct {
 	GapX, GapY float32
 	// Wrap breaks the children onto more lines where they do not fit along
 	// the direction, as chips do, the lines placed across it by
-	// AlignContent.
-	Wrap bool
+	// AlignContent; WrapReverse wraps them onto lines that stack the other
+	// way, up in a row and to the start in a column.
+	Wrap, WrapReverse bool
 	// Grow takes a share of the room left in the parent's direction, in
 	// proportion to the other children's; NoShrink keeps the element from
 	// shrinking below its size when the room is short. A widget's own
@@ -50,6 +59,10 @@ type Style struct {
 	// yieldGrow says along which axes (1 across, 2 down) the widget's own
 	// Grow gives way to a size the app set.
 	yieldGrow uint8
+	// AspectRatio makes the element's height its width divided by it, or
+	// its width its height times it when only the height is known, as
+	// CSS's aspect-ratio: 16.0 / 9 for a video.
+	AspectRatio float32
 	// Align places the children across the direction (Stretch by
 	// default), Justify along it; AlignSelf places the element in its
 	// parent, over the parent's Align.
@@ -84,17 +97,48 @@ type Style struct {
 	// Position Absolute takes the element out of its parent's flow, and
 	// places it by Top, Right, Bottom and Left from the parent's edges
 	// inside its border (CSS's padding box), of which their percentages
-	// are.
+	// are; Sticky leaves it in the flow and holds it that far in from the
+	// edges of the scroll containers around it while its parent shows.
+	// Start and End are the left and the right, the right and the left
+	// right to left, over Left and Right.
 	Position                 style.Position
 	Top, Right, Bottom, Left style.Length
+	Start, End               style.Length
+	// Attach takes the element out of its parent's flow, as Absolute
+	// does, and puts a point of it on a point of its parent's padding box
+	// (s.Attach(s.AnchorTopRight, s.AnchorCenter): a badge centered on the
+	// corner), which Top, Right, Bottom and Left then move it from.
+	Attach style.Attachment
+	// ZIndex orders the element among its siblings where they paint and
+	// take the pointer, as CSS's z-index: a higher value paints above, a
+	// negative one under its siblings, still above its parent's
+	// background. The layout, Tab and assistive technology follow the
+	// tree.
+	ZIndex int16
 	// Overflow clips the children to the element, or scrolls them.
 	Overflow style.Overflow
+	// SnapAlign marks a place where the scroll container around the
+	// element comes to rest, if it snaps (Element.ScrollSnap): where the
+	// element's Start, Center or End lines up with the container's content
+	// box, as CSS's scroll-snap-align; SnapAlignX and SnapAlignY on one
+	// axis only.
+	SnapAlign, SnapAlignX, SnapAlignY style.Align
+	// Invisible hides the element and what is inside it, which keep their
+	// room but paint nothing and take neither the pointer, the focus nor
+	// assistive technology, as CSS's visibility: hidden. Element.Hidden
+	// takes the room away too.
+	Invisible bool
 
 	// Background fills the element; BorderWidth and BorderColor outline
 	// it, inside its edges; Radius rounds its corners, and Corners each
 	// corner by its own radius (s.Round(12, 12, 0, 0)), over Radius.
+	// Borders sets the border's width on each side, over BorderWidth (a
+	// line below a header: s.Pad(0, 0, 1, 0)), and BorderStyle draws it
+	// Solid or Dashed.
 	Background  style.Color
 	BorderWidth float32
+	Borders     style.Edges
+	BorderStyle style.BorderStyle
 	BorderColor style.Color
 	Radius      float32
 	Corners     style.Corners
@@ -235,6 +279,7 @@ func (s *Style) merge(o *Style) {
 	if o.Direction != 0 {
 		s.Direction = o.Direction
 	}
+	s.Reverse = s.Reverse || o.Reverse
 	setLen := func(dst *style.Length, v style.Length) {
 		if v != 0 {
 			*dst = v
@@ -249,6 +294,9 @@ func (s *Style) merge(o *Style) {
 	if o.Padding.IsSet() {
 		s.Padding = o.Padding
 	}
+	if o.Margin.IsSet() {
+		s.Margin = o.Margin
+	}
 	setF := func(dst *float32, v float32) {
 		if v != 0 {
 			*dst = v
@@ -258,8 +306,10 @@ func (s *Style) merge(o *Style) {
 	setF(&s.GapX, o.GapX)
 	setF(&s.GapY, o.GapY)
 	s.Wrap = s.Wrap || o.Wrap
+	s.WrapReverse = s.WrapReverse || o.WrapReverse
 	setF(&s.Grow, o.Grow)
 	s.NoShrink = s.NoShrink || o.NoShrink
+	setF(&s.AspectRatio, o.AspectRatio)
 	if o.Align != 0 {
 		s.Align = o.Align
 	}
@@ -300,13 +350,35 @@ func (s *Style) merge(o *Style) {
 	setLen(&s.Right, o.Right)
 	setLen(&s.Bottom, o.Bottom)
 	setLen(&s.Left, o.Left)
+	setLen(&s.Start, o.Start)
+	setLen(&s.End, o.End)
+	if o.Attach != 0 {
+		s.Attach = o.Attach
+	}
+	setI(&s.ZIndex, o.ZIndex)
 	if o.Overflow != 0 {
 		s.Overflow = o.Overflow
 	}
+	if o.SnapAlign != 0 {
+		s.SnapAlign = o.SnapAlign
+	}
+	if o.SnapAlignX != 0 {
+		s.SnapAlignX = o.SnapAlignX
+	}
+	if o.SnapAlignY != 0 {
+		s.SnapAlignY = o.SnapAlignY
+	}
+	s.Invisible = s.Invisible || o.Invisible
 	if o.Background.IsSet() {
 		s.Background = o.Background
 	}
 	setF(&s.BorderWidth, o.BorderWidth)
+	if o.Borders.IsSet() {
+		s.Borders = o.Borders
+	}
+	if o.BorderStyle != 0 {
+		s.BorderStyle = o.BorderStyle
+	}
 	if o.BorderColor.IsSet() {
 		s.BorderColor = o.BorderColor
 	}
@@ -469,9 +541,12 @@ type styleTable struct {
 	ids  map[uint64]uint32
 	same []uint32
 	list []Style
-	// resolved maps a style id and states to the id of the style with
-	// its states' styles merged over it.
+	// resolved maps a style id, states and a direction to the id of the
+	// style with its states' styles merged over it, its logical sides
+	// made physical.
 	resolved map[uint64]uint32
+	// logical says a style with sides that swap right to left was made.
+	logical bool
 }
 
 func newStyleTable() styleTable {
@@ -488,6 +563,9 @@ func (t *styleTable) intern(s Style) uint32 {
 		}
 	}
 	id := uint32(len(t.list))
+	if !t.logical && s.anyLogical() {
+		t.logical = true
+	}
 	t.list = append(t.list, s)
 	t.same = append(t.same, t.ids[h])
 	t.ids[h] = id + 1
@@ -550,14 +628,56 @@ func (s *Style) hasStates(states uint8) bool {
 		states&stateInvalid != 0 && s.Invalid != nil
 }
 
+// logical reports whether the style has sides that swap right to left:
+// logical edges, Start or End.
+func (s *Style) logical() bool {
+	return s.Start != 0 || s.End != 0 || s.Padding.IsLogical() || s.Margin.IsLogical() || s.Borders.IsLogical()
+}
+
+// anyLogical reports whether the style or one of its states' has sides
+// that swap right to left.
+func (s *Style) anyLogical() bool {
+	if s.logical() {
+		return true
+	}
+	for _, st := range [...]*Style{s.Hover, s.Pressed, s.Focused, s.Disabled, s.Checked, s.Invalid} {
+		if st != nil && st.logical() {
+			return true
+		}
+	}
+	return false
+}
+
+// physical puts the logical sides of s where they go, right to left
+// (rtl) or left to right: Start and End on Left and Right.
+func (s *Style) physical(rtl bool) {
+	s.Padding, s.Margin, s.Borders = s.Padding.Physical(rtl), s.Margin.Physical(rtl), s.Borders.Physical(rtl)
+	start, end := &s.Left, &s.Right
+	if rtl {
+		start, end = end, start
+	}
+	if s.Start != 0 {
+		*start = s.Start
+	}
+	if s.End != 0 {
+		*end = s.End
+	}
+	s.Start, s.End = 0, 0
+}
+
 // resolve returns the id of the style of id with the styles of states
-// merged over it.
-func (t *styleTable) resolve(id uint32, states uint8) uint32 {
+// merged over it, its logical sides put where they go right to left (rtl)
+// or left to right.
+func (t *styleTable) resolve(id uint32, states uint8, rtl bool) uint32 {
 	s := &t.list[id]
-	if states == 0 || !s.hasStates(states) {
+	logical := t.logical && s.anyLogical()
+	if (states == 0 || !s.hasStates(states)) && !logical {
 		return id
 	}
-	key := uint64(id)<<8 | uint64(states)
+	key := uint64(id)<<9 | uint64(states)
+	if logical && rtl {
+		key |= 1 << 8
+	}
 	if r, ok := t.resolved[key]; ok {
 		return r
 	}
@@ -581,6 +701,9 @@ func (t *styleTable) resolve(id uint32, states uint8) uint32 {
 		m.merge(s.Invalid)
 	}
 	m.Hover, m.Pressed, m.Focused, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil
+	if logical {
+		m.physical(rtl)
+	}
 	r := t.intern(m)
 	t.resolved[key] = r
 	return r
@@ -629,7 +752,11 @@ func styleDiff(a, b *Style) uint32 {
 		a.NoShrink != b.NoShrink || a.Align != b.Align || a.Justify != b.Justify ||
 		a.AlignSelf != b.AlignSelf || a.Position != b.Position || a.Top != b.Top ||
 		a.Right != b.Right || a.Bottom != b.Bottom || a.Left != b.Left || a.Overflow != b.Overflow ||
-		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse {
+		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse ||
+		a.Reverse != b.Reverse || a.Margin != b.Margin || a.WrapReverse != b.WrapReverse ||
+		a.AspectRatio != b.AspectRatio || a.Start != b.Start || a.End != b.End || a.Attach != b.Attach ||
+		a.Borders != b.Borders || a.SnapAlign != b.SnapAlign ||
+		a.SnapAlignX != b.SnapAlignX || a.SnapAlignY != b.SnapAlignY {
 		d |= dirtyLayout | dirtyPaint
 	}
 	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
@@ -651,8 +778,12 @@ func styleDiff(a, b *Style) uint32 {
 		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
 		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
-		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur {
+		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||
+		a.ZIndex != b.ZIndex {
 		d |= dirtyPaint
+	}
+	if a.Invisible != b.Invisible {
+		d |= dirtyPaint | dirtyAccess | dirtyInherit
 	}
 	return d
 }

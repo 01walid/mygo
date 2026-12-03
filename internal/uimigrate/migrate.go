@@ -690,6 +690,13 @@ var renames = map[string]string{
 	"Progress": "ProgressBar",
 }
 
+// styleRenames are the names of ui that moved to package style under
+// another name.
+var styleRenames = map[string]string{
+	"BorderSolid":  "Solid",
+	"BorderDashed": "Dashed",
+}
+
 // goneHints say what replaces names of the old ui that 1.0 does not have.
 var goneHints = map[string]string{
 	"Local":             "ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup",
@@ -700,7 +707,6 @@ var goneHints = map[string]string{
 	"FileDragOver":      "ui.FileDragOver is gone: use .OnFileDragOver(func(over bool) { … })",
 	"DroppedFiles":      "ui.DroppedFiles is gone: use .OnFileDrop(func(files []string) { … })",
 	"ListState":         "ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]",
-	"ScrollState":       "ui.ScrollState is gone: a ScrollView keeps its position; reach it with ListElement.ScrollBy or Element.Reveal",
 	"RefreshState":      "ui.RefreshState is gone: .PullToRefresh(refreshing *ui.Signal[bool], fn)",
 	"TextLines":         "ui.TextLines is gone",
 	"Modal":             "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
@@ -712,10 +718,14 @@ var goneHints = map[string]string{
 	"GridState":         "grids are not in 1.0 yet (docs/rfc/porting.md)",
 }
 
+// changedHints say how names of the old ui that 1.0 has work now.
+var changedHints = map[string]string{
+	"ScrollState": "a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)",
+}
+
 // methodHints say what replaces methods of the old ui's elements that
 // 1.0 does not have.
 var methodHints = map[string]string{
-	"Margin":         "margins are gone: use the parent's Gap or Padding",
 	"Wrap":           "",
 	"PressedPointer": "PressedPointer is gone: read Pointer and Pressure of .OnPointer's ui.PointerEvent",
 	"OnUnmount":      "OnUnmount is gone: call ui.OnCleanup(fn) in the component",
@@ -837,6 +847,9 @@ func (m *migration) rewriteSelector(sel *ast.SelectorExpr) ast.Expr {
 		if to, ok := renames[name]; ok {
 			sel.Sel = &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}
 			return sel
+		}
+		if to, ok := styleRenames[name]; ok {
+			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}}
 		}
 		if styleNames[name] && !uiNames[name] {
 			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: sel.Sel}
@@ -974,6 +987,9 @@ func (m *migration) leftovers() {
 				case "Shortcut":
 					hint = "c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })"
 				}
+				m.todoOnce(x, hint)
+			}
+			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") {
 				m.todoOnce(x, hint)
 			}
 			if m.isUI(x, "") && !uiNames[x.Sel.Name] {

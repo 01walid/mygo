@@ -238,8 +238,8 @@ func (p *Painter) pushMaskLayers(id nodeID, layers []Mask, r Rect, radius float3
 func maskBox(st *Style, box Rect, b MaskBox) (Rect, [4]float32) {
 	r := scene.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H}
 	radii := scene.Corners(r, st.radii(), false)
-	if b >= MaskPaddingBox && st.BorderWidth > 0 {
-		r, radii = scene.InnerRadii(r, radii, scene.Uniform(st.BorderWidth))
+	if b >= MaskPaddingBox && st.bordered() {
+		r, radii = scene.InnerRadii(r, radii, st.borderSides())
 	}
 	if b >= MaskContentBox {
 		pad := st.Padding

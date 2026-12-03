@@ -92,6 +92,12 @@ func fmtColor(c style.Color) string {
 	return fmt.Sprintf(valuePkg+`Hex("#%02x%02x%02x%02x")`, c.R, c.G, c.B, c.A)
 }
 
+// fmtAttach writes an attachment as the call making it.
+func fmtAttach(a style.Attachment) string {
+	at, self, _ := a.Anchors()
+	return valuePkg + "Attach(" + valuePkg + anchorNames[at] + ", " + valuePkg + anchorNames[self] + ")"
+}
+
 func isPair(c style.Color) bool { _, _, ok := c.Pair(); return ok }
 
 func fmtFraction(f style.Fraction) string {
@@ -243,12 +249,16 @@ func fmtTracks(l style.TrackList) string {
 
 // The names of the values of the enumerations, from their value 1.
 var (
-	directionNames = []string{"Vertical", "Horizontal"}
-	alignNames     = []string{"Start", "Center", "End", "Stretch", "SpaceBetween", "SpaceAround", "SpaceEvenly"}
-	positionNames  = []string{"Relative", "Absolute"}
-	overflowNames  = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth"}
-	weightNames    = [...]string{"Thin", "Light", "Regular", "Medium", "Semibold", "Bold", "Black"}
-	weightValues   = [...]style.Weight{style.Thin, style.Light, style.Regular, style.Medium, style.Semibold, style.Bold, style.Black}
+	directionNames   = []string{"Vertical", "Horizontal"}
+	alignNames       = []string{"Start", "Center", "End", "Stretch", "SpaceBetween", "SpaceAround", "SpaceEvenly", "Baseline"}
+	positionNames    = []string{"Relative", "Absolute", "Sticky"}
+	borderStyleNames = []string{"Solid", "Dashed"}
+	anchorNames      = []string{"AnchorTopLeft", "AnchorTop", "AnchorTopRight", "AnchorLeft", "AnchorCenter", "AnchorRight",
+		"AnchorBottomLeft", "AnchorBottom", "AnchorBottomRight", "AnchorTopStart", "AnchorStart", "AnchorBottomStart",
+		"AnchorTopEnd", "AnchorEnd", "AnchorBottomEnd"}
+	overflowNames = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth"}
+	weightNames   = [...]string{"Thin", "Light", "Regular", "Medium", "Semibold", "Bold", "Black"}
+	weightValues  = [...]style.Weight{style.Thin, style.Light, style.Regular, style.Medium, style.Semibold, style.Bold, style.Black}
 )
 
 // cursorNames names the cursors by value.

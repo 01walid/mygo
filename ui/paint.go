@@ -42,6 +42,9 @@ func (e *engine) paint() {
 	}
 	e.text.BeginFrame()
 	e.paints++
+	if len(e.stickies) > 0 {
+		e.unstick()
+	}
 	for try := 0; ; try++ {
 		cur.Reset(pw, ph, scene.Color{})
 		cur.Scale = s
@@ -171,6 +174,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		return
 	}
 	x, y := ox+n.x, oy+n.y
+	if len(e.stickies) > 0 && e.isSticky(id) {
+		dx, dy := e.stickyShift(id)
+		x, y = x+dx, y+dy
+	}
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	clean := n.dirty&(dirtyPaint|dirtyPaint<<16) == 0
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
@@ -299,6 +306,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	e := p.e
 	n := e.n(id)
 	st := e.paintStyle(id)
+	if st.Invisible {
+		// It keeps its room, and paints nothing.
+		return
+	}
 	if st.Blur > 0 && e.motion != nil && p.layerOf != id && e.motion.blur(p, id, x, y) {
 		return
 	}
@@ -368,15 +379,15 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	// both are smoothed: painted over it there, it would thin the border.
 	// The border goes over them instead.
 	clips := st.Overflow != 0 && st.Overflow != style.Visible
-	borderOver := clips && n.first != 0 && st.BorderWidth > 0 && st.Gradient == nil && st.BorderGradient == nil
+	borderOver := clips && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
 	p.background(id, xe, box, radii, st, !borderOver)
 	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
-		p.insetShadow(box, radii, st.BorderWidth, st.Shadow)
+		p.insetShadow(box, radii, st.borderSides(), st.Shadow)
 	}
 	if st.Shadows != nil {
 		for _, sh := range *st.Shadows {
 			if sh.Inset {
-				p.insetShadow(box, radii, st.BorderWidth, sh)
+				p.insetShadow(box, radii, st.borderSides(), sh)
 			}
 		}
 	}
@@ -393,6 +404,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.at = id
 			xe.drawOver(p, box)
 		}
+		if xe != nil && xe.rules != nil && xe.rules.debug {
+			e.rules.debug(p, id, x, y)
+		}
 		p.focusRing(id, box, st)
 		return
 	}
@@ -400,11 +414,14 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if clips {
 		// Inside the border, as CSS clips to the padding box.
 		inner, innerRadii := box, radii
-		if st.BorderWidth > 0 {
-			bw := p.borderWidth(st.BorderWidth) / p.scale
-			inner = Rect{box.X + bw, box.Y + bw, max(box.W-2*bw, 0), max(box.H-2*bw, 0)}
-			for i := range innerRadii {
-				innerRadii[i] = max(innerRadii[i]-bw, 0)
+		if st.bordered() {
+			w := p.borders(st.borderSides())
+			s := p.scale
+			t, r, b, l := w[0]/s, w[1]/s, w[2]/s, w[3]/s
+			inner = Rect{box.X + l, box.Y + t, max(box.W-l-r, 0), max(box.H-t-b, 0)}
+			// Each corner less the wider of its sides, as maskBox.
+			for i, d := range [4]float32{max(t, l), max(t, r), max(b, r), max(b, l)} {
+				innerRadii[i] = max(innerRadii[i]-d, 0)
 			}
 		}
 		p.pushClipRadii(inner, innerRadii)
@@ -423,15 +440,30 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 		}
 	}
-	for c := n.first; c != 0; c = e.n(c).next {
-		cn := e.n(c)
-		if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() {
-			// Out of view: it paints when it comes into it.
-			cn.painted = false
-			p.culls++
-			continue
+	// Children with a place of their own in the order siblings paint in
+	// (ZIndex, Sticky) paint in it, groups flattened; what they painted
+	// is where the parent's starts, unlike in tree order, so a change of
+	// order paints them anew.
+	zmode := e.zUsed && e.zOrdered(id)
+	if was := xe != nil && xe.zmode; zmode != was {
+		e.x(id).zmode = zmode
+		prevOK = false
+		xe = e.ext[id]
+	}
+	if zmode {
+		e.settleGroups(id)
+		base := e.zKids(id)
+		for i := base; i < len(e.zBuf); i++ {
+			p.child(e.zBuf[i], ox, oy, clips, childPrev, start, prevOK)
 		}
-		p.node(c, ox, oy, childPrev, start, prevOK)
+		e.zBuf = e.zBuf[:base]
+	} else {
+		for c := n.first; c != 0; c = e.n(c).next {
+			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+		}
+	}
+	if xe := e.ext[id]; xe != nil && xe.rules != nil {
+		e.rules.dividers(p, id, box, st, xe.rules.dividers)
 	}
 	p.clip, p.xf = outer, outerXF
 	if clips {
@@ -445,21 +477,34 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.popClip()
 		if xe := e.ext[id]; xe != nil && bars > 0 {
 			p.scrollbars(id, box, xe, bars)
-			if xe.virt != nil {
-				p.virtualBar(box, xe.virt, bars, p.e.rtlAt(id))
-			}
 		}
 	}
 	if borderOver {
 		if bc := p.e.theme.Resolve(st.BorderColor); bc.A > 0 {
-			p.fillRadii(box, p.pixelRadii(radii), style.Transparent, st.BorderWidth, bc)
+			p.fillStyled(box, p.pixelRadii(radii), style.Transparent, st, bc)
 		}
 	}
 	if xe != nil && xe.drawOver != nil {
 		p.at = id
 		xe.drawOver(p, box)
 	}
+	if xe != nil && xe.rules != nil && xe.rules.debug {
+		e.rules.debug(p, id, x, y)
+	}
 	p.focusRing(id, box, st)
+}
+
+// child paints the child c of a node whose children are at (ox, oy),
+// unless it clips them and c is out of view.
+func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [3]int32, prevOK bool) {
+	cn := p.e.n(c)
+	if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() && !p.e.isSticky(c) {
+		// Out of view: it paints when it comes into it.
+		cn.painted = false
+		p.culls++
+		return
+	}
+	p.node(c, ox, oy, childPrev, start, prevOK)
 }
 
 // ringOwner is a widget that paints the focus ring itself, as a text
@@ -479,59 +524,6 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 		return // the widget rings a part of itself (FocusRing(false))
 	}
 	p.ringAround(id, box, st.radii())
-}
-
-// scrollbars paints the thumbs of a scroll container.
-func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
-	c := p.e.theme.Scrollbar
-	if alpha < 1 {
-		c = c.Alpha(alpha)
-	}
-	const w, inset = 6, 2
-	if x.contentH > box.H+0.5 {
-		h := max(box.H*box.H/x.contentH, 24)
-		y := box.Y + (box.H-h)*x.scrollY/(x.contentH-box.H)
-		bx := box.X + box.W - w - inset
-		if p.e.rtlAt(id) {
-			// Right to left, the vertical bar is on the left.
-			bx = box.X + inset
-		}
-		p.Fill(Rect{bx, y, w, h}, c, w/2)
-	}
-	if x.contentW > box.W+0.5 {
-		wd := max(box.W*box.W/x.contentW, 24)
-		xx := box.X + (box.W-wd)*x.scrollX/(x.contentW-box.W)
-		p.Fill(Rect{xx, box.Y + box.H - w - inset, wd, w}, c, w/2)
-	}
-}
-
-// virtualBar paints the thumb of a virtual container, from where it is
-// among its rows.
-func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32, rtl bool) {
-	const w, inset = 6, 2
-	c := p.e.theme.Scrollbar
-	if alpha < 1 {
-		c = c.Alpha(alpha)
-	}
-	if s, ok := v.(sideBar); ok {
-		// Rows wider than the view (RowWidth).
-		if off, content, view := s.barX(); content > view+0.5 && view > 0 {
-			wd := max(float64(box.W)*view/content, 24)
-			x := float64(box.X) + (float64(box.W)-wd)*min(max(off/(content-view), 0), 1)
-			p.Fill(Rect{float32(x), box.Y + box.H - w - inset, float32(wd), w}, c, w/2)
-		}
-	}
-	off, content, view := v.bar()
-	if content <= view+0.5 || view <= 0 {
-		return
-	}
-	h := max(float64(box.H)*view/content, 24)
-	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
-	bx := box.X + box.W - w - inset
-	if rtl {
-		bx = box.X + inset
-	}
-	p.Fill(Rect{bx, float32(y), w, float32(h)}, c, w/2)
 }
 
 // sideBar is a virtual container whose rows may scroll sideways: barX
@@ -587,8 +579,37 @@ func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32
 	p.add(op)
 }
 
+// fillStyled is fillRadii with the border of the style st: its sides'
+// widths and its BorderStyle.
+func (p *Painter) fillStyled(r Rect, radii [4]float32, bg style.Color, st *Style, bc style.Color) {
+	if st.Borders.IsSet() || st.BorderStyle == style.Dashed {
+		op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: radii, Continuous: continuousCorners, Color: sceneColor(bg)}
+		if w := p.borders(st.borderSides()); scene.HasBorder(w) && bc.A > 0 {
+			op.Border, op.BorderColor, op.Dashed = w, sceneColor(bc), st.BorderStyle == style.Dashed
+		} else {
+			bc = style.Color{}
+		}
+		op.Wide = p.wide(bg, style.Color{}, bc)
+		p.add(op)
+		return
+	}
+	p.fillRadii(r, radii, bg, st.BorderWidth, bc)
+}
+
 // borderWidth is the width of a border bw DIPs wide, in whole pixels.
 func (p *Painter) borderWidth(bw float32) float32 { return max(round(bw*p.scale), 1) }
+
+// borders is borderWidth of each side's width; a side of none has none.
+func (p *Painter) borders(w [4]float32) [4]float32 {
+	for i, v := range w {
+		if v > 0 {
+			w[i] = p.borderWidth(v)
+		} else {
+			w[i] = 0
+		}
+	}
+	return w
+}
 
 // pixelRadii returns radii in DIPs in pixels.
 func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
@@ -611,21 +632,20 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
 	bc := t.Resolve(st.BorderColor)
-	border := withBorder && st.BorderWidth > 0 && bc.A > 0
+	border := withBorder && st.bordered() && bc.A > 0
 	if xe != nil && xe.material != nil {
 		// The material in place of the background, under the border.
 		xe.material.PaintMaterial(p, box, radii)
 		if border {
-			p.fillRadii(box, pr, style.Transparent, st.BorderWidth, bc)
+			p.fillStyled(box, pr, style.Transparent, st, bc)
 		}
 		return
 	}
 	if bg := t.Resolve(st.Background); bg.A > 0 || border {
-		bw := st.BorderWidth
 		if !border {
-			bw = 0
+			bc = style.Color{}
 		}
-		p.fillRadii(box, pr, bg, bw, bc)
+		p.fillStyled(box, pr, bg, st, bc)
 	}
 }
 
@@ -636,7 +656,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
 	bc := t.Resolve(st.BorderColor)
-	border := st.BorderWidth > 0 && (bc.A > 0 || st.BorderGradient != nil)
+	border := st.bordered() && (bc.A > 0 || st.BorderGradient != nil)
 	switch {
 	case xe != nil && xe.material != nil:
 		// The material in place of the background, under the border.
@@ -654,7 +674,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
 		op := scene.Op{Kind: scene.OpFill, Rect: p.snap(box), Radii: pr, Continuous: continuousCorners, Color: sceneColor(bg)}
 		var wc style.Color
 		if border && st.BorderGradient == nil {
-			op.Border, op.BorderColor = scene.Uniform(p.borderWidth(st.BorderWidth)), sceneColor(bc)
+			op.Border, op.BorderColor, op.Dashed = p.borders(st.borderSides()), sceneColor(bc), st.BorderStyle == style.Dashed
 			wc, border = bc, false
 		}
 		c, c2 := st.Gradient.paintOp(p, &op)
@@ -679,7 +699,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
 		return
 	}
 	if bg.A > 0 || border {
-		p.fillRadii(box, pr, bg, st.BorderWidth, bc)
+		p.fillStyled(box, pr, bg, st, bc)
 	}
 }
 
@@ -687,11 +707,11 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
 // BorderGradient, with the corners' radii in pixels.
 func (p *Painter) border(box Rect, radii [4]float32, st *Style, bc style.Color) {
 	if st.BorderGradient == nil {
-		p.fillRadii(box, radii, style.Transparent, st.BorderWidth, bc)
+		p.fillStyled(box, radii, style.Transparent, st, bc)
 		return
 	}
 	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(box), Radii: radii, Continuous: continuousCorners,
-		Border: scene.Uniform(p.borderWidth(st.BorderWidth))}
+		Border: p.borders(st.borderSides()), Dashed: st.BorderStyle == style.Dashed}
 	// The gradient paints it, times opaque white; Color, which two
 	// colors' From would be, is the inside's: none.
 	op.BorderPaint, op.BorderColor = true, scene.Color{R: 255, G: 255, B: 255, A: 255}
@@ -733,7 +753,7 @@ func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c style.Col
 // offset by x and y, blurred by blur and grown inward by spread DIPs, and
 // only inside r.
 func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
-	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, 0, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c, Inset: true})
+	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, [4]float32{}, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c, Inset: true})
 }
 
 // boxShadow paints the shadow sh of box, rounded by radii in DIPs,
@@ -756,17 +776,17 @@ func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.Shadow) {
 }
 
 // insetShadow paints the inner shadow sh of box, rounded by radii in
-// DIPs, inside its padding edge, within a border bw DIPs wide, as CSS's
-// box-shadow: inset does.
-func (p *Painter) insetShadow(box Rect, radii [4]float32, bw float32, sh style.Shadow) {
+// DIPs, inside its padding edge, within a border of sides bw DIPs wide,
+// as CSS's box-shadow: inset does.
+func (p *Painter) insetShadow(box Rect, radii [4]float32, bw [4]float32, sh style.Shadow) {
 	c := p.e.theme.Resolve(sh.Color)
 	if c.A == 0 {
 		return
 	}
 	pad := p.snap(box)
 	padRadii := scene.FitRadii(pad, p.pixelRadii(radii))
-	if bw > 0 {
-		pad, padRadii = scene.InnerRadii(pad, padRadii, scene.Uniform(p.borderWidth(bw)))
+	if scene.HasBorder(bw) {
+		pad, padRadii = scene.InnerRadii(pad, padRadii, p.borders(bw))
 	}
 	if pad.Empty() {
 		return
