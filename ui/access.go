@@ -134,8 +134,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 		// What the app announced, and the titles of pages as they show.
 		t.Announcements = append(slices.Clone(e.saidNow), e.announcing...)
 	}
-	var walk func(id nodeID, parent int, off bool)
-	walk = func(id nodeID, parent int, off bool) {
+	// inText says the node is inside a text, in its lines (inline.go):
+	// the text reads its words, which it then does not again.
+	var walk func(id nodeID, parent int, off, inText bool)
+	walk = func(id nodeID, parent int, off, inText bool) {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
 			return
@@ -151,7 +153,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 		}
 		at := parent
 		leaf := false
-		if n.kind != kindGroup && e.says(id) {
+		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
 			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
@@ -172,7 +174,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.Role = platform.RoleText
 				}
 				if an.Label == "" {
-					an.Label = e.texts[id]
+					an.Label = e.readText(id)
 				}
 			}
 			if n.flags&flagFocusable != 0 && n.flags&flagDisabled == 0 && !e.inert(id) {
@@ -228,8 +230,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 		if leaf {
 			return
 		}
+		inText = inText || n.kind == kindText
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at, off)
+			walk(c, at, off, inText)
 		}
 	}
 	// What a modal layer covers is not seen.
@@ -237,10 +240,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1, false)
+		walk(e.root, -1, false, false)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1, false)
+		walk(l.root, -1, false, false)
 	}
 	return t
 }
@@ -258,6 +261,23 @@ func (e *engine) says(id nodeID) bool {
 		return n.flags&flagFocusable != 0
 	}
 	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
+}
+
+// readText returns what assistive technology reads of text id: its
+// text, with the elements in its lines as their names (inline.go).
+func (e *engine) readText(id nodeID) string {
+	if e.inline != nil && e.n(id).first != 0 {
+		return e.inline.label(id)
+	}
+	return e.texts[id]
+}
+
+// plainText reports whether id is a text and no more: no control, and
+// read as text.
+func (e *engine) plainText(id nodeID) bool {
+	n := e.n(id)
+	x := e.ext[id]
+	return n.kind == kindText && n.flags&(flagFocusable|flagClickable) == 0 && (x == nil || x.role == 0 && x.props == nil)
 }
 
 func rectF(r Rect) platform.RectF {

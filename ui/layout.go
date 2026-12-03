@@ -486,6 +486,11 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			e.tcache[id].ok = false
 			n.dirty &^= dirtyText
 		}
+		if e.inline != nil && n.first != 0 {
+			// The elements inside it, where their objects went.
+			l, t, r, _ := e.style(id).edges()
+			e.inline.place(id, l, t, max(w-l-r, 0))
+		}
 		return
 	}
 	e.stats.Arranged++

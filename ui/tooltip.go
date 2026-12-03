@@ -104,7 +104,7 @@ func (e *engine) truncated(id nodeID) bool {
 func (e *engine) fullText(id nodeID) string {
 	n := e.n(id)
 	if n.kind == kindText {
-		return e.texts[id]
+		return e.readText(id)
 	}
 	s := ""
 	for c := n.first; c != 0; c = e.n(c).next {

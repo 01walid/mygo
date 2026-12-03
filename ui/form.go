@@ -143,7 +143,7 @@ func (e *engine) accessText(id nodeID) string {
 	}
 	n := e.n(id)
 	if n.kind == kindText {
-		return e.texts[id]
+		return e.readText(id)
 	}
 	var parts []string
 	for c := n.first; c != 0; c = e.n(c).next {

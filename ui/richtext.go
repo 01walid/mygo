@@ -412,7 +412,7 @@ func (tn *textNode) dragTo(x, y float32) {
 // indexAt returns the rune closest to (x, y) in the element.
 func (tn *textNode) indexAt(x, y float32) int {
 	lay, l, t := tn.layout()
-	return lay.IndexAt(x-l, y-t)
+	return tn.e.ownRune(tn.id, lay.IndexAt(x-l, y-t))
 }
 
 // unitAt returns what a press at rune i selects: the place, the word
@@ -492,7 +492,11 @@ func (tn *textNode) Command(name string, run bool) bool {
 		}
 		if run {
 			if cb := tn.e.host.clipboard(); cb != nil {
-				cb.WriteText(string(runes[a:b]))
+				s := string(runes[a:b])
+				if e := tn.e; e.inline != nil && e.n(tn.id).first != 0 {
+					s = e.inline.plain(tn.id, a, b)
+				}
+				cb.WriteText(s)
 			}
 		}
 	case "selectAll":

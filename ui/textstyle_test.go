@@ -639,3 +639,23 @@ func TestFontFamilies(t *testing.T) {
 		seen[key] = true
 	}
 }
+
+// A text of one line laid out narrower than it was first shaped, as a
+// column measures it at its own width, paints in its box: centered, or
+// right to left, its line is laid out again at its width rather than
+// kept where the wider width aligned it.
+func TestTextAlignedNarrowerThanShaped(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Align: style.Start}).Children(func() {
+			Text("Hello").Label("center").Style(Style{TextAlign: style.Center})
+			Row().Direction(RightToLeft).Children(func() { Text("Hello").Label("rtl") })
+		})
+	}, 400, 100)
+	isDark := func(r, g, b uint8) bool { return r < 120 && g < 120 && b < 120 }
+	img := tt.Image()
+	for _, l := range []string{"center", "rtl"} {
+		if n, _ := countPixels(img, box(t, tt, l), 1, isDark); n < 20 {
+			t.Errorf("%s: %d dark pixels of its words in its box %v", l, n, box(t, tt, l))
+		}
+	}
+}
