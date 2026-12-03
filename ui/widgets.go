@@ -2,7 +2,6 @@ package ui
 
 import (
 	"math"
-	"strconv"
 
 	"github.com/egoist/mygo/style"
 )
@@ -109,58 +108,13 @@ func Switch(on *Signal[bool], label string) Element {
 	return el
 }
 
-// Slider returns a slider setting value between lo and hi.
+// Slider returns a slider setting value between lo and hi: a press or a
+// drag on it sets the value under the pointer, and the arrows step it by
+// a twentieth of the range while it has the focus, Home and End to lo and
+// hi. Assistive technology sees a slider of that range; name it with
+// Label. StepSlider snaps to steps.
 func Slider(value *Signal[float64], lo, hi float64) Element {
-	c := here()
-	el := c.add(kindBox).baseStyle(Style{Height: 20, MinWidth: 80, Justify: style.Center}).
-		Focusable().Role(RoleSlider)
-	e := c.e
-	id := el.id
-	frac := func(v float64) float32 {
-		if hi <= lo {
-			return 0
-		}
-		return float32(max(0, min((v-lo)/(hi-lo), 1)))
-	}
-	set := func(x, w float32) {
-		f := float64(max(0, min(x/max(w, 1), 1)))
-		value.Set(lo + f*(hi-lo))
-	}
-	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind == PointerPress || ev.Kind == PointerMove {
-			set(ev.X, e.n(id).w)
-		}
-	})
-	el.OnKey(func(k KeyEvent) bool {
-		step := (hi - lo) / 20
-		switch k.Key {
-		case KeyLeft, KeyDown:
-			value.Set(max(lo, value.Peek()-step))
-		case KeyRight, KeyUp:
-			value.Set(min(hi, value.Peek()+step))
-		default:
-			return false
-		}
-		return true
-	})
-	el.Draw(func(p *Painter, r Rect) {
-		f := frac(value.Peek())
-		y := r.Y + r.H/2
-		p.Fill(Rect{r.X, y - 2, r.W, 4}, style.Palette.Border, 2)
-		p.Fill(Rect{r.X, y - 2, r.W * f, 4}, style.Palette.Accent, 2)
-		x := r.X + (r.W-16)*f
-		p.Shadow(Rect{x, y - 8, 16, 16}, 8, 0, 1, 2, 0, style.RGBA(0, 0, 0, 0.25))
-		p.Fill(Rect{x, y - 8, 16, 16}, style.RGB(255, 255, 255), 8)
-	})
-	Effect(func() {
-		v := value.Get()
-		x := e.x(id)
-		x.min, x.max, x.now = lo, hi, v
-		x.value = strconv.FormatFloat(v, 'f', -1, 64)
-		el.Repaint()
-		e.mark(id, dirtyAccess)
-	})
-	return el
+	return slider(cur(), value, lo, hi, 0)
 }
 
 // ProgressBar returns a bar showing value, from 0 to 1.

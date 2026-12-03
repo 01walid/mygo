@@ -273,7 +273,9 @@ func TestSlider(t *testing.T) {
 		Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200})
 	}, 300, 100)
 	r := box(t, tt, "Volume")
-	tt.ClickAt(Point{r.X + r.W*0.25, r.Y + r.H/2})
+	// The knob's middle goes across the slider but half a knob at each
+	// end.
+	tt.ClickAt(Point{r.X + knobW/2 + (r.W-knobW)*0.25, r.Y + r.H/2})
 	if v.Peek() != 25 {
 		t.Errorf("value %v after a click a quarter along, want 25", v.Peek())
 	}
