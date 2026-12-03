@@ -420,8 +420,12 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		focus = e.n(focus).parent
 	}
 	// A press in a layer that keeps the focus, as a combobox's options,
-	// leaves it where it is.
-	if i := e.layerIndex(id); id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0 {
+	// or on what keeps it, leaves it where it is.
+	keep := false
+	if x := e.ext[target]; target != 0 && x != nil {
+		keep = x.keepFocus
+	}
+	if i := e.layerIndex(id); !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
 		e.setFocus(focus, false)
 	}
 	if target == 0 {

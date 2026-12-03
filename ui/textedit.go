@@ -69,7 +69,13 @@ type textEdit struct {
 	hist        textHistory
 	placeholder string
 	submit      func()
-	readOnly    bool
+	// keys takes the keys first, for a widget built on the input, as the
+	// arrows and Enter of its suggestions.
+	keys     func(KeyEvent) bool
+	readOnly bool
+	// search tells assistive technology that the input is for searching
+	// (SearchField).
+	search bool
 	// password shows the text as bullets and keeps it from being copied
 	// or read by assistive technology (TextInputElement.Password).
 	password bool
@@ -517,6 +523,21 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	h.last, h.at = k, ed.caret
 }
 
+// replaceAll makes s the whole text, as an edit the user can undo, with
+// the caret at its end: a suggestion chosen, a field cleared.
+func (ed *textEdit) replaceAll(s string) {
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.changed()
+	}
+	if s == ed.text {
+		ed.caret, ed.anchor = len(ed.runes), len(ed.runes)
+		ed.moved()
+		return
+	}
+	ed.edit(0, len(ed.runes), s, editOther)
+}
+
 // write makes s the text, with the caret at caret, and sets the value.
 func (ed *textEdit) write(s string, caret int) {
 	ed.goal = false
@@ -637,11 +658,18 @@ func (ed *textEdit) describe(n *platform.AccessNode) {
 	if ed.multi {
 		n.States |= platform.AccessMultiline
 	}
+	if ed.search {
+		n.States |= platform.AccessSearch
+	}
+	n.Placeholder = ed.placeholder
 	n.AutoComplete = ed.complete
 }
 
 // key handles a key pressed while the input has the focus.
 func (ed *textEdit) key(k KeyEvent) bool {
+	if ed.keys != nil && ed.keys(k) {
+		return true
+	}
 	mac := platform.MacKeys
 	shift := k.Mods&Shift != 0
 	mods := k.Mods &^ Shift

@@ -164,6 +164,10 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// keepFocus leaves the focus where it is for a press on the node, as
+	// on a token's remove button beside the field's input, which is no
+	// stop of Tab.
+	keepFocus bool
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)
