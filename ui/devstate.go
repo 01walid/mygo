@@ -70,7 +70,9 @@ const devSignalMax = 64 << 10
 
 // devState is a window's, under mygo dev.
 type devState struct {
-	// kept is what the last run wrote, until the elements come.
+	// kept is what the last run wrote, until the elements come: each
+	// signal, router and scroll container takes its own back as it comes,
+	// in the first frame or later, as a branch opened after.
 	kept *keptWindow
 	// routers are the routers on show, by the element of their View.
 	routers map[*Router]Element
@@ -170,13 +172,10 @@ func (e *engine) startDevState(data []byte) {
 	e.dev = d
 	devRouter = noteDevRouter
 	devSignal = noteDevSignal
-	done := false
 	e.afterFrame(func() {
-		if done {
-			return
+		if d.kept != nil || len(d.firsts) > 0 {
+			e.restoreDev()
 		}
-		done = true
-		e.restoreDev()
 	})
 }
 
@@ -426,11 +425,12 @@ func noteDevRouter(r *Router, box Element) {
 	r.at, r.base = k.At, 0
 }
 
-// restoreDev scrolls the scroll containers back, once the first frame
-// laid out what they hold, and takes back to where they would have
-// started the routers brought back to a page that shows nothing: the
-// change of the code removed its route, and it would write the blank page
-// down for the next run too.
+// restoreDev, after a frame, scrolls back the scroll containers it laid
+// out, and takes back to where they would have started the routers
+// brought back to a page that shows nothing: the change of the code
+// removed its route, and it would write the blank page down for the next
+// run too. What has not come yet waits for later frames, as main's
+// elements took theirs back as they came.
 func (e *engine) restoreDev() {
 	d := e.dev
 	for r, first := range d.firsts {
@@ -438,22 +438,26 @@ func (e *engine) restoreDev() {
 			r.entries, r.at = first.entries, first.at
 			e.handle(r.changed)
 		}
+		delete(d.firsts, r)
 	}
-	d.firsts = nil
-	if d.kept == nil {
+	k := d.kept
+	if k == nil {
 		return
 	}
-	for place, s := range d.kept.Scrolls {
+	for place, s := range k.Scrolls {
 		id := e.nodeAt(place)
 		if id == 0 {
 			continue
 		}
+		delete(k.Scrolls, place) // taken once
 		if sx, sy := e.style(id).scrolls(); !sx && !sy {
 			continue
 		}
 		e.scrollBy(id, s.X-e.x(id).scrollX, s.Y-e.x(id).scrollY)
 	}
-	d.kept = nil
+	if len(k.Scrolls) == 0 && len(k.Signals) == 0 && len(k.Routers) == 0 {
+		d.kept = nil
+	}
 }
 
 // blank reports whether nothing shows inside id: no text, and no element

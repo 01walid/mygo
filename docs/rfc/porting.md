@@ -2061,12 +2061,13 @@ connection setting `PostMain` and `IsMainThread` (48).
 Left, and why: a scale of `NewLog`, `NewSymLog` or `NewTime` does not
 animate (`AnimateLinear` moves a domain linearly in its values; the
 others' would need moving in their own spaces); ticks that come or go
-show or leave at once rather than fading; a signal comes back only as
-the first frame makes it (one made later, as in a branch opened
-after, starts as made), by its place, so a signal a change of the code
-adds before others in the same function takes the value of the one
-that was there if their types agree, as React's Fast Refresh keeps
-state by the order of hooks; wide colors drawn
+show or leave at once rather than fading; a signal comes back by its
+place, so a signal a change of the code adds before others in the same
+function takes the value of the one that was there if their types
+agree, as React's Fast Refresh keeps state by the order of hooks (and,
+since, as its element comes: one made later, as in a branch opened
+after the first frame, comes back too, and so does a scroll container
+there, `TestDevStateLater`); wide colors drawn
 only inside a layer still switch no window to a wide gamut, as before
 1.0.
 

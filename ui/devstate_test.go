@@ -211,3 +211,50 @@ func TestDevStateSignals(t *testing.T) {
 	}
 	tt3.e.close()
 }
+
+// TestDevStateLater brings back the signals and the scroll of a branch
+// the next run opens only after its first frame, as main's elements took
+// their state back as they came.
+func TestDevStateLater(t *testing.T) {
+	defer func(a struct{ framework, examples string }) { devApp = a }(devApp)
+	devApp.framework = "framework/" // the tests' functions are the app's
+	var count *Signal[int]
+	view := func(open *Signal[bool]) func() {
+		return func() {
+			Show(open.Get, func() {
+				count = NewSignal(0)
+				ScrollView().Style(Style{Height: style.Px(150)}).Label("Notes").Children(func() {
+					for i := range 50 {
+						Text(fmt.Sprintf("Note %d", i))
+					}
+				})
+			})
+		}
+	}
+	open := NewSignal(true)
+	tt := devTester(view(open), nil)
+	count.Set(7)
+	notes, _ := tt.Find("Notes")
+	tt.Scroll(notes.Center(), 0, 120)
+	tt.Frame()
+	scrolled := tt.e.x(tt.find("Notes")).scrollY
+	data := tt.e.keptNow()
+	tt.e.close()
+
+	open2 := NewSignal(false)
+	tt2 := devTester(view(open2), data)
+	tt2.Frame()
+	open2.Set(true)
+	tt2.Frame()
+	tt2.Frame()
+	if count.Peek() != 7 {
+		t.Errorf("a signal of a branch opened later came back as %d", count.Peek())
+	}
+	if got := tt2.e.x(tt2.find("Notes")).scrollY; scrolled == 0 || got != scrolled {
+		t.Errorf("scrolled to %v, then brought back to %v", scrolled, got)
+	}
+	if tt2.e.dev.kept != nil {
+		t.Error("what was taken back is still kept")
+	}
+	tt2.e.close()
+}
