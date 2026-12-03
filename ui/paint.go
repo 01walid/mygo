@@ -477,9 +477,6 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.popClip()
 		if xe := e.ext[id]; xe != nil && bars > 0 {
 			p.scrollbars(id, box, xe, bars)
-			if xe.virt != nil {
-				p.virtualBar(box, xe.virt, bars, p.e.rtlAt(id))
-			}
 		}
 	}
 	if borderOver {
@@ -539,59 +536,6 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 		return // the widget rings a part of itself (FocusRing(false))
 	}
 	p.ringAround(id, box, st.radii())
-}
-
-// scrollbars paints the thumbs of a scroll container.
-func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
-	c := p.e.theme.Scrollbar
-	if alpha < 1 {
-		c = c.Alpha(alpha)
-	}
-	const w, inset = 6, 2
-	if x.contentH > box.H+0.5 {
-		h := max(box.H*box.H/x.contentH, 24)
-		y := box.Y + (box.H-h)*x.scrollY/(x.contentH-box.H)
-		bx := box.X + box.W - w - inset
-		if p.e.rtlAt(id) {
-			// Right to left, the vertical bar is on the left.
-			bx = box.X + inset
-		}
-		p.Fill(Rect{bx, y, w, h}, c, w/2)
-	}
-	if x.contentW > box.W+0.5 {
-		wd := max(box.W*box.W/x.contentW, 24)
-		xx := box.X + (box.W-wd)*x.scrollX/(x.contentW-box.W)
-		p.Fill(Rect{xx, box.Y + box.H - w - inset, wd, w}, c, w/2)
-	}
-}
-
-// virtualBar paints the thumb of a virtual container, from where it is
-// among its rows.
-func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32, rtl bool) {
-	const w, inset = 6, 2
-	c := p.e.theme.Scrollbar
-	if alpha < 1 {
-		c = c.Alpha(alpha)
-	}
-	if s, ok := v.(sideBar); ok {
-		// Rows wider than the view (RowWidth).
-		if off, content, view := s.barX(); content > view+0.5 && view > 0 {
-			wd := max(float64(box.W)*view/content, 24)
-			x := float64(box.X) + (float64(box.W)-wd)*min(max(off/(content-view), 0), 1)
-			p.Fill(Rect{float32(x), box.Y + box.H - w - inset, float32(wd), w}, c, w/2)
-		}
-	}
-	off, content, view := v.bar()
-	if content <= view+0.5 || view <= 0 {
-		return
-	}
-	h := max(float64(box.H)*view/content, 24)
-	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
-	bx := box.X + box.W - w - inset
-	if rtl {
-		bx = box.X + inset
-	}
-	p.Fill(Rect{bx, float32(y), w, float32(h)}, c, w/2)
 }
 
 // sideBar is a virtual container whose rows may scroll sideways: barX

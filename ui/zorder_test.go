@@ -287,9 +287,11 @@ func TestStickySideways(t *testing.T) {
 		if rtl {
 			tt.SetDirection(RightToLeft)
 		}
+		// 100 along from where it starts: the left, or right to left the
+		// right, as far as its content (600 and padding) goes past it.
 		x := float32(100)
 		if rtl {
-			x = -100
+			x = 620 - 200 - 100
 		}
 		scroller.ScrollTo(x, 0)
 		tt.Frame()

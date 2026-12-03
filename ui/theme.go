@@ -48,8 +48,14 @@ type Theme struct {
 	Focus           style.Color
 	FocusRingWidth  float32
 	FocusRingOffset float32
-	// Scrollbar colors the thumbs of scroll bars.
-	Scrollbar style.Color
+	// Scrollbar colors the thumbs of scroll bars, ScrollbarWidth DIPs
+	// wide (0 is 6): the defaults of ScrollbarStyle, which overrides them
+	// where it sets a field. It styles their tracks, hover and drag
+	// colors, the width of their bars and thumbs, their corners and
+	// shortest thumb.
+	Scrollbar      style.Color
+	ScrollbarWidth float32
+	ScrollbarStyle ScrollbarStyle
 	// BorderStrong outlines check boxes and radio buttons, which stand
 	// out more than the borders of fields. The zero color is Border a
 	// quarter of the way to Text.

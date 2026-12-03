@@ -257,8 +257,11 @@ type view struct {
 	contrast  float32 // Options.MinimumContrast, as of the last refresh
 	cursor    vt.Cursor
 	scrollbar vt.Scrollbar
-	lines     []rowCache
-	shaped    lru
+	// barStyle is how the scroll bar looks, the theme's as of the last
+	// paint.
+	barStyle ui.ScrollbarStyle
+	lines    []rowCache
+	shaped   lru
 	// spare holds the rows of the refresh before, whose slices the next
 	// refresh's rows take (updateRows); taken marks the rows of the last
 	// refresh the next has taken, and key, keyStyles and graphemes hold a
@@ -1761,7 +1764,10 @@ func (v *view) overScrollbar(x, y float32) bool {
 	if v.barHeld {
 		return true
 	}
-	width := float32(scrollbarStrip)
+	width := v.barStyle.TrackWidth
+	if width <= 0 {
+		width = scrollbarStrip
+	}
 	w, h := v.size[0], v.size[1]
 	if x < w-width || x >= w || y < 0 || y >= h {
 		return false
@@ -1786,7 +1792,9 @@ func (v *view) scrollbarEvent(ev ptrEvent) bool {
 	case v.barHeld:
 		v.dragScrollbar(ev.y)
 	case v.overBar && ev.kind == ui.PointerPress && ev.button == 0:
-		y, h := thumb(v.t.term.Scrollbar(), v.size[1])
+		b := bar(v.t.term.Scrollbar(), ui.Rect{H: v.size[1]})
+		b.Style = v.barStyle
+		y, h := b.Thumb()
 		v.barGrab = h / 2
 		if ev.y >= y && ev.y < y+h {
 			v.barGrab = ev.y - y
@@ -1807,7 +1815,9 @@ func (v *view) dragScrollbar(y float32) {
 	if sb.Total <= sb.Len {
 		return
 	}
-	to := int(math.Round(float64(offsetAt(sb, v.size[1], y-v.barGrab))))
+	b := bar(sb, ui.Rect{H: v.size[1]})
+	b.Style = v.barStyle
+	to := int(math.Round(float64(b.OffsetAt(y - v.barGrab))))
 	if d := to - int(sb.Offset); d != 0 {
 		term.ScrollBy(d)
 		v.invalidate()
@@ -2131,31 +2141,4 @@ func shiftedText(k ui.Key, unshifted rune) string {
 		return string(unshifted - 'a' + 'A')
 	}
 	return string(unshifted)
-}
-
-// thumb returns the top and the height of the scroll bar's thumb, in a
-// view h DIPs high, for the scrollback sb.
-// It is barInset from each end, as a scroll container's.
-func thumb(sb vt.Scrollbar, h float32) (y, th float32) {
-	if sb.Total <= sb.Len || h <= 0 {
-		return 0, h
-	}
-	inner := max(h-2*barInset, 0)
-	th = min(max(inner*float32(sb.Len)/float32(sb.Total), 24), inner)
-	y = barInset + (inner-th)*float32(sb.Offset)/float32(sb.Total-sb.Len)
-	return y, th
-}
-
-// barInset is how far the thumb keeps from the ends of the view.
-const barInset = 2
-
-// offsetAt returns the offset of the scrollback whose thumb's top is at
-// top, in a view h DIPs high.
-func offsetAt(sb vt.Scrollbar, h, top float32) float32 {
-	_, th := thumb(sb, h)
-	travel := h - 2*barInset - th
-	if travel <= 0 {
-		return 0
-	}
-	return min(max((top-barInset)/travel, 0), 1) * float32(sb.Total-sb.Len)
 }

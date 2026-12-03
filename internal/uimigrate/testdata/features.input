@@ -71,6 +71,7 @@ func (a *app) view(c *ui.Context) {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
+		ui.Box(c).Height(100).ScrollbarInsets(64, 0, 0, 0).KeepScrollbars(true)
 		ui.Scroll(c).Children(func() {
 			ui.Progress(c, 0.5).FillWidth()
 		})

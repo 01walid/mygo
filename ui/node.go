@@ -148,6 +148,9 @@ type nodeExt struct {
 	// over says its toolbar hid the node, as it did not fit, with
 	// flagHidden: the toolbar shows it again, unless the app hid it since.
 	over bool
+	// bars is how its scroll bars show (scrollbar.go), nil as the theme
+	// says.
+	bars *barConf
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.

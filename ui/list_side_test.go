@@ -64,8 +64,9 @@ func TestListRowWidth(t *testing.T) {
 	if r := textBox(tt, "10 KB"); r.X != 500 {
 		t.Errorf("Shift and the wheel up: the cell at %v, want back at 500", r.X)
 	}
-	// A bar shows where the view is sideways: half as wide as the view.
-	if !paints(tt, func(op sceneOp) bool { return op.H == 6 && op.W == 150 }) {
+	// A bar shows where the view is sideways: half as long as its track,
+	// which leaves room for the vertical bar's corner.
+	if !paints(tt, func(op sceneOp) bool { return op.H == 6 && op.W > 120 && op.W <= 150 }) {
 		t.Error("no sideways scroll bar")
 	}
 }

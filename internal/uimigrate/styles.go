@@ -327,6 +327,11 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		return call
 	}
 	name := sel.Sel.Name
+	if name == "ScrollbarInsets" && (len(call.Args) == 1 && literal(call.Args[0]) || len(call.Args) == 2 || len(call.Args) == 4) && !call.Ellipsis.IsValid() {
+		// Edges, as Padding's.
+		call.Args = []ast.Expr{m.styleCall("Pad", call.Args...)}
+		return call
+	}
 	// SplitElement's Gap is a method of its own; elsewhere Gap is a field.
 	if uiMethods[name] && (name != "Gap" || strings.HasPrefix(m.rootName(sel.X), "Split")) {
 		return call

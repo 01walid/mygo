@@ -82,6 +82,11 @@ type engine struct {
 	stickies   []stickyRef
 	stuckMoved uint32
 	zBuf       []nodeID
+	// barDrag is the scroll bar's thumb the pointer drags, barOver the
+	// scroll container whose bar it is over and which (scrollbar.go).
+	barDrag     barDrag
+	barOver     nodeID
+	barOverAxis uint8
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine

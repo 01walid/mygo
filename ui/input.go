@@ -210,7 +210,8 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return id
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && (e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) || e.overflowing(id)) {
+		// A scroll container the pointer is over shows its bars.
 		return id
 	}
 	return 0
@@ -331,12 +332,17 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 	if e.gesture != nil && e.gesture.move(p) {
 		return
 	}
+	if e.barDrag.id != 0 {
+		e.dragBar(p)
+		return
+	}
 	if e.pressed != 0 {
 		e.pointerTo(e.pressed, PointerMove, p, 0, 0)
 		return
 	}
 	e.setHover(e.hit(p))
 	e.track(p)
+	e.overBars(p)
 }
 
 // pointerTracker is a widget that follows the pointer over its element,
@@ -410,6 +416,7 @@ func (e *engine) setHover(id nodeID) {
 		if x := e.ext[a]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(false) })
 		}
+		e.barsHover(a)
 		return false
 	})
 	wasIn := map[nodeID]bool{}
@@ -424,8 +431,12 @@ func (e *engine) setHover(id nodeID) {
 		if x := e.ext[a]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(true) })
 		}
+		e.barsHover(a)
 		return false
 	})
+	if id == 0 && e.barOver != 0 {
+		e.overBars(e.pointer)
+	}
 	e.updateCursor()
 	if e.tips != nil {
 		e.tips.update()
@@ -436,7 +447,11 @@ func (e *engine) setHover(id nodeID) {
 // one.
 func (e *engine) updateCursor() {
 	c := style.CursorDefault
+	// Over a scroll bar, the arrow.
 	e.chain(e.hovered, func(a nodeID) bool {
+		if e.barOver != 0 {
+			return true
+		}
 		if cur := e.style(a).Cursor; cur != 0 {
 			c = cur
 			return true
@@ -467,6 +482,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	// A press outside the layers dismisses them, and a modal one or a
 	// menu takes it.
 	if e.pressOutside(p) {
+		return
+	}
+	if button == 0 && e.barPress(p) {
 		return
 	}
 	if e.gesture != nil {
@@ -547,6 +565,12 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointer, e.mods = p, mods
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
+		return
+	}
+	if d := e.barDrag.id; d != 0 {
+		e.endBarDrag(d)
+		e.rehover()
+		e.overBars(p)
 		return
 	}
 	id := e.pressed
