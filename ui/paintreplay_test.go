@@ -37,3 +37,23 @@ func TestCulledTextPaintsAnewAsItsClipGrows(t *testing.T) {
 		t.Errorf("the clip grown, the text was replayed as it was cut: %s", d)
 	}
 }
+
+// What is inside a posed element paints anew as the element changes size
+// without moving, as its pose turns around its middle.
+func TestPosedResizePaintsInsideAnew(t *testing.T) {
+	w := NewSignal[float32](60)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(40), Align: style.Start}).Children(func() {
+			Box().Style(func() Style {
+				return Style{Width: style.Px(w.Get()), Height: 60, Background: style.RGB(30, 60, 200), Pose: style.Pose{Rotate: 30}}
+			}).Children(func() {
+				Box().Style(Style{Width: 20, Height: 20, Background: gRed})
+			})
+		})
+	}, 300, 200)
+	w.Set(140)
+	tt.Frame()
+	if d := repaintedSame(tt); d != "" {
+		t.Errorf("the posed element resized, what is inside kept its old pose: %s", d)
+	}
+}

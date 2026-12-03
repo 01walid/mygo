@@ -580,13 +580,7 @@ func (e *engine) restyle(id nodeID) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
-		if xe := e.ext[id]; xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn) {
-			// In a layer, which takes its pose and opacity, what is inside
-			// it paints the same (effect.go).
-			e.mark(id, dirtyPaint)
-		} else {
-			e.markTree(id, dirtyPaint)
-		}
+		e.repose(id)
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint
@@ -602,6 +596,18 @@ func (e *engine) restyle(id nodeID) {
 		return
 	}
 	e.mark(id, d&^dirtyInherit)
+}
+
+// repose has id paint anew, with what is inside it, as its pose or its
+// opacity, which what is inside it paints with, changed.
+func (e *engine) repose(id nodeID) {
+	if xe := e.ext[id]; xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn) {
+		// In a layer, which takes its pose and opacity, what is inside
+		// it paints the same (effect.go).
+		e.mark(id, dirtyPaint)
+	} else {
+		e.markTree(id, dirtyPaint)
+	}
 }
 
 // recolor updates the color the texts in id's subtree keep with their

@@ -483,6 +483,12 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		// What it paints, and what is inside it that it clips, changes.
 		n.dirty |= dirtyPaint
 		e.mark(id, dirtyPaint)
+		if n.flags&flagPosed != 0 && n.first != 0 {
+			// Its pose turns and scales around its middle, and moves by
+			// shares of its size: what is inside it paints anew posed so.
+			e.repose(id)
+		}
+		n = e.n(id)
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
 	if n.kind == kindText {
