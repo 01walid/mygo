@@ -687,6 +687,7 @@ func (m *migration) rootedAtUI(e ast.Expr) bool {
 // renames are the functions of ui that took another name.
 var renames = map[string]string{
 	"Scroll":   "ScrollView",
+	"Grid":     "Box", // a grid by Style's Columns
 	"Progress": "ProgressBar",
 }
 
@@ -713,9 +714,7 @@ var goneHints = map[string]string{
 	"InputEvent":        "ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch",
 	"ElementTransition": "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
 	"TransitionNone":    "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
-	"Grid":              "grids are not in 1.0 yet (docs/rfc/porting.md)",
-	"Fr":                "grids are not in 1.0 yet (docs/rfc/porting.md)",
-	"GridState":         "grids are not in 1.0 yet (docs/rfc/porting.md)",
+	"GridState":         "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with Style's Columns",
 }
 
 // changedHints say how names of the old ui that 1.0 has work now.
@@ -735,14 +734,7 @@ var methodHints = map[string]string{
 	"Spring":         "animations keyed on an element are gone: make an animated value once (ui.Spring) or set Style.Transition",
 	"Value":          "",
 	"InView":         "InView is gone: follow Element.Shown",
-	"Draggable":      "Draggable is not in 1.0 yet (docs/rfc/porting.md)",
-	"LinearGradient": "an element's gradient background is not in 1.0 yet: draw it with Painter.FillPathGradient",
-	"Grid":           "grids are not in 1.0 yet (docs/rfc/porting.md)",
-	"Columns":        "grids are not in 1.0 yet (docs/rfc/porting.md)",
-	"ColumnTracks":   "grids are not in 1.0 yet (docs/rfc/porting.md)",
 	"Basis":          "Basis is gone: set Width (in a row) or Height (in a column), with Grow",
-	"GapX":           "Gap is one value in 1.0, between the children along the direction",
-	"GapY":           "Gap is one value in 1.0, between the children along the direction",
 	"Translate":      "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
 	"Rotate":         "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
 	"Scale":          "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
@@ -750,7 +742,6 @@ var methodHints = map[string]string{
 	"Transition":     "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
 	"HandleInput":    "HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch",
 	"KeepFocus":      "KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)",
-	"Gradient":       "an element's gradient background is not in 1.0 yet: draw it with Painter.FillPathGradient",
 }
 
 // rewriteExprs rewrites calls and selectors: context arguments, moved
@@ -1008,7 +999,7 @@ func (m *migration) leftovers() {
 				return true
 			}
 			name := sel.Sel.Name
-			if uiMethods[name] && (name != "Gap" || strings.HasPrefix(m.rootName(sel.X), "Split")) {
+			if m.isMethod(name, sel.X) {
 				return true
 			}
 			if hint, ok := pollHints[name]; ok {
@@ -1130,57 +1121,93 @@ func (m *migration) takeCurrent() {
 }
 
 // fixImports adds package style's import as it is used, and removes the
-// imports nothing uses any more.
+// imports nothing uses any more, in every import declaration of the file.
 func (m *migration) fixImports() {
 	after := importUses(m.f)
-	var gd *ast.GenDecl
+	var first, beside *ast.GenDecl // the first import declaration, ui's
+	at := token.NoPos              // where ui's import was
+	var decls []ast.Decl
 	for _, decl := range m.f.Decls {
-		if d, ok := decl.(*ast.GenDecl); ok && d.Tok == token.IMPORT {
-			gd = d
-			break
-		}
-	}
-	if gd == nil {
-		return
-	}
-	kept := gd.Specs[:0]
-	for _, spec := range gd.Specs {
-		im := spec.(*ast.ImportSpec)
-		path, _ := strconv.Unquote(im.Path.Value)
-		name := filepath.Base(path)
-		if im.Name != nil {
-			name = im.Name.Name
-		}
-		if name != "_" && name != "." && m.usedBefore[name] > 0 && after[name] == 0 {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.IMPORT {
+			decls = append(decls, decl)
 			continue
 		}
-		kept = append(kept, spec)
+		kept := gd.Specs[:0]
+		for _, spec := range gd.Specs {
+			im := spec.(*ast.ImportSpec)
+			path, _ := strconv.Unquote(im.Path.Value)
+			if path == uiPath {
+				beside, at = gd, im.Pos()
+			}
+			name := filepath.Base(path)
+			if im.Name != nil {
+				name = im.Name.Name
+			}
+			if name != "_" && name != "." && m.usedBefore[name] > 0 && after[name] == 0 {
+				continue
+			}
+			kept = append(kept, spec)
+		}
+		gd.Specs = kept
+		if first == nil {
+			first = gd
+		}
+		// A declaration left empty goes, unless style's import goes in.
+		if len(kept) > 0 || gd == beside {
+			decls = append(decls, gd)
+		}
 	}
-	gd.Specs = kept
+	m.f.Decls = decls
 	if m.styleUsed && importName(m.f, stylePath) == "" {
+		gd := beside
+		if gd == nil {
+			gd = first
+		}
+		if gd == nil {
+			gd = &ast.GenDecl{Tok: token.IMPORT, TokPos: m.f.Name.End()}
+			m.f.Decls = append([]ast.Decl{gd}, m.f.Decls...)
+		}
 		spec := &ast.ImportSpec{Path: &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(stylePath)}}
 		if m.style != "style" {
 			spec.Name = ast.NewIdent(m.style)
 		}
-		// Beside ui's import, so that it sorts into its group.
-		for i, s := range gd.Specs {
-			if p, _ := strconv.Unquote(s.(*ast.ImportSpec).Path.Value); p == uiPath {
-				spec.Path.ValuePos = s.Pos()
-				if spec.Name != nil {
-					spec.Name.NamePos = s.Pos()
-				}
-				gd.Specs = append(gd.Specs[:i:i], append([]ast.Spec{spec}, gd.Specs[i:]...)...)
-				break
+		// Where ui's import is or was, so that it sorts into its group.
+		i := len(gd.Specs)
+		if at.IsValid() && gd == beside {
+			i = 0
+			for i < len(gd.Specs) && gd.Specs[i].Pos() < at {
+				i++
 			}
+			spec.Path.ValuePos = at
+		} else if i > 0 {
+			spec.Path.ValuePos = gd.Specs[i-1].End()
+		} else {
+			spec.Path.ValuePos = gd.TokPos
 		}
-		if gd.Lparen == token.NoPos {
+		if spec.Name != nil {
+			spec.Name.NamePos = spec.Path.ValuePos
+		}
+		gd.Specs = append(gd.Specs[:i:i], append([]ast.Spec{spec}, gd.Specs[i:]...)...)
+		if gd.Lparen == token.NoPos && len(gd.Specs) > 1 {
 			gd.Lparen, gd.Rparen = gd.Pos(), gd.End()
 		}
 	}
+	// Remove the empty declarations (ui's, when style's did not go in).
+	decls = m.f.Decls[:0]
 	m.f.Imports = nil
-	for _, s := range gd.Specs {
-		m.f.Imports = append(m.f.Imports, s.(*ast.ImportSpec))
+	for _, decl := range m.f.Decls {
+		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.IMPORT {
+			if len(gd.Specs) == 0 {
+				continue
+			}
+			for _, s := range gd.Specs {
+				m.f.Imports = append(m.f.Imports, s.(*ast.ImportSpec))
+			}
+		}
+		decls = append(decls, decl)
 	}
+	m.f.Decls = decls
 }
 
 var sentinelLine = regexp.MustCompile(`^(\s*)` + sentinel + `\((".*")\)\s*$`)

@@ -99,3 +99,9 @@ func (a *app) view() {
 	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	_ = ui.Local("x", func() io.Closer { return nil })
 }
+
+// drag keeps the offset in a field: 1.0 takes a signal.
+func drag(at ui.Point) ui.Element {
+	// TODO(mygo 1.0): .Draggable takes a *ui.Signal[ui.Point] in 1.0, not a pointer: keep at in a signal and pass it
+	return ui.Box().Draggable(&at, ui.DraggableOptions{})
+}
