@@ -49,6 +49,9 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		if x.virt != nil {
 			box := e.absRect(p)
 			x.virt.reveal(r.Y-box.Y, r.H)
+			if s, ok := x.virt.(sideRevealer); ok {
+				s.revealX(r.X-box.X, r.W)
+			}
 			return
 		}
 		box := e.absRect(p)

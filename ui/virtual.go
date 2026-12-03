@@ -165,6 +165,15 @@ type virtual[T any, K comparable] struct {
 	// scroll under it, until the next header pushes it away.
 	header func(i int) bool
 	stuck  *vrow[T, K]
+	// side is what scrolls sideways (sideScroll), made by RowWidth.
+	side *sideScroll
+	// laidRow, when set, is told of a row placed and laid out in the view,
+	// as a table pins its frozen cells; dropped of a row that went.
+	laidRow func(r *vrow[T, K])
+	dropped func(r *vrow[T, K])
+	// end calls EndReached as the user's scrolling brings the rows in
+	// view near the end.
+	end *endReach
 
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
@@ -299,7 +308,23 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 
 // scroll is the container's wheel: it scrolls, and reports whether it
 // could, so that what is around it scrolls at its ends.
-func (v *virtual[T, K]) scroll(dx, dy float32) bool { return v.scrollBy(float64(dy)) }
+func (v *virtual[T, K]) scroll(dx, dy float32) bool {
+	if v.side != nil {
+		if v.e.mods&Shift != 0 && dx == 0 {
+			// Shift turns the wheel sideways.
+			dx, dy = dy, 0
+		}
+		if dx != 0 && v.side.scrollBy(v, dx) {
+			v.noteUser()
+			return true
+		}
+	}
+	if v.scrollBy(float64(dy)) {
+		v.noteUser()
+		return true
+	}
+	return false
+}
 
 func (v *virtual[T, K]) reveal(y, h float32) {
 	switch {
@@ -387,6 +412,9 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 	if e.n(r.node).gen == 0 || e.n(r.node).flags&flagRemoved != 0 {
 		return
 	}
+	if v.dropped != nil {
+		v.dropped(r)
+	}
 	e.detach(r.node)
 	e.retire(r.node)
 	e.mark(v.id, dirtyPaint|dirtyAccess)
@@ -397,7 +425,7 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 	if v.fixed > 0 {
 		return v.fixed
 	}
-	_, h := v.e.measure(r.node, v.w, inf)
+	_, h := v.e.measure(r.node, v.rowWidth(), inf)
 	v.hs.set(r.i, h)
 	return h
 }
@@ -411,7 +439,18 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	}
 	r.at, r.seen = at, v.gen
 	v.e.place(r.node, x0, at)
-	v.e.arrange(r.node, v.w, h)
+	v.e.arrange(r.node, v.rowWidth(), h)
+	if v.laidRow != nil {
+		v.laidRow(r)
+	}
+}
+
+// rowWidth returns how wide the rows are: the view's, or wider (RowWidth).
+func (v *virtual[T, K]) rowWidth() float32 {
+	if v.side != nil {
+		return max(v.w, v.side.rowW)
+	}
+	return v.w
 }
 
 // holdsFocus reports whether the focus is in row r, or the pointer
@@ -500,6 +539,10 @@ func (v *virtual[T, K]) layout(full bool) {
 	saved := e.windowing
 	e.windowing = v.id
 	defer func() { e.windowing = saved }()
+	x0 := l
+	if v.side != nil {
+		x0 -= v.side.left(v.w, e.rtlAt(v.id))
+	}
 	v.pass++
 	if v.stale {
 		v.sync()
@@ -544,7 +587,7 @@ func (v *virtual[T, K]) layout(full bool) {
 				continue
 			}
 			rh := v.size(row)
-			v.put(row, l, t, y, rh)
+			v.put(row, x0, t, y, rh)
 			y += float64(rh) + gap
 		}
 		end = i
@@ -575,11 +618,11 @@ func (v *virtual[T, K]) layout(full bool) {
 		}
 		rh := v.size(row)
 		y -= float64(rh) + gap
-		v.put(row, l, t, y, rh)
+		v.put(row, x0, t, y, rh)
 	}
 	v.stuck = nil
 	if v.header != nil && v.n > 0 {
-		v.stick(l, t)
+		v.stick(x0, t)
 	}
 	// The rows not placed go, but for one holding the focus, kept where it
 	// would be.
@@ -590,7 +633,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		case row.i >= 0 && row.i < v.n && v.holdsFocus(row):
 			row.pass = v.pass
 			rh := v.size(row)
-			v.put(row, l, t, v.top(row.i)-v.top(v.anchor)-v.off, rh)
+			v.put(row, x0, t, v.top(row.i)-v.top(v.anchor)-v.off, rh)
 		default:
 			v.drop(row)
 			continue
@@ -636,6 +679,12 @@ func (v *virtual[T, K]) layout(full bool) {
 		}
 	}
 	v.userMoved = false
+	if v.side != nil {
+		v.side.follow(e, v.w, e.rtlAt(v.id))
+	}
+	if v.end != nil {
+		v.end.check(e, v.first, v.last-1, v.n)
+	}
 	if v.glide != nil {
 		v.belowWas = v.below()
 	}
@@ -1241,6 +1290,7 @@ func (v *virtual[T, K]) pageKeys(k KeyEvent) bool {
 	default:
 		return false
 	}
+	v.noteUser()
 	return true
 }
 

@@ -55,7 +55,6 @@ func init() {
 		})
 	})
 
-
 	demo("number-input", func() {
 		copies, opacity := ui.NewSignal(2.0), ui.NewSignal(0.5)
 		ui.Form(func() {

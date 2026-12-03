@@ -302,7 +302,8 @@ func init() {
 		chosen := ui.NewSet(photos[3].name)
 		item := ui.NewSignal(photos[3].name)
 		opened := ui.NewSignal("")
-		ui.GridView(photos, func(p photo) string { return p.name }, func(p photo, _ ui.ListRow) {
+		shown := ui.NewSignalFunc(slices.Clone(photos), nil)
+		ui.GridView(shown, func(p photo) string { return p.name }, func(p photo, _ ui.ListRow) {
 			// The photo, a gradient of its colors.
 			ui.Box().Style(photoStyle).Draw(func(pt *ui.Painter, r ui.Rect) {
 				var path ui.Path
@@ -311,13 +312,14 @@ func init() {
 			})
 			ui.Text(p.name).Style(photoName)
 		}).CellSize(110, 104).Select(item).SelectMany(chosen).ItemLabel(func(p photo) string { return p.name }).
-			OnActivate(func(p photo) { opened.Set(p.name) }).Label("Photos").
+			OnActivate(func(p photo) { opened.Set(p.name) }).
+			Reorder(func(items []int, to int) { shown.Set(ui.MoveItems(shown.Peek(), items, to)) }).Label("Photos").
 			Style(framed.With(ui.Style{Height: 236, Gap: 4, Padding: s.Pad(4)}))
 		status(func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o
 			}
-			return fmt.Sprintf("%d of %d chosen. The arrows move in both directions", chosen.Len(), len(photos))
+			return fmt.Sprintf("%d of %d chosen. The arrows move in both directions; drag photos to reorder them", chosen.Len(), len(photos))
 		})
 	})
 }

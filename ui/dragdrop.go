@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"time"
 
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/transfer"
@@ -110,6 +111,10 @@ type dragger struct {
 	from Point
 	// active is the drag going on.
 	active *valueDrag
+	// at is where the pointer drags it, and scrolling cancels the step
+	// of the container it scrolls near an edge (autoScroll).
+	at        Point
+	scrolling func()
 }
 
 // valueDrag is what is dragged.
@@ -117,11 +122,26 @@ type valueDrag struct {
 	src   nodeID
 	gen   uint32
 	value any
+	// shower shows more of it than the copy of its source, when it does
+	// (dragShower).
+	shower dragShower
 	// off is where the pointer pressed the source, in its box; native
 	// says the system drags it.
 	off    Point
 	native bool
 }
+
+// shownValue is a value dragged with what shows of it beyond the copy of
+// its source, as the rows a list drags out with their number: a source's
+// DragFrom returns one, and the elements taking it get value.
+type shownValue struct {
+	value  any
+	shower dragShower
+}
+
+// copyless is a dragShower that shows in place of the copy of the source
+// while noCopy says so, as the label of rows a list drags out.
+type copyless interface{ noCopy() bool }
 
 // dragSource returns the element's record, made the first time.
 func (el Element) dragSource() *dragSource {
@@ -190,9 +210,10 @@ func (d *dragger) move(p Point) bool {
 	if a := d.active; a != nil {
 		if !a.native {
 			d.over(p)
-			if s, ok := a.value.(dragShower); ok {
+			if s := a.shower; s != nil {
 				e.handle(func() { s.dragMove(p) })
 			}
+			d.autoScroll(p)
 			e.wake()
 		}
 		return true
@@ -213,22 +234,27 @@ func (d *dragger) move(p Point) bool {
 	if s.valueFn != nil {
 		e.handle(func() { value = s.valueFn() })
 	}
+	shower, _ := value.(dragShower)
+	if w, ok := value.(*shownValue); ok {
+		value, shower = w.value, w.shower
+	}
 	if value == nil && s.data == nil {
 		return false
 	}
 	// The press drags: the element pressed has no click.
 	e.cancelPress(p)
 	r := e.absRect(id)
-	a := &valueDrag{src: id, gen: d.gen, value: value, off: Point{d.from.X - r.X, d.from.Y - r.Y}}
+	a := &valueDrag{src: id, gen: d.gen, value: value, shower: shower, off: Point{d.from.X - r.X, d.from.Y - r.Y}}
 	d.active = a
 	if s.dragging != nil {
 		e.handle(func() { s.dragging(true) })
 	}
 	if s.data == nil {
 		d.over(p)
-		if s, ok := value.(dragShower); ok {
+		if s := a.shower; s != nil {
 			e.handle(func() { s.dragMove(p) })
 		}
+		d.autoScroll(p)
 		e.wake()
 		return true
 	}
@@ -346,7 +372,11 @@ func (d *dragger) release(p Point, canceled bool) bool {
 func (d *dragger) end(a *valueDrag) {
 	e := d.e
 	d.active = nil
-	if s, ok := a.value.(dragShower); ok {
+	if d.scrolling != nil {
+		d.scrolling()
+		d.scrolling = nil
+	}
+	if s := a.shower; s != nil {
 		e.handle(s.dragEnd)
 	}
 	d.setOver(0, a.value)
@@ -391,9 +421,11 @@ func (d *dragger) paint(p *Painter) {
 	at := Point{e.pointer.X - a.off.X, e.pointer.Y - a.off.Y}
 	saved, savedClip := p.opacity, p.clip
 	p.opacity, p.clip, p.copying = 0.75, Rect{0, 0, e.width, e.height}, true
-	p.node(a.src, at.X-n.x, at.Y-n.y, [3]int32{}, [3]int32{}, false)
+	if c, ok := a.shower.(copyless); !ok || !c.noCopy() {
+		p.node(a.src, at.X-n.x, at.Y-n.y, [3]int32{}, [3]int32{}, false)
+	}
 	p.opacity, p.copying = saved, false
-	if s, ok := a.value.(dragShower); ok {
+	if s := a.shower; s != nil {
 		s.dragPaint(p)
 	}
 	p.clip = savedClip
@@ -457,4 +489,100 @@ func (e *engine) preview(id nodeID, at Point) (image.Image, image.Point) {
 		}
 	}
 	return img, image.Pt(min(max(int(at.X-r.X), 0), w-1), min(max(int(at.Y-r.Y), 0), h-1))
+}
+
+// autoScroller is a dragShower that scrolls the container id itself as
+// the pointer nears its edges, as a list reordering its rows.
+type autoScroller interface{ scrollsItself(id nodeID) bool }
+
+// autoScroll scrolls the scroll container under the pointer while a value
+// is dragged near one of its edges, or past them, faster nearer, a step a
+// frame: what the value is dragged to may be out of view.
+func (d *dragger) autoScroll(p Point) {
+	d.at = p
+	if d.scrolling == nil {
+		d.scrollStep()
+	}
+}
+
+// scrollStep scrolls the container under the pointer a frame's way, and
+// asks for the next step while it moves.
+func (d *dragger) scrollStep() {
+	d.scrolling = nil
+	a := d.active
+	e := d.e
+	if a == nil || a.native || e.closed {
+		return
+	}
+	id, dx, dy := e.edgeScroll(d.at)
+	if id == 0 {
+		return
+	}
+	if s, ok := a.shower.(autoScroller); ok && s.scrollsItself(id) {
+		return
+	}
+	x := e.x(id)
+	moved := false
+	if x.virt != nil {
+		fn := x.onScroll
+		e.handle(func() { moved = fn(dx, dy) })
+	} else {
+		sx, sy := x.scrollX, x.scrollY
+		e.scrollBy(id, dx, dy)
+		moved = x.scrollX != sx || x.scrollY != sy
+	}
+	if !moved {
+		return
+	}
+	// What is under the pointer changes as the content moves.
+	d.over(d.at)
+	d.scrolling = e.schedule(16*time.Millisecond, d.scrollStep)
+	e.wake()
+}
+
+// edgeScroll returns the innermost scroll container under p that p is
+// near an edge of, which it can scroll toward, and how far a frame
+// scrolls it.
+func (e *engine) edgeScroll(p Point) (nodeID, float32, float32) {
+	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
+		x := e.ext[id]
+		if x == nil {
+			continue
+		}
+		n := e.n(id)
+		box := e.absRect(id)
+		var dx, dy float32
+		if x.virt != nil {
+			if x.onScroll == nil {
+				continue
+			}
+			off, content, view := x.virt.bar()
+			if dy = dragScrollSpeed(p.Y-box.Y, box.H); dy < 0 && off <= 0 || dy > 0 && off+view >= content-0.5 {
+				dy = 0
+			}
+			if s, ok := x.virt.(sideBar); ok {
+				if off, content, view := s.barX(); content > view {
+					if dx = dragScrollSpeed(p.X-box.X, box.W); dx < 0 && off <= 0 || dx > 0 && off+view >= content-0.5 {
+						dx = 0
+					}
+				}
+			}
+		} else {
+			sx, sy := e.style(id).scrolls()
+			if sy && x.contentH > n.h {
+				if dy = dragScrollSpeed(p.Y-box.Y, box.H); dy < 0 && x.scrollY <= 0 || dy > 0 && x.scrollY >= x.contentH-n.h {
+					dy = 0
+				}
+			}
+			if sx && x.contentW > n.w {
+				if dx = dragScrollSpeed(p.X-box.X, box.W); dx < 0 && x.scrollX <= 0 || dx > 0 && x.scrollX >= x.contentW-n.w {
+					dx = 0
+				}
+			}
+		}
+		if dx != 0 || dy != 0 {
+			return id, dx, dy
+		}
+	}
+	return 0, 0, 0
 }

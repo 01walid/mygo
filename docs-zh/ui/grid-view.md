@@ -29,7 +29,18 @@ ui.GridView(photos, func(p Photo) int { return p.ID }, func(p Photo, r ui.ListRo
 - `OnActivate(fn)` 在双击选中条目或对它按 Enter 时运行 `fn(item)`。
 - `ItemLabel(fn)` 为辅助技术命名每个单元格，并在网格具有焦点时启用键入选择。
 
-MyGo 1.0 还不支持通过拖动重新排列网格条目。
+## 重新排序
+
+`Reorder(move)` 让用户把条目拖到网格中的别处：被拖动的条目属于已选中的条目时，拖动所有选中的条目，否则只拖动这一个。`move` 得到这些条目的索引（按顺序）以及它们将插到其前面的条目的索引（放到末尾时为条目数）；`ui.MoveItems` 按此移动条目。拖动时，单元格的副本跟随指针，拖动多个时有一个徽标显示数量，单元格旁的一条线显示它们将放到哪里；指针靠近网格顶部或底部时，网格会滚动。设置了 `SelectMany` 时，在多个已选中条目中的一个上按下，松开时才会单独选中它，这样拖动时它们仍保持选中。
+
+```go
+ui.GridView(photos, Photo.Key, photoCell).SelectMany(chosen).
+	Reorder(func(items []int, to int) {
+		photos.Set(ui.MoveItems(photos.Peek(), items, to))
+	})
+```
+
+从右到左时，条目从右侧开始填充各行，Left 键移到下一个条目。
 
 ## 辅助功能
 

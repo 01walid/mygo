@@ -36,6 +36,10 @@ type GridElement[T any, K comparable] struct {
 	cols        int
 	minW, cellH float32
 	gen         uint32
+	// reorder moves items dragged (Reorder); held is a press on an item
+	// chosen among several, which chooses it alone as it is released.
+	reorder func(items []int, to int)
+	held    bool
 }
 
 // GridView returns a grid of items, as Photos' library and Finder's icon
@@ -119,7 +123,26 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 		x.label = g.label(item)
 	}
 	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind != PointerPress || ev.Button != 0 {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case PointerRelease:
+			if g.held {
+				g.held = false
+				g.ch.click(j, 0)
+			}
+			return
+		case PointerCancel:
+			g.held = false
+			return
+		case PointerPress:
+		default:
+			return
+		}
+		if g.reorder != nil && ev.Mods == 0 && ev.Clicks < 2 && g.ch.set != nil && g.ch.set.PeekLen() > 1 && g.ch.set.PeekHas(k) {
+			// Dragging the items chosen keeps them.
+			g.held = true
 			return
 		}
 		g.ch.click(j, ev.Mods)
@@ -127,6 +150,9 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 			g.activate(item)
 		}
 	})
+	if g.reorder != nil {
+		el.DragFrom(func() any { return g.itemDrag(j) })
+	}
 	e.x(id).menuPress = func() { g.ch.menuPress(j) }
 	if g.ch.sel != nil || g.ch.set != nil {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)

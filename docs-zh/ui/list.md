@@ -124,9 +124,55 @@ ui.List(tasks, Task.Key, taskRow).
 	})
 ```
 
-## MyGo 1.0 尚未提供
+## 比列表更宽的行
 
-以下 1.0 之前的列表功能在 MyGo 1.0 中尚未提供：行的水平滚动（`RowWidth`、`ScrollWith`）、把行拖出（`DragRows`、`DragLabel`）、滚动到末尾的回调（`EndReached`、`NearEnd`），以及自定义选择颜色（`SelectionColor`）。
+`RowWidth(w)` 让行至少有 `w` DIP 宽（一个数，或返回数的信号或函数），正如表格的列所需要的：行比列表宽时，列表也会横向滚动（横向滚动滚轮，或按住 Shift）；不比列表宽时，行会扩展到列表的宽度。行上方的表头通过 `ScrollWith(el)` 跟随行一起滚动：给它设置 `Overflow: s.Clip`，滚出去的部分就不会显示。`ScrollX()` 返回行横向滚动了多远。`ui.Table` 就是这样处理它的列的。
+
+```go
+head := ui.Row().Style(ui.Style{Overflow: s.Clip}).Children(titles)
+ui.List(files, File.Key, fileRow).RowWidth(columnsWidth).ScrollWith(head)
+```
+
+## 加载更多
+
+从数据库或网络分页加载长集合的列表，在 `EndReached(fn)` 中加载下一页：当用户的滚动（滚轮、触控板、滚动条、按键、拖动）让视图中的行距末尾不超过 `NearEnd(n)` 行时（默认值 0 表示只有最后一行），列表会调用它。在 UI 线程之外开始加载：加载到的行到达后就会显示。
+
+```go
+ui.List(chats, Chat.Key, chatRow).NearEnd(20).EndReached(func(last int) {
+	if more.Peek() && !loading.Peek() {
+		loading.Set(true)
+		go loadPage(len(chats.Peek())) // sets chats with the page added
+	}
+})
+```
+
+视图中的行接近末尾时调用它一次，之后停留在那里时不再调用。行离开末尾，或者行数变化（例如加入了一页）之后，用户下一次滚动到末尾附近时会再次调用它：新的一页到达本身不会调用它，所以列表永远不会自己一页接一页地加载。`ScrollTo`、`ScrollBy`、`ScrollToEnd`、列表首次显示、改变尺寸以及行重新排序都不会调用它。第一页填不满的列表无法滚动，所以第一页要加载得比列表高。
+
+## 选择颜色
+
+`SelectionColor(c)` 用 `c` 而不是强调色填充选中的行，例如编辑器旁文件树中安静的灰色：无论有没有焦点，窗口是否显示为活动状态，都是如此。行中文本保持主题的 `Text` 颜色，除非 `SelectionTextColor(c)` 另行指定；单独使用时，`SelectionTextColor` 设置强调色上选中行的文本颜色。
+
+```go
+ui.List(files, File.Key, fileRow).Select(chosen).
+	SelectionColor(s.Palette.SurfacePressed)
+```
+
+## 把行拖出
+
+`DragRows(fn)` 让用户把行拖出列表，放到别处：被拖动的行属于已选中的行时，拖动所有选中的行，否则只拖动这一行；拖动的是 `fn` 返回的值，`OnDrop` 和 `OnDragOver` 像接收任何拖动的值一样接收它。列表本身不接收任何值，也不在行之间显示线，因此列表内部的目标（如文件列表中的文件夹）或它周围的目标，无论指针在哪里都会得到这个值。对不能拖动的行返回 nil。列表不能同时使用 `Reorder` 和 `DragRows`。
+
+```go
+ui.List(files, File.Key, func(f File, r ui.ListRow) {
+	ui.Text(f.Name)
+	if f.Dir {
+		r.Element().OnDrop(func(paths []string, _ ui.Point) { move(paths, f) })
+	}
+}).SelectMany(chosen).DragRows(func(rows []int) any {
+	return pathsOf(rows) // []string
+})
+```
+
+行的副本跟随指针，并盖住指针下方的行。使用 `DragLabel(fn)` 时，改为在指针右下方显示一个说明拖动内容的标签，让将要放下的那一行仍然可读，就像文件夹树中那样。拖动多行时，标签的角上显示行数。对保留副本的行返回 ""。在窗口内拖动时显示标签；带着数据拖出窗口时显示系统的拖动图像。见[拖放](drag-and-drop.md)。
 
 ## 辅助功能
 

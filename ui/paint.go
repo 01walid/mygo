@@ -508,22 +508,36 @@ func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
 // virtualBar paints the thumb of a virtual container, from where it is
 // among its rows.
 func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32, rtl bool) {
-	off, content, view := v.bar()
-	if content <= view+0.5 || view <= 0 {
-		return
-	}
 	const w, inset = 6, 2
-	h := max(float64(box.H)*view/content, 24)
-	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
 	c := p.e.theme.Scrollbar
 	if alpha < 1 {
 		c = c.Alpha(alpha)
 	}
+	if s, ok := v.(sideBar); ok {
+		// Rows wider than the view (RowWidth).
+		if off, content, view := s.barX(); content > view+0.5 && view > 0 {
+			wd := max(float64(box.W)*view/content, 24)
+			x := float64(box.X) + (float64(box.W)-wd)*min(max(off/(content-view), 0), 1)
+			p.Fill(Rect{float32(x), box.Y + box.H - w - inset, float32(wd), w}, c, w/2)
+		}
+	}
+	off, content, view := v.bar()
+	if content <= view+0.5 || view <= 0 {
+		return
+	}
+	h := max(float64(box.H)*view/content, 24)
+	y := float64(box.Y) + (float64(box.H)-h)*min(max(off/(content-view), 0), 1)
 	bx := box.X + box.W - w - inset
 	if rtl {
 		bx = box.X + inset
 	}
 	p.Fill(Rect{bx, float32(y), w, float32(h)}, c, w/2)
+}
+
+// sideBar is a virtual container whose rows may scroll sideways: barX
+// returns where the view is among them, how wide they are and the view.
+type sideBar interface {
+	barX() (off, content, view float64)
 }
 
 // add appends an op.

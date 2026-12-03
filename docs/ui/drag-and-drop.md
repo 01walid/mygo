@@ -220,8 +220,16 @@ representation and move completion, and [Clipboard and drag
 data](../data-transfer.md) for clipboard negotiation and provider
 lifetimes.
 
-## Not yet in 1.0
+## Collections
 
-Built-in drag reordering of `Table` and `GridView` items, dragging rows
-out of a list (`DragRows`, with `DragLabel`), and auto-scrolling other
-containers as a drag nears their edges are not yet in 1.0.
+Lists, tables and grid views reorder their rows by dragging with
+`Reorder` ([list](list.md#moving-rows), [table](table.md), [grid
+view](grid-view.md#reordering)), and lists and tables drag rows out to
+targets elsewhere with `DragRows`, named by `DragLabel` (see [dragging
+rows out](list.md#dragging-rows-out)).
+
+A value dragged within the window (with `DragFrom`, or rows dragged out)
+near an edge of a container that scrolls (a `ScrollView`, a list, a grid
+view, a table sideways) scrolls it, faster the nearer the pointer is, a
+step a frame while the pointer stays, so that a target out of view can be
+reached. Drags from other apps do not scroll containers yet.

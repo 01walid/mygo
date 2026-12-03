@@ -105,8 +105,8 @@ func TestTableSort(t *testing.T) {
 	if n := accessNode(t, tree, RoleColumnHeader, "Size"); n.States&(platform.AccessSortAscending|platform.AccessSortDescending) != 0 {
 		t.Errorf("Size, no longer sorted by: %+v", n)
 	}
-	if !tt.HasText("▼") {
-		t.Errorf("no arrow shows the order: %q", tt.Texts())
+	if got := sortArrows(tt); !slices.Equal(got, []string{"▼"}) {
+		t.Errorf("the arrows showing the order: %q", got)
 	}
 	// A column that does not sort.
 	tt.Click("Kind")
@@ -134,22 +134,21 @@ func TestTableColumns(t *testing.T) {
 	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100, MinWidth: 60}, {Title: "Size", Width: 80, Align: style.End}}
 	tt := NewTester(fileTable(files, NewSignal(SortOrder{}), NewSignal(0), cols), 500, 300)
 	head := func(title string) platform.RectF { return accessNode(t, tt.Access(), RoleColumnHeader, title).Bounds }
-	// 480 inside the padding, 478 inside the border: Name takes what Kind
-	// and Size leave.
-	if n, k, s := head("Name"), head("Kind"), head("Size"); n.W != 298 || k.W != 100 || s.W != 80 || k.X != n.X+n.W {
+	// 480 inside the padding: Name takes what Kind and Size leave.
+	if n, k, s := head("Name"), head("Kind"), head("Size"); n.W != 300 || k.W != 100 || s.W != 80 || k.X != n.X+n.W {
 		t.Fatalf("headers %v %v %v", n, k, s)
 	}
 	// The cells line up under their headers, and End puts them at the end.
 	kb, sb := head("Kind"), head("Size")
 	doc, _ := tt.Find("Document")
 	size, _ := tt.Find("10 KB")
-	if float64(doc.X) != kb.X+8 || abs32(size.X+size.W-float32(sb.X+sb.W-8)) > 0.01 {
+	if float64(doc.X) != kb.X+10 || abs32(size.X+size.W-float32(sb.X+sb.W-10)) > 0.01 {
 		t.Errorf("Document at %v under %v, 10 KB at %v under %v", doc, kb, size, sb)
 	}
 	// Dragging the right edge of Kind's header.
 	edge, y := float32(kb.X+kb.W)-2, float32(kb.Y+kb.H/2)
 	tt.Drag(Point{edge, y}, Point{edge + 30, y})
-	if k, n := head("Kind"), head("Name"); k.W != 130 || n.W != 298 || float32(k.X+k.W)-2 != edge+30 {
+	if k, n := head("Kind"), head("Name"); k.W != 130 || n.W != 300 || float32(k.X+k.W)-2 != edge+30 {
 		t.Fatalf("dragged 30 DIPs wider: Kind %v, Name %v", k, n)
 	}
 	if doc2, _ := tt.Find("10 KB"); doc2.X != size.X+30 {
@@ -197,7 +196,7 @@ func TestTree(t *testing.T) {
 	names := func() string {
 		var out []string
 		for _, s := range tt.Texts() {
-			if s != "▸" && s != "▾" && s != "" {
+			if s != "" {
 				out = append(out, s)
 			}
 		}
@@ -241,9 +240,8 @@ func TestTree(t *testing.T) {
 		t.Errorf("Enter activated %q", activated)
 	}
 	// A click on the arrow opens the item, and leaves the choice.
-	if err := tt.Click("▸"); err != nil {
-		t.Fatal(err)
-	}
+	lib = textBox(tt, "lib")
+	tt.ClickAt(Point{lib.X - 4 - 8, lib.Center().Y})
 	if !open.PeekHas("lib") || sel.Peek() != "README.md" || names() != "lib util.go zip README.md" {
 		t.Errorf("the arrow: open %v, chose %q, shows %q", open.PeekHas("lib"), sel.Peek(), names())
 	}
