@@ -1326,9 +1326,9 @@ needs `SelectMany`; `CellSelected` takes the row's key; `HeaderCell`,
 
 Left: drags choosing cells scroll the table down and up, not sideways;
 a header dragged is drawn in its order among the others, not above
-them; `Emphasized` and `KeepAccent` (a cell's binding reads
+them (both ported since, below); `Emphasized` and `KeepAccent` (a cell's binding reads
 `CellSelected`, and the block shows in gray without the focus); drags
-from other apps do not scroll containers.
+from other apps do not scroll containers (ported since, below).
 
 Sizes, release builds with `mygo_noinspector`: counter-native 8,821,410
 → 8,821,538 bytes (+128; its text +608: `virtualBar`'s horizontal bar
@@ -1402,7 +1402,8 @@ scroll a container in 1.0 (only the collections' keys move), so
 snapping cannot follow them; snapping does not line up an element
 scrolled into view (`Reveal`, the focus), which before 1.0 did through
 the keys' reveal; margins and baselines of a grid's children
-(`internal/gridlayout` places cells without them); masks of images
+(`internal/gridlayout` places cells without them): the three ported
+since (below); masks of images
 other than gradients, which pre-1.0 did not have either (`Mask.Image`
 was a gradient); `Theme.Spacing` does not scale the built-in widgets,
 whose metrics are their own.
@@ -1418,6 +1419,83 @@ scroll containers show the new bars (about 6 KB, in place of
 style variable with it. `ScrollState`, snapping, dividers and Debug's
 outlines are linked only by apps that use them. examples/hello
 9,902,786, unchanged.
+
+## Scrolling keys, grids' children and the tables' rest
+
+Ported, with pre-1.0's tests on `Tester` (TestKeyboardScrolling,
+TestLinkTakesEnterAlone, TestSnapRevealLinesUp, TestBaselineGrid as
+TestGridBaseline, TestAccessGrid, TestMenuButtonHasPopup) and new ones,
+and the docs' pages (scroll.md, grid.md, layout.md, table.md,
+drag-and-drop.md, accessibility.md, with their docs-zh twins):
+
+- **Scrolling keys** (ui/scrollkeys.go): what nothing took of the arrow
+  keys (a line, 40 DIPs), Page Up, Page Down, Space and Shift+Space (a
+  page less a line), Home and End, Cmd+Home and Cmd+End (Cmd+Up and
+  Cmd+Down on macOS) scrolls the innermost container around the focus
+  that can go that way, or, when none holds the focus, the one under the
+  pointer, as before 1.0: an element whose `Overflow` scrolls, at once,
+  or a virtual list by its wheel. The focus taking text keeps them, and a
+  focused link takes Enter alone, Space scrolling, as in a web page. A
+  container that snaps goes on to its next place, as a wheel's notch.
+- **Snapping what comes into view**: `ScrollIntoView` and the focus's
+  reveal line the element up at its place in a container that snaps, or
+  the place of the element around it that marks one (`snapEngine.reveal`),
+  where pre-1.0 lined it up only without an animation; given one, it
+  glides there. The focus's reveal (`revealRect`) scrolls plain
+  containers sideways too, as pre-1.0's did, which 1.0's did only down.
+- **Grids' children** (ui/grid.go, internal/gridlayout): `Margin` keeps a
+  child clear of its cell's edges and counts in the tracks fitting their
+  content (the host gives the algorithm margin boxes); automatic margins
+  take the room left in the cell, as the item's alignment; `s.Baseline`
+  lines up the first baselines of a row's children that span one row,
+  the row as high as that takes (`Host.GridBaseline`).
+- **Tables**: a drag choosing cells near a side of the columns that
+  scroll, or past it, scrolls them sideways a step a frame, choosing the
+  columns coming (`ListElement.across`); a header being moved is drawn
+  above the headers it goes over (its pressed style has `ZIndex: 1`).
+- **Drags from other apps**: files and data dragged in near an edge of a
+  scroll container, or past it, scroll it as a value dragged in the
+  window does (`drops.edge`, the dragger's `edgeScroll` and `edgeStep`),
+  the target under them following; leaving or dropping stops it.
+- **Assistive technology**: a table, grid or tree grid whose rows or
+  cells say they are chosen (`AccessSelected`) is selectable, and the
+  tree gives the word for a chosen cell (`AccessTree.Selected`), as
+  pre-1.0's grid held its cells' selection; menu buttons tell
+  `PopupMenu` unless `HasPopup` says otherwise (#1434). Found on the
+  way: the backends read the choice among rows, items, tabs and cells as
+  `AccessChecked` (on Selectable nodes), and 1.0 says it with
+  `AccessSelected`, which none of them read, so that lists', tables',
+  options' and tabs' choices had not reached screen readers; the window
+  now gives them `AccessChecked` (`platformChoice`, in
+  `windowHost.updateAccessibility`), while `Tester` reads the tree as
+  the engine makes it.
+
+Engine additions: `engine.scrollKey` at the end of `key`, after the
+shortcuts; `snapEngine.reveal`; `gridState`'s margins and
+`GridBaseline`; `ListElement.across` (`dragAcross`); `drops.inAt`,
+`filesIn` and `scrolling`; `engine.gridChoice` and `platformChoice`.
+
+API changes: none; `ScrollSnap`'s and `ScrollIntoView`'s docs say how a
+container that snaps lines up what comes into view.
+
+Left, and why: rows named by their content (pre-1.0 named rows, list
+items, headers, headings, links and statuses without a name by what
+they hold; 1.0 names only presentational leaves, so a grid of the app's
+own names its rows with `Label`), and rows or cells chosen with
+`Checked` rather than `AccessSelected` (1.0's `Checked` does not tell
+false from unset, so a row cannot say it is not chosen with it); a
+virtual list that snaps does not line up a row revealed (the list's own
+`reveal` moves it); internal/e2e's tests of these states were not run
+here (no GUI tests on this Mac): the Linux backend's own reads of
+`AccessChecked` are unchanged.
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,958,658
+→ 8,958,946 bytes (+288; `__text` +5,184, `__gopclntab` +4,616,
+`__go_type` +1,480): the scrolling keys in `key` and the sideways and
+snapping reveal reach every app of native UI, as does the accessibility
+tree's pass for grids' choice and menu buttons; the grid's margins and
+baselines are in `internal/gridlayout`, which counter-native does not
+link. examples/hello 9,902,786, unchanged.
 
 ## Phones, ui/mobile, ui/video and ui/shader
 
