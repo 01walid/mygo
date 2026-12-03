@@ -462,6 +462,9 @@ func activateApp() {}
 
 func hitView(*mygo.Window, float64, float64) string { return "" }
 
-// pointerOnContent moves nothing here: tests that open something under
-// the pointer leave it where it is.
-func pointerOnContent(*mygo.Window, float64, float64) {}
+// pointerOnContent moves the X server's pointer to (x, y) DIPs of w's
+// content, through XTEST: what was under it before, as a panel that
+// opened under where a test before clicked, is hovered no more.
+func pointerOnContent(w *mygo.Window, x, y float64) {
+	fake(func() bool { return linux.TestMoveSurfacePointer(w.NativeHandle(), x, y) })
+}

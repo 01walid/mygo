@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bytes"
+	"image"
 	"image/color"
 	"image/png"
 	"testing"
@@ -45,22 +46,26 @@ func TestContentWindowInspector(t *testing.T) {
 	// Off the panel, whose tree highlights the element of the row under
 	// the pointer over the content, as a test before may have left it.
 	pointerOnContent(w, 10, 10)
-	data, err := w.CapturePage()
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The row's highlight goes as the content hears the pointer, which
+	// GDK holds for its next frame.
+	var img image.Image
+	var at func(x, y float64) color.RGBA
 	s := deviceScale(w)
-	b := img.Bounds()
-	at := func(x, y float64) color.RGBA {
-		return color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
-	}
-	if c := at(float64(beside)-20, 200); c.B < 200 || c.R > 60 {
-		t.Errorf("the content's background is %v", c)
-	}
+	eventually(t, "the content's background unhighlighted", func() bool {
+		data, err := w.CapturePage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img, err = png.Decode(bytes.NewReader(data)); err != nil {
+			t.Fatal(err)
+		}
+		b := img.Bounds()
+		at = func(x, y float64) color.RGBA {
+			return color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
+		}
+		c := at(float64(beside)-20, 200)
+		return c.B >= 200 && c.R <= 60
+	})
 	// The panel's background, in the theme's colors, not the content's.
 	if c := at(float64(beside)+100, 200); c.A < 255 || c.B >= 200 && c.R <= 60 {
 		t.Errorf("the inspector's background is %v", c)

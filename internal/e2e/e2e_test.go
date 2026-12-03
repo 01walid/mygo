@@ -3437,6 +3437,9 @@ func TestContentWindowEditMenuEnabled(t *testing.T) {
 	expect("Minimize enabled", map[string]bool{"Minimize": true})
 	minimize.SetEnabled(false)
 	expect("Minimize disabled again", map[string]bool{"Minimize": false})
+	// Paste is enabled with text to paste, as AppKit's text views do: the
+	// clipboard of a fresh X server has none.
+	mygo.Clipboard.WriteText("hi")
 	if !click(w, 300, 36) {
 		t.Skip("click automation not available on this platform")
 	}
@@ -4531,7 +4534,7 @@ func TestReorderByDragging(t *testing.T) {
 // clicks there.
 func TestDraggableByDragging(t *testing.T) {
 	var frames, clicks atomic.Int32
-	var rested atomic.Bool
+	var rested, moved atomic.Bool
 	off := ui.NewSignal(ui.Point{})
 	dragging := ui.NewSignal(false)
 	view := func() {
@@ -4546,10 +4549,21 @@ func TestDraggableByDragging(t *testing.T) {
 				}).
 				OnClick(func() { clicks.Add(1) })
 			// The throw's spring carries the card past 200 before it
-			// comes back: it rests once its motion stops there.
-			ui.Watch(card.Transitioning().Get, func(moving, _ bool) {
-				if !moving && off.Peek() == (ui.Point{X: 200}) && !dragging.Peek() {
+			// comes back: it rests once its motion stops there, or at
+			// once where the desktop asks for less motion (as CI's Macs
+			// do), which moves it there without a spring.
+			still := ui.Current().Preferences().ReduceMotion
+			moving := card.Transitioning()
+			ui.Watch(func() bool {
+				return !moving.Get() && off.Get() == (ui.Point{X: 200}) && !dragging.Get()
+			}, func(at, _ bool) {
+				if at && (still || moved.Load()) {
 					rested.Store(true)
+				}
+			})
+			ui.Watch(moving.Get, func(on, _ bool) {
+				if on {
+					moved.Store(true)
 				}
 			})
 		})
