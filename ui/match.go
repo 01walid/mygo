@@ -32,6 +32,9 @@ type matchTable struct {
 type matchState struct {
 	from  matchRec
 	start bool
+	// morphs: its text's characters move from the other's, laid out at
+	// its own size on the way.
+	morphs bool
 }
 
 // noteMatch has the window note where id, of match, shows after each
@@ -142,17 +145,24 @@ func (e *engine) matchStart(id nodeID, m *motionState, tr *Transition, w, h floa
 	size.jump([]float64{float64(ms.from.box.W), float64(ms.from.box.H)}, now)
 	size.to([]float64{float64(w), float64(h)}, tr.Animation, now)
 	m.tracks[propSize] = size
+	morphs := false
 	if ms.from.text != nil {
 		// A text with a Morph: its characters move from the other's,
 		// which fade no more as it fades in.
-		if x := e.ext[id]; x != nil && x.content != nil && x.content.matchFrom(e, id, ms.from.text) && tr.Fly {
-			m.tracks[propOpacity] = nil
+		if x := e.ext[id]; x != nil && x.content != nil && x.content.matchFrom(e, id, ms.from.text) {
+			morphs = true
+			if tr.Fly {
+				m.tracks[propOpacity] = nil
+			}
 		}
 		ms.from.text = nil
 	}
+	ms.morphs = morphs
 	e.startMoving(id, m)
 	m.show(e.style(id))
-	if tr.ScaleContent {
+	if tr.ScaleContent || morphs {
+		// Laid out at its size: a morphing text's characters move to
+		// where they show at rest, not wrapped in the box on its way.
 		return w, h
 	}
 	return m.w, m.h

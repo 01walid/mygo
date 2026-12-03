@@ -1378,7 +1378,7 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		if t != nil {
 			// On its way from the other's box.
 			t.to([]float64{float64(w), float64(h)}, tr.Animation, e.clock())
-			if tr.ScaleContent || !t.moving && !t.pending {
+			if tr.ScaleContent || m.match.(*matchState).morphs || !t.moving && !t.pending {
 				return w, h
 			}
 			m.show(st)
