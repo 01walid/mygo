@@ -1030,14 +1030,15 @@ it lasts (`AudioOptions.VolumeFunc` for fades). `Context.Key` went:
 `Element.Key`, or a row's key, names an element for automation. Devstate
 knows elements by their place in the tree (indexes, and routers' pages
 by location), not by the old call-site ids, and brings back scrolls and
-routers, not `Local`s (which the new API has not).
+routers; in place of `Local`s, which the new API has not, the signals
+views make (see "Images, charts and the rest").
 
 Left of them (`glass.Group`, element layers, masks, gradients and
 wide-gamut colors of effects came with "Drawing, element effects and
-masks" above; `render.NewPlayer`, the example's `-preview` and Recorders
-while windows show came with "Images, charts and the rest" below):
-devstate's `Local`s and nested `Route.View`s; an end-to-end test of
-automation through a window.
+masks" above; `render.NewPlayer`, the example's `-preview`, Recorders
+while windows show, devstate's signals in place of `Local`s and nested
+`Route.View`s came with "Images, charts and the rest" below): an
+end-to-end test of automation through a window.
 
 ## mygo vet and mygo migrate-ui
 

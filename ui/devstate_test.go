@@ -4,6 +4,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -90,4 +91,123 @@ func TestDevStateRouteGone(t *testing.T) {
 	if r.Location() != "/" || !tt.HasText("Home") {
 		t.Errorf("came back to %q, showing %v", r.Location(), tt.Texts())
 	}
+}
+
+// settingsView is a router whose settings page is a layout: a list of
+// sections that scrolls, around the section shown, which scrolls too.
+func settingsView(r *Router) func() {
+	return func() {
+		r.View(func(rt *Route) {
+			switch {
+			case rt.Match("/"):
+				Text("Home")
+			case rt.Match("/settings/{section...}"):
+				ScrollView().Style(Style{Height: style.Px(60)}).Label("Sections").Children(func() {
+					for i := range 20 {
+						Text(fmt.Sprintf("Section %d", i))
+					}
+				})
+				rt.View(func(rt *Route) {
+					switch {
+					case rt.Match("/general"):
+						Text("General page")
+					case rt.Match("/fonts"):
+						ScrollView().Style(Style{Height: style.Px(80)}).Label("Fonts").Children(func() {
+							for i := range 50 {
+								Text(fmt.Sprintf("Font %d", i))
+							}
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
+// TestDevStateNestedViews brings back the pages of a layout's Route.View,
+// scrolled as they were, and the history's entries sharing the layout as
+// they did: going back to another section keeps the layout, as it would
+// have without the restart.
+func TestDevStateNestedViews(t *testing.T) {
+	r := NewRouter("/")
+	tt := devTester(settingsView(r), nil)
+	r.Push("/settings/general")
+	tt.Advance(slideTime)
+	r.Push("/settings/fonts")
+	tt.Advance(slideTime)
+	fonts, ok := tt.Find("Fonts")
+	if !ok {
+		t.Fatalf("no fonts: %v", tt.Texts())
+	}
+	tt.Scroll(fonts.Center(), 0, 5)
+	sections, _ := tt.Find("Sections")
+	tt.Scroll(sections.Center(), 0, 3)
+	tt.Frame()
+	data := tt.e.keptNow()
+	fontsY, sectionsY := tt.e.x(tt.find("Fonts")).scrollY, tt.e.x(tt.find("Sections")).scrollY
+	tt.e.close()
+
+	r2 := NewRouter("/")
+	tt2 := devTester(settingsView(r2), data)
+	tt2.Frame()
+	if r2.Location() != "/settings/fonts" || tt2.find("Fonts") == 0 {
+		t.Fatalf("came back to %q, showing %v", r2.Location(), tt2.Texts())
+	}
+	if a, b := tt2.e.x(tt2.find("Fonts")).scrollY, tt2.e.x(tt2.find("Sections")).scrollY; fontsY == 0 || a != fontsY || b != sectionsY {
+		t.Errorf("scrolled to %v and %v, brought back to %v and %v", fontsY, sectionsY, a, b)
+	}
+	layout := tt2.find("Sections")
+	r2.Back()
+	tt2.Advance(slideTime)
+	if !tt2.HasText("General page") || tt2.find("Sections") != layout || tt2.e.x(layout).scrollY != sectionsY {
+		t.Errorf("going back made the layout again, or lost its scroll: %v", tt2.Texts())
+	}
+}
+
+// devCounter is a view of the app's: two signals of its own, and one in a
+// row it shows.
+func devCounter(count **Signal[int], names **Signal[[]string], note **Signal[string]) func() {
+	return func() {
+		*count = NewSignal(0)
+		*names = NewSignalFunc[[]string](nil, nil)
+		Column().Children(func() {
+			*note = NewSignal("")
+			Text(func() string { return fmt.Sprint((*count).Get()) })
+		})
+	}
+}
+
+// TestDevStateSignals brings back the values of the signals the views
+// made, as the change of the code restarts the app, and leaves those
+// whose type changed as they were made.
+func TestDevStateSignals(t *testing.T) {
+	defer func(a struct{ framework, examples string }) { devApp = a }(devApp)
+	devApp.framework = "framework/" // the tests' functions are the app's
+	var count *Signal[int]
+	var names *Signal[[]string]
+	var note *Signal[string]
+	tt := devTester(devCounter(&count, &names, &note), nil)
+	count.Set(7)
+	names.Set([]string{"a", "b"})
+	note.Set("hi")
+	tt.Frame()
+	data := tt.e.keptNow()
+	tt.e.close()
+
+	tt2 := devTester(devCounter(&count, &names, &note), data)
+	if count.Peek() != 7 || !slices.Equal(names.Peek(), []string{"a", "b"}) || note.Peek() != "hi" || !tt2.HasText("7") {
+		t.Errorf("came back as %v, %v, %q, showing %v", count.Peek(), names.Peek(), note.Peek(), tt2.Texts())
+	}
+	tt2.e.close()
+
+	// The code changed the count into a text: it starts as made.
+	var text *Signal[string]
+	tt3 := devTester(func() {
+		text = NewSignal("zero")
+		NewSignalFunc[[]string](nil, nil)
+	}, data)
+	if text.Peek() != "zero" {
+		t.Errorf("a signal whose type changed came back as %q", text.Peek())
+	}
+	tt3.e.close()
 }
