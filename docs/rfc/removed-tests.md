@@ -60,12 +60,13 @@ Skipped, with what they need:
   technology; 1.0's buttons show their label as a text inside them too,
   which numbers the snapshot's refs otherwise.
 
-Left out of tests that are back: a List shown as a grid
-(TestAccessGrid on Linux), an element naming the region it controls
-(TestAccessControlsPopupSortSelected's Controls), keys of elements outside
-collections (TestAutomation and TestAutomationOutOfSight press by ID; a
-`For`'s keys sit on a group the access tree leaves out), and an element's
-own Cmd+C enabling Copy on macOS (TestContentWindowEditMenuEnabled). Rows
+Left out of tests that are back: an element naming the region it
+controls (TestAccessControlsPopupSortSelected's Controls), and an
+element's own Cmd+C enabling Copy on macOS
+(TestContentWindowEditMenuEnabled). Back in them: a List shown as a grid
+(TestAccessGrid on Linux, with `ListElement.Role`), and keys of elements
+outside collections (TestAutomation, TestAutomationOutOfSight and
+TestAutomationCLI press by `Element.Key` again). Rows
 of grids are named by their app (`Label`), as 1.0 names no element by its
 content.
 

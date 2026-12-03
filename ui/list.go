@@ -464,6 +464,32 @@ func (l *ListElement[T, K]) Style[V StyleValue](v V) *ListElement[T, K] {
 	return l
 }
 
+// Role sets the role assistive technology sees the list in, as
+// Element.Role does: a list shown as a grid or a table (RoleGrid,
+// RoleTable, RoleTreeGrid), as a spreadsheet's or a file browser's, has
+// rows (RoleRow), which the app gives cells (RoleCell), in place of list
+// items.
+func (l *ListElement[T, K]) Role(r AccessRole) *ListElement[T, K] {
+	l.Element.Role(r)
+	if l.v.role != RoleListItem && l.v.role != RoleRow {
+		return l // a tree's items
+	}
+	row := RoleListItem
+	switch r {
+	case RoleGrid, RoleTable, platform.RoleTreeGrid:
+		row = RoleRow
+	}
+	if l.v.role != row {
+		l.v.role = row
+		e := l.c.e
+		for _, rw := range l.v.rows {
+			e.x(rw.node).role = row
+			e.mark(rw.node, dirtyAccess)
+		}
+	}
+	return l
+}
+
 // Label names the list for assistive technology, as Element.Label does.
 func (l *ListElement[T, K]) Label[V StringValue](v V) *ListElement[T, K] {
 	l.Element.Label(v)

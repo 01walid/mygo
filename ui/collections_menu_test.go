@@ -185,3 +185,24 @@ func TestTableSortBy(t *testing.T) {
 	tt.Click("Kind")
 	check("a click on another", []SortOrder{{Column: "Kind"}})
 }
+
+func TestListAsAGrid(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(500), self, func(i int, r ListRow) {
+			Box().Role(RoleCell).Label(fmt.Sprint("File ", i)).Children(func() { Textf("File %d", i) })
+		}).RowLabel(func(i int) string { return fmt.Sprint("File ", i) }).Role(RoleGrid).Label("Files")
+	}, 300, 300)
+	tree := tt.Access()
+	if g := accessNode(t, tree, RoleGrid, "Files"); g.Role != RoleGrid {
+		t.Errorf("the list: %+v", g)
+	}
+	r := accessNode(t, tree, RoleRow, "File 1")
+	if r.PosInSet != 2 || r.SetSize != 500 {
+		t.Errorf("a row: %+v", r)
+	}
+	// Back to a list: list items.
+	l.Role(RoleList)
+	tt.Frame()
+	accessNode(t, tt.Access(), RoleListItem, "File 1")
+}

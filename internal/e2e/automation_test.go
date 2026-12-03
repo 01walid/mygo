@@ -37,8 +37,8 @@ func automationApp() {
 	view := func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
 			ui.Textf("Count: %d", count)
-			ui.Button("Add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
-			ui.TextInput(name).Label("Name")
+			ui.Button("Add").Key("add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+			ui.TextInput(name).Label("Name").Key("name")
 			ui.Show(func() bool { return name.Get() != "" }, func() {
 				ui.Text(func() string { return "Hello, " + name.Get() })
 			})
@@ -221,15 +221,16 @@ func TestAutomation(t *testing.T) {
 	}
 	find("text", "Count: 0")
 	add := find("button", "Add")
-	// Elements of 1.0 have no keys but the rows of collections: the old
-	// press by the key "add" is by the ID too.
-	if add.ID == "" || add.Bounds.Width == 0 {
+	if add.Key != "add" || add.ID == "" || add.Bounds.Width == 0 {
 		t.Errorf("the button %+v", add)
 	}
 	field := find("textField", "Name")
+	if field.Key != "name" {
+		t.Errorf("the field %+v", field)
+	}
 
-	// Pressing as assistive technology does, by the ID.
-	c.must("act", map[string]any{"window": win.ID, "id": add.ID, "action": "press"}, nil)
+	// Pressing as assistive technology does, by the key and by the ID.
+	c.must("act", map[string]any{"window": win.ID, "key": "add", "action": "press"}, nil)
 	c.must("idle", at, nil)
 	find("text", "Count: 1")
 	c.must("act", map[string]any{"window": win.ID, "id": add.ID, "action": "press"}, nil)
@@ -356,7 +357,7 @@ func TestAutomationOutOfSight(t *testing.T) {
 	add := find("button", "Add")
 	before := capture()
 
-	c.must("act", map[string]any{"window": win.ID, "id": add.ID, "action": "press"}, nil)
+	c.must("act", map[string]any{"window": win.ID, "key": "add", "action": "press"}, nil)
 	c.must("idle", idle, nil)
 	find("text", "Count: 1")
 	if capture() == before {

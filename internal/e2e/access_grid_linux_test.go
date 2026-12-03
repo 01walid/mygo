@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -22,9 +23,18 @@ import (
 // tree table.
 func TestAccessGrid(t *testing.T) {
 	var frames atomic.Int32
+	files := make([]int, 500)
+	for i := range files {
+		files[i] = i
+	}
+	chosen := ui.NewSignal(-1)
 	view := func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
 			spreadsheet()
+			ui.List(files, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+				gridCell(fmt.Sprintf("File %d", i), nil)
+			}).Select(chosen).RowLabel(func(i int) string { return fmt.Sprintf("File %d", i) }).
+				Role(ui.RoleGrid).Label("Files").Style(ui.Style{Height: 100, Grow: 0})
 			ui.Column().Role(platform.RoleTreeGrid).Label("Outline").Children(func() {
 				gridRow("src", func(n *platform.AccessNode) { n.Level = 1 }, func() { gridCell("src", nil) })
 			})
@@ -75,8 +85,12 @@ func TestAccessGrid(t *testing.T) {
 	if h, _ := find("B"); h.Role != "column header" && h.Role != "table column header" || h.Attributes["rowindex"] != "1" {
 		t.Errorf("the header B: %+v", h)
 	}
-	// A List shown as a grid, whose rows are table rows, waits for 1.0's
-	// List to take another role than a list's.
+	if g, _ := find("Files"); g.Role != "table" || g.Attributes["xml-roles"] != "grid" || g.Multiselectable || g.Attributes["setsize"] != "500" {
+		t.Errorf("the list shown as a grid: %+v", g)
+	}
+	if r, ok := find("File 1", "table row"); !ok || r.Attributes["posinset"] != "2" || r.Attributes["setsize"] != "500" {
+		t.Errorf("a row of the list shown as a grid: %+v", r)
+	}
 	if g, _ := find("Outline"); g.Role != "tree table" || g.Attributes["xml-roles"] != "treegrid" {
 		t.Errorf("the tree grid: %+v", g)
 	}
