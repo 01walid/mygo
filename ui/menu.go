@@ -575,6 +575,10 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	m := &Menu{e: e, owner: id}
 	reactive.Untrack(func() struct{} { t.build(m); return struct{}{} })
 	if len(m.items) == 0 {
+		// Nothing to show: an Open the app set says so.
+		if t.open.Peek() {
+			t.open.Set(false)
+		}
 		return
 	}
 	r := e.shownBox(id)

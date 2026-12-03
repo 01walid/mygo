@@ -180,3 +180,30 @@ func TestTextEditPlaceholderReadOnlyBlur(t *testing.T) {
 		t.Errorf("undo left %q: what was typed after the composition joined its step", text.Peek())
 	}
 }
+
+// Space chooses a drawn menu's item once typing an item's label paused,
+// and an Open set with nothing to show goes back to false.
+func TestMenuSpaceAfterTypeAheadAndEmptyOpen(t *testing.T) {
+	var did []string
+	open := NewSignal(false)
+	tt := NewTester(func() {
+		PopoverMenuButton("Actions", func(m *Menu) {
+			m.Item("Copy").OnClick(func() { did = append(did, "Copy") })
+			m.Item("Cut").OnClick(func() { did = append(did, "Cut") })
+		})
+		PopoverMenuButton("Empty", func(*Menu) {}, PopoverMenuButtonOptions{Open: open})
+	}, 400, 400)
+	tt.Focus("Actions")
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyC)
+	tt.Advance(2 * time.Second)
+	tt.Key(0, KeySpace)
+	if len(did) != 1 {
+		t.Errorf("Space after a pause chose %v", did)
+	}
+	open.Set(true)
+	tt.Frame()
+	if open.Peek() {
+		t.Error("an empty menu's Open stays true")
+	}
+}
