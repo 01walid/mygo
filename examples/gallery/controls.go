@@ -27,6 +27,21 @@ var (
 	splitBox = ui.Style{Height: 140, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6, Overflow: s.Clip}
 	pane     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(10), Gap: 6}
 	toolbar  = ui.Style{BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
+
+	// The widgets built on bases: a segmented control, a pill and a select.
+	soft     = s.Shadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.15)}
+	segments = ui.Style{Direction: s.Horizontal, Padding: s.Pad(3), Radius: 999, Background: s.Palette.Surface}
+	segment  = ui.Style{Padding: s.Pad(5, 14), Radius: 999, Cursor: s.CursorPointer,
+		Checked: &ui.Style{Background: s.Palette.Background, Shadow: soft}}
+	pill = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(5, 12), Radius: 999,
+		BorderWidth: 1, BorderColor: s.Palette.Border, Cursor: s.CursorPointer,
+		Checked: &ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText, BorderColor: s.Palette.Accent}}
+	trigger = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(6, 10), Radius: 8,
+		BorderWidth: 1, BorderColor: s.Palette.Border, Cursor: s.CursorPointer}
+	panel = ui.Style{Padding: s.Pad(4), Radius: 10, Background: s.Palette.Background, BorderWidth: 1,
+		BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.15)}}
+	option = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 8, Padding: s.Pad(6, 10), Radius: 6,
+		Focused: &ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}}
 )
 
 func (g *gallery) controls() {
@@ -148,7 +163,10 @@ func (g *gallery) controls() {
 			ui.RangeSlider(low, high, 0, 500, 10).Label("Price").Style(grow)
 			ui.Text(func() string { return fmt.Sprintf("$%.0f–%.0f", low.Get(), high.Get()) }).Style(ui.Style{Width: 72, TextAlign: s.End})
 		})
-		notYet("progress bars of unknown progress")
+		ui.Row().Style(rangeRow).Children(func() {
+			ui.Text("Syncing").Style(rowLabel)
+			ui.ProgressBar(-1.0).Label("Syncing").Style(grow)
+		})
 	})
 	card("Dates, times and colors", func() {
 		meeting := ui.NewSignal(time.Date(2026, 10, 15, 14, 30, 0, 0, time.Local))
@@ -262,6 +280,35 @@ func (g *gallery) controls() {
 	})
 	card("Built on bases", func() {
 		ui.Text("Bases are the widgets without their look: the pointer, the keys, the focus and accessibility, styled anew.").Style(muted)
-		notYet("the bases (TabsBase, SwitchBase, SelectBase)")
+		period, pinned, fruit := ui.NewSignal(0), ui.NewSignal(false), ui.NewSignal("Apple")
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 16, Wrap: true, Align: s.Center}).Children(func() {
+			// A segmented control on TabsBase.
+			tabs := ui.TabsBase(period)
+			tabs.List.Label("Period").Style(segments).Children(func() {
+				for _, name := range []string{"Day", "Week", "Month"} {
+					tabs.Tab().Label(name).Style(segment).Children(func() { ui.Text(name) })
+				}
+			})
+			// A pill that toggles, on SwitchBase.
+			ui.SwitchBase(pinned).Label("Starred").Style(pill).Children(func() {
+				ui.Icon(starIcon)
+				ui.Text("Starred")
+			})
+			// A select with check marks, on SelectBase.
+			sel := ui.SelectBase(fruit)
+			sel.Trigger.Label("Fruit").Style(trigger).Children(func() {
+				ui.Text(fruit)
+				ui.Icon(chevronIcon).Style(muted)
+			})
+			sel.Popup(func(p ui.Element) {
+				p.Style(panel)
+				for _, f := range []string{"Apple", "Banana", "Cherry", "Durian"} {
+					sel.Item(f).Label(f).Style(option).Children(func() {
+						ui.Icon(checkIcon).Style(func() ui.Style { return ui.Style{Invisible: fruit.Get() != f} })
+						ui.Text(f)
+					})
+				}
+			})
+		})
 	})
 }

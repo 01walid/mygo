@@ -54,10 +54,13 @@ var (
 	tileNames    = []string{"Ocean", "Forest", "Desert"}
 	tileHeadings = []string{"Ocean at dusk", "Forest in the rain", "Desert at noon"}
 
-	flipStage = ui.Style{Height: 150, Align: s.Center, Justify: s.Center}
-	flipCard  = ui.Style{Width: 200, Height: 120}
-	flipTurn  = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}
-	flipFront = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
+	flipStage    = ui.Style{Height: 150, Align: s.Center, Justify: s.Center}
+	flipCard     = ui.Style{Width: 200, Height: 120}
+	heart        = ui.Style{Width: 28, Height: 28, Radius: 14, Background: s.Hex("#e11d48")}
+	timelineLane = ui.Style{Height: 44, Padding: s.Pad(6), Radius: 8, Background: s.Palette.Surface}
+	block        = ui.Style{Width: 32, Height: 32, Radius: 6, Background: s.Palette.Accent}
+	flipTurn     = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}
+	flipFront    = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
 		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.12)},
 		BackfaceHidden: true, Transition: flipTurn, Cursor: s.CursorPointer}
 	flipBack = flipFront.With(ui.Style{Background: s.Palette.Accent, Borders: s.Pad(0)})
@@ -263,7 +266,33 @@ func (g *gallery) motion() {
 		},
 		func() {
 			card("Keyframes", func() {
-				notYet("keyframe sequences and timelines")
+				ui.Text("A sequence of keyframes pulses the heart; a timeline places tweens one after another, and plays them forward and back.").Style(small)
+				beats := []ui.Keyframe{
+					{At: 0, Value: 1},
+					{At: 150 * time.Millisecond, Value: 1.35, Ease: ui.EaseOut},
+					{At: 300 * time.Millisecond, Value: 0.9, Ease: ui.EaseInOut},
+					{At: 450 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+				}
+				pulse := ui.Keyframes(beats)
+				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+					ui.Box().Label("Heart").Style(func() ui.Style {
+						return heart.With(ui.Style{Pose: s.Pose{Scale: pulse.Get()}})
+					})
+					ui.Button("Beat").OnClick(func() { pulse.Play(beats) })
+				})
+				tl := ui.NewTimeline(ui.TimelineOptions{Paused: true})
+				x := tl.Tween(ui.Tween{From: 0, To: 160, Duration: 600 * time.Millisecond, Ease: ui.EaseInOut})
+				spin := tl.Tween(ui.Tween{From: 0, To: 180, Duration: 400 * time.Millisecond}, ui.AfterPrevious(-200*time.Millisecond))
+				fade := tl.Tween(ui.Tween{From: 1, To: 0.35, Duration: 300 * time.Millisecond})
+				ui.Box().Style(timelineLane).Children(func() {
+					ui.Box().Label("Block").Style(func() ui.Style {
+						return block.With(ui.Style{Pose: s.Pose{X: x.Get(), Rotate: spin.Get()}, Opacity: s.Frac(fade.Get())})
+					})
+				})
+				ui.Row().Style(row).Children(func() {
+					ui.Button("Play").OnClick(tl.Restart)
+					ui.Button("Reverse").OnClick(tl.Reverse)
+				})
 			})
 		},
 	)
