@@ -54,11 +54,21 @@ type Theme struct {
 	// out more than the borders of fields. The zero color is Border a
 	// quarter of the way to Text.
 	BorderStrong style.Color
+	// Inverse fills tooltips and toasts, the theme turned over so that
+	// they stand out from what they are over: dark in a light theme,
+	// light in a dark one. InverseText is text on it. Left zero, they are
+	// Text and Background.
+	Inverse     style.Color
+	InverseText style.Color
 	// Radius rounds the corners of controls, FontSize sizes text, and Font
 	// is its family ("" is the system's).
 	Radius   float32
 	FontSize float32
 	Font     string
+	// Spacing is the unit of room that Space measures in, to size the
+	// paddings and gaps of an app's own elements in step: 4 by default,
+	// 3 compact, 5 roomy; 0 is 4.
+	Spacing float32
 	// TooltipDelay is how long the pointer rests on an element before its
 	// tooltip shows: 0 is 0.6 seconds, and a negative delay shows it at
 	// once. Within two thirds of it after a tip went, the next one shows
@@ -108,6 +118,16 @@ func (t *Theme) token(i int) style.Color {
 			return t.Resolve(t.BorderStrong)
 		}
 		return t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.25)
+	case 19:
+		if t.Inverse.IsSet() {
+			return t.Resolve(t.Inverse)
+		}
+		return t.Resolve(t.Text)
+	case 20:
+		if t.InverseText.IsSet() {
+			return t.Resolve(t.InverseText)
+		}
+		return t.Resolve(t.Background)
 	}
 	return style.Color{}
 }
@@ -145,6 +165,7 @@ func LightTheme() *Theme {
 		Scrollbar:       style.RGBA(0, 0, 0, 0.32),
 		Radius:          6,
 		FontSize:        defaultFontSize(),
+		Spacing:         4,
 	}
 }
 
@@ -174,7 +195,30 @@ func DarkTheme() *Theme {
 		Scrollbar:       style.RGBA(255, 255, 255, 0.35),
 		Radius:          6,
 		FontSize:        defaultFontSize(),
+		Spacing:         4,
 	}
+}
+
+// Space returns n units of the theme's Spacing, to size an app's own
+// elements in step with one another:
+//
+//	t := ui.Current().Theme()
+//	ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
+func (t *Theme) Space(n float32) float32 {
+	s := t.Spacing
+	if s <= 0 {
+		s = 4
+	}
+	return n * s
+}
+
+// Rem returns n times the theme's FontSize, as CSS's rem, to size
+// elements with the text.
+func (t *Theme) Rem(n float32) float32 {
+	if t.FontSize <= 0 {
+		return n * defaultFontSize()
+	}
+	return n * t.FontSize
 }
 
 // WithAccent returns a copy of the theme in the accent a, as the default

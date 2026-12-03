@@ -177,6 +177,11 @@ type Colors struct {
 	// BorderStrong outlines check boxes and radio buttons, which stand
 	// out more than the borders of fields.
 	BorderStrong Color
+	// Inverse fills tooltips and toasts, the theme turned over so that
+	// they stand out from what they are over: dark in a light theme,
+	// light in a dark one. InverseText is text on it.
+	Inverse     Color
+	InverseText Color
 }
 
 // Palette names the colors of the window's theme: a style that sets
@@ -187,6 +192,7 @@ var Palette = Colors{
 	Border: tok(5), Text: tok(6), TextMuted: tok(7), Accent: tok(8), AccentHover: tok(9),
 	AccentPressed: tok(10), AccentText: tok(11), Danger: tok(12), Warning: tok(13),
 	Success: tok(14), Selection: tok(15), Focus: tok(16), Scrollbar: tok(17), BorderStrong: tok(18),
+	Inverse: tok(19), InverseText: tok(20),
 }
 
 func tok(i uint8) Color { return Color{token: i, A: 255, set: true} }

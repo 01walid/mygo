@@ -231,5 +231,5 @@ var contextMethods = set(
 var paletteColors = set(
 	"Background", "Surface", "SurfaceHover", "SurfacePressed", "Border", "Text", "TextMuted",
 	"Accent", "AccentHover", "AccentPressed", "AccentText", "Danger", "Warning", "Success",
-	"Selection", "Focus", "Scrollbar", "BorderStrong",
+	"Selection", "Focus", "Scrollbar", "BorderStrong", "Inverse", "InverseText",
 )
