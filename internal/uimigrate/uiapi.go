@@ -136,21 +136,26 @@ var uiNames = set(
 
 // styleNames are the names package style exports.
 var styleNames = set(
-	"Absolute", "Align", "Auto", "Black", "Bold", "Center", "Clip", "Color", "Colors",
+	"Absolute", "Align", "Anchor", "AnchorBottom", "AnchorBottomEnd", "AnchorBottomLeft",
+	"AnchorBottomRight", "AnchorBottomStart", "AnchorCenter", "AnchorEnd", "AnchorLeft",
+	"AnchorRight", "AnchorStart", "AnchorTop", "AnchorTopEnd", "AnchorTopLeft",
+	"AnchorTopRight", "AnchorTopStart", "Attach", "Attachment", "Auto", "AutoMargin",
+	"Baseline", "Black", "Bold", "BorderStyle", "Center", "Clip", "Color", "Colors",
 	"Corners", "Cursor", "CursorAlias", "CursorAllScroll", "CursorCell", "CursorContextMenu",
 	"CursorCopy", "CursorCrosshair", "CursorDefault", "CursorGrab", "CursorGrabbing",
 	"CursorHelp", "CursorMove", "CursorNoDrop", "CursorNone", "CursorNotAllowed",
 	"CursorPointer", "CursorProgress", "CursorResizeColumn", "CursorResizeE",
 	"CursorResizeEW", "CursorResizeN", "CursorResizeNESW", "CursorResizeNS",
 	"CursorResizeNWSE", "CursorResizeRow", "CursorResizeS", "CursorResizeW", "CursorText",
-	"CursorVerticalText", "CursorWait", "CursorZoomIn", "CursorZoomOut", "Direction",
-	"Edges", "End", "Fill", "FitContent", "Fixed", "Fr", "Frac", "Fraction", "Hex",
-	"Horizontal", "Inset", "Length", "Light", "LightDark", "Medium", "Oklch", "Overflow",
-	"P3", "Pad", "Palette", "ParseHex", "Percent", "Pose", "Position", "Px", "RGB", "RGBA",
-	"Regular", "Relative", "Repeat", "Round", "Scroll", "ScrollBoth", "ScrollX", "Semibold",
-	"Shadow", "Shadows", "SpaceAround", "SpaceBetween", "SpaceEvenly", "Start", "Stretch",
-	"Thin", "Track", "TrackFit", "TrackFixed", "TrackFr", "TrackKind", "TrackList", "Tracks",
-	"Transparent", "Unbounded", "Vertical", "Visible", "Weight",
+	"CursorVerticalText", "CursorWait", "CursorZoomIn", "CursorZoomOut", "Dashed",
+	"Direction", "Edges", "End", "Fill", "FitContent", "Fixed", "Fr", "Frac", "Fraction",
+	"Hex", "Horizontal", "Inset", "IsAutoMargin", "Length", "Light", "LightDark", "Medium",
+	"Oklch", "Overflow", "P3", "Pad", "Palette", "ParseHex", "Percent", "Pose", "Position",
+	"Px", "RGB", "RGBA", "Regular", "Relative", "Repeat", "Round", "Rule", "Scroll",
+	"ScrollBoth", "ScrollX", "Semibold", "Shadow", "Shadows", "Snap", "SnapMandatory",
+	"SnapProximity", "Solid", "SpaceAround", "SpaceBetween", "SpaceEvenly", "Start",
+	"Sticky", "Stretch", "Thin", "Track", "TrackFit", "TrackFixed", "TrackFr", "TrackKind",
+	"TrackList", "Tracks", "Transparent", "Unbounded", "Vertical", "Visible", "Weight",
 )
 
 // uiMethods are the methods of package ui's elements: Element and the *…Element types.

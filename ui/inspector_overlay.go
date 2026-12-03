@@ -163,7 +163,7 @@ func (in *inspector) paintLayout(p *Painter, id nodeID) {
 	var prev Rect
 	first := true
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		if e.style(c).Position == style.Absolute {
+		if e.style(c).outOfFlow() {
 			continue
 		}
 		k := e.absRect(c)

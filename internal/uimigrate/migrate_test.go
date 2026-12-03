@@ -106,7 +106,6 @@ func TestFeatures(t *testing.T) {
 		"Hovered() is gone",
 		".Background is a field of ui.Style now",
 		"this loop runs once",
-		"margins are gone",
 		"ui.Local is gone",
 		"ui.Handle is gone",
 		"PressedPointer is gone",

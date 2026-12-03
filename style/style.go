@@ -76,9 +76,12 @@ func (l Length) Percent() (float32, bool) {
 }
 
 // Edges are the four sides of a box, in DIPs.
+//
+// As margins, a side may be AutoMargin; made Logical, Right and Left are
+// the end and the start of the lines, which swap right to left.
 type Edges struct {
 	Top, Right, Bottom, Left float32
-	set                      bool
+	set, logical             bool
 }
 
 // Pad returns edges: one value for all four sides, two for the top and
@@ -87,11 +90,11 @@ type Edges struct {
 func Pad(v ...float32) Edges {
 	switch len(v) {
 	case 1:
-		return Edges{v[0], v[0], v[0], v[0], true}
+		return Edges{v[0], v[0], v[0], v[0], true, false}
 	case 2:
-		return Edges{v[0], v[1], v[0], v[1], true}
+		return Edges{v[0], v[1], v[0], v[1], true, false}
 	case 4:
-		return Edges{v[0], v[1], v[2], v[3], true}
+		return Edges{v[0], v[1], v[2], v[3], true, false}
 	}
 	return Edges{set: true}
 }
@@ -278,6 +281,11 @@ const (
 	SpaceBetween
 	SpaceAround
 	SpaceEvenly
+	// Baseline lines up the first lines of text of the children of a row
+	// (Align and AlignSelf), as a large price beside its small unit: a
+	// child without text lines up its bottom. Across a column it is
+	// Start.
+	Baseline
 )
 
 // Position takes an element out of its parent's flow.
@@ -289,6 +297,11 @@ const (
 	// Absolute takes it out, placed by Top, Right, Bottom and Left from
 	// the parent's edges.
 	Absolute
+	// Sticky leaves it in the flow, and holds it inside the scroll
+	// containers around it while its parent shows, as CSS's position:
+	// sticky: Top, Right, Bottom and Left (or Start and End) say how far
+	// in from their edges it stays.
+	Sticky
 )
 
 // Overflow is what happens to children that do not fit.

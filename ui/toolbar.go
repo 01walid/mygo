@@ -183,7 +183,7 @@ func (tb *toolbar) measureContent(maxW, maxH float32) (float32, float32) {
 	var w, h float32
 	n := 0
 	add := func(c nodeID) {
-		if c == more || e.style(c).Position == style.Absolute {
+		if c == more || e.style(c).outOfFlow() {
 			return
 		}
 		cw, ch := e.measure(c, inf, maxH)
@@ -233,7 +233,7 @@ func (tb *toolbar) fit(iw, ih float32) {
 	var widths []float32
 	total := float32(0)
 	for c := e.firstKid(tb.id); c != 0; c = e.nextKid(c, tb.id) {
-		if e.style(c).Position == style.Absolute {
+		if e.style(c).outOfFlow() {
 			continue
 		}
 		w, _ := e.measure(c, inf, ih)

@@ -68,7 +68,7 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 	f := gridFrame{tracks: len(g.tracks), kids: len(g.kids), w: g.w, rtl: g.w < inf && e.rtlAt(id)}
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
-		if cs.Position == style.Absolute {
+		if cs.outOfFlow() {
 			continue
 		}
 		it := gridlayout.Item{

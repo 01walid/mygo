@@ -42,6 +42,9 @@ func (e *engine) paint() {
 	}
 	e.text.BeginFrame()
 	e.paints++
+	if len(e.stickies) > 0 {
+		e.unstick()
+	}
 	for try := 0; ; try++ {
 		cur.Reset(pw, ph, scene.Color{})
 		cur.Scale = s
@@ -171,6 +174,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		return
 	}
 	x, y := ox+n.x, oy+n.y
+	if len(e.stickies) > 0 && e.isSticky(id) {
+		dx, dy := e.stickyShift(id)
+		x, y = x+dx, y+dy
+	}
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	clean := n.dirty&(dirtyPaint|dirtyPaint<<16) == 0
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
@@ -299,6 +306,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	e := p.e
 	n := e.n(id)
 	st := e.paintStyle(id)
+	if st.Invisible {
+		// It keeps its room, and paints nothing.
+		return
+	}
 	if st.Blur > 0 && e.motion != nil && p.layerOf != id && e.motion.blur(p, id, x, y) {
 		return
 	}
@@ -393,6 +404,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.at = id
 			xe.drawOver(p, box)
 		}
+		if st.Debug {
+			p.debugFrom(id, x, y)
+		}
 		p.focusRing(id, box, st)
 		return
 	}
@@ -423,15 +437,30 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 		}
 	}
-	for c := n.first; c != 0; c = e.n(c).next {
-		cn := e.n(c)
-		if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() {
-			// Out of view: it paints when it comes into it.
-			cn.painted = false
-			p.culls++
-			continue
+	// Children with a place of their own in the order siblings paint in
+	// (ZIndex, Sticky) paint in it, groups flattened; what they painted
+	// is where the parent's starts, unlike in tree order, so a change of
+	// order paints them anew.
+	zmode := e.zUsed && e.zOrdered(id)
+	if was := xe != nil && xe.zmode; zmode != was {
+		e.x(id).zmode = zmode
+		prevOK = false
+		xe = e.ext[id]
+	}
+	if zmode {
+		e.settleGroups(id)
+		base := e.zKids(id)
+		for i := base; i < len(e.zBuf); i++ {
+			p.child(e.zBuf[i], ox, oy, clips, childPrev, start, prevOK)
 		}
-		p.node(c, ox, oy, childPrev, start, prevOK)
+		e.zBuf = e.zBuf[:base]
+	} else {
+		for c := n.first; c != 0; c = e.n(c).next {
+			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+		}
+	}
+	if st.Dividers.Width > 0 && st.Dividers.Color.IsSet() {
+		p.dividers(id, box, st)
 	}
 	p.clip, p.xf = outer, outerXF
 	if clips {
@@ -459,7 +488,35 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.at = id
 		xe.drawOver(p, box)
 	}
+	if st.Debug {
+		p.debugFrom(id, x, y)
+	}
 	p.focusRing(id, box, st)
+}
+
+// debugFrom outlines id and what is in it (Style.Debug), unless an
+// element around it does.
+func (p *Painter) debugFrom(id nodeID, x, y float32) {
+	e := p.e
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if e.n(a).kind != kindGroup && e.style(a).Debug {
+			return
+		}
+	}
+	p.debug(id, x, y)
+}
+
+// child paints the child c of a node whose children are at (ox, oy),
+// unless it clips them and c is out of view.
+func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [3]int32, prevOK bool) {
+	cn := p.e.n(c)
+	if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() && !p.e.isSticky(c) {
+		// Out of view: it paints when it comes into it.
+		cn.painted = false
+		p.culls++
+		return
+	}
+	p.node(c, ox, oy, childPrev, start, prevOK)
 }
 
 // ringOwner is a widget that paints the focus ring itself, as a text

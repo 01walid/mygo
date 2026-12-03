@@ -173,21 +173,58 @@ func init() {
 		}
 		return []field{{"Padding", m.styleCall("Pad", a...)}}
 	}
-	// One side: the four sides of the padding set so far, with this one.
-	side := func(sides ...int) func(*migration, []ast.Expr) []field {
+	styleMethods["Margin"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) == 0 || len(a) == 3 || len(a) > 4 {
+			return nil
+		}
+		return []field{{"Margin", m.styleCall("Pad", a...)}}
+	}
+	// One side: the four sides of the padding or margin set so far, with
+	// this one.
+	side := func(name string, sides ...int) func(*migration, []ast.Expr) []field {
 		return func(m *migration, a []ast.Expr) []field {
 			if len(a) != 1 {
 				return nil
 			}
-			return []field{{"Padding", &sidePad{sides: sides, value: a[0]}}}
+			return []field{{name, &sidePad{sides: sides, value: a[0]}}}
 		}
 	}
-	styleMethods["PaddingTop"] = side(0)
-	styleMethods["PaddingRight"] = side(1)
-	styleMethods["PaddingBottom"] = side(2)
-	styleMethods["PaddingLeft"] = side(3)
-	styleMethods["PaddingY"] = side(0, 2)
-	styleMethods["PaddingX"] = side(1, 3)
+	for _, name := range []string{"Padding", "Margin"} {
+		styleMethods[name+"Top"] = side(name, 0)
+		styleMethods[name+"Right"] = side(name, 1)
+		styleMethods[name+"Bottom"] = side(name, 2)
+		styleMethods[name+"Left"] = side(name, 3)
+		styleMethods[name+"Y"] = side(name, 0, 2)
+		styleMethods[name+"X"] = side(name, 1, 3)
+	}
+	for _, name := range []string{"Start", "End"} {
+		styleMethods[name] = length(name)
+		styleMethods[name+"Percent"] = percent(name)
+	}
+	for _, name := range []string{"AspectRatio", "ZIndex", "ScrollSnap", "SnapAlign", "SnapAlignX", "SnapAlignY", "BorderStyle"} {
+		styleMethods[name] = plain(name)
+	}
+	styleMethods["Sticky"] = set(value("Position", "Sticky"))
+	styleMethods["Invisible"] = set(yes("Invisible"))
+	styleMethods["Debug"] = set(yes("Debug"))
+	styleMethods["Reverse"] = set(yes("Reverse"))
+	styleMethods["WrapReverse"] = set(yes("WrapReverse"))
+	styleMethods["Attach"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 2 {
+			return nil
+		}
+		return []field{{"Attach", m.styleCall("Attach", a...)}}
+	}
+	styleMethods["Dividers"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 2 {
+			return nil
+		}
+		lit := &ast.CompositeLit{Type: m.styleValue("Rule"), Elts: []ast.Expr{
+			&ast.KeyValueExpr{Key: ast.NewIdent("Width"), Value: a[0]},
+			&ast.KeyValueExpr{Key: ast.NewIdent("Color"), Value: a[1]},
+		}}
+		return []field{{"Dividers", lit}}
+	}
 	// Wrap is handled by styleChain: dropped from texts, which wrap.
 }
 

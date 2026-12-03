@@ -137,7 +137,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 	var walk func(id nodeID, parent int, off bool)
 	walk = func(id nodeID, parent int, off bool) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
 			return
 		}
 		// What is in a disabled element is too.

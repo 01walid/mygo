@@ -102,7 +102,7 @@ func (el Element) DimDisabled(dim bool) Element {
 func (e *engine) undim(id nodeID, r uint32, states uint8) uint32 {
 	n := e.n(id)
 	s := *e.styles.get(r)
-	s.Opacity = e.styles.get(e.styles.resolve(n.style, states&^stateDisabled)).Opacity
+	s.Opacity = e.styles.get(e.styles.resolve(n.style, states&^stateDisabled, e.styles.logical && e.rtlAt(id))).Opacity
 	return e.styles.intern(s)
 }
 

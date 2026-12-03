@@ -74,6 +74,14 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
+	// zUsed says a style ordering an element among its siblings, or
+	// making it sticky, was resolved; stickies are the sticky elements,
+	// and stuckMoved the count of moves when they last painted anew; zBuf
+	// is the stack of the children ordered by zKids (zorder.go).
+	zUsed      bool
+	stickies   []stickyRef
+	stuckMoved uint32
+	zBuf       []nodeID
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine

@@ -155,9 +155,17 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y
+	if len(e.stickies) > 0 && e.isSticky(id) {
+		dx, dy := e.stickyShift(id)
+		x, y = x+dx, y+dy
+	}
 	if n.kind != kindGroup {
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
-		if st := e.style(id); st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
+		st := e.style(id)
+		if st.Invisible {
+			return 0
+		}
+		if st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
 			return 0 // what the clip hides takes no clicks
 		}
 		if cr, ok := e.visiblePart(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
@@ -182,9 +190,21 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind == kindGroup {
 		cx, cy = ox, oy
 	}
-	for c := n.last; c != 0; c = e.n(c).prev {
-		if h := e.hitIn(c, p, cx, cy); h != 0 {
-			return h
+	if e.zUsed && n.kind != kindGroup && e.zOrdered(id) {
+		// Those painted last first, groups flattened.
+		base := e.zKids(id)
+		for i := len(e.zBuf) - 1; i >= base; i-- {
+			if h := e.hitIn(e.zBuf[i], p, cx, cy); h != 0 {
+				e.zBuf = e.zBuf[:base]
+				return h
+			}
+		}
+		e.zBuf = e.zBuf[:base]
+	} else {
+		for c := n.last; c != 0; c = e.n(c).prev {
+			if h := e.hitIn(c, p, cx, cy); h != 0 {
+				return h
+			}
 		}
 	}
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
@@ -841,6 +861,13 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	if group {
 		x, y = ox, oy
 	} else {
+		if len(e.stickies) > 0 && e.isSticky(id) {
+			dx, dy := e.stickyShift(id)
+			x, y = x+dx, y+dy
+		}
+		if e.style(id).Invisible {
+			return 0
+		}
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
 	}
 	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
@@ -851,6 +878,17 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	if xe := e.ext[id]; xe != nil && !group {
 		cx -= xe.scrollX + xe.overX
 		cy -= xe.scrollY + xe.overY
+	}
+	if e.zUsed && !group && e.zOrdered(id) {
+		base := e.zKids(id)
+		for i := len(e.zBuf) - 1; i >= base; i-- {
+			if h := e.hitAny(e.zBuf[i], p, cx, cy); h != 0 {
+				e.zBuf = e.zBuf[:base]
+				return h
+			}
+		}
+		e.zBuf = e.zBuf[:base]
+		return id
 	}
 	for c := n.last; c != 0; c = e.n(c).prev {
 		if h := e.hitAny(c, p, cx, cy); h != 0 {

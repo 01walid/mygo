@@ -715,7 +715,6 @@ var goneHints = map[string]string{
 // methodHints say what replaces methods of the old ui's elements that
 // 1.0 does not have.
 var methodHints = map[string]string{
-	"Margin":         "margins are gone: use the parent's Gap or Padding",
 	"Wrap":           "",
 	"PressedPointer": "PressedPointer is gone: read Pointer and Pressure of .OnPointer's ui.PointerEvent",
 	"OnUnmount":      "OnUnmount is gone: call ui.OnCleanup(fn) in the component",
