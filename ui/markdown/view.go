@@ -280,6 +280,8 @@ type viewState struct {
 	// set.
 	tick    *ui.Signal[int]
 	ticking bool
+	// stopTick cancels the timer ticking, as the view goes.
+	stopTick func()
 	// pass counts the syncs, which mark the rows they keep.
 	pass int
 	// elems notes, for copying, the block each text of the view shows,
@@ -339,6 +341,11 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	th := &st.th
 	sv := ui.Style{FontSize: th.FontSize, LineHeight: th.LineHeight, TextColor: th.Text, Font: th.Font}
 	root := ui.Column().BaseStyle(sv)
+	ui.OnCleanup(func() {
+		if st.ticking {
+			st.stopTick()
+		}
+	})
 	if o.ShareSelection {
 		if outer := building; outer != nil && outer.cur != nil {
 			n := &nestedView{st, outer.cur}
@@ -431,7 +438,7 @@ func (st *viewState) update(text string, streaming bool) {
 		st.reveal.last = time.Time{}
 	} else if !st.ticking {
 		st.ticking = true
-		st.c.After(16*time.Millisecond, func() {
+		st.stopTick = st.c.After(16*time.Millisecond, func() {
 			st.ticking = false
 			st.tick.Update(func(n int) int { return n + 1 })
 		})

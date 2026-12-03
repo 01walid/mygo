@@ -244,6 +244,11 @@ func (b *CodeBlockView) CopyButton() ui.Element {
 		Disabled: &ui.Style{Opacity: style.Frac(0.5), Background: style.Transparent}}).
 		Role(ui.RoleButton).Label(tx.CopyCode()).Focusable().Disabled(cs.open)
 	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
 	btn.OnClick(func() {
 		c.WriteClipboard(cs.text.Peek())
 		cs.copied.Set(true)

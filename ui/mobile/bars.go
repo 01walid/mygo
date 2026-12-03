@@ -140,7 +140,8 @@ const keyboardAtLeast = 120
 type DrawerOptions struct {
 	// Width is how wide it is, 300 by default.
 	Width float32
-	// End puts it at the end of the window, rather than the start.
+	// End puts it at the end of the window, rather than the start: the
+	// right, or the left right to left.
 	End bool
 }
 
@@ -154,22 +155,29 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	if width <= 0 {
 		width = 300
 	}
+	// The side it slides in from, physical: the start is the right right
+	// to left.
+	right := o.End != (c.Direction() == ui.RightToLeft)
 	sign := float32(-1)
-	if o.End {
+	if right {
 		sign = 1
 	}
 	in := ui.NewSignal(false)
 	shown := ui.NewSignal(false)
+	stop := func() {} // cancels the timer set, as the drawer goes
+	ui.OnCleanup(func() { stop() })
 	ui.Effect(func() {
 		if open.Get() {
 			ui.Untrack(func() struct{} {
 				shown.Set(true)
-				c.After(0, func() { in.Set(open.Peek()) })
+				stop()
+				stop = c.After(0, func() { in.Set(open.Peek()) })
 				return struct{}{}
 			})
-		} else {
+		} else if ui.Untrack(shown.Peek) {
 			in.Set(false)
-			c.After(closing, func() {
+			stop()
+			stop = c.After(closing, func() {
 				if !open.Peek() {
 					shown.Set(false)
 				}
@@ -179,7 +187,6 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	d := newDrag(c, style.Horizontal)
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
-			ui.Shortcut(0, ui.KeyEscape, func() { open.Set(false) })
 			back := ui.Box().Style(func() ui.Style {
 				frac := float32(0)
 				if in.Get() {
@@ -187,11 +194,11 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 				}
 				return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
 					Background: scrim(frac), Transition: d.transition()}
-			}).OnClick(func() { open.Set(false) })
+			}).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 			back.Children(func() {
 				st := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(width), Background: style.Palette.Background,
 					Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}}
-				if o.End {
+				if right {
 					st.Right = style.Px(0)
 				} else {
 					st.Left = style.Px(0)
@@ -210,7 +217,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 				}).Role(ui.RoleDialog).OnClick(func() {})
 				d.on(panel)
 				d.bounds = func() (float32, float32) {
-					if o.End {
+					if right {
 						return 0, width
 					}
 					return -width, 0
