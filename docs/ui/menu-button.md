@@ -94,11 +94,24 @@ m.Popup(func(panel ui.Element) {
 	m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
 	m.Separator().Style(ui.Style{Height: 1, Background: s.Palette.Border})
 	m.CheckItem(wrap).Style(itemStyle).Children(func() { ui.Text("Wrap Lines") })
+	share := m.Submenu()
+	share.Trigger.Style(itemStyle).Children(func() { ui.Text("Share") })
+	share.Popup(func(panel ui.Element) {
+		panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+		share.Item().Style(itemStyle).OnClick(app.mail).Children(func() { ui.Text("Mail") })
+	})
 })
 ```
 
-`PopoverMenuButtonOptions`, `SplitButton`, and submenus in `MenuBase`
-are not yet in MyGo 1.0.
+`Submenu`, made in the menu's `Popup`, returns the parts of a submenu:
+its `Trigger` is an item of the menu that opens it beside it as the
+pointer moves onto it or clicks it, and for Right, Enter or Space on its
+first item; Left and Escape close it, the focus back on its item, and
+choosing one of its items closes every menu. The pointer crossing the
+menu's other items as it heads for the submenu keeps it open, as macOS's
+menus do.
+
+`PopoverMenuButtonOptions` is not yet in MyGo 1.0.
 
 ## Testing
 

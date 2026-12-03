@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -400,4 +401,92 @@ func TestToastViewportBase(t *testing.T) {
 	if tt.HasText("» Saved") {
 		t.Error("the close button left the toast")
 	}
+}
+
+// TestMenuBaseSubmenu: an item of a MenuBase opens a submenu beside it,
+// for the keys on its first item and for the pointer leaving the keys to
+// the menu; Left closes it; the pointer heading for it across the menu's
+// other items keeps it open; choosing one of its items closes every menu.
+func TestMenuBaseSubmenu(t *testing.T) {
+	open := NewSignal(false)
+	var did []string
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+			m := MenuBase(open)
+			m.Trigger.Label("File").Children(func() { Text("File") })
+			m.Popup(func(panel Element) {
+				panel.Style(Style{Padding: style.Pad(4), Width: 120})
+				m.Item().Label("New").OnClick(func() { did = append(did, "New") }).Children(func() { Text("New") })
+				share := m.Submenu()
+				share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share ›") })
+				share.Popup(func(panel Element) {
+					panel.Style(Style{Padding: style.Pad(4), Width: 100})
+					for _, a := range []string{"Mail", "Messages"} {
+						share.Item().Label(a).OnClick(func() { did = append(did, a) }).Children(func() { Text(a) })
+					}
+				})
+				m.Item().Label("Close").Style(Style{Height: 24}).Children(func() { Text("Close") })
+			})
+		})
+	}, 500, 400)
+	tt.Focus("File")
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Share")
+	if tt.HasText("Mail") {
+		t.Fatal("the submenu shows before it was opened")
+	}
+	if n, _ := accessNodeOf(tt, "Share"); n.Role != platform.RoleMenuItem || n.States&platform.AccessExpanded != 0 {
+		t.Errorf("the submenu's item reads %+v", n)
+	}
+	tt.Key(0, KeyRight)
+	wantFocus(t, tt, "Mail")
+	if n, _ := accessNodeOf(tt, "Share"); n.States&platform.AccessExpanded == 0 {
+		t.Error("the submenu's item does not read as expanded")
+	}
+	share, mail := box(t, tt, "Share"), box(t, tt, "Mail")
+	if mail.X < share.X+share.W {
+		t.Errorf("the submenu at %v is not beside its item at %v", mail, share)
+	}
+	tt.Key(0, KeyLeft)
+	wantFocus(t, tt, "Share")
+	if tt.HasText("Mail") || !open.Peek() {
+		t.Fatal("Left did not close the submenu alone")
+	}
+	// Escape closes the submenu alone too.
+	tt.Key(0, KeyEnter)
+	wantFocus(t, tt, "Mail")
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Mail") || !open.Peek() {
+		t.Fatal("Escape did not close the submenu alone")
+	}
+	wantFocus(t, tt, "Share")
+	// The pointer opens it, leaving the focus on its item.
+	tt.Hover("New")
+	tt.Hover("Share")
+	if !tt.HasText("Mail") {
+		t.Fatal("the pointer on the item did not open the submenu")
+	}
+	wantFocus(t, tt, "Share")
+	// Heading for the submenu across Close keeps it open, until the
+	// pointer rests there.
+	share = box(t, tt, "Share")
+	cl := box(t, tt, "Close")
+	tt.MoveTo(Point{share.X + share.W - 4, share.Y + share.H/2})
+	tt.MoveTo(Point{cl.X + cl.W - 2, cl.Y + 2})
+	if !tt.HasText("Mail") {
+		t.Fatal("crossing Close toward the submenu closed it")
+	}
+	tt.Advance(menuAimGrace + time.Millisecond)
+	if tt.HasText("Mail") {
+		t.Fatal("resting on Close left the submenu open")
+	}
+	wantFocus(t, tt, "Close")
+	// Choosing an item of the submenu closes every menu.
+	tt.Hover("Share")
+	tt.Click("Messages")
+	if !slices.Equal(did, []string{"Messages"}) || open.Peek() || tt.HasText("Mail") {
+		t.Errorf("did %q, open %v, texts %q", did, open.Peek(), tt.Texts())
+	}
+	wantFocus(t, tt, "File")
 }

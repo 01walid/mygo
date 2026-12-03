@@ -30,11 +30,20 @@ type popupBase struct {
 	rest    Point
 	typed   string
 	typedAt time.Time
+	// parent is the menu a submenu opens from, and sub the submenu open
+	// from this one. last is where the pointer last was over the popup,
+	// and aimCancel stops waiting for it to rest on an item it crossed
+	// heading for the submenu (aim).
+	parent, sub *popupBase
+	last        Point
+	aimCancel   func()
 }
 
 type popupItem struct {
 	id     nodeID
 	choose func()
+	// sub is the submenu the item opens, nil for an item chosen.
+	sub *popupBase
 }
 
 func newPopup(c *Context, open *Signal[bool]) *popupBase {
@@ -100,15 +109,27 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 	e := p.e
 	p.c.showLayer(p.open.Get, &p.l, func(panel Element) {
 		p.items = p.items[:0]
-		p.typed, p.rest = "", e.pointer
+		p.typed, p.rest, p.last = "", e.pointer, e.pointer
 		panel.Role(role).Focusable().OnKey(p.key)
 		fn(panel)
-		// Choosing an item closes the popup, then does what it does.
+		OnCleanup(func() {
+			p.stopAim()
+			if p.parent != nil && p.parent.sub == p {
+				p.parent.sub = nil
+			}
+		})
+		// Choosing an item closes the popup, and the menus it opened
+		// from, then does what it does; an item opening a submenu opens
+		// it.
 		for _, it := range p.items {
 			x := e.x(it.id)
+			if sub := it.sub; sub != nil {
+				x.onClick = func() { p.openSub(sub, e.focusVisible) }
+				continue
+			}
 			then, choose := x.onClick, it.choose
 			x.onClick = func() {
-				p.open.Set(false)
+				p.closeAll()
 				if choose != nil {
 					choose()
 				}
@@ -135,9 +156,99 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		if to == 0 {
 			to = panel.id
 		}
-		e.setFocus(to, p.start != 0)
+		if p.start != 0 || p.parent == nil {
+			// A submenu the pointer opened leaves the keys to its parent.
+			e.setFocus(to, p.start != 0)
+		}
 		p.start = 0
 	})
+}
+
+// root returns the menu the submenus open from.
+func (p *popupBase) root() *popupBase {
+	for p.parent != nil {
+		p = p.parent
+	}
+	return p
+}
+
+// closeAll closes the popup and the menus it opened from, the focus
+// going back to where it was as the first opened.
+func (p *popupBase) closeAll() {
+	r, e := p.root(), p.e
+	if r != p && r.l.root != 0 && e.focused != 0 && !e.within(e.focused, r.l.root) {
+		// As the root closes, the focus is in it, and goes back.
+		e.setFocus(r.l.root, false)
+	}
+	r.open.Set(false)
+}
+
+// openSub opens the submenu sub of an item, closing another open; keys
+// says the keys opened it, on its first item.
+func (p *popupBase) openSub(sub *popupBase, keys bool) {
+	p.stopAim()
+	if p.sub != nil && p.sub != sub {
+		p.sub.open.Set(false)
+	}
+	p.sub = sub
+	if sub.open.Peek() {
+		if keys {
+			if to := sub.step(-1, 1); to != 0 {
+				p.e.setFocus(to, true)
+			}
+		}
+		return
+	}
+	sub.start = 0
+	if keys {
+		sub.start = 1
+	}
+	sub.open.Set(true)
+}
+
+// hovered follows the pointer onto item it: it takes the focus and, if
+// it has one, opens its submenu, closing the one open from another item;
+// unless the pointer heads across it for that submenu, which then stays
+// open until the pointer rests on it for menuAimGrace.
+func (p *popupBase) hovered(it popupItem) {
+	e := p.e
+	from := p.last
+	p.last = e.pointer
+	if pp := p.parent; pp != nil {
+		// The pointer reached the submenu it headed for.
+		pp.stopAim()
+	}
+	if s := p.sub; s != nil && s.open.Peek() && s.trigger != it.id && s.l.root != 0 &&
+		towardSubmenu(e.absRect(s.l.root), from, e.pointer) {
+		p.stopAim()
+		id := it.id
+		p.aimCancel = e.schedule(menuAimGrace, func() {
+			p.aimCancel = nil
+			if h := e.hovered; h != 0 && e.within(h, id) && p.l.open {
+				p.hovered(it)
+			}
+		})
+		return
+	}
+	p.stopAim()
+	if s := p.sub; s != nil && s.trigger != it.id {
+		s.open.Set(false)
+		p.sub = nil
+	}
+	if e.focused != it.id {
+		e.setFocus(it.id, false)
+	}
+	if it.sub != nil {
+		p.openSub(it.sub, false)
+	}
+}
+
+// stopAim stops waiting for the pointer to rest on an item it crossed.
+func (p *popupBase) stopAim() {
+	if p.aimCancel != nil {
+		p.aimCancel()
+		p.aimCancel = nil
+	}
 }
 
 // item makes an item of the popup, of role: the pointer moving onto it
@@ -148,10 +259,11 @@ func (p *popupBase) item(role AccessRole, choose func()) Element {
 	el := c.add(kindBox).Focusable().Role(role).OnClick(func() {})
 	id := el.id
 	e := p.e
-	p.items = append(p.items, popupItem{id, choose})
+	at := len(p.items)
+	p.items = append(p.items, popupItem{id: id, choose: choose})
 	el.OnHover(func(in bool) {
-		if in && e.n(id).flags&flagDisabled == 0 && e.focused != id && e.pointer != p.rest {
-			e.setFocus(id, false)
+		if in && e.n(id).flags&flagDisabled == 0 && e.pointer != p.rest && at < len(p.items) && p.items[at].id == id {
+			p.hovered(p.items[at])
 		}
 	})
 	return el
@@ -203,7 +315,20 @@ func (p *popupBase) key(k KeyEvent) bool {
 	case KeyEnd, KeyPageDown:
 		to = p.step(len(p.items), -1)
 	case KeyTab:
-		p.open.Set(false)
+		p.closeAll()
+		return true
+	case KeyRight, KeyEnter, KeySpace:
+		// An item opening a submenu opens it, on its first item.
+		if at >= 0 && p.items[at].sub != nil && k.Mods == 0 {
+			p.openSub(p.items[at].sub, true)
+			return true
+		}
+		return k.Key == KeyRight
+	case KeyLeft:
+		// A submenu closes, the focus back on its item.
+		if p.parent != nil {
+			p.open.Set(false)
+		}
 		return true
 	default:
 		r := keyRune(k.Key)
@@ -263,10 +388,14 @@ func (p *popupBase) releaseFrom(from Point) func(Point) {
 		}
 		e := p.e
 		h := e.hit(at)
-		for _, it := range p.items {
-			if h != 0 && e.within(h, it.id) {
-				e.activate(it.id)
-				return
+		for m := p; m != nil; m = m.sub {
+			for _, it := range m.items {
+				if h != 0 && e.within(h, it.id) {
+					if it.sub == nil {
+						e.activate(it.id)
+					}
+					return
+				}
 			}
 		}
 	}
@@ -372,6 +501,37 @@ func (m *MenuParts) Separator() Element {
 
 // Close closes the menu.
 func (m *MenuParts) Close() { m.p.open.Set(false) }
+
+// Submenu returns the parts of a submenu of the menu, which its Popup
+// function makes: Trigger is an item of the menu that opens the submenu
+// beside it, as the pointer moves onto it or clicks it, and for Right,
+// Enter or Space while it has the focus, on its first item; Popup makes
+// the submenu, with its items, as the menu's:
+//
+//	share := m.Submenu()
+//	share.Trigger.Style(itemStyle).Children(func() { ui.Text("Share") })
+//	share.Popup(func(panel ui.Element) {
+//		panel.Style(panelStyle)
+//		share.Item().Style(itemStyle).OnClick(app.mail).Children(func() { ui.Text("Mail") })
+//	})
+//
+// Left or Escape close the submenu, the focus back on its item, and
+// choosing one of its items closes every menu. The pointer crossing the
+// menu's other items as it heads for the submenu keeps it open, as
+// macOS's menus do. Assistive technology sees a menu item that expands,
+// expanded while its submenu shows.
+func (m *MenuParts) Submenu() *MenuParts {
+	p := m.p
+	sp := newPopup(p.c, NewSignal(false))
+	sp.parent = p
+	sp.l.flags = layerOutside | layerEscape
+	sp.l.place = Placement{Side: SideRight, Offset: 2}
+	trigger := p.item(RoleMenuItem, nil)
+	p.items[len(p.items)-1].sub = sp
+	sp.trigger, sp.l.anchor = trigger.id, trigger.id
+	expands(trigger, sp.open.Get)
+	return &MenuParts{Trigger: trigger, p: sp}
+}
 
 // RadioItem returns an item of a group choosing one value, setting
 // selected to value as it is chosen, and checked while selected holds
