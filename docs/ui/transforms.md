@@ -147,7 +147,18 @@ Pointer hit-testing unposes window coordinates back through each
 element's `Pose` (and its ancestors' poses), so clicks and hovers reach
 controls where they appear. `Element.Bounds()` returns the box the
 element shows in, as its pose and its ancestors' move it, and
-`Element.LayoutBounds()` the box the layout gave it. Popovers, menus and
+`Element.LayoutBounds()` the box the layout gave it.
+`Element.LocalToWindow(x, y)` maps a point of the element's box, from
+its top left corner, to the window through those poses, and
+`Element.WindowToLocal(x, y)` maps one back, with `ok` false where a
+pose flattens the element to a line:
+
+```go
+x, y := card.LocalToWindow(0, 0) // the card's top left corner, where its pose shows it
+lx, ly, ok := card.WindowToLocal(x, y)
+```
+
+Popovers, menus and
 tooltips anchor to where their anchor shows, and `ScrollIntoView` and
 the focus scroll to where an element shows. A [web
 view](web-view.md) in a posed or scaled panel shows its page laid out at
@@ -156,7 +167,3 @@ its own size and scaled with the panel.
 Metal, Direct3D 11, OpenGL, WebGL 2 and the CPU renderer all draw posed
 elements and projective `Painter.Transform` matrices, keeping fills,
 borders, shadows, text, paths, images and effects sharp.
-
-## Not yet in 1.0
-
-- `LocalToWindow` / `WindowToLocal` helpers.

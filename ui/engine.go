@@ -44,6 +44,9 @@ type engine struct {
 	lit, dim *Theme
 	dimOf    *Theme
 	inactive bool
+	// themed says a Themed was made, whose elements show in a theme of
+	// their own (themeOf).
+	themed bool
 	// follows is the default theme the window follows the desktop's
 	// preferences with, made from from for prefs.
 	follows struct {
@@ -238,6 +241,11 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// zoom is the content's zoom and the window's own size (zoom.go), nil
+	// until the view zooms; sizeSig is Context.Size's signal, nil until a
+	// view reads it.
+	zoom    *zoomState
+	sizeSig *reactive.Signal[Size]
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
@@ -274,6 +282,30 @@ type engine struct {
 	// live is what the live regions of the last tree sent held
 	// (access_live.go).
 	live *liveState
+
+	// What the features of input and focus beyond the engine's own hook
+	// into (focus.go, inputmore.go), each set by the feature's first
+	// use, so that apps without it link none of it: watchers see the
+	// surface's events before the engine handles them (keys held,
+	// ObserveInput, OnPressOutside), focusMoved hears the focus move
+	// (FocusGroup, FocusBind, OnFocusLeave), beforeLayout runs once as
+	// the next frame starts (AutoFocus), groupKeys and overlayKeys take
+	// keys the focus left (FocusGroup, OverlayShortcut).
+	watchers     []func(ev *platform.SurfaceEvent)
+	focusMoved   []func(from, to nodeID)
+	beforeLayout []func()
+	groupKeys    func(k KeyEvent) bool
+	overlayKeys  func(k KeyEvent) bool
+	// repeat says the key the shortcut running took came as the
+	// auto-repeat of a key held (ShortcutRepeated).
+	repeat bool
+	// ptr is the device of the last pointer event and pressure how hard
+	// it pressed (PointerEvent.Pointer, Pressure).
+	ptr      PointerType
+	pressure float32
+	// inputs is the state of those features, an *inputState made on
+	// first use (inputmore.go).
+	inputs any
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -477,7 +509,7 @@ func (e *engine) frame(now time.Time) {
 	if len(e.again) > 0 {
 		e.repaintAgain()
 	}
-	if !e.dirty() && e.prev.Width > 0 {
+	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
 		return
 	}
 	if inspectorBuilt && e.insp != nil {
@@ -491,6 +523,16 @@ func (e *engine) frame(now time.Time) {
 	e.layout()
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
+	}
+	if len(e.beforeLayout) > 0 {
+		// What waited for the frame, as an element focusing itself as it
+		// shows (AutoFocus).
+		fns := e.beforeLayout
+		e.beforeLayout = nil
+		for _, fn := range fns {
+			fn()
+		}
+		e.layout()
 	}
 	if e.revealFocus {
 		// The keyboard came up: what it covers of the input in use shows.
@@ -512,7 +554,7 @@ func (e *engine) frame(now time.Time) {
 	if e.access {
 		t := e.accessTree()
 		e.liveRegions(t)
-		e.host.updateAccessibility(t)
+		e.host.updateAccessibility(e.windowAccess(t))
 	}
 	e.announcing = e.announcing[:0]
 	e.updateTextInput()
@@ -652,6 +694,12 @@ func (e *engine) handle(fn func()) {
 
 // Theme returns the window's theme.
 func (c *Context) Theme() *Theme {
+	if c.e.themed && c.parent != 0 {
+		// Inside a Themed, as its elements are made.
+		if t := c.e.scopedTheme(c.parent); t != nil {
+			return t
+		}
+	}
 	if c.e.lit != nil {
 		return c.e.lit
 	}
@@ -1057,6 +1105,63 @@ func (el Element) Bounds() Rect {
 	return Rect{}
 }
 
+// LocalToWindow maps (x, y), a point of the element's box from its top
+// left corner, to the window, in DIPs, as the poses of the element and its
+// ancestors show it: where to put a popup at a point of a rotated canvas,
+// or what to click in a test. WindowToLocal maps back.
+func (el Element) LocalToWindow(x, y float32) (wx, wy float32) {
+	id := el.node()
+	if id == 0 {
+		return x, y
+	}
+	e := el.c.e
+	r := e.absRect(id)
+	x, y = r.X+x, r.Y+y
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
+			continue
+		}
+		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
+			x, y = m.Point(x, y)
+		}
+	}
+	return x, y
+}
+
+// WindowToLocal maps (x, y), a point of the window in DIPs, to the
+// element's box, from its top left corner, through the poses of it and
+// its ancestors, as pointer events reach it. ok is false where a pose
+// flattens the element to a line, which no point of the window maps back
+// to.
+func (el Element) WindowToLocal(x, y float32) (lx, ly float32, ok bool) {
+	id := el.node()
+	if id == 0 {
+		return x, y, true
+	}
+	e := el.c.e
+	var chain [32]nodeID
+	k := 0
+	for a := id; a != 0 && k < len(chain); a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) != 0 && e.n(a).kind != kindGroup {
+			chain[k] = a
+			k++
+		}
+	}
+	for i := k - 1; i >= 0; i-- {
+		m, posed := e.matrixOf(chain[i], e.absRect(chain[i]))
+		if !posed {
+			continue
+		}
+		inv, ok := m.Inverse()
+		if !ok {
+			return 0, 0, false
+		}
+		x, y = inv.Point(x, y)
+	}
+	r := e.absRect(id)
+	return x - r.X, y - r.Y, true
+}
+
 // LayoutBounds returns the element's box in the window, in DIPs, as the
 // layout gave it, before any pose moved it.
 func (el Element) LayoutBounds() Rect {
@@ -1066,11 +1171,32 @@ func (el Element) LayoutBounds() Rect {
 	return Rect{}
 }
 
-// Focus gives the element the keyboard focus.
-func (el Element) Focus() {
+// Focus gives the element the keyboard focus. When the focus moves to
+// it, it scrolls the containers around it as little as shows it, once
+// laid out, as Tab does and the web's focus() does, unless options say
+// PreventScroll: the focus given back to a cell of a grid as a dialog
+// closes keeps the grid where the user left it. While a pointer button
+// is held it scrolls nothing: what a press focuses, as the line a grip
+// moves, is under the pointer.
+//
+//	cell.Focus(ui.FocusOptions{PreventScroll: true})
+func (el Element) Focus(options ...FocusOptions) {
 	if id := el.node(); id != 0 {
-		el.c.e.setFocus(id, true)
+		e := el.c.e
+		moved := e.focused != id
+		e.setFocus(id, true)
+		if moved && e.focused == id && e.pressed == 0 && (len(options) == 0 || !options[0].PreventScroll) {
+			e.revealFocus = true
+			e.wake()
+		}
 	}
+}
+
+// FocusOptions say how Focus and AutoFocus give the focus, as the web's
+// FocusOptions: PreventScroll leaves the scroll containers around the
+// element where they are.
+type FocusOptions struct {
+	PreventScroll bool
 }
 
 // Ref keeps the element in r, to reach it from elsewhere.

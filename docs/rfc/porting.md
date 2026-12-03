@@ -892,7 +892,7 @@ links are reached through functions their constructors set
 API changes from the old ui: `SelectedText` names its `Element`, not an
 ID; `SelectedTexts` and `Selecting` are reactive; a `Span`'s background
 hugs its words with `Style.Radius` and the padding; a text input is
-focused with `Focus`, not `AutoFocus`; `OnTextKey`, `TextSelection` and
+focused with `Focus` or `AutoFocus`, both methods of `Element`; `OnTextKey`, `TextSelection` and
 `SetTextSelection` are methods of the text elements;
 `TextInputBuffer` and `TextAreaBuffer` take a `*TextBuffer`.
 
@@ -1242,6 +1242,30 @@ unchanged. Development builds of counter-native, with the inspector:
 values of `Shadow`, `Pose` and `Transition` and the motion they link,
 grids' overlay with `internal/gridlayout` and paths, and the `List`
 features its tree links).
+
+## Focus and input, the rest
+
+Ported: `AutoFocus` and `FocusOptions{PreventScroll}`, `TabStop(false)`,
+`FocusGroup` (Tab enters at the member focused last, or checked; the
+arrows of its `Orientation`, Home and End move inside it), `FocusBind`,
+`FocusTakesText`, `PassThrough`, `HitTest`, `ObserveInput`,
+`Context.KeyDown`/`KeysDown`, `ShortcutRepeated`, `OpenURLThen`,
+`WriteClipboardThen`, `OverlayShortcut`, `Element.Modal`, the device and
+pressure of `PointerEvent`, and the Tester's `NewTesterWith`,
+`UsePointer`, `FailClipboard` and `WebViewAt` (ui/focus.go,
+ui/inputmore.go, ui/tester_more.go). Each reaches the engine through a
+hook set on first use (`engine.watchers`, `focusMoved`, `beforeLayout`,
+`groupKeys`, `overlayKeys`, `nodeExt.in`), so apps without them link
+none of it.
+
+Changed shape: the polls became handlers, as the rest of 1.0's input:
+`FocusLeft` is `OnFocusLeave(fn)`, `PressedOutside` and `PressedInside`
+are `OnPressOutside(fn)` and `OnPressInside(fn)`, `OverlayShortcut(mods,
+key)` takes its `fn` (migrate-ui rewrites all four). `PressedPointer` is
+`PointerEvent.Pointer` and `Pressure` of `OnPointer`. `FocusBind` takes a
+`*Signal[T]` rather than a pointer to a field read by reflection, and the
+signal follows the focus, so `FocusedValue` is not needed. `KeysDown` is
+reactive, and the window knows the keys pressed from its first call on.
 
 ## Phones, ui/mobile, ui/video and ui/shader
 

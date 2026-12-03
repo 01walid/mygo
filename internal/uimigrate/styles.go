@@ -253,11 +253,6 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	if name == "Wrap" && len(call.Args) == 0 && m.textRoot(sel.X) {
 		return sel.X // texts wrap in 1.0
 	}
-	if name == "PassThrough" && len(call.Args) == 0 {
-		sel.Sel = &ast.Ident{Name: "IgnoreInput", NamePos: sel.Sel.Pos()}
-		call.Args = []ast.Expr{ast.NewIdent("true")}
-		return call
-	}
 	conv, ok := styleMethods[name]
 	if !ok || call.Ellipsis.IsValid() {
 		return call

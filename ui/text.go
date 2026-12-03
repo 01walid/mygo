@@ -127,11 +127,14 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 			out.noWrap, wrapSet = true, true
 		}
 	}
-	if fam == "" {
-		fam = e.theme.Font
-	}
-	if size == 0 {
-		size = e.theme.FontSize
+	if fam == "" || size == 0 {
+		t := e.themeOf(id)
+		if fam == "" {
+			fam = t.Font
+		}
+		if size == 0 {
+			size = t.FontSize
+		}
 	}
 	if !colorSet {
 		out.color = style.Palette.Text

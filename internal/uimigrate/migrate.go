@@ -462,8 +462,12 @@ func (m *migration) rewriteStatements() {
 // polls are the old ui's methods reporting an event during a build, with
 // the handler each becomes when its if holds no else.
 var polls = map[string]string{
-	"Clicked":   "OnClick",
-	"Submitted": "OnSubmit",
+	"Clicked":         "OnClick",
+	"Submitted":       "OnSubmit",
+	"PressedOutside":  "OnPressOutside",
+	"PressedInside":   "OnPressInside",
+	"FocusLeft":       "OnFocusLeave",
+	"OverlayShortcut": "OverlayShortcut",
 }
 
 // pollHints say what replaces the polls that do not become a handler by
@@ -485,7 +489,10 @@ var pollHints = map[string]string{
 	"Dragging":            "Dragging() is gone: use .OnDragging(func(bool) { … })",
 	"DragEnded":           "DragEnded() is gone: use .OnDragging(func(bool) { … })",
 	"DragMissed":          "DragMissed() is gone: use .OnDragMissed(func(at ui.Point) { … })",
-	"PressedOutside":      "PressedOutside() is gone: overlays close on a press outside by themselves",
+	"PressedOutside":      "PressedOutside() is gone: run the code in .OnPressOutside(func() { … })",
+	"PressedInside":       "PressedInside() is gone: run the code in .OnPressInside(func() { … })",
+	"FocusLeft":           "FocusLeft() is gone: run the code in .OnFocusLeave(func() { … })",
+	"OverlayShortcut":     "OverlayShortcut(mods, key) is gone: use .OverlayShortcut(mods, key, func() { … })",
 	"WindowDoubleClicked": "WindowDoubleClicked() is gone: use .OnWindowDoubleClick(func() { … })",
 }
 
@@ -495,11 +502,16 @@ func (m *migration) pollToHandler(stmt ast.Stmt) ast.Stmt {
 		return nil
 	}
 	call, ok := ast.Unparen(is.Cond).(*ast.CallExpr)
-	if !ok || len(call.Args) != 0 && !m.isShortcutPoll(call) {
+	if !ok {
 		return nil
 	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
+		return nil
+	}
+	// The polls take no arguments but OverlayShortcut's mods and key,
+	// which its handler takes before the function.
+	if len(call.Args) != 0 && !m.isShortcutPoll(call) && (sel.Sel.Name != "OverlayShortcut" || len(call.Args) != 2) {
 		return nil
 	}
 	handler := ""
@@ -517,7 +529,7 @@ func (m *migration) pollToHandler(stmt ast.Stmt) ast.Stmt {
 		handler = polls[sel.Sel.Name]
 		newCall = &ast.CallExpr{
 			Fun:  &ast.SelectorExpr{X: sel.X, Sel: &ast.Ident{Name: handler, NamePos: sel.Sel.Pos()}},
-			Args: []ast.Expr{body},
+			Args: append(append([]ast.Expr{}, call.Args...), body),
 		}
 	default:
 		return nil
@@ -705,7 +717,7 @@ var goneHints = map[string]string{
 var methodHints = map[string]string{
 	"Margin":         "margins are gone: use the parent's Gap or Padding",
 	"Wrap":           "",
-	"AutoFocus":      "AutoFocus is gone: keep the element with .Ref(&el) and call el.Focus()",
+	"PressedPointer": "PressedPointer is gone: read Pointer and Pressure of .OnPointer's ui.PointerEvent",
 	"OnUnmount":      "OnUnmount is gone: call ui.OnCleanup(fn) in the component",
 	"Bind":           "Bind is gone: keep the element with .Ref(&el)",
 	"Animate":        "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition",

@@ -201,6 +201,11 @@ events.liked.on((likes) => (count.textContent = String(likes)));
 - 在 Windows 上，WebView2 把页面的辅助功能元素放在它自己的窗口中，而不是嵌套在原生 UI 树内。
 - 浏览器（`GOOS=js`）中没有嵌入的 Web 视图。
 
-## 1.0 尚未提供
+在测试中，`tt.WebViewAt(p)` 返回按上一帧的显示在 `p` 处接收指针的 Web 视图，有东西绘制在它上方的地方返回 nil：
 
-- `Tester.WebViewAt`。
+```go
+tt := ui.NewTester(view, 400, 300)
+if tt.WebViewAt(ui.Point{X: 200, Y: 200}) != page {
+	t.Error("the menu's panel covers the page")
+}
+```

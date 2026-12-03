@@ -271,7 +271,11 @@ Inside `Draw`:
   being painted and schedule a repaint automatically when those states
   change, without any binding.
 - `p.Preferences()` reports `ReduceMotion`, `ReduceTransparency` and
-  `HighContrast`.
+  `HighContrast`, and `p.Theme()` is the theme the element paints in: a
+  `ui.Themed`'s inside one.
+- `p.FocusRing(r, radius)` draws the theme's focus ring around `r`, for a
+  widget whose ring goes around a part of it (see [Custom
+  widgets](custom-widgets.md#focus-rings-and-disabled-looks)).
 - `p.Now()` returns the frame's timestamp, `p.ReduceMotion()` reports
   whether the system prefers less motion, and `p.AnimationFrame()` (or
   `p.RepaintNext()`) schedules the element to repaint on the next display
@@ -302,8 +306,8 @@ declarative transitions on styles, see [Motion](motion.md).
 
 ## Not yet in 1.0
 
-`DrawOver`, `ui.ParsePath`/`MustParsePath`, `Element.HitTest`,
+`DrawOver`, `ui.ParsePath`/`MustParsePath`,
 `Canvas` regions and caches (a canvas draws whole), `Painter.StrokeDashed`,
-`Painter.FocusRing`, `Painter.AnimationFrameRate`, and `ui.Transform`
+`Painter.AnimationFrameRate`, and `ui.Transform`
 helper constructors (`Translation`, `Scaling`, `Rotation` — construct
 `ui.Matrix` directly) are not yet in 1.0.

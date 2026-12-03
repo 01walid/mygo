@@ -62,6 +62,14 @@ type PointerEvent struct {
 	Button int
 	Clicks int
 	Mods   Modifiers
+	// Pointer is the device pressing or moving, as Pointer Events'
+	// pointerType, and Pressure how hard it presses, from 0 to 1: a
+	// pen's or a finger's where the system tells it, else, as for a
+	// mouse, 0.5 while a button is down and 0 while none is. A pen's
+	// pressure changing where it stands comes as a PointerMove: a
+	// signature pad widens its stroke with it.
+	Pointer  PointerType
+	Pressure float32
 }
 
 // PointerEventKind is what the pointer did.
@@ -179,10 +187,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			return h
 		}
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 {
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return id
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && e.ext[id].onScroll != nil {
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return id
 	}
 	return 0
@@ -202,11 +210,19 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
 	defer e.ctx.enter()()
+	if e.zoomed() {
+		e.fromWindow(&ev)
+	}
 	if inspectorBuilt && e.insp != nil {
 		if e.insp.event(&ev) {
 			return false
 		}
 		defer e.insp.handled()
+	}
+	for _, w := range e.watchers {
+		// What features see of the events first (keys held, ObserveInput,
+		// presses outside elements).
+		w(&ev)
 	}
 	switch ev.Kind {
 	case platform.PointerDown:
@@ -218,6 +234,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if e.touch != nil {
 			e.touch.typed()
 		}
+	}
+	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
+		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)
 	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
 		// What a finger does beyond a press (touch.go): it pans, flings
@@ -402,6 +421,13 @@ func (e *engine) updateCursor() {
 			c = cur
 			return true
 		}
+		if x := e.ext[a]; x != nil && x.props != nil {
+			// What it tells, as being busy (access_props.go).
+			if cur := x.props.cursor(); cur != 0 {
+				c = cur
+				return true
+			}
+		}
 		return false
 	})
 	if c != e.cursor {
@@ -487,7 +513,11 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	}
 	r := e.absRect(id)
 	at := e.unpose(id, p)
-	ev := PointerEvent{Kind: k, X: at.X - r.X, Y: at.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods}
+	ev := PointerEvent{Kind: k, X: at.X - r.X, Y: at.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods,
+		Pointer: e.ptr, Pressure: e.pressure}
+	if k == PointerRelease || k == PointerCancel {
+		ev.Pressure = 0
+	}
 	e.handle(func() { x.onPointer(ev) })
 }
 
@@ -592,6 +622,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	if e.tips != nil {
 		e.tips.update()
 	}
+	for _, fn := range e.focusMoved {
+		fn(old, id)
+	}
 }
 
 // key handles a key: the focus and its ancestors, then shortcuts, then
@@ -611,6 +644,11 @@ func (e *engine) key(k KeyEvent) bool {
 	if took {
 		return true
 	}
+	// The arrows a focus group moves the focus with (FocusGroup), and the
+	// keys of overlays (OverlayShortcut).
+	if e.groupKeys != nil && e.groupKeys(k) || e.overlayKeys != nil && e.overlayKeys(k) {
+		return true
+	}
 	// Escape closes the layer on top, the menu key or Shift+F10 opens the
 	// context menu of the focus.
 	if k.Key == KeyEscape && k.Mods == 0 && e.escapeLayer() {
@@ -625,7 +663,9 @@ func (e *engine) key(k KeyEvent) bool {
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
 		s := e.shortcuts[i]
 		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
+			e.repeat = k.Repeat
 			e.handle(s.fn)
+			e.repeat = false
 			return true
 		}
 	}
@@ -814,7 +854,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 			return h
 		}
 	}
-	if group {
+	if group || !e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return 0
 	}
 	return id
@@ -840,4 +880,26 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 	// now are, as Painter.node sees that they moved. Nothing inside it is
 	// marked, which would cost as much as it holds.
 	e.mark(id, dirtyPaint|dirtyAccess)
+}
+
+// pointerOf returns the device of a pointer event and how hard it
+// presses: a device telling no pressure, as a mouse, presses 0.5 while
+// down, as Pointer Events have it.
+func pointerOf(ev *platform.SurfaceEvent, down bool) (PointerType, float32) {
+	pr := float32(min(max(ev.Pressure, 0), 1))
+	if pr == 0 && down && ev.Kind != platform.PointerUp {
+		pr = 0.5
+	}
+	return PointerType(ev.Pointer), pr
+}
+
+// takesAt reports whether id takes the pointer at p, in its box r, as
+// its PassThrough and HitTest say (inputmore.go): only where its hit
+// test reports true, nowhere passing through.
+func (e *engine) takesAt(id nodeID, p Point, r Rect) bool {
+	x := e.ext[id]
+	if x == nil || x.in == nil {
+		return true
+	}
+	return x.in.takes(p, r)
 }

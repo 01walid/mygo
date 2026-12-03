@@ -140,7 +140,9 @@ func (ed *editor) update() {
 	}
 	if ed.refocus {
 		ed.refocus = false
-		ed.root.Focus()
+		// The focus comes back, as the find bar closes: the view stays
+		// where the user left it.
+		ed.root.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 	ed.root.Relayout()
 	ed.updateParts()

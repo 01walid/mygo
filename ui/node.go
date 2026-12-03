@@ -168,8 +168,11 @@ type nodeExt struct {
 	dir uint8
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
-	// desc describes the node to assistive technology, as its tooltip.
-	desc string
+	// desc describes the node to assistive technology, as its tooltip;
+	// tipCut shows the node's text as its tooltip while it is cut
+	// (Element.TooltipTruncated).
+	desc   string
+	tipCut bool
 	// virt lays out the children of a flagVirtual node.
 	virt virtualLayout
 	// What assistive technology reads of a row of a collection: its
@@ -199,6 +202,10 @@ type nodeExt struct {
 	// (Element.LabelledBy, Description, DescribedBy, Invalid,
 	// ErrorMessage: an *accessRel, which apps without them do not link).
 	rel accessDescriber
+	// props tells the states and properties the app gave it for
+	// assistive technology (Element.Expanded, Busy, Value and the others:
+	// an *accessProps, which apps without them do not link).
+	props propsTeller
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
@@ -225,6 +232,30 @@ type nodeExt struct {
 	// childExit is where the children leaving go in place of their Exit
 	// (Element.ChildExit).
 	childExit func() Style
+	// noTab says Tab passes over the node, which takes the focus
+	// otherwise (TabStop(false)); group is how its arrows move the focus
+	// among the elements inside it, which are one stop of Tab
+	// (FocusGroup).
+	noTab bool
+	group Orientation
+	// in is what fewer nodes do with input: hit tests, presses outside,
+	// focus leaving, observing, an *inputExt (inputmore.go) behind an
+	// interface, so that apps without them link none of it.
+	in inputTaker
+	// ring is how its focus ring shows (FocusRing, FocusRingOffset,
+	// FocusRingColor); undimmed keeps its opacity while it is disabled
+	// (DimDisabled(false)).
+	ring     *ringOpts
+	undimmed bool
+	// theme is the theme it and what is inside it show in (Themed).
+	theme *Theme
+}
+
+// propsTeller is what an element tells assistive technology of what the
+// app gave it (accessProps), and the cursor that shows over it for it.
+type propsTeller interface {
+	describe(n *platform.AccessNode)
+	cursor() style.Cursor
 }
 
 // textCache is what a text node shaped.
@@ -473,6 +504,11 @@ func (e *engine) restyle(id nodeID) {
 		states |= e.insp.forced(id)
 	}
 	r := e.styles.resolve(n.style, states)
+	if states&stateDisabled != 0 {
+		if x := e.ext[id]; x != nil && x.undimmed {
+			r = e.undim(id, r, states)
+		}
+	}
 	if r == n.rstyle {
 		return
 	}

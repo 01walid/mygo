@@ -135,6 +135,31 @@ ui.Show(offline, func() {
 })
 ```
 
+An overlay of your own gets the behavior of the theme's from three
+methods of its elements:
+
+- `OnPressOutside(fn)` runs `fn` as the pointer goes down outside the
+  element and the overlays attached to it, or to its anchor, and lets the
+  press go on to what is under it: a popover closes so.
+- `OverlayShortcut(mods, key, fn)` takes a key wherever the focus is,
+  the overlay on top first and before the window's shortcuts: Escape
+  closes the topmost overlay so.
+- `Modal()` makes the element a modal backdrop, as `DialogBase`'s: the
+  focus moves into it, Tab goes round inside it, the window's shortcuts
+  made outside it wait, the pointer reaches nothing below it, and
+  assistive technology sees it alone; the focus comes back as it goes.
+
+```go
+ui.Show(open.Get, func() {
+	ui.Overlay(func() {
+		ui.Column().Style(sheet).
+			OnPressOutside(func() { open.Set(false) }).
+			OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).
+			Children(content)
+	})
+})
+```
+
 Native [dialogs](../native.md#dialogs) work alongside native UI too: call
 them from a goroutine and post the result back with `c.Post` so the main
 thread never blocks.
@@ -155,6 +180,14 @@ ui.Show(app.unread, func() {
 	})
 })
 ```
+
+### Themes of overlays
+
+An overlay takes the theme of where it is opened: a popover, a drawn
+menu, a tooltip, a dialog or the popup of a select or a combobox opened
+from inside a `ui.Themed` shows in its theme, as a panel of
+`ui.AttachTo` takes its element's, and one opened elsewhere keeps the
+window's (see [Styling](styling.md#themes-for-part-of-a-view)).
 
 ## Headless overlays
 
@@ -183,8 +216,3 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 	ui.Text("Share")
 })
 ```
-
-## Not yet in 1.0
-
-`PressedOutside`, `OverlayShortcut`, `Element.Modal`, and scoped
-per-subtree `Themed` overlays are not yet in 1.0.

@@ -134,6 +134,72 @@ ui.Column().AccessHidden(leaving).Children(oldPage)
 ui.Text("直").Lang("ja")
 ```
 
+## States and properties of your own elements
+
+Built-in widgets tell their states and properties themselves. An element
+drawn as a control of your own tells them with these methods, as ARIA's
+states and properties do on the web; what they tell wins over what a
+widget tells of itself:
+
+- `Expanded(v)` says what the element opens shows (`aria-expanded`), as
+  the popup of a button or the section below a header.
+- `Busy(v)` says the element's content is about to change
+  (`aria-busy`), as a region loading: screen readers wait until it is no
+  longer busy to read it, and the pointer shows `s.CursorProgress` over
+  it unless what is under the pointer sets a cursor of its own.
+- `Value(v)` is what assistive technology reads as the value, as the
+  choice a button shows or a range's value in words (`aria-valuetext`).
+- `Range(lo, hi, now)` gives a slider, progress bar, meter or stepper of
+  your own its range and value, and `Step(step)` how far the keys move it.
+- `Level(n)` is the rank of a heading, or how deep an item of a tree is,
+  from 1.
+- `Current(kind)` says the element is the current one of those around it
+  (`aria-current`): `CurrentPage`, `CurrentStep`, `CurrentLocation`,
+  `CurrentDate`, `CurrentTime`, `CurrentItem`, or `CurrentNone`.
+- `RoleDescription(s)` names the role in the user's words, as a
+  "carousel" of slides (`aria-roledescription`).
+- `HasPopup(kind)` is the kind of popup the element opens: `PopupMenu`,
+  `PopupListBox`, `PopupTree`, `PopupGrid`, `PopupDialog`, or
+  `PopupNone`.
+- `Orientation(o)` says the element runs `ui.Vertical` or
+  `ui.Horizontal` (`aria-orientation`); it only tells it.
+- `KeyShortcuts(mods, key)` names a key that presses or focuses the
+  element (`aria-keyshortcuts`), written as the platform's menus write
+  it; handle the key with `Shortcut`. Call it once for each key.
+- `Multiselectable(v)`, `ReadOnly(v)` and `Multiline(on)` tell of a list
+  choosing several items and of a field of your own.
+- `RowCount(n)`, `ColumnCount(n)`, `RowIndex(i)` and `ColumnIndex(i)`
+  place the rows and cells of a table or grid of your own that makes only
+  those in view among all of them, from 1; a count of -1 is not known.
+- `Error(msg)` marks the element's value invalid while `msg` is not
+  empty, with `msg` read first in its description and read out by screen
+  readers as it appears or changes. A `Field`'s `Error` also shows it
+  below the control.
+- `Role(ui.RoleNone)` leaves the element out of the tree while the
+  elements inside it stay, as a box that only lays them out; one that
+  takes the focus is read as a group.
+
+`Expanded`, `Busy`, `Value`, `Range`, `Multiselectable`, `ReadOnly` and
+`Error` take a value, or a signal, memo or function giving one, which
+they follow:
+
+```go
+ui.Button("Details").Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
+ui.Column().Busy(loading).Children(results)
+ui.Box().Style(track).Draw(drawTrack).Focusable().
+	Role(ui.RoleSlider).Label("Volume").Range(0, 100, volume).Step(5).
+	Orientation(ui.Vertical)
+ui.Text("Settings").Role(ui.RoleHeading).Level(2)
+ui.Link("Docs", "/docs").Current(ui.CurrentPage)
+ui.Button("Search").OnClick(openPalette).KeyShortcuts(ui.Cmd, ui.KeyK)
+ui.TextInput(email).Label("Email").Error(func() string {
+	if touched.Get() && !strings.Contains(email.Get(), "@") {
+		return "Enter an email address"
+	}
+	return ""
+})
+```
+
 ## Announcements
 
 `Context.Announce` asks screen readers to read a text out once, after what
@@ -169,33 +235,40 @@ el.Access(func(n *platform.AccessNode) {
 role, label and states are filled in. Call `el.Repaint()` or
 `el.Relayout()` when what it describes changes. `AccessChildren` appends
 synthetic child nodes under the element (for example, the visible lines of
-a diff) with stable IDs derived from the parent's `ID`.
+a diff) with stable IDs derived from the parent's `ID`. `platform` is
+internal to MyGo: these hooks are for the widgets of package `ui` and its
+subpackages, and an app's elements describe themselves with the methods
+above.
 
 ## Testing
 
-A `ui.Tester` inspects the tree that assistive technology receives via
-`Tester.Access()`, which returns a `*platform.AccessTree`:
+A `ui.Tester` reads what assistive technology reads.
+`Tester.AccessByRole(role, name)` finds the first element of a role and
+an accessible name, as Testing Library's `getByRole`, "" for any name;
+`Tester.AccessNamed(name)` the first of that name, whatever its role; and
+`Tester.AccessAll()` every element in the order screen readers read them.
+Each is a `ui.AccessInfo`: its role, name, value, description, bounds,
+states (`Checked`, `Expanded`, `Selected`, `Busy`, `Disabled`,
+`Invalid`, `Focused` and the others) and properties (`Level`,
+`Current`, `HasPopup`, `KeyShortcuts`, `Min`, `Max`, `Now`, the
+names of the elements it `Controls`, `DescribedBy` and `ErrorMessage`):
 
 ```go
 tt := ui.NewTester(view, 400, 300)
-tree := tt.Access()
-for _, n := range tree.Nodes {
-	if n.Role == ui.RoleSwitch && n.Label == "Wi-Fi" {
-		// inspect n.States, n.Value, n.Bounds, ...
+if a, ok := tt.AccessByRole(ui.RoleSwitch, "Wi-Fi"); !ok || !a.Checked {
+	t.Errorf("Wi-Fi: %+v", a)
+}
+for _, a := range tt.AccessAll() {
+	if a.Role == ui.RoleButton && a.Name == "" {
+		t.Errorf("a button at %v has no name", a.Bounds)
 	}
 }
 ```
+
+`Tester.Access()` returns the whole tree as the platforms get it. Reading
+any of them runs no frame.
 
 `Tester.Find`, `Click`, `Focus` and `Checked` also match elements by their
 text or `Label`. `Tester.UseScreenReader` has the window read as by a
 screen reader, after which `Tester.Announcements` returns what the view
 announced.
-
-## Not yet in 1.0
-
-These accessibility methods of elements from pre-1.0 are not yet in
-1.0: `Error`, `Expanded`, `Value`, `Range`, `Step`, `Level`, `Busy`,
-`Current`, `RoleDescription`, `HasPopup`, `Orientation`, `KeyShortcuts`,
-`Multiselectable`, `ReadOnly`, `Multiline`, `RowCount`, `ColumnCount`,
-`RowIndex` and `ColumnIndex` (set them in `Element.Access`), and
-`RoleNone`.

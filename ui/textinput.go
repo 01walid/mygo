@@ -58,7 +58,7 @@ func (e *engine) updateTextInput() {
 			f.focusIn()
 		}
 	}
-	e.host.setTextInput(ed.inputState())
+	e.host.setTextInput(e.windowInput(ed.inputState()))
 }
 
 // inputStyle is the look of text inputs and text areas.

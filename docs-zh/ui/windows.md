@@ -138,6 +138,24 @@ ui.Effect(func() {
 
 以 `FitContent: true` 创建的浮出窗口会测量其原生 UI 的最大内容宽度（限制在 `MinWidth`/`MaxWidth` 和工作区内），以及该宽度下的高度，并在内容变化时自动调整大小（见[让浮出窗口适应其内容](../windows.md#让浮出窗口适应其内容)）。
 
+## 缩放
+
+`c.SetZoom(z)` 像浏览器缩放网页一样缩放窗口的内容：视图在 `1/z` 大小的窗口中布局，并放大 `z` 倍显示，以屏幕分辨率的 `z` 倍绘制，因此文本、图标和图像保持清晰。`c.Zoom()` 返回它，没有缩放时为 1；它被限制在 0.25 到 5 之间。视图看到的（`c.Size()`、`c.TitleBar()`、`c.SafeArea()`、`Bounds`）以内容的 DIP 为单位；指针、文本输入、辅助功能、上下文菜单、拖放和 Web 视图都跟随缩放，窗口自身的尺寸仍以它的 DIP 为单位。
+
+```go
+c := ui.Current()
+ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { c.SetZoom(c.Zoom() * 1.25) })
+ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { c.SetZoom(c.Zoom() / 1.25) })
+ui.Shortcut(ui.Cmd, ui.Key0, func() { c.SetZoom(1) })
+```
+
+`c.Size()` 是内容的尺寸，像信号一样读取，随窗口调整大小或缩放而变化：
+
+```go
+size := c.Size()
+ui.Show(func() bool { return size.Get().Width >= 700 }, sidebar)
+```
+
 ## 关闭
 
 处理器可以直接关闭自己的窗口。由于应用会在最后一个窗口关闭时[退出](../app.md)，要先打开替代的窗口：
@@ -163,7 +181,3 @@ GOOS=windows go build -tags mygo_nowebview .
 ```
 
 使用 `mygo_nowebview` 时，为 webview 窗口（没有 `Content`）调用 `NewWindow` 会 panic，`Window.NewWebView` 返回错误，`WebViewAvailable` 返回 false，cookie 调用会失败。其他平台忽略这个标签。
-
-## 1.0 尚未提供
-
-- 内容缩放（`Context.SetZoom`、`Context.Zoom`）和 `Context.Size`。

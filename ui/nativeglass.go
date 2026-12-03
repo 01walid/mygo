@@ -137,6 +137,7 @@ func (g *glasses) place() {
 			Radii: [4]float64{r, r, r, r}, CornerRadius: r, Style: ge.spec.Style, Tint: tint,
 		})
 	}
+	e.windowGlass(list)
 	if slices.EqualFunc(list, g.placed, sameGlassPlacement) {
 		return
 	}

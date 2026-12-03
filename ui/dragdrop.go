@@ -251,7 +251,8 @@ func (d *dragger) move(p Point) bool {
 	h, ok := e.host.(dataDragHost)
 	var err error = errNoDataDrag
 	if ok {
-		err = h.startDataDrag(data, value, options, p.X, p.Y)
+		at := e.windowPoint(p)
+		err = h.startDataDrag(data, value, options, at.X, at.Y)
 	}
 	if err != nil {
 		options.Done(transfer.Result{Err: err})

@@ -202,9 +202,17 @@ func (e *engine) accessTree() *platform.AccessTree {
 					// What names, describes and invalidates it (form.go).
 					x.rel.describe(&an)
 				}
+				if x.props != nil {
+					// What the app told of it (access_props.go).
+					x.props.describe(&an)
+				}
 				if x.access != nil {
 					e.handle(func() { x.access(&an) })
 				}
+			}
+			if an.Role == RoleNone {
+				// Read as a group where it takes the focus, as ARIA has it.
+				an.Role = platform.RoleGroup
 			}
 			// The children of a button, a check box or a slider are
 			// presentational: it reads alone, named by what is inside it.
@@ -245,7 +253,11 @@ func (e *engine) says(id nodeID) bool {
 		return true
 	}
 	x := e.ext[id]
-	return x != nil && (x.role != 0 || x.label != "")
+	if x != nil && x.role == RoleNone {
+		// Left out, but where it takes the focus.
+		return n.flags&flagFocusable != 0
+	}
+	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
 }
 
 func rectF(r Rect) platform.RectF {
@@ -355,6 +367,9 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		an := platform.AccessNode{States: x.states}
 		if d, ok := x.widget.(accessDescriber); ok {
 			d.describe(&an)
+		}
+		if x.props != nil {
+			x.props.describe(&an)
 		}
 		if x.access != nil {
 			e.handle(func() { x.access(&an) })

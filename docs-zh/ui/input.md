@@ -24,11 +24,26 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 
 - **`OnClick(func())`** 在元素内松开主按钮时运行，在元素具有焦点时按 Enter 或 Space 时运行（非文本元素），或在被辅助技术激活时运行。
 - **`OnHover(func(in bool))`** 在指针进入元素时以 `true` 运行，离开时以 `false` 运行。如果只是悬停时的外观变化，最好在 `ui.Style` 上使用 `Hover: &ui.Style{...}`，它不需要处理器或绑定。
-- **`OnPointer(func(ui.PointerEvent))`** 在按下、移动和松开时运行（`PointerPress`、`PointerMove`、`PointerRelease`、`PointerCancel`）。按下元素会捕获指针，直到松开或取消。`PointerEvent` 带有元素盒子中的 `X` 和 `Y`、`Window`（`ui.Point`）、`Button`（0 为主按钮，1 为辅助按钮，2 为中键）、`Clicks`（1 为单击，2 为双击，……）和 `Mods`。被取消的按下（`PointerCancel`，例如系统或菜单抢走了指针）不会触发 `OnClick`。
+- **`OnPointer(func(ui.PointerEvent))`** 在按下、移动和松开时运行（`PointerPress`、`PointerMove`、`PointerRelease`、`PointerCancel`）。按下元素会捕获指针，直到松开或取消。`PointerEvent` 带有元素盒子中的 `X` 和 `Y`、`Window`（`ui.Point`）、`Button`（0 为主按钮，1 为辅助按钮，2 为中键）、`Clicks`（1 为单击，2 为双击，……）和 `Mods`。被取消的按下（`PointerCancel`，例如系统或菜单抢走了指针）不会触发 `OnClick`。`Pointer` 说明是哪种设备（`ui.PointerMouse`、`ui.PointerPen`、`ui.PointerTouch`），`Pressure` 说明按得多重，从 0 到 1：笔自己的压力，无法感知压力的设备为 0.5，松开后为 0，与 Web 的 `PointerEvent.pressure` 相同。
 - **`OnPointerMove(func(x, y float32))`** 在未按下的指针移过元素或其子元素时运行（指针静止时修饰键变化也会再次运行），`(x, y)` 位于元素的盒子中。
 - **`c.Modifiers()`** 返回截至上一个输入事件时按住的修饰键（`ui.Shift`、`ui.Ctrl`、`ui.Alt`、`ui.Super`、`ui.Cmd`）。
+- **`OnPressOutside(func())`** 在指针于元素、其子元素以及附着在它们上的浮层之外按下时运行（对于浮层中的元素，浮层所附着的元素也不算外部）；这次按下会继续交给指针下的东西。**`OnPressInside(func())`** 在内部按下时运行，但不会从被按下的东西那里拿走这次按下。
+- **`ObserveInput(func(ui.InputEvent))`** 在按键、文本、编辑命令和按下到达元素或其内部元素之前看到它们，但不拿走它们，就像在捕获阶段监听的祖先：一个在其中第一次按键就停止的演示，一个在某个字段被输入后就隐藏提示的面板。
 
 元素把指针事件交给指针下最内层的目标：可单击的行中的按钮接收它自己的单击。辅助单击（或 macOS 上按住 Control 单击）打开最内层的 `ContextMenu` 或 `PopoverMenu`。
+
+`PassThrough()` 让指针穿过元素到达它下面的东西，而它的子元素照常接收指针，就像画布上方浮动的一层控件；`IgnoreInput(true)` 则让指针也穿过子元素。`HitTest(func(x, y float32, r ui.Rect) bool)` 让元素只在 `fn` 认可的地方接收指针，与 SVG 的 `pointer-events: visiblePainted` 相同，这样圆环、饼图的扇区或地图的区域只在它绘制的地方接收按下、悬停和光标：
+
+```go
+ring := func(r ui.Rect) *ui.Path {
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	return new(ui.Path).Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
+}
+ui.Box().Style(ui.Style{Width: 120, Height: 120}).
+	Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).
+	HitTest(func(x, y float32, r ui.Rect) bool { return ring(r).Contains(x, y) }).
+	OnClick(choose)
+```
 
 ```go
 var last ui.Point
@@ -61,11 +76,39 @@ ui.Box().Style(ui.Style{Grow: 1}).OnPointer(func(ev ui.PointerEvent) {
 - `el.OnFocus(func(in bool))` 在 `el` 获得或失去焦点时运行。
 - `el.Disabled(v)` 在 `v` 为 true 时让元素不再接收焦点和输入。
 - 元素具有焦点时按 Escape 会让它失去焦点（如果没有其他东西先处理 Escape，例如关闭浮层）。
+- `el.Focus(ui.FocusOptions{PreventScroll: true})` 移动焦点但不滚动，与 Web 的 `focus({preventScroll: true})` 相同。
+- `el.AutoFocus()` 在元素显示时把焦点交给它，与 HTML 的 `autofocus` 相同：表单的第一个字段、对话框的按钮。
+- `el.TabStop(false)` 让元素可以通过单击或 `Focus` 获得焦点，而 Tab 会跳过它，与 HTML 的 `tabindex="-1"` 相同。
+- `el.OnFocusLeave(func())` 在焦点离开元素及其内部（包括附着在它们上的浮层），或窗口失去键盘时运行：组合框关闭它的列表，行内编辑器提交。
+- `c.FocusTakesText()` 报告具有焦点的元素是否接收输入的文本（文本字段、非只读的编辑器），用来保护单键快捷键。
 
 ```go
 var search ui.Element
 ui.TextInput(query).Ref(&search).Placeholder("Search")
 ui.Shortcut(ui.Cmd, ui.KeyK, func() { search.Focus() })
+```
+
+`FocusGroup(o)` 把元素内可获得焦点的元素变成 Tab 的一站，就像工具栏、单选组或标签列表那样：Tab 进入最后获得焦点的那个（在单选组或标签列表中是选中的那个），`o` 指定的方向键（`ui.Horizontal`、`ui.Vertical` 或两者）在它们之间移动，Home 和 End 移到两端。自己处理方向键的元素，如文本输入框或滑块，保留这些键：
+
+```go
+ui.Row().Role(ui.RoleToolbar).Label("Format").FocusGroup(ui.Horizontal).Children(func() {
+	ui.Button("Bold").OnClick(bold)
+	ui.Button("Italic").OnClick(italic)
+})
+```
+
+`FocusBind(sig, value)` 把焦点和一个信号绑在一起，与 SwiftUI 的 `@FocusState` 相同：把信号设为某个元素的值会让它获得焦点（在它显示后），零值会移走焦点，而信号也跟随用户的焦点，焦点不在任何一个上时为零值：
+
+```go
+type field int
+const (
+	none field = iota
+	name
+	email
+)
+focus := ui.NewSignal(name)
+ui.TextInput(nameText).Label("Name").FocusBind(focus, name)
+ui.TextInput(emailText).OnSubmit(func() { focus.Set(none) }).Label("Email").FocusBind(focus, email)
 ```
 
 ## 快捷键
@@ -81,12 +124,15 @@ ui.Shortcut(ui.Cmd, ui.KeyS, save)
 - 焦点优先：如果具有焦点的元素或其祖先在 `OnKey` 中处理了该键，快捷键不会运行。
 - 模态浮层（`ui.Dialog`、`ui.AlertDialog`）打开期间，会暂停在它们外部注册的快捷键。
 - `ui.ShortcutText(mods, key)` 按平台菜单的方式格式化快捷键（macOS 上为 `⌘K`、`⇧⌘Z`；其他平台为 `Ctrl+K`、`Ctrl+Shift+Z`）。
+- 在快捷键的处理器中，`c.ShortcutRepeated()` 报告该键是否被按住并在重复，用于不该重复的快捷键。
 
 ## 元素上的按键
 
 `Element.OnKey(func(ui.KeyEvent) bool)` 在元素或其后代具有焦点时接收按键，从具有焦点的元素向上冒泡到其祖先。返回 `true` 消耗该键，返回 `false` 则让它继续冒泡到父元素、快捷键和 Tab 导航。
 
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` 以同样方式接收按键松开（例如游戏跟踪按住的键）。
+
+`c.KeyDown(key)` 报告某个键是否被按住，`c.KeysDown()` 按按下的顺序返回按住的键，与焦点在哪里无关；两者都是响应式的，读取它们的绑定会跟随按键变化。窗口从第一次调用起才知道按下的键，并在失去键盘时把它们全部松开。
 
 `ui.KeyEvent` 带有：
 
@@ -170,7 +216,10 @@ ui.Column().
 - `c.WriteClipboard(text)` 把文本写入剪贴板。
 - `c.Clipboard()` 返回一个 `ui.Clipboard`，带有 `Text()`、`SetText(s)`、`Formats()`、`Data(formats...)` 和 `SetData(data)`，用于多格式传输。
 - `c.OpenURL(url)` 在系统浏览器中打开 URL。
+- `c.OpenURLThen(url, func(err error))` 和 `c.WriteClipboardThen(text, func(err error))` 做同样的事，并在主线程上告诉结果：没有应用打开 URL，或文本没有写入剪贴板（例如浏览器拒绝不是由用户操作引起的写入）时为错误。
 
-## 1.0 尚未提供
-
-`AutoFocus`、`FocusOptions{PreventScroll}`、`TabStop(false)`、`FocusGroup`、`FocusBind`、`FocusLeft`、`FocusTakesText`、`PassThrough`、`HitTest`、`PressedInside`、`PointerEvent` 上的 `PressedPointer` / 笔压，`Context.KeyDown`/`KeysDown`、`ObserveInput`、`ShortcutRepeated`，以及异步的 `OpenURLThen`/`WriteClipboardThen` 回调在 1.0 中尚未提供。
+```go
+ui.Button("Copy").OnClick(func() {
+	ui.Current().WriteClipboardThen(link, func(err error) { copied.Set(err == nil) })
+})
+```

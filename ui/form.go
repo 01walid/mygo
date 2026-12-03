@@ -28,6 +28,8 @@ type accessRel struct {
 	// the elements whose texts describe it and hold its error.
 	desc                      string
 	describedBy, errorMessage []Element
+	// err is the message of its Error, read first while it is invalid.
+	err string
 	// invalid holds what marks it invalid (invalidSet and the others).
 	invalid uint8
 	// check is the message of the node's own check of what is typed into
@@ -54,6 +56,8 @@ const (
 	invalidSet uint8 = 1 << iota
 	invalidError
 	invalidCheck
+	// invalidMsg is Element.Error's.
+	invalidMsg
 )
 
 // relOf returns the accessRel of id, made on first use.
@@ -95,6 +99,9 @@ func (r *accessRel) describe(an *platform.AccessNode) {
 	var parts []string
 	if r.invalid != 0 {
 		an.States |= platform.AccessInvalid
+		if r.invalid&invalidMsg != 0 && r.err != "" {
+			parts = append(parts, r.err)
+		}
 		for _, m := range r.errorMessage {
 			if id := m.node(); id != 0 && e.shown(id) {
 				if s := e.accessText(id); s != "" {

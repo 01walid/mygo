@@ -81,7 +81,9 @@ func TestFeatures(t *testing.T) {
 		`ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})`,
 		`ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})`,
 		`Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}`,
-		`.IgnoreInput(true)`,
+		`.PassThrough()`,
+		`panel.OnPressOutside(func() {`,
+		`panel.OverlayShortcut(0, ui.KeyEscape, func() {`,
 		`MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer`,
 		`ui.Button("+").Style(ui.Style{Width: 44}).OnClick(func() {`,
 		`ui.ScrollView().Children(func() {`,
@@ -107,6 +109,7 @@ func TestFeatures(t *testing.T) {
 		"margins are gone",
 		"ui.Local is gone",
 		"ui.Handle is gone",
+		"PressedPointer is gone",
 	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("missing note %q in:\n%s", want, notes)

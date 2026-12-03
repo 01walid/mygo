@@ -161,6 +161,32 @@ Give custom widgets a [`Role`](accessibility.md#roles), a `Label`, and
 `Focusable`, `OnClick`, `OnPointer`, `OnPointerMove`, `OnKey`, `OnKeyUp`,
 `OnScroll`, `OnHover` and `OnFocus` (see [Input](input.md)).
 
+## Focus rings and disabled looks
+
+A focusable element draws the theme's focus ring around its box while
+the focus came from the keyboard. `FocusRing(false)` turns it off,
+`FocusRingOffset(d)` sets how far outside its edge it goes, in DIPs
+(negative draws it inside), and `FocusRingColor(c)` colors it otherwise
+than `Theme.Focus`. A widget whose ring goes around a part of it turns
+its own off and draws one with `p.FocusRing(r, radius)` while
+`FocusVisible()` reports that the focus came from the keyboard:
+
+```go
+var pos float32 // 0 to 1
+knob := ui.Box().Style(track).Focusable().FocusRing(false)
+knob.Draw(func(p *ui.Painter, r ui.Rect) {
+	thumb := ui.Rect{X: r.X + pos*(r.W-r.H), Y: r.Y, W: r.H, H: r.H}
+	p.Fill(thumb, s.Palette.Accent, r.H/2)
+	if knob.FocusVisible() {
+		p.FocusRing(thumb, r.H/2)
+	}
+})
+```
+
+A disabled element fades to its style's `Disabled` opacity;
+`DimDisabled(false)` keeps it opaque, for a widget that shows it is
+disabled with a look of its own.
+
 ## Headless bases
 
 The built-in widgets are bases with the theme's look: a base has the
@@ -199,9 +225,6 @@ or an option chosen, `Focused` on the highlighted item of a menu or a
 select, `Checked` on the highlighted option of a combobox, whose field
 keeps the focus, `Disabled` on what cannot be used.
 
-## Not yet in 1.0
-
-`FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`
-and `DimDisabled(false)` are not yet in 1.0. `ui.ToggleBase` and
-`ui.RadioBase` are the toggle and the radio button without a look
-([toggle](toggle.md#without-a-look), [radio](radio.md#without-a-look)).
+`ui.ToggleBase` and `ui.RadioBase` are the toggle and the radio button
+without a look ([toggle](toggle.md#without-a-look),
+[radio](radio.md#without-a-look)).

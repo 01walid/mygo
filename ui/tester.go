@@ -29,6 +29,10 @@ type Tester struct {
 	held Modifiers
 	// blurred had the focus as the window lost it (SetFocused).
 	blurred nodeID
+	// ptr and pressure are the pointer's device and its pressure
+	// (UsePointer).
+	ptr      PointerType
+	pressure float32
 }
 
 // testHost is a Tester's window.
@@ -55,6 +59,7 @@ type testHost struct {
 	// (Tester.Menu); native says the host has the system's menus.
 	menu   *platform.Menu
 	chosen func(int)
+	menuAt Point
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
@@ -101,7 +106,7 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 	if !h.native {
 		return false
 	}
-	h.menu, h.chosen = m, chosen
+	h.menu, h.chosen, h.menuAt = m, chosen, Point{x, y}
 	return true
 }
 
@@ -110,10 +115,16 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 type testClipboard struct {
 	text string
 	data transfer.Data
+	// err is what writes fail with (FailClipboard).
+	err error
 }
 
-func (c *testClipboard) ReadText() string   { return c.text }
-func (c *testClipboard) WriteText(s string) { c.text, c.data = s, transfer.Data{} }
+func (c *testClipboard) ReadText() string { return c.text }
+func (c *testClipboard) WriteText(s string) {
+	if c.err == nil {
+		c.text, c.data = s, transfer.Data{}
+	}
+}
 
 func (c *testClipboard) Formats() []transfer.Format {
 	if f := c.data.Formats(); len(f) > 0 {
@@ -136,6 +147,9 @@ func (c *testClipboard) ReadData(formats []transfer.Format) (transfer.Data, erro
 }
 
 func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func()) error {
+	if c.err != nil {
+		return c.err
+	}
 	c.data = d.Snapshot()
 	c.text = ""
 	if b, err := d.Read(transfer.Text); err == nil {
@@ -161,7 +175,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		setup(h)
 	}
 	e := newEngine(h)
-	e.width, e.height = width, height
+	e.setSize(width, height, e.scale)
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
 	h.clock = t.now
 	e.mount(view)
@@ -225,7 +239,8 @@ func (t *Tester) Advance(d time.Duration) {
 
 // Resize changes the window's size.
 func (t *Tester) Resize(width, height float32) {
-	t.e.width, t.e.height = width, height
+	_, _, s := t.e.windowSize()
+	t.e.setSize(width, height, s)
 	t.Frame()
 }
 
@@ -273,7 +288,7 @@ func (t *Tester) Find(s string) (Rect, bool) {
 	if id == 0 {
 		return Rect{}, false
 	}
-	return t.e.absRect(id), true
+	return t.e.windowRect(t.e.absRect(id)), true
 }
 
 // Click clicks the middle of the element labeled or showing s.
@@ -288,11 +303,10 @@ func (t *Tester) Click(s string) error {
 
 // ClickAt presses and releases the pointer at p.
 func (t *Tester) ClickAt(p Point) {
-	e := t.e
 	m := platform.Modifiers(t.held)
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: m})
 	t.Frame()
 }
 
@@ -308,7 +322,7 @@ func (t *Tester) Hover(s string) error {
 
 // MoveTo moves the pointer to p.
 func (t *Tester) MoveTo(p Point) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
 	t.Frame()
 }
 
@@ -317,17 +331,16 @@ func (t *Tester) MoveTo(p Point) {
 // primary one, 1 the secondary; clicks counts the presses of a double or
 // triple click. ReleaseButton lets go.
 func (t *Tester) PressButton(p Point, button, clicks int) {
-	e := t.e
 	m := platform.Modifiers(t.held)
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: button, Clicks: max(clicks, 1), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: button, Clicks: max(clicks, 1), Mods: m})
 	t.Frame()
 }
 
 // ReleaseButton lets go of the pointer's button at p.
 func (t *Tester) ReleaseButton(p Point, button int) {
 	m := platform.Modifiers(t.held)
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: button, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: button, Mods: m})
 	t.Frame()
 }
 
@@ -341,11 +354,10 @@ func (t *Tester) HoldModifiers(mods Modifiers) {
 
 // Drag presses at from, moves to to and releases there.
 func (t *Tester) Drag(from, to Point) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
 	t.Frame()
 }
 
@@ -354,7 +366,7 @@ func (t *Tester) Scroll(p Point, dx, dy float32) {
 	// The pointer is where it scrolls, as a real one would have moved
 	// there first.
 	if e := t.e; !e.pointerIn || e.pointer != p {
-		e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+		t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
 	}
 	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy), Precise: true, Mods: platform.Modifiers(t.held)})
 	t.Frame()
@@ -403,10 +415,9 @@ func (t *Tester) RightClick(s string) error {
 
 // RightClickAt presses and releases the secondary button at p.
 func (t *Tester) RightClickAt(p Point) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
 	t.Frame()
 }
 
@@ -526,7 +537,7 @@ func (t *Tester) Checked(s string) bool {
 }
 
 // Access returns what assistive technology reads of the window.
-func (t *Tester) Access() *platform.AccessTree { return t.e.accessTree() }
+func (t *Tester) Access() *platform.AccessTree { return t.e.windowAccess(t.e.accessTree()) }
 
 // UseScreenReader has the window read by a screen reader from now on, as
 // a window is once assistive technology asks for its tree: the frames
@@ -557,8 +568,17 @@ func (t *Tester) scene() *scene.Scene { return t.h.last }
 
 // SetScale sets how many device pixels a DIP is, as on a Retina screen.
 func (t *Tester) SetScale(s float32) {
-	t.e.scale = s
+	w, h, _ := t.e.windowSize()
+	t.e.setSize(w, h, s)
 	t.e.markAll(dirtyPaint)
+	t.Frame()
+}
+
+// SetZoom zooms the content by z, as the view's Context.SetZoom does. The
+// Tester's coordinates stay the window's: Find, ClickAt, MoveTo, Scroll,
+// Access and TextInputState are in its DIPs, z times the view's.
+func (t *Tester) SetZoom(z float32) {
+	t.e.setZoom(z)
 	t.Frame()
 }
 

@@ -263,11 +263,7 @@ func (h *windowHost) size() {
 		s = 1
 	}
 	e := h.e
-	if float32(s) != e.scale {
-		e.scale = float32(s)
-		e.markAll(dirtyPaint)
-	}
-	e.width, e.height = float32(w), float32(ht)
+	e.setSize(float32(w), float32(ht), float32(s))
 	if e.touch != nil {
 		e.touch.surface(h.conn.Surface)
 	}

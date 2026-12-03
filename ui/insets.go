@@ -37,6 +37,7 @@ func (c *Context) SafeArea() Reader[Insets] {
 // inside them, its background under them. As the keyboard comes up, the
 // input with the focus scrolls into view.
 func (e *engine) setInsets(in platform.Insets) {
+	in = e.contentInsets(in)
 	if in == e.insets {
 		return
 	}

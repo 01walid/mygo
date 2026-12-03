@@ -40,8 +40,8 @@ func (h *windowHost) fitContent() {
 	}
 }
 
-// measure measures the size the frame's content takes, in the window's
-// DIPs: its max-content width, within the window's bounds, and its height
+// measure measures the size the frame's content takes, told in the
+// window's DIPs (a zoom's times the content's): its max-content width, within the window's bounds, and its height
 // at that width, as an html element of width: fit-content and height:
 // auto. Elements placed absolutely, as overlays, take none of it, nor do
 // the layers above the view.
@@ -56,6 +56,11 @@ func (f *fitter) measure() {
 	}
 	f.moved = e.moved
 	lo, hi := f.widths()
+	if e.zoomed() {
+		// The window's bounds, in the content's DIPs.
+		z := float64(e.zoom.z)
+		lo, hi = lo/z, hi/z
+	}
 	root := e.style(e.root)
 	l, t, r, b := root.edges()
 	cw, _ := e.content(e.root, root, inf, inf)
@@ -72,5 +77,6 @@ func (f *fitter) measure() {
 		return
 	}
 	f.before, f.told = f.told, m
-	f.tell(float64(w), float64(h))
+	z := float64(e.zoomFactor())
+	f.tell(float64(w)*z, float64(h)*z)
 }

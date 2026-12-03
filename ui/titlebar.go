@@ -32,12 +32,12 @@ func (c *Context) TitleBar() Reader[TitleBar] {
 	var now TitleBar
 	h, ok := e.host.(titleBarHost)
 	if ok {
-		now = h.titleBar()
+		now = e.titleBar(h)
 	}
 	bar := reactive.NewSignal(now)
 	e.bar = bar
 	if ok {
-		h.watchTitleBar(func() { e.handle(func() { bar.Set(h.titleBar()) }) })
+		h.watchTitleBar(func() { e.handle(func() { bar.Set(e.titleBar(h)) }) })
 	}
 	return bar
 }
@@ -227,6 +227,7 @@ func (m *maximizeButton) place(e *engine) {
 			r = Rect{}
 		}
 	}
+	r = e.windowRect(r)
 	if r == m.last {
 		return
 	}

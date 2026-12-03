@@ -88,6 +88,9 @@ func TestWebViewPlacement(t *testing.T) {
 	if webViewAt(tt, Point{200, 200}) != page.n || webViewAt(tt, Point{badge.X + 1, badge.Y + 1}) != nil || webViewAt(tt, Point{5, 200}) != nil {
 		t.Error("the pointer goes to the web view where it is not, or not where it is")
 	}
+	if tt.WebViewAt(Point{200, 200}) != page || tt.WebViewAt(Point{badge.X + 1, badge.Y + 1}) != nil {
+		t.Error("WebViewAt does not tell the web view under the pointer")
+	}
 
 	// The popover's panel takes the pointer over the page.
 	if err := tt.Click("Menu"); err != nil {

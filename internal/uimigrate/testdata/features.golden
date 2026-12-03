@@ -37,7 +37,7 @@ func (a *app) view() {
 		ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})
 		// TODO(mygo 1.0): a Radius of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Radius stays
 		ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})
-		ui.Box().Style(ui.Style{Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}, BorderWidth: 1, BorderColor: red, Align: style.Center, Justify: style.Center}).IgnoreInput(true)
+		ui.Box().Style(ui.Style{Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}, BorderWidth: 1, BorderColor: red, Align: style.Center, Justify: style.Center}).PassThrough()
 		ui.Text("one line").Style(ui.Style{MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer})
 		ui.Button("+").Style(ui.Style{Width: 44}).OnClick(func() {
 			a.count++
@@ -68,6 +68,18 @@ func (a *app) view() {
 		for i := range a.count {
 			// TODO(mygo 1.0): margins are gone: use the parent's Gap or Padding
 			ui.Text(fmt.Sprint(i)).Margin(4)
+		}
+		panel := ui.Column()
+		// TODO(mygo 1.0): this handler changes a.on, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		panel.OnPressOutside(func() {
+			a.on = false
+		})
+		panel.OverlayShortcut(0, ui.KeyEscape, func() {
+			a.on = false
+		})
+		// TODO(mygo 1.0): PressedPointer is gone: read Pointer and Pressure of .OnPointer's ui.PointerEvent
+		if _, pressure, ok := panel.PressedPointer(); ok {
+			a.count = int(pressure)
 		}
 		ui.ScrollView().Children(func() {
 			ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})

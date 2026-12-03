@@ -9,10 +9,9 @@ import (
 // ClickCount presses and releases the pointer at p as the clicks-th click
 // in a row: 2 for a double click, 3 for a triple click.
 func (t *Tester) ClickCount(p Point, clicks int) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: clicks})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: clicks})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y)})
 	t.Frame()
 }
 
@@ -88,14 +87,13 @@ func (h *testHost) locale() string { return h.lang }
 // Press presses the primary button at p with mods held, and Release
 // releases it at p: a drag between them moves the pointer with MoveTo.
 func (t *Tester) Press(p Point, mods Modifiers) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(mods)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: platform.Modifiers(mods)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(mods)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: platform.Modifiers(mods)})
 	t.Frame()
 }
 
 func (t *Tester) Release(p Point) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.e.mods)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.e.mods)})
 	t.Frame()
 }
 

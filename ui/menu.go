@@ -475,7 +475,8 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
 		pm.RightToLeft = rtl
-		if e.host.popupMenu(pm, p.X, p.Y, func(n int) {
+		at := e.windowPoint(p)
+		if e.host.popupMenu(pm, at.X, at.Y, func(n int) {
 			if n >= 1 && n <= len(byID) && byID[n-1].onClick != nil && !byID[n-1].disabled {
 				e.handle(byID[n-1].onClick)
 			}
@@ -489,6 +490,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
 	} else {
 		dm.l.at = Rect{p.X, p.Y, 0, 0}
+		dm.l.from, dm.l.fromGen = id, e.n(id).gen
 	}
 	t.dm = dm
 	t.open.Set(true)
@@ -720,7 +722,7 @@ func (dm *drawnMenu) rowsIn() {
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {
-					Text(it.subtitle).Style(menuMuted().With(Style{FontSize: e.theme.FontSize - 2}))
+					Text(it.subtitle).Style(menuMuted().With(Style{FontSize: dm.c.Theme().FontSize - 2}))
 				}
 			})
 			if it.trailing != "" {
