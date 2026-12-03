@@ -448,7 +448,7 @@ func (e *engine) restyle(id nodeID) {
 	}
 	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
-	} else {
+	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
 	d := styleDiff(a, b)

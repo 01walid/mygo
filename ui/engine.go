@@ -67,6 +67,9 @@ type engine struct {
 	theme0  *Theme
 
 	hovered, pressed, focused nodeID
+	// pressTaken says a gesture took the press, which then clicks
+	// nothing (Draggable).
+	pressTaken bool
 	// focusVisible says the focus came from the keyboard.
 	focusVisible bool
 	pointer      Point

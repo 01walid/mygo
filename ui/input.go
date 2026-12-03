@@ -438,6 +438,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		return
 	}
 	e.pressed = target
+	e.pressTaken = false
 	if button == 0 {
 		e.setState(target, statePressed, true)
 	}
@@ -478,7 +479,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		kind = PointerCancel
 	}
 	e.pointerTo(id, kind, p, button, 0)
-	if !canceled && button == 0 && e.absRect(id).Contains(e.unpose(id, p)) {
+	if !canceled && button == 0 && !e.pressTaken && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
 			e.handle(x.onClick)
 		}

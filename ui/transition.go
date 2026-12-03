@@ -178,6 +178,8 @@ const (
 	propCollapse
 	propPosition
 	propSize
+	// propDrag is where a Draggable element goes to rest.
+	propDrag
 	// propContent goes from 0 to 1 as a ContentTransition's text changes.
 	propContent
 	propCount
@@ -241,6 +243,8 @@ type motionState struct {
 	blur *effectState
 	// match is the node's Match, as it last showed (match.go).
 	match *matchState
+	// drag is the node's Draggable (draggable.go).
+	drag *dragState
 }
 
 // movingRef is a node whose tracks move.
@@ -265,9 +269,14 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 	st := e.paintStyle(id)
 	var dx, dy float32
 	var scaled *motionState
+	if n.flags&flagPosed != 0 {
+		if x := e.ext[id]; x != nil && x.motion != nil && x.motion.drag != nil {
+			dx, dy = x.motion.drag.x, x.motion.drag.y
+		}
+	}
 	if n.flags&flagMoving != 0 {
 		m := e.ext[id].motion
-		dx, dy = m.dx, m.dy
+		dx, dy = dx+m.dx, dy+m.dy
 		if t := m.tracks[propSize]; t != nil && n.w > 0 && n.h > 0 && (m.w != n.w || m.h != n.h) {
 			if tr := transitionOf(e.style(id)); tr != nil && tr.ScaleContent {
 				scaled = m
@@ -445,6 +454,8 @@ func (m *motionState) show(st *Style) {
 			m.dx, m.dy = float32(v[0]), float32(v[1])
 		case propSize:
 			m.w, m.h = max(float32(v[0]), 0), max(float32(v[1]), 0)
+		case propDrag:
+			m.drag.x, m.drag.y = float32(v[0]), float32(v[1])
 		}
 	}
 	if m.tracks[propPosition] == nil {
@@ -628,12 +639,12 @@ func (e *engine) stopMotion(id nodeID) {
 	n := e.n(id)
 	m := e.ext[id].motion
 	size := m.tracks[propSize] != nil || m.tracks[propCollapse] != nil
-	content := m.tracks[propContent]
+	content, drag := m.tracks[propContent], m.tracks[propDrag]
 	m.tracks = [propCount]*track{}
-	m.tracks[propContent] = content
+	m.tracks[propContent], m.tracks[propDrag] = content, drag
 	m.held = false
 	n.flags &^= flagEntering | flagCollapsing
-	if content == nil {
+	if content == nil && drag == nil {
 		n.flags &^= flagMoving
 	} else {
 		m.show(e.style(id))
@@ -700,7 +711,7 @@ func (e *engine) tick(now time.Time) {
 			}
 		}
 		m.show(e.style(r.id))
-		if m.match != nil && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
+		if m.match != nil && !m.match.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
 			m.match = nil
 		}
 		if m.tracks[propContent] == nil {
