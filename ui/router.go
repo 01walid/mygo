@@ -900,8 +900,9 @@ func routeLink(e *engine, id nodeID, target string) bool {
 }
 
 // BackButton returns a button going back in r's history, disabled at its
-// start, as in the toolbar of Finder or a browser. ForwardButton goes
-// forward again.
+// start, as in the toolbar of Finder or a browser; its context menu (a
+// right click) lists the pages before, to go back several. ForwardButton
+// goes forward again.
 func BackButton(r *Router) Element {
 	return historyButton(here(), r, -1)
 }
@@ -921,5 +922,28 @@ func historyButton(c *Context, r *Router, d int) Element {
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
 	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })
+	b.ContextMenu(func(m *Menu) {
+		// The 15 pages nearest, the nearest first.
+		for i, n := r.at+d, 1; i >= 0 && i < len(r.entries) && n <= 15; i, n = i+d, n+1 {
+			title := r.peekTitle(r.entries[i])
+			if title == "" {
+				title = r.entries[i].loc
+			}
+			m.Item(title).OnClick(func() { r.Go(d * n) })
+		}
+	})
 	return b
+}
+
+// peekTitle returns the title of entry e, as titleOf does, following
+// nothing.
+func (r *Router) peekTitle(e *routeEntry) string {
+	for i := len(e.pages) - 1; i >= 0; i-- {
+		if pg := r.live[e.pages[i]]; pg != nil {
+			if t := pg.title.Peek(); t != "" {
+				return t
+			}
+		}
+	}
+	return ""
 }

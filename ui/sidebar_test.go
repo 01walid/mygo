@@ -100,6 +100,13 @@ func TestSidebar(t *testing.T) {
 	if !locations.Peek() || !tt.HasText("Macintosh HD") {
 		t.Error("expanding Locations")
 	}
+	// Focusing an item chooses it, the sidebar taking the focus.
+	mac := accessNode(t, tt.Access(), platform.RoleTreeItem, "Macintosh HD")
+	tt.e.accessAction(platform.SurfaceEvent{Kind: platform.AccessAction, ID: mac.ID, Action: platform.AccessFocus})
+	tt.Frame()
+	if place.Peek() != "mac" || tt.Access().Focus != side.ID {
+		t.Errorf("focusing Macintosh HD chose %q, the focus on %d", place.Peek(), tt.Access().Focus)
+	}
 	if got := tt.Untracked(); len(got) != 0 {
 		t.Errorf("untracked reads: %q", got)
 	}

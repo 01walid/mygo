@@ -167,6 +167,13 @@ type accessEditor interface {
 	accessEdit(ev platform.SurfaceEvent)
 }
 
+// accessFocuser is a widget that takes assistive technology's focus its own
+// way, as a sidebar's item, which its sidebar chooses: accessFocus reports
+// whether it did.
+type accessFocuser interface {
+	accessFocus(e *engine, id nodeID) bool
+}
+
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
@@ -191,6 +198,11 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 	}
 	switch ev.Action {
 	case platform.AccessFocus:
+		if x != nil {
+			if f, ok := x.widget.(accessFocuser); ok && f.accessFocus(e, id) {
+				return
+			}
+		}
 		e.setFocus(id, true)
 		e.reveal(id)
 	case platform.AccessScrollIntoView:
