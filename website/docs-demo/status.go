@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,10 +13,11 @@ import (
 
 // Icons of the status demos.
 var (
-	statusInbox = icon(`<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>`)
-	statusSend  = icon(`<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>`)
-	statusDraft = icon(`<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`)
-	statusHeart = icon(`<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>`)
+	statusInbox  = icon(`<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>`)
+	statusSend   = icon(`<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>`)
+	statusDraft  = icon(`<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`)
+	statusLoader = icon(`<path d="M21 12a9 9 0 1 1-6.2-8.6"/>`)
+	statusHeart  = icon(`<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>`)
 )
 
 // statusArt is an illustration in its own colors, with currentColor for
@@ -131,8 +133,8 @@ var (
 	mailboxes   = ui.Style{Width: 200, Height: 130, Radius: 8, Background: s.Palette.Surface}
 	newBadge    = ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}
 	actions     = ui.Style{Gap: 8, Align: s.Start}
-	logo        = ui.Style{Width: 64, Height: 64, Radius: 12, Overflow: s.Clip}
-	photoBox    = ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip, Background: s.Palette.Surface}
+	logo        = ui.Style{Width: 64, Height: 64, Radius: 12}
+	photoBox    = ui.Style{Width: 200, Height: 130, Radius: 8, Background: s.Palette.Surface}
 	art         = ui.Style{Width: 120}
 	big         = ui.Style{FontSize: 24}
 )
@@ -226,17 +228,18 @@ func init() {
 
 	fits := []ui.Fit{ui.Contain, ui.Cover, ui.FillBox, ui.ScaleDown, ui.NaturalSize}
 	demo("image", func() {
-		fit := ui.NewSignal(0)
+		fit, gray := ui.NewSignal(0), ui.NewSignal(false)
 		ui.Row().Style(row.With(ui.Style{Gap: 20})).Children(func() {
 			ui.Image(statusLogoBitmap).Fit(ui.Contain).Style(logo)
-			ui.Box().Style(photoBox).Children(func() {
-				ui.Dynamic(func() {
-					ui.Image(statusPhotoBitmap).Fit(fits[fit.Get()]).Style(ui.Style{Width: s.Fill, Height: s.Fill})
-				})
+			ui.Dynamic(func() {
+				ui.Image(statusPhotoBitmap).Fit(fits[fit.Get()]).Grayscale(gray).Style(photoBox)
 			})
 			ui.Image(statusArt).Style(art)
 		})
-		ui.Segmented(fit, "Contain", "Cover", "Fill box", "Scale down", "Natural size").Label("Fit")
+		ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+			ui.Segmented(fit, "Contain", "Cover", "Fill box", "Scale down", "Natural size").Label("Fit")
+			ui.Checkbox(gray, "Grayscale")
+		})
 	})
 
 	notYet("video", "Video and VideoPlayer (package ui/video)")
@@ -252,9 +255,16 @@ func init() {
 			ui.Icon(statusHeart).Style(big.With(ui.Style{TextColor: s.Palette.Accent}))
 			ui.Icon(iconBell).Style(big.With(ui.Style{TextColor: s.Palette.Success}))
 		})
-		ui.PrimaryButton("").Label("Save").Children(func() {
-			ui.Icon(iconSave)
-			ui.Text("Save").Style(noWrap)
+		ui.Row().Style(row.With(ui.Style{Gap: 8})).Children(func() {
+			ui.PrimaryButton("").Label("Save").Children(func() {
+				ui.Icon(iconSave)
+				ui.Text("Save").Style(noWrap)
+			})
+			ui.Button("").Label("Syncing").Children(func() {
+				spin := ui.Loop(time.Second, ui.Linear)
+				ui.Icon(statusLoader).Style(func() ui.Style { return ui.Style{Pose: s.Pose{Scale: 1, Rotate: spin.Get() * 360}} })
+				ui.Text("Syncing").Style(noWrap)
+			})
 		})
 	})
 

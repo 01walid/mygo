@@ -4,15 +4,16 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
-// knobW is the width of a slider's knob, which moves across the slider,
-// half of it past the values' ends on each side so that it stays on the
-// track.
-const knobW = 16
+// knobW and knobH are the size of a slider's knob, a capsule like
+// AppKit's, which moves across the slider, half of it past the values'
+// ends on each side so that it stays on the track.
+const knobW, knobH = 20, 16
 
 // sliderStep is the widget of a slider whose keys move by a step it
 // tells assistive technology.
@@ -40,6 +41,9 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	}
 	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleSlider)
 	id := el.id
+	// Held, the knob grows into a lens of glass that the track shows
+	// through, as AppKit's does.
+	held := newTween(0)
 	keyStep := step
 	if keyStep <= 0 {
 		keyStep = (hi - lo) / 20
@@ -48,6 +52,13 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	}
 	set := func(v float64) { value.Set(snap(max(lo, min(v, hi)), lo, hi, step)) }
 	el.OnPointer(func(ev PointerEvent) {
+		switch ev.Kind {
+		case PointerPress:
+			held.set(1)
+		case PointerRelease, PointerCancel:
+			held.set(0)
+			el.Repaint()
+		}
 		if ev.Kind == PointerPress || ev.Kind == PointerMove {
 			x, w := ev.X, e.n(id).w
 			if e.rtlAt(id) {
@@ -77,17 +88,25 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	})
 	el.Draw(func(p *Painter, r Rect) {
 		f := fraction(value.Peek(), lo, hi)
+		h := held.at(p, 150*time.Millisecond)
+		// As thick as a progress bar; above the ticks.
+		const th = 6
 		y := r.Y + 10
-		p.Fill(Rect{r.X, y - 2, r.W, 4}, style.Palette.Border, 2)
 		x := r.X + knobW/2 + (r.W-knobW)*f
-		fill := Rect{r.X, y - 2, x - r.X, 4}
+		fill := Rect{r.X, y - th/2, x - r.X, th}
 		if e.rtlAt(id) {
 			x = r.X + r.W - (x - r.X)
-			fill = Rect{x, y - 2, r.X + r.W - x, 4}
+			fill = Rect{x, y - th/2, r.X + r.W - x, th}
 		}
-		p.Fill(fill, style.Palette.Accent, 2)
-		paintTicks(p, r, ticks, y+8)
-		paintKnob(p, x, y)
+		k := knobRect(x, y, h)
+		if h > 0 {
+			// The lens lightens what is behind it, under the track.
+			p.Fill(k, style.RGBA(255, 255, 255, 0.1*h), k.H/2)
+		}
+		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
+		p.Fill(fill, style.Palette.Accent, th/2)
+		paintTicks(p, r, ticks, y+knobH/2+4)
+		paintKnob(p, k, h)
 	})
 	Effect(func() {
 		v := value.Get()
@@ -107,11 +126,36 @@ func valueAt(x, w float32, lo, hi float64) float64 {
 	return lo + f*(hi-lo)
 }
 
-// paintKnob paints a slider's knob with its middle at (x, y).
-func paintKnob(p *Painter, x, y float32) {
-	k := Rect{x - knobW/2, y - knobW/2, knobW, knobW}
-	p.Shadow(k, knobW/2, 0, 1, 2, 0, style.RGBA(0, 0, 0, 0.25))
-	p.Fill(k, style.RGB(255, 255, 255), knobW/2)
+// knobRect returns the box of a slider's knob centered at (x, y), held
+// from 0 to 1, when it grows into a lens.
+func knobRect(x, y, held float32) Rect {
+	g := 1 + 0.35*held
+	return Rect{x - knobW*g/2, y - knobH*g/2, knobW * g, knobH * g}
+}
+
+// paintKnob paints a slider's knob k, held from 0 to 1, over its track:
+// a capsule of white, which grows into a lens of glass as it is held, as
+// AppKit's does.
+func paintKnob(p *Painter, k Rect, held float32) {
+	face, rim, drop := style.RGB(255, 255, 255), style.RGBA(0, 0, 0, 0.22), style.RGBA(0, 0, 0, 0.14)
+	if p.Theme().Dark {
+		face, rim, drop = style.RGB(224, 225, 225), style.RGBA(0, 0, 0, 0.7), style.RGBA(0, 0, 0, 0.3)
+	}
+	rad := k.H / 2
+	if held > 0 {
+		p.Shadow(k, rad, 0, 8, 14, -3, drop.Alpha(held))
+	}
+	if held < 1 {
+		// A tight shadow edges the knob, a soft one lifts it.
+		p.Shadow(k, rad, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.08*(1-held)))
+		p.Shadow(k, rad, 0, 1.5, 7, 0, style.RGBA(0, 0, 0, 0.1*(1-held)))
+		p.Fill(k, face.Alpha(1-held), rad)
+	}
+	if held > 0 {
+		// The lens's rim, lit on the inside.
+		p.Border(k, rim.Alpha(held), 1, rad)
+		p.Border(Rect{k.X + 1, k.Y + 1, k.W - 2, k.H - 2}, style.RGBA(255, 255, 255, 0.25*held), 1, rad-1)
+	}
 }
 
 // paintTicks paints n tick marks across a slider's values, at y.
@@ -235,6 +279,8 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 	// pressed knobs that meet, until it moves from pressX to pick one.
 	dragging := -1
 	var pressX float32
+	// held is the knob held, which grows into a lens while it is.
+	held, heldK := newTween(0), 1
 	var knobs [2]Element
 	// drag follows the pointer at window x pressing the slider (k -1),
 	// knob k, or the knobs where they meet (-2).
@@ -245,9 +291,18 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		switch kind {
 		case PointerRelease, PointerCancel:
 			dragging = -1
+			held.set(0)
+			el.Repaint()
 			return
 		case PointerPress:
 			dragging, pressX = k, wx
+			// Pressed where the knobs meet, before the pointer picks one,
+			// the high one, on top, is held.
+			heldK = 1
+			if k == 0 {
+				heldK = 0
+			}
+			held.set(1)
 		}
 		r := e.absRect(id)
 		v := valueAt(wx-r.X, r.W, lo, hi)
@@ -273,6 +328,8 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		}
 		set(dragging, v)
 		knobs[dragging].Focus()
+		heldK = dragging
+		el.Repaint()
 	}
 	el.OnPointer(func(ev PointerEvent) { drag(ev.Kind, -1, ev.Window.X) })
 	el.Children(func() {
@@ -328,14 +385,21 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		})
 	})
 	el.Draw(func(p *Painter, r Rect) {
+		const th = 6
 		y := r.Y + 10
 		x0 := r.X + knobW/2 + (r.W-knobW)*fraction(low.Peek(), lo, hi)
 		x1 := r.X + knobW/2 + (r.W-knobW)*fraction(high.Peek(), lo, hi)
-		p.Fill(Rect{r.X, y - 2, r.W, 4}, style.Palette.Border, 2)
-		p.Fill(Rect{x0, y - 2, x1 - x0, 4}, style.Palette.Accent, 2)
-		paintTicks(p, r, ticks, y+8)
-		paintKnob(p, x0, y)
-		paintKnob(p, x1, y)
+		g := held.at(p, 150*time.Millisecond)
+		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
+		p.Fill(Rect{x0, y - th/2, x1 - x0, th}, style.Palette.Accent, th/2)
+		paintTicks(p, r, ticks, y+knobH/2+4)
+		for k, x := range [2]float32{x0, x1} {
+			h := float32(0)
+			if k == heldK {
+				h = g
+			}
+			paintKnob(p, knobRect(x, y, h), h)
+		}
 	})
 	return el
 }

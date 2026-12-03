@@ -50,6 +50,10 @@ type Theme struct {
 	FocusRingOffset float32
 	// Scrollbar colors the thumbs of scroll bars.
 	Scrollbar style.Color
+	// BorderStrong outlines check boxes and radio buttons, which stand
+	// out more than the borders of fields. The zero color is Border a
+	// quarter of the way to Text.
+	BorderStrong style.Color
 	// Radius rounds the corners of controls, FontSize sizes text, and Font
 	// is its family ("" is the system's).
 	Radius   float32
@@ -99,6 +103,11 @@ func (t *Theme) token(i int) style.Color {
 		return t.Focus
 	case 17:
 		return t.Scrollbar
+	case 18:
+		if t.BorderStrong.IsSet() {
+			return t.Resolve(t.BorderStrong)
+		}
+		return t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.25)
 	}
 	return style.Color{}
 }
@@ -214,6 +223,7 @@ func (t *Theme) WithPreferences(p Preferences) *Theme {
 	if p.HighContrast {
 		text := t.Resolve(t.Text)
 		u.Border = t.Resolve(t.Border).Mix(text, 0.45)
+		u.BorderStrong = t.Resolve(style.Palette.BorderStrong).Mix(text, 0.45)
 		u.TextMuted = t.Resolve(t.TextMuted).Mix(text, 0.4)
 		u.Focus.A = 255
 		u.Scrollbar = t.Resolve(t.Scrollbar).Alpha(1.6)

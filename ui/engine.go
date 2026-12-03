@@ -162,6 +162,8 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// wheels are the notches of a mouse wheel on their way (wheel.go).
+	wheels []wheelGlide
 	// rtl lays the window out right to left; dirs counts the elements
 	// given a direction of their own, which an element's then reads.
 	rtl  bool
@@ -465,7 +467,7 @@ func (e *engine) wake() {
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
 	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.fingersMove || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.loops != nil && e.loops.running() {
@@ -512,6 +514,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	if e.touch != nil {
 		e.fingersMove = e.touch.tick(now)
+	}
+	if len(e.wheels) > 0 {
+		e.glideWheels(now)
 	}
 	if len(e.again) > 0 {
 		e.repaintAgain()

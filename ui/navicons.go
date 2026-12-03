@@ -65,6 +65,19 @@ func chevron(c *Context, dir navShape) Element {
 	return el
 }
 
+// dropArrow returns an element drawing the arrow of a button or a field
+// that opens something below it, as a select or a menu button, 10 DIPs
+// square, in the muted color of text.
+func dropArrow(c *Context) Element {
+	el := c.add(kindBox).baseStyle(Style{Width: 10, Height: 10, NoShrink: true, AlignSelf: style.Center})
+	el.Draw(func(p *Painter, r Rect) {
+		var path Path
+		path.MoveTo(r.X+r.W*0.1, r.Y+r.H*0.3).LineTo(r.X+r.W*0.5, r.Y+r.H*0.7).LineTo(r.X+r.W*0.9, r.Y+r.H*0.3)
+		p.StrokePath(&path, 1.5, style.Palette.TextMuted)
+	})
+	return el
+}
+
 // along returns the chevron dir as it points at id: right to left, the
 // one pointing to what comes next, or deeper, points left.
 func (e *engine) along(id nodeID, dir navShape) navShape {

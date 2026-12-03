@@ -22,7 +22,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	input := TextInput(query)
 	ed := input.ed
 	ed.search = true
-	input.baseStyle(inputStyle.With(Style{Padding: style.Pad(5, 26, 5, 28)}))
+	input.baseStyle(inputStyle.With(Style{Padding: style.Pad(6, 26, 6, 28)}))
 	input.Placeholder(l10n.Search())
 	clear := func() {
 		ed.replaceAll("")
@@ -36,17 +36,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	}
 	input.Children(func() {
 		mark := Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Justify: style.Center}
-		c.add(kindBox).baseStyle(mark.With(Style{Left: style.Px(8), TextColor: style.Palette.TextMuted})).Children(func() {
-			glass := c.add(kindBox).baseStyle(Style{Width: 14, Height: 14})
-			id := glass.id
-			glass.Draw(func(p *Painter, r Rect) {
-				var path Path
-				s := r.W / 14
-				path.Circle(r.X+6*s, r.Y+6*s, 4.25*s)
-				path.MoveTo(r.X+9.25*s, r.Y+9.25*s).LineTo(r.X+12.5*s, r.Y+12.5*s)
-				p.StrokePath(&path, 1.5*s, c.e.textStyleOf(id).color)
-			})
-		})
+		magnifier(c)
 		Show(func() bool { return query.Get() != "" }, func() {
 			c.add(kindBox).baseStyle(mark.With(Style{Right: style.Px(6)})).Children(func() {
 				x := c.add(kindBox).baseStyle(Style{
@@ -58,6 +48,23 @@ func SearchField(query *Signal[string]) *TextInputElement {
 		})
 	})
 	return input
+}
+
+// magnifier draws the magnifying glass at the start of a search field,
+// which pads its start for it (Pad(6, 26, 6, 28)).
+func magnifier(c *Context) {
+	mark := Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Justify: style.Center}
+	c.add(kindBox).baseStyle(mark.With(Style{Left: style.Px(8), TextColor: style.Palette.TextMuted})).Children(func() {
+		glass := c.add(kindBox).baseStyle(Style{Width: 14, Height: 14})
+		id := glass.id
+		glass.Draw(func(p *Painter, r Rect) {
+			var path Path
+			s := r.W / 14
+			path.Circle(r.X+6*s, r.Y+6*s, 4.25*s)
+			path.MoveTo(r.X+9.25*s, r.Y+9.25*s).LineTo(r.X+12.5*s, r.Y+12.5*s)
+			p.StrokePath(&path, 1.5*s, c.e.textStyleOf(id).color)
+		})
+	})
 }
 
 // paintCross paints an x across the middle of r, as of a button clearing

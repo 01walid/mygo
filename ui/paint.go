@@ -104,6 +104,10 @@ type Painter struct {
 	s, prev *scene.Scene
 	scale   float32
 	opacity float32
+	// imageRadii round and imageGray grays the images an Image element
+	// paints.
+	imageRadii [4]float32
+	imageGray  bool
 	// clip is what shows of the window, in DIPs, where elements outside
 	// it are left out.
 	clip  Rect

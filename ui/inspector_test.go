@@ -206,7 +206,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 		t.Fatal("the click did not pick")
 	}
 	// The element is chosen in the tree, and its style shows as Go.
-	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "s.Pad(5, 12)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
+	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "s.Pad(6, 14)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
 		if !tt.HasText(s) {
 			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
 		}

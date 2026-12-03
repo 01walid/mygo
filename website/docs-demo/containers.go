@@ -9,7 +9,10 @@ import (
 )
 
 // Icons of the containers' demos.
-var containersTerm = icon(`<path d="m4 17 6-6-6-6M12 19h8"/>`)
+var (
+	containersTerm    = icon(`<path d="m4 17 6-6-6-6M12 19h8"/>`)
+	containersChevron = icon(`<path d="m9 18 6-6-6-6"/>`)
+)
 
 var (
 	logBox  = ui.Style{AlignSelf: s.Stretch, Height: 150, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
@@ -165,10 +168,25 @@ func containersSplit() {
 func containersCollapsible() {
 	demo("collapsible", func() {
 		advanced, verbose, experimental := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
+		details := ui.NewSignal(false)
 		ui.Column().Style(ui.Style{Width: 320, Gap: 10}).Children(func() {
 			ui.Collapsible("Advanced", advanced, func() {
 				ui.Checkbox(verbose, "Verbose logging")
 				ui.Checkbox(experimental, "Experimental features")
+			})
+			p := ui.CollapsibleBase(details)
+			p.Trigger.Label("Details").Style(ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, AlignSelf: s.Start}).Children(func() {
+				ui.Icon(containersChevron).Style(func() ui.Style {
+					if details.Get() {
+						return ui.Style{Pose: s.Pose{Scale: 1, Rotate: 90}}
+					}
+					return ui.Style{}
+				})
+				ui.Text("Details")
+			})
+			p.Panel(func(panel ui.Element) {
+				ui.Text("CollapsibleBase shows its panel while open, for a look of your own.").
+					Style(ui.Style{TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 0, 0, 22)})
 			})
 		})
 	})
@@ -185,7 +203,7 @@ func containersAccordion() {
 			build func()
 		}{
 			{"General", ui.NewSignal(true), func() {
-				ui.TextInput(name).Label("Device name")
+				ui.Field("Device name", func() { ui.TextInput(name) })
 				ui.Checkbox(sync, "Sync settings")
 			}},
 			{"Privacy", ui.NewSignal(false), func() {

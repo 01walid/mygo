@@ -63,8 +63,9 @@ func (e *engine) updateTextInput() {
 
 // inputStyle is the look of text inputs and text areas.
 var inputStyle = Style{
-	Padding: style.Pad(5, 8), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: style.Clip,
-	Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
+	Padding: style.Pad(6, 10), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: style.Clip,
+	Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
+	Hover:    &Style{BorderColor: style.Palette.BorderStrong},
 	Focused:  &Style{BorderColor: style.Palette.Accent},
 	Disabled: &Style{Opacity: style.Frac(0.45)},
 	Invalid:  &Style{BorderColor: style.Palette.Danger},

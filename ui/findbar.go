@@ -23,7 +23,7 @@ func findLooks() *findLook {
 				Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 12), NoShrink: true,
 				Background: style.Palette.Surface,
 			},
-			findInputStyle:  Style{Grow: 1, MinWidth: 100, MaxWidth: 360},
+			findInputStyle:  Style{Grow: 1, MinWidth: 100, MaxWidth: 360, Padding: style.Pad(6, 10, 6, 28)},
 			findStatusStyle: Style{MinWidth: 72, TextColor: style.Palette.TextMuted, NoWrap: true},
 			findStepStyle:   buttonStyle.With(Style{Padding: style.Pad(6, 8)}),
 		}
@@ -72,7 +72,9 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			Shortcut(mods, next, func() { step(1) })
 			Shortcut(prev|mods, next, func() { step(-1) })
 			in := TextInput(query)
-			in.Style(findLooks().findInputStyle)
+			in.ed.search = true
+			in.baseStyle(inputStyle.With(findLooks().findInputStyle))
+			in.Children(func() { magnifier(c) })
 			in.Label(func() string { return f.texts().Find() })
 			in.Placeholder(f.texts().Find())
 			in.OnSubmit(func() {
