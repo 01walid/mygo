@@ -197,7 +197,7 @@ ui.Effect(func() {
 
 ### 视图局部的主题
 
-`ui.Themed(t)` 以主题 `t` 而不是窗口的主题显示它包含的内容：它是一个列，其中 `s.Palette` 的颜色按 `t` 解析，文本采用 `t` 的 `Font`、`FontSize` 和 `Text`，并绘制 `t` 的 `Background`，除非样式另有设置（`s.Transparent` 保留其后的内容）。创建其元素时 `c.Theme()` 返回 `t`，绘制时 `p.Theme()` 返回 `t`，从其中打开的浮层、菜单、工具提示、对话框和弹出框也采用 `t`。它接受 `*ui.Theme`，或给出主题的函数、信号或 memo，并跟随其变化；`nil` 沿用外围的主题。主题选择器可以并排预览两种外观：
+`ui.Themed(t)` 以主题 `t` 而不是窗口的主题显示它包含的内容：它是一个列，其中 `s.Palette` 的颜色按 `t` 解析，文本采用 `t` 的 `Font`、`FontSize` 和 `Text`，并绘制 `t` 的 `Background`，除非样式另有设置（`s.Transparent` 保留其后的内容）。创建其元素时 `c.Theme()` 返回 `t`，绘制时 `p.Theme()` 返回 `t`，从其中打开的浮层、菜单、工具提示、对话框和弹出框也采用 `t`。它接受 `*ui.Theme`，或给出主题的函数、信号或 memo，并跟随其变化；`nil` 沿用外围的主题。在不接收键盘输入的窗口中，它的强调色和窗口的一样淡化为 `t` 的 `InactiveAccent`（此时 `p.Theme()` 是淡化后的副本）。主题选择器可以并排预览两种外观：
 
 ```go
 ui.Row().Style(ui.Style{Gap: 12}).Children(func() {

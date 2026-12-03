@@ -45,6 +45,9 @@ type engine struct {
 	lit, dim *Theme
 	dimOf    *Theme
 	inactive bool
+	// dims are the copies of Themed's themes in their InactiveAccent,
+	// while the window is drawn inactive (drawnScoped).
+	dims map[*Theme]*Theme
 	// themed says a Themed was made, whose elements show in a theme of
 	// their own (themeOf).
 	themed bool

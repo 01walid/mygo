@@ -78,11 +78,12 @@ func Themed[V ThemeValue](t V) Element {
 
 // themeOf returns the theme id shows in: that of the innermost Themed
 // around it, or around the element its layer was opened from, else the
-// window's.
+// window's; in a window not drawn active, its copy with the accent faded
+// to its InactiveAccent, as the window's own theme is.
 func (e *engine) themeOf(id nodeID) *Theme {
 	if e.themed {
 		if t := e.scopedTheme(id); t != nil {
-			return t
+			return e.drawnScoped(t)
 		}
 	}
 	return e.theme
