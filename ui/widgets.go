@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -10,7 +11,7 @@ import (
 var (
 	buttonStyle = Style{
 		Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6,
-		Padding: style.Pad(5, 12), MinHeight: 28, Radius: 6,
+		Padding: style.Pad(6, 14), MinHeight: 28, Radius: 6,
 		Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 		Hover:    &Style{Background: style.Palette.SurfaceHover},
 		Pressed:  &Style{Background: style.Palette.SurfacePressed},
@@ -50,8 +51,9 @@ func Checkbox(checked *Signal[bool], label string) Element {
 	c.e.x(el.id).widget = checked
 	el.Children(func() {
 		box := c.add(kindBox).baseStyle(Style{
-			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.Border,
-			Background: style.Palette.Background,
+			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
+			Background: style.Palette.Background, NoShrink: true,
+			Hover: &Style{BorderColor: style.Palette.Accent},
 		})
 		box.Style(func() Style {
 			if checked.Get() {
@@ -91,30 +93,82 @@ func Switch(on *Signal[bool], label string) Element {
 	c := here()
 	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).Label(label)
 	el.Children(func() {
-		track := c.add(kindBox).baseStyle(Style{Width: 32, Height: 18, Radius: 9, Background: style.Palette.Border})
-		track.Style(func() Style {
-			if on.Get() {
-				return Style{Background: style.Palette.Accent}
-			}
-			return Style{}
-		})
-		// Right to left, it turns on to the left.
+		// A track of 36 by 20 and a knob that slides across it in 140
+		// ms, painted as one: on at the end, the left right to left, as
+		// UISwitch mirrors.
+		track := c.add(kindBox).baseStyle(Style{Width: 36, Height: 20, NoShrink: true})
 		rtl := c.Direction() == RightToLeft
-		track.Children(func() {
-			knob := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Top: 2, Width: 14, Height: 14, Radius: 7,
-				Background: style.RGB(255, 255, 255), Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.25)}})
-			knob.Style(func() Style {
-				if on.Get() != rtl {
-					return Style{Left: 16}
-				}
-				return Style{Left: 2}
-			})
+		k := newTween(b2f(on.Peek()))
+		track.Draw(func(p *Painter, r Rect) {
+			t := p.Theme()
+			pos := k.at(p, 140*time.Millisecond)
+			off := t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.15)
+			p.Fill(r, off.Mix(t.Resolve(t.Accent), pos), r.H/2)
+			if rtl {
+				pos = 1 - pos
+			}
+			const in = 2
+			d := r.H - 2*in
+			knob := Rect{r.X + in + pos*(r.W-r.H), r.Y + in, d, d}
+			p.Shadow(knob, d/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.25))
+			p.Fill(knob, style.RGB(255, 255, 255), d/2)
+		})
+		Effect(func() {
+			k.set(b2f(on.Get()))
+			track.Repaint()
 		})
 		if label != "" {
 			Text(label)
 		}
 	})
 	return el
+}
+
+func b2f(b bool) float32 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// tween is a value easing from where it shows to where it goes, as a
+// switch's knob sliding in 140 ms, painted by a Draw function that asks
+// for the frames it moves in.
+type tween struct {
+	from, to, shown float32
+	start           time.Time
+	turned          bool
+}
+
+// newTween returns a tween resting at v.
+func newTween(v float32) *tween { return &tween{from: v, to: v, shown: v} }
+
+// set sets where the tween goes, from where it shows; the element
+// painting it must repaint.
+func (k *tween) set(to float32) {
+	if to == k.to {
+		return
+	}
+	k.from, k.to, k.turned = k.shown, to, true
+}
+
+// at returns the value in the frame p paints, over d, asking for the
+// next frame while it moves.
+func (k *tween) at(p *Painter, d time.Duration) float32 {
+	if k.turned {
+		// It starts moving in the first frame painted after it was set.
+		k.turned, k.start = false, p.Now()
+	}
+	el := p.Now().Sub(k.start)
+	if k.from == k.to || el >= d || p.ReduceMotion() {
+		k.from, k.shown = k.to, k.to
+		return k.to
+	}
+	f := float32(el) / float32(d)
+	f = 1 - (1-f)*(1-f)*(1-f) // ease out
+	p.AnimationFrame()
+	k.shown = k.from + (k.to-k.from)*f
+	return k.shown
 }
 
 // Slider returns a slider setting value between lo and hi: a press or a

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -53,24 +54,49 @@ func (d *disclosure) describe(n *platform.AccessNode) {
 
 // disclosureTrigger makes the trigger of a collapsible open while open:
 // a click opens and closes it, as do Enter and Space, and assistive
-// technology sees a disclosure, expanded while open. down says the arrow
-// points down when open, else up; it points right while closed.
-func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, children func(arrow func())) Element {
+// technology sees a disclosure, expanded while open. Its arrow points
+// right turned by closed degrees clockwise while closed and by open
+// while open, turning between them as the panel opens and closes, as
+// Finder's do: right to left it points left, turned the other way.
+func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, closed, opened float32, children func(arrow func())) Element {
 	tr := disclosureBase(c, open, acc).baseStyle(st)
 	tr.Children(func() {
 		children(func() {
-			arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
+			arrow := c.add(kindBox).baseStyle(Style{Width: 16, Height: 16, NoShrink: true})
+			turn := newTween(b2f(open.Peek()))
 			arrow.Draw(func(p *Painter, r Rect) {
-				dir := chevronRight
-				if open.Peek() {
-					dir = chevronDown
-				}
-				p.Icon(navIcon(c.e.along(arrow.id, dir)), r, style.Palette.TextMuted)
+				f := turn.at(p, 200*time.Millisecond)
+				p.StrokePath(disclosurePath(r, closed+(opened-closed)*f, c.e.rtlAt(arrow.id)), 1.5, style.Palette.TextMuted)
 			})
-			Effect(func() { open.Get(); arrow.Repaint() })
+			Effect(func() {
+				turn.set(b2f(open.Get()))
+				arrow.Repaint()
+			})
 		})
 	})
 	return tr
+}
+
+// sincos returns the sine and the cosine of deg degrees.
+func sincos(deg float32) (float32, float32) {
+	sin, cos := math.Sincos(float64(deg) * math.Pi / 180)
+	return float32(sin), float32(cos)
+}
+
+// disclosurePath returns the arrow of a disclosure in r, turned by deg
+// degrees from pointing right, or from pointing left the other way right
+// to left (rtl).
+func disclosurePath(r Rect, deg float32, rtl bool) *Path {
+	cx, cy, d := r.X+r.W/2, r.Y+r.H/2, r.W/8
+	s := float32(1)
+	if rtl {
+		s, deg = -1, -deg
+	}
+	sin, cos := sincos(deg)
+	at := func(x, y float32) (float32, float32) { return cx + x*cos - y*sin, cy + x*sin + y*cos }
+	var path Path
+	path.MoveTo(at(-s*d, -2*d)).LineTo(at(s*d, 0)).LineTo(at(-s*d, 2*d))
+	return &path
 }
 
 // disclosureBase makes the trigger of a collapsible without a look.
@@ -160,7 +186,7 @@ func Collapsible(label string, open *Signal[bool], fn func()) Element {
 	c := cur()
 	root := Column().baseStyle(Style{NoShrink: true})
 	root.Children(func() {
-		disclosureTrigger(c, open, 0, collapsibleLooksOf().collapsibleTrigger, func(arrow func()) {
+		disclosureTrigger(c, open, 0, collapsibleLooksOf().collapsibleTrigger, 0, 90, func(arrow func()) {
 			arrow()
 			Text(label)
 		}).Label(label)
@@ -264,7 +290,7 @@ func AccordionItem(title string, open *Signal[bool], fn func()) Element {
 		if !first {
 			Box().baseStyle(collapsibleLooksOf().accordionRule)
 		}
-		disclosureTrigger(c, open, accID, collapsibleLooksOf().accordionTrigger, func(arrow func()) {
+		disclosureTrigger(c, open, accID, collapsibleLooksOf().accordionTrigger, 90, 270, func(arrow func()) {
 			Text(title).Style(Style{Grow: 1, FontWeight: style.Medium})
 			arrow()
 		}).Label(title)

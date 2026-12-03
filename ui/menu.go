@@ -338,13 +338,27 @@ func (el Element) PopoverMenuButton(build func(m *Menu)) Element {
 // MenuButton returns a button showing label that opens a menu below it,
 // which build fills (Element.Menu).
 func MenuButton(label string, build func(m *Menu)) Element {
-	return Button(label + " ▾").Label(label).Menu(build)
+	return menuButton(label).Menu(build)
 }
 
 // PopoverMenuButton returns a button showing label that opens a menu
 // drawn in the window below it (Element.PopoverMenuButton).
 func PopoverMenuButton(label string, build func(m *Menu)) Element {
-	return Button(label + " ▾").Label(label).PopoverMenuButton(build)
+	return menuButton(label).PopoverMenuButton(build)
+}
+
+// menuButton returns the button of a MenuButton, showing label and an
+// arrow.
+func menuButton(label string) Element {
+	c := here()
+	b := buttonBase(c).baseStyle(buttonStyle).Label(label)
+	b.Children(func() {
+		if label != "" {
+			Text(label).Style(Style{NoWrap: true})
+		}
+		dropArrow(c)
+	})
+	return b
 }
 
 // menuTrigger is an element opening a menu: its context menu, or the menu

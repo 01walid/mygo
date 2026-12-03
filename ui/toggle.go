@@ -25,7 +25,7 @@ func toggleLooksOf() *toggleLooks {
 			radio:      Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true, Gap: 8, Cursor: style.CursorDefault},
 			dot: Style{
 				Width: 16, Height: 16, Radius: 8, NoShrink: true,
-				Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+				Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
 				Hover: &Style{BorderColor: style.Palette.Accent},
 			},
 			dotOn:  Style{Background: style.Palette.Accent, BorderColor: style.Palette.Accent},
@@ -313,7 +313,7 @@ func CheckboxGroup(label string, fn func()) Element {
 		var box Element
 		head.Children(func() {
 			box = c.add(kindBox).baseStyle(Style{
-				Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.Border,
+				Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
 				Background: style.Palette.Background, NoShrink: true,
 			})
 			Text(label)

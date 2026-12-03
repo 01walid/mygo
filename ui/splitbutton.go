@@ -36,7 +36,7 @@ func splitLooksOf() *splitLooks {
 			Disabled: &Style{Opacity: style.Frac(0.45)},
 		}
 		segment := Style{
-			Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6, Padding: style.Pad(4, 12),
+			Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6, Padding: style.Pad(6, 14),
 			Radius: 5, NoWrap: true,
 			Hover:    &Style{Background: style.Palette.SurfaceHover},
 			Pressed:  &Style{Background: style.Palette.SurfacePressed},
@@ -105,7 +105,7 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 		p.Button = c.add(kindBox).baseStyle(segment).Focusable().Role(RoleButton).Label(label)
 		p.Button.Children(func() { Text(label) })
 		c.add(kindBox).baseStyle(line)
-		p.Arrow = c.add(kindBox).baseStyle(segment.With(Style{Padding: style.Pad(4, 8)})).Focusable().Role(RoleButton).
+		p.Arrow = c.add(kindBox).baseStyle(segment.With(Style{Padding: style.Pad(6, 7, 6, 8)})).Focusable().Role(RoleButton).
 			Label(l10n.MoreOptions())
 		p.Arrow.Children(func() { chevron(c, chevronDown) })
 	})

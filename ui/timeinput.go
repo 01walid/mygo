@@ -26,8 +26,8 @@ func timeLooks() *timeLook {
 	return timeLookOf.get(func() timeLook {
 		return timeLook{
 			timeInputStyle: Style{
-				Direction: style.Horizontal, Align: style.Center, AlignSelf: style.Start, Padding: style.Pad(4, 8), MinHeight: 28, NoShrink: true,
-				Radius: 6, Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+				Direction: style.Horizontal, Align: style.Center, AlignSelf: style.Start, Padding: style.Pad(6, 8), MinHeight: 28, NoShrink: true,
+				Radius: 6, Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 				Disabled: &Style{Opacity: style.Frac(0.45)},
 				Invalid:  &Style{BorderColor: style.Palette.Danger},
 			},

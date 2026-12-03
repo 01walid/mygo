@@ -144,7 +144,7 @@ type editor struct {
 var (
 	baseEditorStyle = ui.Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(0), Cursor: style.CursorText, MinHeight: 40}
 	editorStyle     = baseEditorStyle.With(ui.Style{
-		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6,
+		Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6, MinHeight: 120,
 		Focused: &ui.Style{BorderColor: style.Palette.Accent},
 	})
 	rowStyle = ui.Style{Direction: style.Vertical, Align: style.Stretch, Padding: style.Pad(0), Gap: 0}

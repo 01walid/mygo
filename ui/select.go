@@ -22,7 +22,7 @@ func readList[T any, V ListValue[T]](v V) []T {
 
 // selectStyle is the look of a select's button.
 func selectStyle() Style {
-	return buttonStyle.With(Style{Justify: style.Start, MinWidth: 120, Padding: style.Pad(5, 8, 5, 10)})
+	return buttonStyle.With(Style{Justify: style.SpaceBetween, MinWidth: 140})
 }
 
 // Select returns a drop-down choosing one of options into selected: a
@@ -52,8 +52,8 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		}
 	})
 	el.Children(func() {
-		Text(selected).Style(Style{Grow: 1})
-		Text("▾").Style(mutedStyle())
+		Text(selected).Style(Style{NoWrap: true})
+		dropArrow(c)
 	})
 	sel.Popup(func(panel Element) {
 		panel.baseStyle(menuStyle().With(overlayMotion()).With(Style{MinWidth: style.Px(e.n(id).w)}))

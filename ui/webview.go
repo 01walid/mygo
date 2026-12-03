@@ -349,7 +349,10 @@ func (w *webViews) place() {
 		b, clip = posed(b), posed(clip)
 		// On whole pixels, as the hole is.
 		s := e.scale
-		b = Rect{round(b.X*s) / s, round(b.Y*s) / s, round((b.X+b.W)*s)/s - round(b.X*s)/s, round((b.Y+b.H)*s)/s - round(b.Y*s)/s}
+		px := func(r Rect) Rect {
+			return Rect{round(r.X*s) / s, round(r.Y*s) / s, round((r.X+r.W)*s)/s - round(r.X*s)/s, round((r.Y+r.H)*s)/s - round(r.Y*s)/s}
+		}
+		b, clip = px(b), px(clip)
 		p := platform.WebViewPlacement{WebView: n, Frame: rectF(b), Clip: rectF(clip),
 			Width: float64(lw), Height: float64(lh), Opacity: float64(we.opacity)}
 		for i, r := range e.holeRadii(we.id, e.absRect(we.id), s) {

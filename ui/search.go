@@ -22,7 +22,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	input := TextInput(query)
 	ed := input.ed
 	ed.search = true
-	input.baseStyle(inputStyle.With(Style{Padding: style.Pad(5, 26, 5, 28)}))
+	input.baseStyle(inputStyle.With(Style{Padding: style.Pad(6, 26, 6, 28)}))
 	input.Placeholder(l10n.Search())
 	clear := func() {
 		ed.replaceAll("")
