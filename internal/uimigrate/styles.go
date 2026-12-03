@@ -1,0 +1,486 @@
+package uimigrate
+
+import (
+	"go/ast"
+	"go/token"
+	"reflect"
+	"strings"
+)
+
+// styleMethods are the old ui's fluent methods that are fields of
+// ui.Style in 1.0, with what they set: each takes the call's arguments
+// and returns the fields, or nil when it cannot say them (a variadic
+// spread, an unknown count), leaving the call to a TODO.
+var styleMethods = map[string]func(m *migration, args []ast.Expr) []field{}
+
+// field is a field of a ui.Style literal.
+type field struct {
+	name  string
+	value ast.Expr
+}
+
+func init() {
+	length := func(name string) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			return []field{{name, m.length(a[0])}}
+		}
+	}
+	percent := func(name string) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			return []field{{name, m.styleCall("Percent", a[0])}}
+		}
+	}
+	plain := func(name string) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			return []field{{name, a[0]}}
+		}
+	}
+	set := func(fs ...func(m *migration) field) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != 0 {
+				return nil
+			}
+			var out []field
+			for _, f := range fs {
+				out = append(out, f(m))
+			}
+			return out
+		}
+	}
+	value := func(name, v string) func(*migration) field {
+		return func(m *migration) field { return field{name, m.styleValue(v)} }
+	}
+	yes := func(name string) func(*migration) field {
+		return func(*migration) field { return field{name, ast.NewIdent("true")} }
+	}
+	for _, name := range []string{"Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left"} {
+		styleMethods[name] = length(name)
+		styleMethods[name+"Percent"] = percent(name)
+	}
+	for _, name := range []string{"Gap", "Grow", "Background", "BorderColor", "TextColor", "FontSize", "Font", "LineHeight", "LetterSpacing", "MaxLines", "Cursor", "Justify", "AlignSelf", "TextAlign"} {
+		styleMethods[name] = plain(name)
+	}
+	styleMethods["AlignItems"] = plain("Align")
+	styleMethods["Fill"] = set(value("Width", "Fill"), value("Height", "Fill"))
+	styleMethods["FillWidth"] = set(value("Width", "Fill"))
+	styleMethods["FillHeight"] = set(value("Height", "Fill"))
+	styleMethods["Center"] = set(value("Align", "Center"), value("Justify", "Center"))
+	styleMethods["Row"] = set(value("Direction", "Horizontal"))
+	styleMethods["Column"] = set(value("Direction", "Vertical"))
+	styleMethods["Absolute"] = set(value("Position", "Absolute"))
+	styleMethods["Clip"] = set(value("Overflow", "Clip"))
+	styleMethods["Bold"] = set(value("FontWeight", "Bold"))
+	styleMethods["Italic"] = set(yes("Italic"))
+	styleMethods["NoWrap"] = set(yes("NoWrap"))
+	styleMethods["SingleLine"] = set(func(*migration) field { return field{"MaxLines", &ast.BasicLit{Kind: token.INT, Value: "1"}} })
+	styleMethods["Underline"] = set(yes("Underline"))
+	styleMethods["Strikethrough"] = set(yes("Strikethrough"))
+	styleMethods["Size"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 2 {
+			return nil
+		}
+		return []field{{"Width", m.length(a[0])}, {"Height", m.length(a[1])}}
+	}
+	styleMethods["Radius"] = plain("Radius") // one radius; per corner is not in 1.0
+	styleMethods["BorderWidth"] = plain("BorderWidth")
+	styleMethods["Border"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 2 {
+			return nil
+		}
+		return []field{{"BorderWidth", a[0]}, {"BorderColor", a[1]}}
+	}
+	styleMethods["Opacity"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		return []field{{"Opacity", m.styleCall("Frac", a[0])}}
+	}
+	styleMethods["FontWeight"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		if literal(a[0]) {
+			return []field{{"FontWeight", a[0]}}
+		}
+		return []field{{"FontWeight", m.styleCall("Weight", a[0])}}
+	}
+	styleMethods["Shrink"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) == 1 {
+			if lit, ok := a[0].(*ast.BasicLit); ok && (lit.Value == "0" || lit.Value == "0.0") {
+				return []field{{"NoShrink", ast.NewIdent("true")}}
+			}
+		}
+		return nil // shrinking by a factor is not in 1.0
+	}
+	styleMethods["Shadow"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 5 {
+			return nil
+		}
+		lit := &ast.CompositeLit{Type: m.styleValue("Shadow")}
+		for i, name := range []string{"X", "Y", "Blur", "Spread", "Color"} {
+			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
+		}
+		return []field{{"Shadow", lit}}
+	}
+	styleMethods["Padding"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) == 0 || len(a) == 3 || len(a) > 4 {
+			return nil
+		}
+		return []field{{"Padding", m.styleCall("Pad", a...)}}
+	}
+	// One side: the four sides of the padding set so far, with this one.
+	side := func(sides ...int) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != 1 {
+				return nil
+			}
+			return []field{{"Padding", &sidePad{sides: sides, value: a[0]}}}
+		}
+	}
+	styleMethods["PaddingTop"] = side(0)
+	styleMethods["PaddingRight"] = side(1)
+	styleMethods["PaddingBottom"] = side(2)
+	styleMethods["PaddingLeft"] = side(3)
+	styleMethods["PaddingY"] = side(0, 2)
+	styleMethods["PaddingX"] = side(1, 3)
+	// Wrap is handled by styleChain: dropped from texts, which wrap.
+}
+
+// sidePad is a padding of some sides, merged into the padding set
+// before it: a placeholder expression that styleChain replaces.
+type sidePad struct {
+	ast.Expr
+	sides []int
+	value ast.Expr
+}
+
+// lengths are the fields of ui.Style that are a style.Length.
+var lengths = set("Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left")
+
+// zeros rewrites the fields given a zero, which in a 1.0 Style means
+// "not set": a length of 0 is s.Px(0), a zero color s.Transparent, and
+// a number of 0 (a radius, a border's width) cannot be set, which a TODO
+// says. It returns fields unchanged but for those, and an empty but
+// non-nil slice when nothing is left.
+func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
+	if fields == nil {
+		return nil
+	}
+	out := []field{}
+	for _, f := range fields {
+		if isZeroColor(f.value) {
+			f.value = m.styleValue("Transparent")
+		}
+		if lit, ok := f.value.(*ast.BasicLit); ok && (lit.Kind == token.INT || lit.Kind == token.FLOAT) && isZeroLiteral(lit.Value) {
+			if lengths[f.name] {
+				f.value = m.styleCall("Px", f.value)
+			} else {
+				m.todo(call, "a "+f.name+" of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own "+f.name+" stays")
+				continue
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// isZeroLiteral reports whether a number literal is zero.
+func isZeroLiteral(v string) bool {
+	return strings.Trim(strings.TrimPrefix(strings.TrimPrefix(v, "0x"), "0X"), "0._") == ""
+}
+
+// isZeroColor reports whether e is the zero color, ui.Color{} or
+// style.Color{}, which 1.0 reads as not set.
+func isZeroColor(e ast.Expr) bool {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok || len(lit.Elts) != 0 {
+		return false
+	}
+	sel, ok := lit.Type.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Color"
+}
+
+// literal reports whether e is a number literal, as -4 or 0.5.
+func literal(e ast.Expr) bool {
+	if u, ok := e.(*ast.UnaryExpr); ok && (u.Op == token.SUB || u.Op == token.ADD) {
+		e = u.X
+	}
+	lit, ok := e.(*ast.BasicLit)
+	return ok && (lit.Kind == token.INT || lit.Kind == token.FLOAT)
+}
+
+// length is a style.Length of the old ui's float32: a number literal
+// converts, an expression goes through s.Px.
+func (m *migration) length(e ast.Expr) ast.Expr {
+	if literal(e) {
+		return e
+	}
+	return m.styleCall("Px", e)
+}
+
+func (m *migration) styleValue(name string) ast.Expr {
+	return &ast.SelectorExpr{X: ast.NewIdent(m.styleName()), Sel: ast.NewIdent(name)}
+}
+
+func (m *migration) styleCall(name string, args ...ast.Expr) ast.Expr {
+	return &ast.CallExpr{Fun: m.styleValue(name), Args: args}
+}
+
+// styleChain turns a fluent style method at the end of a chain of calls
+// rooted at ui into a field of the chain's ui.Style literal, made by the
+// first style method and merged into by the others.
+func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || m.isUI(sel, "") || m.rootName(sel.X) == "" {
+		// Not a chain from a constructor: an element kept in a
+		// variable is styled once, where it is made.
+		return call
+	}
+	name := sel.Sel.Name
+	// SplitElement's Gap is a method of its own; elsewhere Gap is a field.
+	if uiMethods[name] && (name != "Gap" || strings.HasPrefix(m.rootName(sel.X), "Split")) {
+		return call
+	}
+	if name == "Wrap" && len(call.Args) == 0 && m.textRoot(sel.X) {
+		return sel.X // texts wrap in 1.0
+	}
+	if name == "PassThrough" && len(call.Args) == 0 {
+		sel.Sel = &ast.Ident{Name: "IgnoreInput", NamePos: sel.Sel.Pos()}
+		call.Args = []ast.Expr{ast.NewIdent("true")}
+		return call
+	}
+	conv, ok := styleMethods[name]
+	if !ok || call.Ellipsis.IsValid() {
+		return call
+	}
+	fields := m.zeros(call, conv(m, call.Args))
+	if fields == nil {
+		return call
+	}
+	if len(fields) == 0 {
+		return sel.X
+	}
+	// The style made earlier in the chain, if any.
+	for x := sel.X; ; {
+		c, ok := x.(*ast.CallExpr)
+		if !ok {
+			break
+		}
+		s, ok := c.Fun.(*ast.SelectorExpr)
+		if !ok || m.isUI(s, "") {
+			break
+		}
+		if s.Sel.Name == "Style" && len(c.Args) == 1 {
+			if lit, ok := c.Args[0].(*ast.CompositeLit); ok && m.made[lit] {
+				m.merge(lit, fields)
+				place(lit, lit.Lbrace)
+				lit.Rbrace, c.Rparen = call.Rparen, call.Rparen
+				return sel.X
+			}
+		}
+		x = s.X
+	}
+	lit := &ast.CompositeLit{Type: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("Style")}}
+	m.made[lit] = true
+	m.merge(lit, fields)
+	at := sel.Sel.Pos()
+	out := &ast.CallExpr{
+		Fun:    &ast.SelectorExpr{X: sel.X, Sel: &ast.Ident{Name: "Style", NamePos: at}},
+		Lparen: at, Args: []ast.Expr{lit}, Rparen: call.Rparen,
+	}
+	place(lit, at)
+	lit.Rbrace = call.Rparen
+	return out
+}
+
+// place gives the nodes made for the migration, which have no position,
+// the position at, where what they replace was: the printer keeps them
+// on its line, with the comments around it where they were.
+func place(n ast.Node, at token.Pos) {
+	placeValue(reflect.ValueOf(n), at)
+}
+
+var posType = reflect.TypeOf(token.NoPos)
+
+func placeValue(v reflect.Value, at token.Pos) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return
+		}
+		if _, ok := v.Interface().(*ast.Object); ok {
+			return
+		}
+		placeValue(v.Elem(), at)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			f := v.Field(i)
+			if !f.CanSet() {
+				continue
+			}
+			if f.Type() == posType {
+				// An Ellipsis's position is what makes a call variadic.
+				if f.Int() == 0 && v.Type().Field(i).Name != "Ellipsis" {
+					f.SetInt(int64(at))
+				}
+				continue
+			}
+			placeValue(f, at)
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			placeValue(v.Index(i), at)
+		}
+	}
+}
+
+// textRoot reports whether a chain starts with ui.Text or ui.Textf.
+func (m *migration) textRoot(e ast.Expr) bool {
+	name := m.rootName(e)
+	return name == "Text" || name == "Textf"
+}
+
+// rootName is the name of what a chain of calls starts with: a function
+// of ui, a function of the package returning an element, or a context's
+// Root; "" when it starts elsewhere.
+func (m *migration) rootName(e ast.Expr) string {
+	for {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return ""
+		}
+		fun := call.Fun
+		if ix, ok := fun.(*ast.IndexExpr); ok {
+			fun = ix.X
+		}
+		if m.isUI(fun, "") {
+			return fun.(*ast.SelectorExpr).Sel.Name
+		}
+		switch f := fun.(type) {
+		case *ast.Ident:
+			if m.facts.elements[f.Name] {
+				return f.Name
+			}
+			return ""
+		case *ast.SelectorExpr:
+			if f.Sel.Name == "Root" && len(call.Args) == 0 && (m.isContext(f.X) || m.isCurrent(f.X)) {
+				return "Root"
+			}
+			if m.facts.elements[f.Sel.Name] {
+				if _, ok := f.X.(*ast.CallExpr); !ok {
+					return f.Sel.Name // a method of the package
+				}
+			}
+			e = f.X
+		default:
+			return ""
+		}
+	}
+}
+
+// merge sets fields of lit, each over the one set before it.
+func (m *migration) merge(lit *ast.CompositeLit, fields []field) {
+	for _, f := range fields {
+		at := -1
+		for i, elt := range lit.Elts {
+			if kv := elt.(*ast.KeyValueExpr); kv.Key.(*ast.Ident).Name == f.name {
+				at = i
+			}
+		}
+		v := f.value
+		if sp, ok := v.(*sidePad); ok {
+			sides := [4]ast.Expr{zero(), zero(), zero(), zero()}
+			if at >= 0 {
+				if prev, ok := lit.Elts[at].(*ast.KeyValueExpr).Value.(*ast.CallExpr); ok {
+					switch a := prev.Args; len(a) {
+					case 1:
+						sides = [4]ast.Expr{a[0], a[0], a[0], a[0]}
+					case 2:
+						sides = [4]ast.Expr{a[0], a[1], a[0], a[1]}
+					case 4:
+						sides = [4]ast.Expr{a[0], a[1], a[2], a[3]}
+					}
+				}
+			}
+			for _, i := range sp.sides {
+				sides[i] = sp.value
+			}
+			v = m.styleCall("Pad", sides[:]...)
+		}
+		kv := &ast.KeyValueExpr{Key: ast.NewIdent(f.name), Value: v}
+		if at >= 0 {
+			lit.Elts[at] = kv
+		} else {
+			lit.Elts = append(lit.Elts, kv)
+		}
+	}
+}
+
+func zero() ast.Expr { return &ast.BasicLit{Kind: token.INT, Value: "0"} }
+
+// replace walks n and replaces each expression with what fn returns of
+// it, its own expressions replaced first.
+func replace(n ast.Node, fn func(ast.Expr) ast.Expr) {
+	replaceValue(reflect.ValueOf(n), fn)
+}
+
+var exprType = reflect.TypeOf((*ast.Expr)(nil)).Elem()
+
+func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			return
+		}
+		if _, ok := v.Interface().(*ast.Object); ok {
+			return
+		}
+		if _, ok := v.Interface().(*ast.Scope); ok {
+			return
+		}
+		replaceValue(v.Elem(), fn)
+	case reflect.Interface:
+		if v.IsNil() {
+			return
+		}
+		replaceValue(v.Elem(), fn)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			f := v.Field(i)
+			if !f.CanSet() {
+				continue
+			}
+			if f.Type() == exprType {
+				if f.IsNil() {
+					continue
+				}
+				replaceValue(f, fn)
+				f.Set(reflect.ValueOf(fn(f.Interface().(ast.Expr))))
+				continue
+			}
+			replaceValue(f, fn)
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			e := v.Index(i)
+			if e.Type() == exprType {
+				if e.IsNil() {
+					continue
+				}
+				replaceValue(e, fn)
+				e.Set(reflect.ValueOf(fn(e.Interface().(ast.Expr))))
+				continue
+			}
+			replaceValue(e, fn)
+		}
+	}
+}
