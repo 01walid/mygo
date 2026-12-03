@@ -186,6 +186,9 @@ type nodeExt struct {
 	// (Element.TooltipTruncated).
 	desc   string
 	tipCut bool
+	// textCut is how its text is cut and spaced beyond its style
+	// (Element.TruncateMiddle, TruncateStart, PreserveSpaces).
+	textCut uint8
 	// virt lays out the children of a flagVirtual node.
 	virt virtualLayout
 	// What assistive technology reads of a row of a collection: its

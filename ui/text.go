@@ -324,6 +324,8 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		if x.inline != nil {
 			p.Text, p.Spans = x.inline.text, x.inline.spans
 		}
+		p.TruncateMiddle, p.TruncateStart = x.textCut&cutMiddle != 0, x.textCut&cutStart != 0
+		p.KeepSpaces = x.textCut&keepSpaces != 0
 	}
 	if width < inf {
 		p.Width = width
