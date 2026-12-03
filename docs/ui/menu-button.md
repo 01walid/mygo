@@ -79,6 +79,42 @@ and return focus to the button.
 Pressing the button, moving to an item and releasing chooses the item in
 one gesture, as the system's menu buttons do.
 
+### Placement, opening and styling
+
+`ui.PopoverMenuButtonOptions`, after the build function, place the menu
+elsewhere, let the app open and close it, and style it. `Placement` places
+the menu as a [popover](popover.md#placement-and-style)'s panel is placed:
+`Align: s.End` lines it up with the button's end, for a ⋯ button at the
+window's end, `Side: ui.SideTop` puts it above, and `Side: ui.SideRight`
+after it. It still goes to the other side where the window has no room.
+`Open`, a `*ui.Signal[bool]`, is whether the menu shows: the button sets
+it as the user opens and closes the menu, and the app sets it to open the
+menu, or to close it, as when what it acts on goes away in the
+background. A menu the app opens takes the focus, with no item
+highlighted, and gives it back as it closes; a disabled button opens none
+and sets `Open` back to false. A window shows one drawn menu at a time:
+another opening closes it.
+
+`Panel` styles the menu's panel, and each submenu's, over the theme's
+look, as `Menu.Style` does, for a menu that wears an app's own surface;
+`Item` styles the row of each item, under the highlight:
+
+```go
+moreOpen := ui.NewSignal(false)
+
+ui.Button("").Label("More").Children(func() {
+	ui.Icon(dotsIcon)
+}).PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
+	Placement: ui.Placement{Align: s.End},
+	Open:      moreOpen,
+	Panel:     ui.Style{Background: s.Hex("#1f2937"), Radius: 12},
+	Item:      ui.Style{Padding: s.Pad(2, 8), Radius: 6},
+})
+
+// Later, on an event from elsewhere:
+moreOpen.Set(false)
+```
+
 ### Headless
 
 `ui.MenuBase(open)` is a menu button without a look: its `Trigger` opens
@@ -110,8 +146,6 @@ first item; Left and Escape close it, the focus back on its item, and
 choosing one of its items closes every menu. The pointer crossing the
 menu's other items as it heads for the submenu keeps it open, as macOS's
 menus do.
-
-`PopoverMenuButtonOptions` is not yet in MyGo 1.0.
 
 ## Testing
 
