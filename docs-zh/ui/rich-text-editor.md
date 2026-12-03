@@ -119,7 +119,7 @@ doc.Edit(func(e *richtext.Edit) {
 - `OnLinkCommand func()`：处理 ⌘K / Ctrl+K（如打开链接浮层）；
 - `TagStyle func(tag string) ui.Style`：为带 `Tag` 的文本段设置样式；
 - `Theme *richtext.Theme`：自定义颜色、标题、列表、代码、表格和间距；
-- `Menu func(m *ui.Menu)`：替换默认的上下文菜单；
+- `Menu func(m *ui.Menu)`：替换默认的上下文菜单。在选区之外右击会先把光标放到点击处，编辑器获得焦点，于是菜单的命令作用在那里；
 - `OnCommand func(name string) bool`：拦截“编辑”和“格式”菜单命令（如 `"paste"`、`"copy"`、`"bold"`）；返回 true 表示接管该命令；
 - `OnKey func(key ui.Key, mods ui.Modifiers) bool`：在编辑器处理按键之前拦截它们（如补全弹出框的方向键、Enter 和 Escape）；
 - `HideMarker func(style richtext.ParagraphStyle) bool`：不绘制列表标记，但保留其空间和单击目标；
@@ -195,6 +195,7 @@ richtext.Editor(doc, richtext.EditorOptions{
 
 - `doc.VisibleParagraphs()` 返回 `[]richtext.ParagraphBox`（`Index`、`Start`、`Top`、`Height`，以 DIP 为单位，相对于编辑器顶部），用于在编辑器旁对齐页边或装订线。
 - `doc.CaretRect()` 返回 `(ui.Rect, bool)`，即光标相对于编辑器的方框，可用于锚定补全弹出框（`/` 或 `@`）。
+- 编辑器拥有键盘焦点时，光标所在的行在其上方段落改变高度（块变高、`Space` 留出空间、应用插入段落）时保持不动：移动的是它上方的文本，就像浏览器让获得焦点的元素保持原位一样。滚动到顶部时，或没有键盘焦点时，视口顶部保持不动。
 - `doc.ScrollToParagraph(i, align)` 把段落 `i` 滚动到 `s.Start`、`s.Center`、`s.End` 或 `0`（最近）的位置，不移动光标。
 - `doc.ScrollBy(dy)` 把编辑器滚动 `dy` 个 DIP，最远到文本的尽头，并报告是否移动了：应用在文本上拖动自己的东西时，在靠近边缘处滚动它。
 - `doc.ContentHeight()` 返回 `(float32, bool)`，即文本连同其周围空间的高度，用于让编辑器与文本等高：
@@ -227,7 +228,7 @@ doc.InsertAttachment(&richtext.Attachment{Image: photo, Name: "Beach", Width: 24
 
 设置 `Draw func(p *ui.Painter, r ui.Rect)` 可绘制自定义的行内标签（如 [`examples/notes`](../../examples/notes) 所做的那样）。
 
-设置 `Element func(width float32) ui.Element` 可把单独占据一个段落的附件渲染为可交互的块元素（如卡片或图表）。元素在其段落位于视口中时创建；Enter 或 Tab 把焦点移入其中，Escape 把焦点交还给文本：
+设置 `Element func(width float32) ui.Element` 可把单独占据一个段落的附件渲染为可交互的块元素（如卡片或图表）。元素在其段落位于视口中时创建，传入文本的宽度，第一次布局时也是如此；Enter 或 Tab 把焦点移入其中，Escape 把焦点交还给文本：
 
 ```go
 card := &richtext.Attachment{
@@ -252,6 +253,10 @@ video := &richtext.Attachment{
 	Element:   func(width float32) ui.Element { return player(width) },
 }
 ```
+
+## 输入法
+
+编辑器像 NSTextView 一样，是系统输入法在其整段文本上的客户端：输入法可以读取其中任意范围，在跨越多个段落的选区处组合输入，在任意位置标记和替换范围（如重新转换和手机的自动更正），并按所查询范围的方框放置候选窗口。组合中的文本以当前输入属性显示在光标处并带下划线，提交之前不在文本中；被它替换的选区和提交是同一步撤销。屏幕键盘可以移动选区，就像按住 iOS 空格键时那样。焦点离开时，组合中的文本按原样提交。
 
 ## 复制、粘贴和 Markdown
 
