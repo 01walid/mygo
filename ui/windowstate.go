@@ -120,20 +120,22 @@ func (c *Context) WindowHidden() Reader[bool] {
 	h, ok := e.host.(windowStateHost)
 	s := reactive.NewSignal(ok && h.occluded())
 	e.hiddenSig = s
-	// What the system says, read as the window hides or shows and as the
-	// keyboard leaves or comes to it: ordered out by Window.Hide, it
-	// resigns key already out of sight, and AppKit may tell its occlusion
-	// no more.
+	// As the surface tells the window hides and shows; and as the keyboard
+	// leaves it out of sight, as a window ordered out by Window.Hide does
+	// on macOS, where AppKit may tell its occlusion no more, or comes to
+	// it, which shows it.
 	e.watch(func(ev *platform.SurfaceEvent) {
+		var hidden bool
 		switch ev.Kind {
-		case platform.SurfaceHidden, platform.SurfaceShown, platform.SurfaceBlur, platform.SurfaceFocus:
+		case platform.SurfaceHidden, platform.SurfaceShown:
+			hidden = ev.Kind == platform.SurfaceHidden
+		case platform.SurfaceBlur:
+			if !ok || !h.occluded() {
+				return
+			}
+			hidden = true
+		case platform.SurfaceFocus:
 		default:
-			return
-		}
-		hidden := ev.Kind == platform.SurfaceHidden
-		if ok {
-			hidden = h.occluded()
-		} else if ev.Kind != platform.SurfaceShown && !hidden {
 			return
 		}
 		e.handle(func() { s.Set(hidden) })
