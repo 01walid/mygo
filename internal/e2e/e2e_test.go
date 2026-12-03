@@ -3615,7 +3615,6 @@ func TestContentWindowAccessibility(t *testing.T) {
 	if accessPerform(w, "Settings", "press", "") {
 		t.Error("a text could be pressed")
 	}
-	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text, increment)")
 	accessPerform(w, "Name", "value", "Grace")
 	eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
 	accessPerform(w, "Volume", "increment", "")
@@ -3629,14 +3628,68 @@ func TestContentWindowAccessibility(t *testing.T) {
 // transparent, over it: assistive technology finds the button and presses
 // it through the platform's bridge, and a click on it is the row's (#926).
 func TestContentWindowIgnoreInput(t *testing.T) {
-	t.Skip("1.0: needs Element.IgnoreInput (an element the pointer passes through)")
+	var frames atomic.Int32
+	var rowClicks, deletes atomic.Int32
+	view := func() {
+		ui.Row().Style(ui.Style{Width: 300, Height: 40}).Label("Session").Draw(countFrames(&frames)).
+			OnClick(func() { rowClicks.Add(1) }).Children(func() {
+			ui.Button("Delete").Style(ui.Style{Width: 100, Height: 40, Opacity: style.Frac(0)}).IgnoreInput(true).
+				OnClick(func() { deletes.Add(1) })
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Ignore input", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := accessibility(w); !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
+	eventually(t, "the button in the tree", func() bool {
+		nodes, _ := accessibility(w)
+		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleButton && n.label == "Delete" })
+	})
+	if !accessPerform(w, "Delete", "press", "") {
+		t.Fatal("cannot press the button ignoring input")
+	}
+	eventually(t, "the press", func() bool { return deletes.Load() == 1 && rowClicks.Load() == 0 })
+	if click(w, 50, 20) {
+		eventually(t, "the click on the row", func() bool { return rowClicks.Load() == 1 })
+		if d := deletes.Load(); d != 1 {
+			t.Errorf("the click went to the button ignoring input: %d deletes", d)
+		}
+	}
 }
 
 // TestContentWindowAccessHidden shows a card behind the front one, hidden
 // from assistive technology: the platform's tree has the front card's
 // button but not the one behind, which a click still presses (#1093).
 func TestContentWindowAccessHidden(t *testing.T) {
-	t.Skip("1.0: needs Element.AccessHidden (a part hidden from assistive technology alone)")
+	var frames, backs atomic.Int32
+	view := func() {
+		ui.Column().Draw(countFrames(&frames)).Children(func() {
+			ui.Button("Front").Style(ui.Style{Width: 100, Height: 40})
+			ui.Column().AccessHidden(true).Children(func() {
+				ui.Button("Behind").Style(ui.Style{Width: 100, Height: 40}).OnClick(func() { backs.Add(1) })
+			})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Access hidden", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := accessibility(w); !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
+	var nodes []accessNode
+	eventually(t, "the front button in the tree", func() bool {
+		nodes, _ = accessibility(w)
+		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleButton && n.label == "Front" })
+	})
+	if slices.ContainsFunc(nodes, func(n accessNode) bool { return n.label == "Behind" }) {
+		t.Errorf("the button hidden from assistive technology is in the tree: %v", nodes)
+	}
+	if accessPerform(w, "Behind", "press", "") {
+		t.Error("assistive technology pressed the hidden button")
+	}
+	if click(w, 50, 60) {
+		eventually(t, "the click on the hidden button", func() bool { return backs.Load() == 1 })
+	}
 }
 
 // TestContentWindowObserved resizes a window of native UI and acts on its
@@ -3672,7 +3725,6 @@ func TestContentWindowObserved(t *testing.T) {
 	before := frames.Load()
 	w.SetSize(500, 400)
 	eventually(t, "a frame at the new size", func() bool { return frames.Load() > before })
-	t.Skip("1.0: needs assistive technology's actions beyond press and focus (set a value, insert text)")
 	if !accessPerform(w, "Name", "value", "Grace") {
 		t.Fatal("cannot set the text field's value")
 	}
@@ -4042,7 +4094,57 @@ func TestContentWindow(t *testing.T) {
 // screen shows the material where the view draws nothing, beside its
 // opaque pane, not black. Without a material, the view is told so.
 func TestContentWindowVibrancy(t *testing.T) {
-	t.Skip("1.0: needs Context.Vibrancy (the view told whether the window's material shows)")
+	var frames atomic.Int32
+	var shows atomic.Bool
+	view := func() {
+		c := ui.Current()
+		vibrant := c.Vibrancy()
+		ui.Effect(func() { shows.Store(vibrant.Get()) })
+		c.Root().Style(func() ui.Style {
+			if vibrant.Get() {
+				return ui.Style{Background: style.Transparent}
+			}
+			return ui.Style{}
+		})
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+			ui.Box().Style(ui.Style{Width: 200})
+			ui.Box().Style(ui.Style{Grow: 1, Background: style.RGB(255, 0, 0)})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Vibrancy: mygo.VibrancyMica, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	noRedirect, _, onWindows := composition(w)
+	want := runtime.GOOS == "darwin" || onWindows && noRedirect
+	eventually(t, fmt.Sprintf("the view told the material shows: %v", want), func() bool { return shows.Load() == want })
+
+	if onWindows && noRedirect {
+		red := func(x float64) bool {
+			r, g, b, _ := screenColor(w, x, 150)
+			return r > 200 && g < 60 && b < 60
+		}
+		readable := false
+		for deadline := time.Now().Add(3 * time.Second); !readable && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			readable = red(300)
+		}
+		if readable {
+			if r, g, b, _ := screenColor(w, 100, 150); int(r)+int(g)+int(b) < 24 {
+				t.Errorf("the screen shows %d, %d, %d beside the pane, not the material", r, g, b)
+			}
+			// As the window changes size, its frames show as drawn, not
+			// magnified: the pane still starts 200 DIPs in. Only until the
+			// renderer settles, a second after, would they show otherwise.
+			w.SetSize(440, 320)
+			resized := time.Now()
+			if !red(215) && time.Since(resized) < 500*time.Millisecond {
+				t.Error("once the window grew, the screen shows the pane magnified")
+			}
+		} else {
+			t.Log("the screen does not show the window's pane: not reading the material")
+		}
+	}
+
+	w.SetVibrancy(mygo.VibrancyNone)
+	eventually(t, "the view told no material shows", func() bool { return !shows.Load() })
 }
 
 // TestContentWindowTransparent shows a transparent window of native UI over

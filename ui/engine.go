@@ -34,6 +34,25 @@ type engine struct {
 	// the appearance with, when the app set them (SetThemes).
 	themeSet bool
 	themes   [2]*Theme
+	// lit is the theme the app set or the appearance chose, which theme
+	// is unless the window is not drawn active (inactive), when theme is
+	// its copy in its InactiveAccent, dim.
+	lit, dim *Theme
+	dimOf    *Theme
+	inactive bool
+	// follows is the default theme the window follows the desktop's
+	// preferences with, made from from for prefs.
+	follows struct {
+		from, to *Theme
+		prefs    Preferences
+	}
+	// activeSig, hiddenSig and regionSig are the signals of
+	// Context.WindowActive, WindowHidden and Region, nil until a view
+	// asks (windowstate.go).
+	activeSig, hiddenSig, regionSig any
+	// regionChanged reads the user's regional formats again, once a view
+	// asked for them (Region).
+	regionChanged func()
 
 	width, height, scale float32
 	// laidW and laidH are the size the root was last laid out at.
@@ -276,6 +295,7 @@ func newEngine(h host) *engine {
 		prev:   &scene.Scene{},
 		scale:  1,
 	}
+	e.lit = e.theme
 	// Id 0 is no node.
 	e.nodes = append(e.nodes, node{})
 	e.texts = append(e.texts, "")
@@ -419,8 +439,11 @@ type devTools interface {
 	forced(id nodeID) uint8
 }
 
-// setTheme changes the theme the window shows.
+// setTheme changes the theme the window shows: t, or in a window not
+// drawn active the copy of it in its InactiveAccent (drawnTheme).
 func (e *engine) setTheme(t *Theme) {
+	e.lit = t
+	t = e.drawnTheme(t)
 	if t == e.theme {
 		return
 	}
@@ -520,7 +543,12 @@ func (e *engine) handle(fn func()) {
 }
 
 // Theme returns the window's theme.
-func (c *Context) Theme() *Theme { return c.e.theme }
+func (c *Context) Theme() *Theme {
+	if c.e.lit != nil {
+		return c.e.lit
+	}
+	return c.e.theme
+}
 
 // SetTheme sets the window's theme, which then no longer follows the
 // system's appearance; nil follows it again.

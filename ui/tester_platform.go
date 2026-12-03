@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/i18n"
 	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -29,6 +30,9 @@ type testPlatform struct {
 	glass          bool
 	material       bool
 	glassPlaced    []platform.GlassPlacement
+	// hidden and region are what SetWindowHidden and SetRegion set.
+	hidden bool
+	region i18n.Region
 }
 
 // DraggedData is a drag of data an element started (Element.DragData),

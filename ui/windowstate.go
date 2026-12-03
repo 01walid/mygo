@@ -1,0 +1,179 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
+)
+
+// WindowActive reports whether the window is drawn as active: the window
+// the user's input goes to, as native apps draw it, while it or one of its
+// flyouts has the keyboard (and always as mygo.Window.SetActiveAppearance
+// keeps it). It is read as a signal is, and changes as the window does.
+// The built-in widgets fade their accent to the theme's InactiveAccent in
+// a window that is not, as AppKit's turn gray; a view of its own shows
+// which window has the user's input with it:
+//
+//	active := c.WindowActive()
+//	ui.Text("●").Style(func() ui.Style {
+//		if active.Get() {
+//			return ui.Style{TextColor: s.Palette.Accent}
+//		}
+//		return ui.Style{TextColor: s.Palette.TextMuted}
+//	})
+func (c *Context) WindowActive() Reader[bool] {
+	e := c.e
+	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
+		return a
+	}
+	a := reactive.NewSignal(!e.inactive)
+	e.activeSig = a
+	return a
+}
+
+// setActive draws the window active or not: the theme in its accent or in
+// its InactiveAccent, and WindowActive's signal.
+func (e *engine) setActive(on bool) {
+	if e.inactive == !on {
+		return
+	}
+	e.inactive = !on
+	if e.lit != nil {
+		e.setTheme(e.lit)
+	}
+	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
+		e.handle(func() { a.Set(on) })
+	}
+}
+
+// drawnTheme returns the theme the window draws t as: t while it is drawn
+// active, else its copy with the accent faded to InactiveAccent.
+func (e *engine) drawnTheme(t *Theme) *Theme {
+	if !e.inactive || !t.InactiveAccent.IsSet() {
+		return t
+	}
+	if e.dim != nil && e.dimOf == t {
+		return e.dim
+	}
+	d := *t
+	a := t.Resolve(t.InactiveAccent)
+	d.Accent, d.AccentHover, d.AccentPressed = a, a, a
+	d.Selection = withAlpha(a, t.Resolve(t.Selection).A)
+	e.dim, e.dimOf = &d, t
+	return &d
+}
+
+// withAlpha returns c with the alpha a.
+func withAlpha(c style.Color, a uint8) style.Color {
+	c.A = a
+	return c
+}
+
+// WindowHidden reports whether nothing of the window shows on screen, as
+// the web's document.hidden: it is minimized, hidden, on another space or
+// desktop, or covered by other windows, as far as the system tells. It is
+// read as a signal is, and changes as the window hides and shows, frames
+// or not: a minimized window draws none. A view that shows a clock, a
+// price or what plays stops working while it is hidden, and refreshes as
+// it shows again:
+//
+//	hidden := c.WindowHidden()
+//	ui.Effect(func() { ticker.SetPaused(hidden.Get()) })
+func (c *Context) WindowHidden() Reader[bool] {
+	e := c.e
+	if s, ok := e.hiddenSig.(*reactive.Signal[bool]); ok {
+		return s
+	}
+	h, ok := e.host.(windowStateHost)
+	s := reactive.NewSignal(ok && h.occluded())
+	e.hiddenSig = s
+	tell := func(ev platform.SurfaceEvent) bool {
+		e.handle(func() { s.Set(ev.Kind == platform.SurfaceHidden) })
+		return false
+	}
+	e.on(platform.SurfaceHidden, tell)
+	e.on(platform.SurfaceShown, tell)
+	return s
+}
+
+// Region returns the user's regional formats (mygo.App.Region): the
+// locale of the formats, the first day of the week and the hour cycle,
+// which dates and times follow. It is read as a signal is, and changes as
+// the system's settings do.
+func (c *Context) Region() Reader[i18n.Region] {
+	e := c.e
+	if r, ok := e.regionSig.(*reactive.Signal[i18n.Region]); ok {
+		return r
+	}
+	h, ok := e.host.(windowStateHost)
+	var now i18n.Region
+	if ok {
+		now = h.region()
+	}
+	r := reactive.NewSignal(now)
+	e.regionSig = r
+	if ok {
+		e.regionChanged = func() { e.handle(func() { r.Set(h.region()) }) }
+	}
+	return r
+}
+
+// windowStateHost is the side of a window's host that tells whether
+// nothing of the window shows, and the user's regional formats.
+type windowStateHost interface {
+	occluded() bool
+	region() i18n.Region
+}
+
+// occluded reports whether nothing of the window shows: never before its
+// first frame reached the surface.
+func (h *windowHost) occluded() bool {
+	if !h.shown {
+		return false
+	}
+	s, ok := h.conn.Surface.(platform.OccludableSurface)
+	return ok && s.Occluded()
+}
+
+func (h *windowHost) region() i18n.Region {
+	if h.conn.Region == nil {
+		return i18n.Region{}
+	}
+	return h.conn.Region()
+}
+
+// activeChanged draws the window active or not, as the system says.
+func (h *windowHost) activeChanged() {
+	h.e.setActive(h.conn.Active == nil || h.conn.Active())
+}
+
+func (h *testHost) occluded() bool      { return h.plat.hidden }
+func (h *testHost) region() i18n.Region { return h.plat.region }
+
+// SetWindowActive draws the window active or not, as the system does as
+// the keyboard goes to it and leaves it (Context.WindowActive).
+func (t *Tester) SetWindowActive(on bool) {
+	t.e.setActive(on)
+	t.Frame()
+}
+
+// SetWindowHidden hides the window or shows it again, as a window is
+// minimized or covered (Context.WindowHidden).
+func (t *Tester) SetWindowHidden(hidden bool) {
+	t.h.plat.hidden = hidden
+	k := platform.SurfaceShown
+	if hidden {
+		k = platform.SurfaceHidden
+	}
+	t.send(platform.SurfaceEvent{Kind: k})
+}
+
+// SetRegion sets the user's regional formats (Context.Region).
+func (t *Tester) SetRegion(r i18n.Region) {
+	t.h.plat.region = r
+	if fn := t.e.regionChanged; fn != nil {
+		fn()
+	}
+	t.Frame()
+}

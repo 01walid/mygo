@@ -405,18 +405,20 @@ func TestPagesLocale(t *testing.T) {
 }
 
 // TestContentLocale checks that native UI follows the language the app
-// shows, painting again as it changes. (The region of the user, which the
-// old Context.Region told, waits for 1.0: the test skips there.)
+// shows, painting again as it changes, and the user's region.
 func TestContentLocale(t *testing.T) {
 	localeTest(t, []string{"en", "ja"}, "en-US")
 	var locale string
+	var region i18n.Region
 	frames := 0
 	_, _, s := contentWindow(t, func() {
 		c := ui.Current()
 		ui.Text("直").Draw(func(*ui.Painter, ui.Rect) { locale, frames = c.Locale(), frames+1 })
+		r := c.Region()
+		ui.Effect(func() { region = r.Get() })
 	})
-	if locale != "en" {
-		t.Errorf("the view sees %q", locale)
+	if locale != "en" || region.Locale != "en-US" {
+		t.Errorf("the view sees %q %+v", locale, region)
 	}
 	before := frames
 	App.SetLocale("ja")
@@ -424,7 +426,11 @@ func TestContentLocale(t *testing.T) {
 	if locale != "ja" || frames == before {
 		t.Errorf("after SetLocale(ja) the view sees %q in %d frames", locale, frames-before)
 	}
-	t.Skip("1.0: needs Context.Region (the user's regional settings)")
+	fb.SetSystemRegion(platform.Region{Locale: "ja_JP", FirstWeekday: 0, HourCycle: 24})
+	frame(s)
+	if region.Locale != "ja-JP" || region.HourCycle != 24 {
+		t.Errorf("after the region changed the view sees %+v", region)
+	}
 }
 
 func TestMenuRelabel(t *testing.T) {

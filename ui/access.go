@@ -158,7 +158,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.Label = e.texts[id]
 				}
 			}
-			if n.flags&flagFocusable != 0 {
+			if n.flags&flagFocusable != 0 && n.flags&flagDisabled == 0 && !e.inert(id) {
 				an.States |= platform.AccessFocusable
 			}
 			if n.flags&flagDisabled != 0 || disabled {

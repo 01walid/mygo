@@ -30,9 +30,14 @@ type Theme struct {
 	AccentHover   style.Color
 	AccentPressed style.Color
 	AccentText    style.Color
-	Danger        style.Color
-	Warning       style.Color
-	Success       style.Color
+	// InactiveAccent is what the accent fades to in a window not drawn
+	// active (Context.WindowActive), as AppKit's controls turn gray:
+	// checked boxes, filled bars and primary buttons, their hover and
+	// press, and selections. The zero color keeps the accent.
+	InactiveAccent style.Color
+	Danger         style.Color
+	Warning        style.Color
+	Success        style.Color
 	// Selection highlights selected text, Focus rings the control with the
 	// keyboard focus.
 	Selection style.Color
@@ -114,6 +119,7 @@ func LightTheme() *Theme {
 		AccentHover:    style.Hex("#1d4ed8"),
 		AccentPressed:  style.Hex("#1e40af"),
 		AccentText:     style.Hex("#ffffff"),
+		InactiveAccent: style.Hex("#a1a1aa"),
 		Danger:         style.Hex("#dc2626"),
 		Warning:        style.Hex("#d97706"),
 		Success:        style.Hex("#16a34a"),
@@ -140,6 +146,7 @@ func DarkTheme() *Theme {
 		AccentHover:    style.Hex("#60a5fa"),
 		AccentPressed:  style.Hex("#2563eb"),
 		AccentText:     style.Hex("#ffffff"),
+		InactiveAccent: style.Hex("#71717a"),
 		Danger:         style.Hex("#ef4444"),
 		Warning:        style.Hex("#f59e0b"),
 		Success:        style.Hex("#22c55e"),
@@ -149,4 +156,60 @@ func DarkTheme() *Theme {
 		Radius:         6,
 		FontSize:       defaultFontSize(),
 	}
+}
+
+// WithAccent returns a copy of the theme in the accent a, as the default
+// themes take the desktop's: AccentHover, AccentPressed, Selection and
+// Focus are shades of a for the theme's appearance, lighter in the dark,
+// and AccentText is white, or near black on an accent as light as
+// yellow. An unset a keeps the theme's accent.
+//
+//	c.SetTheme(ui.DarkTheme().WithAccent(c.Preferences().Accent))
+func (t *Theme) WithAccent(a style.Color) *Theme {
+	u := *t
+	if a.IsSet() {
+		u.setAccent(t.Resolve(a))
+	}
+	return &u
+}
+
+// setAccent sets the accent a and its shades.
+func (t *Theme) setAccent(a style.Color) {
+	a.A = 255
+	black, white := style.RGB(0, 0, 0), style.RGB(255, 255, 255)
+	t.Accent = a
+	if t.Dark {
+		t.AccentHover, t.AccentPressed = a.Mix(white, 0.2), a.Mix(black, 0.15)
+		t.Selection, t.Focus = a.Alpha(0.4), a.Mix(white, 0.2).Alpha(0.6)
+	} else {
+		t.AccentHover, t.AccentPressed = a.Mix(black, 0.12), a.Mix(black, 0.25)
+		t.Selection, t.Focus = a.Alpha(0.25), a.Alpha(0.55)
+	}
+	// Text on the accent is near black where white would not stand out,
+	// as on yellow.
+	t.AccentText = white
+	if l := (299*int(a.R) + 587*int(a.G) + 114*int(a.B)) / 1000; l > 165 {
+		t.AccentText = style.RGB(24, 24, 27)
+	}
+}
+
+// WithPreferences returns a copy of the theme following the desktop's
+// settings p as the default themes do: in p's accent (WithAccent), with
+// borders and secondary text stronger and the focus ring opaque under
+// HighContrast, and FontSize TextScale times larger.
+//
+//	c.SetTheme(myTheme.WithPreferences(c.Preferences()))
+func (t *Theme) WithPreferences(p Preferences) *Theme {
+	u := t.WithAccent(p.Accent)
+	if p.HighContrast {
+		text := t.Resolve(t.Text)
+		u.Border = t.Resolve(t.Border).Mix(text, 0.45)
+		u.TextMuted = t.Resolve(t.TextMuted).Mix(text, 0.4)
+		u.Focus.A = 255
+		u.Scrollbar = t.Resolve(t.Scrollbar).Alpha(1.6)
+	}
+	if s := p.TextScale; s > 0 && s != 1 {
+		u.FontSize *= s
+	}
+	return u
 }

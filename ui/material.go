@@ -18,13 +18,56 @@ type Preferences struct {
 	// ReduceTransparency asks for opaque surfaces in place of
 	// translucent ones, as glass.
 	ReduceTransparency bool
-	// HighContrast asks for more contrast.
+	// HighContrast asks for more contrast: the default themes then draw
+	// borders and secondary text stronger, and the focus ring opaque.
 	HighContrast bool
+	// Accent is the accent color the user chose, which the default themes
+	// take (Theme.WithAccent); unset where the desktop has none.
+	Accent style.Color
+	// TextScale is how many times larger than usual text should be, as
+	// Windows's and GNOME's text size settings say, 1 for usual: the
+	// default themes' FontSize is that much larger.
+	TextScale float32
+	// Pointer is how accurately the primary pointing device points, and
+	// AnyPointer the most accurate of all, as Media Queries 4's pointer
+	// and any-pointer: PointerFine for a mouse, a touchpad or a pen,
+	// PointerCoarse for a touch screen alone. A touch-first layout, with
+	// larger targets, reads Pointer.
+	Pointer, AnyPointer PointerAccuracy
+	// NoHover tells that the primary pointing device cannot hover, as a
+	// finger on a touch screen, and NoAnyHover that none can: Media
+	// Queries 4's hover: none and any-hover: none. Tooltips and what shows
+	// on hover alone want a pointer that hovers.
+	NoHover, NoAnyHover bool
 }
+
+// PointerAccuracy is how accurately a pointing device points.
+type PointerAccuracy uint8
+
+const (
+	// PointerFine is a mouse's, a touchpad's or a pen's: the default.
+	PointerFine PointerAccuracy = iota
+	// PointerCoarse is a finger's on a touch screen, which wants larger
+	// targets.
+	PointerCoarse
+	// PointerNone is that of no pointing device, as a keyboard alone.
+	PointerNone
+)
+
+// Hover reports whether the primary pointing device can hover, as Media
+// Queries 4's hover: hover.
+func (p Preferences) Hover() bool { return !p.NoHover }
+
+// AnyHover reports whether any pointing device can hover, as Media
+// Queries 4's any-hover: hover.
+func (p Preferences) AnyHover() bool { return !p.NoAnyHover }
 
 // Preferences returns the desktop's settings the window follows, as they
 // are now: a material reads them as it paints (Painter.Preferences),
-// which a change of them repaints.
+// which a change of them repaints. The default themes follow them
+// (Theme.WithPreferences); a theme of the app's can too:
+//
+//	c.SetTheme(myTheme.WithPreferences(c.Preferences()))
 func (c *Context) Preferences() Preferences { return c.e.preferences() }
 
 // Preferences returns the desktop's settings, as Context.Preferences
@@ -46,6 +89,7 @@ func (e *engine) setPreferences(pr Preferences) {
 	if pr != e.prefs {
 		e.prefs = pr
 		e.markAll(dirtyPaint)
+		e.systemTheme()
 	}
 }
 

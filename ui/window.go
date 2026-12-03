@@ -78,7 +78,11 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
 		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+		if fn := e.regionChanged; fn != nil {
+			fn()
+		}
 	}
+	conn.ActiveChanged = h.activeChanged
 	conn.Capture = h.capture
 	conn.Detach = h.detach
 	e.corners = conn.ContentCorners
@@ -88,6 +92,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	}
 	h.uiFont()
 	h.preferences()
+	h.activeChanged()
 	e.text.SetLanguage(h.locale())
 	go text.Shared().Preload()
 	if h.preparesGPU() {
@@ -112,7 +117,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	h.requestFrame()
 }
 
-// systemTheme follows the system's appearance, unless the app set a theme.
+// systemTheme follows the system's appearance, unless the app set a theme:
+// the default themes, as the desktop's preferences have them
+// (WithPreferences), or the app's (SetThemes).
 func (e *engine) systemTheme() {
 	if e.themeSet {
 		return
@@ -125,11 +132,45 @@ func (e *engine) systemTheme() {
 	if e.themes[0] != nil {
 		light, dark = e.themes[0], e.themes[1]
 	}
+	t := light
 	if h.conn.IsDark() {
-		e.setTheme(dark)
-	} else {
-		e.setTheme(light)
+		t = dark
 	}
+	if e.themes[0] == nil {
+		t = e.followed(t)
+	}
+	e.setTheme(t)
+}
+
+// followed returns the default theme t as the desktop's preferences have
+// it, the same theme as long as they do not change.
+func (e *engine) followed(t *Theme) *Theme {
+	p := e.preferences()
+	if p.Accent == (style.Color{}) && !p.HighContrast && (p.TextScale == 0 || p.TextScale == 1) {
+		return t
+	}
+	if e.follows.from == t && e.follows.prefs == p {
+		return e.follows.to
+	}
+	e.follows.from, e.follows.prefs, e.follows.to = t, p, t.WithPreferences(p)
+	return e.follows.to
+}
+
+// platformPreferences returns the desktop's settings as the content takes
+// them.
+func platformPreferences(p platform.Preferences) Preferences {
+	pr := Preferences{
+		ReduceMotion: p.ReduceMotion, ReduceTransparency: p.ReduceTransparency, HighContrast: p.HighContrast,
+		TextScale: float32(p.TextScale), Pointer: PointerAccuracy(p.Pointer), AnyPointer: PointerAccuracy(p.AnyPointer),
+		NoHover: p.NoHover, NoAnyHover: p.NoAnyHover,
+	}
+	if p.Accent.A > 0 {
+		pr.Accent = style.RGB(p.Accent.R, p.Accent.G, p.Accent.B)
+	}
+	if pr.TextScale <= 0 {
+		pr.TextScale = 1
+	}
+	return pr
 }
 
 // The themes a window follows the system's appearance with.
@@ -176,7 +217,7 @@ func (h *windowHost) locale() string {
 func (h *windowHost) preferences() {
 	if h.conn.Preferences != nil {
 		pr := h.conn.Preferences()
-		h.e.setPreferences(Preferences{ReduceMotion: pr.ReduceMotion, ReduceTransparency: pr.ReduceTransparency, HighContrast: pr.HighContrast})
+		h.e.setPreferences(platformPreferences(pr))
 	}
 }
 
