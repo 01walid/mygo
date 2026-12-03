@@ -93,6 +93,43 @@ type SVG struct {
 	doc  *svg.Doc
 	id   uint64
 	w, h float32
+	// scheme is the color scheme it draws in: the theme's, or the one
+	// WithDark fixes.
+	scheme svgScheme
+}
+
+type svgScheme uint8
+
+const (
+	schemeTheme svgScheme = iota
+	schemeLight
+	schemeDark
+)
+
+// WithDark returns the SVG drawn in the dark color scheme when dark, and
+// in the light one when not, whatever the theme: its media queries for
+// prefers-color-scheme: dark match the dark one. An SVG ParseSVG returns
+// follows the theme (Theme.Dark) where Image and Icon show it, and draws
+// in the light scheme in SVG.Image. The two share the parsed document.
+func (s *SVG) WithDark(dark bool) *SVG {
+	if s == nil {
+		return nil
+	}
+	c := *s
+	c.scheme = schemeLight
+	if dark {
+		c.scheme = schemeDark
+	}
+	return &c
+}
+
+// darkIn reports whether the SVG draws in the dark color scheme under a
+// theme that is dark or not, where that changes what it draws.
+func (s *SVG) darkIn(themeDark bool) bool {
+	if !s.doc.UsesColorScheme() {
+		return false
+	}
+	return s.scheme == schemeDark || s.scheme == schemeTheme && themeDark
 }
 
 var lastSVG atomic.Uint64
@@ -131,7 +168,8 @@ func (s *SVG) Unsupported() []string { return s.doc.Unsupported() }
 
 // Image draws the SVG in its own colors to an image of w by h pixels,
 // fitting it in them as its preserveAspectRatio says, with current for
-// currentColor, black when nil: for what takes pixels rather than an
+// currentColor, black when nil, in the light color scheme unless
+// WithDark says otherwise: for what takes pixels rather than an
 // element, as mygo.NewMenuIconSVG draws a menu's icon. Painter.Icon and
 // Icon draw it in the window, at the display's scale.
 func (s *SVG) Image(w, h int, current color.Color) *image.RGBA {
@@ -143,7 +181,7 @@ func (s *SVG) Image(w, h int, current color.Color) *image.RGBA {
 	if current != nil {
 		cur = color.NRGBAModel.Convert(current).(color.NRGBA)
 	}
-	s.doc.Draw(img, s.options(cur, false, text.Shared()))
+	s.doc.Draw(img, s.options(cur, s.darkIn(false), text.Shared()))
 	return img
 }
 
@@ -647,7 +685,7 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 			return
 		}
-		img := p.e.picture(pictureKey{s: s, w: w, h: h, dark: p.e.theme.Dark, stretch: fit == FillBox})
+		img := p.e.picture(pictureKey{s: s, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox})
 		p.image(img, box, dst, float32(w), float32(h), false)
 	}
 }
@@ -710,7 +748,7 @@ func (p *Painter) Icon(s *SVG, r Rect, c style.Color) {
 	if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 		return
 	}
-	dark := p.e.theme.Dark && s.doc.UsesColorScheme()
+	dark := s.darkIn(p.e.theme.Dark)
 	var buf [17]byte
 	buf[0] = 's'
 	if dark {
