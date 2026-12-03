@@ -63,10 +63,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 			if !checked.Peek() {
 				return
 			}
-			// A check: two strokes.
-			c := p.Theme().AccentText
-			p.Fill(Rect{r.X + 4, r.Y + 7.5, 3, 1.6}, c, 0.8)
-			p.Fill(Rect{r.X + 6, r.Y + 5, 6, 1.6}, c, 0.8)
+			paintCheck(p, r, false)
 		})
 		Effect(func() { checked.Get(); box.Repaint() })
 		if label != "" {
@@ -74,6 +71,19 @@ func Checkbox(checked *Signal[bool], label string) Element {
 		}
 	})
 	return el
+}
+
+// paintCheck paints the check of a check box's box r, or its dash when
+// it is mixed.
+func paintCheck(p *Painter, r Rect, mixed bool) {
+	ink := p.Theme().AccentText
+	if mixed {
+		p.Fill(Rect{r.X + r.W*0.25, r.Y + r.H/2 - 1, r.W * 0.5, 2}, ink, 1)
+		return
+	}
+	var path Path
+	path.MoveTo(r.X+r.W*0.22, r.Y+r.H*0.52).LineTo(r.X+r.W*0.42, r.Y+r.H*0.71).LineTo(r.X+r.W*0.78, r.Y+r.H*0.31)
+	p.StrokePath(&path, 2, ink)
 }
 
 // Switch returns a switch, which turns on on and off.

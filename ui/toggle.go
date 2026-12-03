@@ -352,13 +352,8 @@ func CheckboxGroup(label string, fn func()) Element {
 			return Style{}
 		})
 		box.Draw(func(p *Painter, r Rect) {
-			ink := p.Theme().AccentText
-			switch state.Peek() {
-			case 1:
-				p.Fill(Rect{r.X + 4, r.Y + 7.5, 3, 1.6}, ink, 0.8)
-				p.Fill(Rect{r.X + 6, r.Y + 5, 6, 1.6}, ink, 0.8)
-			case 2:
-				p.Fill(Rect{r.X + 4, r.Y + 7.2, 8, 1.6}, ink, 0.8)
+			if s := state.Peek(); s != 0 {
+				paintCheck(p, r, s == 2)
 			}
 		})
 		hid := head.id
