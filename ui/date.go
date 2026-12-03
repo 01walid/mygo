@@ -19,7 +19,7 @@ var (
 		Hover:   &Style{Background: style.Palette.SurfaceHover},
 		Checked: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
 	}
-	dateInputStyle = buttonStyle.With(Style{Justify: style.SpaceBetween, MinWidth: 130, Padding: style.Pad(5, 8, 5, 10)})
+	dateInputStyle = buttonStyle.With(Style{Justify: style.SpaceBetween, AlignSelf: style.Start, MinWidth: 130, Padding: style.Pad(5, 8, 5, 10)})
 )
 
 // CalendarElement is a Calendar.

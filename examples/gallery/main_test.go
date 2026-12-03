@@ -176,7 +176,8 @@ func TestLanguagesPage(t *testing.T) {
 func TestTextEnterOpensDialog(t *testing.T) {
 	g := newGallery("/text")
 	tt := ui.NewTester(g.view, 980, 720)
-	if err := tt.Click("Email address"); err != nil {
+	// The field's label focuses its input.
+	if err := tt.Click("Email"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("ada@example.com")
