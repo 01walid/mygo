@@ -199,6 +199,10 @@ type nodeExt struct {
 	// (Element.LabelledBy, Description, DescribedBy, Invalid,
 	// ErrorMessage: an *accessRel, which apps without them do not link).
 	rel accessDescriber
+	// props tells the states and properties the app gave it for
+	// assistive technology (Element.Expanded, Busy, Value and the others:
+	// an *accessProps, which apps without them do not link).
+	props propsTeller
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()
@@ -234,6 +238,13 @@ type nodeExt struct {
 	// in is what fewer nodes do with input: hit tests, presses outside,
 	// focus leaving, observing (inputmore.go).
 	in *inputExt
+}
+
+// propsTeller is what an element tells assistive technology of what the
+// app gave it (accessProps), and the cursor that shows over it for it.
+type propsTeller interface {
+	describe(n *platform.AccessNode)
+	cursor() style.Cursor
 }
 
 // textCache is what a text node shaped.

@@ -75,6 +75,44 @@ ui.Column().AccessHidden(leaving).Children(oldPage)
 ui.Text("直").Lang("ja")
 ```
 
+## 自己的元素的状态和属性
+
+内置控件自己说明它们的状态和属性。画成你自己的控件的元素用下面这些方法说明它们，与 Web 上 ARIA 的状态和属性相同；它们说明的内容优先于控件对自身的说明：
+
+- `Expanded(v)` 表示元素打开的内容正在显示（`aria-expanded`），例如按钮的弹出层或标题下方的区域。
+- `Busy(v)` 表示元素的内容即将变化（`aria-busy`），例如正在加载的区域：屏幕阅读器会等它不再忙碌后再读出它；指针在它上方显示 `s.CursorProgress`，除非指针下的元素设置了自己的光标。
+- `Value(v)` 是辅助技术读出的值，例如按钮显示的选项，或用文字表示的范围值（`aria-valuetext`）。
+- `Range(lo, hi, now)` 给出你自己的滑块、进度条、仪表或步进器的范围和值，`Step(step)` 给出按键移动它的步长。
+- `Level(n)` 是标题的级别，或树中条目的深度，从 1 开始。
+- `Current(kind)` 表示元素是周围元素中的当前项（`aria-current`）：`CurrentPage`、`CurrentStep`、`CurrentLocation`、`CurrentDate`、`CurrentTime`、`CurrentItem` 或 `CurrentNone`。
+- `RoleDescription(s)` 用用户的语言为角色命名，例如一组幻灯片组成的“carousel”（`aria-roledescription`）。
+- `HasPopup(kind)` 是元素打开的弹出层的类型：`PopupMenu`、`PopupListBox`、`PopupTree`、`PopupGrid`、`PopupDialog` 或 `PopupNone`。
+- `Orientation(o)` 表示元素沿 `ui.Vertical` 或 `ui.Horizontal` 方向排列（`aria-orientation`）；它只做说明。
+- `KeyShortcuts(mods, key)` 指出按下或聚焦元素的按键（`aria-keyshortcuts`），写法与平台菜单相同；用 `Shortcut` 处理该按键。每个按键调用一次。
+- `Multiselectable(v)`、`ReadOnly(v)` 和 `Multiline(on)` 说明可以选择多个条目的列表，以及你自己的字段。
+- `RowCount(n)`、`ColumnCount(n)`、`RowIndex(i)` 和 `ColumnIndex(i)` 给出只创建可见行和单元格的自定义表格或网格中，它们在全部行列中的位置，从 1 开始；数量为 -1 表示未知。
+- `Error(msg)` 在 `msg` 不为空时把元素的值标记为无效，`msg` 在它的描述中最先读出，并在出现或变化时由屏幕阅读器读出。`Field` 的 `Error` 还会把它显示在控件下方。
+- `Role(ui.RoleNone)` 把元素排除在树之外，而保留其内部的元素，例如只负责布局的盒子；接收焦点的元素读作一个组。
+
+`Expanded`、`Busy`、`Value`、`Range`、`Multiselectable`、`ReadOnly` 和 `Error` 接受一个值，或者给出该值的信号、memo 或函数，并跟随它变化：
+
+```go
+ui.Button("Details").Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
+ui.Column().Busy(loading).Children(results)
+ui.Box().Style(track).Draw(drawTrack).Focusable().
+	Role(ui.RoleSlider).Label("Volume").Range(0, 100, volume).Step(5).
+	Orientation(ui.Vertical)
+ui.Text("Settings").Role(ui.RoleHeading).Level(2)
+ui.Link("Docs", "/docs").Current(ui.CurrentPage)
+ui.Button("Search").OnClick(openPalette).KeyShortcuts(ui.Cmd, ui.KeyK)
+ui.TextInput(email).Label("Email").Error(func() string {
+	if touched.Get() && !strings.Contains(email.Get(), "@") {
+		return "Enter an email address"
+	}
+	return ""
+})
+```
+
 ## 播报
 
 `Context.Announce` 请求屏幕阅读器在读完当前内容后，把一段文本朗读一次：用于焦点不会带来的消息，例如任务完成。Toast 就是这样播报它的标题和描述的。
@@ -99,24 +137,24 @@ el.Access(func(n *platform.AccessNode) {
 })
 ```
 
-`Access` 在读取辅助功能树时运行，此时元素的角色、标签和状态已经填好。它描述的内容变化时，调用 `el.Repaint()` 或 `el.Relayout()`。`AccessChildren` 在元素下追加合成的子节点（例如差异中可见的各行），其 ID 由父元素的 `ID` 派生，保持稳定。
+`Access` 在读取辅助功能树时运行，此时元素的角色、标签和状态已经填好。它描述的内容变化时，调用 `el.Repaint()` 或 `el.Relayout()`。`AccessChildren` 在元素下追加合成的子节点（例如差异中可见的各行），其 ID 由父元素的 `ID` 派生，保持稳定。`platform` 是 MyGo 的内部包：这些钩子供 `ui` 包及其子包的控件使用，应用的元素用上面的方法描述自己。
 
 ## 测试
 
-`ui.Tester` 通过 `Tester.Access()` 检查辅助技术收到的树，它返回一个 `*platform.AccessTree`：
+`ui.Tester` 读取辅助技术读取的内容。`Tester.AccessByRole(role, name)` 按角色和无障碍名称找到第一个元素，与 Testing Library 的 `getByRole` 相同，名称为 "" 时匹配任意名称；`Tester.AccessNamed(name)` 找到第一个具有该名称的元素，不论其角色；`Tester.AccessAll()` 按屏幕阅读器读取的顺序返回所有元素。每一项都是一个 `ui.AccessInfo`：它的角色、名称、值、描述、边界、状态（`Checked`、`Expanded`、`Selected`、`Busy`、`Disabled`、`Invalid`、`Focused` 等）和属性（`Level`、`Current`、`HasPopup`、`KeyShortcuts`、`Min`、`Max`、`Now`，以及它的 `Controls`、`DescribedBy` 和 `ErrorMessage` 所指元素的名称）：
 
 ```go
 tt := ui.NewTester(view, 400, 300)
-tree := tt.Access()
-for _, n := range tree.Nodes {
-	if n.Role == ui.RoleSwitch && n.Label == "Wi-Fi" {
-		// inspect n.States, n.Value, n.Bounds, ...
+if a, ok := tt.AccessByRole(ui.RoleSwitch, "Wi-Fi"); !ok || !a.Checked {
+	t.Errorf("Wi-Fi: %+v", a)
+}
+for _, a := range tt.AccessAll() {
+	if a.Role == ui.RoleButton && a.Name == "" {
+		t.Errorf("a button at %v has no name", a.Bounds)
 	}
 }
 ```
 
+`Tester.Access()` 按平台得到的样子返回整棵树。读取其中任何一个都不会运行帧。
+
 `Tester.Find`、`Click`、`Focus` 和 `Checked` 也按文本或 `Label` 匹配元素。`Tester.UseScreenReader` 让窗口像被屏幕阅读器读取一样运行，之后 `Tester.Announcements` 返回视图播报的内容。
-
-## 1.0 尚未提供
-
-1.0 之前元素的以下辅助功能方法在 1.0 中尚未提供：`Error`、`Expanded`、`Value`、`Range`、`Step`、`Level`、`Busy`、`Current`、`RoleDescription`、`HasPopup`、`Orientation`、`KeyShortcuts`、`Multiselectable`、`ReadOnly`、`Multiline`、`RowCount`、`ColumnCount`、`RowIndex` 和 `ColumnIndex`（请在 `Element.Access` 中设置），以及 `RoleNone`。

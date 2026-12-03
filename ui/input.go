@@ -418,6 +418,13 @@ func (e *engine) updateCursor() {
 			c = cur
 			return true
 		}
+		if x := e.ext[a]; x != nil && x.props != nil {
+			// What it tells, as being busy (access_props.go).
+			if cur := x.props.cursor(); cur != 0 {
+				c = cur
+				return true
+			}
+		}
 		return false
 	})
 	if c != e.cursor {
