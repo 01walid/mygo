@@ -324,7 +324,7 @@ func Rating(value *Signal[int], max int) Element {
 		}
 		return true
 	})
-	size := e.theme.FontSize * 1.25
+	size := c.Theme().FontSize * 1.25
 	el.Children(func() {
 		for i := range max {
 			star := c.add(kindBox).baseStyle(Style{Width: style.Length(size), Height: style.Length(size), NoShrink: true})
@@ -385,7 +385,7 @@ func Rating(value *Signal[int], max int) Element {
 // image named name.
 func Avatar(name string, image *Bitmap) Element {
 	c := cur()
-	size := c.e.theme.FontSize * 2.25
+	size := c.Theme().FontSize * 2.25
 	el := c.add(kindBox).baseStyle(Style{Width: style.Length(size), Height: style.Length(size), Radius: size / 2, Overflow: style.Clip,
 		NoShrink: true, Align: style.Center, Justify: style.Center}).Role(RoleImage).Label(name)
 	if image != nil {
@@ -463,7 +463,7 @@ func hslColor(h, s, l float64) style.Color {
 func Spinner() Element {
 	c := cur()
 	e := c.e
-	size := e.theme.FontSize * 1.25
+	size := c.Theme().FontSize * 1.25
 	el := c.add(kindBox).baseStyle(Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true, TextColor: style.Palette.TextMuted}).
 		Role(RoleProgress)
 	id := el.id

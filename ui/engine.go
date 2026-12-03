@@ -44,6 +44,9 @@ type engine struct {
 	lit, dim *Theme
 	dimOf    *Theme
 	inactive bool
+	// themed says a Themed was made, whose elements show in a theme of
+	// their own (themeOf).
+	themed bool
 	// follows is the default theme the window follows the desktop's
 	// preferences with, made from from for prefs.
 	follows struct {
@@ -647,6 +650,12 @@ func (e *engine) handle(fn func()) {
 
 // Theme returns the window's theme.
 func (c *Context) Theme() *Theme {
+	if c.e.themed && c.parent != 0 {
+		// Inside a Themed, as its elements are made.
+		if t := c.e.scopedTheme(c.parent); t != nil {
+			return t
+		}
+	}
 	if c.e.lit != nil {
 		return c.e.lit
 	}

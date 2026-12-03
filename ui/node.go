@@ -225,6 +225,13 @@ type nodeExt struct {
 	// childExit is where the children leaving go in place of their Exit
 	// (Element.ChildExit).
 	childExit func() Style
+	// ring is how its focus ring shows (FocusRing, FocusRingOffset,
+	// FocusRingColor); undimmed keeps its opacity while it is disabled
+	// (DimDisabled(false)).
+	ring     *ringOpts
+	undimmed bool
+	// theme is the theme it and what is inside it show in (Themed).
+	theme *Theme
 }
 
 // textCache is what a text node shaped.
@@ -473,6 +480,11 @@ func (e *engine) restyle(id nodeID) {
 		states |= e.insp.forced(id)
 	}
 	r := e.styles.resolve(n.style, states)
+	if states&stateDisabled != 0 {
+		if x := e.ext[id]; x != nil && x.undimmed {
+			r = e.undim(id, r, states)
+		}
+	}
 	if r == n.rstyle {
 		return
 	}

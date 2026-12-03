@@ -588,6 +588,12 @@ func (e *engine) animate(id nodeID, a, b *Style, tr *Transition) {
 
 // animateWith animates as animate does, with anim.
 func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animation) {
+	if e.themed {
+		// Colors resolve in the theme the element shows in (Themed).
+		saved := e.theme
+		e.theme = e.themeOf(id)
+		defer func() { e.theme = saved }()
+	}
 	now := e.clock()
 	props := tr.props()
 	var m *motionState

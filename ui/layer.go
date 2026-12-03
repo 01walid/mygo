@@ -49,7 +49,11 @@ type layer struct {
 	// gets it back as the layer closes with the focus in it.
 	ret    nodeID
 	retGen uint32
-	open   bool
+	// from is the element the layer was opened from, whose theme it
+	// takes (Themed) when it has no anchor.
+	from    nodeID
+	fromGen uint32
+	open    bool
 	// ghost says the layer is what a closed one left while its elements
 	// go to their Exit (transition.go): it takes no input, and goes once
 	// they left.
@@ -185,7 +189,13 @@ func (e *engine) popLayer(l *layer) {
 	if i >= 0 && e.motion != nil && e.motion.leaveLayer(e, l) {
 		// Its elements go to their Exit in a layer of their own, in its
 		// place, which takes no input; l can open again meanwhile.
-		// It keeps the side it was on, which its pose grows from.
+		// It keeps the side it was on, which its pose grows from, and
+		// the theme it showed in.
+		if e.themed {
+			if t := e.scopedTheme(l.root); t != nil {
+				e.x(l.root).theme = t
+			}
+		}
 		e.layers[i] = &layer{root: l.root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
 	} else {
 		if i >= 0 {
@@ -209,6 +219,9 @@ func (e *engine) popLayer(l *layer) {
 // calling it lasts.
 func (c *Context) showLayer(show func() bool, l *layer, fn func(root Element)) {
 	e := c.e
+	if l.from == 0 && c.parent != 0 {
+		l.from, l.fromGen = c.parent, e.n(c.parent).gen
+	}
 	reactive.NewWatch(show, func(on, _ bool) {
 		if on {
 			c.pushLayer(l, fn)
