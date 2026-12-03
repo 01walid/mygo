@@ -23,6 +23,9 @@ type gridState struct {
 	area    []float32
 	tracks  []gridlayout.Track
 	mem     map[nodeID]gridMem
+	// w is the width of the content box of the grid laid out next, which
+	// its children mirror across right to left.
+	w float32
 }
 
 // gridFrame is a grid being laid out: its tracks from tracks on the
@@ -31,6 +34,10 @@ type gridFrame struct {
 	g            gridlayout.Grid
 	tracks, kids int
 	x0, y0       float32
+	// w is the width of its content box, and rtl says its children are
+	// laid out from its right.
+	w   float32
+	rtl bool
 }
 
 // gridMem is what a child of a grid asked of tracks fitting their
@@ -49,13 +56,16 @@ func (e *engine) layoutGrid(id nodeID, cw, ch float32, commit bool) (float32, fl
 	if e.grid == nil {
 		e.grid = &gridState{e: e}
 	}
+	e.grid.w = cw
 	return gridlayout.Layout(e.grid, uint32(id), cw, ch, commit)
 }
 
 func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, int, *gridlayout.Scratch) {
 	e, id := g.e, nodeID(gid)
 	s := e.style(id)
-	f := gridFrame{tracks: len(g.tracks), kids: len(g.kids)}
+	// Right to left, the children mirror across the content box: the first
+	// column is on the right. A grid scrolling sideways does not.
+	f := gridFrame{tracks: len(g.tracks), kids: len(g.kids), w: g.w, rtl: g.w < inf && e.rtlAt(id)}
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
 		if cs.Position == style.Absolute {
@@ -167,6 +177,9 @@ func (g *gridState) GridHeight(k int, w, ah float32, stretch bool) float32 {
 func (g *gridState) GridArrange(k int, x, y, w, h float32) {
 	f := &g.grids[len(g.grids)-1]
 	c := g.kids[k]
+	if f.rtl {
+		x = f.w - x - w
+	}
 	g.e.place(c, f.x0+x, f.y0+y)
 	g.e.arrange(c, w, h)
 }
