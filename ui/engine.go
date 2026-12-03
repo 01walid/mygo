@@ -1088,6 +1088,10 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 			}
 			if on {
 				n.flags |= flagHidden
+				if e.focused != 0 && e.within(e.focused, id) {
+					// As the web's display: none, the focus goes.
+					e.setFocus(0, false)
+				}
 			} else {
 				n.flags &^= flagHidden
 			}

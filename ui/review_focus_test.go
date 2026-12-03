@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/internal/l10n"
+)
 
 // Mounted and unmounted again and again, OnFocusLeave and ObserveInput
 // run their handlers once per leave and per event.
@@ -75,5 +79,51 @@ func TestFocusBindOutlivesFirstElement(t *testing.T) {
 	tt.Focus("two")
 	if focus.Peek() != 2 {
 		t.Errorf("focus = %d, want 2", focus.Peek())
+	}
+}
+
+// Hidden takes the focus from what it hides, and Focus gives none to an
+// element in a hidden or disabled container.
+func TestFocusHiddenAndDisabledContainers(t *testing.T) {
+	hide := NewSignal(false)
+	var a, inHidden, inDisabled Element
+	tt := NewTester(func() {
+		Column().Hidden(hide).Children(func() { a = Button("a") })
+		Column().Hidden(true).Children(func() { inHidden = Button("b") })
+		Column().Disabled(true).Children(func() { inDisabled = Button("c") })
+		Button("d")
+	}, 300, 300)
+	tt.Focus("a")
+	hide.Set(true)
+	tt.Frame()
+	if tt.e.focused == a.id {
+		t.Error("a keeps the focus hidden")
+	}
+	inHidden.Focus()
+	inDisabled.Focus()
+	if tt.e.focused != 0 {
+		t.Errorf("an element in a hidden or disabled container took the focus")
+	}
+}
+
+// A toolbar control that no longer fits gives the focus it has to the
+// overflow button, which holds it now.
+func TestToolbarOverflowTakesFocus(t *testing.T) {
+	var three Element
+	tt := NewTester(func() {
+		Toolbar(func() {
+			Button("One")
+			Button("Two")
+			three = Button("Three")
+		})
+	}, 600, 100)
+	tt.Focus("Three")
+	tt.Resize(120, 100)
+	tt.Frame()
+	if tt.e.focused == three.id {
+		t.Fatal("the control the toolbar hid keeps the focus")
+	}
+	if !tt.Focused(l10n.More()) {
+		t.Errorf("the overflow button does not have the focus")
 	}
 }
