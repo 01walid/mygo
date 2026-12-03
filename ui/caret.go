@@ -78,7 +78,12 @@ func (e *engine) setKeyboard(on bool) {
 		sc.focus(on)
 	}
 	if on {
-		e.restartBlink(e.focused)
+		// The caret of the input that blinked before, if it still has
+		// the focus: an element with none, as a button or a read-only
+		// input, wakes no frames to blink.
+		if e.blink.id == e.focused {
+			e.restartBlink(e.focused)
+		}
 	} else if b := &e.blink; b.cancel != nil {
 		b.cancel()
 		b.cancel = nil

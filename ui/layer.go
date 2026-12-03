@@ -305,7 +305,7 @@ func (e *engine) layersDirty() bool {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}
@@ -451,7 +451,8 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
-		return Rect{}, e.n(l.root).laid
+		// Where the anchor was when last seen.
+		return l.at, e.n(l.root).laid
 	}
 	l.at = e.shownBox(l.anchor)
 	return l.at, true

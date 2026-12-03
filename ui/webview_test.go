@@ -390,7 +390,7 @@ func TestNativeViewGone(t *testing.T) {
 		return native
 	}
 	tt.e.webs().dirty = true
-	tt.e.wake()
+	tt.e.mark(tt.e.root, dirtyPaint)
 	tt.Frame()
 	if embeds != 1 || len(tt.h.plat.placed) != 1 || tt.h.plat.placed[0].WebView != native {
 		t.Fatalf("embedded %d times, placed %+v", embeds, tt.h.plat.placed)

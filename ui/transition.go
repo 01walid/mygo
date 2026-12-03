@@ -863,6 +863,7 @@ func (e *engine) startMoving(id nodeID, m *motionState) {
 	if n.flags&flagMoving == 0 {
 		n.flags |= flagMoving
 		e.moving = append(e.moving, movingRef{id, n.gen})
+		e.overflowUp(id)
 	}
 	e.markTree(id, dirtyPaint)
 	if m.tracks[propSize] != nil || m.tracks[propCollapse] != nil {

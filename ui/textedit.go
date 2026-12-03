@@ -708,7 +708,7 @@ func (ed *textEdit) changed() {
 		bits |= dirtyLayout
 	}
 	ed.e.mark(ed.id, bits)
-	ed.e.restartBlink(ed.id)
+	ed.blink()
 }
 
 // moved repaints the input after the caret moved.
@@ -716,7 +716,15 @@ func (ed *textEdit) moved() {
 	ed.reveal = true
 	ed.hist.last = editOther
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
-	ed.e.restartBlink(ed.id)
+	ed.blink()
+}
+
+// blink shows the caret for a whole blink from now, in an input that
+// shows one: a read-only input has none.
+func (ed *textEdit) blink() {
+	if !ed.readOnly {
+		ed.e.restartBlink(ed.id)
+	}
 }
 
 // clean returns s as the input takes it: one line in a TextInput, and

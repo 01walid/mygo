@@ -271,11 +271,16 @@ func (t *tipState) update() {
 		return
 	}
 	t.waiting, t.waitLink = want, link
+	gen := e.n(want).gen
 	t.cancel = e.schedule(delay, func() {
 		t.cancel = nil
 		if t.waiting == want && t.waitLink == link {
 			t.waiting = 0
-			t.show(want, link)
+			// The element it waited for may have gone, and its node made
+			// another since.
+			if e.alive(want, gen) {
+				t.show(want, link)
+			}
 		}
 	})
 }
@@ -290,7 +295,7 @@ func (t *tipState) pressed() {
 // show shows the tip of id, or of its link run link.
 func (t *tipState) show(id nodeID, link int) {
 	e := t.e
-	if !e.alive(id, e.n(id).gen) {
+	if id == 0 || e.n(id).flags&flagRemoved != 0 || e.ext[id] == nil {
 		return
 	}
 	t.shown, t.link = id, link

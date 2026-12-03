@@ -21,6 +21,10 @@ type engine struct {
 	texts  []string
 	tcache []textCache
 	ext    []*nodeExt
+	// clips are the clips the nodes last painted anew under, by id: a
+	// node that left part of itself out for being out of view (not
+	// whole) copies what it painted only under the same clip.
+	clips []Rect
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
 	paints  uint64
@@ -128,6 +132,15 @@ type engine struct {
 	theme0  *Theme
 
 	hovered, pressed, focused nodeID
+	// hoverChain is the hovered node and its ancestors as setHover last
+	// entered them, innermost first, which the next move of the hover
+	// leaves; hoverNext the buffer of the next. hoverLost says the
+	// hovered node went (retire), which the frame's end leaves.
+	hoverChain, hoverNext []movingRef
+	hoverLost             bool
+	// focusLost says the node with the focus went (retire), which the
+	// next frame tells.
+	focusLost bool
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
@@ -312,9 +325,14 @@ type engine struct {
 	dock  float32
 	dockH float32
 
-	access  bool
-	asked   bool
-	inFrame bool
+	// access says assistive technology reads the window, which each
+	// frame then tells its tree; accessDirty that something it reads
+	// changed (dirtyAccess), which a frame with nothing else to do tells
+	// alone.
+	access      bool
+	accessDirty bool
+	asked       bool
+	inFrame     bool
 	// painting says the frame is painting, and paintMarks are the marks
 	// made meanwhile, as by a widget learning the display's scale as it
 	// paints, which go on once it painted: painting clears what it marked.
@@ -486,6 +504,7 @@ func newEngine(h host) *engine {
 	e.texts = append(e.texts, "")
 	e.tcache = append(e.tcache, textCache{})
 	e.ext = append(e.ext, nil)
+	e.clips = append(e.clips, Rect{})
 	e.root = e.alloc(kindBox)
 	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root
@@ -526,27 +545,35 @@ func (e *engine) wake() {
 	e.host.requestFrame()
 }
 
+// workBits are the dirty bits a frame has work for, in a node and in its
+// subtree: layout, placing a virtual container's rows, and paint. A
+// node's dirtyText is the business of laying it out, which dirtyLayout
+// comes with; dirtyAccess is not kept by nodes (engine.accessDirty).
+const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
+
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+		return true
+	}
+	if e.access && e.accessDirty {
 		return true
 	}
 	if e.loops != nil && e.loops.running() {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&bits != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// dirty reports whether the next frame has anything to do.
+// dirty reports whether the next frame has anything to lay out or paint.
 func (e *engine) dirty() bool {
-	return e.n(e.root).dirty != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
+	return e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
 }
 
 // frame lays out and paints what changed, and presents it.
@@ -573,6 +600,9 @@ func (e *engine) frame(now time.Time) {
 			e.wake()
 		}
 	}()
+	if e.focusLost {
+		e.focusGone()
+	}
 	// The frame loops run first, and what they changed lays out and
 	// paints in this frame.
 	if e.loops != nil {
@@ -593,6 +623,13 @@ func (e *engine) frame(now time.Time) {
 		e.repaintAgain()
 	}
 	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
+		// Nothing to lay out or paint: what assistive technology reads,
+		// if that changed alone, and the input method, which an event
+		// asking for the frame may have changed (a tap's keyboard).
+		if e.accessDirty {
+			e.tellAccess()
+		}
+		e.updateTextInput()
 		return
 	}
 	e.fstats.lap(phaseAnimate)
@@ -652,6 +689,35 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	e.tellAccess()
+	e.updateTextInput()
+	if inspectorBuilt && e.insp != nil {
+		e.insp.frameEnd()
+	}
+	e.fstats.end(e)
+}
+
+// focusGone tells what follows the focus that the node holding it went
+// since the last frame, unless the focus moved on since: it is nowhere.
+// The elements around it do not hear it leave them (OnFocusLeave), as a
+// list's row may go as it changes while the list keeps the keyboard.
+func (e *engine) focusGone() {
+	e.focusLost = false
+	if e.focused != 0 {
+		return
+	}
+	if e.tips != nil {
+		e.tips.update()
+	}
+	for _, fn := range e.focusMoved {
+		fn(0, 0)
+	}
+}
+
+// tellAccess tells assistive technology the window's tree, while one
+// reads it, with what the frame announces.
+func (e *engine) tellAccess() {
+	e.accessDirty = false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
 		t := e.accessTree()
@@ -659,11 +725,6 @@ func (e *engine) frame(now time.Time) {
 		e.host.updateAccessibility(e.windowAccess(t))
 	}
 	e.announcing = e.announcing[:0]
-	e.updateTextInput()
-	if inspectorBuilt && e.insp != nil {
-		e.insp.frameEnd()
-	}
-	e.fstats.end(e)
 }
 
 // devTools is what the inspector does in the engine's frames, input and
@@ -1065,7 +1126,9 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 				n.flags &^= flagDisabled
 			}
 			e.setState(id, stateDisabled, on)
-			e.mark(id, dirtyAccess)
+			// What it draws may read it, and what reads the frames, as a
+			// selection holding its text, looks again.
+			e.mark(id, dirtyPaint|dirtyAccess)
 		})
 	}
 	return el
@@ -1241,7 +1304,7 @@ func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 // data changed.
 func (el Element) Repaint() {
 	if id := el.node(); id != 0 {
-		el.c.e.mark(id, dirtyPaint)
+		el.c.e.mark(id, dirtyRedraw)
 	}
 }
 

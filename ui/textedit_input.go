@@ -209,7 +209,7 @@ func (ed *textEdit) blur() {
 }
 
 // focusIn shows the caret as the input takes the focus.
-func (ed *textEdit) focusIn() { ed.e.restartBlink(ed.id) }
+func (ed *textEdit) focusIn() { ed.blink() }
 
 func (ed *textEdit) inputState() platform.TextInputState {
 	if ed.readOnly {

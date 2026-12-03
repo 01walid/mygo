@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -58,6 +59,15 @@ func TestSidebar(t *testing.T) {
 		if place.Peek() != want {
 			t.Fatalf("d typed %d times chose %q, want %q", i+1, place.Peek(), want)
 		}
+	}
+	// A minute with no frame, as nothing changed: the letters typed
+	// after it are one word still.
+	tt.now = tt.now.Add(time.Minute)
+	tt.h.clock = tt.now
+	tt.Key(0, KeyD)
+	tt.Key(0, KeyO)
+	if place.Peek() != "documents" {
+		t.Fatalf("do after a while chose %q", place.Peek())
 	}
 	// Choosing an item changes the look of two.
 	before := tt.Stats()

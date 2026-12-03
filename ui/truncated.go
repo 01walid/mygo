@@ -59,18 +59,20 @@ func (e *engine) checkTruncated(v *truncations) {
 		return
 	}
 	v.first, v.moved, v.shaped = false, e.moved, e.stats.Shaped
-	live := v.list[:0]
-	for _, w := range v.list {
-		n := e.n(w.id)
-		if n.gen != w.gen || n.flags&flagRemoved != 0 {
+	// What a handler makes as it hears appends to the list, after those
+	// looked through, which keeps them.
+	n, live := len(v.list), 0
+	for i := range n {
+		w := v.list[i]
+		if nd := e.n(w.id); nd.gen != w.gen || nd.flags&flagRemoved != 0 {
 			continue
 		}
-		live = append(live, w)
+		v.list[live] = w
+		live++
 		cut := e.truncated(w.id)
 		if cut != w.cut.Peek() {
 			e.handle(func() { w.cut.Set(cut) })
 		}
 	}
-	clear(v.list[len(live):])
-	v.list = live
+	v.list = compact(v.list, n, live)
 }

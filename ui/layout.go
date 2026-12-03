@@ -222,6 +222,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		// arranging it does.
 		w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
 	}
+	if hasH {
+		// The same for the height, before an aspect ratio takes the width
+		// from it.
+		h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
+	}
 	if ar := s.AspectRatio; ar > 0 {
 		// One side known, the other follows.
 		switch {
@@ -483,6 +488,12 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		// What it paints, and what is inside it that it clips, changes.
 		n.dirty |= dirtyPaint
 		e.mark(id, dirtyPaint)
+		if n.flags&flagPosed != 0 && n.first != 0 {
+			// Its pose turns and scales around its middle, and moves by
+			// shares of its size: what is inside it paints anew posed so.
+			e.repose(id)
+		}
+		n = e.n(id)
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
 	if n.kind == kindText {

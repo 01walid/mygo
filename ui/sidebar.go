@@ -160,10 +160,7 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 		if ch == 0 || len(items) == 0 {
 			return false
 		}
-		now := time.Now()
-		if !e.now.IsZero() {
-			now = e.now
-		}
+		now := e.clock()
 		if now.Sub(s.typedAt) > typePause {
 			s.typed = ""
 		}

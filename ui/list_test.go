@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -552,14 +553,20 @@ func TestListTypeToChoose(t *testing.T) {
 		t.Errorf("c again chose %q", sel.Peek())
 	}
 	// A second later, a new word.
-	for range 70 {
-		tt.Frame()
-		tt.e.now = tt.now
-	}
+	tt.Advance(1100 * time.Millisecond)
 	tt.Key(0, KeyB)
 	tt.Key(0, KeyL)
 	if sel.Peek() != "blueberry" {
 		t.Errorf("bl chose %q", sel.Peek())
+	}
+	// A minute with no frame, as nothing changed: the letters typed
+	// after it are one word still.
+	tt.now = tt.now.Add(time.Minute)
+	tt.h.clock = tt.now
+	tt.Key(0, KeyC)
+	tt.Key(0, KeyR)
+	if sel.Peek() != "cranberry" {
+		t.Errorf("cr after a while chose %q", sel.Peek())
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -80,10 +81,8 @@ type devState struct {
 	// they not come back, until their first frame.
 	firsts map[*Router]devFirstRoute
 	// signals are the signals the views made, by where they were made;
-	// counts how many of them each function made in an element; large
-	// the signals whose values are too large to write down.
+	// large the signals whose values are too large to write down.
 	signals map[string]any
-	counts  map[string]int
 	large   map[any]bool
 }
 
@@ -128,31 +127,50 @@ func attachDevState(h *windowHost) {
 	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
 		return
 	}
+	// Off the main thread, whole or not at all, as the end comes without
+	// a word: one write at a time, and never one older than the last.
+	var mu sync.Mutex
+	var made, wrote uint64 // made on the main thread, wrote under mu
+	save := func(data []byte) {
+		made++
+		n := made
+		go func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if n < wrote {
+				return
+			}
+			wrote = n
+			tmp := path + ".tmp"
+			if os.WriteFile(tmp, data, 0o600) == nil {
+				os.Rename(tmp, path)
+			}
+		}()
+	}
 	go func() {
-		// A window closed drops what's posted to it, which ends this.
+		// A window closed drops what's posted to it, and content replaced
+		// (its engine closed) says so: either ends this, and lets the
+		// engine go.
 		var waiting atomic.Int32
-		for range time.Tick(devStateEvery) {
-			if waiting.Add(1) > 16 {
+		var done atomic.Bool
+		tick := time.NewTicker(devStateEvery)
+		defer tick.Stop()
+		for range tick.C {
+			if done.Load() || waiting.Add(1) > 16 {
 				return
 			}
 			h.conn.Post(func() {
-				waiting.Store(0)
 				if e.closed {
+					done.Store(true)
 					return
 				}
+				waiting.Store(0)
 				data := e.keptNow()
 				if data == nil || bytes.Equal(data, last) {
 					return
 				}
 				last = data
-				// Off the main thread, whole or not at all, as the end comes
-				// without a word.
-				go func() {
-					tmp := path + ".tmp"
-					if os.WriteFile(tmp, data, 0o600) == nil {
-						os.Rename(tmp, path)
-					}
-				}()
+				save(data)
 			})
 		}
 	}()
@@ -162,7 +180,7 @@ func attachDevState(h *windowHost) {
 // wrote (nil for nothing), as its elements come.
 func (e *engine) startDevState(data []byte) {
 	d := &devState{routers: map[*Router]Element{}, firsts: map[*Router]devFirstRoute{},
-		signals: map[string]any{}, counts: map[string]int{}, large: map[any]bool{}}
+		signals: map[string]any{}, large: map[any]bool{}}
 	if data != nil {
 		var k keptWindow
 		if json.Unmarshal(data, &k) == nil {
@@ -334,9 +352,15 @@ func noteDevSignal(s any) {
 		return
 	}
 	base := place + placeSep + "#" + fn
-	n := d.counts[base]
-	d.counts[base] = n + 1
-	key := base + placeSep + strconv.Itoa(n)
+	// The first index free: the signals a function made before in the
+	// element, gone in any order, leave theirs to the next.
+	var key string
+	for n := 0; ; n++ {
+		key = base + placeSep + strconv.Itoa(n)
+		if _, ok := d.signals[key]; !ok {
+			break
+		}
+	}
 	if d.kept != nil {
 		if data, ok := d.kept.Signals[key]; ok {
 			delete(d.kept.Signals, key) // taken once
@@ -349,7 +373,6 @@ func noteDevSignal(s any) {
 			delete(d.signals, key)
 		}
 		delete(d.large, s)
-		d.counts[base]--
 	})
 }
 

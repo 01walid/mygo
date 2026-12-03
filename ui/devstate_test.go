@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -257,4 +258,41 @@ func TestDevStateLater(t *testing.T) {
 		t.Error("what was taken back is still kept")
 	}
 	tt2.e.close()
+}
+
+// devMade makes a signal, for views making several in one element.
+func devMade(v int) *Signal[int] { return NewSignal(v) }
+
+// TestDevStateSignalsGoneInAnyOrder writes down every signal the views
+// made, though the rows making them moved up as one before them went:
+// none takes the place of another.
+func TestDevStateSignalsGoneInAnyOrder(t *testing.T) {
+	defer func(a struct{ framework, examples string }) { devApp = a }(devApp)
+	devApp.framework = "framework/" // the tests' functions are the app's
+	items := NewSignalFunc([]int{1, 2}, nil)
+	made := map[int]*Signal[int]{}
+	tt := devTester(func() {
+		For(items.Get, func(i int) int { return i }, func(i int) { made[i] = devMade(0) })
+	}, nil)
+	// Each row moves up as the one before it goes, keeping where it was
+	// made: the second place makes three in turn.
+	for _, now := range [][]int{{2}, {2, 3}, {3}, {3, 4}} {
+		items.Set(now)
+		tt.Frame()
+	}
+	made[3].Set(5)
+	made[4].Set(9)
+	var k keptWindow
+	if err := json.Unmarshal(tt.e.keptNow(), &k); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, v := range k.Signals {
+		got = append(got, string(v))
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"5", "9"}) {
+		t.Errorf("wrote down %v, want 5 and 9", got)
+	}
+	tt.e.close()
 }

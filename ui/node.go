@@ -300,10 +300,11 @@ func (e *engine) alloc(k kind) nodeID {
 		e.texts = append(e.texts, "")
 		e.tcache = append(e.tcache, textCache{})
 		e.ext = append(e.ext, nil)
+		e.clips = append(e.clips, Rect{})
 		id = nodeID(len(e.nodes) - 1)
 	}
 	gen := e.nodes[id].gen + 1
-	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText | dirtyAccess}
+	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.stats.Made++
 	return id
 }
@@ -400,6 +401,10 @@ func (e *engine) remove(id nodeID) {
 }
 
 func (e *engine) retire(id nodeID) {
+	if e.n(id).flags&flagRemoved != 0 {
+		// Retired already: once in the list of those to free.
+		return
+	}
 	for c := e.n(id).first; c != 0; c = e.n(c).next {
 		e.retire(c)
 	}
@@ -414,13 +419,28 @@ func (e *engine) retire(id nodeID) {
 		}
 	}
 	if e.focused == id {
-		e.focused = 0
+		// What follows the focus hears it went nowhere in the next frame
+		// (focusGone), not as what holds it is being taken apart.
+		e.focused, e.focusLost = 0, true
+		e.mark(e.root, dirtyAccess)
+		e.wake()
 	}
 	if e.hovered == id {
-		e.hovered = 0
+		// The ancestors it leaves are left as the frame ends (rehover).
+		e.hovered, e.hoverLost = 0, true
+		e.wake()
 	}
 	if e.pressed == id {
 		e.pressed = 0
+	}
+	if e.under == id {
+		e.under = 0
+	}
+	if e.barOver == id {
+		e.barOver, e.barOverAxis = 0, 0
+	}
+	if e.barDrag.id == id {
+		e.barDrag = barDrag{}
 	}
 	e.retired = append(e.retired, id)
 }
@@ -450,6 +470,18 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	if id == 0 {
 		return
 	}
+	if bits&dirtyAccess != 0 {
+		// What assistive technology reads is the window's tree, made
+		// anew whole: the engine notes it, and no node keeps it.
+		bits &^= dirtyAccess
+		e.accessDirty = true
+		if bits == 0 {
+			if e.access {
+				e.wake()
+			}
+			return
+		}
+	}
 	n := e.n(id)
 	if e.painting {
 		e.paintMarks = append(e.paintMarks, paintMark{id, n.gen, bits})
@@ -458,6 +490,10 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	// Layout: the ancestors lay out again too, as their size may follow
 	// their children's.
 	up := bits << 16
+	if bits&dirtyRedraw != 0 {
+		// The ancestors paint again as for dirtyPaint.
+		up = up&^(dirtyRedraw<<16) | dirtyPaint<<16
+	}
 	lay := bits & dirtyLayout
 	for p := n.parent; p != 0; p = e.nodes[p].parent {
 		pn := &e.nodes[p]
@@ -489,6 +525,7 @@ func (e *engine) mark(id nodeID, bits uint32) {
 // markTree marks id and every node inside it.
 func (e *engine) markTree(id nodeID, bits uint32) {
 	e.mark(id, bits)
+	bits &^= dirtyAccess
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		for c := e.n(id).first; c != 0; c = e.n(c).next {
@@ -556,6 +593,11 @@ func (e *engine) restyle(id nodeID) {
 	}
 	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
+		if a.Pose != b.Pose {
+			// Posed, it may reach out of its ancestors' boxes, as laid
+			// out last: hit testing looks for it there.
+			e.overflowUp(id)
+		}
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
@@ -569,13 +611,7 @@ func (e *engine) restyle(id nodeID) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
-		if xe := e.ext[id]; xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn) {
-			// In a layer, which takes its pose and opacity, what is inside
-			// it paints the same (effect.go).
-			e.mark(id, dirtyPaint)
-		} else {
-			e.markTree(id, dirtyPaint)
-		}
+		e.repose(id)
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint
@@ -587,10 +623,44 @@ func (e *engine) restyle(id nodeID) {
 			return
 		}
 	} else if d&dirtyInherit != 0 && n.kind != kindText {
-		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
+		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint|d&dirtyAccess)
 		return
 	}
-	e.mark(id, d&^dirtyInherit)
+	d &^= dirtyInherit
+	if d&dirtyPaint != 0 && e.layered(id) {
+		// Its layer renders again as its look changes (paintLayer
+		// compares it), and not as its pose or its opacity does.
+		d = d&^dirtyPaint | dirtyRedraw
+	}
+	e.mark(id, d)
+}
+
+// repose has id paint anew, with what is inside it, as its pose or its
+// opacity, which what is inside it paints with, changed.
+func (e *engine) repose(id nodeID) {
+	if e.layered(id) {
+		// In a layer, which takes its pose and opacity, what is inside
+		// it paints the same (effect.go).
+		e.mark(id, dirtyRedraw)
+	} else {
+		e.markTree(id, dirtyPaint)
+	}
+}
+
+// overflowUp notes on id's ancestors that something inside them may
+// reach out of their boxes (flagOverflows), as a pose or a transition
+// moves it without laying them out: the next layout of each tells anew.
+func (e *engine) overflowUp(id nodeID) {
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		e.n(p).flags |= flagOverflows
+	}
+}
+
+// layered reports whether id rendered into a layer of its own, which
+// keeps what it renders while only how the layer shows changes.
+func (e *engine) layered(id nodeID) bool {
+	xe := e.ext[id]
+	return xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn)
 }
 
 // recolor updates the color the texts in id's subtree keep with their
