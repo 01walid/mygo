@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -24,8 +25,8 @@ import (
 //	}
 //
 // With none of its properties set, it animates every one that paints:
-// Colors (background, border and text colors), Opacity, Radius, Shadow
-// and Pose. Position glides the element from where it was in its parent
+// Colors (background, border and text colors), Opacity, Radius (and
+// Corners), Shadow (and Shadows), ClipInset and Pose. Position glides the element from where it was in its parent
 // to where the layout puts it, as rows of a For moving; Size resizes it,
 // its content laid out at each size on the way. Neither animates unless
 // named, and changes that resizing the window makes do not animate.
@@ -51,6 +52,10 @@ type Transition struct {
 	// the other follows the layout at once, as a panel springing open
 	// while the split view holding it is dragged taller.
 	Width, Height bool
+	// ClipInset animates Style.ClipInset, as a wipe revealing the
+	// element: between insets both in DIPs or both in percent, or to or
+	// from none.
+	ClipInset bool
 
 	// ExitDuration and ExitEase time the Exit otherwise than the other
 	// changes, as a popup coming in over 150 ms and going over 100, as
@@ -188,6 +193,11 @@ const (
 	propOpacity
 	propRadius
 	propShadow
+	// propShadows is how far the list of Shadows is from what it showed
+	// to its own, from 0 to 1 (motionState.shadows), propClip the
+	// ClipInset.
+	propShadows
+	propClip
 	propPose
 	// propBlur is Style.Blur, propCollapse how much of its room an
 	// element takes as it collapses (Style.Collapse).
@@ -217,13 +227,16 @@ func (t *Transition) props() uint16 {
 		p |= 1 << propRadius
 	}
 	if t.Shadow {
-		p |= 1 << propShadow
+		p |= 1<<propShadow | 1<<propShadows
+	}
+	if t.ClipInset {
+		p |= 1 << propClip
 	}
 	if t.Pose {
 		p |= 1 << propPose
 	}
 	if p == 0 && !t.Position && !t.Size && !t.Width && !t.Height {
-		p = 1<<propBackground | 1<<propBorder | 1<<propText | 1<<propOpacity | 1<<propRadius | 1<<propShadow | 1<<propPose
+		p = 1<<propBackground | 1<<propBorder | 1<<propText | 1<<propOpacity | 1<<propRadius | 1<<propShadow | 1<<propShadows | 1<<propClip | 1<<propPose
 	}
 	if t.Position {
 		p |= 1 << propPosition
@@ -266,6 +279,9 @@ type motionState struct {
 	// blur is the layer the node renders into to show blurred: an
 	// *effectState, whose type apps without effects lack.
 	blur any
+	// clipPercent says the ClipInset a propClip track comes from, going
+	// to none, is in percent.
+	clipPercent bool
 	// match is the node's Match, as it last showed (match.go): a
 	// *matchState, whose type apps without a Match lack.
 	match any
@@ -273,6 +289,14 @@ type motionState struct {
 	// place, nil for none: the offset of its *dragState, whose type apps
 	// without Draggable lack.
 	drag *dragOffset
+	// shadows are the Shadows a propShadows track goes between, their
+	// colors resolved, and what it shows.
+	shadows *shadowMix
+}
+
+// shadowMix is a list of shadows on its way to another.
+type shadowMix struct {
+	from, to, shown style.Shadows
 }
 
 // movingRef is a node whose tracks move.
@@ -404,8 +428,14 @@ func (e *engine) values(prop int, s *Style, buf *[maxChannels]float64, oklab boo
 		}
 		return buf[:1]
 	case propRadius:
-		buf[0] = float64(s.Radius)
-		return buf[:1]
+		for i, r := range s.radii() {
+			buf[i] = float64(r)
+		}
+		return buf[:4]
+	case propClip:
+		ci := s.ClipInset
+		buf[0], buf[1], buf[2], buf[3], buf[4] = float64(ci.Top), float64(ci.Right), float64(ci.Bottom), float64(ci.Left), float64(ci.Radius)
+		return buf[:5]
 	case propBlur:
 		buf[0] = float64(s.Blur)
 		return buf[:1]
@@ -477,7 +507,24 @@ func (m *motionState) show(st *Style) {
 		case propOpacity:
 			s.Opacity = style.Frac(float32(v[0]))
 		case propRadius:
-			s.Radius = max(float32(v[0]), 0)
+			r := [4]float32{max(float32(v[0]), 0), max(float32(v[1]), 0), max(float32(v[2]), 0), max(float32(v[3]), 0)}
+			if r[0] == r[1] && r[1] == r[2] && r[2] == r[3] && !st.Corners.IsSet() {
+				s.Radius, s.Corners = r[0], style.Corners{}
+			} else {
+				s.Corners = style.Round(r[:]...)
+			}
+		case propClip:
+			ci := style.Inset{Top: float32(v[0]), Right: float32(v[1]), Bottom: float32(v[2]), Left: float32(v[3]), Radius: max(float32(v[4]), 0)}
+			ci.Percent = st.ClipInset.Percent
+			if !st.ClipInset.IsSet() && m.clipPercent {
+				ci.Percent = true
+			}
+			s.ClipInset = ci
+		case propShadows:
+			if sm := m.shadows; sm != nil {
+				sm.shown = mixShadows(sm.shown[:0], sm.from, sm.to, float32(v[0]))
+				s.Shadows = &sm.shown
+			}
 		case propShadow:
 			s.Shadow = style.Shadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8], t.oklab), Inset: st.Shadow.Inset}
 		case propBlur:
@@ -601,6 +648,23 @@ func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animat
 		if props&(1<<prop) == 0 {
 			continue
 		}
+		if prop == propShadows {
+			if e.animateShadows(id, &m, a, b, anim, now) {
+				started = true
+			}
+			continue
+		}
+		if prop == propClip {
+			if !clipMixes(a, b, m) {
+				if m != nil {
+					m.tracks[propClip] = nil
+				}
+				continue
+			}
+			if m != nil && m.tracks[propClip] != nil && m.style.ClipInset.IsSet() {
+				m.clipPercent = m.style.ClipInset.Percent
+			}
+		}
 		var t *track
 		if m != nil {
 			t = m.tracks[prop]
@@ -617,6 +681,12 @@ func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animat
 			from := e.values(prop, a, &fbuf, oklab)
 			if prop == propShadow {
 				shadowEnds(from, to, a.Shadow, b.Shadow)
+			}
+			if prop == propClip {
+				if m == nil {
+					m = e.motionOf(id)
+				}
+				m.clipPercent = a.ClipInset.Percent
 			}
 			if equal(from, to) {
 				continue
@@ -648,6 +718,131 @@ func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animat
 		return
 	}
 	e.startMoving(id, m)
+}
+
+// clipMixes reports whether a ClipInset track can go from a's, or from
+// where the track m has is, to b's: both in DIPs or both in percent, or
+// one of them none.
+func clipMixes(a, b *Style, m *motionState) bool {
+	if !b.ClipInset.IsSet() {
+		return true
+	}
+	if m != nil && m.tracks[propClip] != nil {
+		// From what it shows.
+		return !m.style.ClipInset.IsSet() || m.style.ClipInset.Percent == b.ClipInset.Percent
+	}
+	return a == nil || !a.ClipInset.IsSet() || a.ClipInset.Percent == b.ClipInset.Percent
+}
+
+// animateShadows starts the Shadows of id going from a's, or from what
+// they show on their way, to b's, as CSS interpolates lists of shadows:
+// each with the one at its place in the other, the shorter list made
+// longer with transparent shadows at no offset. Lists with an inner
+// shadow where the other has an outer one change at once. It reports
+// whether they move.
+func (e *engine) animateShadows(id nodeID, mp **motionState, a, b *Style, anim Animation, now time.Time) bool {
+	m := *mp
+	var t *track
+	if m != nil {
+		t = m.tracks[propShadows]
+	}
+	to := e.resolvedShadows(nil, b.Shadows)
+	var from style.Shadows
+	switch {
+	case t != nil && m.shadows != nil:
+		if slices.Equal(to, m.shadows.to) {
+			return false
+		}
+		from = mixShadows(nil, m.shadows.from, m.shadows.to, float32(t.value[0]))
+	case a != nil:
+		from = e.resolvedShadows(nil, a.Shadows)
+	default:
+		return false
+	}
+	if slices.Equal(from, to) || !shadowsMix(from, to) {
+		if m != nil {
+			m.tracks[propShadows] = nil
+		}
+		return false
+	}
+	if m == nil {
+		m = e.motionOf(id)
+		*mp = m
+	}
+	if m.shadows == nil {
+		m.shadows = &shadowMix{}
+	}
+	m.shadows.from, m.shadows.to = from, to
+	t = &track{}
+	t.jump([]float64{0}, now)
+	m.tracks[propShadows] = t
+	t.to([]float64{1}, anim, now)
+	return true
+}
+
+// resolvedShadows appends the shadows of l, their colors in the theme,
+// to buf.
+func (e *engine) resolvedShadows(buf style.Shadows, l *style.Shadows) style.Shadows {
+	if l == nil {
+		return buf
+	}
+	for _, sh := range *l {
+		sh.Color = e.theme.Resolve(sh.Color)
+		buf = append(buf, sh)
+	}
+	return buf
+}
+
+// shadowsMix reports whether the lists a and b mix: no shadow is inner in
+// one and outer in the other.
+func shadowsMix(a, b style.Shadows) bool {
+	for i := range min(len(a), len(b)) {
+		if a[i].Inset != b[i].Inset {
+			return false
+		}
+	}
+	return true
+}
+
+// mixShadows appends the shadows k of the way from a to b to buf.
+func mixShadows(buf, a, b style.Shadows, k float32) style.Shadows {
+	for i := range max(len(a), len(b)) {
+		var x, y style.Shadow
+		if i < len(a) {
+			x = a[i]
+		}
+		if i < len(b) {
+			y = b[i]
+		}
+		if i >= len(a) {
+			x = style.Shadow{Color: style.Transparent, Inset: y.Inset}
+		}
+		if i >= len(b) {
+			y = style.Shadow{Color: style.Transparent, Inset: x.Inset}
+		}
+		buf = append(buf, style.Shadow{
+			X: lerp(x.X, y.X, k), Y: lerp(x.Y, y.Y, k), Blur: max(lerp(x.Blur, y.Blur, k), 0), Spread: lerp(x.Spread, y.Spread, k),
+			Color: mixColor(x.Color, y.Color, k), Inset: y.Inset,
+		})
+	}
+	return buf
+}
+
+// mixColor returns the color k of the way from a to b, premultiplied.
+func mixColor(a, b style.Color, k float32) style.Color {
+	var va, vb, v [4]float64
+	for i, c := range [2]style.Color{a, b} {
+		al := float64(c.A) / 255
+		out := &va
+		if i == 1 {
+			out = &vb
+		}
+		out[0], out[1], out[2], out[3] = float64(c.R)/255*al, float64(c.G)/255*al, float64(c.B)/255*al, al
+	}
+	for i := range v {
+		v[i] = va[i] + (vb[i]-va[i])*float64(k)
+	}
+	return colorOf(v[:], false)
 }
 
 // shadowEnds gives a shadow coming or going the place and size of the
