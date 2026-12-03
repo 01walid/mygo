@@ -73,6 +73,14 @@ func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
 	return &Bitmap{img: s, w: s.W, h: s.H}, nil
 }
 
+// ImageSize returns the size Image shows src at by default, in DIPs: a
+// bitmap's pixels, the size an SVG says it has, or a texture's. It is
+// 0×0 for nil.
+func ImageSize(src ImageSource) (w, h float32) {
+	s := sizeOf(src)
+	return s[0], s[1]
+}
+
 // DecodeImage decodes a picture whose format is not known up front, as
 // one downloaded: a bitmap of what DecodeBitmap decodes, else an SVG of a
 // size, else DecodeBitmap's error.
