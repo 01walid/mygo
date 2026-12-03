@@ -260,6 +260,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
 		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
+		HoldRow(ed.heldLine).
 		OnWidth(func(w float32) {
 			// The rows' width, before they are made: a block's element is
 			// made for it.
@@ -347,6 +348,22 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		})
 	}
 	return el
+}
+
+// heldLine returns the caret's paragraph and the top of the caret's line
+// in its row, which the list keeps still as paragraphs above it change
+// height while the editor has the focus.
+func (ed *editor) heldLine() (int, float32, bool) {
+	if !ed.focused || ed.text.Len() < ed.caret {
+		return 0, 0, false
+	}
+	i := ed.caretPara()
+	pv := ed.rows[seqAt(ed.text.seq(), i).id]
+	if pv == nil || pv.block || pv.t == nil {
+		return i, 0, true
+	}
+	_, y, _ := ed.caretIn(i, pv)
+	return i, pv.above + y, true
 }
 
 // setLook sets how the text looks, from the editor's options and the
