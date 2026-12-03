@@ -98,7 +98,7 @@ shows struck through, and the field is the view's meanwhile.
 - The box before a field turns it off and on.
 - The `+` of a style adds a field, typed as `Opacity: 0.5`.
 - `Shadow`, `Pose` and `Transition` are typed as their Go literals:
-  `s.Shadow{Y: 2, Blur: 8, Color: s.Palette.Shadow}`, `s.Pose{Y: -2,
+  `s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}`, `s.Pose{Y: -2,
   Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an
   `Animation` as `ui.Smooth`, `ui.Snappy`, `ui.Bouncy` or
   `ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}`.

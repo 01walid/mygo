@@ -1159,7 +1159,7 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   asks for the next refresh: while the view animates, each frame asks for
   the next as soon as it knows it moves (`platform.FrameAheadSurface`,
   `engine.frameAhead`): as it starts for a fling or a glide, as the view
-  calls `Context.AnimationFrame`, once the build is done for what else it
+  calls `Painter.AnimationFrame`, once the build is done for what else it
   started moving, and before it presents; once a frame, never once
   presented, so a frame taking most of a refresh does not halve the rate
   (#2131); the surface's `pending` and the host's
@@ -1764,7 +1764,8 @@ build` like mygo-runtime and released with the same version.
     as 22 colors each in the generated theme data.
     `GhosttyTheme` looks for a theme file of the user's first, in
     Ghostty's themes directory, as Ghostty does.
-  - *Input* comes as it happens (`ui.Element.HandleInput`): keys are
+  - *Input* comes as it happens (`OnKey`, `OnPointer`, `OnScroll` and
+    the view's `TextClient`): keys are
     encoded by libghostty-vt's key encoder, set from the terminal's modes
     (legacy, modifyOtherKeys, the Kitty keyboard protocol). A key that
     types text waits for the text, which macOS and Windows send after it,
@@ -1802,8 +1803,8 @@ build` like mygo-runtime and released with the same version.
   buttons and wheel into the `Input` of the next step, and its draw
   function asks for the next frame (`AnimationFrame`), adds the time since
   the last frame (`Painter.Now`, at most a quarter of a second) and runs
-  the steps it covers before `Draw`. `Camera` is a `ui.Transform`, snapped
-  to device pixels when unturned.
+  the steps it covers before `Draw`. `Camera.Transform` is a `ui.Matrix`
+  (`Painter.Transform`), snapped to device pixels when unturned.
   Its package `gamepad`, like `audio`, stands apart from windows and the
   main thread. One mutex guards the pads. `Pads` asks the platform's `scan` for
   the devices connected at most once a second, handing it the devices it
@@ -1872,7 +1873,7 @@ build` like mygo-runtime and released with the same version.
   the CPU) takes up to 8 rectangles and radii, unions them with a smooth
   minimum (so panes that nearly touch bridge), and draws the glass once
   around the union's bezel. `Glass{Native: true}` asks the window's
-  surface for the system's glass: `ui.NativeGlassMaterial`, noted when the
+  surface for the system's glass: `Element.NativeGlass`, noted when the
   frame commits (`ui/nativeglass.go`), tells the surface where the glass
   is (`platform.GlassSurface.PlaceGlass`). On macOS the surface puts an
   `NSGlassEffectView` under the content and above the web views, and the
@@ -4483,14 +4484,14 @@ closed window is retained.
   not fit with the padding of its pieces is broken again, narrower by it,
   and the rest anew, and an ellipsis leaves room for it. A paragraph
   without an indent, a soft hyphen or a padded span is shaped once.
-  `Params.Balance` (`Element.Balance`) breaks a paragraph that wraps at
+  `Params.Balance` (`Style.Balance`) breaks a paragraph that wraps at
   narrower widths, bisecting to a quarter of a DIP, for the narrowest
   that keeps its count of lines (`System.balance`); `Params.Pretty`
-  (`Element.Pretty`) breaks again only its last two lines, when the last
+  (`Style.Pretty`) breaks again only its last two lines, when the last
   is a word alone, bisecting for the widest width at which the line
   before gives it a word and they stay two, at a space
-  (`System.prettyLines`), which `Element.Pretty` and a `TextShape` that
-  asks for it link (`System.UsePretty`). The layout cache keys both with
+  (`System.prettyLines`), which the first text or `TextShape` asking for
+  it turns on (`System.UsePretty`). The layout cache keys both with
   the other params, so a build lays it out once.
   Text elements built inside a text (`ui/inline.go`) are inline: the
   paragraph takes their text when its `Children` returns, and their
@@ -4883,7 +4884,7 @@ closed window is retained.
     (`scene.Differ`); `TestPartialFramesMatchWhole` draws random scenes
     changing frame after frame into three targets in turn and compares
     each frame with it drawn whole. Colors
-    outside the sRGB gamut (`ui.Oklch`, as CSS's `oklch()`) are in a
+    outside the sRGB gamut (`style.Oklch`, as CSS's `oklch()`) are in a
     table of the scene (`scene.Scene.Wide`), which ops and glyphs point
     into with a 16-bit index (`Op.Wide`, in room the op's other fields
     leave); their `Color`, `Color2` and `BorderColor` hold the nearest
