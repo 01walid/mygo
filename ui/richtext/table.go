@@ -190,13 +190,20 @@ func keepCells(t Text, start, end int, s string) (spans [][2]int, ins string, pl
 	}
 	// kept reports whether row p stays: a paragraph that is a row of a
 	// table the range doesn't hold whole.
-	whole := map[int]bool{}
+	type tableRange struct {
+		a, z  int
+		whole bool
+	}
+	var tables []tableRange
 	kept := func(p int) bool {
 		if p >= n || !isRow(p) {
 			return false
 		}
-		if w, ok := whole[p]; ok {
-			return !w
+		// The range goes forward: the table last found first.
+		for i := len(tables) - 1; i >= 0; i-- {
+			if r := tables[i]; r.a <= p && p <= r.z {
+				return !r.whole
+			}
 		}
 		a, z := p, p
 		for a > 0 && sameTable(seqAt(seq, a-1).style, seqAt(seq, a).style) {
@@ -206,9 +213,7 @@ func keepCells(t Text, start, end int, s string) (spans [][2]int, ins string, pl
 			z++
 		}
 		w := start <= t.paraStart(a) && end >= t.paraStart(z)+seqAt(seq, z).n
-		for q := a; q <= z; q++ {
-			whole[q] = w
-		}
+		tables = append(tables, tableRange{a, z, w})
 		return !w
 	}
 	plain = isRow(pa) && !kept(pa)

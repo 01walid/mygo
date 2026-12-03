@@ -166,10 +166,10 @@ type editor struct {
 	numbers   map[int]int
 	numbersOf Text
 	// tables are the tables' columns worked out, and tableAt those of
-	// the rows of tableText.
+	// the tables of tableText, by their rows.
 	tables    []*tableSpan
 	tableText Text
-	tableAt   map[int]*tableSpan
+	tableAt   []tableRows
 	natural   map[uint64]naturalCells
 
 	// padY is the room above and below the text: padding and borders.

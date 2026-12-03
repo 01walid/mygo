@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -100,12 +101,24 @@ func (ed *editor) tableWidths(t Text, p int, width float32) *tableSpan {
 	if width <= 0 {
 		return nil
 	}
-	if !ed.tableText.Same(t) || ed.tableAt == nil {
+	if !ed.tableText.Same(t) {
 		ed.tableText = t
-		ed.tableAt = map[int]*tableSpan{}
+		clear(ed.tableAt)
+		ed.tableAt = ed.tableAt[:0]
 	}
-	if ts := ed.tableAt[p]; ts != nil && ts.width == width && ts.gen == ed.lookGen {
-		return ts
+	i, at := slices.BinarySearchFunc(ed.tableAt, p, func(r tableRows, p int) int {
+		switch {
+		case r.z < p:
+			return -1
+		case r.a > p:
+			return 1
+		}
+		return 0
+	})
+	if at {
+		if ts := ed.tableAt[i].ts; ts.width == width && ts.gen == ed.lookGen {
+			return ts
+		}
 	}
 	a, z := tableOf(t, p)
 	first := seqAt(t.seq(), a).id
@@ -133,10 +146,19 @@ func (ed *editor) tableWidths(t Text, p int, width float32) *tableSpan {
 		}
 	}
 	found.a, found.z = a, z
-	for q := a; q <= z; q++ {
-		ed.tableAt[q] = found
+	if r := (tableRows{a, z, found}); at {
+		ed.tableAt[i] = r
+	} else {
+		ed.tableAt = slices.Insert(ed.tableAt, i, r)
 	}
 	return found
+}
+
+// tableRows is a table's rows, a to z, of a version of the text, and its
+// columns.
+type tableRows struct {
+	a, z int
+	ts   *tableSpan
 }
 
 // workColumns works out the columns of the table of rows a to z, of row p.

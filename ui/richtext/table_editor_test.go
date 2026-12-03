@@ -485,6 +485,14 @@ func TestATablesColumns(t *testing.T) {
 	if v := doc.shown; len(v.tables) != 2 || v.tables[0].z != 1 || v.tables[1].a != 2 {
 		t.Errorf("tables %+v, want rows 0-1 and 2-3", v.tables)
 	}
+	// Each row finds its table's columns, asked for in any order.
+	v = doc.shown
+	for _, p := range []int{3, 0, 2, 1, 3} {
+		ts := v.tableWidths(doc.Text(), p, v.width)
+		if ts == nil || ts.a > p || p > ts.z {
+			t.Errorf("row %d found the columns of %+v", p, ts)
+		}
+	}
 
 	// A long table measures its first measuredRows rows.
 	var md strings.Builder
