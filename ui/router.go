@@ -251,6 +251,9 @@ func (r *Router) Push(target string) {
 	}
 	r.at = len(r.entries) - 1
 	r.changed()
+	if browserHistory != nil {
+		browserHistory.pushed(r)
+	}
 }
 
 // Replace shows the page at target in place of the page shown, in its
@@ -270,6 +273,9 @@ func (r *Router) Replace(target string) {
 		r.entries[r.at] = e
 	}
 	r.changed()
+	if browserHistory != nil {
+		browserHistory.replaced(r)
+	}
 }
 
 // Back shows the page before, if any.
@@ -284,9 +290,21 @@ func (r *Router) Go(n int) {
 	r.current()
 	at := max(0, min(r.at+n, len(r.entries)-1))
 	if at != r.at {
+		if browserHistory != nil {
+			browserHistory.went(r, at-r.at)
+		}
 		r.at = at
 		r.changed()
 	}
+}
+
+// browserHistory is the browser tab's history, which the first router of
+// a page in a browser follows (router_js.go), nil elsewhere.
+var browserHistory interface {
+	claim(r *Router, e *engine)
+	pushed(r *Router)
+	replaced(r *Router)
+	went(r *Router, n int)
 }
 
 // CanGoBack reports whether there is a page to go back to, and
@@ -522,6 +540,9 @@ func (r *Router) View(fn func(r *Route)) Element {
 	c := cur()
 	linkNavigate = routeLink
 	box := Column().baseStyle(pageStyle())
+	if browserHistory != nil {
+		browserHistory.claim(r, c.e)
+	}
 	r.keys(c)
 	if devRouter != nil {
 		devRouter(r, box)
