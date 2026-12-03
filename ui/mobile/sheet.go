@@ -89,6 +89,7 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		}
 	}
 	d := newDrag(c, style.Vertical)
+	safe := c.SafeArea()
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
 			ui.Shortcut(0, ui.KeyEscape, dismiss)
@@ -145,7 +146,10 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 							AlignSelf: style.Center, NoShrink: true, Top: style.Px(8)})
 						ui.Box().Style(ui.Style{Height: style.Px(12), NoShrink: true})
 					}
-					ui.Column().Style(ui.Style{Grow: 1}).Children(content)
+					// Clear of the home indicator, which it reaches down under.
+					ui.Column().Style(func() ui.Style {
+						return ui.Style{Grow: 1, Padding: style.Pad(0, 0, safe.Get().Bottom, 0)}
+					}).Children(content)
 				})
 			})
 		})

@@ -50,6 +50,8 @@ type engine struct {
 	// Context.WindowActive, WindowHidden and Region, nil until a view
 	// asks (windowstate.go).
 	activeSig, hiddenSig, regionSig any
+	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
+	insetsSig *reactive.Signal[Insets]
 	// regionChanged reads the user's regional formats again, once a view
 	// asked for them (Region).
 	regionChanged func()

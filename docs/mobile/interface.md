@@ -162,6 +162,15 @@ pay for it.
 | `Switch` | The system's switch |
 | `Zoomable` | Content that fingers pinch, turn and drag, as a photo |
 
+The window keeps native UI inside what covers its edges (the status
+bar, the cutout, the home indicator, the keyboard), and the scroll
+containers that end at its bottom go on under the home indicator, their
+content scrolling under it and out from under it, as UIKit's and
+Android's do. `Context.SafeArea` reads those insets as a signal, for what
+draws above the view or along an edge: `Sheet` and `Drawer` pad their
+content for them, and `BottomBar` draws its background down under the
+home indicator, hiding while the keyboard shows.
+
 `mobile.SetLook` chooses a design whatever the system. `examples/mobile` shows
 them all.
 

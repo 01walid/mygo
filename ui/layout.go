@@ -25,6 +25,12 @@ func (e *engine) layout() {
 	// A virtual container placing its rows may find that its content's
 	// height changed its own, and lay it out anew: a few rounds settle it.
 	e.pass++
+	moved := e.moved
+	defer func() {
+		if e.insets.Bottom > 0 && (e.moved != moved || e.resized) {
+			e.extendUnderBottom()
+		}
+	}()
 rounds:
 	for range 4 {
 		root := e.n(e.root)

@@ -256,3 +256,37 @@ func TestTimePickerHourCycle(t *testing.T) {
 		t.Errorf("24 hours: %q", tt.Texts())
 	}
 }
+
+// A sheet's content keeps clear of the home indicator, and a BottomBar
+// draws its background down under it, hiding as the keyboard comes up.
+func TestSafeAreaPadding(t *testing.T) {
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Style(ui.Style{Grow: 1})
+			BottomBar(ui.NewSignal(0), BarButton{Label: "Home"}).Label("bar")
+		})
+		Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
+			ui.Box().Label("content").Style(ui.Style{Width: style.Fill, Grow: 1})
+		})
+	}, 400, 800)
+	tt.SetInsets(0, 0, 34, 0)
+	advance(tt, 2*time.Second)
+	if r, _ := tt.Find("content"); r.Y+r.H != 800-34 {
+		t.Errorf("the sheet's content ends at %v", r.Y+r.H)
+	}
+	open.Set(false)
+	advance(tt, time.Second)
+	if px := tt.Image().RGBAAt(5, 795); px == tt.Image().RGBAAt(5, 300) || px != tt.Image().RGBAAt(5, 770) {
+		t.Errorf("under the bar, the home indicator's band shows %v, the window %v, the bar %v", px, tt.Image().RGBAAt(5, 300), tt.Image().RGBAAt(5, 770))
+	}
+	bar, _ := tt.Find("bar")
+	if bar.Y+bar.H != 800-34 {
+		t.Errorf("the bar ends at %v", bar.Y+bar.H)
+	}
+	tt.SetInsets(0, 0, 300, 0)
+	tt.Frame()
+	if _, ok := tt.Find("bar"); ok {
+		t.Error("the bar shows over the keyboard")
+	}
+}

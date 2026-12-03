@@ -134,6 +134,9 @@ type nodeExt struct {
 	// it scrolls.
 	scrollX, scrollY   float32
 	contentW, contentH float32
+	// under is how far it goes on under the window's inset at the
+	// bottom, past where layout ended it (extendUnderBottom).
+	under float32
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
