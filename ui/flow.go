@@ -23,13 +23,13 @@ func (e *engine) clearGroup(id nodeID) {
 }
 
 // depart takes id out of the view: at once, or, where it has an Exit,
-// once it went there.
-func (e *engine) depart(id nodeID) {
+// once it went there, and reports whether it stays as it leaves.
+func (e *engine) depart(id nodeID) bool {
 	if e.motion != nil {
-		e.motion.leave(e, id)
-	} else {
-		e.remove(id)
+		return e.motion.leave(e, id)
 	}
+	e.remove(id)
+	return false
 }
 
 // nextLive returns the sibling after id that is not leaving.
@@ -117,6 +117,7 @@ type ListValue[T any] interface {
 // forRow is a row of a For: its group, its owner and the item it shows.
 type forRow[T any] struct {
 	group nodeID
+	gen   uint32
 	owner *reactive.Owner
 	item  T
 }
@@ -132,10 +133,16 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	id := c.group()
 	e := c.e
 	rows := map[K]*forRow[T]{}
+	// leaving are the rows whose keys went, on their way out: one comes
+	// back, from where it is, if its key does.
+	var leaving map[K]*forRow[T]
 	comparable := reflect.TypeFor[T]().Comparable()
 	same := func(a, b T) bool { return comparable && any(a) == any(b) }
 	reactive.OnCleanup(func() {
 		for _, r := range rows {
+			r.owner.Dispose()
+		}
+		for _, r := range leaving {
 			r.owner.Dispose()
 		}
 	})
@@ -151,6 +158,19 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			}
 			seen[k] = true
 			r := rows[k]
+			if r == nil && leaving[k] != nil {
+				r = leaving[k]
+				delete(leaving, k)
+				g := e.n(r.group)
+				if g.gen == r.gen && g.flags&(flagRemoved|flagExiting) == flagExiting && same(r.item, item) {
+					// Back, from where it is.
+					e.ext[r.group].owner = nil
+					e.motion.revive(e, r.group)
+					rows[k] = r
+				} else {
+					r = nil
+				}
+			}
 			if r != nil && !same(r.item, item) {
 				r.owner.Dispose()
 				e.remove(r.group)
@@ -159,6 +179,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			if r == nil {
 				r = &forRow[T]{owner: reactive.NewRoot(), item: item}
 				r.group = e.alloc(kindGroup)
+				r.gen = e.n(r.group).gen
 				e.insert(id, r.group, 0)
 				e.x(r.group).key = k
 				r.owner.Run(func() { c.in(r.group, 0, func() { row(item) }) })
@@ -166,11 +187,22 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			}
 			order = append(order, r)
 		}
+		for k, r := range leaving {
+			if g := e.n(r.group); g.gen != r.gen || g.flags&flagRemoved != 0 {
+				delete(leaving, k)
+			}
+		}
 		for k, r := range rows {
 			if !seen[k] {
-				r.owner.Dispose()
-				// It goes, after its Exit if it has one.
-				e.depart(r.group)
+				// It goes, after its Exit if it has one: what it made
+				// goes with it, unless its key comes back first.
+				e.x(r.group).owner = r.owner
+				if e.depart(r.group) {
+					if leaving == nil {
+						leaving = map[K]*forRow[T]{}
+					}
+					leaving[k] = r
+				}
 				delete(rows, k)
 			}
 		}

@@ -133,7 +133,13 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	}
 	x, y := ox+n.x, oy+n.y
 	if n.kind != kindGroup {
+		if n.flags&flagPosed != 0 && e.backfaceAway(id) {
+			return 0
+		}
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		if cr, ok := e.collapsedClip(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
+			return 0
+		}
 	}
 	if n.kind == kindGroup {
 		x, y = ox, oy

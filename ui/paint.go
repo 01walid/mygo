@@ -260,6 +260,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	n := e.n(id)
 	st := e.paintStyle(id)
+	if st.Blur > 0 && e.motion != nil && p.layerOf != id && e.motion.blur(p, id, x, y) {
+		return
+	}
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
 	defer func() { p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID }()
@@ -270,10 +273,22 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if p.opacity <= 0 {
 		return
 	}
+	if st.BackfaceHidden && facesAway(&st.Pose) {
+		return
+	}
 	if m, ok := e.matrixOf(id, box); ok && p.layerOf != id {
 		// (An effect's content renders unposed: the effect is posed.)
 		p.xf = p.xf.Mul(m.Pixels(p.scale))
 		p.clip = unbounded
+	}
+	if cr, ok := e.collapsedClip(id, box); ok {
+		// Collapsing: the part of it that takes room shows.
+		if cr.Empty() {
+			return
+		}
+		p.pushClip(cr, 0)
+		p.clip = p.clip.Intersect(cr)
+		defer p.popClip()
 	}
 	if sh := st.Shadow; sh.Color.IsSet() && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
 		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)

@@ -101,6 +101,9 @@ const (
 	flagOverflows
 	// flagDragWindow says the node moves the window (DragWindow).
 	flagDragWindow
+	// flagCollapsing says a Collapse track moves the node (Style.
+	// Collapse): leaving, it still takes the room it collapses from.
+	flagCollapsing
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -184,6 +187,9 @@ type nodeExt struct {
 	// the others, which take the focus from a press or the arrows, as
 	// ARIA's roving tab index (skipsTab).
 	rove, stop nodeID
+	// childExit is where the children leaving go in place of their Exit
+	// (Element.ChildExit).
+	childExit func() Style
 }
 
 // textCache is what a text node shaped.

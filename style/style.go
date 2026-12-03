@@ -134,13 +134,32 @@ type Shadow struct {
 // of the element's box from its left and top edges (its center when not
 // set). Pose{Scale: 1} is no pose, which a style merged over another with
 // a pose takes away.
+//
+// ScaleX and ScaleY scale one axis more, after Scale (0 keeps it), and
+// SkewX and SkewY slant it by degrees along the horizontal and the
+// vertical axis, as CSS's skew(). RotateX and RotateY turn it in 3D
+// around the horizontal and the vertical axis through its origin, its top
+// or its right side going away for positive degrees, and Z moves it
+// toward the viewer, as CSS's rotateX(), rotateY() and translateZ();
+// Perspective sees them from that many DIPs in front of it (800 looks
+// natural for a card turning over), without which a turn only looks
+// narrower. Each element flattens its 3D pose into its parent's plane, as
+// CSS's flat transform-style.
 type Pose struct {
 	X, Y               float32
 	XPercent, YPercent float32
 	Scale              float32
 	Rotate             float32
 	OriginX, OriginY   Fraction
+	ScaleX, ScaleY     float32
+	SkewX, SkewY       float32
+	RotateX, RotateY   float32
+	Z                  float32
+	Perspective        float32
 }
+
+// Is3D reports whether p turns or moves in 3D, or sees in perspective.
+func (p Pose) Is3D() bool { return p.RotateX != 0 || p.RotateY != 0 || p.Z != 0 || p.Perspective != 0 }
 
 // Direction is the direction children are laid out in.
 type Direction uint8

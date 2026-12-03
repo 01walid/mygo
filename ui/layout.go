@@ -112,8 +112,9 @@ func (e *engine) flowFrom(c, p nodeID) nodeID {
 	for c != 0 {
 		n := e.n(c)
 		switch {
-		case n.flags&(flagHidden|flagExiting) != 0:
-			// Leaving nodes take no room: they stay where they were.
+		case n.flags&flagHidden != 0 || n.flags&(flagExiting|flagCollapsing) == flagExiting:
+			// Leaving nodes take no room: they stay where they were,
+			// but for the room they collapse from.
 			c = e.after(c, p)
 		case n.kind == kindGroup:
 			if n.first != 0 {
@@ -284,25 +285,27 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 	if sy {
 		ih = inf
 	}
-	var main, cross float32
+	var main, cross, gaps float32
 	count := 0
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		if e.style(c).Position == style.Absolute {
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
+		f := e.collapsed(c)
 		if row {
-			main += cw
+			main += cw * f
 			cross = max(cross, ch)
 		} else {
-			main += ch
+			main += ch * f
 			cross = max(cross, cw)
+		}
+		if count > 0 {
+			gaps += f
 		}
 		count++
 	}
-	if count > 1 {
-		main += s.Gap * float32(count-1)
-	}
+	main += s.Gap * gaps
 	if row {
 		return main, cross
 	}
@@ -312,7 +315,7 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 // arrange gives id the size w×h, and lays its children out in it.
 func (e *engine) arrange(id nodeID, w, h float32) {
 	n := e.n(id)
-	if n.laid && (n.w != w || n.h != h || n.flags&flagMoving != 0) && e.motion != nil {
+	if (n.laid && (n.w != w || n.h != h || n.flags&flagMoving != 0) || n.flags&flagEntering != 0) && e.motion != nil {
 		// A Size transition gives it the size it shows on the way.
 		w, h = e.motion.sized(e, id, w, h)
 		n = e.n(id)
@@ -374,9 +377,14 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			mh = inf
 		}
 		cw, ch := e.measure(c, mw, mh)
-		k := kid{id: c, main: ch, cross: cw}
+		k := kid{id: c, main: ch, cross: cw, f: 1}
 		if row {
 			k.main, k.cross = cw, ch
+		}
+		if f := e.collapsed(c); f < 1 {
+			// Collapsing: laid out at its size, taking part of its room.
+			k.f, k.full = f, k.main
+			k.main *= f
 		}
 		k.basis = k.main
 		total += k.main
@@ -387,8 +395,8 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		e.kidsBuf = append(e.kidsBuf, k)
 	}
 	kids := e.kidsBuf[start:]
-	if len(kids) > 1 {
-		total += s.Gap * float32(len(kids)-1)
+	for i := 1; i < len(kids); i++ {
+		total += s.Gap * kids[i].f
 	}
 	free := mainSize - total
 	switch {
@@ -468,7 +476,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	}
 	for i, k := range kids {
 		if i > 0 {
-			pos += s.Gap + between
+			pos += (s.Gap + between) * k.f
 		}
 		var off float32
 		switch k.align {
@@ -481,13 +489,20 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			off = 0
 		}
 		var x, y, cw, ch float32
+		full := k.main
+		if k.f < 1 {
+			full = max(k.full, k.main)
+		}
 		if row {
-			x, y, cw, ch = l+pos, t+off, k.main, k.cross
+			x, y, cw, ch = l+pos, t+off, full, k.cross
 		} else {
-			x, y, cw, ch = l+off, t+pos, k.cross, k.main
+			x, y, cw, ch = l+off, t+pos, k.cross, full
 		}
 		e.place(k.id, x, y)
 		e.arrange(k.id, cw, ch)
+		if k.f < 1 {
+			e.collapseBox(k.id, row, k.main)
+		}
 		pos += k.main
 		extentMain = pos
 	}
@@ -538,6 +553,52 @@ type kid struct {
 	id                 nodeID
 	main, cross, basis float32
 	align              style.Align
+	// f is the part of its room it takes as it collapses, full the room
+	// it collapses from.
+	f, full float32
+}
+
+// collapsed returns the part of its room along its parent's direction
+// that c takes, from 0 to 1, as it collapses (Style.Collapse).
+func (e *engine) collapsed(c nodeID) float32 {
+	if e.n(c).flags&flagMoving != 0 {
+		return e.ext[c].motion.collapse
+	}
+	if e.style(c).Collapse {
+		return 0
+	}
+	return 1
+}
+
+// collapseBox notes the part of id that shows as it collapses: main
+// along its parent's direction.
+func (e *engine) collapseBox(id nodeID, row bool, main float32) {
+	n := e.n(id)
+	if n.flags&flagMoving == 0 {
+		return
+	}
+	m := e.ext[id].motion
+	m.cw, m.ch = n.w, main
+	if row {
+		m.cw, m.ch = main, n.h
+	}
+}
+
+// collapsedClip returns the part of id's box that shows, box where the
+// layout put it, and whether it collapses: none of it at rest.
+func (e *engine) collapsedClip(id nodeID, box Rect) (Rect, bool) {
+	n := e.n(id)
+	if n.flags&flagMoving != 0 {
+		m := e.ext[id].motion
+		if m.collapse >= 1 {
+			return box, false
+		}
+		return Rect{box.X, box.Y, min(m.cw, box.W), min(m.ch, box.H)}, true
+	}
+	if e.style(id).Collapse {
+		return Rect{box.X, box.Y, 0, 0}, true
+	}
+	return box, false
 }
 
 // place moves id to (x, y) in its flow parent, marking it to paint where

@@ -135,6 +135,14 @@ func fmtPose(p style.Pose) string {
 	add("YPercent", p.YPercent)
 	add("Scale", p.Scale)
 	add("Rotate", p.Rotate)
+	add("ScaleX", p.ScaleX)
+	add("ScaleY", p.ScaleY)
+	add("SkewX", p.SkewX)
+	add("SkewY", p.SkewY)
+	add("RotateX", p.RotateX)
+	add("RotateY", p.RotateY)
+	add("Z", p.Z)
+	add("Perspective", p.Perspective)
 	if _, ok := p.OriginX.Value(); ok {
 		parts = append(parts, "OriginX: "+fmtFraction(p.OriginX))
 	}

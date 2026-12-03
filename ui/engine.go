@@ -106,6 +106,9 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// instant says the changes until the next frame is laid out go to
+	// their targets at once (Context.DisableAnimations).
+	instant bool
 	// prefs are the desktop's other settings (Preferences), and again
 	// the nodes whose drawings asked to paint in the next frame
 	// (Painter.RepaintNext).
@@ -147,6 +150,8 @@ type engine struct {
 	// presses beyond what elements do with them, as dragging values and
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
+	// matches are the elements with a Match, a *matchTable (match.go).
+	matches any
 	gesture                                                  pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
@@ -386,6 +391,7 @@ func (e *engine) frame(now time.Time) {
 			e.layout()
 		}
 	}
+	e.instant = false
 	e.paint()
 	e.host.present(e.prev)
 	for _, fn := range e.framed {
