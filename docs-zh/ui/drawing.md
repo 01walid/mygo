@@ -33,11 +33,13 @@ ui.Effect(func() {
 
 传给 `Painter` 方法的颜色可以是 `s.Palette` 令牌或 `s.LightDark` 颜色对；绘制器会自动按窗口的主题解析它们。`p.Theme()` 返回窗口的 `*ui.Theme`；绘制代码需要检查颜色通道时，`p.Theme().Resolve(c)` 把颜色解析为具体的 RGBA 值。
 
+`Element.DrawOver` 在元素的子元素之后、在元素的框内绘制，例如图片上的边框或图标上的徽标；`Draw` 在子元素之前绘制。
+
 ## 形状和填充
 
 - `p.Fill(r, c, radius)` 和 `p.FillRadii(r, [4]float32{tl, tr, br, bl}, c)` 填充圆角矩形。
 - `p.FillGradient(r, ui.LinearGradient{From: a, To: b, Angle: 135}, radius)` 用线性渐变填充圆角矩形，渐变可以是两种颜色或一组 `Stops`，在 sRGB 中混合，设置 `Oklab: true` 时在 Oklab 中混合。`p.FillRadialGradient(r, ui.RadialGradient{…}, radius)` 和 `p.FillConicGradient(r, ui.ConicGradient{…}, radius)` 用另外两种渐变填充，与元素的 `Gradient` 一样（见[样式](styling.md#渐变阴影和圆角)）。
-- `p.Border(r, c, width, radius)` 绘制内侧边框。
+- `p.Border(r, c, width, radius)` 绘制内侧边框，`p.StrokeDashed(r, c, radius, width)` 绘制虚线边框，例如拖放区域的边框。
 - `p.Shadow(r, radius, x, y, blur, spread, c)` 投射盒子阴影，`p.InsetShadow(r, radius, x, y, blur, spread, c)` 则在矩形边缘内侧投射内阴影。
 - `p.Line(x0, y0, x1, y1, width, c)` 绘制水平或垂直的线。
 - `p.Clip(r, radius, fn)` 把 `fn` 绘制的一切裁剪到圆角矩形中，`p.ClipPath(&path, fn)` 则按路径的 `FillRule` 裁剪到路径内部，边缘经过平滑。裁剪可以嵌套，并随 `p.Transform` 旋转；路径的裁剪是一个蒙版，对它绘制的每种形状和尺寸只生成一次：
@@ -65,6 +67,12 @@ p.ClipPath(&star, func() {
 ```go
 edge := (&ui.Path{}).MoveTo(r.X, r.Y+r.H/2).LineTo(r.X+r.W, r.Y+r.H/2)
 p.StrokePath(edge.Cap(ui.ButtCap).Dash(0, 6, 4), 1.5, s.Palette.TextMuted)
+```
+
+`ui.ParsePath(d)` 把 SVG 路径数据（图标的 `d` 属性）读成路径：绝对和相对命令、平滑曲线和圆弧，以及像 SVG 那样连在一起书写的数字。出错时，它像 SVG 绘制时那样返回出错之前的路径，并返回错误；`ui.MustParsePath` 则直接 panic，用于应用自带的数据：
+
+```go
+var check = ui.MustParsePath("M4 12l5 5L20 6")
 ```
 
 路径渐变接收 `ui.LinearGradient`（带 `From`/`To` 或 `Stops`、`Angle`、`Start`、`End` 和 `Oklab: true`）、`ui.ConicGradient`（带 `Stops`、`Center`、`Angle` 和 `Oklab: true`）或 `ui.RadialGradient`（带 `Stops`、`Center`、以 DIP 为单位的 `Radius`，不设时到最远的角，以及 `Oklab: true`），覆盖路径的边界：
@@ -143,6 +151,14 @@ p.Transform(ui.Matrix{A: 1, D: 1, X: r.X, Y: r.Y}, func() {
 })
 ```
 
+`ui.Translation(x, y)`、`ui.Scaling(sx, sy)`、`ui.Rotation(degrees)`（顺时针，因为 y 轴向下）和 `ui.Skewing(x, y)` 构造常用的矩阵，`m.Around(x, y)` 让 `m` 绕某一点旋转或缩放：
+
+```go
+p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
+	p.FillPath(&needle, s.Palette.Accent)
+})
+```
+
 变换可以嵌套。`p.Transform` 不变换输入坐标：在 `OnPointer` 中映射指针事件时，要对视图变换求逆。
 
 ## 画布
@@ -192,10 +208,12 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
-`Draw` 动画只绘制该元素及其祖先，不运行绑定，也不重新布局；元素被滚出视图或窗口不可见时，它便停止请求帧。对于每帧推进状态的模拟和绘制，用调用 `Repaint` 的帧循环（`ui.OnFrame`，见[动效](motion.md#帧循环)）。
+`Draw` 动画只绘制该元素及其祖先，不运行绑定，也不重新布局；元素被滚出视图或窗口不可见时，它便停止请求帧。
+
+`p.AnimationFrameRate(fps)` 是用于以下绘制的 `AnimationFrame`：每秒 `fps` 帧时看起来与按显示器刷新率一样流畅，例如转动的唱片、缓慢的波浪或电平表。窗口按这个频率重绘它，而不是每次刷新都重绘（ProMotion 显示器上每秒 120 次），并在可以的地方（macOS）让显示器也按这个频率刷新，以节省电量。这个频率会向上取整为显示器能均匀显示的值：120 Hz 显示器上为每秒 60、40 或 30 帧。窗口按其中请求最快的频率绘制。对于每帧推进状态的模拟和绘制，用调用 `Repaint` 的帧循环（`ui.OnFrame`，见[动效](motion.md#帧循环)）。
 
 自定义材质和 GPU 着色器见 [`Element.Material`](styling.md#材质和效果)、[着色器](shaders.md)和 [Liquid Glass](../plugins/glass.md)。样式上的声明式过渡见[动效](motion.md)。
 
 ## 1.0 尚未提供
 
-`DrawOver`、`ui.ParsePath`/`MustParsePath`、`Element.HitTest`、`Canvas` 的区域和缓存（画布整体绘制）、`Painter.StrokeDashed`、`Painter.FocusRing`、`Painter.AnimationFrameRate`，以及 `ui.Transform` 的辅助构造函数（`Translation`、`Scaling`、`Rotation`，请直接构造 `ui.Matrix`）在 1.0 中尚未提供。
+`Element.HitTest`、`Canvas` 的区域和缓存（画布整体绘制）以及 `Painter.FocusRing` 在 1.0 中尚未提供。

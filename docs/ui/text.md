@@ -42,6 +42,36 @@ an element (except `MaxLines`, which applies to the text element itself):
 - `MaxLines`: limits wrapping to that many lines, truncating with `…`.
 - `NoWrap`: keeps text on a single line per paragraph, breaking only at
   newlines.
+- `FixedLineHeight`: the height of a line in DIPs, whatever the font
+  size, over `LineHeight`: rows of text that line up with a grid. A line
+  is never shorter than its font's ascent and descent.
+- `WavyUnderline` and `DottedUnderline`: an underline in a wave, as spell
+  checkers mark a word, or in dots. `DecorationColor`,
+  `DecorationThickness` and `UnderlineOffset` set the color, the
+  thickness and the place below the baseline of its underlines and
+  strikethroughs, as CSS's `text-decoration-color`,
+  `text-decoration-thickness` and `text-underline-offset`.
+- `TextBackground`: fills the lines of the text behind it, as a
+  highlight.
+- `TextStroke` (`ui.NewTextStroke(width, color)`) strokes the glyphs'
+  outlines under them, a halo that keeps a label readable over a chart
+  or a photo, and `TextShadow` (`ui.NewTextShadow(x, y, blur, color)`)
+  casts a shadow of them. Apps that make none link none of their
+  painting.
+- `FontFeatures`: OpenType features by tag, or `tag=value`, comma
+  separated: `"tnum"` gives digits of one width for numbers that change,
+  `"liga=0"` turns ligatures off.
+- `TabSize`: tab stops every that many spaces of the font from the
+  start of each line, as CSS's `tab-size`. Without it, tabs stop where
+  the system's text engine puts them, which differs between systems.
+- `Balance` wraps lines of about the same length, as CSS's
+  `text-wrap: balance`, a heading of two lines splitting near its middle;
+  `Pretty` keeps the last line of each paragraph from holding a single
+  word, as `text-wrap: pretty`; `Ellipsis` ends text `MaxLines` cuts in
+  place of `…`. Like `MaxLines`, they apply to the element's own text.
+- `SelectionColor`: the highlight of selected text in place of the
+  theme's `Selection`, as text on a colored bubble needs one that shows
+  on it; `CaretColor`: the color of a text input's caret.
 
 ```go
 var heading = ui.Style{
@@ -57,6 +87,18 @@ ui.Text("Everything you need to ship a desktop app").Style(heading)
 Text in Arabic, Hebrew and other right-to-left scripts shapes and orders
 according to Unicode's bidirectional algorithm, using the direction of
 each paragraph's first strongly directional character.
+
+`Element.Truncated()` returns a reader of whether the element's text was
+cut with an ellipsis in the window's last frame, by `MaxLines` or a line
+too narrow for it; on an element without text of its own, as a button,
+whether a text inside it is. It changes after the frame that cut the
+text or let it fit, as a tooltip shows the whole name only when it is
+cut:
+
+```go
+name := ui.Text(file.Name).Style(ui.Style{MaxLines: 1})
+cut := name.Truncated()
+```
 
 ## Selection
 
@@ -219,6 +261,14 @@ Pass `""` as the family to keep the font's own family name, or a custom
 name to group specific faces under `Style{Font: "Inter"}` or
 `Theme.Font`.
 
+`ui.FontFamilies()` lists the font families text can use, as a font
+setting offers them: the app's registered ones first, then the
+system's, each sorted without regard to case, with whether it is
+`Monospaced` and whether it was `Registered`. The first call asks the
+system, which takes a while with many fonts installed; later calls reuse
+the list until `RegisterFont`. In browsers the list holds the registered
+families alone.
+
 For custom drawing inside `Element.Draw`:
 
 - `ui.ShapeText(text, style, width)` (or `c.ShapeText` / `p.ShapeText`)
@@ -231,13 +281,6 @@ For custom drawing inside `Element.Draw`:
 
 ## Not yet in 1.0
 
-- `FixedLineHeight`, `WavyUnderline`, `DottedUnderline`,
-  `DecorationColor`, `DecorationThickness`, `UnderlineOffset`,
-  `TextBackground`, `TextStroke`, `TextShadow`, `TabSize`, `Balance`,
-  `Pretty`, `Ellipsis`, `Truncated`, `CaretColor`, `SelectionColor`, and
-  OpenType `FontFeatures` on `ui.Style`, for a whole text and the texts
-  inside an element (the lines, shadows and strokes are a `Span`'s;
-  OpenType features are available on `ui.Font` with `ui.Shape`).
-- Inline child elements inside `Text`/`RichText`, and drag to scroll
-  while selecting near a scroll container's edges.
-- `ui.FontFamilies()`.
+- Inline child elements inside `Text`/`RichText` (a span's inline objects
+  are drawn with `DrawObjects`), and drag to scroll while selecting near
+  a scroll container's edges.

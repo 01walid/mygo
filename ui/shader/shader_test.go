@@ -494,3 +494,40 @@ func TestDrawCopied(t *testing.T) {
 		}
 	}
 }
+
+// A shader drawing into a canvas makes the input of another, as the passes
+// of an effect do: the first computes a gradient into a small canvas, the
+// second reads it, sampled, across the window.
+func TestPassesThroughCanvas(t *testing.T) {
+	first := shader.MustCompile(`package main
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	return vec4(pos.x/rectSize().x, 0, 0, 1)
+}
+`)
+	second := shader.MustCompile(`package main
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	c := image0Sample(pos/rectSize()*image0Size())
+	return vec4(c.r, 0, 1-c.r, 1)
+}
+`)
+	field := ui.NewCanvas(8, 1)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+			field.Draw(p, func(cp *ui.Painter) {
+				first.Draw(cp, ui.Rect{W: 8, H: 1}, shader.Options{})
+			})
+			second.Draw(p, r, shader.Options{Images: [4]*ui.Bitmap{field.Bitmap()}})
+		})
+	}
+	img := ui.NewTester(view, 160, 20).Image()
+	left, right := img.RGBAAt(4, 10), img.RGBAAt(155, 10)
+	if left.R > 40 || left.B < 215 || right.R < 215 || right.B > 40 {
+		t.Errorf("the second pass shows %v at the left and %v at the right, want blue to red", left, right)
+	}
+	mid := img.RGBAAt(80, 10)
+	if mid.R < 90 || mid.R > 165 {
+		t.Errorf("halfway, the second pass shows %v", mid)
+	}
+}
