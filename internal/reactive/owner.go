@@ -149,56 +149,77 @@ func EnterBody() (prev bool) {
 func ExitBody(prev bool) { rt.untracked = prev }
 
 // Dispose disposes what o owns and runs its cleanups. It is safe to call
-// more than once.
+// more than once. A cleanup that panics, of o or of what it owns, keeps
+// nothing else from going: the first panic goes on once all has.
 func (o *Owner) Dispose() {
 	if o.disposed {
 		return
 	}
+	defer func() {
+		o.disposed = true
+		if p := o.parent; p != nil && !p.disposing {
+			p.dead++
+		}
+	}()
 	o.disposeOwned()
-	o.disposed = true
-	if p := o.parent; p != nil && !p.disposing {
-		p.dead++
-	}
 }
 
 // disposeOwned disposes what o owns and runs its cleanups, keeping o.
-// A cleanup that panics does not keep the others from running; the
-// first panic goes on once they have.
+// They run untracked, belonging to no owner, whatever runs as o goes. A
+// cleanup that panics does not keep the others from running, nor what o
+// owns from going; the first panic goes on once they have.
 func (o *Owner) disposeOwned() {
+	if len(o.owned) == 0 && len(o.cleanups) == 0 {
+		return
+	}
 	o.disposing = true
-	defer func() { o.disposing = false }()
+	prevObs, prevOwner, prevNode, prevUntracked := rt.observer, rt.owner, rt.ownerNode, rt.untracked
+	rt.observer, rt.owner, rt.ownerNode, rt.untracked = nil, nil, nil, true
+	defer func() {
+		o.disposing = false
+		rt.observer, rt.owner, rt.ownerNode, rt.untracked = prevObs, prevOwner, prevNode, prevUntracked
+	}()
+	var first any
 	for i := len(o.owned) - 1; i >= 0; i-- {
-		t := o.owned[i]
-		if t.owner != nil {
-			t.owner.Dispose()
-		} else {
-			disposeNode(t.n)
-		}
+		o.owned[i].dispose(&first)
 	}
 	clear(o.owned)
 	o.owned, o.dead = o.owned[:0], 0
-	if len(o.cleanups) == 0 {
-		return
-	}
-	cleanups := o.cleanups
-	o.cleanups = nil
-	var first any
-	for i := len(cleanups) - 1; i >= 0; i-- {
-		func() {
-			defer func() {
-				if r := recover(); r != nil && first == nil {
-					first = r
-				}
-			}()
-			cleanups[i]()
-		}()
-	}
-	clear(cleanups)
-	if o.cleanups == nil {
-		o.cleanups = cleanups[:0]
+	if len(o.cleanups) > 0 {
+		cleanups := o.cleanups
+		o.cleanups = nil
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			runCleanup(cleanups[i], &first)
+		}
+		clear(cleanups)
+		if o.cleanups == nil {
+			o.cleanups = cleanups[:0]
+		}
 	}
 	if first != nil {
 		panic(first)
+	}
+}
+
+// dispose disposes t, keeping in first the first panic of a cleanup.
+func (t ownedThing) dispose(first *any) {
+	defer recoverInto(first)
+	if t.owner != nil {
+		t.owner.Dispose()
+	} else {
+		disposeNode(t.n)
+	}
+}
+
+// runCleanup runs fn, keeping in first the first panic.
+func runCleanup(fn func(), first *any) {
+	defer recoverInto(first)
+	fn()
+}
+
+func recoverInto(first *any) {
+	if r := recover(); r != nil && *first == nil {
+		*first = r
 	}
 }
 

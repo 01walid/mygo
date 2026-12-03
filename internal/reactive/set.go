@@ -103,8 +103,8 @@ func (s *Set[K]) Clear() bool {
 		return false
 	}
 	Batch(func() {
-		for k, e := range s.entries {
-			if _, in := s.keys[k]; in {
+		for k := range s.keys {
+			if e := s.entries[k]; e != nil {
 				e.Set(false)
 			}
 		}
@@ -114,26 +114,28 @@ func (s *Set[K]) Clear() bool {
 	return true
 }
 
-// Replace makes keys the set's only keys.
+// Replace makes keys the set's only keys. It wakes the readers of the
+// keys that came or went, and of the whole set if it changed.
 func (s *Set[K]) Replace(keys ...K) {
 	Batch(func() {
 		next := make(map[K]struct{}, len(keys))
 		for _, k := range keys {
 			next[k] = struct{}{}
 		}
-		changed := len(next) != len(s.keys)
-		for k, e := range s.entries {
-			_, was := s.keys[k]
-			_, in := next[k]
-			if was != in {
-				e.Set(in)
+		changed := false
+		for k := range s.keys {
+			if _, in := next[k]; !in {
+				changed = true
+				if e := s.entries[k]; e != nil {
+					e.Set(false)
+				}
 			}
 		}
-		if !changed {
-			for k := range next {
-				if _, in := s.keys[k]; !in {
-					changed = true
-					break
+		for k := range next {
+			if _, was := s.keys[k]; !was {
+				changed = true
+				if e := s.entries[k]; e != nil {
+					e.Set(true)
 				}
 			}
 		}

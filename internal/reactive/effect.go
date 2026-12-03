@@ -35,11 +35,11 @@ func newPreEffect(fn func()) *Effect {
 }
 
 func (e *Effect) compute() bool {
+	defer catch(&e.n)
 	rt.stats.Effects++
 	if e.n.inner != nil {
 		e.n.inner.disposeOwned()
 	}
-	defer catch(&e.n)
 	s := begin(&e.n)
 	ok := false
 	defer func() { end(&e.n, s, ok) }()
