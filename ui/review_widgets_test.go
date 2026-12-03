@@ -207,3 +207,42 @@ func TestMenuSpaceAfterTypeAheadAndEmptyOpen(t *testing.T) {
 		t.Error("an empty menu's Open stays true")
 	}
 }
+
+// The focus in one toast stops the toasts' time while another closes.
+func TestToastFocusOutlivesAnotherClosing(t *testing.T) {
+	var ctx *Context
+	tt := NewTester(func() { ctx = cur(); Button("Main") }, 400, 300)
+	ctx.AddToast(Toast{ID: "a", Title: "a", Action: "Undo a", Timeout: 10 * time.Second})
+	ctx.AddToast(Toast{ID: "b", Title: "b", Action: "Undo b", Timeout: 2 * time.Second})
+	tt.Frame()
+	tt.Focus("Undo a")
+	tt.Advance(time.Second)
+	ctx.CloseToast("b")
+	tt.Advance(30 * time.Second)
+	if !tt.HasText("a") {
+		t.Error("toast a went while the focus was on its button")
+	}
+}
+
+// A Popover keeps the EdgeMargin given with no Offset.
+func TestPopoverKeepsEdgeMargin(t *testing.T) {
+	open := NewSignal(true)
+	var panelEl Element
+	panelAt := func(margin float32) Rect {
+		tt := NewTester(func() {
+			Row().Style(Style{Width: style.Fill, Justify: style.End}).Children(func() {
+				a := Button("Anchor")
+				Popover(a, open, func(panel Element) {
+					panelEl = panel
+					Box().Style(Style{Width: 200, Height: 20})
+				}, Placement{EdgeMargin: margin})
+			})
+		}, 400, 300)
+		tt.Frame()
+		return panelEl.Bounds()
+	}
+	r := panelAt(30)
+	if r.X+r.W > 400-30+0.5 {
+		t.Errorf("the panel at %v ends within 30 DIPs of the window's edge", r)
+	}
+}

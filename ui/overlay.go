@@ -72,10 +72,12 @@ func popoverStyle() Style {
 func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
 	c := cur()
 	if len(place) == 0 || place[0].Offset == 0 {
-		p := Placement{Offset: 4}
+		// 4 DIPs from the anchor by default; the rest as given.
+		var p Placement
 		if len(place) > 0 {
-			p.Side, p.Align = place[0].Side, place[0].Align
+			p = place[0]
 		}
+		p.Offset = 4
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
