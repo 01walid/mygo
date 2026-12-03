@@ -302,7 +302,7 @@ declarative transitions on styles, see [Motion](motion.md).
 
 ## Not yet in 1.0
 
-`DrawOver`, `ui.ParsePath`/`MustParsePath`, `Element.HitTest`,
+`DrawOver`, `ui.ParsePath`/`MustParsePath`,
 `Canvas` regions and caches (a canvas draws whole), `Painter.StrokeDashed`,
 `Painter.FocusRing`, `Painter.AnimationFrameRate`, and `ui.Transform`
 helper constructors (`Translation`, `Scaling`, `Rotation` — construct

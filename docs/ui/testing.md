@@ -44,6 +44,8 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   and `tt.Release(p)`, `tt.PressButton(p, button, clicks)` and
   `tt.ReleaseButton(p, button)` (button 0 primary, 1 secondary),
   `tt.HoldModifiers(mods)` for modifier keys held during pointer events,
+  `tt.UsePointer(pointer, pressure)` for the device the presses come from
+  (a pen at a pressure, for `PointerEvent.Pointer` and `Pressure`),
   `tt.Drag(from, to)`, `tt.Scroll(p, dx, dy)` (precise touchpad scroll),
   `tt.Wheel(p, dx, dy, precise, mods)` (precise DIPs or mouse wheel lines
   of 40 DIPs each), and `tt.Pinch(p, scale)`.
@@ -63,8 +65,10 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   element), `tt.Compose(s, caret)` (IME preedit composition),
   `tt.Command(name)` (Edit/Format menu commands such as `"copy"` or
   `"bold"`), `tt.Focus(s)`, `tt.Focused(s)`, `tt.TextInputState()`,
-  `tt.Clipboard()`, `tt.SetClipboard(s)`, `tt.ClipboardData()` and
-  `tt.SetClipboardData(d)`.
+  `tt.Clipboard()`, `tt.SetClipboard(s)`, `tt.ClipboardData()`,
+  `tt.SetClipboardData(d)`, and `tt.FailClipboard(err)` and
+  `tt.FailOpenURL(err)`, which make writes of the clipboard and opened
+  URLs fail with `err` (for `WriteClipboardThen` and `OpenURLThen`).
 - **Menus.** `tt.RightClick` opens a context menu; `tt.Menu()` lists the
   labels of the showing system menu (`"-"` for separators),
   `tt.SystemMenu()` returns it, `tt.ChooseMenuItem("Move to", "Archive")`
@@ -79,8 +83,9 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
   `tt.DragRegionAt(p)`.
 - **What it shows.** `tt.Texts()`, `tt.HasText(s)`, `tt.Find(s)`,
-  `tt.Checked(s)`, `tt.Cursor()`, `tt.OpenedURLs()`, `tt.Access()` (the
-  accessibility tree), `tt.Image()` (renders the last frame to an
+  `tt.Checked(s)`, `tt.Cursor()`, `tt.OpenedURLs()`, `tt.WebViewAt(p)`
+  (the [web view](web-view.md) taking the pointer at `p`, nil for none),
+  `tt.Access()` (the accessibility tree), `tt.Image()` (renders the last frame to an
   `*image.RGBA` on the CPU), and `ui.Render(view, w, h, scale)` (renders
   a single frame without keeping a tester).
 - **Frames and time.** `tt.Frame()` drains posted callbacks (`c.Post`),
@@ -160,6 +165,21 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 }
 ```
 
+## Starting settings
+
+`ui.NewTesterWith(view, w, h, opts)` makes a tester as `NewTester` does,
+with the settings of `ui.TesterOptions` from the first frame, which the
+view's first run sees: `Dark`, `ReduceMotion`, `Preferences`, and `Now`,
+the time the virtual clock starts at, so that a drawing that reads the
+time draws the same pixels in every run:
+
+```go
+tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
+	Dark: true,
+	Now:  time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+})
+```
+
 ## The window and the system
 
 `tt.SetWindowActive(false)` draws the window as one behind others,
@@ -178,6 +198,4 @@ their `Element.Key`, acts on them, and drives the app over its socket.
 
 ## Not yet in 1.0
 
-- `NewTesterWith` / `TesterOptions` (configure settings on the tester
-  with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
-- `SetZoom`, `UsePointer`, `FailClipboard`, and `WebViewAt`.
+- `SetZoom`.

@@ -84,6 +84,23 @@ ui.Show(offline, func() {
 })
 ```
 
+你自己的浮层可以通过其元素的三个方法获得主题自带浮层的行为：
+
+- `OnPressOutside(fn)` 在指针于元素及附着在它上面的浮层之外（或其锚点之外）按下时运行 `fn`，并让这次按下继续到达下方的内容：浮层就是这样关闭的。
+- `OverlayShortcut(mods, key, fn)` 无论焦点在哪里都接收某个键，最上层的浮层优先，且先于窗口的快捷键：Escape 就是这样关闭最上层浮层的。
+- `Modal()` 让元素成为模态背板，就像 `DialogBase` 的背板：焦点移入其中，Tab 在其中循环，在它外部注册的窗口快捷键暂停，指针到达不了它下方的任何东西，辅助技术只看到它；它消失时焦点回到原处。
+
+```go
+ui.Show(open.Get, func() {
+	ui.Overlay(func() {
+		ui.Column().Style(sheet).
+			OnPressOutside(func() { open.Set(false) }).
+			OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).
+			Children(content)
+	})
+})
+```
+
 系统原生的[对话框](../native.md#对话框)也能与原生 UI 一起使用：在 goroutine 中调用它们，再用 `c.Post` 把结果投递回来，这样主线程从不阻塞。
 
 ## 附着在元素上
@@ -120,4 +137,4 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 ## 1.0 尚未提供
 
-`PressedOutside`、`OverlayShortcut`、`Element.Modal`，以及作用于子树的 `Themed` 浮层在 1.0 中尚未提供。
+作用于子树的 `Themed` 浮层在 1.0 中尚未提供。

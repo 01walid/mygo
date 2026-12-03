@@ -198,4 +198,4 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 ## 1.0 尚未提供
 
-`DrawOver`、`ui.ParsePath`/`MustParsePath`、`Element.HitTest`、`Canvas` 的区域和缓存（画布整体绘制）、`Painter.StrokeDashed`、`Painter.FocusRing`、`Painter.AnimationFrameRate`，以及 `ui.Transform` 的辅助构造函数（`Translation`、`Scaling`、`Rotation`，请直接构造 `ui.Matrix`）在 1.0 中尚未提供。
+`DrawOver`、`ui.ParsePath`/`MustParsePath`、`Canvas` 的区域和缓存（画布整体绘制）、`Painter.StrokeDashed`、`Painter.FocusRing`、`Painter.AnimationFrameRate`，以及 `ui.Transform` 的辅助构造函数（`Translation`、`Scaling`、`Rotation`，请直接构造 `ui.Matrix`）在 1.0 中尚未提供。

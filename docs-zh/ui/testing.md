@@ -29,13 +29,13 @@ func TestCounter(t *testing.T) {
 
 ## 测试器能做什么
 
-- **指针。** `tt.Click`、`tt.ClickAt(p)`、`tt.ClickCount(p, clicks)`（2 为双击，3 为三击）、`tt.RightClick`、`tt.RightClickAt(p)`、`tt.Hover`、`tt.MoveTo(p)`、`tt.Press(p, mods)` 和 `tt.Release(p)`、`tt.PressButton(p, button, clicks)` 和 `tt.ReleaseButton(p, button)`（按钮 0 为主键，1 为辅键）、用于在指针事件期间按住修饰键的 `tt.HoldModifiers(mods)`、`tt.Drag(from, to)`、`tt.Scroll(p, dx, dy)`（触控板的精确滚动）、`tt.Wheel(p, dx, dy, precise, mods)`（精确的 DIP，或每行 40 DIP 的鼠标滚轮行），以及 `tt.Pinch(p, scale)`。
+- **指针。** `tt.Click`、`tt.ClickAt(p)`、`tt.ClickCount(p, clicks)`（2 为双击，3 为三击）、`tt.RightClick`、`tt.RightClickAt(p)`、`tt.Hover`、`tt.MoveTo(p)`、`tt.Press(p, mods)` 和 `tt.Release(p)`、`tt.PressButton(p, button, clicks)` 和 `tt.ReleaseButton(p, button)`（按钮 0 为主键，1 为辅键）、用于在指针事件期间按住修饰键的 `tt.HoldModifiers(mods)`、用于指定按下来自哪种设备的 `tt.UsePointer(pointer, pressure)`（例如某个压力下的笔，用于 `PointerEvent.Pointer` 和 `Pressure`）、`tt.Drag(from, to)`、`tt.Scroll(p, dx, dy)`（触控板的精确滚动）、`tt.Wheel(p, dx, dy, precise, mods)`（精确的 DIP，或每行 40 DIP 的鼠标滚轮行），以及 `tt.Pinch(p, scale)`。
 - **触摸。** `tt.FingerDown(p)`、`tt.FingerMove(p)`、`tt.FingerUp(p)`、`tt.FingerCancel()`（平移、甩动和越界滚动，与手机上相同）、`tt.FingersMoving()`（甩动或回弹是否仍在进行）、`tt.EditMenu()` 和 `tt.Magnifier()`（手指编辑文本时其上方系统的编辑菜单，以及手指拖动手柄时的放大镜），以及用于多点触摸 `OnTouch` 处理器的 `tt.Touch(id, phase, p)`。
 - **拖放。** `tt.DragFiles(p)`、`tt.DragFilesOut()`、`tt.DropFiles(p, paths...)`、`tt.DragData(p, data, ops)`、`tt.DragDataOut()`、`tt.DropData(p, data, ops)`、`tt.DataDrag()` 和 `tt.FinishDataDrag(result)`。
-- **键盘和文本。** `tt.Key(mods, key)`、`tt.KeyUp(mods, key)`、`tt.KeyPress(mods, key)` 和 `tt.KeyRelease(mods, key)`（设置 `KeyEvent.Physical`）、`tt.Type(s)`（把文本提交到获得焦点的元素）、`tt.Compose(s, caret)`（输入法预编辑组合）、`tt.Command(name)`（“编辑”和“格式”菜单命令，如 `"copy"` 或 `"bold"`）、`tt.Focus(s)`、`tt.Focused(s)`、`tt.TextInputState()`、`tt.Clipboard()`、`tt.SetClipboard(s)`、`tt.ClipboardData()` 和 `tt.SetClipboardData(d)`。
+- **键盘和文本。** `tt.Key(mods, key)`、`tt.KeyUp(mods, key)`、`tt.KeyPress(mods, key)` 和 `tt.KeyRelease(mods, key)`（设置 `KeyEvent.Physical`）、`tt.Type(s)`（把文本提交到获得焦点的元素）、`tt.Compose(s, caret)`（输入法预编辑组合）、`tt.Command(name)`（“编辑”和“格式”菜单命令，如 `"copy"` 或 `"bold"`）、`tt.Focus(s)`、`tt.Focused(s)`、`tt.TextInputState()`、`tt.Clipboard()`、`tt.SetClipboard(s)`、`tt.ClipboardData()`、`tt.SetClipboardData(d)`，以及让剪贴板写入和打开 URL 以 `err` 失败的 `tt.FailClipboard(err)` 和 `tt.FailOpenURL(err)`（用于 `WriteClipboardThen` 和 `OpenURLThen`）。
 - **菜单。** `tt.RightClick` 打开上下文菜单；`tt.Menu()` 列出正在显示的系统菜单的标签（分隔线为 `"-"`），`tt.SystemMenu()` 返回该菜单，`tt.ChooseMenuItem("Move to", "Archive")` 激活一个菜单项，`tt.CloseMenu()` 关闭菜单。`tt.SetSystemMenus(false)` 切换为在窗口中绘制的菜单，与浏览器中相同。
 - **窗口。** `tt.Resize(w, h)`、`tt.SetScale(s)`、`tt.SetDark(dark)`、`tt.SetPreferences(pr)`、`tt.SetReduceMotion(on)`、`tt.SetLocale(tag)`、`tt.SetFocused(on)`（窗口获得或失去键盘焦点）、`tt.SetTitleBar(bar)`、`tt.SetVibrancy(on)`、`tt.SetNativeGlass(on)`、`tt.SetInsets(top, right, bottom, left)`、`tt.WindowDrags()`、`tt.TitleBarDoubleClicks()`、`tt.MaximizeButton()` 和 `tt.DragRegionAt(p)`。
-- **显示的内容。** `tt.Texts()`、`tt.HasText(s)`、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
+- **显示的内容。** `tt.Texts()`、`tt.HasText(s)`、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.WebViewAt(p)`（在 `p` 处接收指针的 [Web 视图](web-view.md)，没有则为 nil）、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
 - **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它保持不动，直到 `tt.Advance(d)` 把它向前推进 `d` 并运行一帧：测试中永远不要 sleep，而是推进时钟。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
 
   ```go
@@ -86,6 +86,17 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 }
 ```
 
+## 初始设置
+
+`ui.NewTesterWith(view, w, h, opts)` 像 `NewTester` 一样创建测试器，并从第一帧起使用 `ui.TesterOptions` 的设置，视图的第一次运行就能看到它们：`Dark`、`ReduceMotion`、`Preferences`，以及虚拟时钟开始的时间 `Now`，这样读取时间的绘制在每次运行中都画出相同的像素：
+
+```go
+tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
+	Dark: true,
+	Now:  time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+})
+```
+
 ## 窗口和系统
 
 `tt.SetWindowActive(false)` 把窗口绘制为位于其他窗口后面的样子，`tt.SetWindowHidden(true)` 隐藏它，`tt.SetRegion(r)` 更改用户的区域格式，`tt.SetPreferences(p)` 更改桌面的设置，每一项都和系统所做的一样，作用于 `c.WindowActive()`、`c.WindowHidden()`、`c.Region()` 和 `c.Preferences()` 的信号。
@@ -96,5 +107,4 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 ## 1.0 尚未提供
 
-- `NewTesterWith` / `TesterOptions`（用 `SetDark`、`SetPreferences`、`SetReduceMotion` 等在测试器上配置设置）。
-- `SetZoom`、`UsePointer`、`FailClipboard` 和 `WebViewAt`。
+- `SetZoom`。

@@ -75,7 +75,7 @@ func (el Element) PassThrough() Element {
 //
 //	ring := func(r ui.Rect) *ui.Path {
 //		cx, cy := r.X+r.W/2, r.Y+r.H/2
-//		return ui.NewPath().Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
+//		return new(ui.Path).Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
 //	}
 //	ui.Box().Style(ui.Style{Width: 120, Height: 120}).
 //		Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).

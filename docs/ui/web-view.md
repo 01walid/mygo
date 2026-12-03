@@ -273,6 +273,12 @@ Because the page is composited by the OS rather than painted by MyGo:
   window rather than nested inside the native UI tree.
 - Browsers (`GOOS=js`) have no embedded web views.
 
-## Not yet in 1.0
+In tests, `tt.WebViewAt(p)` returns the web view that takes the pointer
+at `p` as the last frame showed it, nil where something paints over it:
 
-- `Tester.WebViewAt`.
+```go
+tt := ui.NewTester(view, 400, 300)
+if tt.WebViewAt(ui.Point{X: 200, Y: 200}) != page {
+	t.Error("the menu's panel covers the page")
+}
+```

@@ -45,16 +45,50 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   box, `Window` (`ui.Point`), `Button` (0 primary, 1 secondary, 2 middle),
   `Clicks` (1 single, 2 double, …) and `Mods`. A canceled press
   (`PointerCancel`, for example when the system or a menu steals the
-  pointer) does not trigger `OnClick`.
+  pointer) does not trigger `OnClick`. `Pointer` tells the device
+  (`ui.PointerMouse`, `ui.PointerPen`, `ui.PointerTouch`) and `Pressure`
+  how hard it presses, from 0 to 1: a pen's own pressure, 0.5 for a
+  device that cannot tell, and 0 once released, as the web's
+  `PointerEvent.pressure`.
 - **`OnPointerMove(func(x, y float32))`** runs as the unpressed pointer
   moves over the element or its children (and again if modifier keys
   change while resting), with `(x, y)` in the element's box.
 - **`c.Modifiers()`** returns the modifier keys held as of the last input
   event (`ui.Shift`, `ui.Ctrl`, `ui.Alt`, `ui.Super`, `ui.Cmd`).
+- **`OnPressOutside(func())`** runs as the pointer goes down outside the
+  element, its children and the overlays attached to them (and, for an
+  element of an overlay, the element it is attached to); the press goes
+  on to what is under the pointer. **`OnPressInside(func())`** runs on a
+  press inside, without taking it from what is pressed.
+- **`ObserveInput(func(ui.InputEvent))`** sees the keys, text, edit
+  commands and presses that come to the element or to one inside it,
+  before they get there and without taking them, as an ancestor
+  listening in the capture phase: a demo that stops at the first key
+  pressed in it, a panel that hides a hint once one of its fields is
+  typed in.
 
 Elements deliver pointer events to the innermost target under the pointer:
 a button inside a clickable row takes its own clicks. Secondary clicks (or
 Control-click on macOS) open the innermost `ContextMenu` or `PopoverMenu`.
+
+`PassThrough()` lets the pointer through an element to what is under it
+while its children take it as they would, as a floating layer of controls
+over a canvas does; `IgnoreInput(true)` lets it through the children too.
+`HitTest(func(x, y float32, r ui.Rect) bool)` makes the element take the
+pointer only where `fn` says, as SVG's `pointer-events: visiblePainted`,
+so that a ring, a pie's slice or a map's region takes presses, hover and
+the cursor only where it paints:
+
+```go
+ring := func(r ui.Rect) *ui.Path {
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	return new(ui.Path).Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
+}
+ui.Box().Style(ui.Style{Width: 120, Height: 120}).
+	Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).
+	HitTest(func(x, y float32, r ui.Rect) bool { return ring(r).Contains(x, y) }).
+	OnClick(choose)
+```
 
 ```go
 var last ui.Point
@@ -92,11 +126,54 @@ scrolls enclosing scroll containers just enough to reveal the element.
   true.
 - Pressing Escape while an element has focus blurs it (if nothing handled
   Escape first, such as an overlay closing).
+- `el.Focus(ui.FocusOptions{PreventScroll: true})` moves the focus without
+  scrolling, as the web's `focus({preventScroll: true})`.
+- `el.AutoFocus()` gives the element the focus once it shows, as HTML's
+  `autofocus`: the first field of a form, the button of a dialog.
+- `el.TabStop(false)` takes the focus from a click or `Focus` while Tab
+  passes over it, as HTML's `tabindex="-1"`.
+- `el.OnFocusLeave(func())` runs as the focus leaves the element and what
+  it holds, overlays attached to them included, or the window loses the
+  keyboard: a combo box closes its list, an inline editor commits.
+- `c.FocusTakesText()` reports whether the focused element takes typed
+  text (a text field, an editor not read only), the guard of single-key
+  shortcuts.
 
 ```go
 var search ui.Element
 ui.TextInput(query).Ref(&search).Placeholder("Search")
 ui.Shortcut(ui.Cmd, ui.KeyK, func() { search.Focus() })
+```
+
+`FocusGroup(o)` makes the focusable elements inside an element one Tab
+stop, as a toolbar's, a radio group's or a tab list's: Tab enters at the
+one focused last (in a radio group or a tab list, the one checked), the
+arrows of `o` (`ui.Horizontal`, `ui.Vertical`, or both) move among them,
+Home and End to the ends. Elements that take the arrows themselves, as a
+text input or a slider, keep them:
+
+```go
+ui.Row().Role(ui.RoleToolbar).Label("Format").FocusGroup(ui.Horizontal).Children(func() {
+	ui.Button("Bold").OnClick(bold)
+	ui.Button("Italic").OnClick(italic)
+})
+```
+
+`FocusBind(sig, value)` ties the focus to a signal, as SwiftUI's
+`@FocusState`: setting the signal to an element's value focuses it (once
+it shows), the zero value takes the focus away, and the signal follows
+the user's focus, the zero value when it is on none of them:
+
+```go
+type field int
+const (
+	none field = iota
+	name
+	email
+)
+focus := ui.NewSignal(name)
+ui.TextInput(nameText).Label("Name").FocusBind(focus, name)
+ui.TextInput(emailText).OnSubmit(func() { focus.Set(none) }).Label("Email").FocusBind(focus, email)
 ```
 
 ## Shortcuts
@@ -118,6 +195,8 @@ ui.Shortcut(ui.Cmd, ui.KeyS, save)
   outside them while open.
 - `ui.ShortcutText(mods, key)` formats a shortcut as the platform's menus
   do (`⌘K`, `⇧⌘Z` on macOS; `Ctrl+K`, `Ctrl+Shift+Z` elsewhere).
+- `c.ShortcutRepeated()`, in a shortcut's handler, reports whether the key
+  is held down and repeating, for a shortcut that should not repeat.
 
 ## Keys on an element
 
@@ -128,6 +207,12 @@ bubble to parents, shortcuts and Tab navigation.
 
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` receives key releases the same
 way (for example, games tracking held keys).
+
+`c.KeyDown(key)` reports whether a key is held, and `c.KeysDown()` the
+keys held in the order pressed, wherever the focus is; both are
+reactive, so a binding reading them follows the keys. The window knows
+the keys pressed from the first call on, and lets them all go as it loses
+the keyboard.
 
 `ui.KeyEvent` carries:
 
@@ -237,12 +322,14 @@ From `c := ui.Current()`:
   `Formats()`, `Data(formats...)` and `SetData(data)` for multi-format
   transfers.
 - `c.OpenURL(url)` opens a URL in the system browser.
+- `c.OpenURLThen(url, func(err error))` and
+  `c.WriteClipboardThen(text, func(err error))` do the same and tell what
+  came of it on the main thread: an error when no app opened the URL, or
+  the text did not reach the clipboard (as a browser refuses a write the
+  user did not act for).
 
-## Not yet in 1.0
-
-`AutoFocus`, `FocusOptions{PreventScroll}`, `TabStop(false)`,
-`FocusGroup`, `FocusBind`, `FocusLeft`, `FocusTakesText`, `PassThrough`,
-`HitTest`, `PressedInside`, `PressedPointer` / pen pressure
-on `PointerEvent`, `Context.KeyDown`/`KeysDown`, `ObserveInput`,
-`ShortcutRepeated`, and async `OpenURLThen`/`WriteClipboardThen` callbacks
-are not yet in 1.0.
+```go
+ui.Button("Copy").OnClick(func() {
+	ui.Current().WriteClipboardThen(link, func(err error) { copied.Set(err == nil) })
+})
+```
