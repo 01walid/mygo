@@ -73,7 +73,7 @@ type dragState struct {
 	// Draggable keep no *Signal[Point] in the engine's types.
 	set func(Point)
 	// x, y is where it shows from its place; rest where it comes to rest.
-	x, y float32
+	dragOffset
 	rest Point
 	// The press: where it started in the parent's axes, the offset then,
 	// whether it drags, and the pointer's last moves, for its velocity.
@@ -82,6 +82,9 @@ type dragState struct {
 	samples           [4]dragSample
 	n                 int
 }
+
+// dragOffset is where a Draggable element shows from its place.
+type dragOffset struct{ x, y float32 }
 
 type dragSample struct {
 	at time.Time
@@ -127,7 +130,7 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 	}
 	d := &dragState{o: o, set: offset.Set}
 	m := e.motionOf(id)
-	m.drag = d
+	m.drag = &d.dragOffset
 	n := e.n(id)
 	n.flags |= flagClickable | flagPosed
 	e.x(id).onPointer = func(ev PointerEvent) { e.dragPointer(id, d, ev) }

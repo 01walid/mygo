@@ -784,7 +784,11 @@ func (el Element) Style[V StyleValue](v V) Element {
 		return el
 	}
 	e := el.c.e
-	set := func(s Style) uint32 { return e.styles.intern(e.styles.get(e.n(id).base).With(s)) }
+	set := func(s Style) uint32 {
+		m := *e.styles.get(e.n(id).base)
+		m.merge(&s)
+		return e.styles.intern(m)
+	}
 	switch x := any(v).(type) {
 	case Style:
 		e.setStyle(id, set(x))

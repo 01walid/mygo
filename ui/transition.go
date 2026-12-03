@@ -132,6 +132,9 @@ type motionEngine interface {
 	blur(p *Painter, id nodeID, x, y float32) bool
 	// revive brings back id, leaving: a row whose key came back.
 	revive(e *engine, id nodeID)
+	// matrix is matrixOf for id, which has a motion state: moved by its
+	// Draggable and its Position track, scaled by its Size track.
+	matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool)
 }
 
 // motionCode is the motionEngine.
@@ -158,6 +161,10 @@ func (motionCode) paint(p *Painter, cm *contentMotion, v float32, l *text.Layout
 
 func (motionCode) blur(p *Painter, id nodeID, x, y float32) bool { return p.paintBlur(id, x, y) }
 func (motionCode) revive(e *engine, id nodeID)                   { e.revive(id) }
+
+func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {
+	return e.movingMatrix(id, r)
+}
 
 func (motionCode) fadeWith(s *Style) (Style, bool) {
 	tr := transitionOf(s)
@@ -231,6 +238,11 @@ func moves(prop int) bool {
 
 // motionState is what a node shows while its tracks move.
 type motionState struct {
+	// A field of no size that cannot be compared keeps the compiler from
+	// making an equality function for the type, comparing each field of
+	// its styles, which every app would link through nodeExt's type,
+	// though nothing compares motion states.
+	_      [0]func()
 	tracks [propCount]*track
 	// style is what the node paints: its resolved style, with the values
 	// of the tracks in place of what they animate.
@@ -249,10 +261,13 @@ type motionState struct {
 	// blur is the layer the node renders into to show blurred: an
 	// *effectState, whose type apps without effects lack.
 	blur any
-	// match is the node's Match, as it last showed (match.go).
-	match *matchState
-	// drag is the node's Draggable (draggable.go).
-	drag *dragState
+	// match is the node's Match, as it last showed (match.go): a
+	// *matchState, whose type apps without a Match lack.
+	match any
+	// drag is where the node's Draggable (draggable.go) has it from its
+	// place, nil for none: the offset of its *dragState, whose type apps
+	// without Draggable lack.
+	drag *dragOffset
 }
 
 // movingRef is a node whose tracks move.
@@ -271,52 +286,70 @@ func (e *engine) paintStyle(id nodeID) *Style {
 }
 
 // matrixOf returns the pose of id, whose box in the window is r, and
-// whether it has one: its style's Pose, and where a Position track has it.
+// whether it has one: its style's Pose, and, through the motion engine,
+// where a Draggable or a Position track has it and a Size track scales it.
 func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
-	n := e.n(id)
-	st := e.paintStyle(id)
-	var dx, dy float32
-	var scaled *motionState
-	if n.flags&flagPosed != 0 {
-		if x := e.ext[id]; x != nil && x.motion != nil && x.motion.drag != nil {
-			dx, dy = x.motion.drag.x, x.motion.drag.y
+	if e.motion != nil && e.n(id).flags&(flagPosed|flagMoving) != 0 {
+		if x := e.ext[id]; x != nil && x.motion != nil {
+			return e.motion.matrix(e, id, r)
 		}
 	}
+	st := e.style(id)
+	if st.Pose == (style.Pose{}) {
+		return scene.Affine{}, false
+	}
+	return e.poseOf(id, &st.Pose, r, 0, 0)
+}
+
+// movingMatrix is matrixOf for id, which has a motion state.
+func (e *engine) movingMatrix(id nodeID, r Rect) (scene.Affine, bool) {
+	n := e.n(id)
+	m := e.ext[id].motion
+	st := e.paintStyle(id)
+	var dx, dy float32
+	var scaled bool
+	if n.flags&flagPosed != 0 && m.drag != nil {
+		dx, dy = m.drag.x, m.drag.y
+	}
 	if n.flags&flagMoving != 0 {
-		m := e.ext[id].motion
 		dx, dy = dx+m.dx, dy+m.dy
 		if t := m.tracks[propSize]; t != nil && n.w > 0 && n.h > 0 && (m.w != n.w || m.h != n.h) {
 			if tr := transitionOf(e.style(id)); tr != nil && tr.ScaleContent {
-				scaled = m
+				scaled = true
 			}
 		}
 	}
-	if st.Pose == (style.Pose{}) && dx == 0 && dy == 0 && scaled == nil {
+	if st.Pose == (style.Pose{}) && dx == 0 && dy == 0 && !scaled {
 		return scene.Affine{}, false
 	}
-	pose := &st.Pose
-	if n.parent == 0 && id != e.root && (st.Pose.Scale != 0 && st.Pose.Scale != 1 || st.Pose.Rotate != 0) {
+	a, ok := e.poseOf(id, &st.Pose, r, dx, dy)
+	if scaled {
+		// Its size shown by scaling it from its corner.
+		s := scene.Translation(r.X, r.Y).Mul(scene.Scaling(m.w/r.W, m.h/r.H)).Mul(scene.Translation(-r.X, -r.Y))
+		if ok {
+			a = a.Mul(s)
+		} else {
+			a, ok = s, true
+		}
+	}
+	return a, ok
+}
+
+// poseOf returns pose, of id whose box in the window is r, moved by
+// (dx, dy) more, as poseMatrix does.
+func (e *engine) poseOf(id nodeID, pose *style.Pose, r Rect, dx, dy float32) (scene.Affine, bool) {
+	if e.n(id).parent == 0 && id != e.root && (pose.Scale != 0 && pose.Scale != 1 || pose.Rotate != 0) {
 		// The panel of an attached layer grows from its anchor
 		// (AttachedPlacement), unless its style says otherwise.
-		_, okX := st.Pose.OriginX.Value()
-		_, okY := st.Pose.OriginY.Value()
+		_, okX := pose.OriginX.Value()
+		_, okY := pose.OriginY.Value()
 		if fx, fy, ok := e.attachedOrigin(id, r); ok && !okX && !okY {
-			p := st.Pose
+			p := *pose
 			p.OriginX, p.OriginY = style.Frac(fx), style.Frac(fy)
 			pose = &p
 		}
 	}
-	m, ok := poseMatrix(pose, r, dx, dy)
-	if scaled != nil {
-		// Its size shown by scaling it from its corner.
-		s := scene.Translation(r.X, r.Y).Mul(scene.Scaling(scaled.w/r.W, scaled.h/r.H)).Mul(scene.Translation(-r.X, -r.Y))
-		if ok {
-			m = m.Mul(s)
-		} else {
-			m, ok = s, true
-		}
-	}
-	return m, ok
+	return poseMatrix(pose, r, dx, dy)
 }
 
 // unpose maps p, a point of the window, to where it is under the poses of
@@ -735,10 +768,11 @@ func (e *engine) tick(now time.Time) {
 			}
 		}
 		m.show(e.style(r.id))
-		if m.match != nil && !m.match.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
+		ms, _ := m.match.(*matchState)
+		if ms != nil && !ms.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
 			m.match = nil
 		}
-		if m.match != nil && m.match.start {
+		if ms != nil && ms.start {
 			// Its Position and Size tracks start as it is laid out.
 			rest = false
 		}
@@ -1143,7 +1177,7 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 	}
 	tr := transitionOf(st)
 	if tr != nil && m != nil && m.match != nil {
-		if m.match.start {
+		if m.match.(*matchState).start {
 			return e.matchStart(id, m, tr, w, h)
 		}
 		if t != nil {

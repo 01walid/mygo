@@ -956,6 +956,26 @@ pay a comparison per text and layout. Apps without a `Transition`,
 `Draggable` or `MoveAnimation` link none of the motion code; routers
 link it.
 
+Size: the port grew counter-native's release build by 34 KB (8,752,290
+→ 8,786,450), though it uses none of it. Since then (measured on the
+rewrite at e9e65206a: 8,838,546 → 8,821,282 bytes, `__text` −13,168,
+`__gopclntab` −3,496, `__go_type` −2,960; gallery −33 KB, hello
+unchanged): `motionState`, `matchRec` and `matchState` are not
+comparable, so no equality function compares their styles field by
+field; `motionState` holds its Match as `any` and its Draggable's
+offset alone, so `dragState`, `matchState` and `Transition` are not in
+every app's types; what moves an element beyond its Pose (a Draggable,
+Position and Size tracks) is reached through `motionEngine.matrix`; 3D
+poses are a 3×3 product in place of 4×4 ones (bit for bit the same
+maps); backface and collapse clips share `visiblePart`; the style table
+finds styles by a hash of their commoner fields (`Style.hash`) rather
+than Go's hash of all of them; states merge through `Style.merge`, by
+pointer, and `With` is not inlined; `Cursor` and `TextAlign` moved to
+fill padding (520 bytes a style, from 536). What remains is what every
+app reaches: the Pose's new fields and the 3D and skew math, static
+`Collapse` and `BackfaceHidden`, right to left (any app's language may
+read so), and the larger `Style`.
+
 ## Plugins and tools: glass, render, automation, devstate
 
 Ported: `plugins/glass` (`Glass`, `Blur`, `ScrollEdge`; their shaders,

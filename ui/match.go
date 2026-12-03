@@ -9,6 +9,7 @@ import "github.com/egoist/mygo/style"
 
 // matchRec is where an element with a Match showed in a frame.
 type matchRec struct {
+	_     [0]func() // not comparable (motionState)
 	id    nodeID
 	gen   uint32
 	box   Rect
@@ -119,7 +120,7 @@ func (e *engine) matched(id nodeID, b *Style, tr *Transition) bool {
 // out for the first time at w×h, from the box of the element it came
 // from: the size it shows now.
 func (e *engine) matchStart(id nodeID, m *motionState, tr *Transition, w, h float32) (float32, float32) {
-	ms := m.match
+	ms := m.match.(*matchState)
 	ms.start = false
 	r := e.absRect(id)
 	now := e.clock()
