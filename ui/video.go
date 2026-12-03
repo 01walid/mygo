@@ -303,12 +303,13 @@ func Video(p *VideoPlayer) *ImageElement {
 // attach has the window of an element showing the video move it on.
 func (p *VideoPlayer) attach(e *engine) {
 	p.in = append(p.in, e)
-	if !slices.Contains(e.videos, p) {
-		e.videos = append(e.videos, p)
+	vs := videosOf(e)
+	if !slices.Contains(*vs, p) {
+		*vs = append(*vs, p)
 	}
 	if e.reduceChanged == nil {
 		e.reduceChanged = func() {
-			for _, v := range e.videos {
+			for _, v := range *vs {
 				if v.e == e {
 					v.drive(true)
 				}
@@ -325,11 +326,22 @@ func (p *VideoPlayer) detach(e *engine) {
 		p.in = slices.Delete(p.in, i, i+1)
 	}
 	if !slices.Contains(p.in, e) {
-		if i := slices.Index(e.videos, p); i >= 0 {
-			e.videos = slices.Delete(e.videos, i, i+1)
+		vs := videosOf(e)
+		if i := slices.Index(*vs, p); i >= 0 {
+			*vs = slices.Delete(*vs, i, i+1)
 		}
 	}
 	p.drive(false)
+}
+
+// videosOf returns the players the elements of e's window show.
+func videosOf(e *engine) *[]*VideoPlayer {
+	vs, _ := e.videos.(*[]*VideoPlayer)
+	if vs == nil {
+		vs = new([]*VideoPlayer)
+		e.videos = vs
+	}
+	return vs
 }
 
 // out reports whether nothing of the window e shows.
