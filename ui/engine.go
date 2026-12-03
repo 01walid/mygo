@@ -881,9 +881,13 @@ func (c *Context) in(id, before nodeID, fn func()) {
 	p, b := c.parent, c.before
 	c.parent, c.before = id, before
 	n := push(c)
+	// fn makes elements once: what it reads untracked never updates
+	// them, even made by a Show's watch or a handler.
+	u := reactive.EnterBody()
 	defer func() {
 		c.parent, c.before = p, b
 		pop(n)
+		reactive.ExitBody(u)
 	}()
 	fn()
 }

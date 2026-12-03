@@ -124,13 +124,29 @@ func handleError(o *Owner, err any) bool {
 
 // Run runs fn with o as the current owner, and without tracking: what fn
 // makes belongs to o, and what it reads subscribes nothing. What fn makes
-// with a disposed o is disposed at once.
+// with a disposed o is disposed at once. fn is a component's body, even
+// made by a watch's apply or in Untrack: a read there is reported
+// (UntrackedRead), as it would never update.
 func (o *Owner) Run(fn func()) {
-	prevObs, prevOwner, prevNode := rt.observer, rt.owner, rt.ownerNode
-	rt.observer, rt.owner, rt.ownerNode = nil, o, nil
-	defer func() { rt.observer, rt.owner, rt.ownerNode = prevObs, prevOwner, prevNode }()
+	prevObs, prevOwner, prevNode, prevUntracked := rt.observer, rt.owner, rt.ownerNode, rt.untracked
+	rt.observer, rt.owner, rt.ownerNode, rt.untracked = nil, o, nil, false
+	defer func() {
+		rt.observer, rt.owner, rt.ownerNode, rt.untracked = prevObs, prevOwner, prevNode, prevUntracked
+	}()
 	fn()
 }
+
+// EnterBody marks what runs from now as a component's body, which makes
+// elements once: a read there is reported (UntrackedRead) even where
+// Untrack or a watch's apply runs it, as a Show's branch is made. It
+// returns what ExitBody puts back.
+func EnterBody() (prev bool) {
+	prev, rt.untracked = rt.untracked, false
+	return prev
+}
+
+// ExitBody ends what EnterBody began.
+func ExitBody(prev bool) { rt.untracked = prev }
 
 // Dispose disposes what o owns and runs its cleanups. It is safe to call
 // more than once.
