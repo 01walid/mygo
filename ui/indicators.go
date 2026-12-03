@@ -415,9 +415,10 @@ func hslColor(h, s, l float64) style.Color {
 // spinning progress indicator: spokes turning, as high as 1.25 times the
 // font size, in the theme's muted text color, or the TextColor a Style
 // gives it. It paints a twelfth of a turn on every twelfth of 0.9 s,
-// while it shows, without running a binding or laying anything out, and
-// rests while the desktop asks for less motion. Assistive technology sees
-// a progress indicator of unknown length; name it with Label.
+// while it shows, without running a binding or laying anything out. It
+// goes on turning while the desktop asks for less motion, as the system's
+// spinners do: it shows that something is going on. Assistive technology
+// sees a progress indicator of unknown length; name it with Label.
 func Spinner() Element {
 	c := cur()
 	e := c.e
@@ -431,18 +432,15 @@ func Spinner() Element {
 	var next time.Time
 	el.Draw(func(p *Painter, r Rect) {
 		const spokes, turn = 12, 900
-		lead := 0
-		if !p.ReduceMotion() {
-			now := p.Now()
-			ms := int(now.UnixMilli() % turn)
-			lead = ms * spokes / turn
-			if due := now.Add(time.Duration((lead+1)*turn/spokes-ms) * time.Millisecond); !due.Equal(next) {
-				next = due
-				c.After(due.Sub(now), func() {
-					next = time.Time{}
-					el.Repaint()
-				})
-			}
+		now := p.Now()
+		ms := int(now.UnixMilli() % turn)
+		lead := ms * spokes / turn
+		if due := now.Add(time.Duration((lead+1)*turn/spokes-ms) * time.Millisecond); !due.Equal(next) {
+			next = due
+			c.After(due.Sub(now), func() {
+				next = time.Time{}
+				el.Repaint()
+			})
 		}
 		ink := e.textStyleOf(id).color
 		cx, cy := r.X+r.W/2, r.Y+r.H/2

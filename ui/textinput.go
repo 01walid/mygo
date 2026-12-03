@@ -131,6 +131,15 @@ func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
 	return t
 }
 
+// Search tells assistive technology that the input is for searching, as
+// ARIA's searchbox, for a field of your own drawn with its own icon and
+// clear button; SearchField is one already.
+func (t *TextInputElement) Search() *TextInputElement {
+	t.ed.search = true
+	t.ed.e.mark(t.ed.id, dirtyAccess)
+	return t
+}
+
 // AutoComplete is what the suggestions of a text input complete as the
 // user types, which assistive technology tells with the field, as ARIA's
 // aria-autocomplete.

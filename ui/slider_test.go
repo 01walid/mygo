@@ -201,12 +201,12 @@ func TestSpinner(t *testing.T) {
 	if hash() == at {
 		t.Error("75 ms later, the spinner shows the same")
 	}
-	// At rest while the desktop asks for less motion.
+	// Turning on while the desktop asks for less motion, as the system's
+	// spinners do.
 	tt.SetReduceMotion(true)
-	tt.Advance(time.Second)
-	before = tt.Stats()
-	tt.Advance(time.Second)
-	if d := diff(tt.Stats(), before); d.Painted != 0 {
-		t.Errorf("with less motion, a second paints %+v", d)
+	at = hash()
+	tt.Advance(75 * time.Millisecond)
+	if hash() == at {
+		t.Error("with less motion, the spinner stopped")
 	}
 }
