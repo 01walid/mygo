@@ -69,6 +69,10 @@ func (e *engine) paint() {
 			// The copy of what a drag carries, under the pointer.
 			e.gesture.paint(&e.painter)
 		}
+		if e.touch != nil {
+			// A text's handles, over all of it.
+			e.touch.paintTop(&e.painter)
+		}
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}

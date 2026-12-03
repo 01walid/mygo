@@ -58,6 +58,8 @@ type testHost struct {
 	plat testPlatform
 	// lang is the interface's language (Tester.SetLocale).
 	lang string
+	// touch is what the window shows as a touch screen's (EditMenu).
+	touch testTouch
 }
 
 func (h *testHost) requestFrame()                          { h.asked = true }

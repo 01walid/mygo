@@ -273,6 +273,10 @@ type toucher interface {
 	// stretch returns the transform of what id holds as Android's
 	// stretch shows it.
 	stretch(id nodeID, box Rect) (scene.Affine, bool)
+	// paintTop paints over all the window shows: a text's handles.
+	// typed hears keys typed and commands, which hide them.
+	paintTop(p *Painter)
+	typed()
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)

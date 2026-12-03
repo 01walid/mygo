@@ -192,6 +192,9 @@ type fingers struct {
 	pressTimer, holdTimer func()
 	// backOn is what the surface was last told of the back.
 	backOn, backTold bool
+	// tx is the handles and the edit menu of the text a finger edits
+	// (touch_text.go).
+	tx touchText
 }
 
 // overState is what a container shows past its ends: raw is how far the
@@ -289,6 +292,14 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		f.stopTimers()
 		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, aimX: t.aimX, aimY: t.aimY}
 		t.sample(f.now(), x, y)
+		if h := f.handleAt(x, y); h != handleNone {
+			// A text handle takes the finger before what is under it;
+			// the edit menu goes while it drags.
+			f.tx.held = h
+			f.hideEditMenu()
+			return true
+		}
+		f.textDown()
 		f.catchBounces()
 		if f.fl.on {
 			// A finger stops content flinging, and taps nothing.
@@ -314,6 +325,10 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 	case platform.PointerMove:
 		if !t.down {
 			return false
+		}
+		if f.tx.held != handleNone {
+			f.dragHandle(x, y)
+			return true
 		}
 		if t.swallow {
 			if !t.caught || math.Hypot(float64(x-t.x0), float64(y-t.y0)) < touchSlop {
@@ -381,6 +396,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if !t.down {
 			return false
 		}
+		if f.tx.held != handleNone {
+			t.down = false
+			f.releaseHandle()
+			return true
+		}
 		if ev.Canceled || ev.Kind == platform.PointerCancel {
 			f.cancel()
 			return true
@@ -401,9 +421,13 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if was.waiting {
 			// A tap quicker than the delay: it presses, and lets go.
 			f.pressNow()
+			f.e.schedule(0, f.textTapped)
 			return false
 		}
 		if !was.panning {
+			// A tap, which the window takes: then the text it placed the
+			// caret of shows its handle.
+			f.e.schedule(0, f.textTapped)
 			return false
 		}
 		t.sample(f.now(), x, y)
@@ -1175,9 +1199,11 @@ func (f *fingers) longPress() {
 	case xe != nil && xe.touch != nil && xe.touch.onLongPress != nil:
 		e.handle(xe.touch.onLongPress)
 	case e.n(id).flags&flagTextInput != 0:
-		// A word chosen, as a double click does.
+		// A word chosen, as a double click does, with its handles and
+		// the system's edit menu.
 		e.pointerDown(p, 0, 2, e.mods)
 		e.pointerUp(p, 0, false, e.mods)
+		f.wordChosen(id)
 	default:
 		// The context menu, as the secondary button does.
 		e.contextMenu(id, p, false)

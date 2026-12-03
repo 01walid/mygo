@@ -195,6 +195,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.byFinger = ev.Touch
 	case platform.KeyPressed:
 		e.byFinger = false
+		fallthrough
+	case platform.TextInput, platform.SurfaceCommand:
+		if e.touch != nil {
+			e.touch.typed()
+		}
 	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
 		// What a finger does beyond a press (touch.go): it pans, flings
