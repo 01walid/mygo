@@ -111,8 +111,8 @@ func (c Color) Mix(o Color, t float32) Color {
 	if c.wide.ok() || o.wide.ok() {
 		// The wide colors mix, so that the mix draws the same on every
 		// renderer when it is inside the sRGB gamut, and wide only when
-		// it is not.
-		r := mixWide(c, o, t)
+		// it is not. (wideMix is set, as a wide color was made.)
+		r := wideMix(c, o, t)
 		r.A = m(c.A, o.A)
 		return r
 	}

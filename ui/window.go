@@ -376,7 +376,9 @@ func (h *windowHost) present(s *scene.Scene) {
 		h.makeGPU()
 	}
 	defer h.ready()
-	h.useWide(s, time.Now())
+	if w := wideOn.Load(); w != nil {
+		w.host(h, s)
+	}
 	if h.render(s) {
 		return
 	}
@@ -458,7 +460,9 @@ const wideHold = 2 * time.Second
 
 // useWide has the GPU renderer draw the colors of s outside the sRGB gamut
 // when the window shows them (see wideHold), and reports whether it does.
-func (h *windowHost) useWide(s *scene.Scene, now time.Time) bool {
+// (A function, not a method, which the type descriptors of every app
+// would list: wideFuncs.host calls it.)
+func useWide(h *windowHost, s *scene.Scene, now time.Time) bool {
 	w, ok := h.gpu.(wideRenderer)
 	if !ok {
 		return false
@@ -466,14 +470,14 @@ func (h *windowHost) useWide(s *scene.Scene, now time.Time) bool {
 	if len(s.Wide) > 0 {
 		h.wideUntil = now.Add(wideHold)
 	}
-	if on := now.Before(h.wideUntil) && h.screenWide(); on != h.wide {
+	if on := now.Before(h.wideUntil) && screenWide(h); on != h.wide {
 		h.wide = w.SetWide(on)
 	}
 	return h.wide
 }
 
 // screenWide reports whether the window's screen shows more than sRGB.
-func (h *windowHost) screenWide() bool {
+func screenWide(h *windowHost) bool {
 	w, ok := h.conn.Surface.(platform.WideGamutSurface)
 	return ok && w.WideGamut()
 }

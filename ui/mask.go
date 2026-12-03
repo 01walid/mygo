@@ -97,17 +97,25 @@ func (el Element) Mask(layers ...Mask) Element {
 	if len(layers) == 0 {
 		x.mask = nil
 	} else {
-		x.mask = &maskState{layers: slices.Clone(layers), push: (*Painter).pushMask}
+		x.mask = &maskState{layers: slices.Clone(layers)}
 	}
 	e.mark(id, dirtyPaint)
 	return el
 }
 
-// maskState is an element's mask (Element.Mask), with the function that
-// pushes its clip, which apps without masks do not link.
+// maskState is an element's mask (Element.Mask).
 type maskState struct {
 	layers []Mask
-	push   func(p *Painter, id nodeID, r Rect, radius float32, box Rect)
+}
+
+// masker is a node's mask (nodeExt.mask): an interface, so that apps
+// without masks link neither maskState nor what pushes its clip.
+type masker interface {
+	pushMask(p *Painter, id nodeID, r Rect, radius float32, box Rect)
+}
+
+func (m *maskState) pushMask(p *Painter, id nodeID, r Rect, radius float32, box Rect) {
+	p.pushMask(id, r, radius, box)
 }
 
 // clipSelf pushes the clip of the element id, painting, around all it
@@ -127,9 +135,9 @@ func (p *Painter) clipSelf(id nodeID, box Rect, st *Style, xe *nodeExt) bool {
 	}
 	p.clip = p.clip.Intersect(transformedBounds(p, r))
 	if xe != nil && xe.mask != nil {
-		xe.mask.push(p, id, r, radius, box)
+		xe.mask.pushMask(p, id, r, radius, box)
 	} else {
-		p.add(scene.Op{Kind: scene.OpPushClip, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners})
+		p.pushClip(r, radius)
 	}
 	return !p.clip.Empty()
 }
@@ -157,7 +165,7 @@ func insetHides(st *Style, box Rect, p Point) bool {
 // across the box by the clip's paint, others by the alpha of a mask they
 // draw.
 func (p *Painter) pushMask(id nodeID, r Rect, radius float32, box Rect) {
-	layers := p.e.ext[id].mask.layers
+	layers := p.e.ext[id].mask.(*maskState).layers
 	if len(layers) == 1 && layers[0].Box == MaskBorderBox && layers[0].Image != nil {
 		if _, stripes := layers[0].Image.(*Stripes); !stripes {
 			op := scene.Op{Kind: scene.OpPushClip, Rect: p.snap(box)}

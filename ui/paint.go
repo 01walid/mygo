@@ -238,16 +238,9 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 	}
 	if len(p.prev.Wide) > 0 {
 		// The colors outside the sRGB gamut, which the last scene's list
-		// holds.
-		for i := base; i < len(p.s.Ops); i++ {
-			if op := &p.s.Ops[i]; op.Wide != 0 {
-				op.Wide = p.addWide(p.prev.Wide[op.Wide-1])
-			}
-		}
-		for i := len(p.s.Glyphs) - int(n.glN); i < len(p.s.Glyphs); i++ {
-			if g := &p.s.Glyphs[i]; g.Wide != 0 {
-				g.Wide = p.addWide(p.prev.Wide[g.Wide-1])
-			}
+		// holds (widecolor.go).
+		if w := wideOn.Load(); w != nil {
+			w.copy(p, base, int(n.glN))
 		}
 	}
 	if dGl == 0 && dSt == 0 {
@@ -498,10 +491,39 @@ func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
 	return [4]float32{r[0] * s, r[1] * s, r[2] * s, r[3] * s}
 }
 
-// background paints the element's background, a material or a gradient
-// in its place, and its border, of a color or a gradient, with the
-// corners' radii in DIPs.
+// background paints the element's background, or a material in its
+// place, and its border, with the corners' radii in DIPs. A gradient in
+// either place paints through gradientBox, which only the gradients'
+// methods reach: apps that make none do not link painting them.
 func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+	if g := st.Gradient; g != nil || st.BorderGradient != nil {
+		if g == nil {
+			g = st.BorderGradient
+		}
+		g.paintBox(p, xe, box, radii, st)
+		return
+	}
+	t := p.e.theme
+	pr := p.pixelRadii(radii)
+	bc := t.Resolve(st.BorderColor)
+	border := st.BorderWidth > 0 && bc.A > 0
+	if xe != nil && xe.material != nil {
+		// The material in place of the background, under the border.
+		xe.material.PaintMaterial(p, box, radii)
+		if border {
+			p.fillRadii(box, pr, style.Transparent, st.BorderWidth, bc)
+		}
+		return
+	}
+	if bg := t.Resolve(st.Background); bg.A > 0 || border {
+		p.fillRadii(box, pr, bg, st.BorderWidth, bc)
+	}
+}
+
+// gradientBox is background for a style with a Gradient or a
+// BorderGradient. (A function, not a method, which the type descriptors
+// of every app would list.)
+func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
 	bc := t.Resolve(st.BorderColor)
@@ -676,7 +698,7 @@ func abs32(v float32) float32 {
 }
 
 func (p *Painter) pushClip(r Rect, radius float32) {
-	p.add(scene.Op{Kind: scene.OpPushClip, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners})
+	p.pushClipRadii(r, [4]float32{radius, radius, radius, radius})
 }
 
 // pushClipRadii pushes a clip to r with corners of radii in DIPs.
@@ -684,6 +706,10 @@ func (p *Painter) pushClipRadii(r Rect, radii [4]float32) {
 	p.add(scene.Op{Kind: scene.OpPushClip, Rect: p.snap(r), Radii: p.pixelRadii(radii), Continuous: continuousCorners})
 }
 
+// popClip pops the last clip pushed. (Not inlined: an Op is large to
+// make in each caller.)
+//
+//go:noinline
 func (p *Painter) popClip() { p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpPopClip}) }
 
 // Clip paints what fn paints clipped to r.
