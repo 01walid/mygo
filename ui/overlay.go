@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -19,6 +21,23 @@ func Overlay(fn func()) {
 	c := cur()
 	l := &layer{flags: layerFill}
 	c.showLayer(func() bool { return true }, l, func(Element) { fn() })
+}
+
+// overlayMotion is how the theme's overlays come and go: fading in and
+// out as they grow from and shrink to 96%, from their anchor where they
+// have one (AttachedPlacement), in 150 ms. While the system asks for
+// less motion they only fade. The same pointers each time, so that the
+// looks made with it are one style.
+var overlayMotionMade *Style
+
+func overlayMotion() Style {
+	return *looks(&overlayMotionMade, func() *Style {
+		gone := &Style{Opacity: style.Frac(0), Pose: style.Pose{Scale: 0.96}}
+		return &Style{
+			Transition: &Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true},
+			Enter:      gone, Exit: gone,
+		}
+	})
 }
 
 // popoverStyle is the look of a popover's panel. The looks of overlays
@@ -60,7 +79,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
-		panel.baseStyle(popoverStyle())
+		panel.baseStyle(popoverStyle().With(overlayMotion()))
 		fn(panel)
 	}, place)
 }
@@ -200,7 +219,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 		panel := c.add(kindBox)
 		if look {
 			back.baseStyle(backdropStyle())
-			panel.baseStyle(dialogStyle())
+			panel.baseStyle(dialogStyle().With(overlayMotion()))
 		}
 		l.panel = panel.id
 		panel.Children(func() { fn(back, panel) })

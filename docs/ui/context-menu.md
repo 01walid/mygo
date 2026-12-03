@@ -136,6 +136,16 @@ the focus until it closes, returning focus to the element that had it.
   submenu then the menu; Tab and a press outside close the menu, with the
   outside press swallowed.
 
+A drawn menu fades in and out as it grows from and shrinks to 96%, from
+where it opened, in 150 ms (only fading while the system asks for less
+motion). `m.Style` styles its panel and its submenus' over the theme's
+look: a radius, colors, or motion of its own; empty `Enter` and `Exit`
+styles turn the fade off:
+
+```go
+m.Style(ui.Style{Radius: 12, Enter: &ui.Style{}, Exit: &ui.Style{}})
+```
+
 ### Every menu of a window
 
 `Context.SetMenuPresentation(ui.PopoverMenus)` draws every `ContextMenu`

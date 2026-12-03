@@ -46,7 +46,7 @@ type accessRel struct {
 // focused element: its active descendant.
 type activeHolder interface{ activeNode() nodeID }
 
-func (r *accessRel) activeNode() nodeID { return r.active.id }
+func (r *accessRel) activeNode() nodeID { return r.active.node() }
 
 // What marks an element invalid: Invalid, a Field's Error, and its own
 // check of what is typed into it.

@@ -511,9 +511,10 @@ a click on to a card around it, and a token field's chips wrapping onto
 more lines, came later (see "Layout, collections and the inspector's
 rest" below).
 
-Left: `ToggleGroup`'s
-`FillEqually`; a split button without a face of its own in a toolbar and
-its two items in the toolbar's overflow menu; right-to-left arrows.
+Ported since (with the overlays): `ToggleGroup` returns a
+`*ChoiceElement` for `FillEqually`; a split button in a toolbar shows no
+face of its own until hovered, and both its items go into the toolbar's
+overflow menu.
 
 Sizes, release builds: counter-native 8,700,994 → 8,701,058 bytes (+64:
 the disabled-ancestor checks in pointerDown, activate, accessAction,
@@ -554,8 +555,10 @@ function counting the matches and shows nothing while closed.
 `OutlineTable(roots, key, children, columns, cell)` takes a key like
 `Tree` and keeps its open items in `Expanded`'s `Set`; `OutlineState`
 and `OutlineRow` are `Tree`'s `Set` and `TreeRow` (`Depth`,
-`HasChildren`, `Expanded`, `Arrow`). Left out: a time input's typing on
-a touch screen's keyboard, `Generation` (the items are walked again as
+`HasChildren`, `Expanded`, `Arrow`). A time input types on a touch
+screen's keyboard since (the hours and minutes segments are the input
+method's, `digitsEditor`, with the digits' keyboard, as a finger taps
+them: the engine's `byFinger`). Left out: `Generation` (the items are walked again as
 the signals the roots and `children` read change), the find bar's
 `Radius` (style the element around it), and the platforms' expand
 action flag (`AccessNode.Actions`, not set by the 1.0 engine for any
@@ -810,8 +813,42 @@ callbacks), and the highlighted item is the one with the focus, for the
 `WindowActive`, `WindowHidden` and `Region` return signals in place of
 values read in each frame; `MenuItem.Icon` takes a `MenuIcon` interface,
 so that package ui does not import package mygo; `AttachTo` returns
-nothing and lasts as long as its component, its old anchors
-(`AttachEdgeMargin`, `AttachedAnchors`, `AttachedOrigin`) not yet back.
+nothing and lasts as long as its component; its old anchors are
+`Placement.EdgeMargin` (`AttachEdgeMargin`), `Element.AttachedPlacement`
+(`AttachedAnchors`, a signal of the side the panel went to) and the
+origin a posed panel grows from by default (`AttachedOrigin`).
+
+Ported since, the overlays left: live regions (access_live.go: what a
+`RoleLog` gains, a `RoleStatus`'s text as it changes and a
+`RoleAlert`'s at once, `AccessTree.Alerts`, `Tester.Alerts`);
+`ComboboxBase` (`Input`, `Popup` with `Item` and `Empty`, `Open`,
+`SetOpen`, `Close`, `Filtering`, `Filter`, `Highlighted`), the field
+keeping the focus and the option highlighted its active descendant,
+with `Combobox`, `Autocomplete` and `TokenField` made of it in place of
+drawn menus; submenus in `MenuBase` (`MenuParts.Submenu`: `Trigger` and
+`Popup`, Right, Left and Escape, the pointer's aim, press-drag-release);
+`AttachTo`'s anchors (above); the theme's popovers, dialogs, alerts,
+selects' and comboboxes' options, drawn menus and tooltips coming and
+going with motion (150 ms, a fade from 96% grown from their anchor, a
+fade alone for less motion), with `Menu.Style` and
+`Context.SetTooltipStyle` styling the panels the app does not make; a
+toolbar's overflow menu (controls go from the last into the menu of a
+More button: toggles checked, menu buttons' menus as submenus, split
+buttons' two items, groups set apart). Engine additions:
+`Element.ActiveDescendant`, `nodeExt.choose` run by a click before
+`OnClick`, `attachedOrigin`, a `contentFitter` hook in arrange (a widget
+that fits its children to the room it got, without running the view)
+and `flagOver` (what it hid, apart from the app's `Hidden`). API changes:
+`ToggleGroup` returns a `*ChoiceElement`; a base of several parts gains
+`ComboboxParts`; `MenuParts.Submenu`. Sizes, release builds: counter-native 8,735,202 →
+8,752,594 bytes, its sections 20 KB more (live regions, about 4.5 KB:
+the roles that make them are values, so every tree sent to assistive
+technology is looked through, as the old ui did; the attached
+placement's signal and origin; `SafeArea`'s signal and
+`extendUnderBottom`; the toolbar's hook in arrange), the file growing
+by a 16 KB page; a `[]*VideoPlayer` field of the engine had linked the
+players' methods, as the engine's type goes in interfaces, and is an
+`any` now. examples/hello 9,902,786, unchanged.
 
 Left of it: rows a list drags out (`DragRows`, with `DragLabel`), drag
 to scroll near the edges of containers other than a list reordering;
@@ -1243,41 +1280,42 @@ change, so a uniform set through `Values` with `Repaint` paints the
 effect alone (TestEffectUniformBudget). A subtree copied from the last
 frame carries its effects and their words.
 
-Left of them: text selection handles and the system's edit menu and
-magnifier on phones (touch_text.go); the router's system stack
-(`SystemStack`, router_stack.go, `SurfaceStackPopped`) and pages that
-follow a finger swiping back, with Android's predictive back
-(`SurfaceBackGesture` is taken and ignored: its commit comes as the Back
-key); Android's stretch drawn as a stretch (it is an offset);
-pull to refresh's Android indicator over unmoving content; a sheet's
-content scrolled to its top handing the finger to the sheet; scroll
-containers reaching under the bottom inset, and `Context` reporting the
-insets (sheets and bars do not pad for the home indicator); a video
-held while its window is out of sight, and a muted one for less motion;
-a decoder's video wakes only through the window it is attached to
-(one at a time); `mygo.KeepState` of `examples/mobile`, whose state is
-signals; the TimePicker's 12-hour clock of the user's region.
+Ported since: text selection handles (iOS's bars and knobs, Android's
+teardrops and caret handle), the system's edit menu and magnifier
+(touch_text.go, the fingers', with `Tester.EditMenu` and
+`Tester.Magnifier`); Android's stretch drawn as a stretch
+(`fingers.stretch`, a transform of what the container holds, scaled
+from its far end) and its pull to refresh's indicator over unmoving
+content; a scroll container at its start handing a finger moving toward
+it to what drags that way around it (`dragAlong`: a sheet's list at its
+top drags the sheet); `Context.SafeArea` (a `Reader[Insets]`), scroll
+containers ending at the bottom of the insets going on under the inset
+(`extendUnderBottom`, `nodeExt.under`), ui/mobile's `Sheet`, `Drawer`
+and `BottomBar` clear of the home indicator; videos holding still while
+no window showing them is in sight, a system's muted one also for less
+motion (`engine.reduceChanged`), each player moved on by any window in
+sight showing it; `mygo.KeepState` of signals (internal/keepstate reads
+and writes what a `Signal` holds), `examples/mobile`'s again; the
+TimePicker's 12-hour clock of the user's region.
+
+Left of them: the router's system stack (`SystemStack`,
+router_stack.go, `SurfaceStackPopped`) and pages that follow a finger
+swiping back, with Android's predictive back (`SurfaceBackGesture` is
+taken and ignored: its commit comes as the Back key), which no
+port did yet; the wide gamut, and `Bitmap.ReleasePixels`.
 
 To port, in waves:
 
 1. **Text and input**: ported (the sections above: text and input, form
    controls, forms, dates, colors and outlines).
-   **Overlays, what is left**:
-   `ComboboxBase` (options highlighted while the field
-   keeps the focus); submenus in `MenuBase`; `AttachTo`'s
-   `AttachEdgeMargin`, `AttachedAnchors` and `AttachedOrigin`; enter and exit motion of
-   the built-in overlays by default (they animate when the app gives the
-   panel a `Transition`, `Enter` and `Exit`, but tooltips' and drawn
-   menus' panels take no style); live regions reading out what changes
-   in a `RoleLog`, `RoleAlert` or `RoleStatus` (announce with
-   `Context.Announce`).
+   **Overlays**: ported (the section on accessibility, menus and the
+   bases).
 2. **Motion, what is left**: an animated color value (the old
    `AnimateColor`); `Morph` and content transitions of icons and images;
    a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**, what is
    left: phones' system stack (`SystemStack`, `HideTabs`, swipe back,
-   Android's predictive back) and a toolbar's overflow menu (it waits
-   for menus). **Drawing**, what is left: per-side and dashed borders, effect
+   Android's predictive back). **Drawing**, what is left: per-side and dashed borders, effect
    layers in steps of size, a cached subtree drawn at its pose's scale,
    and transitions of the new style fields (see "Drawing, element effects
    and masks").

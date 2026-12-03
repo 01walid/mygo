@@ -377,3 +377,44 @@ func BenchmarkSearch10000(b *testing.B) {
 		s.refresh(items, []string{"of", "op fi"}[i%2], false)
 	}
 }
+
+// TestActiveDescendant checks that assistive technology reads the item
+// chosen as the field keeps the focus, and the field as a combo box,
+// expanded, completing what is typed, and controlling the list.
+func TestActiveDescendant(t *testing.T) {
+	items := itemsOf(Item{ID: "open", Title: "Open File"}, Item{ID: "settings", Title: "Settings"})
+	_, tt, _ := paletteTest(items)
+	click(t, tt, "Open palette")
+	focusLabel := func() string {
+		tree := tt.Access()
+		for _, n := range tree.Nodes {
+			if n.ID == tree.Focus {
+				return n.Label
+			}
+		}
+		return ""
+	}
+	if got := focusLabel(); got != "Open File" {
+		t.Fatalf("assistive technology's focus is on %q", got)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := focusLabel(); got != "Settings" {
+		t.Fatalf("after Down, assistive technology's focus is on %q", got)
+	}
+	var field, list platform.AccessNode
+	for _, n := range tt.Access().Nodes {
+		switch {
+		case n.Role == ui.RoleComboBox:
+			field = n
+		case n.Role == ui.RoleList && n.Label == "Commands":
+			list = n
+		}
+	}
+	if field.States&platform.AccessExpanded == 0 || field.AutoComplete != platform.AutoCompleteList || !slices.Contains(field.Controls, list.ID) {
+		t.Errorf("the field reads as states %v, autocomplete %v, controls %v (list %d)", field.States, field.AutoComplete, field.Controls, list.ID)
+	}
+	tt.Type("zzzz")
+	if got := focusLabel(); got != "Commands" {
+		t.Errorf("with nothing matching, assistive technology's focus is on %q, not the field", got)
+	}
+}

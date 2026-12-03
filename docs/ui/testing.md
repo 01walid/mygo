@@ -49,7 +49,9 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   of 40 DIPs each), and `tt.Pinch(p, scale)`.
 - **Touch.** `tt.FingerDown(p)`, `tt.FingerMove(p)`, `tt.FingerUp(p)`,
   `tt.FingerCancel()` (panning, flinging and overscroll, as on phones),
-  `tt.FingersMoving()` (whether a fling or bounce is still running), and
+  `tt.FingersMoving()` (whether a fling or bounce is still running),
+  `tt.EditMenu()` and `tt.Magnifier()` (the system's edit menu over a
+  text a finger edits, and its magnifier as a finger drags a handle), and
   `tt.Touch(id, phase, p)` for multi-touch `OnTouch` handlers.
 - **Drag and drop.** `tt.DragFiles(p)`, `tt.DragFilesOut()`,
   `tt.DropFiles(p, paths...)`, `tt.DragData(p, data, ops)`,
@@ -135,7 +137,9 @@ bounds. Reading it does not run a frame.
 
 `tt.UseScreenReader()` has the window read as by a screen reader, after
 which `tt.Announcements()` returns the texts the view announced since it
-was last called, from `c.Announce` and toasts:
+was last called, from `c.Announce`, toasts and live regions (what is
+added to a `RoleLog` and a `RoleStatus`'s new text); `tt.Alerts()`
+returns what a `RoleAlert` read out at once:
 
 ```go
 tt.UseScreenReader()

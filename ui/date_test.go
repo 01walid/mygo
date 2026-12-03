@@ -468,3 +468,45 @@ func TestCalendarBudget(t *testing.T) {
 		t.Errorf("another month ran %d bindings", n)
 	}
 }
+
+// TestTimeInputTouchKeyboard: a finger's tap on the hours shows an
+// on-screen keyboard's digits, which type the hours and then the
+// minutes; a tap on the half of the day switches it; a click shows no
+// keyboard.
+func TestTimeInputTouchKeyboard(t *testing.T) {
+	alarm := NewSignal(time.Date(2026, 10, 4, 7, 30, 0, 0, time.UTC))
+	tt := NewTester(func() { TimeInput(alarm).Label("Alarm") }, 300, 100)
+	tt.SetRegion(i18n.Region{Locale: "en-US", FirstWeekday: time.Sunday, HourCycle: 12})
+	tt.Click("7")
+	if tt.TextInputState().Active {
+		t.Error("a click shows an on-screen keyboard")
+	}
+	tap := func(s string) {
+		t.Helper()
+		r, ok := tt.Find(s)
+		if !ok {
+			t.Fatalf("no %q among %q", s, tt.Texts())
+		}
+		tt.FingerDown(r.Center())
+		tt.FingerUp(r.Center())
+		tt.Frame()
+	}
+	tap("7")
+	if in := tt.TextInputState(); !in.Active || in.Traits.Keyboard != KeyboardNumber {
+		t.Fatalf("a tap on the hours: %+v", in)
+	}
+	tt.Type("1045")
+	if h, m := alarm.Peek().Hour(), alarm.Peek().Minute(); h != 10 || m != 45 {
+		t.Errorf("typed 1045: %02d:%02d", h, m)
+	}
+	if in := tt.TextInputState(); !in.Active {
+		t.Error("on the minutes, the keyboard went")
+	}
+	tap("AM")
+	if h := alarm.Peek().Hour(); h != 22 {
+		t.Errorf("a tap on AM: hour %d", h)
+	}
+	if tt.TextInputState().Active {
+		t.Error("on the half of the day, the keyboard stays")
+	}
+}

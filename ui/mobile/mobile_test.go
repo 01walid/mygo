@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -221,5 +222,113 @@ func TestDatePickerMonthNames(t *testing.T) {
 	}, 400, 200)
 	if !tt.HasText("March") || !tt.HasText("15") || !tt.HasText("2024") {
 		t.Errorf("shows %q", tt.Texts())
+	}
+}
+
+// A TimePicker has 12 hours and a wheel of AM and PM where the user's
+// region writes times so, and 24 hours where it does not, as the region
+// changes; spinning the AM and PM wheel moves the time by 12 hours.
+func TestTimePickerHourCycle(t *testing.T) {
+	v := ui.NewSignal(time.Date(2024, time.March, 15, 21, 5, 0, 0, time.UTC))
+	tt := ui.NewTester(func() {
+		TimePicker(v).Style(ui.Style{Width: style.Fill})
+	}, 300, 200)
+	tt.SetRegion(i18n.Region{Locale: "en-US", HourCycle: 12})
+	tt.Frame()
+	if !tt.HasText("PM") || !tt.HasText("9") || tt.HasText("21") {
+		t.Fatalf("12 hours: %q", tt.Texts())
+	}
+	tt.Focus("AM/PM")
+	tt.Key(0, ui.KeyUp)
+	if h := v.Peek().Hour(); h != 9 {
+		t.Errorf("AM chosen: hour %d", h)
+	}
+	tt.Focus("Hour")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	if h := v.Peek().Hour(); h != 0 {
+		t.Errorf("12 AM chosen: hour %d", h)
+	}
+	tt.SetRegion(i18n.Region{Locale: "en-GB", HourCycle: 24})
+	tt.Frame()
+	if tt.HasText("AM") || !tt.HasText("00") {
+		t.Errorf("24 hours: %q", tt.Texts())
+	}
+}
+
+// A sheet's content keeps clear of the home indicator, and a BottomBar
+// draws its background down under it, hiding as the keyboard comes up.
+func TestSafeAreaPadding(t *testing.T) {
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Style(ui.Style{Grow: 1})
+			BottomBar(ui.NewSignal(0), BarButton{Label: "Home"}).Label("bar")
+		})
+		Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
+			ui.Box().Label("content").Style(ui.Style{Width: style.Fill, Grow: 1})
+		})
+	}, 400, 800)
+	tt.SetInsets(0, 0, 34, 0)
+	advance(tt, 2*time.Second)
+	if r, _ := tt.Find("content"); r.Y+r.H != 800-34 {
+		t.Errorf("the sheet's content ends at %v", r.Y+r.H)
+	}
+	open.Set(false)
+	advance(tt, time.Second)
+	if px := tt.Image().RGBAAt(5, 795); px == tt.Image().RGBAAt(5, 300) || px != tt.Image().RGBAAt(5, 770) {
+		t.Errorf("under the bar, the home indicator's band shows %v, the window %v, the bar %v", px, tt.Image().RGBAAt(5, 300), tt.Image().RGBAAt(5, 770))
+	}
+	bar, _ := tt.Find("bar")
+	if bar.Y+bar.H != 800-34 {
+		t.Errorf("the bar ends at %v", bar.Y+bar.H)
+	}
+	tt.SetInsets(0, 0, 300, 0)
+	tt.Frame()
+	if _, ok := tt.Find("bar"); ok {
+		t.Error("the bar shows over the keyboard")
+	}
+}
+
+// A finger going down a sheet's list scrolled to its top drags the sheet
+// down and away; down a list scrolled from its top, it scrolls the list,
+// and the sheet stays.
+func TestSheetListHandsOver(t *testing.T) {
+	sheet := func() (*ui.Tester, *ui.Signal[bool], *ui.Element) {
+		open := ui.NewSignal(true)
+		content := new(ui.Element)
+		tt := ui.NewTester(func() {
+			Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
+				ui.ScrollView().Style(ui.Style{Width: style.Fill, Grow: 1}).Children(func() {
+					*content = ui.Box().Style(ui.Style{Height: style.Px(2000), NoShrink: true})
+				})
+			})
+		}, 400, 800)
+		advance(tt, 2*time.Second)
+		return tt, open, content
+	}
+	tt, open, _ := sheet()
+	swipe(tt, ui.Point{X: 200, Y: 500}, ui.Point{X: 200, Y: 790})
+	advance(tt, 2*time.Second)
+	if open.Peek() {
+		t.Error("down the list at its top, the sheet stays")
+	}
+
+	tt, open, content := sheet()
+	top := content.Bounds().Y
+	swipe(tt, ui.Point{X: 200, Y: 700}, ui.Point{X: 200, Y: 550})
+	advance(tt, 2*time.Second)
+	scrolled := content.Bounds().Y
+	if scrolled >= top {
+		t.Fatalf("up the list, its content stays at %v", scrolled)
+	}
+	swipe(tt, ui.Point{X: 200, Y: 500}, ui.Point{X: 200, Y: 540})
+	advance(tt, 2*time.Second)
+	if !open.Peek() {
+		t.Fatal("down a list scrolled from its top, the sheet closed")
+	}
+	if y := content.Bounds().Y; y <= scrolled {
+		t.Errorf("down the list, its content stays at %v", y)
 	}
 }

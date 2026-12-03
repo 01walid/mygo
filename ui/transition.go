@@ -294,7 +294,19 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 	if st.Pose == (style.Pose{}) && dx == 0 && dy == 0 && scaled == nil {
 		return scene.Affine{}, false
 	}
-	m, ok := poseMatrix(&st.Pose, r, dx, dy)
+	pose := &st.Pose
+	if n.parent == 0 && id != e.root && (st.Pose.Scale != 0 && st.Pose.Scale != 1 || st.Pose.Rotate != 0) {
+		// The panel of an attached layer grows from its anchor
+		// (AttachedPlacement), unless its style says otherwise.
+		_, okX := st.Pose.OriginX.Value()
+		_, okY := st.Pose.OriginY.Value()
+		if fx, fy, ok := e.attachedOrigin(id, r); ok && !okX && !okY {
+			p := st.Pose
+			p.OriginX, p.OriginY = style.Frac(fx), style.Frac(fy)
+			pose = &p
+		}
+	}
+	m, ok := poseMatrix(pose, r, dx, dy)
 	if scaled != nil {
 		// Its size shown by scaling it from its corner.
 		s := scene.Translation(r.X, r.Y).Mul(scene.Scaling(scaled.w/r.W, scaled.h/r.H)).Mul(scene.Translation(-r.X, -r.Y))
@@ -1065,7 +1077,12 @@ func (t *Tester) FrameRequested() bool { return t.h.asked || t.h.pending() }
 
 // SetReduceMotion says whether the desktop asks for less motion, as
 // Preferences.ReduceMotion does.
-func (t *Tester) SetReduceMotion(on bool) { t.e.reduceMotion = on }
+func (t *Tester) SetReduceMotion(on bool) {
+	if t.e.reduceMotion != on && t.e.reduceChanged != nil {
+		defer t.e.reduceChanged()
+	}
+	t.e.reduceMotion = on
+}
 
 // glide moves id, which the layout moved by (-dx, -dy) in its parent,
 // from where it showed to its new place, if its transition animates its

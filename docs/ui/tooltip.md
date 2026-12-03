@@ -63,6 +63,15 @@ c.SetTheme(&t)
 
 ## Custom tips
 
+A tip fades in and out as it grows from and shrinks to 96%, from its
+element. `c.SetTooltipStyle` styles the window's tips over the theme's
+look: their colors, radius and size, or motion of their own (empty
+`Enter` and `Exit` styles turn the fade off):
+
+```go
+ui.Current().SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
+```
+
 `ui.TooltipBase(anchor, text, fn)` gives an element a tooltip whose tip
 `fn` makes, with a look of your own, each time it shows; `text` still
 describes the element to assistive technology:

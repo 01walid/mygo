@@ -77,7 +77,10 @@ func Toggle(on *Signal[bool], label string) Element {
 //		ui.Toggle(app.bold, "B").Label("Bold")
 //		ui.Toggle(app.italic, "I").Label("Italic")
 //	}).Label("Style")
-func ToggleGroup(fn func()) Element {
+//
+// FillEqually stretches it across its parent, its members sharing the
+// width equally, as a Segmented's.
+func ToggleGroup(fn func()) *ChoiceElement {
 	c := cur()
 	e := c.e
 	cl := choiceLooksOf()
@@ -99,9 +102,12 @@ func ToggleGroup(fn func()) Element {
 		}
 		nd.base = segment
 	})
-	e.roveIn(id)
+	ch := &ChoiceElement{Element: el}
+	for _, m := range e.roveIn(id) {
+		ch.items = append(ch.items, Element{c: c, id: m, gen: e.n(m).gen})
+	}
 	el.OnKey(func(k KeyEvent) bool { return e.groupKey(id, k, false) })
-	return el
+	return ch
 }
 
 // segmentOn is how a toggle that is on looks as a segment: raised from

@@ -40,13 +40,7 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	e := el.c.e
 	t, _ := e.tips.(*tipState)
 	if t == nil {
-		t = &tipState{e: e, c: el.c}
-		t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: style.Center, Offset: 6}}
-		t.l.dismiss = func() {
-			t.dismissed = t.shown
-			t.hide()
-		}
-		e.tips = t
+		t = newTips(el.c)
 	}
 	e.n(id).flags |= flagTip | flagHovers
 	bindString(v, func(s string) {
@@ -93,6 +87,18 @@ func TooltipBase[V StringValue](anchor Element, text V, fn func(tip Element)) {
 	})
 }
 
+// newTips has the window show tooltips.
+func newTips(c *Context) *tipState {
+	t := &tipState{e: c.e, c: c}
+	t.l = layer{flags: layerNoInput | layerEscape, place: Placement{Side: SideTop, Align: style.Center, Offset: 6}}
+	t.l.dismiss = func() {
+		t.dismissed = t.shown
+		t.hide()
+	}
+	c.e.tips = t
+	return t
+}
+
 // tipState decides which tooltip shows, and shows it in a layer.
 type tipState struct {
 	e *engine
@@ -110,8 +116,10 @@ type tipState struct {
 	cancel func()
 	l      layer
 	text   *Signal[string]
-	// looks make the tips of TooltipBase, by their anchors.
+	// looks make the tips of TooltipBase, by their anchors; style is the
+	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
+	style Style
 }
 
 func (t *tipState) delay() (time.Duration, time.Duration) {
@@ -223,7 +231,7 @@ func (t *tipState) show(id nodeID) {
 			Background: style.Palette.Text, TextColor: style.Palette.Background,
 			FontSize: e.theme.FontSize - 1,
 			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
-		}).Role(RoleTooltip)
+		}.With(overlayMotion()).With(t.style)).Role(RoleTooltip)
 		Text(t.text)
 	})
 }
@@ -240,4 +248,20 @@ func (t *tipState) hide() {
 		t.hidden = t.e.clock()
 		t.e.popLayer(&t.l)
 	}
+}
+
+// SetTooltipStyle styles the tips of the window's Element.Tooltip, over
+// the theme's look: their colors, radius and size, or the motion they
+// show and go with (Transition, Enter and Exit; empty Enter and Exit
+// styles turn off the theme's fade). TooltipBase's tips are styled by
+// their own function.
+//
+//	c.SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
+func (c *Context) SetTooltipStyle(st Style) {
+	e := c.e
+	t, _ := e.tips.(*tipState)
+	if t == nil {
+		t = newTips(c)
+	}
+	t.style = st
 }

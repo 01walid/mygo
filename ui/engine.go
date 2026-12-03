@@ -54,6 +54,11 @@ type engine struct {
 	// Context.WindowActive, WindowHidden and Region, nil until a view
 	// asks (windowstate.go).
 	activeSig, hiddenSig, regionSig any
+	// byFinger says a finger pressed last, not the mouse, and no key was
+	// typed since: what it focuses shows an on-screen keyboard.
+	byFinger bool
+	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
+	insetsSig *reactive.Signal[Insets]
 	// regionChanged reads the user's regional formats again, once a view
 	// asked for them (Region).
 	regionChanged func()
@@ -161,6 +166,13 @@ type engine struct {
 	// instant says the changes until the next frame is laid out go to
 	// their targets at once (Context.DisableAnimations).
 	instant bool
+	// reduceChanged runs as the desktop asks for less motion, or no
+	// more: videos (video.go) set it; videos are the players the
+	// window's elements show, a *[]*VideoPlayer: a field of that type
+	// would link the players' methods into every app, as the engine's
+	// type goes in interfaces.
+	reduceChanged func()
+	videos        any
 	// prefs are the desktop's other settings (Preferences), and again
 	// the nodes whose drawings asked to paint in the next frame
 	// (Painter.RepaintNext).
@@ -252,6 +264,9 @@ type engine struct {
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string
+	// live is what the live regions of the last tree sent held
+	// (access_live.go).
+	live *liveState
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -286,6 +301,13 @@ type toucher interface {
 	// its clip; bars returns how much its scroll bars show, from 0 to 1.
 	paint(p *Painter, id nodeID, box Rect)
 	bars(id nodeID) float32
+	// stretch returns the transform of what id holds as Android's
+	// stretch shows it.
+	stretch(id nodeID, box Rect) (scene.Affine, bool)
+	// paintTop paints over all the window shows: a text's handles.
+	// typed hears keys typed and commands, which hide them.
+	paintTop(p *Painter)
+	typed()
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)
@@ -478,7 +500,9 @@ func (e *engine) frame(now time.Time) {
 	e.rehover()
 	e.saidNow, e.said = e.said, nil
 	if e.access {
-		e.host.updateAccessibility(e.accessTree())
+		t := e.accessTree()
+		e.liveRegions(t)
+		e.host.updateAccessibility(t)
 	}
 	e.announcing = e.announcing[:0]
 	e.updateTextInput()
@@ -848,8 +872,13 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 		e := el.c.e
 		bindBool(v, func(on bool) {
 			n := e.n(id)
-			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on {
+			over := e.overHidden(id)
+			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on && !over {
 				return
+			}
+			if over {
+				// Hidden by the app now, not by its toolbar.
+				e.ext[id].over = false
 			}
 			if on {
 				n.flags |= flagHidden

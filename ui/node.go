@@ -116,8 +116,11 @@ type nodeExt struct {
 	// keyboard; onKey takes keys while it has the focus; onHover hears the
 	// pointer enter and leave it; onPointer hears presses, moves and
 	// releases on it; onPress hears a press on it begin and end.
-	onClick   func()
-	onKey     func(KeyEvent) bool
+	onClick func()
+	onKey   func(KeyEvent) bool
+	// choose runs before onClick as the node is clicked: what choosing it
+	// does as an option of a combobox.
+	choose    func()
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	onPress   func(bool)
@@ -138,6 +141,12 @@ type nodeExt struct {
 	// scrollRTL says it scrolls sideways from the right, as laid out
 	// right to left last.
 	scrollRTL bool
+	// under is how far it goes on under the window's inset at the
+	// bottom, past where layout ended it (extendUnderBottom).
+	under float32
+	// over says its toolbar hid the node, as it did not fit, with
+	// flagHidden: the toolbar shows it again, unless the app hid it since.
+	over bool
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
@@ -252,6 +261,12 @@ func (e *engine) alloc(k kind) nodeID {
 func (e *engine) n(id nodeID) *node { return &e.nodes[id] }
 
 // x returns the side record of id, made on first use.
+// overHidden reports whether id's toolbar hides it (nodeExt.over).
+func (e *engine) overHidden(id nodeID) bool {
+	x := e.ext[id]
+	return x != nil && x.over
+}
+
 func (e *engine) x(id nodeID) *nodeExt {
 	x := e.ext[id]
 	if x == nil {
