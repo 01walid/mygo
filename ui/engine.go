@@ -390,6 +390,14 @@ type toucher interface {
 	// its insets. lowMemory lets go of what the next frames make again.
 	surface(s platform.Surface)
 	lowMemory()
+	// router follows a Router's View being made, which shows its pages
+	// as the system's stack where it asks and the window can
+	// (router_stack.go); canStack reports whether one made now would. r
+	// is a *Router: a method of *Router's type here would have every app
+	// link the Router's methods, as it does any type an interface's
+	// method names.
+	router(r any)
+	canStack() bool
 }
 
 // newTouch makes what fingers do in a window, where the platform has

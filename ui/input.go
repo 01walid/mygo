@@ -94,6 +94,10 @@ type shortcut struct {
 	// router's back only while it can go back: a key no shortcut takes
 	// goes on, as Android's back leaves the app.
 	when func() bool
+	// router is the *Router whose back it is, which a gesture going back
+	// takes the page of (router_swipe.go): an any, as a field of type
+	// *Router would have every app link the Router's methods.
+	router any
 }
 
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
@@ -104,12 +108,12 @@ func Shortcut(mods Modifiers, key Key, fn func()) {
 }
 
 // shortcutWhen is Shortcut taking the key only while when reports true.
-func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) {
+func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) *shortcut {
 	if c.parent == 0 {
 		panic(madeOutside())
 	}
 	e := c.e
-	s := &shortcut{mods, key, fn, c.parent, when}
+	s := &shortcut{mods: mods, key: key, fn: fn, at: c.parent, when: when}
 	e.shortcuts = append(e.shortcuts, s)
 	reactive.OnCleanup(func() {
 		for i, o := range e.shortcuts {
@@ -119,6 +123,7 @@ func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func
 			}
 		}
 	})
+	return s
 }
 
 // takes reports whether the shortcut takes its key now.
