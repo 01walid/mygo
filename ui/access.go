@@ -549,6 +549,10 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		e.setFocus(id, true)
 		e.handle(func() { ed.accessEdit(ev) })
 	default:
+		if x != nil && x.onClick == nil && x.accessPress != nil && !e.disabledIn(id, 0) {
+			e.handle(x.accessPress)
+			return
+		}
 		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
 			e.setFocus(id, true)
 		}

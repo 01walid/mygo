@@ -281,6 +281,11 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 			l.ch.menuPress(r.i)
 		}
 	}
+	x.accessPress = func() {
+		if l.v.header == nil || !l.v.header(r.i) {
+			l.ch.click(r.i, 0)
+		}
+	}
 	if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {
 		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
 	}

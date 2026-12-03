@@ -64,3 +64,43 @@ func TestAccessActions(t *testing.T) {
 		}
 	}
 }
+
+// TestAccessPressChoosesRow presses a row of a List as assistive
+// technology does, which chooses it as a click does, and an item of a
+// GridView.
+func TestAccessPressChoosesRow(t *testing.T) {
+	items := []int{0, 1, 2, 3, 4}
+	chosen, picked := NewSignal(-1), NewSignal(-1)
+	tt := NewTester(func() {
+		Column().Children(func() {
+			List(items, func(i int) int { return i }, func(i int, _ ListRow) {
+				Textf("Item %d", i)
+			}).Select(chosen).Label("Items").Style(Style{Height: 120})
+			GridView(items, func(i int) int { return i }, func(i int, _ ListRow) {
+				Textf("Tile %d", i)
+			}).Select(picked).Label("Tiles").Style(Style{Height: 120})
+		})
+	}, 300, 300)
+	tt.Frame()
+	press := func(label string) {
+		t.Helper()
+		for _, n := range tt.e.accessTree().Nodes {
+			if n.Label == label && n.Role == platform.RoleListItem {
+				if n.Actions&platform.ActionPress == 0 {
+					t.Errorf("%s offers no press: actions %b", label, n.Actions)
+				}
+				tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: platform.AccessPress})
+				return
+			}
+		}
+		t.Fatalf("no row %q", label)
+	}
+	press("Item 3")
+	if got := chosen.Peek(); got != 3 {
+		t.Errorf("chosen %d, want 3", got)
+	}
+	press("Tile 2")
+	if got := picked.Peek(); got != 2 {
+		t.Errorf("picked %d, want 2", got)
+	}
+}

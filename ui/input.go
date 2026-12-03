@@ -242,6 +242,7 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
 	defer e.ctx.enter()()
+	defer e.focusInput()
 	if e.zoomed() {
 		e.fromWindow(&ev)
 	}
@@ -829,6 +830,17 @@ func (e *engine) moveFocus(back bool) {
 	if x := e.ext[order[at]]; x != nil && x.onTabIn != nil {
 		x.onTabIn(back)
 	}
+}
+
+// focusInput tells the window at once that the focus went to or left a
+// text input, as a menu closing gives it back: keys typed before the next
+// frame then reach the input method, which the frame would tell only as
+// it ends.
+func (e *engine) focusInput() {
+	if e.inFrame || e.closed || e.closing || e.host == nil || e.textInput == e.focused {
+		return
+	}
+	e.updateTextInput()
 }
 
 // reveal scrolls the scroll containers around id to show it: of a text
