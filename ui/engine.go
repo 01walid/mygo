@@ -152,7 +152,7 @@ type engine struct {
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
 	// matches are the elements with a Match, a *matchTable (match.go).
 	matches any
-	gesture                                                  pointerGesture
+	gesture pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
