@@ -337,7 +337,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				t.lx, t.ly = x, y
 				return true
 			}
-			if d := f.dragAlong(t.x0, t.y0, axis); d != 0 && d != e.pressed {
+			toward := dy
+			if axis == panX {
+				toward = dx
+			}
+			if d := f.dragAlong(t.x0, t.y0, axis, toward); d != 0 && d != e.pressed {
 				// What drags that way around what the finger pressed
 				// takes it, as a row a finger swipes aside.
 				if t.waiting {
@@ -613,8 +617,11 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 
 // dragAlong returns the innermost element around what is under x, y whose
 // OnPointer follows a finger along axis (DragAxis), unless something
-// inside it scrolls that way.
-func (f *fingers) dragAlong(x, y float32, axis panAxes) nodeID {
+// inside it scrolls that way: but for content at its start that the
+// finger moves toward (toward > 0), which hands the finger on, as a
+// sheet's list scrolled to its top lets a finger going down drag the
+// sheet.
+func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
@@ -624,10 +631,32 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes) nodeID {
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
-			return 0
+			if toward <= 0 || f.pulls(id) || !f.atStart(id, axis) {
+				return 0
+			}
 		}
 	}
 	return 0
+}
+
+// atStart reports whether the content of the scroll container id is at
+// its start along axis.
+func (f *fingers) atStart(id nodeID, axis panAxes) bool {
+	xe := f.e.ext[id]
+	if xe == nil {
+		return true
+	}
+	if xe.virt != nil {
+		if axis == panX {
+			return true
+		}
+		off, _, _ := xe.virt.bar()
+		return off <= 0
+	}
+	if axis == panX {
+		return xe.scrollX <= 0
+	}
+	return xe.scrollY <= 0
 }
 
 // pressOn has the finger press id, from where it went down.

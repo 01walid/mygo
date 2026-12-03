@@ -290,3 +290,45 @@ func TestSafeAreaPadding(t *testing.T) {
 		t.Error("the bar shows over the keyboard")
 	}
 }
+
+// A finger going down a sheet's list scrolled to its top drags the sheet
+// down and away; down a list scrolled from its top, it scrolls the list,
+// and the sheet stays.
+func TestSheetListHandsOver(t *testing.T) {
+	sheet := func() (*ui.Tester, *ui.Signal[bool], *ui.Element) {
+		open := ui.NewSignal(true)
+		content := new(ui.Element)
+		tt := ui.NewTester(func() {
+			Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
+				ui.ScrollView().Style(ui.Style{Width: style.Fill, Grow: 1}).Children(func() {
+					*content = ui.Box().Style(ui.Style{Height: style.Px(2000), NoShrink: true})
+				})
+			})
+		}, 400, 800)
+		advance(tt, 2*time.Second)
+		return tt, open, content
+	}
+	tt, open, _ := sheet()
+	swipe(tt, ui.Point{X: 200, Y: 500}, ui.Point{X: 200, Y: 790})
+	advance(tt, 2*time.Second)
+	if open.Peek() {
+		t.Error("down the list at its top, the sheet stays")
+	}
+
+	tt, open, content := sheet()
+	top := content.Bounds().Y
+	swipe(tt, ui.Point{X: 200, Y: 700}, ui.Point{X: 200, Y: 550})
+	advance(tt, 2*time.Second)
+	scrolled := content.Bounds().Y
+	if scrolled >= top {
+		t.Fatalf("up the list, its content stays at %v", scrolled)
+	}
+	swipe(tt, ui.Point{X: 200, Y: 500}, ui.Point{X: 200, Y: 540})
+	advance(tt, 2*time.Second)
+	if !open.Peek() {
+		t.Fatal("down a list scrolled from its top, the sheet closed")
+	}
+	if y := content.Bounds().Y; y <= scrolled {
+		t.Errorf("down the list, its content stays at %v", y)
+	}
+}
