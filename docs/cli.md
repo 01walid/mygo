@@ -89,9 +89,15 @@ guidance.
 
 ## mygo vet
 
-`mygo vet [dir]` runs Go vet and then checks native UI build lifetimes.
-The directory defaults to the current directory. See the [UI migration
-guide](ui/migration.md) for the lifetime rules.
+`mygo vet [dir]` runs Go vet and then checks the native UI of the
+packages for the mistakes of the 1.0 model: a signal read in a view's
+body outside any binding, elements made outside a view (in a handler, a
+goroutine, `init` or a package variable), `Draw` reading signals,
+`ui.Current()` in a goroutine, signals written while a binding runs or
+from a goroutine, unstable `For` keys and zeros in `ui.Style` that set
+nothing. The directory defaults to the current directory. The [UI
+migration guide](ui/migration.md#checking-with-mygo-vet) explains each
+check and what to do instead.
 
 Use `mygo vet -json [dir]` in editors and CI to collect findings from both
 checks in one JSON object on stdout. Its `schemaVersion` is `1`.
@@ -104,6 +110,25 @@ fixes retain the Go toolchain's format. `nativeUI` contains objects with
 Both arrays are empty on a clean run. A complete report with findings exits
 with status 1. If a check cannot complete, the command exits with status 1
 and prints the error to stderr without writing a report.
+
+## mygo migrate-ui
+
+```
+mygo migrate-ui [-write] [dir]
+```
+
+Rewrites native UI written for the `ui` of before 1.0 toward 1.0's: the
+`*ui.Context` parameters and arguments go, style methods become
+`ui.Style` literals with package `style`, moved and renamed names follow,
+and a simple `if el.Clicked() { … }` becomes `.OnClick(func() { … })`.
+What is not mechanical gets a `// TODO(mygo 1.0): …` comment above it.
+The directory defaults to the current directory.
+
+Without `-write` it lists the files it would change and the TODOs, at
+their lines after the migration; with `-write` it writes the files and
+lists the TODOs left. A second run changes nothing. See the [UI
+migration guide](ui/migration.md#migrating-with-mygo-migrate-ui) for
+what it rewrites, then run `mygo vet`.
 
 ## mygo dev
 

@@ -26,6 +26,95 @@ changed signals update, lay out and paint.
 | `ui.Text(c, fmt.Sprintf("%d items", app.n))` | `ui.Textf("%d items", count)` or `ui.Text(func() string { ... })` |
 | `Draw` ran on every frame rebuild | `Draw` does not track signals; read with `Peek` and call `el.Repaint()` from an `Effect` or handler |
 
+## Migrating with `mygo migrate-ui`
+
+`mygo migrate-ui [dir]` rewrites the Go files under the directory (the
+current one by default) from the old API toward 1.0. By default it only
+lists the files it would change and the TODOs it would leave; run it
+again with `-write` to apply them, then review the diff. It skips
+`vendor`, `node_modules`, `build`, `.mygo` and `testdata`, and a second
+run changes nothing.
+
+It rewrites what is mechanical:
+
+- `c *ui.Context` parameters go, and so do the `c` arguments of `ui`
+  calls and of your own functions that took the context (`ui.Box(c)`
+  becomes `ui.Box()`). A view that still uses `c` starts with
+  `c := ui.Current()`.
+- Chains of style methods on an element become one `ui.Style` literal:
+  `.Padding(16).Gap(8).Bold()` becomes
+  `.Style(ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold})`,
+  importing package `style` as `s` (or by its name when `s` is taken in
+  the file). A length of 0 becomes `s.Px(0)` and a transparent color
+  `s.Transparent`.
+- Names that moved follow: `ui.Hex`, `ui.RGBA`, the alignments and the
+  other values of package `style`; the theme's colors (`t.Surface`,
+  `c.Theme().Accent`) become `s.Palette`'s. Renamed elements take their
+  new names (`ui.Scroll` is `ui.ScrollView`, `ui.Progress` is
+  `ui.ProgressBar`).
+- A plain `if el.Clicked() { … }` (no init, no `else`, no `return` or
+  `break` out of it) becomes `el.OnClick(func() { … })`, `Submitted()`
+  `OnSubmit`, and `c.Shortcut(mods, key)` `ui.Shortcut(mods, key,
+  func() { … })`. `c.Key(k)` becomes `.Key(k)` on the element.
+- `ui.Text(fmt.Sprintf(…))` becomes `ui.Textf(…)`.
+
+What needs a decision gets a `// TODO(mygo 1.0): …` comment above it,
+and the command lists each with its file and line:
+
+- state a handler changes, which the view now reads only once: keep it
+  in a signal and give the elements showing it the signal or a
+  function;
+- pointers given to inputs (`ui.TextInput(&draft)`), which take signals;
+- `if`, `for` and `switch` statements that make elements, which now run
+  once: `ui.Show`, `ui.For` or `ui.Dynamic`;
+- polls and APIs that are gone (`Hovered()`, `ui.Local`, `ui.Handle`,
+  margins…), with what replaces them;
+- style methods called on an element after it is made, and fields set
+  to 0 that a 1.0 `ui.Style` cannot tell from "not set" (`Radius(0)`,
+  `Gap(0)`).
+
+A file that imports `ui` with a dot is left as it is. Once the TODOs are
+done, run `mygo vet`.
+
+## Checking with `mygo vet`
+
+`mygo vet [dir]` runs Go vet, then checks native UI for the mistakes the
+1.0 model makes possible (see [the CLI](../cli.md#mygo-vet)). Each
+finding has a file and a line:
+
+- **Reads outside a binding.** A signal's `Get` (a memo's, a
+  `Selector`'s `Is`, a `Resource`'s or a router's reads) in a view's or
+  component's body runs once, as the element is made, and never updates:
+  pass the signal or a function to the property, read it in `Show`,
+  `For`, `Dynamic`, `Effect` or `Watch`, or `Peek` it when once is
+  meant. The same goes for formatting a `*ui.Signal` with `fmt`. This is
+  the static twin of `Tester.Untracked`.
+- **Elements made outside a view.** Making an element in a handler, a
+  goroutine, `init` or a package variable panics; in a binding's
+  function (a property's, `Effect`'s) it is made again on every change.
+  Change a signal and let `Show`, `For` or `Dynamic` make it.
+- **`Draw` reading signals.** `Draw` does not track: `Peek`, and call
+  `el.Repaint()` from an `Effect`.
+- **`ui.Current()` in a goroutine or `init`.** It panics outside the
+  window's thread: take it in the view, before starting the goroutine,
+  and `Post` back.
+- **Writes in bindings and goroutines.** Setting a signal while a binding
+  runs loops or glitches; setting it from a goroutine races. Write in
+  handlers, or `Post` the write.
+- **Signals made in a binding.** `ui.NewSignal` in a property's function
+  makes a new signal on every change.
+- **Unstable `For` keys.** A constant key, or the address of the item
+  the function was given, makes every row the same or a new one each
+  time.
+- **Zeros in `ui.Style`.** A field set to 0 sets nothing: leave it out,
+  or use `s.Px(0)` for a length of zero.
+
+The checks follow which function runs where: a function literal passed
+to `OnClick` is a handler, to a `Text` property a binding, to `go` a
+goroutine; a named function is checked as what its callers make it, and
+not at all when that is unknown, so a finding is rarely wrong. Tests
+(`_test.go` files) are not checked.
+
 ## Before and after
 
 A small counter and filterable list before 1.0:
@@ -205,5 +294,5 @@ inside a handler/effect. Capture `c` before launching a goroutine.
 
 Run your test suite on `ui.Tester`, assert `len(tt.Untracked()) == 0` at
 the end of every UI test, and check `tt.Stats()` on hot paths (see
-[Performance](performance.md#count-budgets)). An automated `mygo
-migrate-ui` codemod for the 1.0 rewrite is not yet available.
+[Performance](performance.md#count-budgets)), and run `mygo vet` (above)
+in CI.

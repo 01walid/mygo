@@ -849,6 +849,30 @@ of package ui show in the process (they share the signals' graph);
 devstate's `Local`s and nested `Route.View`s; an end-to-end test of
 automation through a window.
 
+## mygo vet and mygo migrate-ui
+
+Ported: `mygo vet`'s checks of native UI for the 1.0 model
+(`internal/uivet`, on go/types, with `-json` as before): signal reads
+in a body outside any binding, elements made outside a view, `Draw`
+reading signals, `ui.Current()` in a goroutine or `init`, writes while a
+binding runs or from a goroutine, signals made in a binding, unstable
+`For` keys and zeros in `ui.Style` literals. A function's role (build,
+binding, handler, draw, goroutine…) comes from where it is passed or
+called; an unknown role reports nothing. It runs clean on every example,
+the docs' demos and the benchmarks' app, after fixing what it found
+there (code-editor's table cells, `Width(0)` lost in the port; the
+updater's window setting signals from a goroutine and writing one in
+its `Dynamic`; zeros that set nothing in the gallery and the
+benchmarks' app). `mygo migrate-ui` (`internal/uimigrate`, syntax only)
+rewrites old code's mechanical part and leaves `// TODO(mygo 1.0)`
+comments for the rest; old counter-native migrates to code that builds.
+
+What is left: vet does not check tests (`_test.go`); a `ui.Style`'s
+float32 fields (`Radius`, `Gap`, `BorderWidth`) cannot be set to an
+explicit 0 over a base style, so neither tool can say it;
+`internal/uimigrate/uiapi.go` needs `go test ./internal/uimigrate
+-update` as ui's API changes.
+
 ## The inspector
 
 Ported (DevTools for native UI, docs/ui/inspector.md): the panel docked
@@ -1047,6 +1071,5 @@ To port, in waves:
    draws neither stops nor Oklab yet), clip paths, per-corner radii,
    shadows; materials are in (above).
 3. What the tests of package `mygo` and `internal/e2e` skip
-   (docs/rfc/removed-tests.md), `mygo vet`'s and `mygo migrate-ui`'s checks
-   for the new API, and the Chinese docs (`docs-zh`, which still need
-   regenerating after the English docs rewrite).
+   (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
+   still need regenerating after the English docs rewrite).
