@@ -311,3 +311,41 @@ func (c *Context) Announce(text string) {
 	e.announcing = append(e.announcing, text)
 	e.mark(e.root, dirtyAccess)
 }
+
+// AccessSelected tells assistive technology that the element is selected
+// while v is true, and selectable, as ARIA's aria-selected: an option of
+// a list box, a tab, a row or a cell that shows its choice its own way.
+// On an option (RoleOption) it says which is selected in place of
+// Checked, as the option highlighted in a select's open list, which
+// screen readers read as selected while the one chosen stays checked
+// for its look.
+func (el Element) AccessSelected[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			if e.n(id).flags&flagRemoved != 0 {
+				return
+			}
+			x := e.x(id)
+			x.states = x.states&^platform.AccessSelected | platform.AccessSelectable
+			if on {
+				x.states |= platform.AccessSelected
+			}
+			e.mark(id, dirtyAccess)
+		})
+	}
+	return el
+}
+
+// PositionInSet tells assistive technology that the element is the pos-th
+// of size, counting from 1, as ARIA's aria-posinset and aria-setsize: an
+// option or a row of a list that makes only those in view, which screen
+// readers read as "12 of 50". size -1 says the set's size is not known.
+func (el Element) PositionInSet(pos, size int) Element {
+	if id := el.node(); id != 0 {
+		x := el.c.e.x(id)
+		x.posInSet, x.setSize = pos, size
+		el.c.e.mark(id, dirtyAccess)
+	}
+	return el
+}

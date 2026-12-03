@@ -163,7 +163,7 @@ func TestMenuBase(t *testing.T) {
 				m.Separator()
 				m.CheckItem(wrap).Label("Wrap").Children(func() { Text("Wrap") })
 				for _, s := range []string{"S", "M"} {
-					m.RadioItem(size, s).Label("Size "+s).Children(func() { Text("Size " + s) })
+					m.RadioItem(size, s).Label("Size " + s).Children(func() { Text("Size " + s) })
 				}
 			})
 		})
@@ -250,7 +250,7 @@ func TestSelectBase(t *testing.T) {
 			sel.Popup(func(panel Element) {
 				panel.Label("Sizes")
 				for i, v := range []string{"Small", "Medium", "Large"} {
-					sel.Item(i+1).Label(v).Style(Style{Padding: style.Pad(4), Focused: &Style{Background: style.Palette.Accent}}).
+					sel.Item(i + 1).Label(v).Style(Style{Padding: style.Pad(4), Focused: &Style{Background: style.Palette.Accent}}).
 						Children(func() { Text(v) })
 				}
 			})
@@ -271,6 +271,13 @@ func TestSelectBase(t *testing.T) {
 	before := tt.Stats()
 	tt.Key(0, KeyDown)
 	wantFocus(t, tt, "Large")
+	if m, l := func() (a, b platform.AccessNode) {
+		a, _ = accessNodeOf(tt, "Medium")
+		b, _ = accessNodeOf(tt, "Large")
+		return
+	}(); m.States&platform.AccessSelected != 0 || l.States&platform.AccessSelected == 0 {
+		t.Errorf("with the focus on Large, Medium reads %v and Large %v", m.States, l.States)
+	}
 	if d := tt.Stats(); d.Shaped != before.Shaped || d.Measured != before.Measured || d.Made != before.Made {
 		t.Errorf("moving the focus shaped %d, measured %d, made %d", d.Shaped-before.Shaped, d.Measured-before.Measured, d.Made-before.Made)
 	}

@@ -176,8 +176,13 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			if an.Role >= RoleOption {
 				var st platform.AccessStates
-				an.Role, st = platformRole(an.Role, n.state&stateChecked != 0)
-				an.States = an.States&^platform.AccessChecked | st
+				selected := n.state&stateChecked != 0
+				if an.States&platform.AccessSelectable != 0 {
+					// AccessSelected says which is selected.
+					selected = an.States&platform.AccessSelected != 0
+				}
+				an.Role, st = platformRole(an.Role, selected)
+				an.States = an.States&^(platform.AccessChecked|platform.AccessSelected) | st
 			}
 			if x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {

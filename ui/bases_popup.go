@@ -389,6 +389,8 @@ type SelectParts[T comparable] struct {
 	p        *popupBase
 	selected *Signal[T]
 	items    map[nodeID]T
+	// hi is the option with the focus, 0 for none.
+	hi *Signal[nodeID]
 }
 
 // SelectBase returns a select without a look, choosing one value into
@@ -421,7 +423,7 @@ func SelectBase[T comparable](selected *Signal[T]) *SelectParts[T] {
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}
-	s := &SelectParts[T]{Trigger: trigger, p: p, selected: selected, items: map[nodeID]T{}}
+	s := &SelectParts[T]{Trigger: trigger, p: p, selected: selected, items: map[nodeID]T{}, hi: NewSignal[nodeID](0)}
 	p.chosen = func(id nodeID) bool {
 		v, ok := s.items[id]
 		return ok && v == selected.Peek()
@@ -436,6 +438,7 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 	e := s.p.e
 	s.p.popup(RoleListBox, func(panel Element) {
 		clear(s.items)
+		s.hi.Set(0)
 		panel.baseStyle(Style{MinWidth: style.Px(e.n(s.Trigger.id).w)})
 		fn(panel)
 	}, place)
@@ -443,10 +446,26 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 
 // Item returns the option choosing value, which the app styles and
 // fills, and names with Label: Checked while selected holds value.
+// Assistive technology reads the option with the focus as selected, or
+// the one chosen while none has it.
 func (s *SelectParts[T]) Item(value T) Element {
 	el := s.p.item(RoleOption, func() { s.selected.Set(value) }).
 		Checked(func() bool { return s.selected.Get() == value })
-	s.items[el.id] = value
+	id := el.id
+	s.items[id] = value
+	el.OnFocus(func(in bool) {
+		if in {
+			s.hi.Set(id)
+		} else if s.hi.Peek() == id {
+			s.hi.Set(0)
+		}
+	})
+	el.AccessSelected(func() bool {
+		if h := s.hi.Get(); h != 0 {
+			return h == id
+		}
+		return s.selected.Get() == value
+	})
 	return el
 }
 
