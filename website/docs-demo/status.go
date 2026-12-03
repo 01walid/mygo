@@ -169,12 +169,15 @@ func init() {
 		ui.Column().Style(progressBox).Children(func() {
 			ui.Text(func() string { return fmt.Sprintf("Uploaded %d of %d files", done.Get(), total) }).Style(ui.Style{FontSize: 12})
 			ui.ProgressBar(func() float64 { return float64(done.Get()) / float64(total) }).Label("Uploading")
+			ui.Box().Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
+				ui.Text("Connecting to the server…").Style(ui.Style{FontSize: 12})
+			})
+			ui.ProgressBar(-1.0).Label("Connecting")
 		})
 		ui.Row().Style(row).Children(func() {
 			ui.Button("Upload a file").Disabled(func() bool { return done.Get() == total }).OnClick(func() { done.Update(inc) })
 			ui.Button("Reset").Disabled(func() bool { return done.Get() == 0 }).OnClick(func() { done.Set(0) })
 		})
-		status("A bar of unknown progress is not yet in MyGo 1.0")
 	})
 
 	demo("spinner", func() {

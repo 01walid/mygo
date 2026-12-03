@@ -409,16 +409,16 @@ func formLooks() *formLook {
 	return formLookOf.get(func() formLook {
 		return formLook{
 			formStyle:        Style{Gap: 12},
-			formFieldStyle:   Style{Gap: 4},
+			formFieldStyle:   Style{},
 			formRowStyle:     Style{Direction: style.Horizontal, Align: style.Center, Gap: 12},
 			formLabelStyle:   Style{Direction: style.Horizontal, Justify: style.End, NoShrink: true},
 			formControlStyle: Style{Grow: 1, MinWidth: style.Px(0), Gap: 6},
-			formBelowStyle:   Style{Grow: 1, MinWidth: style.Px(0), Gap: 4},
+			formBelowStyle:   Style{Grow: 1, MinWidth: style.Px(0)},
 			fieldStyle:       Style{Gap: 6},
 			fieldLabelStyle:  Style{FontWeight: style.Medium},
 			fieldTextStyle:   Style{FontSize: 12, TextColor: style.Palette.TextMuted},
 			fieldErrorStyle:  Style{FontSize: 12, TextColor: style.Palette.Danger},
-			fieldsetStyle:    Style{Gap: 12, NoShrink: true, Padding: style.Pad(8, 0, 0, 0), Disabled: &Style{Opacity: style.Frac(0.45)}},
+			fieldsetStyle:    Style{Gap: 12, NoShrink: true, Disabled: &Style{Opacity: style.Frac(0.45)}},
 			fieldsetLegend:   Style{FontWeight: style.Semibold},
 		}
 	})
@@ -600,6 +600,11 @@ func (f *FieldElement) text(v any, st Style) Element {
 			})
 		})
 	}
+	if f.form != nil {
+		// Spaced from what is above it only while it shows: a field
+		// with nothing below its control is as high as its row.
+		st = st.With(Style{Padding: style.Pad(6, 0, 0, 0)})
+	}
 	var t Element
 	c.in(f.below.id, 0, func() {
 		switch x := v.(type) {
@@ -687,7 +692,13 @@ func (f *FieldElement) Style[V StyleValue](v V) *FieldElement {
 //	})
 func Fieldset(legend string, fn func()) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(formLooks().fieldsetStyle).Role(RoleGroup).Label(legend)
+	el := c.add(kindBox)
+	st := formLooks().fieldsetStyle
+	if c.e.n(el.id).prev != 0 {
+		// Apart from what is above it, as a section.
+		st = st.With(Style{Padding: style.Pad(12, 0, 0, 0)})
+	}
+	el = el.baseStyle(st).Role(RoleGroup).Label(legend)
 	return el.Children(func() {
 		Text(legend).Style(formLooks().fieldsetLegend)
 		fn()

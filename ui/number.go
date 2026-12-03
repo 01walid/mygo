@@ -11,7 +11,7 @@ import (
 )
 
 // stepStyle is the look of the buttons stepping a number.
-var stepStyle = Style{Width: 28, Padding: style.Pad(5, 0)}
+var stepStyle = Style{Padding: style.Pad(4, 8)}
 
 // NumberInput returns a text input editing value as a number between lo
 // and hi, which Up and Down, and the buttons beside it, step by step. What
@@ -72,7 +72,7 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 	})
 	row.Children(func() {
 		in := TextInput(text)
-		in.Style(Style{Width: 80})
+		in.Style(Style{Width: 80, MinWidth: style.Px(0)})
 		// Named by the row's Label.
 		r := c.e.relOf(in.id)
 		r.label, r.labelOwn = row, true
@@ -184,7 +184,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 	})
 	row.Children(func() {
 		in := TextInput(text)
-		in.Style(Style{Width: 100})
+		in.Style(Style{Width: 80, MinWidth: style.Px(0)})
 		// What is wrong marks the input invalid, which shows its border
 		// in the Danger color, and says why: assistive technology reads
 		// it, and a Field shows it below the input.

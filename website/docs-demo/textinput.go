@@ -25,8 +25,9 @@ var textinputTags = []string{"design", "docs", "go", "native", "performance", "r
 var textinputFonts = []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Trebuchet MS", "Verdana"}
 
 var (
-	field320  = ui.Style{Width: 320}
-	notesArea = ui.Style{Width: 320, MaxHeight: 96}
+	field320   = ui.Style{Width: 320}
+	fruitChips = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 6, Justify: s.Center, Width: 320}
+	notesArea  = ui.Style{Width: 320, MaxHeight: 96}
 )
 
 func init() {
@@ -90,7 +91,11 @@ func init() {
 			}
 			return found
 		}, slices.Equal[[]string])
-		ui.Text(func() string { return strings.Join(found.Get(), ", ") }).Style(ui.Style{Width: 320, TextAlign: s.Center})
+		ui.Show(func() bool { return len(found.Get()) > 0 }, func() {
+			ui.Row().Style(fruitChips).Children(func() {
+				ui.For(found, func(f string) string { return f }, func(f string) { ui.Badge(f) })
+			})
+		})
 		status(func() string { return fmt.Sprintf("%d of %d fruits", len(found.Get()), len(textinputFruits)) })
 	})
 
