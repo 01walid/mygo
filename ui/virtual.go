@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -136,6 +137,28 @@ type virtual[T any, K comparable] struct {
 	// stale says the items changed since the rows were placed.
 	stale bool
 
+	// follow keeps the end in view as rows come or grow while the view
+	// shows it (FollowEnd); following says it shows it, as the last
+	// layout left it, and userMoved that the user or the app scrolled
+	// since. glide makes it glide there (FollowAnimation): lagFrom is how
+	// far above the end the view showed at glideAt, going to 0 over
+	// glideFor, and belowWas how high the content was from the top of
+	// the view down as the last layout left it. atEndSig tells whether the view shows the end, made as
+	// one asks (AtEnd).
+	follow, following, userMoved bool
+	gliding                      bool
+	belowWas                     float64
+	glide                        *Animation
+	lagFrom                      float64
+	glideAt                      time.Time
+	glideFor                     time.Duration
+	atEndSig                     *reactive.Signal[bool]
+	// header reports whether row i heads a section (Header): the header
+	// of the section at the top stays there, stuck, while its rows
+	// scroll under it, until the next header pushes it away.
+	header func(i int) bool
+	stuck  *vrow[T, K]
+
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
 	pass  uint32
@@ -262,6 +285,7 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 		v.off = max(v.off, 0)
 		v.keyed = false
 	}
+	v.userMoved = true
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 	return true
 }
@@ -469,6 +493,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	} else {
 		v.anchor = max(0, min(v.anchor, v.n-1))
 	}
+	if v.follow {
+		v.followEnd()
+	}
 	if v.want >= 0 && v.want < v.n {
 		if v.wantPart {
 			v.showPart(v.want, v.wantY, v.wantH, t)
@@ -534,6 +561,10 @@ func (v *virtual[T, K]) layout(full bool) {
 		y -= float64(rh) + gap
 		v.put(row, l, t, y, rh)
 	}
+	v.stuck = nil
+	if v.header != nil && v.n > 0 {
+		v.stick(l, t)
+	}
 	// The rows not placed go, but for one holding the focus, kept where it
 	// would be.
 	v.order = v.order[:0]
@@ -553,7 +584,20 @@ func (v *virtual[T, K]) layout(full bool) {
 	// In the order of their items, for Tab and assistive technology.
 	slices.SortFunc(v.order, func(a, b *vrow[T, K]) int { return a.i - b.i })
 	var next nodeID
+	if v.stuck != nil {
+		// The header stuck at the top paints over the rows scrolling
+		// under it, and takes the pointer there: it goes last.
+		if id := v.stuck.node; e.n(v.id).last != id {
+			e.detach(id)
+			e.link(v.id, id, 0)
+			e.mark(v.id, dirtyPaint|dirtyAccess)
+		}
+		next = v.stuck.node
+	}
 	for i := len(v.order) - 1; i >= 0; i-- {
+		if v.order[i] == v.stuck {
+			continue
+		}
 		id := v.order[i].node
 		if e.n(id).next != next {
 			e.detach(id)
@@ -567,8 +611,30 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	v.content = v.total()
 	v.laid = true
+	if v.follow && (v.userMoved || v.lagFrom == 0) {
+		// Scrolled away from the end, it stops following it; back to it,
+		// it follows again.
+		v.following = v.atEnd
+		if v.userMoved {
+			v.lagFrom = 0
+		}
+	}
+	v.userMoved = false
+	if v.glide != nil {
+		v.belowWas = v.below()
+	}
+	if v.atEndSig != nil {
+		v.atEndSig.Set(v.atEnd)
+	}
 	n = e.n(v.id)
 	n.dirty &^= dirtyWindow
+	if v.gliding {
+		// Gliding to the end: the rows are placed again in the next
+		// frame, which repainting the list asks for.
+		v.gliding = false
+		e.mark(v.id, dirtyWindow)
+		e.again = append(e.again, movingRef{v.id, n.gen})
+	}
 	// A container as high as its rows lays out again when they change
 	// height.
 	if v.content != before && n.mpass != 0 {
@@ -582,6 +648,90 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 		}
 	}
+}
+
+// followEnd shows the end as the rows are placed, while the view follows
+// it: at once, or gliding there (glide) from where it showed as what is
+// below the top of the view grew, rows coming or growing (not rows coming
+// above, which the view keeps by their keys).
+func (v *virtual[T, K]) followEnd() {
+	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
+		return
+	}
+	e := v.e
+	total := v.total()
+	lag := v.lag(e.now)
+	if v.glide != nil && !e.reduceMotion && v.laid {
+		if grew := v.below() - v.belowWas; grew > 0.01 {
+			// What came adds to how far the view has to go, from where it is.
+			lag += grew
+			v.lagFrom, v.glideAt = lag, e.now
+			if v.glideFor == 0 {
+				v.glideFor = v.glide.length()
+			}
+		}
+	}
+	if lag > 0.5 && total > float64(v.h) {
+		v.moveTo(total - float64(v.h) - lag)
+		v.gliding = true // the next frame glides on
+		return
+	}
+	v.lagFrom = 0
+	v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+}
+
+// below returns how high the content is from the top of the view down.
+func (v *virtual[T, K]) below() float64 {
+	if v.n == 0 {
+		return 0
+	}
+	return v.total() - v.top(v.anchor) - v.off
+}
+
+// lag returns how far above the end the view shows at now, gliding to it.
+func (v *virtual[T, K]) lag(now time.Time) float64 {
+	if v.lagFrom == 0 || v.glide == nil {
+		return 0
+	}
+	t := now.Sub(v.glideAt)
+	if t >= v.glideFor {
+		return 0
+	}
+	return v.lagFrom * (1 - v.glide.progress(t))
+}
+
+// stick pins the header of the section at the top of the view there,
+// pushed up by the next header as it comes: its row is made if it is not.
+func (v *virtual[T, K]) stick(l, t float32) {
+	const far = 1000
+	h := -1
+	for i := v.anchor; i >= 0 && v.anchor-i <= far; i-- {
+		if v.header(i) {
+			h = i
+			break
+		}
+	}
+	if h < 0 {
+		return
+	}
+	r := v.row(h)
+	if r == nil {
+		return
+	}
+	rh := v.size(r)
+	y := max(float32(v.top(h)-v.top(v.anchor)-v.off), 0)
+	// The next header pushes it up as it comes to the top.
+	for i := h + 1; i < v.n && i <= v.last+v.overscan; i++ {
+		if !v.header(i) {
+			continue
+		}
+		if next := v.rows[v.keyOf(v.at(i))]; next != nil && next.pass == v.pass {
+			y = min(y, v.e.n(next.node).y-t-rh)
+		}
+		break
+	}
+	v.put(r, l, t, float64(y), rh)
+	v.stuck = r
 }
 
 // showPart scrolls when the rows are next placed to show the part of row

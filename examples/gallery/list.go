@@ -261,7 +261,7 @@ func (g *gallery) chatCard() {
 			ms := messages.Peek()
 			messages.Set(append(slices.Clone(ms), message{id: ms[len(ms)-1].id + 1, text: text, mine: true}))
 			draft.Set("")
-			list.ScrollTo(len(items.Peek())-1, s.End)
+			list.ScrollToEnd()
 		}
 		ui.Row().Style(row).Children(func() {
 			ui.Text(func() string {
@@ -275,7 +275,6 @@ func (g *gallery) chatCard() {
 				}
 				messages.Set(append(older, ms...))
 			})
-			ui.Button("Jump to latest").OnClick(func() { list.ScrollTo(len(items.Peek())-1, s.End) })
 		})
 		list = ui.List(items, chatItem.key, func(it chatItem, _ ui.ListRow) {
 			if it.header {
@@ -292,13 +291,16 @@ func (g *gallery) chatCard() {
 			} else {
 				ui.Row().Style(msgRow).Children(func() { ui.Text(m.text).Style(bubble) })
 			}
-		}).EstimatedRowHeight(40).RowStyle(chatRows).Label("Messages").Style(chatBox)
-		// The chat opens at its latest message.
-		list.ScrollTo(len(items.Peek())-1, s.End)
+		}).EstimatedRowHeight(40).RowStyle(chatRows).Label("Messages").Style(chatBox).
+			// The chat opens at its latest message and follows the new
+			// ones, gliding up to them; each day's header stays at the top
+			// while its messages scroll under it.
+			FollowEnd().FollowAnimation(ui.Smooth).
+			Header(func(it chatItem) bool { return it.header })
 		ui.Row().Style(row).Children(func() {
 			ui.TextInput(draft).Placeholder("Message").OnSubmit(send).Label("Message").Style(chatInput)
 			ui.Button("Send").Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(send)
+			ui.Button("Jump to latest").Disabled(list.AtEnd).OnClick(list.ScrollToEnd)
 		})
-		notYet("following the end as messages come, and the day's header pinned at the top (sticky headers)")
 	})
 }

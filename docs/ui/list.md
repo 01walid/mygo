@@ -116,26 +116,48 @@ inspect what is in view:
 - `list.Visible()` returns `(first, last)`, the half-open range `[first, last)`
   of rows shown in the last frame.
 
-To keep a chat scrolled to its latest message as replies arrive:
+## Following the end
+
+`FollowEnd()` starts the list at its end and keeps the end in view as rows
+come or grow while it shows it, as a chat or a log does. Scrolling away
+from the end stops following it, and scrolling back to it follows again.
+`FollowAnimation(a)` glides to the end as rows come instead of jumping
+there, as `a` says (`ui.Smooth`, a spring or a curve): a glide on its way
+goes on from where it is as more comes, the user scrolling stops it, and
+rows loading above (older messages) neither move the rows in view nor
+start one. Where the desktop asks for less motion the end shows at once.
+
+- `list.AtEnd()` reports whether the list showed its end in its last
+  frame; a binding reading it follows it.
+- `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
+  follows again.
 
 ```go
-var list *ui.ListElement[*Message, int]
-list = ui.List(messages, func(m *Message) int { return m.ID }, func(m *Message, _ ui.ListRow) {
-	messageView(m)
-})
+var list *ui.ListElement[Message, int]
+list = ui.List(messages, func(m Message) int { return m.ID }, messageRow).
+	FollowEnd().FollowAnimation(ui.Smooth)
 
-// When appending a message while already at the end:
-n := len(messages.Peek())
-if _, last := list.Visible(); last >= n-1 {
-	list.ScrollTo(n-1, s.End)
-}
+ui.Button("Jump to latest").Disabled(list.AtEnd).OnClick(list.ScrollToEnd)
+```
+
+## Section headers
+
+`Header(fn)` says which items head sections: the header of the section at
+the top of the list stays there while the rows of its section scroll under
+it, until the next header pushes it away, as the days of a chat or the
+letters of contacts. Give header rows a background, as they paint over
+the rows under them. Headers are not chosen: clicks pass them, and the
+keys move over them.
+
+```go
+ui.List(items, Item.Key, itemRow).
+	Header(func(it Item) bool { return it.IsDay })
 ```
 
 ## Not yet in MyGo 1.0
 
-The following list features from pre-1.0 are not yet in MyGo 1.0: automatic
-end-following (`FollowEnd`, `FollowAnimation`), animated row moves
-(`MoveAnimation`), sticky section headers (`Header`), horizontal row scrolling
+The following list features from pre-1.0 are not yet in MyGo 1.0: animated
+row moves (`MoveAnimation`), horizontal row scrolling
 (`RowWidth`, `ScrollWith`), dragging to reorder (`Reorder`) or drag rows out
 (`DragRows`, `DragLabel`), drag-to-select (`DragSelect`), scroll-end callbacks
 (`EndReached`, `NearEnd`), custom selection colors (`SelectionColor`), and

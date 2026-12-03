@@ -148,7 +148,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
-		if ev.Kind != PointerPress || ev.Button != 0 {
+		if ev.Kind != PointerPress || ev.Button != 0 || l.v.header != nil && l.v.header(r.i) {
 			return
 		}
 		l.ch.click(r.i, ev.Mods)
@@ -289,6 +289,81 @@ func (l *ListElement[T, K]) Reveal(i int, y, h float32) {
 // that scrolls on its own, as a feed following what comes in.
 func (l *ListElement[T, K]) ScrollBy(dy float32) bool {
 	return l.Valid() && l.v.scrollBy(float64(dy))
+}
+
+// FollowEnd starts the list at its end, and keeps the end in view as rows
+// are added or grow while it shows it, as a chat or a log does: scrolling
+// away from the end stops following it, and scrolling back to it follows
+// again.
+func (l *ListElement[T, K]) FollowEnd() *ListElement[T, K] {
+	l.v.follow, l.v.following = true, true
+	l.c.e.mark(l.id, dirtyWindow|dirtyPaint)
+	return l
+}
+
+// FollowAnimation makes a list following its end (FollowEnd) glide to it
+// as rows are added or grow, as a says (Smooth, a spring or a curve),
+// rather than show it at once: what is added comes up from below, as chat
+// apps scroll. A glide on its way goes on from where it is as more comes,
+// and the user scrolling stops it. Where the desktop asks for less motion
+// the end shows at once.
+func (l *ListElement[T, K]) FollowAnimation(a Animation) *ListElement[T, K] {
+	l.v.glide, l.v.glideFor = &a, 0
+	return l
+}
+
+// AtEnd reports whether the list showed its end in its last frame: a
+// binding reading it follows it, as a button to the latest message shown
+// while the list is scrolled away from it.
+func (l *ListElement[T, K]) AtEnd() bool {
+	v := l.v
+	if v.atEndSig == nil {
+		v.atEndSig = reactive.NewSignal(v.atEnd)
+	}
+	return v.atEndSig.Get()
+}
+
+// ScrollToEnd scrolls the list to its end, which a list with FollowEnd
+// follows again.
+func (l *ListElement[T, K]) ScrollToEnd() {
+	if !l.Valid() || l.v.n == 0 {
+		return
+	}
+	v := l.v
+	v.following, v.lagFrom = true, 0
+	v.show(v.n-1, style.End)
+}
+
+// Header says which items head sections: the header of the section at the
+// top of the list stays there while the rows of its section scroll under
+// it, until the next header pushes it away, as the days of a chat. Give
+// headers a background. Headers are not chosen: clicks pass them, and the
+// keys move over them.
+func (l *ListElement[T, K]) Header(fn func(item T) bool) *ListElement[T, K] {
+	isHeader := func(i int) bool { return fn(l.items[i]) }
+	l.v.header = isHeader
+	step := l.ch.step
+	l.ch.step = func(i int, k Key) int {
+		j := step(i, k)
+		n := l.ch.count()
+		if j < 0 || j >= n {
+			return j
+		}
+		d := 1
+		if k == KeyEnd || j < i && k != KeyHome {
+			d = -1
+		}
+		for j >= 0 && j < n && isHeader(j) {
+			j += d
+		}
+		if j < 0 || j >= n {
+			// Only headers that way: where it was.
+			return i
+		}
+		return j
+	}
+	l.c.e.mark(l.id, dirtyWindow|dirtyPaint)
+	return l
 }
 
 // Visible returns the rows the list showed in its last frame, from first
