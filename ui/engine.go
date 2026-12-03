@@ -112,6 +112,9 @@ type engine struct {
 	prefs           Preferences
 	again, againBuf []movingRef
 	resized         bool
+	// loops run the window's frame loops (OnFrame, frameclock.go): nil
+	// until the first starts, in apps without, which do not link them.
+	loops frameRunner
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
 	// engine's own, functions run after each frame, and what a press on a
@@ -319,6 +322,9 @@ func (e *engine) needsFrame() bool {
 	if len(e.moving) > 0 || e.fingersMove || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
+	if e.loops != nil && e.loops.running() {
+		return true
+	}
 	for _, l := range e.layers {
 		if e.n(l.root).dirty&bits != 0 {
 			return true
@@ -348,6 +354,11 @@ func (e *engine) frame(now time.Time) {
 			e.wake()
 		}
 	}()
+	// The frame loops run first, and what they changed lays out and
+	// paints in this frame.
+	if e.loops != nil {
+		e.loops.run(now)
+	}
 	// What moves goes where the time puts it, before laying out and
 	// painting what it shows.
 	if e.motion != nil {
