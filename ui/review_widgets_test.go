@@ -4,6 +4,8 @@ import (
 	"image"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // Typing that swaps the options for as many others highlights the first
@@ -119,5 +121,23 @@ func TestMenuBaseDynamicItems(t *testing.T) {
 	tt.Frame()
 	if n := len(m.p.items); n != 2 {
 		t.Errorf("%d items after Late went, want 2", n)
+	}
+}
+
+// A theme's colors may name others, of the palette or LightDark pairs,
+// which resolve to what they name; a cycle resolves to nothing.
+func TestThemeResolvesTokensInFields(t *testing.T) {
+	th := LightTheme()
+	th.Surface = style.LightDark(style.RGB(1, 2, 3), style.RGB(4, 5, 6))
+	th.SurfaceHover = style.Palette.Accent
+	th.Border = style.Palette.Border
+	if c := th.Resolve(style.Palette.Surface); c != style.RGB(1, 2, 3) {
+		t.Errorf("Surface resolves to %v", c)
+	}
+	if c := th.Resolve(style.Palette.SurfaceHover); c != th.Accent {
+		t.Errorf("SurfaceHover resolves to %v, want %v", c, th.Accent)
+	}
+	if c := th.Resolve(style.Palette.Border); c.IsSet() {
+		t.Errorf("a cycle resolves to %v", c)
 	}
 }

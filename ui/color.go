@@ -8,7 +8,12 @@ import (
 // Resolve returns c as the theme shows it: a color of style.Palette, or one
 // of style.LightDark, as t's, and any other color as it is. For drawing
 // that takes colors whole, as a bitmap tinted in the text's color.
-func (t *Theme) Resolve(c style.Color) style.Color {
+func (t *Theme) Resolve(c style.Color) style.Color { return t.resolve(c, 0) }
+
+// resolve is Resolve, depth deep in colors of the theme naming others,
+// as a Surface set to a LightDark pair or to Palette.Background: a
+// cycle of them (Surface set to Palette.Surface) is the zero color.
+func (t *Theme) resolve(c style.Color, depth int) style.Color {
 	var r style.Color
 	if tok := c.Token(); tok != 0 {
 		r = t.token(tok)
@@ -17,9 +22,14 @@ func (t *Theme) Resolve(c style.Color) style.Color {
 		if t.Dark {
 			r = dark
 		}
-		r = t.Resolve(r)
 	} else {
 		return c
+	}
+	if themed(r) {
+		if depth == 8 {
+			return style.Color{}
+		}
+		r = t.resolve(r, depth+1)
 	}
 	if c.A != 255 {
 		r.A = alphaByte(float32(r.A) / 255 * float32(c.A) / 255)
