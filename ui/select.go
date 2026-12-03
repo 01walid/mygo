@@ -43,11 +43,9 @@ func selectStyle() Style {
 func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(selectStyle()).Focusable().Role(RolePopUpButton)
+	sel := SelectBase(selected)
+	el := sel.Trigger.baseStyle(selectStyle())
 	id := el.id
-	open := NewSignal(false)
-	var dm *drawnMenu
-	expands(el, open.Get)
 	Effect(func() {
 		v := selected.Get()
 		if e.n(id).flags&flagRemoved == 0 {
@@ -59,50 +57,28 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		Text(selected).Style(Style{Grow: 1})
 		Text("▾").Style(mutedStyle())
 	})
-	show := func(keys bool) {
-		if dm != nil {
-			dm.close()
-			return
+	sel.Popup(func(panel Element) {
+		panel.baseStyle(menuStyle().With(Style{MinWidth: style.Px(e.n(id).w)}))
+		for _, o := range readList[string](options) {
+			sel.Item(o).Label(o).baseStyle(optionStyle()).Children(func() {
+				Text(func() string {
+					if selected.Get() == o {
+						return "✓"
+					}
+					return ""
+				}).Style(Style{Width: 12, NoShrink: true})
+				Text(o)
+			})
 		}
-		opts := readList[string](options)
-		m := &Menu{}
-		hi := -1
-		cur := selected.Peek()
-		for i, o := range opts {
-			m.Item(o).Radio(o == cur).OnClick(func() { selected.Set(o) })
-			if o == cur {
-				hi = i
-			}
-		}
-		if len(opts) == 0 {
-			return
-		}
-		dm = &drawnMenu{c: c, m: m, list: true, closed: func() { dm = nil; open.Set(false) }}
-		dm.l = layer{flags: layerOutside | layerSwallow | layerEscape, anchor: id, place: Placement{Offset: 4}}
-		dm.hi = NewSignal(hi)
-		open.Set(true)
-		dm.show(keys && hi < 0)
-		// As wide as the select at least.
-		dm.panel.Style(Style{MinWidth: style.Px(e.n(id).w)})
-	}
-	OnCleanup(func() {
-		if dm != nil {
-			dm.close()
-		}
-	})
-	el.OnClick(func() { show(false) })
-	el.OnKey(func(k KeyEvent) bool {
-		if k.Mods != 0 {
-			return false
-		}
-		switch k.Key {
-		case KeyEnter, KeySpace, KeyUp, KeyDown:
-			show(true)
-			return true
-		}
-		return false
 	})
 	return el
+}
+
+// optionStyle is the look of a select's option: a drawn menu's item,
+// highlighted while it has the focus.
+func optionStyle() Style {
+	hi := menuHiStyle()
+	return menuRowStyle().With(Style{Focused: &hi})
 }
 
 // Combobox returns a field choosing selected among options, as typing

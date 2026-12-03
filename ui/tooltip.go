@@ -62,6 +62,37 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	return el
 }
 
+// TooltipBase gives anchor a tooltip without a look, as Element.Tooltip
+// does: text describes anchor to assistive technology, and shows by it as
+// Tooltip's tip does, which fn makes, styling the tip and filling it, each
+// time it shows. The tip takes no pointer. Element.Tooltip is TooltipBase
+// with the theme's look, a dark box around the text:
+//
+//	ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
+//		tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
+//		ui.Text("Save")
+//		ui.Text("⌘S").Style(ui.Style{TextColor: s.Palette.TextMuted})
+//	})
+func TooltipBase[V StringValue](anchor Element, text V, fn func(tip Element)) {
+	id := anchor.node()
+	if id == 0 {
+		return
+	}
+	anchor.Tooltip(text)
+	e := anchor.c.e
+	t := e.tips.(*tipState)
+	if t.looks == nil {
+		t.looks = map[nodeID]func(Element){}
+	}
+	t.looks[id] = fn
+	gen := e.n(id).gen
+	OnCleanup(func() {
+		if e.n(id).gen == gen {
+			delete(t.looks, id)
+		}
+	})
+}
+
 // tipState decides which tooltip shows, and shows it in a layer.
 type tipState struct {
 	e *engine
@@ -79,6 +110,8 @@ type tipState struct {
 	cancel func()
 	l      layer
 	text   *Signal[string]
+	// looks make the tips of TooltipBase, by their anchors.
+	looks map[nodeID]func(tip Element)
 }
 
 func (t *tipState) delay() (time.Duration, time.Duration) {
@@ -178,7 +211,13 @@ func (t *tipState) show(id nodeID) {
 	}
 	t.text.Set(e.ext[id].desc)
 	c := t.c
+	look := t.looks[id]
 	c.pushLayer(&t.l, func(tip Element) {
+		if look != nil {
+			tip.Role(RoleTooltip)
+			look(tip)
+			return
+		}
 		tip.baseStyle(Style{
 			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,
 			Background: style.Palette.Text, TextColor: style.Palette.Background,

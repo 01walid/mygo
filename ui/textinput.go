@@ -71,10 +71,9 @@ var inputStyle = Style{
 // elsewhere) and to the ends; Shift selects; Cmd+A, C, X, V, Z and
 // Shift+Cmd+Z select all, copy, cut, paste, undo and redo.
 func TextInput(value *Signal[string]) *TextInputElement {
-	c := here()
-	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
-	ed := newTextEdit(c.e, el.id, value, false)
-	return &TextInputElement{Element: el, ed: ed}
+	t := TextInputBase(value)
+	t.baseStyle(inputStyle)
+	return t
 }
 
 // TextInputElement is a TextInput.

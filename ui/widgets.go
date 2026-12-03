@@ -2,7 +2,6 @@ package ui
 
 import (
 	"math"
-	"strconv"
 
 	"github.com/egoist/mygo/style"
 )
@@ -36,7 +35,7 @@ func PrimaryButton[V StringValue](label V) Element {
 }
 
 func button[V StringValue](c *Context, label V, st Style) Element {
-	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleButton)
+	el := buttonBase(c).baseStyle(st)
 	el.Children(func() { Text(label) })
 	return el.Label(label)
 }
@@ -45,9 +44,8 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 // off.
 func Checkbox(checked *Signal[bool], label string) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
-		Focusable().Role(RoleCheckBox).Label(label).Checked(checked)
-	el.OnClick(func() { checked.Set(!checked.Peek()) })
+	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+		Label(label)
 	el.Children(func() {
 		box := c.add(kindBox).baseStyle(Style{
 			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.Border,
@@ -79,9 +77,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).
-		Focusable().Role(RoleSwitch).Label(label).Checked(on)
-	el.OnClick(func() { on.Set(!on.Peek()) })
+	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).Label(label)
 	el.Children(func() {
 		track := c.add(kindBox).baseStyle(Style{Width: 32, Height: 18, Radius: 9, Background: style.Palette.Border})
 		track.Style(func() Style {
@@ -107,40 +103,17 @@ func Switch(on *Signal[bool], label string) Element {
 	return el
 }
 
-// Slider returns a slider setting value between lo and hi.
+// Slider returns a slider setting value between lo and hi: SliderBase
+// with a track and a knob.
 func Slider(value *Signal[float64], lo, hi float64) Element {
-	c := here()
-	el := c.add(kindBox).baseStyle(Style{Height: 20, MinWidth: 80, Justify: style.Center}).
-		Focusable().Role(RoleSlider)
-	e := c.e
-	id := el.id
+	here()
+	el := SliderBase(value, lo, hi).baseStyle(Style{Height: 20, MinWidth: 80, Justify: style.Center})
 	frac := func(v float64) float32 {
 		if hi <= lo {
 			return 0
 		}
 		return float32(max(0, min((v-lo)/(hi-lo), 1)))
 	}
-	set := func(x, w float32) {
-		f := float64(max(0, min(x/max(w, 1), 1)))
-		value.Set(lo + f*(hi-lo))
-	}
-	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind == PointerPress || ev.Kind == PointerMove {
-			set(ev.X, e.n(id).w)
-		}
-	})
-	el.OnKey(func(k KeyEvent) bool {
-		step := (hi - lo) / 20
-		switch k.Key {
-		case KeyLeft, KeyDown:
-			value.Set(max(lo, value.Peek()-step))
-		case KeyRight, KeyUp:
-			value.Set(min(hi, value.Peek()+step))
-		default:
-			return false
-		}
-		return true
-	})
 	el.Draw(func(p *Painter, r Rect) {
 		f := frac(value.Peek())
 		y := r.Y + r.H/2
@@ -150,14 +123,7 @@ func Slider(value *Signal[float64], lo, hi float64) Element {
 		p.Shadow(Rect{x, y - 8, 16, 16}, 8, 0, 1, 2, 0, style.RGBA(0, 0, 0, 0.25))
 		p.Fill(Rect{x, y - 8, 16, 16}, style.RGB(255, 255, 255), 8)
 	})
-	Effect(func() {
-		v := value.Get()
-		x := e.x(id)
-		x.min, x.max, x.now = lo, hi, v
-		x.value = strconv.FormatFloat(v, 'f', -1, 64)
-		el.Repaint()
-		e.mark(id, dirtyAccess)
-	})
+	Effect(func() { value.Get(); el.Repaint() })
 	return el
 }
 

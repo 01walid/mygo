@@ -1,0 +1,458 @@
+package ui
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/style"
+)
+
+// popupBase is a popup of items the app makes, opening and closing with
+// open: MenuBase's, ContextMenuBase's and SelectBase's. Its items take the
+// focus, which is their highlight: the pointer moving onto one, and the
+// keys, move it.
+type popupBase struct {
+	c    *Context
+	e    *engine
+	open *Signal[bool]
+	l    layer
+	// items are those of the popup showing, as made, and what choosing
+	// each does besides its OnClick.
+	items []popupItem
+	// start is the item the focus goes to as the popup opens: 1 for the
+	// first, -1 for the last, 0 for the chosen one (chosen) or none.
+	start  int
+	chosen func(id nodeID) bool
+	// trigger is the element opening it, 0 for none.
+	trigger nodeID
+	// rest is where the pointer was as the popup opened: it moves the
+	// focus once it moves from there.
+	rest    Point
+	typed   string
+	typedAt time.Time
+}
+
+type popupItem struct {
+	id     nodeID
+	choose func()
+}
+
+func newPopup(c *Context, open *Signal[bool]) *popupBase {
+	p := &popupBase{c: c, e: c.e, open: open}
+	p.l = layer{flags: layerOutside | layerSwallow | layerEscape, dismiss: func() { open.Set(false) }}
+	return p
+}
+
+// trigger makes el open the popup below it: as the pointer goes down on
+// it, a release on an item choosing the item, and for Enter, Space and
+// Down, on the first item, or Up, on the last. A click from assistive
+// technology opens and closes it.
+func (p *popupBase) triggeredBy(el Element) {
+	e, id := p.e, el.id
+	p.trigger, p.l.anchor = id, id
+	expands(el, p.open.Get)
+	el.OnClick(func() { p.toggle(1) })
+	el.OnPointer(func(ev PointerEvent) {
+		if ev.Kind != PointerPress || ev.Button != 0 || e.pressed != id {
+			return
+		}
+		// The popup takes the press: no click follows its release.
+		e.pressed = 0
+		e.setState(id, statePressed, false)
+		p.toggle(0)
+		if p.open.Peek() {
+			e.menuRelease = p.releaseFrom(ev.Window)
+		}
+	})
+	el.OnKey(func(k KeyEvent) bool {
+		if k.Mods != 0 || p.open.Peek() {
+			return false
+		}
+		switch k.Key {
+		case KeyEnter, KeySpace, KeyDown:
+			p.toggle(1)
+		case KeyUp:
+			p.toggle(-1)
+		default:
+			return false
+		}
+		return true
+	})
+}
+
+// toggle opens the popup, with the focus going to start (popupBase.start),
+// or closes it.
+func (p *popupBase) toggle(start int) {
+	if p.open.Peek() {
+		p.open.Set(false)
+		return
+	}
+	p.start = start
+	p.open.Set(true)
+}
+
+// popup shows the popup while open is true: a panel of role, which fn
+// styles and fills.
+func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Placement) {
+	if len(place) > 0 {
+		p.l.place = place[0]
+	}
+	e := p.e
+	p.c.showLayer(p.open.Get, &p.l, func(panel Element) {
+		p.items = p.items[:0]
+		p.typed, p.rest = "", e.pointer
+		panel.Role(role).Focusable().OnKey(p.key)
+		fn(panel)
+		// Choosing an item closes the popup, then does what it does.
+		for _, it := range p.items {
+			x := e.x(it.id)
+			then, choose := x.onClick, it.choose
+			x.onClick = func() {
+				p.open.Set(false)
+				if choose != nil {
+					choose()
+				}
+				if then != nil {
+					then()
+				}
+			}
+		}
+		to := nodeID(0)
+		if p.chosen != nil {
+			for _, it := range p.items {
+				if p.chosen(it.id) {
+					to = it.id
+				}
+			}
+		}
+		switch {
+		case to != 0:
+		case p.start > 0:
+			to = p.step(-1, 1)
+		case p.start < 0:
+			to = p.step(len(p.items), -1)
+		}
+		if to == 0 {
+			to = panel.id
+		}
+		e.setFocus(to, p.start != 0)
+		p.start = 0
+	})
+}
+
+// item makes an item of the popup, of role: the pointer moving onto it
+// and the keys give it the focus, and choosing it closes the popup and
+// runs choose, then its OnClick.
+func (p *popupBase) item(role AccessRole, choose func()) Element {
+	c := here()
+	el := c.add(kindBox).Focusable().Role(role).OnClick(func() {})
+	id := el.id
+	e := p.e
+	p.items = append(p.items, popupItem{id, choose})
+	el.OnHover(func(in bool) {
+		if in && e.n(id).flags&flagDisabled == 0 && e.focused != id && e.pointer != p.rest {
+			e.setFocus(id, false)
+		}
+	})
+	return el
+}
+
+// step returns the item after the one at i by dir, past those disabled,
+// 0 for none.
+func (p *popupBase) step(i, dir int) nodeID {
+	for i += dir; i >= 0 && i < len(p.items); i += dir {
+		if id := p.items[i].id; p.e.n(id).flags&flagDisabled == 0 {
+			return id
+		}
+	}
+	return 0
+}
+
+// at returns the place of the item with the focus, -1 for none.
+func (p *popupBase) at() int {
+	for i, it := range p.items {
+		if p.e.focused != 0 && p.e.within(p.e.focused, it.id) {
+			return i
+		}
+	}
+	return -1
+}
+
+// key handles the keys of the popup: Up and Down move the focus among its
+// items, Home and End to the ends, letters to the item whose label starts
+// with them; Tab closes it.
+func (p *popupBase) key(k KeyEvent) bool {
+	if k.Mods&^Shift != 0 {
+		return false
+	}
+	e := p.e
+	at := p.at()
+	to := nodeID(0)
+	switch k.Key {
+	case KeyDown:
+		if to = p.step(at, 1); to == 0 && at < 0 {
+			to = p.step(-1, 1)
+		}
+	case KeyUp:
+		if at < 0 {
+			at = len(p.items)
+		}
+		to = p.step(at, -1)
+	case KeyHome, KeyPageUp:
+		to = p.step(-1, 1)
+	case KeyEnd, KeyPageDown:
+		to = p.step(len(p.items), -1)
+	case KeyTab:
+		p.open.Set(false)
+		return true
+	default:
+		r := keyRune(k.Key)
+		if r == 0 || k.Mods != 0 {
+			return false
+		}
+		to = p.typeAhead(r, at)
+		if to == 0 {
+			return true
+		}
+	}
+	if to != 0 {
+		e.setFocus(to, true)
+		e.reveal(to)
+	}
+	return true
+}
+
+// typeAhead returns the item whose label starts with the letters typed,
+// as a drawn menu goes to it (drawnMenu.typeAhead).
+func (p *popupBase) typeAhead(r rune, at int) nodeID {
+	now := p.e.clock()
+	if now.Sub(p.typedAt) > typePause {
+		p.typed = ""
+	}
+	p.typedAt = now
+	s := string(r)
+	from := max(at, 0)
+	if strings.Trim(p.typed, s) == "" {
+		p.typed += s
+		from++
+	} else {
+		p.typed += s
+		s = p.typed
+	}
+	n := len(p.items)
+	for k := range n {
+		it := p.items[(from+k)%n]
+		label := p.e.x(it.id).label
+		if label == "" {
+			label = p.e.innerText(it.id)
+		}
+		if p.e.n(it.id).flags&flagDisabled == 0 && strings.HasPrefix(strings.ToLower(label), s) {
+			return it.id
+		}
+	}
+	return 0
+}
+
+// releaseFrom returns what releasing the pointer's button pressed at from
+// does, as it opened the popup: released on an item after moving, it
+// chooses the item.
+func (p *popupBase) releaseFrom(from Point) func(Point) {
+	return func(at Point) {
+		if !p.l.open || abs32(at.X-from.X) < menuDragSlop && abs32(at.Y-from.Y) < menuDragSlop {
+			return
+		}
+		e := p.e
+		h := e.hit(at)
+		for _, it := range p.items {
+			if h != 0 && e.within(h, it.id) {
+				e.activate(it.id)
+				return
+			}
+		}
+	}
+}
+
+// MenuParts are the parts of a menu without a look (MenuBase,
+// ContextMenuBase): its Trigger, and its popup, which Popup makes with
+// its items.
+type MenuParts struct {
+	// Trigger is the menu button opening it, or the element whose context
+	// menu it is.
+	Trigger Element
+	p       *popupBase
+}
+
+// MenuBase returns a menu button without a look, whose menu shows while
+// open is true: Trigger is a button opening it as the pointer goes down
+// on it, releasing the pointer on an item choosing the item, or for
+// Enter, Space or Down on its first item, Up on its last; Popup makes the
+// menu, with Item, CheckItem, RadioItem and Separator:
+//
+//	m := ui.MenuBase(open)
+//	m.Trigger.Label("More").Children(func() { ui.Icon(dots) })
+//	m.Popup(func(panel ui.Element) {
+//		panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+//		m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
+//	})
+//
+// The menu takes the focus as it opens, and gives it back as it closes;
+// the item with the focus is the one highlighted, which the Focused style
+// shows: the pointer moving onto an item gives it the focus, and Up,
+// Down, Home, End and the first letters of an item's label move it.
+// Enter, Space or a click choose an item, which closes the menu and runs
+// its OnClick; Escape, Tab and a press outside close it. Assistive
+// technology sees a menu button, expanded while the menu shows, and a
+// menu of items. PopoverMenuButton draws a Menu with the theme's look.
+func MenuBase(open *Signal[bool]) *MenuParts {
+	c := cur()
+	p := newPopup(c, open)
+	trigger := buttonBase(c).Role(RoleMenuButton)
+	p.triggeredBy(trigger)
+	p.l.place = Placement{Offset: 4}
+	return &MenuParts{Trigger: trigger, p: p}
+}
+
+// ContextMenuBase returns the context menu of target without a look,
+// showing while open is true: it opens where target is clicked with the
+// secondary button, or Control-clicked on macOS, releasing the button on
+// an item after moving choosing it, and below target's top for the menu
+// key or Shift+F10, on its first item. Make it with Popup, as MenuBase's.
+func ContextMenuBase(target Element, open *Signal[bool]) *MenuParts {
+	c := cur()
+	p := newPopup(c, open)
+	m := &MenuParts{Trigger: target, p: p}
+	id := target.node()
+	if id == 0 {
+		return m
+	}
+	e := c.e
+	e.x(id).onMenu = func(at Point, keys bool) {
+		p.l.at = Rect{at.X, at.Y, 0, 0}
+		if open.Peek() {
+			// Open already: it moves to where it was asked.
+			e.mark(p.l.root, dirtyLayout)
+			return
+		}
+		p.start = 0
+		if keys {
+			p.start = 1
+		}
+		open.Set(true)
+		if !keys && e.pressed == 0 {
+			e.menuRelease = p.releaseFrom(at)
+		}
+	}
+	return m
+}
+
+// Popup makes the menu while it shows: fn gets its panel, to style, and
+// makes its items. place places it, below the menu button by default,
+// and at the pointer for a context menu.
+func (m *MenuParts) Popup(fn func(panel Element), place ...Placement) {
+	m.p.popup(RoleMenu, fn, place)
+}
+
+// Item returns an item of the menu, which the app styles and fills: its
+// OnClick runs as it is chosen, after the menu closed. Disabled keeps it
+// from being chosen, and the keys pass it by.
+func (m *MenuParts) Item() Element { return m.p.item(RoleMenuItem, nil) }
+
+// CheckItem returns an item turning checked on and off as it is chosen,
+// checked for its Checked style and to assistive technology while
+// checked is true.
+func (m *MenuParts) CheckItem(checked *Signal[bool]) Element {
+	return m.p.item(RoleMenuItemCheckBox, func() { checked.Set(!checked.Peek()) }).Checked(checked)
+}
+
+// Separator returns a line between groups of items, which the app
+// styles.
+func (m *MenuParts) Separator() Element {
+	return Box().Role(RoleSeparator)
+}
+
+// Close closes the menu.
+func (m *MenuParts) Close() { m.p.open.Set(false) }
+
+// RadioItem returns an item of a group choosing one value, setting
+// selected to value as it is chosen, and checked while selected holds
+// value.
+func (m *MenuParts) RadioItem[T comparable](selected *Signal[T], value T) Element {
+	return m.p.item(RoleMenuItemRadio, func() { selected.Set(value) }).
+		Checked(func() bool { return selected.Get() == value })
+}
+
+// SelectParts are the parts of a select without a look (SelectBase): its
+// Trigger, and its popup of options, which Popup makes with Item.
+type SelectParts[T comparable] struct {
+	// Trigger is the button showing the choice, which opens the options.
+	Trigger  Element
+	p        *popupBase
+	selected *Signal[T]
+	items    map[nodeID]T
+}
+
+// SelectBase returns a select without a look, choosing one value into
+// selected: Trigger is a button opening its options below it as the
+// pointer goes down on it, releasing the pointer on an option choosing
+// it, or for Enter, Space, Up or Down; Popup makes the options with Item.
+// Show the choice in the trigger, and name it with Label:
+//
+//	sel := ui.SelectBase(size)
+//	sel.Trigger.Label("Size").Style(triggerStyle).Children(func() { ui.Text(size) })
+//	sel.Popup(func(panel ui.Element) {
+//		panel.Style(panelStyle)
+//		for _, v := range []string{"S", "M", "L"} {
+//			sel.Item(v).Label(v).Style(optionStyle).Children(func() { ui.Text(v) })
+//		}
+//	})
+//
+// The options take the focus as they open, on the one chosen, and give
+// it back to the trigger as they close; the option with the focus is the
+// one highlighted (the Focused style), and the one chosen is Checked.
+// The pointer moving onto an option, Up, Down, Home, End and the first
+// letters of an option's label move the focus; Enter, Space or a click
+// choose the option, closing the options; Escape, Tab and a press outside
+// close them. Assistive technology sees a pop-up button and a list box of
+// options, the one chosen selected. Select is SelectBase with the theme's
+// look.
+func SelectBase[T comparable](selected *Signal[T]) *SelectParts[T] {
+	c := cur()
+	p := newPopup(c, NewSignal(false))
+	trigger := buttonBase(c).Role(RolePopUpButton)
+	p.triggeredBy(trigger)
+	p.l.place = Placement{Offset: 4}
+	s := &SelectParts[T]{Trigger: trigger, p: p, selected: selected, items: map[nodeID]T{}}
+	p.chosen = func(id nodeID) bool {
+		v, ok := s.items[id]
+		return ok && v == selected.Peek()
+	}
+	return s
+}
+
+// Popup makes the options while they show: fn gets their panel, to
+// style, and makes them with Item. place places them, below the trigger
+// by default, at least as wide as it.
+func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
+	e := s.p.e
+	s.p.popup(RoleListBox, func(panel Element) {
+		clear(s.items)
+		panel.baseStyle(Style{MinWidth: style.Px(e.n(s.Trigger.id).w)})
+		fn(panel)
+	}, place)
+}
+
+// Item returns the option choosing value, which the app styles and
+// fills, and names with Label: Checked while selected holds value.
+func (s *SelectParts[T]) Item(value T) Element {
+	el := s.p.item(RoleOption, func() { s.selected.Set(value) }).
+		Checked(func() bool { return s.selected.Get() == value })
+	s.items[el.id] = value
+	return el
+}
+
+// Open reports whether the options show, and a binding reading it
+// follows it.
+func (s *SelectParts[T]) Open() bool { return s.p.open.Get() }
+
+// Close closes the options.
+func (s *SelectParts[T]) Close() { s.p.open.Set(false) }

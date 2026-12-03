@@ -89,6 +89,10 @@ type toaster struct {
 	made int
 	// paused says the pointer or the focus is in the toasts.
 	hover, focus bool
+	// viewport and toast make the toasts' look (ToastViewportBase), nil
+	// for the theme's.
+	viewport func(v Element)
+	toast    func(t ToastParts)
 }
 
 // toastEntry is a toast showing, or waiting to show, and its time.
@@ -107,20 +111,125 @@ func (c *Context) toaster() *toaster {
 	ts := &toaster{c: c, list: NewSignalFunc[[]*toastEntry](nil, nil)}
 	ts.l = layer{flags: layerFill | layerTop}
 	e.toasts = ts
-	c.pushLayer(&ts.l, func(root Element) {
+	ts.push()
+	return ts
+}
+
+// push shows the toasts' layer.
+func (ts *toaster) push() {
+	ts.c.pushLayer(&ts.l, func(root Element) {
+		if ts.viewport != nil {
+			root.Children(func() {
+				v := Column().OnHover(func(in bool) {
+					ts.hover = in
+					ts.timers()
+				})
+				ts.viewport(v)
+				v.Children(func() { For(ts.shown, func(t *toastEntry) *toastEntry { return t }, ts.custom) })
+			})
+			return
+		}
 		root.baseStyle(Style{Justify: style.End, Align: style.Center, Padding: style.Pad(16)})
 		Column().Style(Style{Gap: 8, Align: style.Center}).OnHover(func(in bool) {
 			ts.hover = in
 			ts.timers()
 		}).Children(func() {
-			shown := func() []*toastEntry {
-				l := ts.list.Get()
-				return l[max(len(l)-toastsShown, 0):]
-			}
-			For(shown, func(t *toastEntry) *toastEntry { return t }, ts.row)
+			For(ts.shown, func(t *toastEntry) *toastEntry { return t }, ts.row)
 		})
 	})
-	return ts
+}
+
+// shown returns the toasts that show: the newest.
+func (ts *toaster) shown() []*toastEntry {
+	l := ts.list.Get()
+	return l[max(len(l)-toastsShown, 0):]
+}
+
+// ToastViewportBase shows the window's toasts (Context.Toast, AddToast)
+// without a look, in place of the theme's: viewport gets the column
+// holding them in a layer over the window, to style and place, and toast
+// makes each toast that shows, the newest three, oldest first, filling
+// its parts. Call it in the view, before the toasts show; their time
+// stops while the pointer is over the viewport or the focus is on an
+// ActionButton or a CloseButton.
+//
+//	ui.ToastViewportBase(func(v ui.Element) {
+//		v.Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12, Gap: 8})
+//	}, func(t ui.ToastParts) {
+//		t.Root.Style(ui.Style{Padding: s.Pad(10), Radius: 10, Background: s.Palette.Surface})
+//		ui.Text(t.Title)
+//		if t.Action != "" {
+//			t.ActionButton().Children(func() { ui.Text(t.Action) })
+//		}
+//	})
+func ToastViewportBase(viewport func(v Element), toast func(t ToastParts)) {
+	c := cur()
+	e := c.e
+	if ts, ok := e.toasts.(*toaster); ok {
+		ts.viewport, ts.toast = viewport, toast
+		e.popLayer(&ts.l)
+		ts.push()
+		return
+	}
+	ts := &toaster{c: c, list: NewSignalFunc[[]*toastEntry](nil, nil), viewport: viewport, toast: toast}
+	ts.l = layer{flags: layerFill | layerTop}
+	e.toasts = ts
+	ts.push()
+}
+
+// ToastParts are a toast as ToastViewportBase's toast makes it: what it
+// says, and its parts.
+type ToastParts struct {
+	Toast
+	// Root is the toast's element, which toast fills: assistive
+	// technology sees it as a status, named by its Title. Escape, while
+	// the focus is in it, closes it.
+	Root Element
+	ts   *toaster
+	en   *toastEntry
+}
+
+// ActionButton makes a ButtonBase running the toast's OnAction and closing
+// it, named by its Action.
+func (t ToastParts) ActionButton() Element {
+	b := t.button().Label(t.Action)
+	b.OnClick(func() {
+		t.ts.close(t.en)
+		if t.OnAction != nil {
+			t.OnAction()
+		}
+	})
+	return b
+}
+
+// CloseButton makes a ButtonBase closing the toast, which Label names.
+func (t ToastParts) CloseButton() Element {
+	return t.button().OnClick(t.Dismiss)
+}
+
+// Dismiss closes the toast.
+func (t ToastParts) Dismiss() { t.ts.close(t.en) }
+
+// button makes a button of the toast, whose focus stops its time.
+func (t ToastParts) button() Element {
+	ts := t.ts
+	return ButtonBase().OnFocus(func(in bool) {
+		ts.focus = in
+		ts.timers()
+	})
+}
+
+// custom makes a toast of ToastViewportBase.
+func (ts *toaster) custom(t *toastEntry) {
+	root := Column().Role(RoleStatus).Label(t.Title)
+	root.OnKey(func(k KeyEvent) bool {
+		if k.Key == KeyEscape && k.Mods == 0 {
+			ts.close(t)
+			return true
+		}
+		return false
+	})
+	root.Children(func() { ts.toast(ToastParts{Toast: t.Toast, Root: root, ts: ts, en: t}) })
 }
 
 // row makes a toast.

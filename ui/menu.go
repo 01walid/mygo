@@ -644,7 +644,7 @@ func (dm *drawnMenu) build() {
 	}
 	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	if dm.list {
-		panel.Role(RoleList)
+		panel.Role(RoleListBox)
 	} else {
 		panel.Role(RoleMenu)
 	}
@@ -714,10 +714,7 @@ func (dm *drawnMenu) rowsIn() {
 			x.desc = strings.TrimSpace(it.subtitle + " " + it.tooltip)
 		}
 		if it.checked {
-			x.states |= platform.AccessChecked
-		}
-		if dm.list && it.checked {
-			x.states |= platform.AccessSelected
+			row.Checked(true)
 		}
 		if it.disabled {
 			row.Disabled(true)
@@ -864,7 +861,7 @@ func decodeMenuIcon(ic *platform.MenuIcon) *Bitmap {
 func (dm *drawnMenu) role(it *MenuItem) AccessRole {
 	switch {
 	case dm.list:
-		return RoleListItem
+		return RoleOption
 	case it.kind == platform.MenuItemCheckbox:
 		return RoleMenuItemCheckBox
 	case it.kind == platform.MenuItemRadio:
