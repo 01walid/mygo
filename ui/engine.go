@@ -902,6 +902,20 @@ func (el Element) OnHover(fn func(in bool)) Element {
 	return el
 }
 
+// OnPress runs fn with true as a press of the primary button or a finger
+// on the element begins, and false as it ends, released or taken by a
+// drag or a scroll: a scrubber holding its media still while the pointer
+// holds it.
+//
+//	ui.Slider(at, 0, 1).OnPress(func(down bool) { held = down })
+func (el Element) OnPress(fn func(down bool)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).onPress = fn
+		el.c.e.n(id).flags |= flagClickable
+	}
+	return el
+}
+
 // OnPointer runs fn with the presses, moves and releases of the pointer
 // on the element. A press on it captures the pointer until its release.
 func (el Element) OnPointer(fn func(PointerEvent)) Element {

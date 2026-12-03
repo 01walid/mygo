@@ -3700,8 +3700,8 @@ closed window is retained.
   `ui/platform.go`, `ui/touch.go`, `ui/devstate.go`). Hit testing walks
   `engine.layers` top-down then `engine.root` directly on the retained tree,
   skipping clean bounding boxes unless `flagOverflows` is set. Event handlers
-  (`OnClick`, `OnKey`, `OnKeyUp`, `OnPointer`, `OnScroll`, `OnHover`,
-  `OnFocus`, `ui.Shortcut`) run between frames via `engine.handle` (batched,
+  (`OnClick`, `OnKey`, `OnKeyUp`, `OnPointer`, `OnPress`, `OnScroll`,
+  `OnHover`, `OnFocus`, `ui.Shortcut`) run between frames via `engine.handle` (batched,
   untracked, with `ui.Current()` set). Hover, press, and focus mutate
   `node.state` directly and restyle/repaint without firing app bindings.
   Opt-in features register hooks on `engine` from their constructors

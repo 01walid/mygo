@@ -41,7 +41,8 @@ machine).
   paint (`Theme.Resolve`). A widget gives its element a
   base style with `baseStyle`, which the app's `Style` merges over.
   States: `Hover`, `Pressed`, `Focused`, `Disabled`, `Checked` styles.
-- Behavior is methods: `OnClick`, `OnHover`, `OnPointer`, `OnKey`,
+- Behavior is methods: `OnClick`, `OnHover`, `OnPointer`, `OnPress`
+  (the old `Dragged()`'s held flag, as a scrubber reads it), `OnKey`,
   `OnFocus`, `Focusable`, `Disabled`, `Hidden`, `Checked`, `Label`,
   `Role`, `Draw` (custom painting with `*ui.Painter`), `Repaint`,
   `Bounds`, `Focus`, `Ref`. `ui.Shortcut(mods, key, fn)`.

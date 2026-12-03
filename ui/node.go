@@ -115,11 +115,12 @@ type nodeExt struct {
 	// onClick runs as the node is clicked, or activated from the
 	// keyboard; onKey takes keys while it has the focus; onHover hears the
 	// pointer enter and leave it; onPointer hears presses, moves and
-	// releases on it.
+	// releases on it; onPress hears a press on it begin and end.
 	onClick   func()
 	onKey     func(KeyEvent) bool
 	onHover   func(bool)
 	onPointer func(PointerEvent)
+	onPress   func(bool)
 	// onMove hears the pointer move over it, not pressed.
 	onMove   func(x, y float32)
 	onFocus  func(bool)
@@ -543,6 +544,10 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 		e.statesRead(id, states)
 	}
 	e.restyle(id)
+	if x := e.ext[id]; x != nil && x.onPress != nil && states&statePressed != 0 {
+		down := on
+		e.handle(func() { x.onPress(down) })
+	}
 }
 
 // style returns the resolved style of id.
