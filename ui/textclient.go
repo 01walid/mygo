@@ -231,7 +231,23 @@ func (a *clientEditor) UnmarkText() {
 	}
 }
 
+// BoundsForRange and IndexForPoint are in the window's DIPs, which the
+// content's zoom scales (Context.SetZoom).
 func (a *clientEditor) BoundsForRange(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
+	b, got, ok := a.bounds(r)
+	return a.e.toWindow(b), got, ok
+}
+
+func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
+	if a.e.zoomed() {
+		z := float64(a.e.zoom.z)
+		x, y = x/z, y/z
+	}
+	return a.index(x, y)
+}
+
+// bounds is BoundsForRange in the content's DIPs.
+func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
 	if c := a.client(); c != nil {
 		var b Rect
 		var got TextInputRange
@@ -243,7 +259,8 @@ func (a *clientEditor) BoundsForRange(r platform.TextRange) (platform.RectF, pla
 	return platform.RectF{}, platform.TextRange{}, false
 }
 
-func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
+// index is IndexForPoint in the content's DIPs.
+func (a *clientEditor) index(x, y float64) (int, bool) {
 	if c := a.client(); c != nil {
 		box := a.e.absRect(a.id)
 		var i int

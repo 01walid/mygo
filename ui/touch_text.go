@@ -80,8 +80,21 @@ func (f *fingers) textClient() platform.TextInputClient {
 	if ed == nil {
 		return nil
 	}
-	return ed.inputState().Client
+	if a, ok := ed.inputState().Client.(*clientEditor); ok {
+		return contentClient{a}
+	}
+	return nil
 }
+
+// contentClient is the client of a text input in the content's DIPs,
+// where fingers and the handles are, rather than the window's.
+type contentClient struct{ *clientEditor }
+
+func (c contentClient) BoundsForRange(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
+	return c.bounds(r)
+}
+
+func (c contentClient) IndexForPoint(x, y float64) (int, bool) { return c.index(x, y) }
 
 // handles returns the client of the input whose handles show and the
 // places of its selection's ends, in the window.
@@ -222,7 +235,9 @@ func (f *fingers) dragHandle(x, y float32) {
 		f.e.handle(func() { s.SetTextSelection(to) })
 		f.haptic("selection")
 	}
-	f.touchSurface(func(s platform.TouchSurface) { s.ShowMagnifier(float64(x), float64(y)) })
+	// The system's magnifier is in the window's DIPs, which a zoom scales.
+	at := f.e.windowPoint(Point{x, y})
+	f.touchSurface(func(s platform.TouchSurface) { s.ShowMagnifier(float64(at.X), float64(at.Y)) })
 	t.caretAt = f.now()
 	f.e.mark(f.e.root, dirtyPaint)
 	f.e.wake()
@@ -258,8 +273,10 @@ func (f *fingers) showEditMenu() {
 		r := e.absRect(e.focused)
 		x, y = float64(r.X+r.W/2), float64(r.Y)
 	}
+	// The system's menu is in the window's DIPs, which a zoom scales.
+	at := f.e.windowPoint(Point{float32(x), float32(y)})
 	f.touchSurface(func(s platform.TouchSurface) {
-		s.ShowEditMenu(x, y, actions)
+		s.ShowEditMenu(float64(at.X), float64(at.Y), actions)
 		f.tx.menu, f.tx.menuFocus = true, e.focused
 	})
 }

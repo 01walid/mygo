@@ -58,7 +58,9 @@ import (
 // are: a binding reading them follows the router. Change it on the main
 // thread: from another goroutine, in Context.Post.
 //
-// Pages slide or fade in (Transition).
+// Pages slide or fade in (Transition). On phones a finger takes the page
+// shown back as it swipes from the screen's edge on iOS, and as Android's
+// predictive back goes, the page before showing beneath it.
 type Router struct {
 	// Transition is how pages replace each other, and Animation, if set,
 	// how they move: by default easing out over 250 ms as they slide,
@@ -66,6 +68,28 @@ type Router struct {
 	// (PageMatch).
 	Transition PageTransition
 	Animation  *Animation
+
+	// SystemStack has phones show the pages as the system's own stack of
+	// screens: the history up to the page shown is the stack, under the
+	// system's navigation bar, which shows the title of the page
+	// (Route.Title) and a back button. On iOS the system moves the pages,
+	// as UIKit's navigation controller does, with its swipe back from the
+	// left edge; on Android the bar is Material's toolbar, over the pages
+	// as the router moves them. Set it before the View of the window's
+	// first router, which fills the window, and show no bar of your own
+	// while InSystemStack reports it:
+	//
+	//	app.router.SystemStack = true
+	//	if !app.router.InSystemStack() {
+	//		ui.Row().Children(func() {
+	//			ui.BackButton(app.router)
+	//			ui.Text(app.router.Title)
+	//		})
+	//	}
+	//	app.router.View(app.page)
+	//
+	// Elsewhere, as on desktops and in browsers, it changes nothing.
+	SystemStack bool
 
 	entries []*routeEntry
 	at      int
@@ -80,6 +104,14 @@ type Router struct {
 	// of the path the pages holding a Route.View take.
 	live    map[uint64]*routePage
 	layouts map[uint64]int
+	// views are the views showing the router's pages, at every level,
+	// which a gesture going back finds the page it moves in.
+	views []*routeView
+	// stacked is set while the window shows the pages as the system's
+	// stack (router_stack.go), stackMoves while the system moves them
+	// itself; keyed counts the keys of entries in it.
+	stacked, stackMoves bool
+	keyed               uint64
 }
 
 // PageTransition is how a Router's pages replace each other.
@@ -118,6 +150,12 @@ type routeEntry struct {
 	// shares the pages of the layouts whose part of the path it keeps,
 	// and all of them for the same path with another query.
 	pages []uint64
+	// key tells the entry's screen apart in the system's stack, 0 until it
+	// goes onto it, as it asks whether it hides the bar of tabs; title is
+	// the title it last had there, which the stack keeps as its pages go.
+	key      uint64
+	hideTabs bool
+	title    string
 }
 
 const (
@@ -489,9 +527,38 @@ func (r *Route) Title[V StringValue](v V) {
 	bindString(v, func(s string) { r.page.title.Set(s) })
 }
 
+// HideTabs hides the bar of tabs while the page shows, when v is true, as
+// UIKit's hidesBottomBarWhenPushed: on a phone, in a bar of tabs, the bar
+// goes away while the page shows, and comes back when the router goes back
+// to a page that does not hide it. It takes a bool, or a function, signal
+// or memo giving one. As with UIKit, the page asks as it goes onto the
+// stack: v changing while the page stays there changes nothing. It has no
+// effect on desktops, which have no bar of tabs, nor on a router without
+// SystemStack, whose pages the content shows itself; the router's first
+// page shows in the window itself, which the bar of tabs belongs to, and
+// does not hide it.
+func (r *Route) HideTabs[V BoolValue](v V) {
+	bindBool(v, func(on bool) { r.page.hideTabs = on })
+}
+
 // Page returns the element holding the page, a column filling the router,
 // for its style.
 func (r *Route) Page() Element { return r.page.el }
+
+// InSystemStack reports whether the system shows r's pages as its own
+// stack of screens (SystemStack), with its navigation bar: the view then
+// shows no bar of its own over them, nor a back button. Read it in the
+// window showing the router, as its view is made.
+func (r *Router) InSystemStack() bool {
+	if !r.SystemStack {
+		return false
+	}
+	if r.stacked {
+		return true
+	}
+	e := here().e
+	return e != nil && e.touch != nil && e.touch.canStack()
+}
 
 // routeView shows the pages at a level: the router's, or those inside a
 // layout's page.
@@ -511,6 +578,12 @@ type routeView struct {
 	// away first, and settle when it ends.
 	moving [2]*routePage
 	settle func()
+	// peek is the page before, which a gesture going back shows under the
+	// page shown, taken peekX of the way back (router_swipe.go), and
+	// unpeek ends it, nil without one.
+	peek   *pagePeek
+	peekX  float32
+	unpeek func(reset bool)
 }
 
 // routePage is a page a view made: its element, what owns its bindings,
@@ -526,6 +599,8 @@ type routePage struct {
 	title    *reactive.Signal[string]
 	focus    nodeID
 	focusGen uint32
+	// hideTabs says the page hides the bar of tabs (Route.HideTabs).
+	hideTabs bool
 }
 
 // pageStyle returns the style of the element holding a page.
@@ -548,6 +623,11 @@ func (r *Router) View(fn func(r *Route)) Element {
 		devRouter(r, box)
 	}
 	newRouteView(c, r, box, nil, fn)
+	if c.e.touch != nil {
+		// Fingers take the pages back, and phones show them as the
+		// system's stack.
+		c.e.touch.router(r)
+	}
 	return box
 }
 
@@ -594,7 +674,12 @@ func newRouteView(c *Context, r *Router, box Element, parent *Route, fn func(*Ro
 		v.level = parent.level + 1
 	}
 	box.Children(func() { v.stage = Column().baseStyle(pageStyle()) })
+	r.views = append(r.views, v)
 	reactive.OnCleanup(func() {
+		r.views = slices.DeleteFunc(r.views, func(o *routeView) bool { return o == v })
+		if v.unpeek != nil {
+			v.unpeek(false)
+		}
 		v.done()
 		for _, pg := range v.pages {
 			v.drop(pg)
@@ -628,6 +713,15 @@ func (v *routeView) update() {
 			old.focus, old.focusGen = e.focused, e.n(e.focused).gen
 		}
 	}
+	// A gesture going back that showed the page goes on from where it
+	// left it; to another page it stops.
+	swiped := float32(-1)
+	if v.unpeek != nil {
+		if v.peek != nil && v.peek.under.id == id {
+			swiped = v.peekX
+		}
+		v.unpeek(swiped < 0)
+	}
 	v.done()
 	from := ""
 	if old != nil {
@@ -640,8 +734,14 @@ func (v *routeView) update() {
 		pg.loc.Set(cur.loc)
 		pg.frame.Hidden(false)
 	}
-	if old != nil && !v.transition(old, pg, from, cur.loc) {
+	if old != nil && !v.transition(old, pg, from, cur.loc, swiped) {
 		old.frame.Hidden(true)
+		if swiped >= 0 {
+			// Shown at once: what the gesture posed stands as before.
+			old.frame.baseStyle(pageStyle())
+			pg.frame.baseStyle(pageStyle())
+			v.stage.baseStyle(pageStyle())
+		}
 	}
 	v.shown = id
 	v.keep(cur)
@@ -700,14 +800,19 @@ func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
 }
 
 // transition starts the page old going away as pg comes, from location
-// from, and reports whether old stays in sight while it goes.
-func (v *routeView) transition(old, pg *routePage, from, to string) bool {
+// from, and reports whether old stays in sight while it goes. A gesture
+// going back that took old swiped of the way (0 to 1, -1 for none) has
+// it slide on from there.
+func (v *routeView) transition(old, pg *routePage, from, to string, swiped float32) bool {
 	r, e := v.r, v.c.e
-	if r.Transition == PageNone || e.instant {
+	if r.Transition == PageNone || e.instant || r.stackMoves {
+		// The system's stack moves the pages itself.
 		return false
 	}
 	dir := 0
-	if r.Transition == PageAuto && !e.reduceMotion {
+	if swiped >= 0 {
+		dir = -1
+	} else if r.Transition == PageAuto && !e.reduceMotion {
 		offset := 0
 		if v.parent != nil {
 			offset = v.parent.offset + v.parent.rest
@@ -739,7 +844,7 @@ func (v *routeView) transition(old, pg *routePage, from, to string) bool {
 	}
 	fade := func(s Style) Style { s.Opacity = style.Frac(0); return s }
 	switch {
-	case r.Transition == PageMatch:
+	case r.Transition == PageMatch && swiped < 0:
 		// The page going away fades out under the one coming, whose
 		// elements of a Match come from its own.
 		front(pg)
@@ -753,23 +858,17 @@ func (v *routeView) transition(old, pg *routePage, from, to string) bool {
 	default:
 		// The page going away and the one coming: the one in front in
 		// the history slides over the other, which moves less.
-		v.stage.baseStyle(page.With(Style{Overflow: style.Clip}))
-		upper := over.With(Style{Background: style.Palette.Background, Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}})
-		lower := page.With(Style{Background: style.Palette.Background})
-		// Right to left, pages come from the left.
-		side := float32(1)
-		if e.rtlAt(v.stage.id) {
-			side = -1
-		}
-		at := func(s Style, x float32) Style { s.Pose.XPercent = x * side; return s }
+		upper, lower, at := v.slide()
 		if dir > 0 {
 			front(pg)
 			move(old, lower, at(lower, -30))
 			move(pg, at(upper, 100), upper)
 		} else {
 			front(old)
-			move(old, upper, at(upper, 100))
-			move(pg, at(lower, -30), lower)
+			// From where a gesture left them.
+			s := max(swiped, 0)
+			move(old, at(upper, 100*s), at(upper, 100))
+			move(pg, at(lower, -30*(1-s)), lower)
 		}
 	}
 	v.moving = [2]*routePage{old, pg}
@@ -780,6 +879,24 @@ func (v *routeView) transition(old, pg *routePage, from, to string) bool {
 	}
 	v.settle = e.schedule(d+anim.Delay, v.done)
 	return true
+}
+
+// slide readies the stage for a page sliding over another, and returns
+// the styles of the page above and the one below, and a function posing
+// one of them x percent of its width toward the end the pages come from:
+// the right, or the left right to left.
+func (v *routeView) slide() (upper, lower Style, at func(Style, float32) Style) {
+	e := v.c.e
+	page := pageStyle()
+	v.stage.baseStyle(page.With(Style{Overflow: style.Clip}))
+	over := page.With(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)})
+	upper = over.With(Style{Background: style.Palette.Background, Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}})
+	lower = page.With(Style{Background: style.Palette.Background})
+	side := float32(1)
+	if e.rtlAt(v.stage.id) {
+		side = -1
+	}
+	return upper, lower, func(s Style, x float32) Style { s.Pose.XPercent = x * side; return s }
 }
 
 // done ends the transition going on, if any: the page going away hides,
@@ -906,7 +1023,7 @@ func (r *Router) keys(c *Context) {
 	}
 	// Back only while there is a page to go back to: on Android, a back
 	// nothing takes leaves the app.
-	shortcutWhen(c, 0, back[0], func() bool { return r.at > 0 }, r.Back)
+	shortcutWhen(c, 0, back[0], func() bool { return r.at > 0 }, r.Back).router = r
 	Shortcut(mods, back[1], r.Back)
 	Shortcut(0, forward[0], r.Forward)
 	Shortcut(mods, forward[1], r.Forward)

@@ -195,6 +195,9 @@ type fingers struct {
 	// tx is the handles and the edit menu of the text a finger edits
 	// (touch_text.go).
 	tx touchText
+	// swipe is the view whose page a gesture is taking back
+	// (router_swipe.go).
+	swipe *routeView
 }
 
 // overState is what a container shows past its ends: raw is how far the
@@ -263,7 +266,7 @@ func (e *engine) enableTouch() {
 func newFingers(e *engine) toucher {
 	f := &fingers{e: e, over: map[nodeID]*overState{}}
 	e.on(platform.SurfaceScrollToTop, func(platform.SurfaceEvent) bool { f.scrollToTop(); return false })
-	e.on(platform.SurfaceBackGesture, func(platform.SurfaceEvent) bool { return false })
+	e.on(platform.SurfaceBackGesture, f.backGesture)
 	e.afterFrame(f.tellBack)
 	return f
 }
@@ -339,6 +342,9 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if t.edge {
 			t.sample(f.now(), x, y)
 			t.lx, t.ly = x, y
+			if e.width > 0 {
+				f.swipeTo(abs32(x-t.x0) / e.width)
+			}
 			return true
 		}
 		if !t.panning {
@@ -351,9 +357,12 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			if abs32(dx) > abs32(dy) {
 				axis = panX
 			}
-			if axis == panX && dx > 0 && f.startEdgeSwipe() {
+			if axis == panX && f.startEdgeSwipe(dx) {
 				t.sample(f.now(), x, y)
 				t.lx, t.ly = x, y
+				if e.width > 0 {
+					f.swipeTo(abs32(dx) / e.width)
+				}
 				return true
 			}
 			toward := dy
@@ -415,6 +424,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if was.edge {
 			t.sample(f.now(), x, y)
 			vx, _ := t.velocity(f.now())
+			// The finger's speed: velocity is the content's way.
 			f.endEdgeSwipe(was, x, -vx)
 			return true
 		}
@@ -525,6 +535,9 @@ func (f *fingers) cancel() {
 	was := f.t
 	f.t = touchPan{}
 	f.stopTimers()
+	if was.edge {
+		f.giveUpSwipe()
+	}
 	f.releaseCaught(&was)
 	if was.panning && f.overOf(was.target) != nil {
 		f.startBounce(was.target, 0, 0)
@@ -1227,12 +1240,25 @@ func (f *fingers) haptic(kind string) {
 	}
 }
 
-// startEdgeSwipe starts iOS's swipe back from the left edge, where the
-// content goes back: the finger then goes back as it lifts past half the
-// window or quickly.
-func (f *fingers) startEdgeSwipe() bool {
-	t := &f.t
-	if t.x0 > edgeReach || overscrollKind != overscrollBounce || !f.e.takesKey(KeyBack) {
+// startEdgeSwipe starts iOS's swipe back from the screen's edge, the left
+// one or right to left the right, where the content goes back: the page
+// shown follows the finger, over the page before, where a Router's pages
+// slide (router_swipe.go); the finger goes back as it lifts past half the
+// window or quickly. A Router shown as the system's stack leaves it to
+// the system's own.
+func (f *fingers) startEdgeSwipe(dx float32) bool {
+	t, e := &f.t, f.e
+	if overscrollKind != overscrollBounce || !e.takesKey(KeyBack) {
+		return false
+	}
+	if e.rtl {
+		if t.x0 < e.width-edgeReach || dx >= 0 {
+			return false
+		}
+	} else if t.x0 > edgeReach || dx <= 0 {
+		return false
+	}
+	if r := f.backRouter(); r != nil && r.stackMoves {
 		return false
 	}
 	if t.waiting {
@@ -1242,14 +1268,22 @@ func (f *fingers) startEdgeSwipe() bool {
 		f.cancelPress()
 	}
 	t.edge = true
+	f.startSwipe()
 	return true
 }
 
-// endEdgeSwipe goes back if the swipe went far or fast enough.
+// endEdgeSwipe goes back if the swipe went far or fast enough, toward the
+// side it went at speed, in DIPs a second; else the page slides back.
 func (f *fingers) endEdgeSwipe(was touchPan, x, speed float32) {
-	if x-was.x0 > f.e.width/2 || -speed > swipeThrow {
+	d := x - was.x0
+	if f.e.rtl {
+		d, speed = -d, -speed
+	}
+	if d > f.e.width/2 || speed > swipeThrow {
 		f.e.key(KeyEvent{Key: KeyBack})
 	}
+	// Going back took the page, unless something else took the key.
+	f.giveUpSwipe()
 }
 
 // takesKey reports whether a shortcut takes key, without modifiers, now.
@@ -1267,16 +1301,7 @@ func (e *engine) takesKey(key Key) bool {
 // Router's that can go back. Without, Android's back leaves the app.
 func (f *fingers) tellBack() {
 	e := f.e
-	on := e.takesKey(KeyBack) || e.takesKey(KeyEscape)
-	for i := len(e.layers) - 1; i >= 0 && !on; i-- {
-		l := e.layers[i]
-		if l.flags&layerEscape != 0 && l.dismiss != nil {
-			on = true
-		}
-		if l.flags&layerModal != 0 {
-			break
-		}
-	}
+	on := e.takesKey(KeyBack) || e.takesKey(KeyEscape) || f.layerTakesBack()
 	if f.backTold && on == f.backOn {
 		return
 	}

@@ -1614,11 +1614,9 @@ sight showing it; `mygo.KeepState` of signals (internal/keepstate reads
 and writes what a `Signal` holds), `examples/mobile`'s again; the
 TimePicker's 12-hour clock of the user's region.
 
-Left of them: the router's system stack (`SystemStack`,
-router_stack.go, `SurfaceStackPopped`) and pages that follow a finger
-swiping back, with Android's predictive back (`SurfaceBackGesture` is
-taken and ignored: its commit comes as the Back key), which no
-port did yet; the wide gamut, and `Bitmap.ReleasePixels`.
+Left of them: the wide gamut, and `Bitmap.ReleasePixels`. The router's
+system stack and its gestures going back are ported (see "Phones'
+navigation" below).
 
 To port, in waves:
 
@@ -1630,9 +1628,8 @@ To port, in waves:
    and images (an `Icon`'s or `Image`'s source is fixed in 1.0: a change
    rebuilds it, which `Enter` and `Exit` animate);
    a posed subtree paints anew in each frame it moves rather than
-   copying its ops with another transform. **Navigation**, what is
-   left: phones' system stack (`SystemStack`, `HideTabs`, swipe back,
-   Android's predictive back). **Drawing**, what is left: effect layers
+   copying its ops with another transform. **Navigation**: ported
+   (phones' system stack and swipe back, below). **Drawing**, what is left: effect layers
    in steps of size, a cached subtree drawn at its pose's scale, and
    transitions of `Blur` (see "Drawing, element effects and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
@@ -1667,3 +1664,63 @@ the ports' unit tests could not:
   the engine now closes as the frame ends (TestCloseInFrame).
 - TestNativeGTKDataDrag's port changed a variable its view no longer
   reads again; its destination follows a signal.
+
+## Phones' navigation
+
+Ported. **The system's stack** (ui/router_stack.go): `Router.SystemStack`,
+read as the router's `View` is made, has the window's first such router
+show its history as a `platform.StackSurface`'s stack of screens where
+the window can (`CanStack`); `Router.InSystemStack()` (no Context: the
+window is the one whose view is being made, or the router's own once
+shown) tells the view to draw no bar of its own. An effect following the
+router and its pages' titles sends the stack (`SetStack`, waited for) as
+the router moves, while the surface still shows the page going, and the
+frame after tells the surface it shows the page coming (`StackShown`,
+from `afterFrame`); `SurfaceStackPopped` takes the router back. Where
+the system moves the screens (`StackMoves`, iOS) the router shows its
+pages at once, at every level, and leaves the edge swipe to UIKit;
+elsewhere (Android) it slides them under the system's toolbar. Each
+entry takes its key as it first goes onto the stack, and then asks
+whether it hides the bar of tabs: `Route.HideTabs(v)` takes a
+`BoolValue`, as the page is made once in 1.0, and the stack reads it
+then, as UIKit's `hidesBottomBarWhenPushed`. The router going away takes
+the stack away (`SetStack(nil)`). The hosts (`internal/mobile/ios`,
+`internal/mobile/android`) and `internal/mobile/wire` were unchanged by
+the rewrite and needed nothing.
+
+**Gestures going back** (ui/router_swipe.go): the Router the Back key
+goes back in (its back shortcut carries it, `shortcut.router`), unless
+an open layer or an Escape shortcut takes the system's back first, finds
+the shallowest of its views whose page the entry before shows another of
+(`Router.views`, so a layout's inner pages slide while it stays), and
+shows that page beneath the page shown (`routeView.peek`, inert), both
+posed with `Pose.XPercent` as the 1.0 slide poses them, so following a
+finger paints and lays out nothing (TestRouterSwipeBack's count). iOS's
+edge swipe (`fingers.startEdgeSwipe`, the right edge right to left) and
+Android's predictive back (`SurfaceBackGesture`, the page going
+`predictiveReach` of the gesture's progress) drive it; let go past half
+the way or quickly, or Android's Back coming, the router goes back and
+`routeView.transition` slides on from where the gesture left the pages;
+given up or canceled, they slide back and the page beneath hides. Only
+fingers start one, so desktops link none of it: `Router.View` reaches
+the stack and the gestures through the `toucher` interface (`router`,
+`canStack`). The hook and the shortcut's router are `any`, not
+`*Router`: an interface's method or a struct used in one that names
+`*Router` keeps all the Router's methods in every app (counter-native
+grew 152 KB until they did not; it is now 16 bytes larger, the text
+client's zoom).
+
+**Content zoom on phones**: the system's edit menu and magnifier show
+at the window's DIPs (`windowPoint`), and the platform's text client
+(`clientEditor.BoundsForRange` and `IndexForPoint`, which the hosts'
+text interaction and macOS's input methods ask) answers in them too;
+the handles keep the content's (`contentClient`). TestTouchTextZoom.
+
+Tests: router_stack_test.go and router_swipe_test.go (the pre-1.0
+TestRouterSystemStack*, TestTouchEdgeSwipeBack/Nowhere,
+TestTouchCancelStaysOnPage and TestBackGestureCommits, on `ui.Tester`'s
+fingers, with a phone's Tester that has fingers before its view is
+made). Checked live on the iOS simulator: `examples/tabs` (the stack,
+UIKit's swipe and back button, `HideTabs` both ways) and a router of
+its own following a finger and going back or not. Android's emulator
+was not checked live.

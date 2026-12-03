@@ -127,6 +127,33 @@ case r.Match("/settings/{section...}"):
 
 导航到某个页面会把键盘焦点移入其中：恢复之前在那里拥有焦点的元素，或者聚焦页面本身。焦点在路由器之外时（例如在选择页面的侧边栏中），焦点保持原位，屏幕阅读器会播报新页面的标题（`r.Title`）。
 
-## 1.0 尚未提供
+## 手机
 
-手机的系统导航栈（`SystemStack`、`HideTabs`、滑动返回和 Android 的预测性返回）在 1.0 中尚未提供：在手机上，页面像在桌面上一样过渡。
+在手机上，手指可以让页面返回。在 iOS 上，从屏幕左边缘（从右到左的界面中是右边缘）滑动，当前页面会从前一页上移开，前一页显示在它下面：滑过一半或滑得快时松手就返回，否则页面滑回原处。Android 的预测性返回会随着手势把页面移动一部分，返回时页面从那里继续滑走。会滑动的页面（`ui.PageAuto`，且系统没有要求减少动态效果）跟随手指；其他页面在手指抬起时返回。移动的是返回键所返回的那个路由器的页面：页面里的路由器先于它外面的路由器；当打开的东西（例如面板或菜单）接收系统的返回时，页面不动。
+
+设置 `SystemStack` 后，手机会把路由器的页面显示为系统自己的屏幕栈，位于系统导航栏之下，导航栏显示每页的标题和返回按钮：在 iOS 上由 UIKit 移动页面，并带有它自己的边缘滑动；在 Android 上，Material 的工具栏显示在页面之上，由路由器滑动页面。请在路由器的 `View` 之前设置它，并只用于窗口的第一个路由器，其视图占满窗口；当 `InSystemStack` 报告为真时不要显示自己的栏。在桌面和浏览器中它不改变任何东西：
+
+```go
+app.router.SystemStack = true
+ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+	if !app.router.InSystemStack() {
+		ui.Row().Children(func() {
+			ui.BackButton(app.router)
+			ui.Text(app.router.Title)
+		})
+	}
+	app.router.View(func(r *ui.Route) {
+		switch {
+		case r.Match("/"):
+			r.Title("Notes")
+			app.list()
+		case r.Match("/notes/{id}"):
+			r.Title("Note")
+			r.HideTabs(app.fullScreen)
+			app.note(r.Param("id"))
+		}
+	})
+})
+```
+
+`r.HideTabs` 在页面显示时隐藏标签栏，就像 UIKit 的 `hidesBottomBarWhenPushed`，用于想要整个屏幕高度的页面：它接受一个 bool，或给出 bool 的信号、memo 或函数，在页面进入栈时读取。路由器的第一页显示在窗口本身中，标签栏属于窗口，因此第一页从不隐藏它（参见[手机上的界面](../mobile/interface.md#标签页和栈)）。

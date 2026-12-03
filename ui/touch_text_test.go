@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -120,5 +121,66 @@ func TestTouchTextTapCaret(t *testing.T) {
 	tt.Advance(5 * time.Second)
 	if f.caretHandle() {
 		t.Error("the caret's handle stays")
+	}
+}
+
+// TestTouchTextZoom: zoomed, the system's edit menu and magnifier show
+// where the text is in the window, and the input method's client tells
+// the window's places, as the window's DIPs are the zoom's times the
+// content's.
+func TestTouchTextZoom(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	type told struct {
+		menu, magnifier, finger Point
+		bounds                  Rect
+		index                   int
+	}
+	at := func(z float32) told {
+		t.Helper()
+		tt, _ := textTester(t)
+		tt.SetZoom(z)
+		r := box(t, tt, "Note") // in the window's DIPs
+		win := func(p Point) Point { return Point{p.X * z, p.Y * z} }
+		// Held on "world".
+		p := Point{r.X + r.W*0.75 - 100*z, r.Y + r.H/2}
+		tt.FingerDown(p)
+		tt.Advance(600 * time.Millisecond)
+		tt.FingerUp(p)
+		tt.Frame()
+		if a, b := selected(tt); a != 6 || b != 11 {
+			t.Fatalf("zoomed %v, held on world: selected %d to %d", z, a, b)
+		}
+		var w told
+		_, w.menu = tt.EditMenu()
+		c := tt.TextInputState().Client
+		b, _, ok := c.BoundsForRange(platform.TextRange{Start: 6, End: 6})
+		if !ok {
+			t.Fatalf("zoomed %v: no bounds", z)
+		}
+		w.bounds = Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}
+		w.index, _ = c.IndexForPoint(b.X+1, b.Y+b.H/2)
+		f := tt.e.touch.(*fingers)
+		_, _, end, _, _ := f.handles()
+		from := win(Point{float32(end.X), float32(end.Y + end.H)})
+		tt.FingerDown(from)
+		w.finger = Point{from.X - 10*z, from.Y}
+		tt.FingerMove(Point{from.X - 5*z, from.Y})
+		tt.FingerMove(w.finger)
+		w.magnifier, _ = tt.Magnifier()
+		tt.FingerUp(w.finger)
+		return w
+	}
+	a, b := at(1), at(2)
+	if a.menu == (Point{}) || b.menu != (Point{2 * a.menu.X, 2 * a.menu.Y}) {
+		t.Errorf("edit menu at %v zoomed 2 times, %v unzoomed", b.menu, a.menu)
+	}
+	if a.magnifier != a.finger || b.magnifier != b.finger {
+		t.Errorf("magnifier at %v under the finger at %v, %v under %v unzoomed", b.magnifier, b.finger, a.magnifier, a.finger)
+	}
+	if b.bounds != (Rect{2 * a.bounds.X, 2 * a.bounds.Y, 2 * a.bounds.W, 2 * a.bounds.H}) {
+		t.Errorf("the client's bounds %v zoomed 2 times, %v unzoomed", b.bounds, a.bounds)
+	}
+	if a.index != 6 || b.index != 6 {
+		t.Errorf("the client's index at the bounds: %d zoomed, %d unzoomed", b.index, a.index)
 	}
 }

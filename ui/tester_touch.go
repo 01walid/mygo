@@ -53,6 +53,8 @@ type testTouch struct {
 
 func (h *testHost) touchSurface() platform.TouchSurface { return &h.touch }
 
+func (h *testHost) stackSurface() platform.StackSurface { return h.stack }
+
 func (s *testTouch) Haptic(string) {}
 func (s *testTouch) ShowEditMenu(x, y float64, actions []string) {
 	s.menu, s.menuAt = actions, Point{float32(x), float32(y)}

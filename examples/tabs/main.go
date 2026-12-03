@@ -2,8 +2,10 @@
 // bottom of the screen (UIKit's tab bar, Material's bottom navigation), a
 // window of native UI or a web page in each, and a stack of windows pushed
 // over a tab's, under the system's navigation bar with its back button.
-// The settings tab shows its pages with a router, under a back button of
-// its own. On desktops, the tabs' windows are windows.
+// The settings tab shows its pages with a router as the system's stack
+// (Router.SystemStack), its about page hiding the bar of tabs. On desktops,
+// the tabs' windows are windows, and the router's pages show under a back
+// button of its own.
 //
 //	go run ./cmd/mygo dev -platform ios examples/tabs
 //	go run ./cmd/mygo dev -platform android examples/tabs
@@ -28,8 +30,8 @@ type app struct {
 	wifi   *ui.Signal[bool]
 	// router shows the settings tab's pages.
 	router *ui.Router
-	// fullAbout has the about page take the whole height, when the router
-	// can hide the bar of tabs (it cannot yet).
+	// fullAbout has the about page take the whole height, hiding the bar
+	// of tabs as it goes onto the stack (Route.HideTabs).
 	fullAbout *ui.Signal[bool]
 	// themed shows the app in the dark appearance or the system's:
 	// mygo.Theme's, but in tests.
@@ -37,8 +39,12 @@ type app struct {
 }
 
 func newApp() *app {
-	return &app{liked: ui.NewSet[int](), notify: ui.NewSignal(false), dark: ui.NewSignal(false),
+	a := &app{liked: ui.NewSet[int](), notify: ui.NewSignal(false), dark: ui.NewSignal(false),
 		wifi: ui.NewSignal(false), router: ui.NewRouter("/"), fullAbout: ui.NewSignal(true), themed: themed}
+	// On phones, the system's stack shows the settings' pages, under its
+	// navigation bar; elsewhere nothing changes.
+	a.router.SystemStack = true
+	return a
 }
 
 func themed(dark bool) {
@@ -143,12 +149,17 @@ func (a *app) updateBadge() {
 	a.tabs.SetBadge(0, badge)
 }
 
-// settingsView shows the settings tab's pages with a router, under a back
-// button while there is a page to go back to.
+// settingsView shows the settings tab's pages with a router: on phones
+// the system's stack shows them, under its navigation bar with its back
+// button; elsewhere they show under a back button of their own while
+// there is a page to go back to. The about page can have the whole
+// height: it hides the bar of tabs (Route.HideTabs), until the router goes
+// back past it.
 func (a *app) settingsView() {
 	ui.Effect(func() { a.themed(a.dark.Get()) })
+	inStack := a.router.InSystemStack()
 	ui.Column().Style(fill).Children(func() {
-		ui.Show(a.router.CanGoBack, func() {
+		ui.Show(func() bool { return !inStack && a.router.CanGoBack() }, func() {
 			ui.Row().Style(bar).Children(func() {
 				ui.Button("‹ Back").Style(back).OnClick(a.router.Back)
 			})
@@ -160,6 +171,7 @@ func (a *app) settingsView() {
 				a.settingsList()
 			case r.Match("/about"):
 				r.Title("About")
+				r.HideTabs(a.fullAbout)
 				a.aboutView()
 			case r.Match("/about/licenses"):
 				r.Title("Licenses")
@@ -193,12 +205,12 @@ func (a *app) settingsList() {
 	})
 }
 
-// aboutView would have the whole height when the settings ask for it.
+// aboutView has the whole height when the settings ask for it.
 func (a *app) aboutView() {
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Text(func() string {
 			if a.fullAbout.Get() {
-				return "This page asks for the whole height; the router of 1.0 cannot hide the bar of tabs yet."
+				return "No bar of tabs here: this page has the whole height."
 			}
 			return "The bar of tabs shows here: turn on \"Full-screen about page\" in the settings to hide it."
 		}).Style(muted)

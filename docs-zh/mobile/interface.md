@@ -24,30 +24,31 @@ mygo.App.WhenReady(func() {
 `ui.Router` 也可以在一个窗口里把它的页面显示为系统的栈：设置 `SystemStack` 后，从第一页到当前页的历史就是栈，顶部是系统的导航栏，显示每页用 `Route.Title` 给出的标题和返回按钮。在 iOS 上由 UIKit 的导航控制器移动页面，并支持从左边缘轻扫返回；在 Android 上导航栏是 Material 的工具栏，带返回箭头，页面由路由器像 Android 应用那样滑动。`InSystemStack` 为真时不要再画自己的栏：
 
 ```go
-func (app *notes) view(c *ui.Context) {
+func (app *notes) view() {
 	app.router.SystemStack = true // on desktops and in browsers, nothing changes
-	ui.Column(c).Fill().Children(func() {
-		if !app.router.InSystemStack(c) {
-			ui.Row(c).Children(func() {
-				ui.BackButton(c, app.router)
-				ui.Text(c, app.router.Title()).Bold()
+	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		if !app.router.InSystemStack() {
+			ui.Row().Children(func() {
+				ui.BackButton(app.router)
+				ui.Text(app.router.Title).Style(ui.Style{FontWeight: s.Bold})
 			})
 		}
-		app.router.View(c, func(r *ui.Route) {
+		app.router.View(func(r *ui.Route) {
 			switch {
 			case r.Match("/"):
 				r.Title("Notes")
-				app.list(c)
+				app.list()
 			case r.Match("/notes/{id}"):
 				r.Title("Note")
-				app.note(c, r.Param("id"))
+				r.HideTabs(true)
+				app.note(r.Param("id"))
 			}
 		})
 	})
 }
 ```
 
-路由器的 View 要占满窗口。想要整个屏幕高度的页面用 `Route.HideTabs()` 说出来，和推送窗口用的 `WindowOptions.HideTabsWhenPushed` 一样：标签栏在这一页显示时隐藏，路由器回到没有隐藏它的页面时又回来。和 UIKit 一样，页面在进入栈时说出来，之后改变不再生效。在 iOS 上窗口只有一个绘制表面，它跟着当前页移动：下面的屏幕保留各自页面最后显示时的快照，手指返回时露出快照，回到该页后页面重新实时显示。`examples/gallery` 在手机上就是这样显示它的页面的。
+路由器的 View 要占满窗口。想要整个屏幕高度的页面用 `Route.HideTabs` 说出来，和推送窗口用的 `WindowOptions.HideTabsWhenPushed` 一样：标签栏在这一页显示时隐藏，路由器回到没有隐藏它的页面时又回来。它接受一个 bool，或给出 bool 的信号、memo 或函数；和 UIKit 一样，页面在进入栈时说出来，之后改变不再生效。在 iOS 上窗口只有一个绘制表面，它跟着当前页移动：下面的屏幕保留各自页面最后显示时的快照，手指返回时露出快照，回到该页后页面重新实时显示。`examples/tabs` 的设置页面就是这样显示的。
 
 在 iPad 上，在 `mygo.json` 中设置 `"ios": {"multipleWindows": true}` 后，窗口可以成为系统自己的窗口，与应用的其他窗口并排：
 

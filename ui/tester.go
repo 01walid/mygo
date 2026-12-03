@@ -68,8 +68,13 @@ type testHost struct {
 	hz, frameRate float32
 	// lang is the interface's language (Tester.SetLocale).
 	lang string
-	// touch is what the window shows as a touch screen's (EditMenu).
-	touch testTouch
+	// touch is what the window shows as a touch screen's (EditMenu);
+	// fingers has the window follow fingers from the start, as a phone's,
+	// and stack is the system's stack of screens it shows a Router's
+	// pages in (Router.SystemStack), nil for none.
+	touch   testTouch
+	fingers bool
+	stack   platform.StackSurface
 }
 
 func (h *testHost) requestFrame()                          { h.asked = true }
@@ -179,6 +184,9 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		setup(h)
 	}
 	e := newEngine(h)
+	if h.fingers {
+		e.enableTouch()
+	}
 	e.setSize(width, height, e.scale)
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
 	h.clock = t.now
