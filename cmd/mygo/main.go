@@ -23,7 +23,7 @@ Commands:
 
 	init [dir]           create a new project (Go + TypeScript frontend built with Vite)
 	install-skills [dir] install or update the bundled MyGo agent skills
-	vet [dir]            run Go vet
+	vet [dir]            run Go vet and check the native UI
 	generate             write the typed TypeScript client for bound Go services,
 	                     and the accessors of the app's catalogs of messages
 	i18n check [dir]     check the app's catalogs of messages
