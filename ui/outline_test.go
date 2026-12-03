@@ -53,7 +53,7 @@ func TestTreeExpandAll(t *testing.T) {
 		t.Fatalf("a click on the arrow: open %v, shows %q, chose %q", open.PeekHas("src"), tt.Texts(), sel.Peek())
 	}
 	// Right opens the item chosen, then goes to its first child; Left goes
-	// to the parent, then closes it; with treeAllMod, all inside.
+	// to the parent, then closes it; with treeAllMod(), all inside.
 	tt.Click("ui")
 	for _, step := range []struct {
 		mods   Modifiers
@@ -67,20 +67,20 @@ func TestTreeExpandAll(t *testing.T) {
 		{0, KeyLeft, "src/ui", false},
 		{0, KeyLeft, "src", false},
 		{0, KeyLeft, "src", false},
-		{treeAllMod, KeyRight, "src", true},
+		{treeAllMod(), KeyRight, "src", true},
 	} {
 		tt.Key(step.mods, step.key)
 		if got := sel.Peek(); got != step.chosen || open.PeekHas("src/ui") != step.open {
 			t.Fatalf("%v %v: chose %q, src/ui open %v", step.mods, step.key, got, open.PeekHas("src/ui"))
 		}
 	}
-	// treeAllMod opened all inside src, which closes with them.
-	tt.Key(treeAllMod, KeyLeft)
+	// treeAllMod() opened all inside src, which closes with them.
+	tt.Key(treeAllMod(), KeyLeft)
 	if open.PeekHas("src") || open.PeekHas("src/ui") {
 		t.Fatalf("all-Left left open %v %v", open.PeekHas("src"), open.PeekHas("src/ui"))
 	}
-	// A click on the arrow with treeAllMod opens all inside too.
-	arrowOf(t, tt, "src", treeAllMod)
+	// A click on the arrow with treeAllMod() opens all inside too.
+	arrowOf(t, tt, "src", treeAllMod())
 	if !open.PeekHas("src/ui") || !tt.HasText("tree.go") {
 		t.Fatalf("an all-click: src/ui open %v", open.PeekHas("src/ui"))
 	}
@@ -98,7 +98,7 @@ func TestTreeExpandAll(t *testing.T) {
 		t.Errorf("closing src chose %q", sel.Peek())
 	}
 	// Assistive technology: a tree of items with their levels, open or not.
-	arrowOf(t, tt, "src", treeAllMod)
+	arrowOf(t, tt, "src", treeAllMod())
 	tree := accessOn(tt)
 	for _, want := range []struct {
 		name  string
@@ -225,9 +225,9 @@ func TestOutlineTable(t *testing.T) {
 	}
 	// The keys of a table's rows close all inside too.
 	tt.Click("ui")
-	tt.Key(treeAllMod, KeyLeft)
+	tt.Key(treeAllMod(), KeyLeft)
 	tt.Key(0, KeyLeft)
-	tt.Key(treeAllMod, KeyLeft)
+	tt.Key(treeAllMod(), KeyLeft)
 	if open.PeekLen() != 0 || sel.Peek() != "src" {
 		t.Errorf("closing all: open %v, chose %q", open.PeekKeys(), sel.Peek())
 	}

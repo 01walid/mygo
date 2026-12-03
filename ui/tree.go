@@ -18,22 +18,19 @@ type treeEntry[T any] struct {
 var (
 	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(3, 6)})
 	treeArrowStyle = Style{Width: 14, NoShrink: true, FontSize: 10, TextColor: style.Palette.TextMuted, TextAlign: style.Center}
-	// The rows of a tree with a Prefix of its own.
-	treePrefixedStyle = listRowStyle.With(Style{Gap: 0, Padding: style.Pad(0, 6, 0, 0)})
 )
 
 // treeIndent is how far each level of a tree is indented by default.
 const treeIndent = 16
 
-// treeAllMod is the modifier with which a click on an arrow, Right and
-// Left open and close all inside an item: Option on macOS, as in
+// treeAllMod returns the modifier with which a click on an arrow, Right
+// and Left open and close all inside an item: Option on macOS, as in
 // AppKit's outline views, Shift elsewhere, as in GTK's tree views.
-var treeAllMod = Shift
-
-func init() {
+func treeAllMod() Modifiers {
 	if macKeys {
-		treeAllMod = Alt
+		return Alt
 	}
+	return Shift
 }
 
 // TreeRow is an item of a Tree or an OutlineTable, as its row function,
@@ -174,7 +171,7 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 	}
 	e := t.c.e
 	el.OnClick(func() {
-		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&treeAllMod != 0)
+		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&treeAllMod() != 0)
 	})
 	id := r.node
 	e.x(id).widget = treeExpander[T, K]{t, r}
@@ -252,7 +249,7 @@ func (t *treeModel[T, K]) indexOf(k K, i int) int {
 // keyDown opens and closes with Right and Left, all inside with
 // treeAllMod.
 func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
-	if k.Mods != 0 && k.Mods != treeAllMod || k.Key != KeyLeft && k.Key != KeyRight {
+	if k.Mods != 0 && k.Mods != treeAllMod() || k.Key != KeyLeft && k.Key != KeyRight {
 		return false
 	}
 	l := t.l
@@ -260,7 +257,7 @@ func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
 	if !ok || l.ch.sel == nil {
 		return false
 	}
-	all := k.Mods == treeAllMod
+	all := k.Mods == treeAllMod()
 	en := l.items[i]
 	open := t.expanded.Peek()
 	k0 := l.ch.key(i)
@@ -364,7 +361,8 @@ func (t *TreeElement[T, K]) Indent(px float32) *TreeElement[T, K] {
 //	})
 func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
-	t.setRowStyle(treePrefixedStyle)
+	// The rows of a tree with a Prefix of its own.
+	t.setRowStyle(listRowStyle.With(Style{Gap: 0, Padding: style.Pad(0, 6, 0, 0)}))
 	return t
 }
 

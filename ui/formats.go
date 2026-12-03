@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -149,4 +150,17 @@ func withDay(t, d time.Time) time.Time {
 	y, m, day := d.Date()
 	h, mi, s := t.Clock()
 	return time.Date(y, m, day, h, mi, s, t.Nanosecond(), t.Location())
+}
+
+// lazy is a value made once, as it is first asked for: the looks of
+// widgets that package-level values would make in every app's init.
+type lazy[T any] struct {
+	once sync.Once
+	v    T
+}
+
+// get returns the value, made with make the first time.
+func (l *lazy[T]) get(make func() T) *T {
+	l.once.Do(func() { l.v = make() })
+	return &l.v
 }

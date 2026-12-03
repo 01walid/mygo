@@ -379,21 +379,43 @@ func (el Element) ErrorMessage(msg Element) Element {
 	return el
 }
 
-// The look of forms.
-var (
-	formStyle        = Style{Gap: 12}
-	formFieldStyle   = Style{Gap: 4}
-	formRowStyle     = Style{Direction: style.Horizontal, Align: style.Center, Gap: 12}
-	formLabelStyle   = Style{Direction: style.Horizontal, Justify: style.End, NoShrink: true}
-	formControlStyle = Style{Grow: 1, MinWidth: style.Px(0), Gap: 6}
-	formBelowStyle   = Style{Grow: 1, MinWidth: style.Px(0), Gap: 4}
-	fieldStyle       = Style{Gap: 6}
-	fieldLabelStyle  = Style{FontWeight: style.Medium}
-	fieldTextStyle   = Style{FontSize: 12, TextColor: style.Palette.TextMuted}
-	fieldErrorStyle  = Style{FontSize: 12, TextColor: style.Palette.Danger}
-	fieldsetStyle    = Style{Gap: 12, NoShrink: true, Padding: style.Pad(8, 0, 0, 0), Disabled: &Style{Opacity: style.Frac(0.45)}}
-	fieldsetLegend   = Style{FontWeight: style.Semibold}
-)
+// formLook is the look of forms, fields and fieldsets, made as the first of them is
+// (lazy).
+type formLook struct {
+	formStyle        Style
+	formFieldStyle   Style
+	formRowStyle     Style
+	formLabelStyle   Style
+	formControlStyle Style
+	formBelowStyle   Style
+	fieldStyle       Style
+	fieldLabelStyle  Style
+	fieldTextStyle   Style
+	fieldErrorStyle  Style
+	fieldsetStyle    Style
+	fieldsetLegend   Style
+}
+
+var formLookOf lazy[formLook]
+
+func formLooks() *formLook {
+	return formLookOf.get(func() formLook {
+		return formLook{
+			formStyle:        Style{Gap: 12},
+			formFieldStyle:   Style{Gap: 4},
+			formRowStyle:     Style{Direction: style.Horizontal, Align: style.Center, Gap: 12},
+			formLabelStyle:   Style{Direction: style.Horizontal, Justify: style.End, NoShrink: true},
+			formControlStyle: Style{Grow: 1, MinWidth: style.Px(0), Gap: 6},
+			formBelowStyle:   Style{Grow: 1, MinWidth: style.Px(0), Gap: 4},
+			fieldStyle:       Style{Gap: 6},
+			fieldLabelStyle:  Style{FontWeight: style.Medium},
+			fieldTextStyle:   Style{FontSize: 12, TextColor: style.Palette.TextMuted},
+			fieldErrorStyle:  Style{FontSize: 12, TextColor: style.Palette.Danger},
+			fieldsetStyle:    Style{Gap: 12, NoShrink: true, Padding: style.Pad(8, 0, 0, 0), Disabled: &Style{Opacity: style.Frac(0.45)}},
+			fieldsetLegend:   Style{FontWeight: style.Semibold},
+		}
+	})
+}
 
 // formState is a Form's: the boxes of its fields' labels, which are as
 // wide as the widest.
@@ -444,7 +466,7 @@ func (f *formState) relabel() {
 //	})
 func Form(fn func()) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(formStyle)
+	el := c.add(kindBox).baseStyle(formLooks().formStyle)
 	c.e.x(el.id).widget = &formState{e: c.e}
 	return el.Children(fn)
 }
@@ -492,10 +514,10 @@ func Field(label string, fn func()) *FieldElement {
 	f := &FieldElement{form: c.formOf()}
 	var text, content Element
 	if form := f.form; form != nil {
-		f.Element = c.add(kindBox).baseStyle(formFieldStyle)
+		f.Element = c.add(kindBox).baseStyle(formLooks().formFieldStyle)
 		f.Children(func() {
-			Row().baseStyle(formRowStyle).Children(func() {
-				box := Row().baseStyle(formLabelStyle)
+			Row().baseStyle(formLooks().formRowStyle).Children(func() {
+				box := Row().baseStyle(formLooks().formLabelStyle)
 				e.x(box.id).widget = formLabel{form, box.id}
 				box.Children(func() { text = Text(label) })
 				form.labels = append(form.labels, box.id)
@@ -504,15 +526,15 @@ func Field(label string, fn func()) *FieldElement {
 					form.labels = slices.DeleteFunc(form.labels, func(id nodeID) bool { return id == box.id })
 					form.relabel()
 				})
-				content = c.add(kindBox).baseStyle(formControlStyle)
+				content = c.add(kindBox).baseStyle(formLooks().formControlStyle)
 				content.Children(fn)
 			})
 		})
 	} else {
-		f.Element = c.add(kindBox).baseStyle(fieldStyle)
+		f.Element = c.add(kindBox).baseStyle(formLooks().fieldStyle)
 		f.Children(func() {
-			text = Text(label).Style(fieldLabelStyle)
-			content = c.add(kindBox).baseStyle(fieldStyle)
+			text = Text(label).Style(formLooks().fieldLabelStyle)
+			content = c.add(kindBox).baseStyle(formLooks().fieldStyle)
 			content.Children(fn)
 		})
 		f.below = content
@@ -564,10 +586,10 @@ func (f *FieldElement) text(v any, st Style) Element {
 	if f.below.node() == 0 {
 		// Below the control, in the controls' column of a form.
 		c.in(f.id, 0, func() {
-			Row().baseStyle(formRowStyle.With(Style{Align: style.Start})).Children(func() {
-				box := Row().baseStyle(formLabelStyle)
+			Row().baseStyle(formLooks().formRowStyle.With(Style{Align: style.Start})).Children(func() {
+				box := Row().baseStyle(formLooks().formLabelStyle)
 				c.e.x(box.id).widget = formLabel{f.form, box.id}
-				f.below = c.add(kindBox).baseStyle(formBelowStyle)
+				f.below = c.add(kindBox).baseStyle(formLooks().formBelowStyle)
 			})
 		})
 	}
@@ -592,7 +614,7 @@ func (f *FieldElement) text(v any, st Style) Element {
 // a string, or a function, signal or memo giving one, which it follows,
 // and shows nothing while it is empty.
 func (f *FieldElement) Description[V StringValue](v V) *FieldElement {
-	if t := f.text(v, fieldTextStyle); t.Valid() && f.control.Valid() {
+	if t := f.text(v, formLooks().fieldTextStyle); t.Valid() && f.control.Valid() {
 		f.control.DescribedBy(t)
 	}
 	return f
@@ -604,7 +626,7 @@ func (f *FieldElement) Description[V StringValue](v V) *FieldElement {
 // its border in the Danger color. It takes a string, or a function,
 // signal or memo giving one, which it follows.
 func (f *FieldElement) Error[V StringValue](v V) *FieldElement {
-	t := f.text(v, fieldErrorStyle)
+	t := f.text(v, formLooks().fieldErrorStyle)
 	if !t.Valid() || !f.control.Valid() {
 		return f
 	}
@@ -658,9 +680,9 @@ func (f *FieldElement) Style[V StyleValue](v V) *FieldElement {
 //	})
 func Fieldset(legend string, fn func()) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(fieldsetStyle).Role(RoleGroup).Label(legend)
+	el := c.add(kindBox).baseStyle(formLooks().fieldsetStyle).Role(RoleGroup).Label(legend)
 	return el.Children(func() {
-		Text(legend).Style(fieldsetLegend)
+		Text(legend).Style(formLooks().fieldsetLegend)
 		fn()
 	})
 }

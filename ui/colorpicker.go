@@ -88,24 +88,42 @@ var swatches = [...]struct {
 	{"pink", "#ec4899"}, {"brown", "#92400e"}, {"gray", "#71717a"}, {"black", "#000000"},
 }
 
-// The look of color pickers and wells.
-var (
-	colorPickerStyle = Style{Gap: 10, Width: 240, NoShrink: true}
-	colorSquareStyle = Style{Height: 160, Radius: 6, Cursor: style.CursorCrosshair}
-	colorSliderStyle = Style{Height: 16, Padding: style.Pad(0, 6)}
-	colorRowStyle    = Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}
-	colorChipStyle   = Style{Width: 28, Height: 28, Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip, NoShrink: true}
-	colorSwatchRow   = Style{Direction: style.Horizontal, Gap: 6}
-	colorSwatchStyle = Style{Grow: 1, Height: 20, Radius: 6,
-		Checked: &Style{BorderWidth: 2, BorderColor: style.Palette.Text},
-	}
-	colorWellStyle = Style{
-		Padding: style.Pad(4), Radius: 6, Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
-		NoShrink: true, AlignSelf: style.Start,
-		Hover:    &Style{Background: style.Palette.SurfaceHover},
-		Disabled: &Style{Opacity: style.Frac(0.45)},
-	}
-)
+// colorLook is the look of color pickers and wells, made as the first of them is
+// (lazy).
+type colorLook struct {
+	colorPickerStyle Style
+	colorSquareStyle Style
+	colorSliderStyle Style
+	colorRowStyle    Style
+	colorChipStyle   Style
+	colorSwatchRow   Style
+	colorSwatchStyle Style
+	colorWellStyle   Style
+}
+
+var colorLookOf lazy[colorLook]
+
+func colorLooks() *colorLook {
+	return colorLookOf.get(func() colorLook {
+		return colorLook{
+			colorPickerStyle: Style{Gap: 10, Width: 240, NoShrink: true},
+			colorSquareStyle: Style{Height: 160, Radius: 6, Cursor: style.CursorCrosshair},
+			colorSliderStyle: Style{Height: 16, Padding: style.Pad(0, 6)},
+			colorRowStyle:    Style{Direction: style.Horizontal, Align: style.Center, Gap: 8},
+			colorChipStyle:   Style{Width: 28, Height: 28, Radius: 6, BorderWidth: 1, BorderColor: style.Palette.Border, Overflow: style.Clip, NoShrink: true},
+			colorSwatchRow:   Style{Direction: style.Horizontal, Gap: 6},
+			colorSwatchStyle: Style{Grow: 1, Height: 20, Radius: 6,
+				Checked: &Style{BorderWidth: 2, BorderColor: style.Palette.Text},
+			},
+			colorWellStyle: Style{
+				Padding: style.Pad(4), Radius: 6, Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
+				NoShrink: true, AlignSelf: style.Start,
+				Hover:    &Style{Background: style.Palette.SurfaceHover},
+				Disabled: &Style{Opacity: style.Frac(0.45)},
+			},
+		}
+	})
+}
 
 // ColorPicker returns a picker of color, as AppKit's color panel: a
 // square choosing the saturation, across, and the brightness, up, of the
@@ -139,10 +157,10 @@ func ColorPicker(color *Signal[style.Color]) Element {
 		set = x.color()
 		color.Set(set)
 	}
-	panel := c.add(kindBox).baseStyle(colorPickerStyle).Role(RoleGroup)
+	panel := c.add(kindBox).baseStyle(colorLooks().colorPickerStyle).Role(RoleGroup)
 	panel.Children(func() {
 		// The square of saturation and brightness.
-		sq := c.add(kindBox).baseStyle(colorSquareStyle).Focusable().Role(RoleSlider)
+		sq := c.add(kindBox).baseStyle(colorLooks().colorSquareStyle).Focusable().Role(RoleSlider)
 		sq.Label(func() string { return f.texts().Saturation() })
 		sqID := sq.id
 		sq.OnPointer(func(ev PointerEvent) {
@@ -224,8 +242,8 @@ func ColorPicker(color *Signal[style.Color]) Element {
 			p.FillGradient(r, LinearGradient{From: opaque.Alpha(0), To: opaque, Angle: 90}, 0)
 		})
 		// The color, and its hex.
-		Row().Style(colorRowStyle).Children(func() {
-			chip := Box().Style(colorChipStyle).Draw(func(p *Painter, r Rect) {
+		Row().Style(colorLooks().colorRowStyle).Children(func() {
+			chip := Box().Style(colorLooks().colorChipStyle).Draw(func(p *Painter, r Rect) {
 				checkers(p, r, 6)
 				p.Fill(r, color.Peek(), 0)
 			})
@@ -257,7 +275,7 @@ func ColorPicker(color *Signal[style.Color]) Element {
 		// Swatches.
 		chosen := NewSelector[style.Color](color)
 		for row := range 2 {
-			Row().Style(colorSwatchRow).Children(func() {
+			Row().Style(colorLooks().colorSwatchRow).Children(func() {
 				for i := row * 6; i < row*6+6; i++ {
 					sw := swatches[i]
 					v := style.Hex(sw.color)
@@ -265,7 +283,7 @@ func ColorPicker(color *Signal[style.Color]) Element {
 						_, locale := f.get()
 						return f.formatted(fmtKey{locale, fmtColorName, int64(i)}, func() string { return f.texts().ColorName(sw.name) })
 					}
-					c.add(kindBox).baseStyle(colorSwatchStyle).Style(Style{Background: v}).
+					c.add(kindBox).baseStyle(colorLooks().colorSwatchStyle).Style(Style{Background: v}).
 						Focusable().Role(RoleButton).Label(name).Tooltip(name).
 						Checked(func() bool { return chosen.Is(v) }).
 						OnClick(func() { choose(toHSVA(v)) })
@@ -281,7 +299,7 @@ func ColorPicker(color *Signal[style.Color]) Element {
 // track draws.
 func channelSlider(c *Context, name string, top float64, get func() float64, set func(float64), track func(p *Painter, r Rect)) Element {
 	e := c.e
-	el := c.add(kindBox).baseStyle(colorSliderStyle).Focusable().Role(RoleSlider).Label(name)
+	el := c.add(kindBox).baseStyle(colorLooks().colorSliderStyle).Focusable().Role(RoleSlider).Label(name)
 	id := el.id
 	const knob = 12
 	el.OnPointer(func(ev PointerEvent) {
@@ -351,7 +369,7 @@ func ColorWell(color *Signal[style.Color]) Element {
 	c := cur()
 	e := c.e
 	open := NewSignal(false)
-	b := c.add(kindBox).baseStyle(colorWellStyle).Focusable().Role(RoleColorWell)
+	b := c.add(kindBox).baseStyle(colorLooks().colorWellStyle).Focusable().Role(RoleColorWell)
 	id := b.id
 	Effect(func() {
 		hex := hexOf(color.Get())

@@ -4,7 +4,7 @@ import "github.com/egoist/mygo/style"
 
 // outlineCellStyle lays out the first cell of an OutlineTable's rows: the
 // indentation and the arrow before the cell's content.
-var outlineCellStyle = Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}
+func outlineCellStyle() Style { return Style{Direction: style.Horizontal, Align: style.Center, Gap: 4} }
 
 // OutlineTableElement is an OutlineTable.
 type OutlineTableElement[T any, K comparable] struct {
@@ -47,7 +47,7 @@ func OutlineTable[T any, K comparable, V ListValue[T]](roots V, key func(T) K, c
 			return
 		}
 		r := mounting
-		Row().Style(outlineCellStyle).Children(func() {
+		Row().Style(outlineCellStyle()).Children(func() {
 			o.tree.start(r)
 			cell(en.item, 0)
 		})

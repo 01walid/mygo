@@ -5,16 +5,30 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// The look of find bars.
-var (
-	findBarStyle = Style{
-		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 12), NoShrink: true,
-		Background: style.Palette.Surface,
-	}
-	findInputStyle  = Style{Grow: 1, MinWidth: 100, MaxWidth: 360}
-	findStatusStyle = Style{MinWidth: 72, TextColor: style.Palette.TextMuted, NoWrap: true}
-	findStepStyle   = buttonStyle.With(Style{Padding: style.Pad(6, 8)})
-)
+// findLook is the look of find bars, made as the first of them is
+// (lazy).
+type findLook struct {
+	findBarStyle    Style
+	findInputStyle  Style
+	findStatusStyle Style
+	findStepStyle   Style
+}
+
+var findLookOf lazy[findLook]
+
+func findLooks() *findLook {
+	return findLookOf.get(func() findLook {
+		return findLook{
+			findBarStyle: Style{
+				Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 12), NoShrink: true,
+				Background: style.Palette.Surface,
+			},
+			findInputStyle:  Style{Grow: 1, MinWidth: 100, MaxWidth: 360},
+			findStatusStyle: Style{MinWidth: 72, TextColor: style.Palette.TextMuted, NoWrap: true},
+			findStepStyle:   buttonStyle.With(Style{Padding: style.Pad(6, 8)}),
+		}
+	})
+}
 
 // FindBar shows a bar for finding text while open is true, as Safari's and
 // Xcode's: a field of query, which takes the focus as the bar opens with
@@ -35,7 +49,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 	e := c.e
 	f := c.formatsOf()
 	Show(open, func() {
-		bar := c.add(kindBox).baseStyle(findBarStyle).Role(RoleToolbar).Label(func() string { return f.texts().Find() })
+		bar := c.add(kindBox).baseStyle(findLooks().findBarStyle).Role(RoleToolbar).Label(func() string { return f.texts().Find() })
 		count := NewMemo(matches)
 		// current stays a match.
 		Effect(func() {
@@ -58,7 +72,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			Shortcut(mods, next, func() { step(1) })
 			Shortcut(prev|mods, next, func() { step(-1) })
 			in := TextInput(query)
-			in.Style(findInputStyle)
+			in.Style(findLooks().findInputStyle)
 			in.Label(func() string { return f.texts().Find() })
 			in.Placeholder(f.texts().Find())
 			in.OnSubmit(func() {
@@ -81,9 +95,9 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 					return f.texts().NoMatches()
 				}
 				return f.texts().Matches(current.Get()+1, n)
-			}).Style(findStatusStyle).Role(RoleStatus)
+			}).Style(findLooks().findStatusStyle).Role(RoleStatus)
 			for _, up := range []bool{true, false} {
-				b := c.add(kindBox).baseStyle(findStepStyle).Focusable().Role(RoleButton)
+				b := c.add(kindBox).baseStyle(findLooks().findStepStyle).Focusable().Role(RoleButton)
 				b.Label(func() string {
 					if up {
 						return f.texts().Previous()

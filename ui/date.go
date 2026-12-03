@@ -7,20 +7,38 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// The look of calendars and date inputs.
-var (
-	calendarStyle    = Style{Gap: 2, NoShrink: true, Radius: 6}
-	calendarHead     = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.SpaceBetween, Gap: 4, Padding: style.Pad(0, 0, 4, 0)}
-	calendarTitle    = Style{FontWeight: style.Bold}
-	calendarArrow    = buttonStyle.With(Style{Padding: style.Pad(4, 10), MinHeight: 24})
-	calendarWeek     = Style{Direction: style.Horizontal}
-	calendarWeekday  = Style{Width: 32, TextAlign: style.Center, FontSize: 11, TextColor: style.Palette.TextMuted}
-	calendarDayStyle = Style{Width: 32, Height: 28, Radius: 6, Align: style.Center, Justify: style.Center,
-		Hover:   &Style{Background: style.Palette.SurfaceHover},
-		Checked: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
-	}
-	dateInputStyle = buttonStyle.With(Style{Justify: style.SpaceBetween, AlignSelf: style.Start, MinWidth: 130, Padding: style.Pad(5, 8, 5, 10)})
-)
+// dateLook is the look of calendars and date inputs, made as the first of them is
+// (lazy).
+type dateLook struct {
+	calendarStyle    Style
+	calendarHead     Style
+	calendarTitle    Style
+	calendarArrow    Style
+	calendarWeek     Style
+	calendarWeekday  Style
+	calendarDayStyle Style
+	dateInputStyle   Style
+}
+
+var dateLookOf lazy[dateLook]
+
+func dateLooks() *dateLook {
+	return dateLookOf.get(func() dateLook {
+		return dateLook{
+			calendarStyle:   Style{Gap: 2, NoShrink: true, Radius: 6},
+			calendarHead:    Style{Direction: style.Horizontal, Align: style.Center, Justify: style.SpaceBetween, Gap: 4, Padding: style.Pad(0, 0, 4, 0)},
+			calendarTitle:   Style{FontWeight: style.Bold},
+			calendarArrow:   buttonStyle.With(Style{Padding: style.Pad(4, 10), MinHeight: 24}),
+			calendarWeek:    Style{Direction: style.Horizontal},
+			calendarWeekday: Style{Width: 32, TextAlign: style.Center, FontSize: 11, TextColor: style.Palette.TextMuted},
+			calendarDayStyle: Style{Width: 32, Height: 28, Radius: 6, Align: style.Center, Justify: style.Center,
+				Hover:   &Style{Background: style.Palette.SurfaceHover},
+				Checked: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
+			},
+			dateInputStyle: buttonStyle.With(Style{Justify: style.SpaceBetween, AlignSelf: style.Start, MinWidth: 130, Padding: style.Pad(5, 8, 5, 10)}),
+		}
+	})
+}
 
 // CalendarElement is a Calendar.
 type CalendarElement struct {
@@ -136,7 +154,7 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 			cur.Hour(), cur.Minute(), cur.Second(), cur.Nanosecond(), cur.Location()))
 	}
 
-	grid := c.add(kindBox).baseStyle(calendarStyle).Focusable().Role(RoleTable).Label(title)
+	grid := c.add(kindBox).baseStyle(dateLooks().calendarStyle).Focusable().Role(RoleTable).Label(title)
 	cal.grid = grid
 	grid.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
@@ -169,25 +187,25 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 	})
 	var cells [42]Element
 	grid.Children(func() {
-		Row().Style(calendarHead).Children(func() {
+		Row().Style(dateLooks().calendarHead).Children(func() {
 			monthButton(c, f, true).OnClick(func() { moveMonth(-1) })
-			Text(title).Style(calendarTitle)
+			Text(title).Style(dateLooks().calendarTitle)
 			monthButton(c, f, false).OnClick(func() { moveMonth(1) })
 		})
-		Row().Style(calendarWeek).Children(func() {
+		Row().Style(dateLooks().calendarWeek).Children(func() {
 			for i := range 7 {
 				Text(func() string {
 					region, locale := f.get()
 					return i18n.Weekdays(locale, i18n.Short, true)[(int(region.FirstWeekday)+i)%7]
-				}).Style(calendarWeekday).Role(RoleColumnHeader)
+				}).Style(dateLooks().calendarWeekday).Role(RoleColumnHeader)
 			}
 		})
 		for w := range 6 {
-			Row().Style(calendarWeek).Role(RoleRow).Children(func() {
+			Row().Style(dateLooks().calendarWeek).Role(RoleRow).Children(func() {
 				for d := range 7 {
 					i := int64(w*7 + d)
 					day := func() int64 { return start.Get() + i }
-					cell := c.add(kindBox).baseStyle(calendarDayStyle).Role(RoleButton)
+					cell := c.add(kindBox).baseStyle(dateLooks().calendarDayStyle).Role(RoleButton)
 					cells[i] = cell
 					cell.Label(func() string {
 						n := day()
@@ -238,7 +256,7 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 // monthButton makes a calendar's button going to the month before, back,
 // or after, its arrow drawn.
 func monthButton(c *Context, f *formats, back bool) Element {
-	b := c.add(kindBox).baseStyle(calendarArrow).Focusable().Role(RoleButton)
+	b := c.add(kindBox).baseStyle(dateLooks().calendarArrow).Focusable().Role(RoleButton)
 	b.Label(func() string {
 		if back {
 			return f.texts().PreviousMonth()
@@ -279,7 +297,7 @@ func DateInput(date *Signal[time.Time]) Element {
 			return i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "yMd"})
 		})
 	})
-	el := c.add(kindBox).baseStyle(dateInputStyle).Focusable().Role(RolePopUpButton)
+	el := c.add(kindBox).baseStyle(dateLooks().dateInputStyle).Focusable().Role(RolePopUpButton)
 	id := el.id
 	Effect(func() {
 		v := text.Get()

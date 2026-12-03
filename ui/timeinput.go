@@ -12,20 +12,33 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// The look of time inputs.
-var (
-	timeInputStyle = Style{
-		Direction: style.Horizontal, Align: style.Center, AlignSelf: style.Start, Padding: style.Pad(4, 8), MinHeight: 28, NoShrink: true,
-		Radius: 6, Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
-		Disabled: &Style{Opacity: style.Frac(0.45)},
-		Invalid:  &Style{BorderColor: style.Palette.Danger},
-	}
-	timeSegmentStyle = Style{
-		Padding: style.Pad(0, 2), Radius: 4,
-		Focused: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
-	}
-	timeSepStyle = Style{TextColor: style.Palette.TextMuted, Padding: style.Pad(0, 1)}
-)
+// timeLook is the look of time inputs, made as the first of them is
+// (lazy).
+type timeLook struct {
+	timeInputStyle   Style
+	timeSegmentStyle Style
+	timeSepStyle     Style
+}
+
+var timeLookOf lazy[timeLook]
+
+func timeLooks() *timeLook {
+	return timeLookOf.get(func() timeLook {
+		return timeLook{
+			timeInputStyle: Style{
+				Direction: style.Horizontal, Align: style.Center, AlignSelf: style.Start, Padding: style.Pad(4, 8), MinHeight: 28, NoShrink: true,
+				Radius: 6, Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
+				Disabled: &Style{Opacity: style.Frac(0.45)},
+				Invalid:  &Style{BorderColor: style.Palette.Danger},
+			},
+			timeSegmentStyle: Style{
+				Padding: style.Pad(0, 2), Radius: 4,
+				Focused: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
+			},
+			timeSepStyle: Style{TextColor: style.Palette.TextMuted, Padding: style.Pad(0, 1)},
+		}
+	})
+}
 
 // timeGroup marks a TimeInput's element as one control for a Field.
 type timeGroup struct{}
@@ -64,7 +77,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 	c := cur()
 	e := c.e
 	f := c.formatsOf()
-	group := c.add(kindBox).baseStyle(timeInputStyle).Role(RoleGroup)
+	group := c.add(kindBox).baseStyle(timeLooks().timeInputStyle).Role(RoleGroup)
 	e.x(group.id).widget = timeGroup{}
 	layout := NewMemo(func() timeFormat {
 		region, locale := f.get()
@@ -109,7 +122,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 			var segs [3]Element
 			for i, k := range order {
 				if k == 1 {
-					Text(tf.sep).Style(timeSepStyle)
+					Text(tf.sep).Style(timeLooks().timeSepStyle)
 				} else if i > 0 {
 					Box().Style(Style{Width: 4})
 				}
@@ -252,7 +265,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 // or its half of the day.
 func timeSegmentView(c *Context, f *formats, tm *Signal[time.Time], group Element, k int, tf timeFormat) Element {
 	e := c.e
-	seg := c.add(kindBox).baseStyle(timeSegmentStyle).Focusable().Role(RoleStepper)
+	seg := c.add(kindBox).baseStyle(timeLooks().timeSegmentStyle).Focusable().Role(RoleStepper)
 	id := seg.id
 	seg.Label(func() string {
 		m := f.texts()
