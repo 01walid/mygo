@@ -131,6 +131,9 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
 		return 0
 	}
+	if x := e.ext[id]; x != nil && x.ignore {
+		return 0
+	}
 	x, y := ox+n.x, oy+n.y
 	if n.kind != kindGroup {
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
@@ -235,7 +238,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if !on {
 			e.setHover(0)
 		}
-		e.inactive = !on
+		e.unfocused = !on
 		if e.activeFn != nil {
 			e.activeFn(on)
 		}
@@ -382,6 +385,7 @@ func (e *engine) updateCursor() {
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.pointer, e.mods = p, mods
+	e.menuRelease = nil
 	if e.tips != nil {
 		e.tips.pressed()
 	}
@@ -467,6 +471,11 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	}
 	id := e.pressed
 	if id == 0 {
+		if f := e.menuRelease; f != nil {
+			e.menuRelease = nil
+			e.handle(func() { f(p) })
+			e.rehover()
+		}
 		return
 	}
 	e.pressed = 0
@@ -502,7 +511,7 @@ func (e *engine) activate(id nodeID) bool {
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the
 // keyboard moved it, which shows its ring.
 func (e *engine) setFocus(id nodeID, keyboard bool) {
-	if id != 0 && e.n(id).flags&flagDisabled != 0 {
+	if id != 0 && (e.n(id).flags&flagDisabled != 0 || e.inert(id)) {
 		return
 	}
 	if id == e.focused {
@@ -729,6 +738,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
 	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+		return 0
+	}
+	if x := e.ext[id]; x != nil && x.ignore {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y

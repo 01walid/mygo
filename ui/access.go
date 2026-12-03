@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // AccessRole is what an element is to assistive technology.
 type AccessRole = platform.AccessRole
@@ -60,7 +64,59 @@ const (
 	// to a document, as a diff's lines or a price struck out.
 	RoleDeletion  = platform.RoleDeletion
 	RoleInsertion = platform.RoleInsertion
+	// RoleHeading is the title of a section; RoleRegion a landmark with a
+	// name, as a panel screen readers list and jump to.
+	RoleHeading = platform.RoleHeading
+	RoleRegion  = platform.RoleRegion
+	// RoleMenuBar holds the menus' titles along a window.
+	RoleMenuBar = platform.RoleMenuBar
+	// RoleLog, RoleTimer and RoleAlert are live regions: what is added
+	// to a log is read out, an alert as it shows, at once.
+	RoleLog   = platform.RoleLog
+	RoleTimer = platform.RoleTimer
+	RoleAlert = platform.RoleAlert
+	// RoleRowHeader is the cell of a table's row naming the row.
+	RoleRowHeader = platform.RoleRowHeader
+	// RoleTreeGrid is a grid whose rows open and close as a tree's items.
+	RoleTreeGrid = platform.RoleTreeGrid
+	// Landmarks: what searches, a self-contained piece of content, the
+	// main content, the top bar, what tells of the content (a footer), what
+	// completes it (an aside), and a form.
+	RoleSearch        = platform.RoleSearch
+	RoleArticle       = platform.RoleArticle
+	RoleMain          = platform.RoleMain
+	RoleBanner        = platform.RoleBanner
+	RoleContentInfo   = platform.RoleContentInfo
+	RoleComplementary = platform.RoleComplementary
+	RoleForm          = platform.RoleForm
 )
+
+// RoleListBox is a list of options to choose from, as ARIA's listbox, and
+// RoleOption one of its options, selected while Checked, as ARIA's
+// aria-selected: what a list of your own offers, as suggestions at a
+// text area's caret. Assistive technology reads them as a list whose
+// items are chosen; the popups of SelectBase and ComboboxBase are list
+// boxes.
+const (
+	RoleListBox AccessRole = 0xFE - iota
+	RoleOption
+)
+
+// platformRole returns the role assistive technology reads for r, and the
+// states it adds: a list box's are a list's, its options selectable list
+// items.
+func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.AccessStates) {
+	switch r {
+	case RoleListBox:
+		return platform.RoleList, 0
+	case RoleOption:
+		if checked {
+			return platform.RoleListItem, platform.AccessSelectable | platform.AccessSelected
+		}
+		return platform.RoleListItem, platform.AccessSelectable
+	}
+	return r, 0
+}
 
 // accessTree describes the window to assistive technology: the nodes
 // that say something, in tree order.
@@ -74,6 +130,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 		}
 	}
+	if len(e.announcing) > 0 {
+		t.Announcements = slices.Clone(e.announcing)
+	}
 	var walk func(id nodeID, parent int, off bool)
 	walk = func(id nodeID, parent int, off bool) {
 		n := e.n(id)
@@ -82,15 +141,28 @@ func (e *engine) accessTree() *platform.AccessTree {
 		}
 		// What is in a disabled element is too.
 		off = off || n.flags&flagDisabled != 0
+		x := e.ext[id]
+		if x != nil {
+			if x.accessHidden {
+				return
+			}
+			off = off || x.accessDisabled
+		}
 		at := parent
+		leaf := false
 		if n.kind != kindGroup && e.says(id) {
 			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
-			if x := e.ext[id]; x != nil {
+			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
+				for _, c := range x.controls {
+					if cid := c.node(); cid != 0 {
+						an.Controls = append(an.Controls, uint64(cid))
+					}
+				}
 			}
 			if n.kind == kindText {
 				// A text is read as text unless given a role, as a cell
@@ -102,7 +174,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.Label = e.texts[id]
 				}
 			}
-			if n.flags&flagFocusable != 0 {
+			if n.flags&flagFocusable != 0 && n.flags&flagDisabled == 0 && !e.inert(id) {
 				an.States |= platform.AccessFocusable
 			}
 			if off {
@@ -111,7 +183,17 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if n.state&stateChecked != 0 {
 				an.States |= platform.AccessChecked
 			}
-			if x := e.ext[id]; x != nil {
+			if an.Role >= RoleOption {
+				var st platform.AccessStates
+				selected := n.state&stateChecked != 0
+				if an.States&platform.AccessSelectable != 0 {
+					// AccessSelected says which is selected.
+					selected = an.States&platform.AccessSelected != 0
+				}
+				an.Role, st = platformRole(an.Role, selected)
+				an.States = an.States&^(platform.AccessChecked|platform.AccessSelected) | st
+			}
+			if x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(&an)
 				}
@@ -123,11 +205,19 @@ func (e *engine) accessTree() *platform.AccessTree {
 					e.handle(func() { x.access(&an) })
 				}
 			}
+			// The children of a button, a check box or a slider are
+			// presentational: it reads alone, named by what is inside it.
+			if leaf = n.kind != kindText && presentational(an.Role); leaf && an.Label == "" {
+				an.Label = e.innerText(id)
+			}
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
-		if x := e.ext[id]; x != nil && x.accessIn != nil {
+		if x != nil && x.accessIn != nil {
 			x.accessIn(t, at)
+		}
+		if leaf {
+			return
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
 			walk(c, at, off)
@@ -164,9 +254,16 @@ func rectF(r Rect) platform.RectF {
 // Key names the element for plugins/automation, whose clients find it by
 // it (key=add) across runs, as they find the rows of For and of the
 // collections by theirs. Keys are compared as JSON writes them.
+//
+// Two elements under one parent given one key are told with where the
+// second was given, which the log tells.
 func (el Element) Key(k any) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).key = k
+		e := el.c.e
+		if e.siblingKeyed(id, k) {
+			e.keyGivenTwice(k, 1)
+		}
+		e.x(id).key = k
 	}
 	return el
 }
@@ -199,7 +296,12 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		return
 	}
 	n := e.n(id)
-	if e.disabledIn(id, 0) {
+	hidden, unavailable := e.unread(id)
+	if hidden {
+		// What assistive technology does not see, it does not act on.
+		return
+	}
+	if unavailable || e.disabledIn(id, 0) {
 		// What is unavailable takes the focus, is scrolled to and has its
 		// text selected, but is neither pressed nor edited.
 		switch ev.Action {

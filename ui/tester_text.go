@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -71,20 +70,6 @@ func (t *Tester) SetLocale(tag string) {
 }
 
 func (h *testHost) locale() string { return h.lang }
-
-// SetRegion sets the user's regional formats (Context.Region), which
-// dates and times follow, as a window does when the system's change. The
-// zero Region, a Tester's to begin with, has the controls use those CLDR
-// gives the window's language.
-func (t *Tester) SetRegion(r i18n.Region) {
-	t.h.reg = r
-	if fn := t.e.localeChanged; fn != nil {
-		t.e.handle(fn)
-	}
-	t.Frame()
-}
-
-func (h *testHost) region() i18n.Region { return h.reg }
 
 // Press presses the primary button at p with mods held, and Release
 // releases it at p: a drag between them moves the pointer with MoveTo.

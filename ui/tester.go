@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
@@ -39,6 +38,8 @@ type testHost struct {
 	cursor style.Cursor
 	input  platform.TextInputState
 	access *platform.AccessTree
+	// told are the texts the access trees announced.
+	told []string
 	// posted is what Context.Post sent, from any goroutine, under mu.
 	mu     sync.Mutex
 	posted []func()
@@ -53,17 +54,17 @@ type testHost struct {
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
-	// lang is the interface's language (Tester.SetLocale), reg the
-	// regional formats (Tester.SetRegion).
+	// lang is the interface's language (Tester.SetLocale).
 	lang string
-	reg  i18n.Region
 }
 
-func (h *testHost) requestFrame()                              { h.asked = true }
-func (h *testHost) present(s *scene.Scene)                     { h.last = s }
-func (h *testHost) setCursor(c style.Cursor)                   { h.cursor = c }
-func (h *testHost) setTextInput(t platform.TextInputState)     { h.input = t }
-func (h *testHost) updateAccessibility(t *platform.AccessTree) { h.access = t }
+func (h *testHost) requestFrame()                          { h.asked = true }
+func (h *testHost) present(s *scene.Scene)                 { h.last = s }
+func (h *testHost) setCursor(c style.Cursor)               { h.cursor = c }
+func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }
+func (h *testHost) updateAccessibility(t *platform.AccessTree) {
+	h.access, h.told = t, append(h.told, t.Announcements...)
+}
 func (h *testHost) post(fn func()) {
 	h.mu.Lock()
 	h.posted = append(h.posted, fn)
@@ -519,6 +520,21 @@ func (t *Tester) Checked(s string) bool {
 
 // Access returns what assistive technology reads of the window.
 func (t *Tester) Access() *platform.AccessTree { return t.e.accessTree() }
+
+// UseScreenReader has the window read by a screen reader from now on, as
+// a window is once assistive technology asks for its tree: the frames
+// send it, with what the view announces (Announcements).
+func (t *Tester) UseScreenReader() {
+	t.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
+}
+
+// Announcements returns what the view asked screen readers to read out
+// (Context.Announce, a toast) since UseScreenReader, and forgets it.
+func (t *Tester) Announcements() []string {
+	told := t.h.told
+	t.h.told = nil
+	return told
+}
 
 // Scene returns the last frame's display list.
 func (t *Tester) scene() *scene.Scene { return t.h.last }

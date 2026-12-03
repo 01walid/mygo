@@ -117,10 +117,50 @@ Native [dialogs](../native.md#dialogs) work alongside native UI too: call
 them from a goroutine and post the result back with `c.Post` so the main
 thread never blocks.
 
+## Attached to an element
+
+`ui.AttachTo` makes a panel beside an element, for as long as the
+component calling it lasts: inside a `Show`, while it shows. The panel
+has no look and no behavior: it is placed as the `Placement` says, goes
+to the other side where there is no room, stays in the window, and
+follows the element as the window lays out and scrolls. Popovers and
+tooltips are made of it.
+
+```go
+ui.Show(app.unread, func() {
+	ui.AttachTo(inbox, ui.Placement{Side: ui.SideRight, Offset: 6}, func(panel ui.Element) {
+		ui.Text("New mail").Style(ui.Style{Padding: s.Pad(4, 8), Radius: 6, Background: s.Palette.Accent})
+	})
+})
+```
+
+## Headless overlays
+
+The overlays have [bases](custom-widgets.md#headless-bases) without a
+look, with their behavior and what assistive technology reads:
+
+- `ui.PopoverBase(anchor, open, fn, place...)`: a popover's panel, which
+  `fn` styles and fills.
+- `ui.DialogBase(open, fn)`: a modal backdrop and panel, both for `fn` to
+  style.
+- `ui.SelectBase(selected)` and `ui.MenuBase(open)`: a trigger and its
+  popup of options or items (see [select](select.md#headless) and
+  [menu button](menu-button.md#headless)); `ui.ContextMenuBase(target,
+  open)` opens a menu at the pointer.
+- `ui.TooltipBase(anchor, text, fn)`: a tooltip whose tip `fn` makes.
+- `ui.ToastViewportBase(viewport, toast)`: the toasts of `c.AddToast` in
+  a viewport and toasts of your own (see [toast](toast.md#custom-toasts)).
+
+```go
+ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
+	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+	ui.Text("Share")
+})
+```
+
 ## Not yet in 1.0
 
-Headless overlay bases (`PopoverBase`, `DialogBase`, `SelectBase`,
-`ComboboxBase`, `TooltipBase`, `ToastViewportBase`), public `AttachTo` /
-`AttachEdgeMargin` / `AttachedAnchors` / `AttachedOrigin`,
+`ComboboxBase`, `AttachEdgeMargin`, `AttachedAnchors`, `AttachedOrigin`,
 `PressedOutside`, `OverlayShortcut`, `Element.Modal`, and scoped
 per-subtree `Themed` overlays are not yet in 1.0.

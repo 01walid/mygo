@@ -61,12 +61,28 @@ t.TooltipDelay = 300 * time.Millisecond
 c.SetTheme(&t)
 ```
 
+## Custom tips
+
+`ui.TooltipBase(anchor, text, fn)` gives an element a tooltip whose tip
+`fn` makes, with a look of your own, each time it shows; `text` still
+describes the element to assistive technology:
+
+```go
+ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
+	tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
+	ui.Text("Save")
+	ui.Text("⌘S").Style(ui.Style{TextColor: s.Palette.TextMuted})
+})
+```
+
+A disabled button showing why in its tooltip keeps the pointer with
+`AccessDisabled` in place of `Disabled` (see
+[accessibility](accessibility.md#states-and-visibility)).
+
 ## Not yet in MyGo 1.0
 
-`ui.TooltipBase` (custom tooltip elements), `ui.Themed` (per-subtree theme
-overrides), `AccessDisabled`, and `Truncated` are not yet in MyGo 1.0. For a
-custom floating panel attached to an element, use [`ui.Popover`](popover.md)
-or [`ui.Overlay`](overlays.md).
+`ui.Themed` (per-subtree theme overrides) and `Truncated` are not yet in
+MyGo 1.0.
 
 ## Accessibility
 

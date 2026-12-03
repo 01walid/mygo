@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -89,5 +90,28 @@ func TestNewMenuIconSVG(t *testing.T) {
 // TestMenuIconSVGInADrawnMenu shows an SVG's template icon in a menu that
 // native UI draws, in its item's IconColor.
 func TestMenuIconSVGInADrawnMenu(t *testing.T) {
-	t.Skip("1.0: needs menu items' Icon and IconColor")
+	square := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#333"/></svg>`))
+	ic, err := NewMenuIconSVG(square, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: 300, Height: 200}).Children(func() {
+			ui.Text("Row").PopoverMenu(func(m *ui.Menu) {
+				m.Item("Trash").Icon(ic).IconColor(s.RGB(220, 20, 20))
+			})
+		})
+	}, 300, 200)
+	if err := tt.RightClick("Row"); err != nil {
+		t.Fatal(err)
+	}
+	row, ok := tt.Find("Trash")
+	if !ok {
+		t.Fatal("no menu")
+	}
+	// The icon is after the row's padding of 8, 16 wide.
+	r, g, b, _ := tt.Image().At(int(row.X)+8+8, int(row.Y+row.H/2)).RGBA()
+	if r>>8 < 180 || g>>8 > 70 || b>>8 > 70 {
+		t.Errorf("the icon is (%d, %d, %d), want red", r>>8, g>>8, b>>8)
+	}
 }

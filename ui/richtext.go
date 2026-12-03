@@ -517,7 +517,7 @@ func (tn *textNode) focus(in bool) {
 // the Selectable container it is in while the container has it.
 func (tn *textNode) selShown() (int, int, bool) {
 	e := tn.e
-	if e.inactive {
+	if e.unfocused {
 		return 0, 0, false
 	}
 	if tn.selectable {

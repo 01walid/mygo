@@ -52,18 +52,66 @@ func popoverStyle() Style {
 // and go as it closes.
 func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
 	c := cur()
+	if len(place) == 0 || place[0].Offset == 0 {
+		p := Placement{Offset: 4}
+		if len(place) > 0 {
+			p.Side, p.Align = place[0].Side, place[0].Align
+		}
+		place = []Placement{p}
+	}
+	popoverBase(c, anchor, open, func(panel Element) {
+		panel.baseStyle(popoverStyle())
+		fn(panel)
+	}, place)
+}
+
+// PopoverBase shows a panel without a look beside anchor while open is
+// true, as Popover does: fn gets the panel, to style, and makes its
+// content. A press outside the panel and the anchor, or Escape, sets open
+// to false; Tab goes through the panel after the anchor, and the focus
+// goes back as it closes. place places it, below the anchor at its start
+// unless it says otherwise; where there is no room on its side, the panel
+// goes to the other side. Popover is PopoverBase with the theme's look:
+//
+//	ui.PopoverBase(more, open, func(panel ui.Element) {
+//		panel.Style(ui.Style{Padding: s.Pad(12), Radius: 12, Background: s.Palette.Surface})
+//		ui.Text("Shared with 3 people")
+//	}, ui.Placement{Side: ui.SideRight, Offset: 8})
+func PopoverBase(anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
+	popoverBase(cur(), anchor, open, fn, place)
+}
+
+func popoverBase(c *Context, anchor Element, open *Signal[bool], fn func(panel Element), place []Placement) {
 	l := &layer{flags: layerOutside | layerEscape, anchor: anchor.node(), dismiss: func() { open.Set(false) }}
 	if len(place) > 0 {
 		l.place = place[0]
 	}
-	if l.place.Offset == 0 {
-		l.place.Offset = 4
-	}
 	expands(anchor, open.Get)
 	c.showLayer(open.Get, l, func(panel Element) {
-		panel.baseStyle(popoverStyle()).Role(RolePopup)
+		panel.Role(RolePopup)
 		fn(panel)
 	})
+}
+
+// AttachTo makes the elements fn makes in a panel beside target, for as
+// long as the component calling it lasts: inside a Show, while it shows.
+// The panel has no look and no behavior of its own, as an Overlay's
+// elements: it is placed as place says (below target, at its start,
+// unless it says otherwise), goes to the other side where there is no
+// room on its side, moves along to stay in the window, and follows target
+// as the window lays out and scrolls. The pointer goes through the
+// overlay where it is not. Popover and Tooltip are made of it, with what
+// opens and closes them:
+//
+//	ui.Show(app.unread, func() {
+//		ui.AttachTo(inbox, ui.Placement{Side: ui.SideRight, Offset: 6}, func(panel ui.Element) {
+//			ui.Text("New mail").Style(ui.Style{Padding: s.Pad(4, 8), Radius: 6, Background: s.Palette.Accent})
+//		})
+//	})
+func AttachTo(target Element, place Placement, fn func(panel Element)) {
+	c := cur()
+	l := &layer{anchor: target.node(), place: place}
+	c.showLayer(func() bool { return true }, l, fn)
 }
 
 // expands tells assistive technology that el opens a popup, expanded
@@ -118,22 +166,45 @@ func dialogStyle() Style {
 //	})
 func Dialog(open *Signal[bool], fn func(panel Element)) {
 	c := cur()
-	dialog(c, open, layerModal|layerFill|layerOutside|layerEscape, func(back, panel Element) {
+	dialog(c, open, layerModal|layerFill|layerOutside|layerEscape, true, func(back, panel Element) {
 		panel.Role(RoleDialog)
 		fn(panel)
 	})
 }
 
-// dialog shows a modal layer: a backdrop over the window, centering a
-// panel that fn fills.
-func dialog(c *Context, open *Signal[bool], flags layerFlags, fn func(back, panel Element)) {
+// DialogBase shows a dialog without a look while open is true, as Dialog
+// does: a backdrop over the window, which takes the pointer, holding a
+// panel, which fn gets with it, to style, and fills. A press on the
+// backdrop or Escape sets open to false. It keeps the keyboard as Dialog
+// does, and assistive technology sees only the dialog. Dialog is
+// DialogBase with the theme's look: a dimmed backdrop centering a panel.
+//
+//	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+//		backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
+//		panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+//		ui.Text("Share")
+//	})
+func DialogBase(open *Signal[bool], fn func(backdrop, panel Element)) {
+	c := cur()
+	dialog(c, open, layerModal|layerFill|layerOutside|layerEscape, false, func(back, panel Element) {
+		panel.Role(RoleDialog)
+		fn(back, panel)
+	})
+}
+
+// dialog shows a modal layer: a backdrop over the window, holding a panel
+// that fn fills, with the theme's look when look is set.
+func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func(back, panel Element)) {
 	l := &layer{flags: flags, dismiss: func() { open.Set(false) }}
 	c.showLayer(open.Get, l, func(back Element) {
-		back.baseStyle(backdropStyle())
-		panel := c.add(kindBox).baseStyle(dialogStyle())
+		panel := c.add(kindBox)
+		if look {
+			back.baseStyle(backdropStyle())
+			panel.baseStyle(dialogStyle())
+		}
 		l.panel = panel.id
 		panel.Children(func() { fn(back, panel) })
-		if m := c.e.motion; m != nil {
+		if m := c.e.motion; m != nil && look {
 			// The backdrop fades in and out as the panel comes and goes.
 			if fade, ok := m.fadeWith(c.e.style(panel.id)); ok {
 				back.baseStyle(backdropStyle().With(fade))
@@ -170,7 +241,7 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			def = i
 		}
 	}
-	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, func(back, panel Element) {
+	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, true, func(back, panel Element) {
 		panel.Role(RoleAlertDialog).Label(title).Style(Style{MaxWidth: 420})
 		c.e.x(panel.id).desc = message
 		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.e.theme.FontSize + 2})

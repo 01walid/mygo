@@ -20,11 +20,6 @@ import (
 // types, chooses a menu item, saves a screenshot, sees a ref go stale and
 // closes the session, which leaves the app running.
 func TestAutomationCLI(t *testing.T) {
-	// The snapshot's refs number the nodes assistive technology reads, in
-	// order: 1.0's buttons show their label as a text inside them too
-	// (children of a button are not presentational, as the old ui's were),
-	// which numbers the field and the greeting otherwise.
-	t.Skip("1.0: needs a button's children presentational to assistive technology")
 	app := startAutomationApp(t)
 	app.dial(t).Close()
 	dir := t.TempDir()

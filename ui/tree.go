@@ -302,14 +302,41 @@ type TreeElement[T any, K comparable] struct {
 //	ui.Tree(app.roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { return n.Kids },
 //		func(n *Node, r ui.TreeRow) { ui.Text(n.Name) }).Select(app.chosen)
 func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow)) *TreeElement[T, K] {
-	c := cur()
-	l := newList(c, func(en treeEntry[T]) K { return key(en.item) }, listStyle, treeRowStyle)
+	return tree(cur(), roots, key, children, row, true)
+}
+
+// TreeBase returns a tree without a look, as Tree does: the same rows,
+// keys, choice and assistive technology's tree, without the list's and
+// the rows' look, the indentation and the arrow. row makes the whole
+// content of an item's row, indenting it by Depth and drawing an arrow
+// that calls Toggle, from Expanded and HasChildren (or with TreeRow.Arrow):
+//
+//	ui.TreeBase(roots, key, kids, func(n *Node, r ui.TreeRow) {
+//		ui.Row().Style(ui.Style{Padding: s.Pad(2, 0, 2, float32(r.Depth())*20)}).Children(func() {
+//			if r.HasChildren() {
+//				ui.ButtonBase().OnClick(r.Toggle).Children(func() { app.arrow(r) })
+//			}
+//			ui.Text(n.Name)
+//		})
+//	})
+func TreeBase[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow)) *TreeElement[T, K] {
+	return tree(cur(), roots, key, children, row, false)
+}
+
+func tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow), look bool) *TreeElement[T, K] {
+	ls, rs := Style{}, Style{}
+	if look {
+		ls, rs = listStyle, treeRowStyle
+	}
+	l := newList(c, func(en treeEntry[T]) K { return key(en.item) }, ls, rs)
 	l.Role(RoleTree)
 	t := &TreeElement[T, K]{ListElement: l}
 	t.tree = newTreeModel(c, l, listReader[T](roots), key, children)
 	l.v.mount = func(r *vrow[treeEntry[T], K]) {
 		l.mountRow(r)
-		t.tree.start(r)
+		if look {
+			t.tree.start(r)
+		}
 		h := treeRow[T, K]{t.tree, r}
 		row(r.item.item, TreeRow{ListRow{h}, h})
 	}

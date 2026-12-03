@@ -19,16 +19,17 @@ import (
 // it opens (controller-for, and controlled-by back), a button opening a
 // list box (has-popup), a column sorted in another order, and a grid's
 // day chosen without painting it (selected, not checked), with Checked
-// or AccessSelected (both chosenCell in 1.0, through Access).
+// or AccessSelected (both chosenCell, through Access).
 func TestAccessControlsPopupSortSelected(t *testing.T) {
 	var frames atomic.Int32
 	view := func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
 			ui.Column().Role(ui.RoleGroup).Label("Highlights").Access(func(n *platform.AccessNode) { n.RoleDescription = "carousel" })
-			ui.Button("Details").Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpandable | platform.AccessExpanded })
-			ui.Column().Role(platform.RoleRegion).Label("More details").Children(func() {
+			toggle := ui.Button("Details").Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpandable | platform.AccessExpanded })
+			details := ui.Column().Role(ui.RoleRegion).Label("More details").Children(func() {
 				ui.Text("Shipped today")
 			})
+			toggle.Controls(details)
 			ui.Button("Fruit").Access(func(n *platform.AccessNode) { n.HasPopup = platform.PopupListBox })
 			ui.Column().Role(ui.RoleTable).Label("November").Children(func() {
 				ui.Row().Role(ui.RoleRow).Style(ui.Style{Gap: 8}).Children(func() {
@@ -64,8 +65,14 @@ func TestAccessControlsPopupSortSelected(t *testing.T) {
 		n, _, _, ok := read("Highlights")
 		return ok && n.Attributes["roledescription"] == "carousel"
 	})
-	// The button controlling the region (controller-for, controlled-by)
-	// waits for 1.0 to name another element in Access (Controls).
+	eventually(t, "the button controlling the region", func() bool {
+		_, _, rel, ok := read("Details")
+		return ok && slices.Equal(rel["controller-for"], []string{"More details"})
+	})
+	eventually(t, "the region controlled by the button", func() bool {
+		_, _, rel, ok := read("More details")
+		return ok && slices.Equal(rel["controlled-by"], []string{"Details"})
+	})
 	eventually(t, "the button opening a list box", func() bool {
 		n, states, _, ok := read("Fruit")
 		return ok && n.Attributes["haspopup"] == "listbox" && slices.Contains(states, "has-popup")

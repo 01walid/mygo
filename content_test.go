@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"log"
+	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"weak"
@@ -537,14 +540,18 @@ func TestContentFirstFrameWaits(t *testing.T) {
 
 // TestContentFollowsPreferences checks that native UI follows the
 // desktop's settings: less motion, which a drawing reads as it paints
-// next. (The accent color, the scale of text, the pointer and hover,
-// which the old Context.Preferences told, wait for 1.0: the test skips
-// there.)
+// next, the accent the default theme takes, the scale of text, the
+// pointer and hover.
 func TestContentFollowsPreferences(t *testing.T) {
 	var reduce bool
+	var prefs ui.Preferences
+	var accent style.Color
 	var box ui.Element
 	w, _, s := contentWindow(t, func() {
-		box = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { reduce = p.ReduceMotion() })
+		c := ui.Current()
+		box = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) {
+			reduce, prefs, accent = p.ReduceMotion(), c.Preferences(), c.Theme().Accent
+		})
 	})
 	t.Cleanup(func() { onMain(func() { fb.SetPreferences(platform.Preferences{}) }) })
 	onMain(func() {
@@ -556,7 +563,10 @@ func TestContentFollowsPreferences(t *testing.T) {
 	if !reduce {
 		t.Error("the content does not see less motion asked for")
 	}
-	t.Skip("1.0: needs Context.Preferences (the accent, the scale of text, the pointer and hover)")
+	if prefs.TextScale != 1.25 || accent != style.RGB(255, 128, 0) ||
+		prefs.Pointer != ui.PointerCoarse || prefs.AnyPointer != ui.PointerFine || prefs.Hover() || !prefs.AnyHover() {
+		t.Errorf("the content sees %+v, accent %v", prefs, accent)
+	}
 }
 
 func TestContentMenuRoles(t *testing.T) {
@@ -598,7 +608,17 @@ func TestContentMenuRoles(t *testing.T) {
 // TestContentDuplicateKeyTellsWhere checks that two elements given the
 // same key log where the second was made.
 func TestContentDuplicateKeyTellsWhere(t *testing.T) {
-	t.Skip("1.0: needs keys of elements (the old Context.Key)")
+	view := func() {
+		ui.Row().Key(1)
+		ui.Row().Key(1)
+	}
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	_, _, _ = contentWindow(t, view)
+	if s := out.String(); !strings.Contains(s, "key 1") || !strings.Contains(s, "content_test.go:") {
+		t.Errorf("a duplicate key logs %q", s)
+	}
 }
 
 // TestContentMenuRightToLeft shows the context menu of an element laid

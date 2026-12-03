@@ -35,7 +35,7 @@ func PrimaryButton[V StringValue](label V) Element {
 }
 
 func button[V StringValue](c *Context, label V, st Style) Element {
-	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleButton)
+	el := buttonBase(c).baseStyle(st)
 	el.Children(func() { Text(label) })
 	return el.Label(label)
 }
@@ -44,9 +44,8 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 // off.
 func Checkbox(checked *Signal[bool], label string) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
-		Focusable().Role(RoleCheckBox).Label(label).Checked(checked)
-	el.OnClick(func() { checked.Set(!checked.Peek()) })
+	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
 	el.Children(func() {
@@ -80,9 +79,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).
-		Focusable().Role(RoleSwitch).Label(label).Checked(on)
-	el.OnClick(func() { on.Set(!on.Peek()) })
+	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).Label(label)
 	el.Children(func() {
 		track := c.add(kindBox).baseStyle(Style{Width: 32, Height: 18, Radius: 9, Background: style.Palette.Border})
 		track.Style(func() Style {

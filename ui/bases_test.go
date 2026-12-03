@@ -1,0 +1,403 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
+
+// TestControlBases: the bases of the controls behave and read as their
+// widgets, without a look.
+func TestControlBases(t *testing.T) {
+	clicks := 0
+	agree, on := NewSignal(false), NewSignal(false)
+	all := NewSignal(CheckMixed)
+	vol := NewSignal(0.5)
+	name := NewSignal("")
+	tt := NewTester(func() {
+		Column().Children(func() {
+			ButtonBase().Label("Close").OnClick(func() { clicks++ }).Children(func() { Text("×") })
+			CheckboxBase(agree).Children(func() { Text("Agree") })
+			CheckboxStateBase(all).Label("All").Style(Style{Width: 20, Height: 20})
+			SwitchBase(on).Label("Wi-Fi").Style(Style{Width: 20, Height: 20})
+			SliderBase(vol, 0, 10).Label("Volume").Style(Style{Width: 100, Height: 20})
+			TextInputBase(name).Label("Name").Style(Style{Width: 100, Height: 20})
+		})
+	}, 400, 400)
+	read := func(label string) platform.AccessNode {
+		t.Helper()
+		n, ok := accessNodeOf(tt, label)
+		if !ok {
+			t.Fatalf("no %q in %+v", label, tt.Access().Nodes)
+		}
+		return n
+	}
+	if n := read("Close"); n.Role != platform.RoleButton || n.States&platform.AccessFocusable == 0 {
+		t.Errorf("Close reads %+v", n)
+	}
+	tt.Focus("Close")
+	tt.Key(0, KeySpace)
+	tt.Click("Close")
+	if clicks != 2 {
+		t.Errorf("the button clicked %d times", clicks)
+	}
+	tt.Click("Agree")
+	if n := read("Agree"); !agree.Peek() || n.Role != platform.RoleCheckBox || n.States&platform.AccessChecked == 0 {
+		t.Errorf("agree %v, reads %+v", agree.Peek(), n)
+	}
+	if n := read("All"); n.States&platform.AccessMixed == 0 || n.States&platform.AccessChecked != 0 {
+		t.Errorf("mixed reads %+v", n)
+	}
+	tt.Click("All")
+	if n := read("All"); all.Peek() != CheckOn || n.States&platform.AccessMixed != 0 || n.States&platform.AccessChecked == 0 {
+		t.Errorf("all %v, reads %+v", all.Peek(), n)
+	}
+	tt.Click("All")
+	if all.Peek() != CheckOff {
+		t.Errorf("all %v after a second click", all.Peek())
+	}
+	tt.Click("Wi-Fi")
+	if n := read("Wi-Fi"); !on.Peek() || n.Role != platform.RoleSwitch {
+		t.Errorf("on %v, reads %+v", on.Peek(), n)
+	}
+	tt.Focus("Volume")
+	tt.Key(0, KeyEnd)
+	if vol.Peek() != 10 {
+		t.Errorf("End set %v", vol.Peek())
+	}
+	tt.Key(0, KeyPageDown)
+	if n := read("Volume"); vol.Peek() != 8 || n.Role != platform.RoleSlider || n.Now != 8 || n.Max != 10 {
+		t.Errorf("Page Down set %v, reads %+v", vol.Peek(), n)
+	}
+	tt.Focus("Name")
+	tt.Type("Ada")
+	if n := read("Name"); name.Peek() != "Ada" || n.Role != platform.RoleTextField {
+		t.Errorf("typed %q, reads %+v", name.Peek(), n)
+	}
+}
+
+// TestOverlayBases: PopoverBase, DialogBase, TooltipBase and AttachTo
+// show their panels without a look, with their behavior.
+func TestOverlayBases(t *testing.T) {
+	pop, dlg := NewSignal(false), NewSignal(false)
+	badge := NewSignal(true)
+	var anchor, help Element
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(40), Gap: 20, Align: style.Start}).Children(func() {
+			anchor = Button("More")
+			PopoverBase(anchor, pop, func(panel Element) {
+				Text("Shared")
+			}, Placement{Side: SideRight, Offset: 8})
+			DialogBase(dlg, func(backdrop, panel Element) {
+				panel.Style(Style{Padding: style.Pad(10)})
+				Button("OK").OnClick(func() { dlg.Set(false) })
+			})
+			help = Button("Help")
+			TooltipBase(help, "Opens the guide", func(tip Element) {
+				Text("Guide ↗")
+			})
+			Show(badge, func() {
+				AttachTo(help, Placement{Side: SideRight, Offset: 4}, func(panel Element) { Text("New") })
+			})
+		})
+	}, 600, 400)
+	// AttachTo puts its panel beside its target.
+	if h, n := box(t, tt, "Help"), box(t, tt, "New"); n.X < h.X+h.W || n.Y > h.Y+h.H {
+		t.Errorf("the attached panel at %v is not right of Help at %v", n, h)
+	}
+	badge.Set(false)
+	tt.Frame()
+	if tt.HasText("New") {
+		t.Error("the attached panel stays after its Show")
+	}
+	pop.Set(true)
+	tt.Frame()
+	if m, s := box(t, tt, "More"), box(t, tt, "Shared"); s.X < m.X+m.W || !tt.HasText("Shared") {
+		t.Errorf("the popover at %v is not right of More at %v", s, m)
+	}
+	tt.Key(0, KeyEscape)
+	if pop.Peek() {
+		t.Error("Escape left the popover open")
+	}
+	dlg.Set(true)
+	tt.Frame()
+	wantFocus(t, tt, "OK")
+	if n, ok := accessNodeOf(tt, "More"); ok {
+		t.Errorf("assistive technology sees %+v behind the dialog", n)
+	}
+	tt.Click("OK")
+	if dlg.Peek() || tt.HasText("OK") {
+		t.Error("the dialog stays")
+	}
+	// The tip shows its own content, and describes its anchor.
+	tt.Hover("Help")
+	tt.Advance(tooltipDelay)
+	if !tt.HasText("Guide ↗") {
+		t.Errorf("the tip did not show: %q", tt.Texts())
+	}
+	if n, _ := accessNodeOf(tt, "Help"); n.Description != "Opens the guide" {
+		t.Errorf("Help is described as %q", n.Description)
+	}
+}
+
+// TestMenuBase: a menu button opens its menu as the pointer goes down on
+// it, the keys and the pointer move the focus among its items, and
+// choosing one closes the menu and does what it does.
+func TestMenuBase(t *testing.T) {
+	open := NewSignal(false)
+	wrap := NewSignal(false)
+	size := NewSignal("M")
+	var did []string
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+			m := MenuBase(open)
+			m.Trigger.Label("Actions").Children(func() { Text("⋯") })
+			m.Popup(func(panel Element) {
+				panel.Style(Style{Padding: style.Pad(4)})
+				for _, a := range []string{"Copy", "Cut"} {
+					m.Item().Label(a).OnClick(func() { did = append(did, a) }).Children(func() { Text(a) })
+				}
+				m.Item().Label("Delete").Disabled(true).Children(func() { Text("Delete") })
+				m.Separator()
+				m.CheckItem(wrap).Label("Wrap").Children(func() { Text("Wrap") })
+				for _, s := range []string{"S", "M"} {
+					m.RadioItem(size, s).Label("Size " + s).Children(func() { Text("Size " + s) })
+				}
+			})
+		})
+	}, 400, 400)
+	tt.Click("Actions")
+	if !open.Peek() || !tt.HasText("Copy") {
+		t.Fatal("the menu did not open")
+	}
+	if n, _ := accessNodeOf(tt, "Actions"); n.Role != platform.RoleMenuButton || n.States&platform.AccessExpanded == 0 {
+		t.Errorf("the trigger reads %+v", n)
+	}
+	tt.Hover("Cut")
+	wantFocus(t, tt, "Cut")
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Wrap") // past Delete, disabled
+	tt.Key(0, KeyEnter)
+	if !wrap.Peek() || open.Peek() {
+		t.Errorf("wrap %v, open %v", wrap.Peek(), open.Peek())
+	}
+	wantFocus(t, tt, "Actions")
+	// The keys open it on its first item.
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Copy")
+	tt.Key(0, KeyS) // the first letters of a label
+	wantFocus(t, tt, "Size S")
+	tt.Key(0, KeySpace)
+	if size.Peek() != "S" || open.Peek() {
+		t.Errorf("size %q, open %v", size.Peek(), open.Peek())
+	}
+	// Pressed, dragged and released on an item.
+	b := box(t, tt, "Actions")
+	tt.PressButton(b.Center(), 0, 1)
+	c := box(t, tt, "Cut")
+	tt.MoveTo(c.Center())
+	tt.ReleaseButton(c.Center(), 0)
+	if !slices.Equal(did, []string{"Cut"}) || open.Peek() {
+		t.Errorf("did %q, open %v", did, open.Peek())
+	}
+	// Escape closes it.
+	tt.Click("Actions")
+	tt.Key(0, KeyEscape)
+	if open.Peek() {
+		t.Error("Escape left the menu open")
+	}
+}
+
+// TestContextMenuBase: a context menu opens where its target is
+// right-clicked, and for the menu key.
+func TestContextMenuBase(t *testing.T) {
+	open := NewSignal(false)
+	var did []string
+	tt := NewTester(func() {
+		row := Row().Focusable().Label("Report").Style(Style{Width: 300, Height: 100})
+		m := ContextMenuBase(row, open)
+		m.Popup(func(panel Element) {
+			m.Item().Label("Rename").OnClick(func() { did = append(did, "Rename") }).Children(func() { Text("Rename") })
+		})
+	}, 400, 400)
+	tt.RightClickAt(Point{50, 40})
+	if r := box(t, tt, "Rename"); !open.Peek() || r.X < 50 || r.Y < 40 {
+		t.Fatalf("the menu at %v is not at the pointer", r)
+	}
+	if n, _ := accessNodeOf(tt, "Rename"); n.Role != platform.RoleMenuItem {
+		t.Errorf("the item reads %+v", n)
+	}
+	tt.Click("Rename")
+	if !slices.Equal(did, []string{"Rename"}) || open.Peek() {
+		t.Errorf("did %q, open %v", did, open.Peek())
+	}
+	tt.Focus("Report")
+	tt.Key(0, KeyContextMenu)
+	wantFocus(t, tt, "Rename")
+}
+
+// TestSelectBase: a select's options are a list box of options, the one
+// chosen selected, which open on the choice; moving the focus among them
+// lays out and shapes nothing.
+func TestSelectBase(t *testing.T) {
+	size := NewSignal(2)
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+			sel := SelectBase(size)
+			sel.Trigger.Label("Size").Children(func() { Text("Size") })
+			sel.Popup(func(panel Element) {
+				panel.Label("Sizes")
+				for i, v := range []string{"Small", "Medium", "Large"} {
+					sel.Item(i + 1).Label(v).Style(Style{Padding: style.Pad(4), Focused: &Style{Background: style.Palette.Accent}}).
+						Children(func() { Text(v) })
+				}
+			})
+		})
+	}, 400, 400)
+	tt.Click("Size")
+	wantFocus(t, tt, "Medium")
+	if n, _ := accessNodeOf(tt, "Sizes"); n.Role != platform.RoleList {
+		t.Errorf("the options' panel reads %+v", n)
+	}
+	for _, v := range []string{"Small", "Medium"} {
+		n, _ := accessNodeOf(tt, v)
+		selected := v == "Medium"
+		if n.Role != platform.RoleListItem || n.States&platform.AccessSelectable == 0 || (n.States&platform.AccessSelected != 0) != selected {
+			t.Errorf("%s reads %+v", v, n)
+		}
+	}
+	before := tt.Stats()
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Large")
+	if m, l := func() (a, b platform.AccessNode) {
+		a, _ = accessNodeOf(tt, "Medium")
+		b, _ = accessNodeOf(tt, "Large")
+		return
+	}(); m.States&platform.AccessSelected != 0 || l.States&platform.AccessSelected == 0 {
+		t.Errorf("with the focus on Large, Medium reads %v and Large %v", m.States, l.States)
+	}
+	if d := tt.Stats(); d.Shaped != before.Shaped || d.Measured != before.Measured || d.Made != before.Made {
+		t.Errorf("moving the focus shaped %d, measured %d, made %d", d.Shaped-before.Shaped, d.Measured-before.Measured, d.Made-before.Made)
+	}
+	tt.Key(0, KeyEnter)
+	if size.Peek() != 3 || tt.HasText("Small") {
+		t.Errorf("size %d, texts %q", size.Peek(), tt.Texts())
+	}
+	wantFocus(t, tt, "Size")
+}
+
+// TestChoiceAndDisclosureBases: tabs, segments, collapsibles, accordions
+// and trees without a look.
+func TestChoiceAndDisclosureBases(t *testing.T) {
+	tab, seg := NewSignal(0), NewSignal(1)
+	more, first, second := NewSignal(false), NewSignal(false), NewSignal(false)
+	tt := NewTester(func() {
+		Column().Children(func() {
+			tabs := TabsBase(tab)
+			tabs.List.Label("Views").Children(func() {
+				for _, n := range []string{"Code", "Issues", "Wiki"} {
+					tabs.Tab().Label(n).Children(func() { Text(n) })
+				}
+			})
+			sg := SegmentedBase(seg)
+			sg.Group.Label("Mode").Children(func() {
+				for _, n := range []string{"List", "Grid"} {
+					sg.Segment().Label(n).Children(func() { Text(n) })
+				}
+			})
+			co := CollapsibleBase(more)
+			co.Trigger.Label("More").Children(func() { Text("More") })
+			co.Panel(func(panel Element) { Text("Hidden detail") })
+			acc := AccordionBase()
+			acc.Root.Children(func() {
+				for i, open := range []*Signal[bool]{first, second} {
+					name := []string{"First", "Second"}[i]
+					it := acc.Item(open)
+					it.Trigger.Label(name).Children(func() { Text(name) })
+					it.Panel(func(Element) { Text(name + " body") })
+				}
+			})
+			TreeBase([]string{"src", "docs"}, func(s string) string { return s }, func(s string) []string {
+				if s == "src" {
+					return []string{"main.go"}
+				}
+				return nil
+			}, func(s string, r TreeRow) {
+				Text(s)
+			}).Style(Style{Height: 100})
+		})
+	}, 400, 600)
+	tt.Click("Issues")
+	tt.Key(0, KeyRight)
+	if n, _ := accessNodeOf(tt, "Wiki"); tab.Peek() != 2 || n.Role != platform.RoleTab || n.States&platform.AccessChecked == 0 {
+		t.Errorf("tab %d, Wiki reads %+v", tab.Peek(), n)
+	}
+	wantFocus(t, tt, "Wiki")
+	if n, _ := accessNodeOf(tt, "Mode"); n.Role != platform.RoleRadioGroup {
+		t.Errorf("the segments read %+v", n)
+	}
+	tt.Click("List")
+	if seg.Peek() != 0 {
+		t.Errorf("segment %d", seg.Peek())
+	}
+	tt.Click("More")
+	if n, _ := accessNodeOf(tt, "More"); !tt.HasText("Hidden detail") || n.Role != platform.RoleDisclosure || n.States&platform.AccessExpanded == 0 {
+		t.Errorf("open %v, More reads %+v", tt.HasText("Hidden detail"), n)
+	}
+	tt.Focus("First")
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Second")
+	tt.Key(0, KeySpace)
+	if !second.Peek() || !tt.HasText("Second body") {
+		t.Error("Space did not open the second section")
+	}
+	var items []platform.AccessNode
+	for _, n := range tt.Access().Nodes {
+		if n.Role == platform.RoleTreeItem {
+			items = append(items, n)
+		}
+	}
+	if len(items) != 2 || items[0].States&platform.AccessExpandable == 0 || items[0].Level != 1 || items[0].SetSize != 2 {
+		t.Errorf("the tree's items read %+v", items)
+	}
+}
+
+// TestToastViewportBase: the window's toasts show as the app makes them,
+// with their action, and close.
+func TestToastViewportBase(t *testing.T) {
+	var c *Context
+	undone := 0
+	tt := NewTester(func() {
+		c = Current()
+		ToastViewportBase(func(v Element) {
+			v.Style(Style{Position: style.Absolute, Top: 10, Right: 10})
+		}, func(t ToastParts) {
+			Text("» " + t.Title)
+			t.ActionButton().Children(func() { Text(t.Action) })
+			t.CloseButton().Label("Dismiss").Children(func() { Text("×") })
+		})
+	}, 400, 300)
+	handle(func() { c.ToastAction("Deleted", "Undo", func() { undone++ }) })
+	tt.Frame()
+	if !tt.HasText("» Deleted") {
+		t.Fatalf("the toast shows %q", tt.Texts())
+	}
+	if r := box(t, tt, "» Deleted"); r.Y > 50 {
+		t.Errorf("the toast at %v is not at the top", r)
+	}
+	if n, _ := accessNodeOf(tt, "Deleted"); n.Role != platform.RoleStatus {
+		t.Errorf("the toast reads %+v", n)
+	}
+	tt.Click("Undo")
+	if undone != 1 || tt.HasText("» Deleted") {
+		t.Errorf("undone %d, texts %q", undone, tt.Texts())
+	}
+	handle(func() { c.Toast("Saved") })
+	tt.Frame()
+	tt.Click("Dismiss")
+	if tt.HasText("» Saved") {
+		t.Error("the close button left the toast")
+	}
+}

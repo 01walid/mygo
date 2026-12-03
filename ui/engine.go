@@ -34,6 +34,25 @@ type engine struct {
 	// the appearance with, when the app set them (SetThemes).
 	themeSet bool
 	themes   [2]*Theme
+	// lit is the theme the app set or the appearance chose, which theme
+	// is unless the window is not drawn active (inactive), when theme is
+	// its copy in its InactiveAccent, dim.
+	lit, dim *Theme
+	dimOf    *Theme
+	inactive bool
+	// follows is the default theme the window follows the desktop's
+	// preferences with, made from from for prefs.
+	follows struct {
+		from, to *Theme
+		prefs    Preferences
+	}
+	// activeSig, hiddenSig and regionSig are the signals of
+	// Context.WindowActive, WindowHidden and Region, nil until a view
+	// asks (windowstate.go).
+	activeSig, hiddenSig, regionSig any
+	// regionChanged reads the user's regional formats again, once a view
+	// asked for them (Region).
+	regionChanged func()
 
 	width, height, scale float32
 	// laidW and laidH are the size the root was last laid out at.
@@ -81,12 +100,13 @@ type engine struct {
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
-	// inactive says the window does not have the keyboard; activeFn,
-	// set once a text input is made, follows it changing (caret.go);
-	// blink blinks the focused text input's caret.
-	inactive bool
-	activeFn func(on bool)
-	blink    caretBlink
+	// unfocused says the window does not have the keyboard (inactive is
+	// whether it is drawn active, which it can be without); activeFn, set
+	// once a text input is made, follows it changing (caret.go); blink
+	// blinks the focused text input's caret.
+	unfocused bool
+	activeFn  func(on bool)
+	blink     caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
@@ -196,6 +216,13 @@ type engine struct {
 	closed   bool
 	stats    Stats
 	untrackd []string
+
+	// menuRelease is what releasing the pointer's button does after its
+	// press opened a menu drawn in the window, which took the press.
+	menuRelease func(p Point)
+	// announcing are the texts for screen readers to read out once, which
+	// the next frame's access tree carries (Context.Announce).
+	announcing []string
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -294,6 +321,7 @@ func newEngine(h host) *engine {
 		prev:   &scene.Scene{},
 		scale:  1,
 	}
+	e.lit = e.theme
 	// Id 0 is no node.
 	e.nodes = append(e.nodes, node{})
 	e.texts = append(e.texts, "")
@@ -418,6 +446,7 @@ func (e *engine) frame(now time.Time) {
 	if e.access {
 		e.host.updateAccessibility(e.accessTree())
 	}
+	e.announcing = e.announcing[:0]
 	e.updateTextInput()
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameEnd()
@@ -445,8 +474,11 @@ type devTools interface {
 	forced(id nodeID) uint8
 }
 
-// setTheme changes the theme the window shows.
+// setTheme changes the theme the window shows: t, or in a window not
+// drawn active the copy of it in its InactiveAccent (drawnTheme).
 func (e *engine) setTheme(t *Theme) {
+	e.lit = t
+	t = e.drawnTheme(t)
 	if t == e.theme {
 		return
 	}
@@ -546,7 +578,12 @@ func (e *engine) handle(fn func()) {
 }
 
 // Theme returns the window's theme.
-func (c *Context) Theme() *Theme { return c.e.theme }
+func (c *Context) Theme() *Theme {
+	if c.e.lit != nil {
+		return c.e.lit
+	}
+	return c.e.theme
+}
 
 // SetTheme sets the window's theme, which then no longer follows the
 // system's appearance; nil follows it again.

@@ -87,7 +87,13 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	var size, lh, ls float32
 	var weight style.Weight
 	var italic, famSet, colorSet, alignSet, linesSet, wrapSet bool
+	var lang string
 	for p := id; p != 0; p = e.n(p).parent {
+		if lang == "" {
+			if x := e.ext[p]; x != nil {
+				lang = x.lang
+			}
+		}
 		// What it paints: a TextColor transition's color on the way.
 		s := e.paintStyle(p)
 		if !famSet && s.Font != "" {
@@ -130,7 +136,7 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	if !colorSet {
 		out.color = style.Palette.Text
 	}
-	out.ts = text.Style{Family: fam, Size: size, Weight: int(weight), Italic: italic, LineHeight: lh, LetterSpacing: ls}
+	out.ts = text.Style{Family: fam, Size: size, Weight: int(weight), Italic: italic, LineHeight: lh, LetterSpacing: ls, Lang: lang}
 	out.lineH = lh
 	return out
 }

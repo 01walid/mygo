@@ -14,27 +14,6 @@ import (
 // the engine tells it of changes of the language and the formats through
 // a function the first of them sets (engine.localeChanged).
 
-// Region returns the user's regional formats (mygo.App.Region): the
-// locale of the formats, the first day of the week and the hour cycle,
-// which dates and times follow. A Tester's are CLDR's for its language
-// until Tester.SetRegion sets them.
-func (c *Context) Region() i18n.Region {
-	if h, ok := c.e.host.(regionHost); ok {
-		return h.region()
-	}
-	return i18n.Region{}
-}
-
-// regionHost is a host that knows the user's regional formats.
-type regionHost interface{ region() i18n.Region }
-
-func (h *windowHost) region() i18n.Region {
-	if h.conn.Region != nil {
-		return h.conn.Region()
-	}
-	return i18n.Region{}
-}
-
 // formats is a window's regional formats as the controls use them, which
 // bindings follow as the language or the formats change.
 type formats struct {
@@ -42,6 +21,7 @@ type formats struct {
 	ver *Signal[int]
 	// The formats worked out for the last version.
 	at     int
+	sys    i18n.Region // the system's, as Context.Region last gave it
 	region i18n.Region
 	locale string
 	cache  map[fmtKey]string
@@ -82,16 +62,18 @@ func (c *Context) formatsOf() *formats {
 // system says nothing of them, as for a Tester's, they are those CLDR
 // gives the language.
 func (f *formats) get() (i18n.Region, string) {
+	c := &Context{e: f.e}
+	sys := c.Region().Get()
 	v := f.ver.Get()
-	if v == f.at {
+	if v == f.at && sys == f.sys {
 		return f.region, f.locale
 	}
-	c := &Context{e: f.e}
+	f.sys = sys
 	lang := c.Locale()
 	if lang == "" {
 		lang = "en"
 	}
-	r := c.Region()
+	r := sys
 	if r.HourCycle != 12 && r.HourCycle != 24 {
 		r = i18n.RegionFor(lang)
 		r.Locale = ""

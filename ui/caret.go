@@ -32,7 +32,7 @@ func (e *engine) restartBlink(id nodeID) {
 		b.id, b.on = id, true
 		e.mark(id, dirtyPaint)
 	}
-	if !e.inactive {
+	if !e.unfocused {
 		b.cancel = e.schedule(blinkInterval, e.blinkTurn)
 	}
 }
@@ -42,7 +42,7 @@ func (e *engine) restartBlink(id nodeID) {
 func (e *engine) blinkTurn() {
 	b := &e.blink
 	b.cancel = nil
-	if b.id == 0 || b.id != e.focused || e.inactive || e.n(b.id).flags&flagRemoved != 0 {
+	if b.id == 0 || b.id != e.focused || e.unfocused || e.n(b.id).flags&flagRemoved != 0 {
 		b.id, b.on = 0, false
 		return
 	}
@@ -53,22 +53,22 @@ func (e *engine) blinkTurn() {
 
 // caretShown reports whether the caret of the input id shows now.
 func (e *engine) caretShown(id nodeID) bool {
-	return e.focused == id && !e.inactive && (e.blink.id != id || e.blink.on)
+	return e.focused == id && !e.unfocused && (e.blink.id != id || e.blink.on)
 }
 
 // watchActive has the engine follow whether the window has the keyboard
-// (inactive), as text inputs and selectable texts hide their carets and
+// (unfocused), as text inputs and selectable texts hide their carets and
 // selections without it: their constructors call it, so that apps
 // without them link none of it.
 func (e *engine) watchActive() {
 	if e.activeFn == nil {
-		e.activeFn = e.setActive
+		e.activeFn = e.setKeyboard
 	}
 }
 
 // setActive follows the window taking the keyboard, or losing it
-// (inactive is set).
-func (e *engine) setActive(on bool) {
+// (unfocused is set).
+func (e *engine) setKeyboard(on bool) {
 	if e.focused == 0 {
 		return
 	}

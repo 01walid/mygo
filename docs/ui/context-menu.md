@@ -58,6 +58,19 @@ ignore them):
 - `m.MaxWidth(w)` caps the drawn menu's width at `w` DIPs, truncating
   long labels with an ellipsis.
 
+Items have more, for both system and drawn menus:
+
+- `Icon(icon)` shows an image before the label: a `*mygo.MenuIcon`
+  (`mygo.NewMenuIcon` of a PNG or an SVG), drawn in the text's color when
+  it is a template. `IconColor(c)` tints it while the item is not
+  highlighted, as a colored tag.
+- `ID(id)` names the item, so that a menu built anew while it shows keeps
+  the highlight on the same item.
+- `OnHighlight(f)` runs as the item gains and loses the highlight, as a
+  preview of what it would do.
+- `Content(f)` draws the item in a drawn menu with elements of your own,
+  `f` reading `MenuItemContent.Highlighted` as a signal.
+
 `m.EditItems()` adds the editing commands of the text the menu opens
 on, enabled as they can act: the platform's (Cut, Copy, Paste, Select
 All…) for a text input or area, which has them as its own context menu,
@@ -72,9 +85,19 @@ ui.TextInput(query).ContextMenu(func(m *ui.Menu) {
 })
 ```
 
+In a drawn menu, pressing the pointer, moving to an item and releasing
+chooses it, as the system's menus do; the pointer heading for an open
+submenu across other items keeps it open on the way.
+
 The same menu opens below a button with `Element.Menu`: see
-[menu button](menu-button.md). Item icons, custom item `Content` and
-`ContextMenuBase` are not yet in MyGo 1.0.
+[menu button](menu-button.md).
+
+### Headless
+
+`ui.ContextMenuBase(target, open)` is a context menu without a look,
+opening where `target` is clicked with the secondary button, or for the
+menu key or Shift+F10; build it with `Popup` as
+[`MenuBase`](menu-button.md#headless).
 
 ## Drawn in the window
 

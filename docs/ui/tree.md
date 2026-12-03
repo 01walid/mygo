@@ -82,6 +82,13 @@ macOS and Shift elsewhere, open and close all inside an item; `Indent` and
 `Prefix` change the start of the rows, and `ui.OutlineTable` shows a tree in a
 table's columns: see [Outline](outline.md).
 
+## Headless
+
+`ui.TreeBase` takes the same arguments as `Tree` and has its keys, choice
+and roles, without the look, the indentation or the arrow: `row` makes
+the whole row, from the `TreeRow`'s `Depth`, `HasChildren`, `Expanded`
+and `Toggle`.
+
 ## Accessibility
 
 Assistive technology sees a tree (`RoleTree`) of tree items (`RoleTreeItem`),

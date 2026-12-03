@@ -23,11 +23,9 @@ var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
 // from the view give their layouts up, so that a text of many paragraphs
 // opens, scrolls and is typed in as fast as a short one.
 func TextArea(value *Signal[string]) *TextAreaElement {
-	c := here()
-	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
-	ed := newTextEdit(c.e, el.id, value, nil, true)
-	editMenu(el, ed)
-	return &TextAreaElement{Element: el, ed: ed}
+	t := TextAreaBase(value)
+	t.baseStyle(textAreaStyle)
+	return t
 }
 
 // TextAreaBuffer returns a text area editing buf, as TextArea edits a

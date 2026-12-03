@@ -34,35 +34,29 @@ it), TestContentWindowDrawnEditMenu (the input's focus read with
 `Context.FocusTakesText`), TestContentWindowComposingBackspace,
 TestContentWindowTextKeys and TestContentWindowTextBufferInputMethod.
 
+Back since, with accessibility, menus and the bases: TestContentWindowAccessibility
+and TestContentWindowObserved (assistive technology's actions),
+TestContentWindowIgnoreInput, TestContentWindowAccessHidden,
+TestContentWindowVibrancy, TestWindowHiddenBuildsAsItHides,
+TestWindowActive (with native UI drawn active or not), TestTextLanguage
+(the overrides, `Lang`), TestAccessDisabled, TestAccessListBox
+(`SelectBase`, `PositionInSet`, `AccessSelected`), TestAutomationCLI (a
+button's children presentational), and TestAccessControlsPopupSortSelected's
+`Controls`.
+
 Skipped, with what they need:
 
-- TestContentWindowAccessibility (after pressing) and
-  TestContentWindowObserved (after the resize): assistive technology's
-  actions beyond press and focus (setting a value, inserting text,
-  incrementing).
-- TestContentWindowIgnoreInput: `Element.IgnoreInput`.
-- TestContentWindowAccessHidden: `Element.AccessHidden`.
-- TestContentWindowVibrancy: `Context.Vibrancy`.
 - TestReorderByDragging: lists reordering by dragging.
 - TestDraggableByDragging: `Draggable`.
-- TestWindowHiddenBuildsAsItHides: `Context.WindowHidden`. TestWindowActive
-  is back without native UI drawn active or not (`Context.WindowActive`).
-- TestTextLanguage (the overrides): an element's `Lang`.
 - TestContentWindowInspector: the inspector of native UI.
 - TestContentWindowPerspective: 3D turns of elements (`RotateY`,
   `Perspective`, `BackfaceHidden`).
 - TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
 - TestContentWindowWebViewRoundedScaled (the scaled half): web views in a
   scaled panel.
-- TestAccessDisabled (darwin, linux): `AccessDisabled`.
-- TestAccessListBox: `SelectBase` and the list box roles.
-- TestAutomationCLI: a button's children presentational to assistive
-  technology; 1.0's buttons show their label as a text inside them too,
-  which numbers the snapshot's refs otherwise.
 
 Left out of tests that are back: a List shown as a grid
-(TestAccessGrid on Linux), an element naming the region it controls
-(TestAccessControlsPopupSortSelected's Controls), keys of elements outside
+(TestAccessGrid on Linux), keys of elements outside
 collections (TestAutomation and TestAutomationOutOfSight press by ID; a
 `For`'s keys sit on a group the access tree leaves out), and an element's
 own Cmd+C enabling Copy on macOS (TestContentWindowEditMenuEnabled). Rows
@@ -73,16 +67,12 @@ content.
 
 Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
 `ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (with the
-region, which a date input follows), TestContentFollowsPreferences (less
-motion alone), TestContentMenuRoles (its edit roles too, as text inputs
-take the Edit menu's commands).
+region, which a date input follows), TestContentFollowsPreferences,
+TestContentMenuRoles (its edit roles too, as text inputs take the Edit
+menu's commands), TestContentDuplicateKeyTellsWhere, TestContentMenuIcon
+and TestMenuIconSVGInADrawnMenu.
 
 Skipped, with what they need:
 
 - TestContentInspector: the inspector of native UI.
-- TestContentFollowsPreferences (the rest): `Context.Preferences` (the
-  accent, the scale of text, the pointer and hover).
-- TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).
 - TestContentMenuRightToLeft, TestContentDirection: right to left layout.
-- TestContentMenuIcon, TestMenuIconSVGInADrawnMenu: menu items' `Icon`
-  and `IconColor`.

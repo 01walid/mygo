@@ -68,8 +68,7 @@ func TestLocaleAtDocumentStart(t *testing.T) {
 
 // TestTextLanguage checks that native UI draws text in the language the
 // app shows, which an element's Lang overrides: 直 and 骨 are drawn apart
-// in Japanese and in Chinese. (1.0 has no Lang of an element yet: the
-// overrides are skipped.)
+// in Japanese and in Chinese.
 func TestTextLanguage(t *testing.T) {
 	if runtime.GOOS == "linux" && (!hasFonts("ja") || !hasFonts("zh-cn")) {
 		t.Skip("fontconfig has no Japanese or Chinese fonts (fonts-noto-cjk)")
@@ -77,19 +76,18 @@ func TestTextLanguage(t *testing.T) {
 	localeLanguages(t, "en", "ja", "zh-Hans")
 	var seen atomic.Value
 	var root ui.Element // main thread only
+	override := ui.NewSignal("")
 	view := func() {
 		c := ui.Current()
 		// A change of the locale paints the window again.
 		root = ui.Box().Draw(func(*ui.Painter, ui.Rect) { seen.Store(c.Locale()) }).Children(func() {
-			ui.Text("直骨").Style(ui.Style{FontSize: 48})
+			ui.Text("直骨").Style(ui.Style{FontSize: 48}).Lang(override)
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Text language", Width: 200, Height: 100, Content: ui.View(view)})
 	capture := func(locale, lang string) []byte {
 		t.Helper()
-		if lang != "" {
-			t.Skip("1.0: needs an element's Lang")
-		}
+		w.Update(func() { override.Set(lang) })
 		mygo.App.SetLocale(locale)
 		eventually(t, "the view in "+locale, func() bool { return seen.Load() == locale })
 		w.Update(func() { root.Repaint() })

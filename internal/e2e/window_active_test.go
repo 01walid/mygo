@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -14,24 +15,27 @@ const inactiveMark = "document.documentElement.hasAttribute('data-mygo-window-in
 
 // TestWindowActive switches the keyboard between two windows, a page and
 // native UI, and checks that each is drawn active while it has it, and
-// that a window stays active while its focusable flyout has it. (Native
-// UI drawn active or not waits for 1.0's Context to tell whether its
-// window is active: the window of native UI here only takes the keyboard.)
+// that a window stays active while its focusable flyout has it.
 func TestWindowActive(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, X: 40, Y: 40})
 	w.Page().LoadHTML(`<body>page</body>`, "")
 	waitFor(t, w, "document.body")
+	var active atomic.Bool
 	native := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, X: 400, Y: 40, Content: ui.View(func() {
+		on := ui.Current().WindowActive()
+		ui.Effect(func() { active.Store(on.Get()) })
 		ui.Text("native")
 	})})
 
 	native.Focus()
 	eventually(t, "the native UI's window focused", func() bool { return mygo.FocusedWindow() == native })
 	waitFor(t, w, inactiveMark)
+	eventually(t, "the native UI drawn active", active.Load)
 
 	w.Focus()
 	eventually(t, "the page's window focused", func() bool { return mygo.FocusedWindow() == w })
 	waitFor(t, w, "!document.documentElement.hasAttribute('data-mygo-window-inactive') && mygo.windowActive")
+	eventually(t, "the native UI drawn inactive", func() bool { return !active.Load() })
 
 	// The page's window keeps its look while its flyout has the keyboard.
 	if _, err := w.Page().Eval(`window.marks = 0; new MutationObserver(() => window.marks++).observe(document.documentElement, {attributes: true, attributeFilter: ['data-mygo-window-inactive']}); true`); err != nil {
@@ -44,6 +48,9 @@ func TestWindowActive(t *testing.T) {
 	// second script, has run.
 	_, _ = w.Page().Eval("1")
 	waitFor(t, w, "window.marks === 0 && mygo.windowActive")
+	if active.Load() {
+		t.Error("the native UI drawn active while another window's flyout has the keyboard")
+	}
 }
 
 // TestMaterialFollowsActive checks the state of macOS's materials: a

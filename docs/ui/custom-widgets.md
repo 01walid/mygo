@@ -161,17 +161,45 @@ Give custom widgets a [`Role`](accessibility.md#roles), a `Label`, and
 `Focusable`, `OnClick`, `OnPointer`, `OnPointerMove`, `OnKey`, `OnKeyUp`,
 `OnScroll`, `OnHover` and `OnFocus` (see [Input](input.md)).
 
+## Headless bases
+
+The built-in widgets are bases with the theme's look: a base has the
+widget's behavior, keys and what assistive technology reads, and no look
+of its own, as Base UI's components, so a widget of your own design
+behaves as the built-in one does. `ui.Button` is `ui.ButtonBase` with a
+background, a border and a text:
+
+```go
+ui.ButtonBase().Label("Close").OnClick(close).
+	Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+	Children(func() { ui.Icon(xmark) })
+```
+
+A base of one element returns it; a base of several returns its parts
+(`…Parts`), which the app styles and fills:
+
+| Base | Parts |
+|---|---|
+| `ButtonBase()` | the button |
+| `CheckboxBase(checked)`, `CheckboxStateBase(state)`, `SwitchBase(on)` | the box, `Checked` while on; `CheckboxStateBase` can be mixed (`CheckOff`, `CheckOn`, `CheckMixed`) |
+| `SliderBase(value, lo, hi)` | the slider, set by the pointer and the keys; draw it from `value` |
+| `TextInputBase(value)`, `TextAreaBase(value)` | the field, editing as `TextInput` and `TextArea` do |
+| `TabsBase(selected)` | `List`, and `Tab()` for each tab |
+| `SegmentedBase(selected)` | `Group`, and `Segment()` for each segment |
+| `CollapsibleBase(open)` | `Trigger`, and `Panel(fn)` |
+| `AccordionBase()` | `Root`, and `Item(open)` for each section's `Trigger` and `Panel` |
+| `TreeBase(roots, key, children, row)` | the tree, whose `row` makes the whole row |
+| `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()` |
+| `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
+| `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
+
+States show through the style: `Checked` on a chosen tab, a checked box
+or an option chosen, `Focused` on the highlighted item of a menu or a
+select, `Disabled` on what cannot be used.
+
 ## Not yet in 1.0
 
-The unstyled headless widget bases (`ButtonBase`, `CheckboxBase`,
-`CheckboxStateBase`, `SwitchBase`, `SliderBase`, `TabsBase`,
-`SegmentedBase`, `CollapsibleBase`, `AccordionBase`, `TreeBase`,
-`SelectBase`, `ComboboxBase`, `PopoverBase`, `DialogBase`, `MenuBase`,
-`ContextMenuBase`, `TooltipBase`, `ToastViewportBase`, `TextInputBase`,
-`TextAreaBase`) are not yet in 1.0,
-nor are `FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`,
-`DimDisabled(false)` or `AccessDisabled`. Build custom controls directly
-from `ui.Box`, `ui.Row`, `ui.Column`, `Element.BaseStyle` and handlers;
-`ui.ToggleBase` and `ui.RadioBase` are the toggle and the radio button
-without a look ([toggle](toggle.md#without-a-look),
-[radio](radio.md#without-a-look)).
+`ComboboxBase`, `FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`
+and `DimDisabled(false)` are not yet in 1.0. `ui.ToggleBase` and
+`ui.RadioBase` are the toggle and the radio button without a look
+([toggle](toggle.md#without-a-look), [radio](radio.md#without-a-look)).

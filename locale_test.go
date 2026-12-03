@@ -405,21 +405,21 @@ func TestPagesLocale(t *testing.T) {
 }
 
 // TestContentLocale checks that native UI follows the language the app
-// shows, painting again as it changes. (The region of the user, which the
-// old Context.Region told, waits for 1.0: the test skips there.)
+// shows, painting again as it changes, and the user's region.
 func TestContentLocale(t *testing.T) {
 	localeTest(t, []string{"en", "ja"}, "en-US")
 	var locale string
 	var c *ui.Context
+	var region i18n.Region
 	frames := 0
 	day := ui.NewSignal(time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC))
 	_, _, s := contentWindow(t, func() {
 		c = ui.Current()
 		ui.Text("直").Draw(func(*ui.Painter, ui.Rect) { locale, frames = c.Locale(), frames+1 })
 		ui.DateInput(day).Label("Day")
+		r := c.Region()
+		ui.Effect(func() { region = r.Get() })
 	})
-	var region i18n.Region
-	onMain(func() { region = c.Region() })
 	if locale != "en" || region.Locale != "en-US" {
 		t.Errorf("the view sees %q %+v", locale, region)
 	}
@@ -431,7 +431,6 @@ func TestContentLocale(t *testing.T) {
 	}
 	fb.SetSystemRegion(platform.Region{Locale: "ja_JP", FirstWeekday: 0, HourCycle: 24})
 	frame(s)
-	onMain(func() { region = c.Region() })
 	if region.Locale != "ja-JP" || region.HourCycle != 24 {
 		t.Errorf("after the region changed the view sees %+v", region)
 	}

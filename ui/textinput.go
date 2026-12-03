@@ -84,11 +84,9 @@ var inputStyle = Style{
 // where each part of it shows; its caret blinks while the window has the
 // keyboard.
 func TextInput(value *Signal[string]) *TextInputElement {
-	c := here()
-	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
-	ed := newTextEdit(c.e, el.id, value, nil, false)
-	editMenu(el, ed)
-	return &TextInputElement{Element: el, ed: ed}
+	t := TextInputBase(value)
+	t.baseStyle(inputStyle)
+	return t
 }
 
 // TextInputBuffer returns a one-line text field editing buf, as TextInput

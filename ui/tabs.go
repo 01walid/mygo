@@ -121,43 +121,44 @@ func (ch *ChoiceElement) FillEqually() *ChoiceElement {
 	return ch
 }
 
-// choices makes a row of choices: a click chooses one, the arrows the one
-// before or after, round, Home and End the first and last,
-// past those disabled, and the focus follows.
+// choices makes a row of choices, labeled labels.
 func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemStyle Style, role, itemRole AccessRole) *ChoiceElement {
-	e := c.e
-	row := c.add(kindBox).baseStyle(rowStyle).Role(role)
+	cb := newChoiceBase(c, selected, role, itemRole)
+	row := cb.row.baseStyle(rowStyle)
 	ch := &ChoiceElement{Element: row}
-	sel := NewSelector[int](selected)
-	choose := func(i, by int, keys bool) {
-		n := len(ch.items)
-		for range n {
-			i = (i%n + n) % n
-			if ch.items[i].node() != 0 && e.n(ch.items[i].id).flags&flagDisabled == 0 {
-				selected.Set(i)
-				if keys {
-					e.setFocus(ch.items[i].id, true)
-				}
-				return
-			}
-			i += by
-		}
-	}
 	row.Children(func() {
-		for i, label := range labels {
-			item := c.add(kindBox).baseStyle(itemStyle).Focusable().Role(itemRole).Label(label).
-				Checked(func() bool { return sel.Is(i) })
-			item.OnClick(func() { choose(i, 1, false) })
+		for _, label := range labels {
+			item := cb.item().baseStyle(itemStyle).Label(label)
 			item.Children(func() { Text(label) })
-			ch.items = append(ch.items, item)
 		}
 	})
-	row.OnKey(func(k KeyEvent) bool {
+	ch.items = cb.items
+	return ch
+}
+
+// choiceBase is a row of choices without a look, of which one is chosen:
+// a click chooses one, the arrows the one before or after, round, Home
+// and End the first and last, past those disabled, and the focus
+// follows.
+type choiceBase struct {
+	c        *Context
+	selected *Signal[int]
+	sel      *Selector[int]
+	row      Element
+	items    []Element
+	itemRole AccessRole
+}
+
+func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole) *choiceBase {
+	cb := &choiceBase{c: c, selected: selected, sel: NewSelector[int](selected), itemRole: itemRole}
+	cb.row = c.add(kindBox).Role(role)
+	e := c.e
+	cb.row.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}
 		at := -1
-		for i, it := range ch.items {
+		for i, it := range cb.items {
 			if it.id == e.focused {
 				at = i
 			}
@@ -167,17 +168,100 @@ func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemS
 		}
 		switch k.Key {
 		case KeyRight, KeyDown:
-			choose(at+1, 1, true)
+			cb.choose(at+1, 1, true)
 		case KeyLeft, KeyUp:
-			choose(at-1, -1, true)
+			cb.choose(at-1, -1, true)
 		case KeyHome:
-			choose(0, 1, true)
+			cb.choose(0, 1, true)
 		case KeyEnd:
-			choose(len(ch.items)-1, -1, true)
+			cb.choose(len(cb.items)-1, -1, true)
 		default:
 			return false
 		}
 		return true
 	})
-	return ch
+	return cb
 }
+
+// item makes the next choice, in the current parent.
+func (cb *choiceBase) item() Element {
+	i := len(cb.items)
+	item := here().add(kindBox).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
+	item.OnClick(func() { cb.choose(i, 1, false) })
+	cb.items = append(cb.items, item)
+	return item
+}
+
+// choose chooses choice i, or the first after it by by that is not
+// disabled, round.
+func (cb *choiceBase) choose(i, by int, keys bool) {
+	e := cb.c.e
+	n := len(cb.items)
+	for range n {
+		i = (i%n + n) % n
+		if cb.items[i].node() != 0 && e.n(cb.items[i].id).flags&flagDisabled == 0 {
+			cb.selected.Set(i)
+			if keys {
+				e.setFocus(cb.items[i].id, true)
+			}
+			return
+		}
+		i += by
+	}
+}
+
+// TabsParts are the parts of tabs without a look (TabsBase): List, the
+// row of tabs, and the tabs, which Tab makes in it.
+type TabsParts struct {
+	// List is the row holding the tabs.
+	List Element
+	cb   *choiceBase
+}
+
+// TabsBase returns tabs without a look, of which selected is the index of
+// the one chosen: List is their row, in which Tab makes each tab, in
+// order, which the app styles and fills. A click chooses a tab, as do the
+// arrows, Home and End while one has the keyboard focus, which follows
+// the choice, past the tabs disabled. Assistive technology sees a tab
+// list, whose tab chosen is checked; its Checked style shows it. Show the
+// chosen tab's content with TabPanels. Tabs is TabsBase with the theme's
+// look.
+//
+//	tabs := ui.TabsBase(tab)
+//	tabs.List.Style(ui.Style{Direction: s.Horizontal, Gap: 2}).Children(func() {
+//		for _, name := range []string{"Code", "Issues"} {
+//			tabs.Tab().Label(name).Style(tabStyle).Children(func() { ui.Text(name) })
+//		}
+//	})
+func TabsBase(selected *Signal[int]) *TabsParts {
+	cb := newChoiceBase(cur(), selected, RoleTabList, RoleTab)
+	return &TabsParts{List: cb.row, cb: cb}
+}
+
+// Tab makes the next tab, in List's children: the first is tab 0.
+func (t *TabsParts) Tab() Element { return t.cb.item() }
+
+// SegmentedParts are the parts of a segmented control without a look
+// (SegmentedBase): Group, the row of segments, and the segments, which
+// Segment makes in it.
+type SegmentedParts struct {
+	// Group is the row holding the segments.
+	Group Element
+	cb    *choiceBase
+}
+
+// SegmentedBase returns a segmented control without a look, of which
+// selected is the index of the segment chosen: Group is its row, in which
+// Segment makes each segment, in order, which the app styles and fills. A
+// click chooses a segment, as do the arrows while one has the focus.
+// Assistive technology sees a radio group, which Label names, whose
+// segment chosen is checked; its Checked style shows it. Segmented is
+// SegmentedBase with the theme's look.
+func SegmentedBase(selected *Signal[int]) *SegmentedParts {
+	cb := newChoiceBase(cur(), selected, RoleRadioGroup, RoleRadio)
+	return &SegmentedParts{Group: cb.row, cb: cb}
+}
+
+// Segment makes the next segment, in Group's children: the first is
+// segment 0.
+func (s *SegmentedParts) Segment() Element { return s.cb.item() }

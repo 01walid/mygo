@@ -253,7 +253,10 @@ func (e *engine) firstFocusable(id nodeID) nodeID {
 	if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
 		return 0
 	}
-	if n.flags&(flagFocusable|flagTextInput) != 0 {
+	if x := e.ext[id]; x != nil && x.ignore {
+		return 0
+	}
+	if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
 		return id
 	}
 	for c := n.first; c != 0; c = e.n(c).next {
@@ -500,6 +503,9 @@ func (e *engine) focusOrder() []nodeID {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
 			// What is in a disabled element is too.
+			return
+		}
+		if x := e.ext[id]; x != nil && x.ignore {
 			return
 		}
 		if n.flags&(flagFocusable|flagTextInput) != 0 && (id == e.focused || e.skipTab == nil || !e.skipTab(id)) {

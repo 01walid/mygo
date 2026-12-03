@@ -188,6 +188,16 @@ type nodeExt struct {
 	// the others, which take the focus from a press or the arrows, as
 	// ARIA's roving tab index (skipsTab).
 	rove, stop nodeID
+	// ignore lets the pointer and the keyboard through the node and what
+	// is inside it (IgnoreInput); accessHidden leaves them out of what
+	// assistive technology reads (AccessHidden), accessDisabled tells it
+	// they are unavailable (AccessDisabled).
+	ignore, accessHidden, accessDisabled bool
+	// lang is the language of the texts inside it (Lang).
+	lang string
+	// controls are the elements it controls, for assistive technology
+	// (Controls).
+	controls []Element
 }
 
 // textCache is what a text node shaped.
