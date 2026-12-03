@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -221,5 +222,37 @@ func TestDatePickerMonthNames(t *testing.T) {
 	}, 400, 200)
 	if !tt.HasText("March") || !tt.HasText("15") || !tt.HasText("2024") {
 		t.Errorf("shows %q", tt.Texts())
+	}
+}
+
+// A TimePicker has 12 hours and a wheel of AM and PM where the user's
+// region writes times so, and 24 hours where it does not, as the region
+// changes; spinning the AM and PM wheel moves the time by 12 hours.
+func TestTimePickerHourCycle(t *testing.T) {
+	v := ui.NewSignal(time.Date(2024, time.March, 15, 21, 5, 0, 0, time.UTC))
+	tt := ui.NewTester(func() {
+		TimePicker(v).Style(ui.Style{Width: style.Fill})
+	}, 300, 200)
+	tt.SetRegion(i18n.Region{Locale: "en-US", HourCycle: 12})
+	tt.Frame()
+	if !tt.HasText("PM") || !tt.HasText("9") || tt.HasText("21") {
+		t.Fatalf("12 hours: %q", tt.Texts())
+	}
+	tt.Focus("AM/PM")
+	tt.Key(0, ui.KeyUp)
+	if h := v.Peek().Hour(); h != 9 {
+		t.Errorf("AM chosen: hour %d", h)
+	}
+	tt.Focus("Hour")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	if h := v.Peek().Hour(); h != 0 {
+		t.Errorf("12 AM chosen: hour %d", h)
+	}
+	tt.SetRegion(i18n.Region{Locale: "en-GB", HourCycle: 24})
+	tt.Frame()
+	if tt.HasText("AM") || !tt.HasText("00") {
+		t.Errorf("24 hours: %q", tt.Texts())
 	}
 }
