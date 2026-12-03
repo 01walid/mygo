@@ -666,6 +666,26 @@ element's Draw is part of what it holds: a Repaint of the element
 alone draws the layer as it is. `Corners` with 2 or 3 values follows
 CSS's border-radius.
 
+Size: the port grew counter-native's release build (macOS) from
+8,735,202 to 8,786,098 bytes; with what it adds behind hooks it is
+8,752,290 (+17,088, of which 16,384 is one more page of `__TEXT`; Windows
+8,821,760 → 8,839,680; examples/hello unchanged). Painting gradients
+(`gradientBox`, the gradients' paint) is reached only through a method of
+the `Gradient` interface, so only apps that make a gradient link it.
+Mixing and painting wide colors, copying them with ops, and the window
+host's wide-gamut switch (`useWide`, Metal's `SetWide`, the surface's
+`WideGamut`) hang off `internal/widecolor`: the first wide color made
+(`fromWide`) calls ui's registered hook, whose `EnableWide` is only
+reachable from there. Layers' type is reached only once a layer is made
+(`layerDrawn`), and masks' through the `masker` interface. What remains,
+about 4 KB of code and as much of type data, is what every style has:
+the new fields of `Style` and the wider `style.Color` in its comparison,
+hashing, `With` and `styleDiff`, per-corner radii, shadows and inset
+shadows, `ClipInset` in painting and hit testing (plain fields, with no
+constructor to hang them off), and the new methods' names in `Painter`'s
+and `Element`'s descriptors. A `Color` without its wide components
+measured no smaller, so it keeps them inline.
+
 Left: per-side and dashed borders; mask images other than gradients;
 `Blur` and the new fields in transitions (and so
 TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);

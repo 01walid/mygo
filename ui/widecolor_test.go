@@ -192,7 +192,7 @@ func TestWideFramesOnGPU(t *testing.T) {
 			plain, colored := &scene.Scene{}, &scene.Scene{Wide: []scene.WideColors{{Set: scene.WideColor}}}
 			step := func(what string, s *scene.Scene, inWide bool) {
 				t.Helper()
-				if got := h.useWide(s, now); got != inWide || g.wide != inWide {
+				if got := useWide(h, s, now); got != inWide || g.wide != inWide {
 					t.Fatalf("%s: wide %v, renderer %v, want %v", what, got, g.wide, inWide)
 				}
 			}

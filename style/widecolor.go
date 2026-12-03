@@ -2,9 +2,27 @@ package style
 
 import (
 	"math"
+	"sync"
 
 	"github.com/egoist/mygo/internal/gamut"
+	"github.com/egoist/mygo/internal/widecolor"
 )
+
+// wideMix is mixWide once a color outside the sRGB gamut was made, nil
+// before: Mix mixes wide colors through it, so that apps that make none
+// do not link mixing them (see internal/widecolor). Only fromWide makes
+// them, and sets it, before any of them is returned: Mix reads it only
+// with one in hand.
+var (
+	wideMix  func(c, o Color, t float32) Color
+	wideOnce sync.Once
+)
+
+// enableWide links mixing and painting wide colors, at the first.
+func enableWide() {
+	wideMix = mixWide
+	widecolor.Made()
+}
 
 // Oklch returns the color of CSS's oklch(l c h): lightness l from 0 to 1,
 // chroma c (about 0 to 0.4) and hue h in degrees. Use Alpha for oklch(l c
@@ -71,6 +89,7 @@ func fromWide(r, g, b float32) Color {
 	l, c, h := gamut.Oklch(gamut.Oklab(gamut.Decode(float64(r)), gamut.Decode(float64(g)), gamut.Decode(float64(b))))
 	lr, lg, lb := gamut.Map(gamut.SRGB, l, c, h)
 	byteOf := func(v float64) uint8 { return uint8(gamut.Encode(v)*255 + 0.5) }
+	wideOnce.Do(enableWide)
 	return Color{R: byteOf(lr), G: byteOf(lg), B: byteOf(lb), A: 255, set: true, wide: w}
 }
 

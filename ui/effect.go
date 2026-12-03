@@ -407,6 +407,7 @@ func (e *engine) layer(id nodeID) *effectState {
 	paintEffect = func(p *Painter, id nodeID, st any, x, y float32) bool {
 		return p.paintLayer(id, st.(*effectState), x, y)
 	}
+	layerDrawn = effectDrawn
 	st := &effectState{}
 	x.fx = st
 	return st
@@ -501,8 +502,12 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 }
 
 // layerDrawn reports whether fx, a node's nodeExt.fx, is a layer its
-// content last painted into.
-func layerDrawn(fx any) bool {
+// content last painted into: set with paintEffect, by the first layer,
+// nil before, so that apps without layers do not link their type.
+var layerDrawn func(fx any) bool
+
+// effectDrawn is layerDrawn.
+func effectDrawn(fx any) bool {
 	st, ok := fx.(*effectState)
 	return ok && st.drawn
 }
