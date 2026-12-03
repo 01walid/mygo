@@ -451,7 +451,8 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
-		return Rect{}, e.n(l.root).laid
+		// Where the anchor was when last seen.
+		return l.at, e.n(l.root).laid
 	}
 	l.at = e.shownBox(l.anchor)
 	return l.at, true
