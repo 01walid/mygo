@@ -77,3 +77,47 @@ func TestRouterReplaceSlides(t *testing.T) {
 		t.Errorf("settled: %q, inert roots %v", tt.Texts(), tt.e.inertRoots)
 	}
 }
+
+// Items a menu's popup makes after it opened, as a Show's, choose and
+// close it as the others do, take their place among the keys' stops,
+// and go from them as they go.
+func TestMenuBaseDynamicItems(t *testing.T) {
+	open := NewSignal(false)
+	late := NewSignal(false)
+	var did []string
+	var m *MenuParts
+	tt := NewTester(func() {
+		m = MenuBase(open)
+		m.Trigger.Label("Actions").Children(func() { Text("Actions") })
+		m.Popup(func(panel Element) {
+			m.Item().Label("First").OnClick(func() { did = append(did, "First") }).Children(func() { Text("First") })
+			Show(late, func() {
+				m.Item().Label("Late").OnClick(func() { did = append(did, "Late") }).Children(func() { Text("Late") })
+			})
+			m.Item().Label("Last").OnClick(func() { did = append(did, "Last") }).Children(func() { Text("Last") })
+		})
+	}, 400, 400)
+	open.Set(true)
+	tt.Frame()
+	late.Set(true)
+	tt.Frame()
+	tt.Focus("First")
+	tt.Key(0, KeyDown)
+	if !tt.Focused("Late") {
+		t.Error("Down from First does not reach Late")
+	}
+	tt.Key(0, KeyEnter)
+	tt.Frame()
+	if len(did) != 1 || did[0] != "Late" || open.Peek() {
+		t.Errorf("chose %v, open %v: want Late, closed", did, open.Peek())
+	}
+	open.Set(true)
+	tt.Frame()
+	late.Set(true)
+	tt.Frame()
+	late.Set(false)
+	tt.Frame()
+	if n := len(m.p.items); n != 2 {
+		t.Errorf("%d items after Late went, want 2", n)
+	}
+}
