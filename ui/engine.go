@@ -540,7 +540,7 @@ func (e *engine) wake() {
 // subtree: layout, placing a virtual container's rows, and paint. A
 // node's dirtyText is the business of laying it out, which dirtyLayout
 // comes with; dirtyAccess is not kept by nodes (engine.accessDirty).
-const workBits = (dirtyLayout | dirtyWindow | dirtyPaint) * (1 | 1<<16)
+const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
@@ -1250,7 +1250,7 @@ func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 // data changed.
 func (el Element) Repaint() {
 	if id := el.node(); id != 0 {
-		el.c.e.mark(id, dirtyPaint)
+		el.c.e.mark(id, dirtyRedraw)
 	}
 }
 

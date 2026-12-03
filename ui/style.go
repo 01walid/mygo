@@ -728,6 +728,12 @@ const (
 	// container's own size does not follow its rows': its ancestors get
 	// only the high bit, which leads the layout pass down to it.
 	dirtyWindow
+	// dirtyRedraw says the node paints anew, as dirtyPaint does, but
+	// what it renders into a layer of its own (Effect, Cache, Blur, a
+	// group's fade) stays: its effect, its pose, its opacity or its blur
+	// changed, or Repaint asked for its Draw, which a layer keeps. Its
+	// ancestors get dirtyPaint's high bit.
+	dirtyRedraw
 )
 
 // growIn returns the share of the room left the element takes in a parent

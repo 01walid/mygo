@@ -170,7 +170,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	n := e.n(id)
 	if n.flags&flagHidden != 0 {
 		n.painted = false
-		n.dirty &^= dirtyPaint | dirtyPaint<<16
+		n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
 		return
 	}
 	x, y := ox+n.x, oy+n.y
@@ -181,7 +181,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	// Left out in part for being out of view, it copies what it painted
 	// only under the clip it painted under: one grown shows more of it.
-	clean := n.dirty&(dirtyPaint|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip)
+	clean := n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip)
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
@@ -219,7 +219,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// what it painted can be replayed elsewhere.
 	n.whole = p.culls == culls
 	e.clips[id] = clip
-	n.dirty &^= dirtyPaint | dirtyPaint<<16
+	n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
 }
 
 // copyMoved appends what n painted in the last scene translated by (dx,

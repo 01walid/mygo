@@ -82,3 +82,41 @@ func TestEffectRemovedPaintsInsideAnew(t *testing.T) {
 		t.Errorf("the effect gone, what was inside painted wrong: %s", d)
 	}
 }
+
+// A scroll container cached in a layer, or faded, scrolls: its layer
+// renders again as its offset changes.
+func TestLayeredScrollContainerScrolls(t *testing.T) {
+	for _, kind := range []string{"cache", "opacity", "blur"} {
+		t.Run(kind, func(t *testing.T) {
+			tt := NewTester(func() {
+				Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10)}).Children(func() {
+					sv := ScrollView().Style(Style{Height: style.Px(80), Width: style.Px(150)}).Children(func() {
+						for i := range 12 {
+							c := gRed
+							if i%2 == 1 {
+								c = gBlue
+							}
+							sized(150, 20, Style{Background: c})
+						}
+					})
+					switch kind {
+					case "cache":
+						sv.Cache()
+					case "opacity":
+						sv.Style(Style{Height: style.Px(80), Width: style.Px(150), Opacity: style.Frac(0.5)})
+					case "blur":
+						sv.Blur(1.0)
+					}
+				})
+			}, 200, 120)
+			before := tt.Image()
+			tt.Scroll(Point{50, 50}, 0, 30)
+			if sameImage(before, tt.Image()) == "" {
+				t.Fatal("scrolling changed nothing on screen")
+			}
+			if d := repaintedSame(tt); d != "" {
+				t.Errorf("scrolled, the layer showed the content where it was: %s", d)
+			}
+		})
+	}
+}

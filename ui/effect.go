@@ -357,7 +357,9 @@ func (el Element) Effect(fx ElementEffect) Element {
 		} else {
 			e.layer(id).fx = fx
 		}
-		e.mark(id, dirtyPaint)
+		// What is inside it renders as it did: the effect alone paints
+		// anew, or what is inside paints in the window (dropLayer).
+		e.mark(id, dirtyRedraw)
 	}
 	return el
 }
@@ -411,7 +413,8 @@ func (el Element) Blur[V FloatValue](sigma V) Element {
 			st := e.layer(id)
 			if b := max(float32(v), 0); b != st.blur {
 				st.blur = b
-				e.mark(id, dirtyPaint)
+				// The blur alone, of what the layer holds.
+				e.mark(id, dirtyRedraw)
 			}
 		})
 	}
@@ -498,7 +501,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	look.Pose, look.Opacity, look.Blur = style.Pose{}, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
 	if !st.drawn || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
-		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint<<16) != 0 {
+		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
 		switch img := st.img; {
 		case img == nil:
 			st.img = scene.NewCanvas(layerSide(w), layerSide(h))

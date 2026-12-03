@@ -468,6 +468,10 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	// Layout: the ancestors lay out again too, as their size may follow
 	// their children's.
 	up := bits << 16
+	if bits&dirtyRedraw != 0 {
+		// The ancestors paint again as for dirtyPaint.
+		up = up&^(dirtyRedraw<<16) | dirtyPaint<<16
+	}
 	lay := bits & dirtyLayout
 	for p := n.parent; p != 0; p = e.nodes[p].parent {
 		pn := &e.nodes[p]
@@ -595,19 +599,32 @@ func (e *engine) restyle(id nodeID) {
 		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
 		return
 	}
-	e.mark(id, d&^dirtyInherit)
+	d &^= dirtyInherit
+	if d&dirtyPaint != 0 && e.layered(id) {
+		// Its layer renders again as its look changes (paintLayer
+		// compares it), and not as its pose or its opacity does.
+		d = d&^dirtyPaint | dirtyRedraw
+	}
+	e.mark(id, d)
 }
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.
 func (e *engine) repose(id nodeID) {
-	if xe := e.ext[id]; xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn) {
+	if e.layered(id) {
 		// In a layer, which takes its pose and opacity, what is inside
 		// it paints the same (effect.go).
-		e.mark(id, dirtyPaint)
+		e.mark(id, dirtyRedraw)
 	} else {
 		e.markTree(id, dirtyPaint)
 	}
+}
+
+// layered reports whether id rendered into a layer of its own, which
+// keeps what it renders while only how the layer shows changes.
+func (e *engine) layered(id nodeID) bool {
+	xe := e.ext[id]
+	return xe != nil && (xe.fx != nil && layerDrawn(xe.fx) || xe.fading != nil && xe.fading.drawn)
 }
 
 // recolor updates the color the texts in id's subtree keep with their

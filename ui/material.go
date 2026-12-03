@@ -225,7 +225,7 @@ func (e *engine) repaintAgain() {
 	e.again = e.againBuf[:0]
 	for _, r := range again {
 		if e.alive(r.id, r.gen) {
-			e.mark(r.id, dirtyPaint)
+			e.mark(r.id, dirtyRedraw)
 		}
 	}
 	e.againBuf = again[:0]
