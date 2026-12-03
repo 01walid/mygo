@@ -218,9 +218,10 @@ type engine struct {
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
 	// matches are the elements with a Match, a *matchTable (match.go);
-	// inViews those telling whether they show, an *inViews (inview.go).
-	matches, inViews any
-	gesture          pointerGesture
+	// inViews those telling whether they show, an *inViews (inview.go),
+	// and truncs whether their text is cut, a *truncations (truncated.go).
+	matches, inViews, truncs any
+	gesture                  pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none

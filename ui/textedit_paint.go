@@ -96,7 +96,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	selected := e.focused == ed.id && !e.unfocused
 	cx, cy, ch := ed.caretXY(ed.caret)
 	bw := st.BorderWidth
-	color := e.textStyleOf(ed.id).color
+	ts := e.textStyleOf(ed.id)
+	color, sel := ts.color, ts.selectionColor()
+	caretColor := style.Palette.Text
+	if ts.caret.IsSet() {
+		caretColor = ts.caret
+	}
 	last := ed.top
 	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
@@ -125,7 +130,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			if selected && a != b && b >= pa && a <= pb {
 				la, lb := max(a-pa, 0), min(b-pa, pb-pa)
 				for _, s := range pl.SelectionOn(la, lb, b > pb) {
-					p.Fill(Rect{ox + s.X, y + s.Y, s.W, s.H}, style.Palette.Selection, 0)
+					p.Fill(Rect{ox + s.X, y + s.Y, s.W, s.H}, sel, 0)
 				}
 			}
 			p.Text(pl, ox, y, color)
@@ -137,7 +142,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			}
 		}
 		if caret && (a == b || ed.composing != "") {
-			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, style.Palette.Text, 0)
+			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, caretColor, 0)
 		}
 	})
 	if ed.multi {

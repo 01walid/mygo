@@ -822,6 +822,10 @@ func (p *Painter) text(id nodeID, x, y float32) {
 			return
 		}
 	}
+	if !ts.plain() {
+		p.styledText(l2, x, y, &ts)
+		return
+	}
 	p.Text(l2, x, y, ts.color)
 	if ts.underline || ts.strike {
 		p.decorate(l2, x, y, 0, len(l2.Runes), ts.color, ts.underline, ts.strike)

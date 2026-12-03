@@ -534,20 +534,25 @@ func (tn *textNode) selShown() (int, int, bool) {
 // paintText paints the selection, the runs' backgrounds, the glyphs in
 // the runs' colors, and their lines.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
-	// The runs' backgrounds, the selection over them, and the glyphs and
-	// their lines over it.
+	// The text's background, the runs', the selection over them, and the
+	// glyphs and their lines over it.
+	if ts.background.IsSet() {
+		p.textBackground(l, x, y, ts.background)
+	}
 	if len(tn.spans) > 0 {
 		tn.paintBackgrounds(p, l, x, y)
 	}
 	a, b, show := tn.selShown()
 	if show && a != b {
+		sel := ts.selectionColor()
 		for _, r := range l.Selection(a, b) {
-			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, style.Palette.Selection, 0)
+			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
 		}
 	}
 	if len(tn.spans) == 0 {
-		p.Text(l, x, y, ts.color)
-		p.decorate(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike)
+		t := *ts
+		t.background = style.Color{}
+		p.styledText(l, x, y, &t)
 		return
 	}
 	// The runs' colors, worked out once per paint.
@@ -558,18 +563,9 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 			colors[k] = c
 		}
 	}
-	// Shadows under strokes, strokes under the glyphs, of the runs that
-	// have them, as only apps that make them link.
-	if tn.shadows {
-		if fn := shadowPainter.Load(); fn != nil {
-			(*fn)(p, tn, l, x, y, colors)
-		}
-	}
-	if tn.strokes {
-		if fn := strokePainter.Load(); fn != nil {
-			(*fn)(p, tn, l, x, y, colors)
-		}
-	}
+	// Shadows under strokes, strokes under the glyphs, of the text and the
+	// runs that have them, as only apps that make them link.
+	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows, tn.strokes)
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
 		if k := tn.spanAt(cluster); k >= 0 {
 			return colors[k], true
@@ -580,8 +576,8 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
 		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
-		if tn.spans[k].fancyLines() {
-			p.spanLines(tn, l, x, y, k, colors[k], under, strike)
+		if d := tn.spans[k].lines(ts.lines); d.fancy() {
+			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
 		} else {
 			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
 		}

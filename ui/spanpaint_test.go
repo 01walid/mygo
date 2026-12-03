@@ -79,7 +79,7 @@ func TestSpanLines(t *testing.T) {
 	}{
 		{"solid", Span{Text: "underlined", Style: Style{Underline: true}, DecorationColor: red, DecorationThickness: 3}, func(n int) bool { return n == 1 }},
 		{"dotted", Span{Text: "underlined", DottedUnderline: true, DecorationColor: red}, func(n int) bool { return n > 5 }},
-		{"wavy", Span{Text: "underlined", WavyUnderline: true, DecorationColor: red}, func(n int) bool { return n == 0 }},
+		{"wavy", Span{Text: "underlined", WavyUnderline: true, DecorationColor: red}, func(n int) bool { return n > 20 }},
 	} {
 		tt := NewTester(func() {
 			Box().Style(Style{Background: style.RGB(255, 255, 255), Padding: style.Pad(10)}).Children(func() {
