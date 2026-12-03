@@ -599,14 +599,14 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			return
 		}
 	}
-	if o := e.menuOpen; o != nil && o != t {
+	if o, _ := e.menuOpen.(*menuTrigger); o != nil && o != t {
 		// One drawn menu at a time: another opening closes it.
 		o.close()
 	}
 	e.menuOpen = t
 	dm := &drawnMenu{c: el.c, m: m, closed: func() {
 		t.dm = nil
-		if e.menuOpen == t {
+		if o, _ := e.menuOpen.(*menuTrigger); o == t {
 			e.menuOpen = nil
 		}
 		t.open.Set(false)

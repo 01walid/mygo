@@ -173,9 +173,10 @@ type engine struct {
 	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
 	// window (SetMenuPresentation).
 	drawnMenus bool
-	// menuOpen is the trigger whose drawn menu shows: a window shows one
-	// at a time.
-	menuOpen *menuTrigger
+	// menuOpen is the *menuTrigger whose drawn menu shows: a window shows
+	// one at a time. An any, so that apps without menus do not link the
+	// trigger's type through the engine's.
+	menuOpen any
 
 	// motion is the code that animates, once an element has a transition
 	// (transition.go): nil in apps without, which do not link it. moving
