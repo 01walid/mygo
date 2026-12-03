@@ -104,7 +104,7 @@ var (
 		Background: s.Palette.Surface, Radius: 8}
 	table     = ui.Style{Width: 360, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6}
 	tableRow  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(4, 8)}
-	tableCell = ui.Style{Grow: 1, Width: 0}
+	tableCell = ui.Style{Grow: 1, Width: s.Px(0)}
 	taskMark  = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center,
 		Cursor: s.CursorPointer}
 )
