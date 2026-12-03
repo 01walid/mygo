@@ -122,6 +122,8 @@ type inspector struct {
 	src      []inspSrc
 	sourceOf func(id nodeID) string
 	openable openableSource
+	// find is the tree's find bar.
+	find inspFind
 	// warnings are the inspector's own issues, as an editor that would
 	// not start.
 	warnings []string
@@ -215,6 +217,7 @@ func newInspector(e *engine) *inspector {
 		width:      inspectorWidth,
 	}
 	in.sourceOf = in.source
+	in.find = inspFind{open: NewSignal(false), query: NewSignal(""), current: NewSignal(0), count: NewSignal(0)}
 	e.insp = in
 	return in
 }

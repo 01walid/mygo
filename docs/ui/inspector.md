@@ -43,11 +43,35 @@ popovers, menus drawn in the window) follow the view's root as
 - Hovering a row highlights its element over the content, as Chrome does:
   its content in blue, padding in green and border in yellow, with its
   size.
-- Clicking a row chooses its element; Up and Down move the choice. The
-  breadcrumbs above its style choose an element of the path to it.
+- Clicking a row chooses its element; Up and Down move the choice, Left
+  closes the element chosen or goes to the one around it, and Right opens
+  it or goes into it. The breadcrumbs above its style choose an element of
+  the path to it.
+- `Cmd+F` (`Ctrl+F`) finds elements by their tag, text, label or key,
+  closed in the tree or not: Enter goes to the next match, Shift+Enter to
+  the one before, and Escape closes the bar.
 - The picker of the toolbar, then a click on the content, chooses the
   element under the pointer: the click goes to the inspector, not to the
   element. Escape stops picking.
+
+## Copying
+
+`Cmd+C` (`Ctrl+C`) in the tree copies the element chosen as markup, with
+everything inside it open and nothing cut short, for an issue or a chat:
+
+```
+<Column key="app">
+  <Row key="toolbar">
+    <Button>Add</Button>
+  </Row>
+  <Text>Inside</Text>
+</Column>
+```
+
+A row's context menu copies its element, or its styles as the Styles tab
+shows them, in Go, the fields turned off as comments. **Copy** in
+Performance copies the counts as a table of text, and in Issues the
+issues, one a line.
 
 ## Styles
 
@@ -69,8 +93,11 @@ shows struck through, and the field is the view's meanwhile.
 
 - The box before a field turns it off and on.
 - The `+` of a style adds a field, typed as `Opacity: 0.5`.
-- Fields the tab cannot change, as `Shadow`, `Pose` or `Transition`, show
-  without a box.
+- `Shadow`, `Pose` and `Transition` are typed as their Go literals:
+  `s.Shadow{Y: 2, Blur: 8, Color: s.Palette.Shadow}`, `s.Pose{Y: -2,
+  Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an
+  `Animation` as `ui.Smooth`, `ui.Snappy`, `ui.Bouncy` or
+  `ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}`.
 
 The changes apply over what the view sets, so they outlast its bindings
 running again, and last until **Reset** or the inspector closes. They
@@ -143,6 +170,4 @@ and paints it and its ancestors. The inspector's own work is left out.
 
 ## Not yet in 1.0
 
-Finding
-elements in the tree with Cmd+F, live editing of `Shadow`, `Pose` and
-`Transition` fields, and the RTL toggle are not yet in 1.0.
+The RTL toggle is not yet in 1.0.

@@ -38,7 +38,14 @@ func (in *inspector) buildPanel() {
 		s := inspPanelStyle
 		s.Width = style.Px(in.dockW.Get())
 		return s
-	}).Label("Inspector").Children(func() {
+	}).Label("Inspector").OnKey(func(k KeyEvent) bool {
+		if k.Key == KeyF && k.Mods == Cmd {
+			in.tab.Set(inspElements)
+			in.find.open.Set(true)
+			return true
+		}
+		return false
+	}).Children(func() {
 		in.edge()
 		Column().Style(Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			in.toolbar()
@@ -100,9 +107,15 @@ func (in *inspector) toolbar() {
 // chosen.
 func (in *inspector) elementsTab() {
 	Column().Style(Style{Grow: 1, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+		in.findBar()
 		in.tree = List(in.rows, func(r inspRow) inspKey { return r.key }, in.treeRow).
 			Select(in.sel).RowHeight(20).Label("Elements").
 			Style(Style{Grow: 1, MinHeight: style.Px(80)})
+		// Left and Right, and Cmd+C, before the list's keys.
+		if x := in.e.x(in.tree.id); x.onKey != nil {
+			keys := x.onKey
+			x.onKey = func(k KeyEvent) bool { return in.treeKey(k) || keys(k) }
+		}
 		OnCleanup(func() { in.tree = nil })
 		Divider()
 		ScrollView().Style(Style{Grow: 0, Height: style.Percent(55)}).Label("Styles").Children(func() {
@@ -118,6 +131,7 @@ func (in *inspector) elementsTab() {
 // treeRow makes a row of the tree.
 func (in *inspector) treeRow(r inspRow, lr ListRow) {
 	id := r.key.id
+	lr.Element().ContextMenu(func(m *Menu) { in.rowMenu(m, id) })
 	lr.Element().OnHover(func(on bool) {
 		if on {
 			in.hover(id)
@@ -606,7 +620,10 @@ func stepNumber(s string, step float64) (string, bool) {
 // perfTab shows the work of the view's last frames.
 func (in *inspector) perfTab() {
 	Column().Style(Style{Padding: style.Pad(8, 10), Gap: 8, Grow: 1}).Children(func() {
-		Text("What each frame of the view did: a change costs what it changed, not the size of the window.").Style(inspMuted)
+		Row().Style(Style{Gap: 6, Align: style.Start}).Children(func() {
+			Text("What each frame of the view did: a change costs what it changed, not the size of the window.").Style(inspMuted.With(Style{Grow: 1}))
+			Button("Copy").Style(inspSmall).Label("Copy the counts").OnClick(func() { in.copyText(in.perfText()) })
+		})
 		Dynamic(func() {
 			in.perfVer.Get()
 			Untrack(func() struct{} { in.perfView(); return struct{}{} })
@@ -697,6 +714,9 @@ func (in *inspector) issuesTab() {
 	ScrollView().Style(Style{Padding: style.Pad(8, 10), Gap: 6}).Children(func() {
 		Show(func() bool { return len(in.issues.Get()) == 0 }, func() {
 			Text("No issues.").Style(inspMuted)
+		}, func() {
+			Button("Copy").Style(inspSmall.With(Style{AlignSelf: style.End})).Label("Copy the issues").
+				OnClick(func() { in.copyText(in.issuesText()) })
 		})
 		For(in.issues, func(s string) string { return s }, func(s string) {
 			Row().Style(Style{Gap: 6}).Children(func() {

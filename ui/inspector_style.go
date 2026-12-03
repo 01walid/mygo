@@ -162,7 +162,16 @@ var styleFields = []styleField{
 	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
 	colorField("BorderColor", false, func(s *Style) *style.Color { return &s.BorderColor }),
 	floatField("Radius", false, func(s *Style) *float32 { return &s.Radius }),
-	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} }},
+	{name: "Shadow",
+		get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Shadow, err = toShadow(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Shadow = style.Shadow{} }},
 	{name: "Opacity",
 		get: func(s *Style) (string, bool) { _, ok := s.Opacity.Value(); return fmtFraction(s.Opacity), ok },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -173,7 +182,16 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *Style) { s.Opacity = style.Fraction{} }},
-	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} }},
+	{name: "Pose",
+		get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Pose, err = toPose(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Pose = style.Pose{} }},
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -222,7 +240,20 @@ var styleFields = []styleField{
 	boolField("NoWrap", false, func(s *Style) *bool { return &s.NoWrap }),
 	boolField("Underline", true, func(s *Style) *bool { return &s.Underline }),
 	boolField("Strikethrough", true, func(s *Style) *bool { return &s.Strikethrough }),
-	{name: "Transition", get: func(s *Style) (string, bool) { return fmt.Sprintf("%T", s.Transition), s.Transition != nil }},
+	{name: "Transition",
+		get: func(s *Style) (string, bool) { return fmtTransition(s.Transition), s.Transition != nil },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err != nil {
+				return err
+			}
+			t, err := toTransition(x)
+			if err == nil {
+				s.Transition = t
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Transition = nil }},
 }
 
 // fieldIndex returns the index of the field named name, -1 for none.

@@ -566,6 +566,10 @@ func TestInspectorValues(t *testing.T) {
 		{"Wrap", "true", "true"},
 		{"GapY", "6", "6"},
 		{"JustifyItems", "s.Center", "s.Center"},
+		{"Shadow", "s.Shadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.Shadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
+		{"Shadow", "Shadow{Blur: 4}", "s.Shadow{Blur: 4}"},
+		{"Pose", "s.Pose{Y: -2, Scale: 1.05}", "s.Pose{Y: -2, Scale: 1.05}"},
+		{"Pose", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
 	} {
 		i := fieldIndex(tc.field)
 		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
@@ -579,8 +583,31 @@ func TestInspectorValues(t *testing.T) {
 			t.Errorf("%s: %s does not read back", tc.field, got)
 		}
 	}
+	// Transitions, which are pointers: they read back as the same.
+	for _, tc := range []struct{ typed, want string }{
+		{"&ui.Transition{Colors: true}", "&ui.Transition{Colors: true}"},
+		{"&ui.Transition{Animation: ui.Snappy, Pose: true, Opacity: true}", "&ui.Transition{Animation: ui.Snappy, Opacity: true, Pose: true}"},
+		{"&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}, Size: true}",
+			"&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}, Size: true}"},
+		{"&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 1 * time.Second, Bounce: 0.2}}, Colors: true}",
+			"&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 1 * time.Second, Bounce: 0.2}}, Colors: true}"},
+	} {
+		i := fieldIndex("Transition")
+		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
+		got, ok := styleFields[i].get(&s)
+		if bad[0] || !ok || got != tc.want {
+			t.Errorf("Transition: %s reads as %s (%v, %v), want %s", tc.typed, got, bad[0], ok, tc.want)
+		}
+		s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		if got2, _ := styleFields[i].get(&s2); bad[0] || got2 != got {
+			t.Errorf("Transition: %s does not read back", got)
+		}
+	}
 	for _, tc := range []struct{ field, typed string }{
 		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "s.Bold"}, {"Gap", "50%"},
+		{"Shadow", "s.Shadow{Depth: 2}"}, {"Shadow", "s.Pose{Y: 2}"}, {"Pose", "s.Pose{Y: wide}"}, {"Shadow", "s.Shadow{Y: 2, Y: 3}"},
+		{"Transition", "&ui.Transition{Colors: 1}"}, {"Transition", "&ui.Transition{Animation: ui.Animation{Duration: 200}}"},
+		{"Transition", "&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Bounce: 0.2, Stiffness: 100}}}"},
 	} {
 		i := fieldIndex(tc.field)
 		if _, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {
