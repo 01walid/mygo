@@ -45,10 +45,11 @@ func init() { inspectorAttach = attachInspector }
 // (inspector_off.go), the engine's calls of it are left out whole.
 const inspectorBuilt = true
 
-// inspectorWidth is the width the panel starts at; inspectorNarrow the
-// width of a window below which it takes half of it.
+// inspectorWidth is the width the panel starts at, which holds its
+// toolbar in every platform's font (Linux's is the widest); inspectorNarrow
+// the width of a window below which it takes half of it.
 const (
-	inspectorWidth  = 420
+	inspectorWidth  = 460
 	inspectorNarrow = 520
 )
 

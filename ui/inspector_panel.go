@@ -25,7 +25,7 @@ var (
 		TextColor: style.Palette.Text, FontSize: 12}
 	inspMuted   = Style{TextColor: style.Palette.TextMuted}
 	inspSection = Style{Gap: 2}
-	inspSmall   = Style{Padding: style.Pad(2, 6), MinHeight: style.Px(0), FontSize: 11}
+	inspSmall   = Style{Padding: style.Pad(2, 6), MinHeight: style.Px(0), FontSize: 11, NoShrink: true}
 	inspChip    = Style{Padding: style.Pad(1, 5), Radius: 4, FontSize: 11, TextColor: style.Palette.TextMuted, Cursor: style.CursorPointer,
 		Hover: &Style{Background: style.Palette.SurfaceHover}, Checked: &Style{Background: style.Palette.Selection, TextColor: style.Palette.Text}}
 	inspValue = Style{TextColor: style.Palette.Accent, Cursor: style.CursorText}
