@@ -1850,3 +1850,91 @@ calls (`drawnScoped` and its map's type). PopoverMenuButtonOptions had
 put an engine field of type `*menuTrigger`, which linked the trigger's
 types into every app (832 bytes): it is an `any`. examples/hello
 9,902,786, unchanged.
+
+## Images, charts and the rest
+
+Ported, what the sections above left of images, plugins/render,
+ui/chart, accessibility and devstate:
+
+- **Images** (ui/image.go, bitmap.go, texture.go): `ui.Image` shows a
+  `*native.Texture`, a native module's GPU texture, painting the Images
+  showing it again as it draws a new frame and nothing else
+  (`textureWatch`, posted to the window), its size its own; the
+  docs' "Textures" sample builds again and `examples/native-module`'s
+  motion module shows its texture. A `Bitmap` drawn at half its size
+  or less draws from smaller levels it halves on the CPU as first
+  needed, smooth where `Pixelated` is not; `ReleasePixels` keeps the
+  levels made, which a released bitmap's `Restore` makes again; a
+  `VideoPlayer`'s pictures keep theirs fresh. `netimage` decodes with
+  `DecodeBitmapScaled`, so photos stand upright by their EXIF
+  orientation. Wide gamut windows and `Bitmap.ReleasePixels` were
+  already ported ("Drawing, element effects and masks"); WebP and BMP
+  stay out of `DecodeBitmap`, and docs/ui/image.md says how an app
+  imports their decoders. Tests: texture_test (pixels, and that a new
+  frame paints three nodes and runs nothing), bitmap_levels_test,
+  netimage's TestTurnsPhotosUpright.
+- **plugins/render** (player.go): `render.NewPlayer` plays a
+  composition in a `ui.VideoPlayer`, its frames built by a Recorder as
+  the player decodes ahead, seeking to frame starts; `examples/render
+  -preview` plays it in a window with Play, a slider and the frame
+  shown. Recorders run while windows of package `ui` show (recorder.go:
+  the graph's work goes to the main thread, `surface.Conn.PostMain`,
+  and a Recorder waiting on a player hands its work to the main thread
+  that waits on it, `handOff`), checked under -race by package mygo's
+  recorder_window_test. A fix: videos with a decoder never played in a
+  window, which reports itself out of sight before it first shows
+  (`engine.out` reads `WindowHidden`).
+- **ui/chart**: `Plot` is a grid of three columns and three rows, the
+  area in the middle and each axis as wide or high as its labels, the
+  gap their padding; `Axes.Ticks` gives the ticks in a binding, making
+  again only the axes whose ticks changed while the area and its marks
+  stay; `AnimateLinear` moves a linear scale between domains as a
+  `ui.Animation` says (at once with less motion), its `Ticks` the
+  target's placed on the scale as it is, so grid lines, labels and
+  marks slide. The gallery's sales chart and the docs' demo use them
+  rather than making the plot again as the scale changes. `Select`
+  already announced the point chosen. Tests: animate_test (positions
+  and grid lines' pixels as the clock advances, a new domain on the
+  way, less motion, and the axes made again only as theirs change).
+- **Accessibility**: the command palette's active descendant and the
+  combobox's states were already ported; what was missing was the
+  place of the option the arrows are on ("2 of 5"). The access tree
+  counts the options of a list box, the items of a menu and the tabs of
+  a tab list among their siblings of the kind where the app gave no
+  `PositionInSet`, as browsers do (`setPositions`).
+  TestComboboxAccessibility is back, with TestPositionsInSets.
+- **Devstate**: in place of `Local`s, the signals views make
+  (`ui.NewSignal`, `NewSignalFunc`) come back under `mygo dev`, known by
+  the element they are made in, the function making them and how many
+  it made there before; `keepstate.EncodeSignal` and `DecodeSignal`
+  keep their values, a changed type starting as made, values over 64 KB
+  not written; the framework's own signals are left out. A router
+  keeps each entry's pages and its layouts again, so going back within
+  a layout (`Route.View`) after a restart keeps the layout and its
+  scroll. Tests: TestDevStateSignals, TestDevStateNestedViews.
+- **Automation through a window**: internal/e2e's TestAutomation and
+  TestAutomationCLI were already back; they pass on Linux under Xvfb
+  (TestAutomationOutOfSight is macOS's).
+
+Engine additions: `ImageSource`, `surface.Conn.PostMain` and
+`IsMainThread`, the `imagesrc` and `texture` hooks (ui registers
+them; a texture's first use turns them on), `devSignal`.
+
+Sizes, release builds: counter-native 8,976,002 → 8,976,418 bytes:
+ui's init registering the texture hook (112), the windows taking the
+graph to the main thread for Recorders and `engine.out`'s signal
+(176), the access tree's positions and `NewSignal`'s check of the dev
+hook (128). examples/hello 9,902,786 → 9,902,834, the window's
+connection setting `PostMain` and `IsMainThread` (48).
+
+Left, and why: a scale of `NewLog`, `NewSymLog` or `NewTime` does not
+animate (`AnimateLinear` moves a domain linearly in its values; the
+others' would need moving in their own spaces); ticks that come or go
+show or leave at once rather than fading; a signal comes back only as
+the first frame makes it (one made later, as in a branch opened
+after, starts as made), by its place, so a signal a change of the code
+adds before others in the same function takes the value of the one
+that was there if their types agree, as React's Fast Refresh keeps
+state by the order of hooks; wide colors drawn
+only inside a layer still switch no window to a wide gamut, as before
+1.0.
