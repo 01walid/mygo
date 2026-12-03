@@ -115,6 +115,19 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 // is one stop of Tab (nodeExt.rove) other than the one Tab stops at.
 func (e *engine) skipsTab(id nodeID) bool {
 	x := e.ext[id]
+	if x != nil && x.noTab {
+		return true // TabStop(false)
+	}
+	if e.groupKeys != nil {
+		// A focus group's elements but the one Tab enters it at; from
+		// inside the group, Tab leaves it.
+		if g := e.focusGroupOf(id); g != 0 {
+			if id != e.focused && e.focused != 0 && e.focusGroupOf(e.focused) == g {
+				return true
+			}
+			return e.groupEntry(g) != id
+		}
+	}
 	if x == nil || x.rove == 0 || e.ext[x.rove] == nil {
 		return false
 	}

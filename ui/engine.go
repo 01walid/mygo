@@ -272,6 +272,42 @@ type engine struct {
 	// live is what the live regions of the last tree sent held
 	// (access_live.go).
 	live *liveState
+
+	// What the features of input and focus beyond the engine's own hook
+	// into (focus.go, inputmore.go), each set by the feature's first
+	// use, so that apps without it link none of it: watchers see the
+	// surface's events before the engine handles them (keys held,
+	// ObserveInput, OnPressOutside), focusMoved hears the focus move
+	// (FocusGroup, FocusBind, OnFocusLeave), beforeLayout runs once as
+	// the next frame starts (AutoFocus), groupKeys and overlayKeys take
+	// keys the focus left (FocusGroup, OverlayShortcut).
+	watchers     []func(ev *platform.SurfaceEvent)
+	focusMoved   []func(from, to nodeID)
+	beforeLayout []func()
+	groupKeys    func(k KeyEvent) bool
+	overlayKeys  func(k KeyEvent) bool
+	// repeat says the key the shortcut running took came as the
+	// auto-repeat of a key held (ShortcutRepeated).
+	repeat bool
+	// ptr is the device of the last pointer event and pressure how hard
+	// it pressed (PointerEvent.Pointer, Pressure).
+	ptr      PointerType
+	pressure float32
+	// focusBinds are the bindings of FocusBind, by signal; leaving counts
+	// the elements with OnFocusLeave.
+	focusBinds map[any]any
+	leaving    int
+	// keys are the keys held, a *Signal[[]Key] once the view asks
+	// (KeysDown); pressers are the elements told of presses
+	// (OnPressOutside, OnPressInside), observing counts those observing
+	// input (ObserveInput).
+	keys         any
+	pressers     []nodeID
+	pressWatched bool
+	observing    int
+	// overlayList is the overlays' shortcuts, a *[]*overlayShortcut
+	// (OverlayShortcut).
+	overlayList any
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -472,7 +508,7 @@ func (e *engine) frame(now time.Time) {
 	if len(e.again) > 0 {
 		e.repaintAgain()
 	}
-	if !e.dirty() && e.prev.Width > 0 {
+	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
 		return
 	}
 	if inspectorBuilt && e.insp != nil {
@@ -486,6 +522,16 @@ func (e *engine) frame(now time.Time) {
 	e.layout()
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
+	}
+	if len(e.beforeLayout) > 0 {
+		// What waited for the frame, as an element focusing itself as it
+		// shows (AutoFocus).
+		fns := e.beforeLayout
+		e.beforeLayout = nil
+		for _, fn := range fns {
+			fn()
+		}
+		e.layout()
 	}
 	if e.revealFocus {
 		// The keyboard came up: what it covers of the input in use shows.
@@ -1061,11 +1107,27 @@ func (el Element) LayoutBounds() Rect {
 	return Rect{}
 }
 
-// Focus gives the element the keyboard focus.
-func (el Element) Focus() {
+// Focus gives the element the keyboard focus, and scrolls the scroll
+// containers around it to show it once laid out, unless options say
+// PreventScroll.
+//
+//	cell.Focus(ui.FocusOptions{PreventScroll: true})
+func (el Element) Focus(options ...FocusOptions) {
 	if id := el.node(); id != 0 {
-		el.c.e.setFocus(id, true)
+		e := el.c.e
+		e.setFocus(id, true)
+		if e.focused == id && (len(options) == 0 || !options[0].PreventScroll) {
+			e.revealFocus = true
+			e.wake()
+		}
 	}
+}
+
+// FocusOptions say how Focus and AutoFocus give the focus, as the web's
+// FocusOptions: PreventScroll leaves the scroll containers around the
+// element where they are.
+type FocusOptions struct {
+	PreventScroll bool
 }
 
 // Ref keeps the element in r, to reach it from elsewhere.

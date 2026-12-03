@@ -1,0 +1,578 @@
+package ui
+
+import (
+	"errors"
+	"slices"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/transfer"
+)
+
+// inputExt is what fewer elements do with input than every element does:
+// where they take the pointer, what they hear of presses beside them and
+// of the focus leaving, and the input they observe.
+type inputExt struct {
+	// pass lets the pointer through the element (PassThrough); hit says
+	// where in its box it takes it (HitTest).
+	pass bool
+	hit  func(x, y float32, r Rect) bool
+	// onLeave runs as the focus leaves it (OnFocusLeave); pressOut and
+	// pressIn as the pointer goes down outside or inside it
+	// (OnPressOutside, OnPressInside); observe sees the input coming to it
+	// (ObserveInput).
+	onLeave           func()
+	pressOut, pressIn func()
+	observe           func(InputEvent)
+}
+
+// inputOf returns the inputExt of id, made on first use.
+func (e *engine) inputOf(id nodeID) *inputExt {
+	x := e.x(id)
+	if x.in == nil {
+		x.in = &inputExt{}
+	}
+	return x.in
+}
+
+// takes reports whether the element takes the pointer at p, in its box r.
+func (in *inputExt) takes(p Point, r Rect) bool {
+	if in.pass {
+		return false
+	}
+	return in.hit == nil || in.hit(p.X, p.Y, r)
+}
+
+// watch has fn see each of the surface's events before the engine
+// handles it.
+func (e *engine) watch(fn func(ev *platform.SurfaceEvent)) {
+	e.watchers = append(e.watchers, fn)
+}
+
+// PassThrough lets the pointer through the element to what is under it:
+// it takes no press, hover or cursor, while the elements inside it take
+// the pointer as they would. The keyboard still reaches it. IgnoreInput
+// lets the pointer and the keyboard through what is inside it too.
+//
+//	ui.Box().Style(overlay).PassThrough().Children(func() {
+//		ui.Button("Close").OnClick(close) // still takes the press
+//	})
+func (el Element) PassThrough() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.inputOf(id).pass = true
+	}
+	return el
+}
+
+// HitTest sets where in its box the element takes the pointer: where fn
+// reports true for the pointer at (x, y), in the coordinates Draw paints
+// in, r being its box as Draw gets it. Elsewhere the pointer reaches what
+// is under it, as with PassThrough, so that a pie's segment, a map's
+// region or a ring takes a press, the hover and the cursor only where it
+// paints, as SVG's pointer-events: visiblePainted. The elements inside it
+// take the pointer as they would; fn runs as the pointer moves and
+// presses, on the main thread, and only tests:
+//
+//	ring := func(r ui.Rect) *ui.Path {
+//		cx, cy := r.X+r.W/2, r.Y+r.H/2
+//		return ui.NewPath().Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
+//	}
+//	ui.Box().Style(ui.Style{Width: 120, Height: 120}).
+//		Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).
+//		HitTest(func(x, y float32, r ui.Rect) bool { return ring(r).Contains(x, y) }).
+//		OnClick(choose)
+func (el Element) HitTest(fn func(x, y float32, r Rect) bool) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.inputOf(id).hit = fn
+	}
+	return el
+}
+
+// OnPressOutside runs fn as the pointer goes down outside the element:
+// on neither it, nor what it holds, nor the overlays attached to it or to
+// elements inside it (a popover of one of its buttons), nor, for an
+// element of an overlay, the element the overlay is attached to. The
+// press goes on to what is under the pointer. A popover of one's own
+// closes so:
+//
+//	ui.Overlay(func() {
+//		ui.Column().Style(panel).OnPressOutside(func() { open.Set(false) }).Children(content)
+//	})
+//
+// A press made before the element showed, as the one opening it, is not
+// outside it.
+func (el Element) OnPressOutside(fn func()) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.inputOf(id).pressOut = fn
+		el.c.e.watchPresses(id)
+	}
+	return el
+}
+
+// OnPressInside runs fn as the pointer goes down on the element, inside
+// it, or in an overlay attached to it, as OnPressOutside tells one
+// outside it, without the element taking the pointer: what is pressed
+// takes it as it would.
+func (el Element) OnPressInside(fn func()) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.inputOf(id).pressIn = fn
+		el.c.e.watchPresses(id)
+	}
+	return el
+}
+
+// watchPresses has the window tell id of each press, before it goes to
+// what is under the pointer.
+func (e *engine) watchPresses(id nodeID) {
+	if slices.Contains(e.pressers, id) {
+		return
+	}
+	e.pressers = append(e.pressers, id)
+	reactive.OnCleanup(func() { e.pressers = slices.DeleteFunc(e.pressers, func(o nodeID) bool { return o == id }) })
+	if len(e.pressers) > 1 || e.pressWatched {
+		return
+	}
+	e.pressWatched = true
+	e.watch(func(ev *platform.SurfaceEvent) {
+		if ev.Kind != platform.PointerDown || len(e.pressers) == 0 {
+			return
+		}
+		at := e.deepHit(Point{float32(ev.X), float32(ev.Y)})
+		var run []func()
+		for _, id := range e.pressers {
+			x := e.ext[id]
+			if x == nil || x.in == nil || !e.shown(id) {
+				continue
+			}
+			in := e.leadsTo(at, id) || e.anchoredIn(id, at)
+			if in && x.in.pressIn != nil {
+				run = append(run, x.in.pressIn)
+			}
+			if !in && x.in.pressOut != nil {
+				run = append(run, x.in.pressOut)
+			}
+		}
+		for _, fn := range run {
+			e.handle(fn)
+		}
+	})
+}
+
+// anchoredIn reports whether at is the element, or inside the element,
+// that the overlay holding id is attached to: a press on a popover's
+// button is not outside the popover.
+func (e *engine) anchoredIn(id, at nodeID) bool {
+	a := e.anchorOf(e.topOf(id))
+	return a != 0 && e.within(at, a)
+}
+
+// InputKind is the kind of an InputEvent.
+type InputKind uint8
+
+// Kinds of input.
+const (
+	// InputKeyDown and InputKeyUp report a key with the modifiers held;
+	// Repeat marks the auto-repeat of a key held down.
+	InputKeyDown InputKind = iota + 1
+	InputKeyUp
+	// InputText is text typed, or committed by an input method.
+	InputText
+	// InputCompose is the composition of an input method, with its caret
+	// at rune Caret; an empty Text ends it.
+	InputCompose
+	// InputCommand is an edit command of the menus, as Copy of the Edit
+	// menu: "copy", "cut", "paste", "selectAll", "undo", "redo"…
+	InputCommand
+	// InputPointerDown and InputPointerUp report Button pressed or
+	// released at X, Y, with Clicks the count of quick presses.
+	InputPointerDown
+	InputPointerUp
+)
+
+// InputEvent is input that comes to an element or to one inside it, as
+// ObserveInput sees it.
+type InputEvent struct {
+	Kind InputKind
+	Key  Key
+	// Physical is the key by its place on the keyboard (KeyEvent's), and
+	// Code by its position with the sides of the modifiers told apart.
+	Physical Key
+	Code     KeyCode
+	Mods     Modifiers
+	Repeat   bool
+	// Text of InputText, InputCompose and InputCommand, and Caret the
+	// rune of an InputCompose's caret.
+	Text  string
+	Caret int
+	// X and Y locate the pointer in the observing element's box.
+	X, Y   float32
+	Button int
+	Clicks int
+	// Pointer is the device of a press or a release, and Pressure how
+	// hard it presses, as PointerEvent's.
+	Pointer  PointerType
+	Pressure float32
+}
+
+// ObserveInput has fn see the input that comes to the element or to an
+// element inside it, without taking it, as an ancestor listening to the
+// keydown events that bubble up to it from the focus: keys pressed and
+// released (with Repeat), text typed and composed, and the edit commands
+// of the menus while the element or one inside it has the keyboard
+// focus, and the pointer pressed and released over it. fn runs on the
+// main thread before the element the input goes to gets it (the capture
+// phase of UI Events), the outermost of the elements observing first,
+// with X and Y in its own box; the input then goes on as it would
+// without fn, to the focused element, shortcuts, Tab and the rest. It
+// does not see the input of the overlays the element opens, which are
+// not inside it. A disabled element observes nothing.
+//
+// It is for a region that reacts to any input in it, as a demo that stops
+// playing at the first key pressed in it, or a panel that closes a hint
+// as soon as one of its fields is typed in:
+//
+//	ui.Column().ObserveInput(func(ev ui.InputEvent) {
+//		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputPointerDown {
+//			playing.Set(false)
+//		}
+//	}).Children(demo)
+func (el Element) ObserveInput(fn func(InputEvent)) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	e.inputOf(id).observe = fn
+	e.observing++
+	reactive.OnCleanup(func() { e.observing-- })
+	if e.observing == 1 {
+		e.watch(e.observeEvent)
+	}
+	return el
+}
+
+// observeEvent tells the elements observing input of ev, the outermost
+// first.
+func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
+	if e.observing == 0 {
+		return
+	}
+	in := InputEvent{Key: Key(ev.Key), Physical: Key(ev.PhysicalKey), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods),
+		Repeat: ev.Repeat, Text: ev.Text, Caret: ev.Caret, Button: ev.Button, Clicks: ev.Clicks}
+	var at nodeID
+	p := Point{float32(ev.X), float32(ev.Y)}
+	switch ev.Kind {
+	case platform.KeyPressed:
+		in.Kind, at = InputKeyDown, e.focused
+	case platform.KeyReleased:
+		in.Kind, at = InputKeyUp, e.focused
+	case platform.TextInput:
+		in.Kind, at = InputText, e.focused
+	case platform.TextComposition:
+		in.Kind, at = InputCompose, e.focused
+	case platform.SurfaceCommand:
+		in.Kind, at = InputCommand, e.focused
+	case platform.PointerDown, platform.PointerUp:
+		in.Kind = InputPointerDown
+		if ev.Kind == platform.PointerUp {
+			in.Kind = InputPointerUp
+		}
+		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown)
+		at = e.pressed
+		if at == 0 || ev.Kind == platform.PointerDown {
+			at = e.deepHit(p)
+		}
+	default:
+		return
+	}
+	var chain []nodeID
+	for id := at; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagDisabled != 0 {
+			chain = chain[:0] // what is in a disabled element observes nothing
+			continue
+		}
+		if x := e.ext[id]; x != nil && x.in != nil && x.in.observe != nil {
+			chain = append(chain, id)
+		}
+	}
+	for _, id := range slices.Backward(chain) {
+		o := in
+		if o.Kind >= InputPointerDown {
+			r := e.absRect(id)
+			q := e.unpose(id, p)
+			o.X, o.Y = q.X-r.X, q.Y-r.Y
+		}
+		fn := e.ext[id].in.observe
+		e.handle(func() { fn(o) })
+	}
+}
+
+// KeyDown reports whether key is held down in the window, whichever
+// element has the focus and whether or not one took the key, without
+// taking it from them: a cheat sheet of shortcuts lights the keys held
+// while its search field has the focus. A binding reading it follows the
+// keys held. The window lets go of every key as it loses the keyboard.
+// The keys are known from the first time the view asks, on.
+//
+//	ui.Text("⇧").Style(func() ui.Style {
+//		if c.KeyDown(ui.KeyShift) {
+//			return lit
+//		}
+//		return ui.Style{}
+//	})
+func (c *Context) KeyDown(key Key) bool {
+	return key != KeyUnknown && slices.Contains(c.KeysDown(), key)
+}
+
+// KeysDown returns the keys held down in the window, as KeyDown tells
+// them, in the order they were pressed; nil while none is.
+func (c *Context) KeysDown() []Key {
+	e := c.e
+	if e.keys == nil {
+		e.keys = e.heldKeys()
+	}
+	return e.keys.(*Signal[[]Key]).Get()
+}
+
+// heldKeys follows the keys held down, from now on.
+func (e *engine) heldKeys() *Signal[[]Key] {
+	held := NewSignalFunc[[]Key](nil, slices.Equal)
+	keyOf := func(ev *platform.SurfaceEvent) Key {
+		if k := Key(ev.Key); k != KeyUnknown {
+			return k
+		}
+		return Key(ev.PhysicalKey)
+	}
+	e.watch(func(ev *platform.SurfaceEvent) {
+		keys := held.Peek()
+		switch ev.Kind {
+		case platform.KeyPressed:
+			if k := keyOf(ev); k != KeyUnknown && !slices.Contains(keys, k) {
+				e.handle(func() { held.Set(append(slices.Clone(keys), k)) })
+			}
+		case platform.KeyReleased:
+			k := keyOf(ev)
+			if i := slices.Index(keys, k); i >= 0 {
+				e.handle(func() { held.Set(slices.Delete(slices.Clone(keys), i, i+1)) })
+			}
+		case platform.SurfaceBlur:
+			if len(keys) > 0 {
+				e.handle(func() { held.Set(nil) })
+			}
+		}
+	})
+	return held
+}
+
+// ShortcutRepeated reports whether the key the shortcut running took
+// (Shortcut, OverlayShortcut) came as the auto-repeat of a key held down,
+// as the web's KeyboardEvent.repeat: an action that steps while the key
+// is held takes every key, a toggle the press alone.
+//
+//	ui.Shortcut(0, ui.KeyT, func() {
+//		if !ui.Current().ShortcutRepeated() {
+//			panel.Set(!panel.Peek())
+//		}
+//	})
+//
+// It is false outside a shortcut's function.
+func (c *Context) ShortcutRepeated() bool { return c.e.repeat }
+
+// OpenURLThen opens url in the system's browser, as OpenURL does, and
+// done, unless nil, gets what came of it a moment later, on the main
+// thread as a handler: an error when no app could open it.
+//
+//	ui.Current().OpenURLThen(link, func(err error) {
+//		if err != nil {
+//			failed.Set(link)
+//		}
+//	})
+func (c *Context) OpenURLThen(url string, done func(err error)) {
+	e := c.e
+	o, ok := e.host.(urlThenOpener)
+	if !ok || url == "" {
+		if done != nil {
+			err := errNoOpener
+			e.host.post(func() { e.handle(func() { done(err) }) })
+		}
+		return
+	}
+	var then func(error)
+	if done != nil {
+		then = func(err error) { e.handle(func() { done(err) }) }
+	}
+	o.openURLThen(url, then)
+}
+
+// urlThenOpener is a host that opens URLs and tells what came of it: a
+// window's, or a Tester's.
+type urlThenOpener interface {
+	openURLThen(url string, done func(error))
+}
+
+// errNoOpener is what opening a URL comes to where nothing opens URLs.
+var errNoOpener = errors.New("ui: the window opens no URLs")
+
+func (h *windowHost) openURLThen(url string, done func(error)) {
+	if h.conn.OpenURL == nil {
+		if done != nil {
+			h.post(func() { done(errNoOpener) })
+		}
+		return
+	}
+	h.conn.OpenURL(url, done)
+}
+
+// WriteClipboardThen puts text on the clipboard as WriteClipboard does,
+// and done, unless nil, gets what came of it a moment later, on the main
+// thread as a handler, as navigator.clipboard's writeText resolves or
+// rejects: an error when the text did not get there, as when a browser
+// refuses a write the user did not act for. A copy button says "Copied"
+// or "Failed" with it:
+//
+//	ui.Button("Copy").OnClick(func() {
+//		ui.Current().WriteClipboardThen(link, func(err error) { copied.Set(err == nil) })
+//	})
+func (c *Context) WriteClipboardThen(text string, done func(err error)) {
+	e := c.e
+	cb := e.host.clipboard()
+	if done == nil {
+		if cb != nil {
+			cb.WriteText(text)
+		}
+		return
+	}
+	then := func(err error) { e.handle(func() { done(err) }) }
+	if later, ok := cb.(platform.LaterClipboard); ok {
+		later.WriteTextThen(text, then)
+		return
+	}
+	err := errNoClipboard
+	if d, ok := cb.(dataClipboard); ok {
+		err = d.WriteData(transfer.TextData(text), false, nil)
+	} else if cb != nil {
+		cb.WriteText(text)
+		err = nil
+	}
+	e.host.post(func() { then(err) })
+}
+
+// errNoClipboard is what writing the clipboard of a window without one
+// comes to.
+var errNoClipboard = errors.New("ui: the window has no clipboard")
+
+// overlayShortcut is a key an overlay's element takes (OverlayShortcut).
+type overlayShortcut struct {
+	el   Element
+	mods Modifiers
+	key  Key
+	fn   func()
+}
+
+// OverlayShortcut runs fn as key is pressed with exactly mods for the
+// element, an overlay's, which gets the keys the focused element and
+// those around it leave, wherever the focus is: the overlay on top
+// first, so that Escape closes the one on top, and before the window's
+// Shortcuts. It lasts as long as the element. An overlay of one's own
+// closes with it, as Popover and Dialog do:
+//
+//	ui.Overlay(func() {
+//		ui.Column().Style(panel).OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).Children(content)
+//	})
+func (el Element) OverlayShortcut(mods Modifiers, key Key, fn func()) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	s := &overlayShortcut{el, mods, key, fn}
+	list, _ := e.overlayList.(*[]*overlayShortcut)
+	if list == nil {
+		list = &[]*overlayShortcut{}
+		e.overlayList = list
+		e.overlayKeys = func(k KeyEvent) bool { return e.overlayKey(*list, k) }
+	}
+	*list = append(*list, s)
+	reactive.OnCleanup(func() {
+		*list = slices.DeleteFunc(*list, func(o *overlayShortcut) bool { return o == s })
+	})
+	return el
+}
+
+// overlayKey runs the overlay shortcut taking k, the one in the topmost
+// layer first, and reports whether one did. A modal layer holds those
+// below it, and Escape goes to a layer it closes above them first.
+func (e *engine) overlayKey(list []*overlayShortcut, k KeyEvent) bool {
+	floor := e.topModal()
+	if k.Key == KeyEscape {
+		for i := len(e.layers) - 1; i > floor; i-- {
+			if e.layers[i].flags&layerEscape != 0 && e.layers[i].dismiss != nil {
+				floor = i
+				break
+			}
+		}
+	}
+	best, bestAt := (*overlayShortcut)(nil), floor-1
+	for i := len(list) - 1; i >= 0; i-- {
+		s := list[i]
+		id := s.el.node()
+		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) {
+			continue
+		}
+		if at := e.layerIndex(id); at > bestAt && at >= floor {
+			best, bestAt = s, at
+		}
+	}
+	if best == nil {
+		return false
+	}
+	e.repeat = k.Repeat
+	e.handle(best.fn)
+	e.repeat = false
+	return true
+}
+
+// Modal makes the element, made in an Overlay, a dialog's backdrop, as
+// DialogBase's: while it shows, the focus moves into it, Tab goes round
+// the elements inside it, the window's shortcuts made outside it wait,
+// the pointer reaches nothing below it, and assistive technology sees it
+// and what shows above it alone, as what is behind it is inert. As it
+// goes, the focus goes back to the element that had it. Make the dialog
+// inside it. Outside an overlay it does nothing.
+//
+//	ui.Show(open.Get, func() {
+//		ui.Overlay(func() {
+//			ui.Column().Style(backdrop).Modal().Children(dialogPanel)
+//		})
+//	})
+func (el Element) Modal() Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	i := e.layerIndex(id)
+	if i < 0 {
+		return el
+	}
+	l := e.layers[i]
+	if l.flags&layerModal != 0 {
+		return el
+	}
+	l.flags |= layerModal
+	e.restack = true
+	e.mark(e.root, dirtyAccess)
+	e.wake()
+	building := el.c.parent != 0 && e.within(el.c.parent, l.root)
+	if !building && !e.within(e.focused, l.root) {
+		// Made after its layer opened: the focus goes into it now, as a
+		// layer opening modal moves it (pushLayer, which moves it for one
+		// made as the layer opens).
+		if to := e.firstFocusable(id); to != 0 {
+			e.setFocus(to, e.focusVisible)
+		} else {
+			e.setFocus(0, false)
+		}
+	}
+	return el
+}

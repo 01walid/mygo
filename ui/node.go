@@ -225,6 +225,15 @@ type nodeExt struct {
 	// childExit is where the children leaving go in place of their Exit
 	// (Element.ChildExit).
 	childExit func() Style
+	// noTab says Tab passes over the node, which takes the focus
+	// otherwise (TabStop(false)); group is how its arrows move the focus
+	// among the elements inside it, which are one stop of Tab
+	// (FocusGroup).
+	noTab bool
+	group Orientation
+	// in is what fewer nodes do with input: hit tests, presses outside,
+	// focus leaving, observing (inputmore.go).
+	in *inputExt
 }
 
 // textCache is what a text node shaped.

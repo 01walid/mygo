@@ -29,6 +29,10 @@ type Tester struct {
 	held Modifiers
 	// blurred had the focus as the window lost it (SetFocused).
 	blurred nodeID
+	// ptr and pressure are the pointer's device and its pressure
+	// (UsePointer).
+	ptr      PointerType
+	pressure float32
 }
 
 // testHost is a Tester's window.
@@ -110,10 +114,16 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 type testClipboard struct {
 	text string
 	data transfer.Data
+	// err is what writes fail with (FailClipboard).
+	err error
 }
 
-func (c *testClipboard) ReadText() string   { return c.text }
-func (c *testClipboard) WriteText(s string) { c.text, c.data = s, transfer.Data{} }
+func (c *testClipboard) ReadText() string { return c.text }
+func (c *testClipboard) WriteText(s string) {
+	if c.err == nil {
+		c.text, c.data = s, transfer.Data{}
+	}
+}
 
 func (c *testClipboard) Formats() []transfer.Format {
 	if f := c.data.Formats(); len(f) > 0 {
@@ -136,6 +146,9 @@ func (c *testClipboard) ReadData(formats []transfer.Format) (transfer.Data, erro
 }
 
 func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func()) error {
+	if c.err != nil {
+		return c.err
+	}
 	c.data = d.Snapshot()
 	c.text = ""
 	if b, err := d.Read(transfer.Text); err == nil {
@@ -288,11 +301,10 @@ func (t *Tester) Click(s string) error {
 
 // ClickAt presses and releases the pointer at p.
 func (t *Tester) ClickAt(p Point) {
-	e := t.e
 	m := platform.Modifiers(t.held)
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Mods: m})
 	t.Frame()
 }
 
@@ -308,7 +320,7 @@ func (t *Tester) Hover(s string) error {
 
 // MoveTo moves the pointer to p.
 func (t *Tester) MoveTo(p Point) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
 	t.Frame()
 }
 
@@ -317,17 +329,16 @@ func (t *Tester) MoveTo(p Point) {
 // primary one, 1 the secondary; clicks counts the presses of a double or
 // triple click. ReleaseButton lets go.
 func (t *Tester) PressButton(p Point, button, clicks int) {
-	e := t.e
 	m := platform.Modifiers(t.held)
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: button, Clicks: max(clicks, 1), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: button, Clicks: max(clicks, 1), Mods: m})
 	t.Frame()
 }
 
 // ReleaseButton lets go of the pointer's button at p.
 func (t *Tester) ReleaseButton(p Point, button int) {
 	m := platform.Modifiers(t.held)
-	t.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: button, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: button, Mods: m})
 	t.Frame()
 }
 
@@ -341,11 +352,10 @@ func (t *Tester) HoldModifiers(mods Modifiers) {
 
 // Drag presses at from, moves to to and releases there.
 func (t *Tester) Drag(from, to Point) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
 	t.Frame()
 }
 
@@ -354,7 +364,7 @@ func (t *Tester) Scroll(p Point, dx, dy float32) {
 	// The pointer is where it scrolls, as a real one would have moved
 	// there first.
 	if e := t.e; !e.pointerIn || e.pointer != p {
-		e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
+		t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: platform.Modifiers(t.held)})
 	}
 	t.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y), DX: float64(dx), DY: float64(dy), Precise: true, Mods: platform.Modifiers(t.held)})
 	t.Frame()
@@ -403,10 +413,9 @@ func (t *Tester) RightClick(s string) error {
 
 // RightClickAt presses and releases the secondary button at p.
 func (t *Tester) RightClickAt(p Point) {
-	e := t.e
-	e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
-	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
 	t.Frame()
 }
 
