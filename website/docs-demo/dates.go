@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -43,5 +44,27 @@ func init() {
 		status(func() string { return "The alarm rings at " + alarm.Get().Format("3:04 PM") })
 	})
 
-	notYet("color-picker", "ColorPicker and ColorWell")
+	demo("color-picker", func() {
+		tint, background := ui.NewSignal(s.Hex("#E11D48")), ui.NewSignal(s.Hex("#FDF2F8"))
+		// The well goes at the top, leaving room for its picker below it.
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Grow: 1, Gap: 24, Align: s.Start}).Children(func() {
+			ui.ColorPicker(background).Label("Background")
+			ui.Column().Style(ui.Style{Gap: 12, Align: s.Start}).Children(func() {
+				ui.Field("Tint", func() { ui.ColorWell(tint) })
+				ui.Column().Style(func() ui.Style {
+					return ui.Style{Width: 180, Padding: s.Pad(16), Gap: 4, Radius: 10, Background: background.Get(),
+						BorderWidth: 1, BorderColor: s.Palette.Border}
+				}).Children(func() {
+					ui.Text("Hello").Style(func() ui.Style { return ui.Style{FontSize: 20, FontWeight: s.Bold, TextColor: tint.Get()} })
+					ui.Text("Tint on background").Style(func() ui.Style { return ui.Style{FontSize: 12, TextColor: tint.Get()} })
+				})
+				status(func() string { return datesHex(tint.Get()) + " on " + datesHex(background.Get()) })
+			})
+		})
+	})
+}
+
+// datesHex is a color in hex, as the color picker shows it.
+func datesHex(c s.Color) string {
+	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }

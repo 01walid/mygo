@@ -53,6 +53,7 @@ const (
 	RoleNavigation = platform.RoleNavigation
 	RoleMeter      = platform.RoleMeter
 	RoleStepper    = platform.RoleStepper
+	RoleColorWell  = platform.RoleColorWell
 	// RoleDeletion and RoleInsertion hold content removed from or added
 	// to a document, as a diff's lines or a price struck out.
 	RoleDeletion  = platform.RoleDeletion
