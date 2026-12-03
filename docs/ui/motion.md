@@ -159,13 +159,151 @@ ui.Textf("%d", count).
 Content transitions run purely in paint frames. Under Reduce Motion,
 numeric transitions fall back to a crossfade.
 
-## Custom frame-by-frame motion
+## Animated values
 
-For continuous animations such as spinners or charts, drive them from
-`Element.Draw` using `p.Now()`, `p.AnimationFrame()` and
-`p.ReduceMotion()` (see [Drawing](drawing.md#visible-area-states-and-frame-by-frame-animation)),
-or step signals on the window clock with `c.After` (see
-[Views](views.md#the-windows-services)).
+A transition animates what a style says. For a number a style cannot
+say, such as a value a `Draw` paints with, a number a text shows, or a
+pose a drag hands on to a spring, use an animated value: a `*ui.Animated`
+moves to its targets on the window's frames, and whatever reads it with
+`Get` (a style binding, `ui.Text`, a memo) follows it frame by frame.
+Each frame runs only the bindings that read it, and the window asks for
+frames only while one moves:
+
+```go
+x := ui.NewAnimated(0, ui.Snappy)
+ui.Box().Style(func() ui.Style {
+	return ui.Style{Width: 40, Height: 40, Background: s.Palette.Accent, Pose: s.Pose{X: x.Get()}}
+})
+ui.Button("Move").OnClick(func() { x.Set(200) })
+```
+
+- `ui.NewAnimated(v, animation)` starts at `v`. `Set(target)` heads to
+  `target` with that animation, and `Animate(target, animation)` heads
+  there with another one. A spring retargeted mid-flight keeps its
+  velocity, even from a curve.
+- `ui.AnimateTo(target, animation)` follows a function of signals,
+  heading to each new value it returns. `ui.Spring(target, options...)`
+  is `AnimateTo` with a spring:
+
+  ```go
+  open := ui.NewSignal(false)
+  height := ui.AnimateTo(func() float32 {
+  	if open.Get() {
+  		return 240
+  	}
+  	return 0
+  }, ui.Smooth)
+  ```
+
+- `Get` reads the value (tracked), `Peek` reads it untracked, and
+  `Textf("%.0f", x)` shows it. `Target` is where it is heading,
+  `Velocity` how fast it goes in units per second, and `Settled`
+  (tracked) whether it rests. To act once a value arrives, watch
+  `Settled`: `ui.Watch(x.Settled, func(rest, _ bool) { ... })`.
+- `Jump(v)` moves it at once, as a drag does. Jumps close together give
+  it the velocity a spring starts from after them. You can also set
+  that velocity directly with `SpringOptions.Velocity`.
+- `Stop` stops it where it is.
+- `ui.Project(value, velocity)` is where a fling would carry a value as
+  iOS's scroll views decelerate, and is useful for choosing a spring's
+  target. `ui.Rubberband(value, lo, hi, dimension)` holds a dragged value
+  within its bounds the way iOS holds content dragged past its edges.
+
+An animated value belongs to the window whose view, handler or effect
+makes it. It stops for good when the component, branch or row that made
+it goes.
+
+### Keyframes and loops
+
+`ui.Keyframes(frames, options...)` plays a sequence of `ui.Keyframe`s
+(`At`, `Value`, and the `Ease` of the segment arriving there), from the
+first frame's value, and holds the last. `Play(frames, options...)`
+plays it again, or plays other frames, from where it shows.
+`ui.KeyframeOptions` takes `Repeat` (`ui.RepeatForever` for ever),
+`Alternate`, `Delay` and `RepeatDelay`:
+
+```go
+pulse := ui.Keyframes([]ui.Keyframe{
+	{At: 0, Value: 1},
+	{At: 150 * time.Millisecond, Value: 1.2, Ease: ui.EaseOut},
+	{At: 400 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+})
+```
+
+`ui.Loop(period, ease)` goes from 0 to 1 over and over, for as long as
+its component lasts. A spinner turns by `360 * spin.Get()` degrees with
+`spin := ui.Loop(time.Second, ui.Linear)`.
+
+### Timelines
+
+A `*ui.Timeline` places tweens on one playhead, so that they play as a
+choreography: one after the other, together, at times, or at labels.
+`Tween` returns a memo of the tween's value at the playhead, which
+bindings read:
+
+```go
+tl := ui.NewTimeline(ui.TimelineOptions{})
+x := tl.Tween(ui.Tween{From: 0, To: 200, Duration: 400 * time.Millisecond, Ease: ui.EaseOut})
+fade := tl.Tween(ui.Tween{From: 0, To: 1, Duration: 200 * time.Millisecond}, ui.WithPrevious(100*time.Millisecond))
+tl.Label("settled")
+y := tl.Tween(ui.Tween{From: 0, To: -20, Duration: 300 * time.Millisecond}, ui.AtLabel("settled", 0))
+
+ui.Box().Style(func() ui.Style {
+	return ui.Style{Opacity: s.Frac(fade.Get()), Pose: s.Pose{X: x.Get(), Y: y.Get()}}
+})
+```
+
+- Placements: a tween starts after the one before it by default.
+  `ui.AfterPrevious(offset)` and `ui.WithPrevious(offset)` place it after
+  or with the one before, `ui.AtTime(t)` at a time, and
+  `ui.AtLabel(name, offset)` at a label that `Label` placed.
+- `ui.TimelineOptions` takes `Repeat`, `Alternate`, `Delay`,
+  `RepeatDelay` and `Paused` (do not play at once).
+- Methods: `Play`, `Pause`, `Restart`, `Reverse`, `Seek(d)` and
+  `SeekProgress(p)` control the playhead. `Time`, `Progress` and
+  `Settled` are tracked reads, and `Duration` and `Playing` are not.
+
+Under Reduce Motion, animated values go to their targets at once,
+keyframes and timelines end at their last values, and loops rest at 1.
+For values that move nothing on screen, such as an opacity, set
+`Animation.NonMotion`, `KeyframeOptions.NonMotion` or
+`TimelineOptions.NonMotion` to keep them animating.
+
+## Frame loops
+
+`ui.OnFrame(fn)` runs `fn` once a frame, paced by the display, for
+simulations, games and drawings that move on their own. `fn` gets a
+`ui.Frame` with the frame's time (`Now`) and the time since it last ran
+(`Delta`), and returns whether to keep running. What it sets shows in the
+same frame. The window asks for frames only while a loop runs:
+
+```go
+var dial ui.Element
+angle := 0.0
+spin := ui.OnFrame(func(f ui.Frame) bool {
+	angle += 90 * f.Delta.Seconds()
+	dial.Repaint()
+	return true
+})
+dial = ui.Box().Style(ui.Style{Width: 80, Height: 80}).Draw(func(p *ui.Painter, r ui.Rect) {
+	// paint at angle
+})
+ui.Button("Stop").OnClick(spin.Stop)
+```
+
+The returned `*ui.FrameLoop` has `Start`, `Stop` and `Running`, and goes
+with the component that made it. All of a window's loops run in one batch
+before the frame's transitions, so a binding that reads what several
+loops set runs once a frame. A loop that only repaints a `Draw` runs no
+binding and lays nothing out.
+
+For a single drawing that moves with time, `Element.Draw` can also pace
+itself with `p.Now()`, `p.AnimationFrame()` and `p.ReduceMotion()` (see
+[Drawing](drawing.md#visible-area-states-and-frame-by-frame-animation)).
+For work at a slower pace, the window's timers (`c.After`, see
+[Views](views.md#the-windows-services)) repaint only when due.
+`examples/blackhole` and `examples/confetti` move on frame loops;
+`examples/wind` paces itself with timers.
 
 ## Less motion, out-of-sight windows and testing
 
@@ -184,14 +322,14 @@ than frame counts, and keep polling or background work in goroutines
 rather than `Draw`.
 
 In tests on `ui.Tester`, advance the clock with `t.Advance(d)`, inspect
-`t.Animating()` and `t.FrameRequested()`, and toggle reduced motion with
-`t.SetReduceMotion(true)`.
+`t.Animating()` (true while a transition, an animated value, a timeline
+or a frame loop moves) and `t.FrameRequested()`, and toggle reduced
+motion with `t.SetReduceMotion(true)`. A `ui.Recorder` runs frame loops
+at the video's times.
 
 ## Not yet in 1.0
 
-`AnimateTo`, `Animate`, `AnimateWith`, `AnimateColor`, `Spring`, `Jump`,
-`Velocity`, `Settled`, `Arrived`, `Loop`, `Keyframes`, `Timeline`,
-`Draggable`, `Project`, `Rubberband`, `InView`/`InViewMargin`/`InViewAmount`,
+`AnimateColor`, `Draggable`, `InView`/`InViewMargin`/`InViewAmount`,
 animated `ScrollTo`, `ContentTransition.Morph` and icon/image content
 transitions, shared elements (`Match`/`Fly`), `DisableAnimations`,
 `Oklab` color mixing in transitions, and `Collapse`/`Blur` in `Enter`/`Exit`
