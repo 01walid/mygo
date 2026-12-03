@@ -1263,7 +1263,7 @@ func (ch *choice[K]) typeAhead(k KeyEvent, cur int, in bool) bool {
 	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 {
 		return false
 	}
-	now := ch.e.now.UnixMilli()
+	now := ch.e.clock().UnixMilli()
 	if now-ch.typedAt > 1000 {
 		ch.typed = ""
 	}
