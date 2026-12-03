@@ -346,6 +346,9 @@ func (p *popupBase) key(k KeyEvent) bool {
 	p.sort()
 	at := p.at()
 	to := nodeID(0)
+	if k.Key == KeyLeft || k.Key == KeyRight {
+		k.Key = e.lineKey(p.panel, k.Key)
+	}
 	switch k.Key {
 	case KeyDown:
 		if to = p.step(at, 1); to == 0 && at < 0 {
@@ -364,7 +367,8 @@ func (p *popupBase) key(k KeyEvent) bool {
 		p.closeAll()
 		return true
 	case KeyRight, KeyEnter, KeySpace:
-		// An item opening a submenu opens it, on its first item.
+		// An item opening a submenu opens it, on its first item: right to
+		// left, Left does, as the submenu opens on the left.
 		if at >= 0 && p.items[at].sub != nil && k.Mods == 0 {
 			p.openSub(p.items[at].sub, true)
 			return true

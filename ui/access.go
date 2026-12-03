@@ -421,13 +421,18 @@ func namedByContent(r platform.AccessRole) bool {
 // technology: a role, a name, a text or the focus.
 func (e *engine) says(id nodeID) bool {
 	n := e.n(id)
-	if n.kind == kindText || n.flags&(flagFocusable|flagClickable) != 0 {
+	if n.kind == kindText {
+		// A text is what it reads, whatever its role.
 		return true
 	}
 	x := e.ext[id]
 	if x != nil && x.role == RoleNone {
-		// Left out, but where it takes the focus.
+		// Left out, clickable too, but where it takes the focus, as
+		// ARIA has it.
 		return n.flags&flagFocusable != 0
+	}
+	if n.flags&(flagFocusable|flagClickable) != 0 {
+		return true
 	}
 	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
 }

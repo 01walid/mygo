@@ -100,14 +100,15 @@ func Switch(on *Signal[bool], label string) Element {
 		// ms, painted as one: on at the end, the left right to left, as
 		// UISwitch mirrors.
 		track := c.add(kindBox).baseStyle(Style{Width: 36, Height: 20, NoShrink: true})
-		rtl := c.Direction() == RightToLeft
+		e, tid := c.e, track.id
 		k := newTween(b2f(on.Peek()))
 		track.Draw(func(p *Painter, r Rect) {
 			t := p.Theme()
 			pos := k.at(p, 140*time.Millisecond)
 			off := t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.15)
 			p.Fill(r, off.Mix(t.Resolve(t.Accent), pos), r.H/2)
-			if rtl {
+			if e.rtlAt(tid) {
+				// The direction where it is, as it changes.
 				pos = 1 - pos
 			}
 			const in = 2
@@ -230,14 +231,16 @@ func ProgressBar[V FloatValue](value V) Element {
 			x.now = -1 // of unknown length
 		}
 		el.Repaint()
+		e.mark(id, dirtyAccess)
 	})
 	return el
 }
 
 // Divider returns a thin line between parts of a view, across its
-// parent's direction.
+// parent's direction, which assistive technology reads as a separator.
 func Divider() Element {
-	return here().add(kindBox).baseStyle(Style{MinHeight: 1, MinWidth: 1, Background: style.Palette.Border, AlignSelf: style.Stretch})
+	return here().add(kindBox).baseStyle(Style{MinHeight: 1, MinWidth: 1, Background: style.Palette.Border, AlignSelf: style.Stretch}).
+		Role(RoleSeparator)
 }
 
 // ScrollView returns an element that scrolls its children vertically.

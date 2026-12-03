@@ -120,7 +120,8 @@ func Toolbar(fn func()) Element {
 			return false
 		}
 		to := at
-		switch k.Key {
+		// Right to left, Left goes on.
+		switch e.lineKey(id, k.Key) {
 		case KeyRight:
 			to = min(at+1, len(items)-1)
 		case KeyLeft:

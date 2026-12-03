@@ -100,7 +100,7 @@ func (e *engine) groupMembers(g nodeID) []nodeID {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
+		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 || e.style(id).Invisible {
 			return
 		}
 		if x := e.ext[id]; x != nil && x.ignore {
