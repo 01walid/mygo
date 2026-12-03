@@ -2135,21 +2135,27 @@ func shiftedText(k ui.Key, unshifted rune) string {
 
 // thumb returns the top and the height of the scroll bar's thumb, in a
 // view h DIPs high, for the scrollback sb.
+// It is barInset from each end, as a scroll container's.
 func thumb(sb vt.Scrollbar, h float32) (y, th float32) {
 	if sb.Total <= sb.Len || h <= 0 {
 		return 0, h
 	}
-	th = min(max(h*float32(sb.Len)/float32(sb.Total), 24), h)
-	y = (h - th) * float32(sb.Offset) / float32(sb.Total-sb.Len)
+	inner := max(h-2*barInset, 0)
+	th = min(max(inner*float32(sb.Len)/float32(sb.Total), 24), inner)
+	y = barInset + (inner-th)*float32(sb.Offset)/float32(sb.Total-sb.Len)
 	return y, th
 }
+
+// barInset is how far the thumb keeps from the ends of the view.
+const barInset = 2
 
 // offsetAt returns the offset of the scrollback whose thumb's top is at
 // top, in a view h DIPs high.
 func offsetAt(sb vt.Scrollbar, h, top float32) float32 {
 	_, th := thumb(sb, h)
-	if h <= th {
+	travel := h - 2*barInset - th
+	if travel <= 0 {
 		return 0
 	}
-	return min(max(top/(h-th), 0), 1) * float32(sb.Total-sb.Len)
+	return min(max((top-barInset)/travel, 0), 1) * float32(sb.Total-sb.Len)
 }

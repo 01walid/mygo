@@ -959,11 +959,15 @@ func (v *view) drawScrollbar(p *ui.Painter, r ui.Rect) {
 		return
 	}
 	y, h := thumb(sb, r.H)
-	w, alpha := float32(6), float32(0.35)
-	if v.barHover || v.barHeld {
-		w, alpha = 8, 0.5
+	// A thumb 6 wide amid the strip, in the theme's thumb's alpha, 2
+	// wider toward the text while it is dragged.
+	const w = 6
+	x, bw, radius := r.X+r.W-(scrollbarStrip+w)/2, float32(w), float32(w/2)
+	if v.barHeld {
+		x, bw, radius = x-2, bw+2, radius+1
 	}
-	p.Fill(ui.Rect{X: r.X + r.W - w - 2, Y: r.Y + y, W: w, H: h}, color(v.colors.Foreground).Alpha(alpha), w/2)
+	alpha := float32(p.Theme().Resolve(p.Theme().Scrollbar).A) / 255
+	p.Fill(ui.Rect{X: x, Y: r.Y + y, W: bw, H: h}, color(v.colors.Foreground).Alpha(alpha), radius)
 }
 
 // lru caches shaped text.
