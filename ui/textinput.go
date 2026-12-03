@@ -255,10 +255,11 @@ func (t *TextInputElement) AutoComplete(kind AutoComplete) *TextInputElement {
 
 // setPlaceholder shows s in the empty input, and names it.
 func (ed *textEdit) setPlaceholder(s string) {
-	ed.placeholder = s
+	// The name the last placeholder gave, not one the app gave, follows.
 	if x := ed.e.x(ed.id); x.label == "" || x.label == ed.placeholder {
 		x.label = s
 	}
+	ed.placeholder = s
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
 }
 
@@ -266,6 +267,6 @@ func (ed *textEdit) setPlaceholder(s string) {
 func (ed *textEdit) setReadOnly[V BoolValue](v V) {
 	bindBool(v, func(on bool) {
 		ed.readOnly = on
-		ed.e.mark(ed.id, dirtyPaint)
+		ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
 	})
 }

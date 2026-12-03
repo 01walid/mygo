@@ -188,7 +188,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 	v, el := newVirtual(c, key, style)
 	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
 	if reflect.TypeFor[T]().Comparable() {
-		v.same = func(a, b T) bool { return any(a) == any(b) }
+		v.same = sameItem[T]()
 	}
 	v.at = func(i int) T { return l.items[i] }
 	l.ch = &choice[K]{

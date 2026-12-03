@@ -92,10 +92,11 @@ func SwitchBase(on *Signal[bool]) Element {
 
 // SliderBase returns a slider without a look, setting value between lo
 // and hi: a press or a drag on it sets the value at the pointer, across
-// its width; while it has the focus, the arrows move it by a twentieth of
-// the range, Page Up and Page Down by a fifth, Home and End to the ends;
-// and assistive technology sees a slider of its range and value, which it
-// can set and step. Draw it from value, as with Draw:
+// its width from its start (its right, right to left); while it has the
+// focus, the arrows move it by a twentieth of the range (Left lowering
+// it, but right to left), Page Up and Page Down by a fifth, Home and End
+// to the ends; and assistive technology sees a slider of its range and
+// value, which it can set and step. Draw it from value, as with Draw:
 //
 //	sl := ui.SliderBase(volume, 0, 1).Style(ui.Style{Height: 20, Width: 160})
 //	sl.Draw(func(p *ui.Painter, r ui.Rect) { app.drawTrack(p, r, volume.Peek()) })
@@ -110,14 +111,22 @@ func SliderBase(value *Signal[float64], lo, hi float64) Element {
 		value.Set(lo + f*(hi-lo))
 	}
 	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind == PointerPress || ev.Kind == PointerMove {
-			set(ev.X, e.n(id).w)
+		if (ev.Kind == PointerPress || ev.Kind == PointerMove) && ev.Button == 0 {
+			x, w := ev.X, e.n(id).w
+			if e.rtlAt(id) {
+				// Right to left, it runs from the right.
+				x = w - x
+			}
+			set(x, w)
 		}
 	})
 	el.OnKey(func(k KeyEvent) bool {
+		if k.Mods != 0 {
+			return false
+		}
 		step := (hi - lo) / 20
 		v := value.Peek()
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyLeft, KeyDown:
 			v -= step
 		case KeyRight, KeyUp:

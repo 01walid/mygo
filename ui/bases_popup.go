@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -16,9 +17,13 @@ type popupBase struct {
 	e    *engine
 	open *Signal[bool]
 	l    layer
-	// items are those of the popup showing, as made, and what choosing
-	// each does besides its OnClick.
-	items []popupItem
+	// items are those of the popup showing, in their order, and what
+	// choosing each does besides its OnClick; unsorted says one was made
+	// after the popup opened, as a Show's, to put in its place. panel is
+	// the popup's panel once made, while it shows.
+	items    []popupItem
+	unsorted bool
+	panel    nodeID
 	// start is the item the focus goes to as the popup opens: 1 for the
 	// first, -1 for the last, 0 for the chosen one (chosen) or none.
 	start  int
@@ -108,36 +113,18 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 	}
 	e := p.e
 	p.c.showLayer(p.open.Get, &p.l, func(panel Element) {
-		p.items = p.items[:0]
+		p.items, p.unsorted = p.items[:0], false
 		p.typed, p.rest, p.last = "", e.pointer, e.pointer
 		panel.Role(role).Focusable().OnKey(p.key)
 		fn(panel)
+		p.panel = panel.id
 		OnCleanup(func() {
 			p.stopAim()
+			p.panel = 0
 			if p.parent != nil && p.parent.sub == p {
 				p.parent.sub = nil
 			}
 		})
-		// Choosing an item closes the popup, and the menus it opened
-		// from, then does what it does; an item opening a submenu opens
-		// it.
-		for _, it := range p.items {
-			x := e.x(it.id)
-			if sub := it.sub; sub != nil {
-				x.onClick = func() { p.openSub(sub, e.focusVisible) }
-				continue
-			}
-			then, choose := x.onClick, it.choose
-			x.onClick = func() {
-				p.closeAll()
-				if choose != nil {
-					choose()
-				}
-				if then != nil {
-					then()
-				}
-			}
-		}
 		to := nodeID(0)
 		if p.chosen != nil {
 			for _, it := range p.items {
@@ -253,20 +240,78 @@ func (p *popupBase) stopAim() {
 
 // item makes an item of the popup, of role: the pointer moving onto it
 // and the keys give it the focus, and choosing it closes the popup and
-// runs choose, then its OnClick.
+// runs choose, then its OnClick; an item opening a submenu opens it. It
+// may be made as the popup opens or after, as a Show or a For in it
+// makes it, and leaves the popup's items as it goes.
 func (p *popupBase) item(role AccessRole, choose func()) Element {
 	c := here()
 	el := c.add(kindBox).Focusable().Role(role).OnClick(func() {})
 	id := el.id
 	e := p.e
-	at := len(p.items)
+	if p.panel != 0 {
+		// Made after the popup opened: its place among the others is
+		// found as the keys next move.
+		p.unsorted = true
+	}
 	p.items = append(p.items, popupItem{id: id, choose: choose})
+	OnCleanup(func() {
+		if i := p.indexOf(id); i >= 0 {
+			p.items = append(p.items[:i], p.items[i+1:]...)
+		}
+	})
+	// What choosing it does, before its OnClick (engine.click).
+	e.x(id).choose = func() {
+		i := p.indexOf(id)
+		if i < 0 {
+			return
+		}
+		if sub := p.items[i].sub; sub != nil {
+			p.openSub(sub, e.focusVisible)
+			return
+		}
+		choose := p.items[i].choose
+		p.closeAll()
+		if choose != nil {
+			choose()
+		}
+	}
 	el.OnHover(func(in bool) {
-		if in && e.n(id).flags&flagDisabled == 0 && e.pointer != p.rest && at < len(p.items) && p.items[at].id == id {
-			p.hovered(p.items[at])
+		if i := p.indexOf(id); in && i >= 0 && e.n(id).flags&flagDisabled == 0 && e.pointer != p.rest {
+			p.hovered(p.items[i])
 		}
 	})
 	return el
+}
+
+// indexOf returns the place of the item id among the popup's items, -1
+// for none.
+func (p *popupBase) indexOf(id nodeID) int {
+	for i, it := range p.items {
+		if it.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// sort puts the items made after the others in their places, in the
+// order the popup shows them.
+func (p *popupBase) sort() {
+	if !p.unsorted || p.panel == 0 {
+		return
+	}
+	p.unsorted = false
+	e := p.e
+	at := map[nodeID]int{}
+	var walk func(id nodeID)
+	walk = func(id nodeID) {
+		at[id] = len(at)
+		for c := e.n(id).first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+	}
+	walk(p.panel)
+	slices.SortStableFunc(p.items, func(a, b popupItem) int { return at[a.id] - at[b.id] })
 }
 
 // step returns the item after the one at i by dir, past those disabled,
@@ -298,8 +343,12 @@ func (p *popupBase) key(k KeyEvent) bool {
 		return false
 	}
 	e := p.e
+	p.sort()
 	at := p.at()
 	to := nodeID(0)
+	if k.Key == KeyLeft || k.Key == KeyRight {
+		k.Key = e.lineKey(p.panel, k.Key)
+	}
 	switch k.Key {
 	case KeyDown:
 		if to = p.step(at, 1); to == 0 && at < 0 {
@@ -318,7 +367,8 @@ func (p *popupBase) key(k KeyEvent) bool {
 		p.closeAll()
 		return true
 	case KeyRight, KeyEnter, KeySpace:
-		// An item opening a submenu opens it, on its first item.
+		// An item opening a submenu opens it, on its first item: right to
+		// left, Left does, as the submenu opens on the left.
 		if at >= 0 && p.items[at].sub != nil && k.Mods == 0 {
 			p.openSub(p.items[at].sub, true)
 			return true
@@ -527,7 +577,7 @@ func (m *MenuParts) Submenu() *MenuParts {
 	sp.l.flags = layerOutside | layerEscape
 	sp.l.place = Placement{Side: SideRight, Offset: 2}
 	trigger := p.item(RoleMenuItem, nil)
-	p.items[len(p.items)-1].sub = sp
+	p.items[p.indexOf(trigger.id)].sub = sp
 	sp.trigger, sp.l.anchor = trigger.id, trigger.id
 	expands(trigger, sp.open.Get)
 	return &MenuParts{Trigger: trigger, p: sp}

@@ -154,7 +154,9 @@ type choiceBase struct {
 
 func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole) *choiceBase {
 	cb := &choiceBase{c: c, selected: selected, sel: NewSelector[int](selected), itemRole: itemRole}
-	cb.row = c.add(kindBox).Role(role)
+	// One stop of Tab, on the choice, as WAI-ARIA's tabs and radio
+	// groups are: the arrows move among them.
+	cb.row = c.add(kindBox).Role(role).FocusGroup(Horizontal | Vertical)
 	e := c.e
 	cb.row.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {

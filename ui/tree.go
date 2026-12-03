@@ -201,7 +201,22 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 	el.OnClick(func() {
 		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&treeAllMod() != 0)
 	})
+	t.expandable(r)
+	return el
+}
+
+// expandable has row r tell assistive technology whether its item is
+// expanded, which it may expand and collapse: a tree's row with an arrow,
+// or any of TreeBase's, whose row draws its own.
+func (t *treeModel[T, K]) expandable(r *vrow[treeEntry[T], K]) {
+	e := t.c.e
 	id := r.node
+	if !r.item.kids {
+		return
+	}
+	if _, ok := e.x(id).widget.(treeExpander[T, K]); ok {
+		return
+	}
 	e.x(id).widget = treeExpander[T, K]{t, r}
 	Effect(func() {
 		x := e.x(id)
@@ -212,7 +227,6 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 		}
 		e.mark(id, dirtyAccess)
 	})
-	return el
 }
 
 // treeExpander opens and closes a row's item for assistive technology.
@@ -286,6 +300,8 @@ func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
 		return false
 	}
 	all := k.Mods == treeAllMod()
+	// Right to left, Left opens, as the arrow points.
+	k.Key = t.c.e.lineKey(l.id, k.Key)
 	en := l.items[i]
 	open := t.expanded.Peek()
 	k0 := l.ch.key(i)
@@ -364,6 +380,8 @@ func tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) 
 		l.mountRow(r)
 		if look {
 			t.tree.start(r)
+		} else {
+			t.tree.expandable(r)
 		}
 		h := treeRow[T, K]{t.tree, r}
 		row(r.item.item, TreeRow{ListRow{h}, h})

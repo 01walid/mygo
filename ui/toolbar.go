@@ -120,7 +120,8 @@ func Toolbar(fn func()) Element {
 			return false
 		}
 		to := at
-		switch k.Key {
+		// Right to left, Left goes on.
+		switch e.lineKey(id, k.Key) {
 		case KeyRight:
 			to = min(at+1, len(items)-1)
 		case KeyLeft:
@@ -264,6 +265,17 @@ func (tb *toolbar) fit(iw, ih float32) {
 		e.n(c).flags |= flagHidden
 		e.x(c).over = true
 		tb.over = append(tb.over, hid{c, e.n(c).gen})
+		if e.focused != 0 && e.within(e.focused, c) {
+			// The focus goes to the overflow button, which holds the
+			// control now: once laid out, which runs no handler.
+			gen := e.n(more).gen
+			e.beforeLayout = append(e.beforeLayout, func() {
+				if e.alive(more, gen) && e.focused != 0 && !e.shown(e.focused) && e.within(e.focused, tb.id) {
+					e.setFocus(more, e.focusVisible)
+				}
+			})
+			e.wake()
+		}
 	}
 	e.n(more).flags &^= flagHidden
 }

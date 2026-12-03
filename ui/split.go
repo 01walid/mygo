@@ -307,6 +307,10 @@ func (s *splitState) layout() {
 		if s.second {
 			pos = total - gap - pos
 		}
+		if !s.vertical && e.rtlAt(s.box) {
+			// Right to left, the first pane is on the right.
+			pos = total - gap - pos
+		}
 		s.placeGripAt(pos)
 	}
 }
@@ -382,6 +386,9 @@ func (s *splitState) pointer(ev PointerEvent) {
 	along := ev.Window.X
 	if s.vertical {
 		along = ev.Window.Y
+	}
+	if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
+		return
 	}
 	switch ev.Kind {
 	case PointerPress:

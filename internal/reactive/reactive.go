@@ -350,9 +350,9 @@ func mark(obs *node) {
 		obs.flags |= dirty
 		enqueue(obs)
 	case kindMemo:
-		if obs.flags&dirty != 0 {
-			return
-		}
+		// A memo dirty already and not queued is lazy, or one whose
+		// computation panicked in its turn (an error boundary took it):
+		// with readers, its turn comes again, as an effect's would.
 		obs.flags |= dirty
 		if obs.subs != nil && obs.flags&queued == 0 {
 			// Its turn computes it, and tells its readers only if its

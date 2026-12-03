@@ -19,9 +19,11 @@ type ComboboxParts struct {
 	hi  *Signal[nodeID]
 	sel *Selector[nodeID]
 	// items are the options showing, and the value each chooses; count
-	// is how many, for the highlight to follow them as they come and go.
-	items map[nodeID]string
-	count *Signal[int]
+	// is how many, and changes counts their coming and going, for the
+	// highlight to follow them: as many others as went may come at once.
+	items   map[nodeID]string
+	count   *Signal[int]
+	changes *Signal[int]
 	// first highlights the first option as the user types, for Enter to
 	// choose (Combobox's); start is where the highlight goes as the
 	// options next show: 1 the first, -1 the last, 0 none.
@@ -79,6 +81,7 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 	cb := &ComboboxParts{
 		Input: in, c: c, e: e, text: text, open: NewSignal(false), typed: NewSignal(false),
 		hi: NewSignal[nodeID](0), items: map[nodeID]string{}, count: NewSignal(0),
+		changes: NewSignal(0),
 	}
 	cb.sel = NewSelector[nodeID](cb.hi)
 	cb.l = layer{flags: layerOutside | layerEscape | layerKeepFocus, place: Placement{Offset: 4}, dismiss: cb.Close}
@@ -110,7 +113,7 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 		}
 	})
 	// The highlight follows the options as they come and go.
-	Watch(cb.count.Get, func(int, int) {
+	Watch(cb.changes.Get, func(int, int) {
 		if cb.start != 0 {
 			cb.highlight(cb.start)
 		} else if h := cb.hi.Peek(); h != 0 {
@@ -198,9 +201,11 @@ func (cb *ComboboxParts) Item(value string) Element {
 	e.x(id).keepFocus = true
 	cb.items[id] = value
 	cb.count.Set(len(cb.items))
+	cb.changes.Set(cb.changes.Peek() + 1)
 	OnCleanup(func() {
 		delete(cb.items, id)
 		cb.count.Set(len(cb.items))
+		cb.changes.Set(cb.changes.Peek() + 1)
 	})
 	el.Checked(func() bool { return cb.sel.Is(id) })
 	el.OnHover(func(in bool) {
@@ -387,8 +392,8 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 		cb.e.reveal(ids[at])
 		return true
 	case KeyEnter:
-		if h := cb.hi.Peek(); open && h != 0 {
-			cb.e.activate(h)
+		if _, ok := cb.items[cb.hi.Peek()]; open && ok {
+			cb.e.activate(cb.hi.Peek())
 			return true
 		}
 	case KeyEscape:

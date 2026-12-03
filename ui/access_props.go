@@ -179,9 +179,8 @@ func (el Element) state(state platform.AccessStates, on bool) Element {
 // stateBound tells state while v says, following it.
 func stateBound[V BoolValue](el Element, state platform.AccessStates, v V) Element {
 	if id := el.node(); id != 0 {
-		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				el.state(state, on)
 			}
 		})
@@ -212,7 +211,7 @@ func (el Element) Busy[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved != 0 {
+			if el.node() == 0 {
 				return
 			}
 			el.state(platform.AccessBusy, on)
@@ -284,9 +283,8 @@ func (el Element) Orientation(o Orientation) Element {
 // a string, or a function, signal or memo giving one, which it follows.
 func (el Element) Value[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
-		e := el.c.e
 		bindString(v, func(s string) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				el.prop(func(a *accessProps) { a.value, a.has = s, a.has|propValue })
 			}
 		})
@@ -303,9 +301,8 @@ func (el Element) Value[V StringValue](v V) Element {
 //	ui.Box().Style(gauge).Draw(drawGauge).Role(ui.RoleMeter).Label("Battery").Range(0, 100, level)
 func (el Element) Range[V FloatValue](lo, hi float64, now V) Element {
 	if id := el.node(); id != 0 {
-		e := el.c.e
 		bindFloat(now, func(v float64) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				el.prop(func(a *accessProps) { a.min, a.max, a.now, a.has = lo, hi, v, a.has|propRange })
 			}
 		})

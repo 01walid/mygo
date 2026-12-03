@@ -122,6 +122,23 @@ type forRow[T any] struct {
 	item  T
 }
 
+// sameItem returns how For and lists tell an item unchanged: with ==
+// where T compares, else never. Where T holds an interface, its value may
+// not compare (a slice in an any): that item counts as changed.
+func sameItem[T any]() func(a, b T) bool {
+	if !reflect.TypeFor[T]().Comparable() {
+		return func(a, b T) bool { return false }
+	}
+	return func(a, b T) (eq bool) {
+		defer func() {
+			if recover() != nil {
+				eq = false
+			}
+		}()
+		return any(a) == any(b)
+	}
+}
+
 // For makes a row of elements for each item, with row, keyed by key: when
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
@@ -136,8 +153,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	// leaving are the rows whose keys went, on their way out: one comes
 	// back, from where it is, if its key does.
 	var leaving map[K]*forRow[T]
-	comparable := reflect.TypeFor[T]().Comparable()
-	same := func(a, b T) bool { return comparable && any(a) == any(b) }
+	same := sameItem[T]()
 	reactive.OnCleanup(func() {
 		for _, r := range rows {
 			r.owner.Dispose()

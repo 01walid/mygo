@@ -124,65 +124,102 @@ func handleError(o *Owner, err any) bool {
 
 // Run runs fn with o as the current owner, and without tracking: what fn
 // makes belongs to o, and what it reads subscribes nothing. What fn makes
-// with a disposed o is disposed at once.
+// with a disposed o is disposed at once. fn is a component's body, even
+// made by a watch's apply or in Untrack: a read there is reported
+// (UntrackedRead), as it would never update.
 func (o *Owner) Run(fn func()) {
-	prevObs, prevOwner, prevNode := rt.observer, rt.owner, rt.ownerNode
-	rt.observer, rt.owner, rt.ownerNode = nil, o, nil
-	defer func() { rt.observer, rt.owner, rt.ownerNode = prevObs, prevOwner, prevNode }()
+	prevObs, prevOwner, prevNode, prevUntracked := rt.observer, rt.owner, rt.ownerNode, rt.untracked
+	rt.observer, rt.owner, rt.ownerNode, rt.untracked = nil, o, nil, false
+	defer func() {
+		rt.observer, rt.owner, rt.ownerNode, rt.untracked = prevObs, prevOwner, prevNode, prevUntracked
+	}()
 	fn()
 }
 
+// EnterBody marks what runs from now as a component's body, which makes
+// elements once: a read there is reported (UntrackedRead) even where
+// Untrack or a watch's apply runs it, as a Show's branch is made. It
+// returns what ExitBody puts back.
+func EnterBody() (prev bool) {
+	prev, rt.untracked = rt.untracked, false
+	return prev
+}
+
+// ExitBody ends what EnterBody began.
+func ExitBody(prev bool) { rt.untracked = prev }
+
 // Dispose disposes what o owns and runs its cleanups. It is safe to call
-// more than once.
+// more than once. A cleanup that panics, of o or of what it owns, keeps
+// nothing else from going: the first panic goes on once all has.
 func (o *Owner) Dispose() {
 	if o.disposed {
 		return
 	}
+	defer func() {
+		o.disposed = true
+		if p := o.parent; p != nil && !p.disposing {
+			p.dead++
+		}
+	}()
 	o.disposeOwned()
-	o.disposed = true
-	if p := o.parent; p != nil && !p.disposing {
-		p.dead++
-	}
 }
 
 // disposeOwned disposes what o owns and runs its cleanups, keeping o.
-// A cleanup that panics does not keep the others from running; the
-// first panic goes on once they have.
+// They run untracked, belonging to no owner, whatever runs as o goes. A
+// cleanup that panics does not keep the others from running, nor what o
+// owns from going; the first panic goes on once they have.
 func (o *Owner) disposeOwned() {
+	if len(o.owned) == 0 && len(o.cleanups) == 0 {
+		return
+	}
 	o.disposing = true
-	defer func() { o.disposing = false }()
+	prevObs, prevOwner, prevNode, prevUntracked := rt.observer, rt.owner, rt.ownerNode, rt.untracked
+	rt.observer, rt.owner, rt.ownerNode, rt.untracked = nil, nil, nil, true
+	defer func() {
+		o.disposing = false
+		rt.observer, rt.owner, rt.ownerNode, rt.untracked = prevObs, prevOwner, prevNode, prevUntracked
+	}()
+	var first any
 	for i := len(o.owned) - 1; i >= 0; i-- {
-		t := o.owned[i]
-		if t.owner != nil {
-			t.owner.Dispose()
-		} else {
-			disposeNode(t.n)
-		}
+		o.owned[i].dispose(&first)
 	}
 	clear(o.owned)
 	o.owned, o.dead = o.owned[:0], 0
-	if len(o.cleanups) == 0 {
-		return
-	}
-	cleanups := o.cleanups
-	o.cleanups = nil
-	var first any
-	for i := len(cleanups) - 1; i >= 0; i-- {
-		func() {
-			defer func() {
-				if r := recover(); r != nil && first == nil {
-					first = r
-				}
-			}()
-			cleanups[i]()
-		}()
-	}
-	clear(cleanups)
-	if o.cleanups == nil {
-		o.cleanups = cleanups[:0]
+	if len(o.cleanups) > 0 {
+		cleanups := o.cleanups
+		o.cleanups = nil
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			runCleanup(cleanups[i], &first)
+		}
+		clear(cleanups)
+		if o.cleanups == nil {
+			o.cleanups = cleanups[:0]
+		}
 	}
 	if first != nil {
 		panic(first)
+	}
+}
+
+// dispose disposes t, keeping in first the first panic of a cleanup.
+func (t ownedThing) dispose(first *any) {
+	defer recoverInto(first)
+	if t.owner != nil {
+		t.owner.Dispose()
+	} else {
+		disposeNode(t.n)
+	}
+}
+
+// runCleanup runs fn, keeping in first the first panic.
+func runCleanup(fn func(), first *any) {
+	defer recoverInto(first)
+	fn()
+}
+
+func recoverInto(first *any) {
+	if r := recover(); r != nil && *first == nil {
+		*first = r
 	}
 }
 

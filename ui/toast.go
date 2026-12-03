@@ -87,8 +87,9 @@ type toaster struct {
 	list *Signal[[]*toastEntry]
 	l    layer
 	made int
-	// paused says the pointer or the focus is in the toasts.
-	hover, focus bool
+	// hover says the pointer is in the toasts, which stops their time,
+	// as the focus in one of them does (toastEntry.focused).
+	hover bool
 	// viewport and toast make the toasts' look (ToastViewportBase), nil
 	// for the theme's.
 	viewport func(v Element)
@@ -101,6 +102,8 @@ type toastEntry struct {
 	left   time.Duration
 	since  time.Time
 	cancel func()
+	// focused says the focus is on one of its buttons.
+	focused bool
 }
 
 func (c *Context) toaster() *toaster {
@@ -213,8 +216,9 @@ func (t ToastParts) Dismiss() { t.ts.close(t.en) }
 // button makes a button of the toast, whose focus stops its time.
 func (t ToastParts) button() Element {
 	ts := t.ts
+	en := t.en
 	return ButtonBase().OnFocus(func(in bool) {
-		ts.focus = in
+		en.focused = in
 		ts.timers()
 	})
 }
@@ -262,7 +266,7 @@ func (ts *toaster) row(t *toastEntry) {
 				}
 			})
 			b.OnFocus(func(in bool) {
-				ts.focus = in
+				t.focused = in
 				ts.timers()
 			})
 			b.OnKey(func(k KeyEvent) bool {
@@ -312,9 +316,6 @@ func (ts *toaster) close(en *toastEntry) {
 		en.cancel()
 		en.cancel = nil
 	}
-	if ts.focus && ts.c.e.focused != 0 && ts.c.e.within(ts.c.e.focused, ts.l.root) {
-		ts.focus = false
-	}
 	ts.list.Set(slices.Delete(slices.Clone(list), i, i+1))
 	if en.OnClose != nil {
 		en.OnClose()
@@ -327,8 +328,11 @@ func (ts *toaster) close(en *toastEntry) {
 func (ts *toaster) timers() {
 	e := ts.c.e
 	now := e.clock()
-	paused := ts.hover || ts.focus
-	for _, en := range ts.list.Peek() {
+	list := ts.list.Peek()
+	// The focus in the toast it closed, as it went, no longer counts:
+	// in another, it does.
+	paused := ts.hover || slices.ContainsFunc(list, func(en *toastEntry) bool { return en.focused })
+	for _, en := range list {
 		if en.left < 0 {
 			continue
 		}
@@ -336,7 +340,8 @@ func (ts *toaster) timers() {
 		case paused && en.cancel != nil:
 			en.cancel()
 			en.cancel = nil
-			en.left -= now.Sub(en.since)
+			// What was due as it paused is left due, not without end.
+			en.left = max(en.left-now.Sub(en.since), 0)
 		case !paused && en.cancel == nil:
 			en.since = now
 			en.cancel = e.schedule(en.left, func() {

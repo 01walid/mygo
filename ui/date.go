@@ -161,7 +161,8 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 			return false
 		}
 		cur := cursor.Peek()
-		switch k.Key {
+		// Right to left, the days run from the right.
+		switch e.lineKey(grid.id, k.Key) {
 		case KeyLeft:
 			move(cur.AddDate(0, 0, -1))
 		case KeyRight:

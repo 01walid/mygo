@@ -708,7 +708,9 @@ func (e *engine) click(x *nodeExt) {
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the
 // keyboard moved it, which shows its ring.
 func (e *engine) setFocus(id nodeID, keyboard bool) {
-	if id != 0 && (e.n(id).flags&flagDisabled != 0 || e.inert(id)) {
+	// As the web's focus(): none for what a disabled, hidden or inert
+	// element holds.
+	if id != 0 && (e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
 		return
 	}
 	if id == e.focused {

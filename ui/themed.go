@@ -42,7 +42,7 @@ func Themed[V ThemeValue](t V) Element {
 	}
 	e := el.c.e
 	set := func(t *Theme) {
-		if e.n(id).flags&flagRemoved != 0 {
+		if el.node() == 0 {
 			return
 		}
 		x := e.x(id)

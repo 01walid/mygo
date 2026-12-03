@@ -50,11 +50,21 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	} else {
 		e.x(id).widget = sliderStep(step)
 	}
+	// Page Up and Page Down move by a fifth of the range, in steps.
+	pageStep := (hi - lo) / 5
+	if step > 0 {
+		pageStep = max(step, math.Round(pageStep/step)*step)
+	}
 	set := func(v float64) { value.Set(snap(max(lo, min(v, hi)), lo, hi, step)) }
 	el.OnPointer(func(ev PointerEvent) {
+		if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
+			// The primary button's alone, as the system's sliders.
+			return
+		}
 		switch ev.Kind {
 		case PointerPress:
 			held.set(1)
+			el.Repaint()
 		case PointerRelease, PointerCancel:
 			held.set(0)
 			el.Repaint()
@@ -77,6 +87,10 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 			set(value.Peek() - keyStep)
 		case KeyRight, KeyUp:
 			set(value.Peek() + keyStep)
+		case KeyPageDown:
+			set(value.Peek() - pageStep)
+		case KeyPageUp:
+			set(value.Peek() + pageStep)
 		case KeyHome:
 			set(lo)
 		case KeyEnd:
@@ -271,8 +285,10 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		return low.Peek(), hi
 	}
 	set := func(k int, v float64) {
+		// Snapped, then held within the other knob, which a step may
+		// pass.
 		from, to := bounds(k)
-		vals[k].Set(snap(max(from, min(v, to)), lo, hi, step))
+		vals[k].Set(max(from, min(snap(max(lo, min(v, hi)), lo, hi, step), to)))
 	}
 	// dragging is the knob the pointer drags: -1 for none, -2 while it
 	// pressed knobs that meet, until it moves from pressX to pick one.
@@ -336,7 +352,12 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		heldK = dragging
 		el.Repaint()
 	}
-	el.OnPointer(func(ev PointerEvent) { drag(ev.Kind, -1, ev.Window.X) })
+	el.OnPointer(func(ev PointerEvent) {
+		if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
+			return
+		}
+		drag(ev.Kind, -1, ev.Window.X)
+	})
 	el.Children(func() {
 		// The knobs move across a rail as wide as the slider but a knob,
 		// from its start, right to left from its right.
@@ -352,6 +373,9 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 				kid := knob.id
 				e.x(kid).widget = rangeKnob{e: e, group: id, step: keyStep}
 				knob.OnPointer(func(ev PointerEvent) {
+					if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
+						return
+					}
 					which := k
 					if low.Peek() == high.Peek() {
 						which = -2

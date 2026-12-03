@@ -158,7 +158,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 					t := tm.Peek()
 					h, m := t.Hour(), t.Minute()
 					step := 0
-					switch ev.Key {
+					switch e.lineKey(seg.id, ev.Key) {
 					case KeyUp:
 						step = 1
 					case KeyDown:

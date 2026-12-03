@@ -9,6 +9,7 @@ import (
 	_ "image/jpeg" // DecodeBitmap
 	_ "image/png"  // DecodeBitmap
 	"math"
+	"slices"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/imagesrc"
@@ -354,6 +355,8 @@ func (st *imageState) made() *ImageElement {
 	el.baseStyle(imageSize(st.src))
 	st.sized = true
 	st.view(st.src)
+	// The bitmap it shows, which may outlive it, forgets it as it goes.
+	OnCleanup(func() { st.unview(st.src) })
 	el.Draw(func(p *Painter, r Rect) {
 		// The style's corners round the picture, where it shows.
 		p.imageRadii, p.imageGray = e.style(id).radii(), st.gray
@@ -381,6 +384,7 @@ func (st *imageState) set(src ImageSource) {
 		st.changed(old)
 	}
 	st.src = src
+	st.unview(old)
 	st.view(src)
 	if st.sized && sizeOf(old) != sizeOf(src) {
 		st.resize(src)
@@ -422,6 +426,14 @@ func (st *imageState) view(src ImageSource) {
 			}
 		}
 		b.views = append(b.views, st.el)
+	}
+}
+
+// unview has Bitmap.Update paint the image no more, as it shows src no
+// longer.
+func (st *imageState) unview(src ImageSource) {
+	if b, ok := src.(*Bitmap); ok && b != nil {
+		b.views = slices.DeleteFunc(b.views, func(el Element) bool { return el == st.el })
 	}
 }
 
