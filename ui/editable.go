@@ -2,9 +2,47 @@ package ui
 
 import (
 	"strings"
+	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
+
+// renameDelay is how long after a click on the text of a chosen row
+// editing starts, unless a second click makes it a double click.
+const renameDelay = 500 * time.Millisecond
+
+// rowEditor is an EditableText in a row of a collection: start shows its
+// input, and text is its node, which a click on a chosen row must hit.
+type rowEditor struct {
+	start func() bool
+	text  nodeID
+}
+
+// rowEditHost is a collection whose rows hold EditableTexts: addEditor
+// keeps row's, which the function it returns lets go of; editDone gives
+// the focus back to the collection as editing ends.
+type rowEditHost interface {
+	addEditor(row nodeID, ed *rowEditor) func()
+	editDone()
+}
+
+// rowEditHostOf returns the collection whose row holds id, and the row.
+func (e *engine) rowEditHostOf(id nodeID) (rowEditHost, nodeID) {
+	for ; id != 0; id = e.n(id).parent {
+		p := e.n(id).parent
+		if p == 0 || e.n(p).flags&flagVirtual == 0 {
+			continue
+		}
+		if x := e.ext[p]; x != nil {
+			if h, ok := x.widget.(rowEditHost); ok {
+				return h, id
+			}
+		}
+		return nil, 0
+	}
+	return nil, 0
+}
 
 // editableLooks are the looks of an EditableText: its text, and the input
 // in its place while it is edited, of the same size.
@@ -31,7 +69,15 @@ func editableLooksOf() *editableLooks {
 // focus, shows a text input of it in its place, with the text before its
 // extension selected. Enter keeps what was typed, as moving the focus
 // away does, and Escape goes back; value changes only as editing ends.
-// It takes the focus, as Tab and a click give it.
+// It takes the focus, as Tab and a click give it, and a click on it goes
+// on to a card around it that takes clicks, which chooses what the text
+// names.
+//
+// In a List's, Table's or Tree's rows the list keeps the focus and the
+// text takes none: Enter on macOS, and F2, edit the text of the row
+// chosen, while Enter elsewhere and a double click activate the row
+// (OnActivate); a click on the text of a row already chosen edits it once
+// a second click would no longer make a double click.
 //
 //	ui.EditableText(doc.title)
 func EditableText(value *Signal[string]) Element {
@@ -41,6 +87,7 @@ func EditableText(value *Signal[string]) Element {
 	editing := NewSignal(false)
 	el := c.add(kindBox).baseStyle(l.box)
 	id := el.id
+	host, row := e.rowEditHostOf(id)
 	start := func() bool {
 		if editing.Peek() || e.disabledIn(id, 0) {
 			return false
@@ -48,11 +95,30 @@ func EditableText(value *Signal[string]) Element {
 		editing.Set(true)
 		return true
 	}
-	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind == PointerPress && ev.Button == 0 && ev.Clicks == 2 {
-			start()
-		}
-	})
+	if host != nil {
+		reactive.OnCleanup(host.addEditor(row, &rowEditor{start: start, text: id}))
+	} else {
+		el.OnPointer(func(ev PointerEvent) {
+			if ev.Kind == PointerPress && ev.Button == 0 && ev.Clicks == 2 {
+				start()
+				return
+			}
+			// A click goes on to a card around it that takes clicks.
+			card := e.n(id).parent
+			for card != 0 && e.n(card).flags&flagClickable == 0 {
+				card = e.n(card).parent
+			}
+			if card == 0 || e.disabledIn(card, 0) {
+				return
+			}
+			e.pointerTo(card, ev.Kind, ev.Window, ev.Button, ev.Clicks)
+			if ev.Kind == PointerRelease && ev.Button == 0 && e.absRect(id).Contains(ev.Window) {
+				if x := e.ext[card]; x != nil && x.onClick != nil {
+					x.onClick()
+				}
+			}
+		})
+	}
 	el.Children(func() {
 		Show(editing, func() {
 			draft := NewSignal(value.Peek())
@@ -69,7 +135,11 @@ func EditableText(value *Signal[string]) Element {
 					value.Set(draft.Peek())
 				}
 				editing.Set(false)
-				if back {
+				switch {
+				case !back:
+				case host != nil:
+					host.editDone()
+				default:
 					e.setFocus(id, true)
 				}
 			}
@@ -100,8 +170,10 @@ func EditableText(value *Signal[string]) Element {
 			})
 		})
 	})
-	el.Focusable().OnKey(func(k KeyEvent) bool {
-		return k.Key == KeyEnter && k.Mods == 0 && start()
-	})
+	if host == nil {
+		el.Focusable().OnKey(func(k KeyEvent) bool {
+			return k.Key == KeyEnter && k.Mods == 0 && start()
+		})
+	}
 	return el
 }

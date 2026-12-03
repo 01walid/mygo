@@ -70,6 +70,66 @@ type ListElement[T any, K comparable] struct {
 	activate func(T)
 	// drag is a drag choosing rows (DragSelect).
 	drag *dragSel
+	// editors are the EditableTexts of rows, by row; rename cancels
+	// editing the text of a chosen row clicked, due after renameDelay.
+	editors map[nodeID]*rowEditor
+	rename  func()
+}
+
+func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
+	if l.editors == nil {
+		l.editors = map[nodeID]*rowEditor{}
+	}
+	l.editors[row] = ed
+	return func() {
+		if l.editors[row] == ed {
+			delete(l.editors, row)
+		}
+	}
+}
+
+func (l *ListElement[T, K]) editDone() { l.c.e.setFocus(l.id, true) }
+
+// editChosen edits the text of the row chosen, reporting whether it has
+// one.
+func (l *ListElement[T, K]) editChosen() bool {
+	i, ok := l.ch.cursor()
+	if !ok || len(l.editors) == 0 {
+		return false
+	}
+	r := l.v.rows[l.ch.key(i)]
+	if r == nil {
+		return false
+	}
+	ed := l.editors[r.node]
+	return ed != nil && ed.start()
+}
+
+// pressEdit follows a press on row r for its EditableText: a click on the
+// text of the row chosen edits it after renameDelay, unless another press
+// comes first, as Finder renames.
+func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen bool) {
+	if l.rename != nil {
+		l.rename()
+		l.rename = nil
+	}
+	ed := l.editors[r.node]
+	e := l.c.e
+	if ed == nil || !chosen || ev.Clicks != 1 || ev.Mods != 0 || !e.absRect(ed.text).Contains(ev.Window) {
+		return
+	}
+	key := r.key
+	l.rename = e.schedule(renameDelay, func() {
+		l.rename = nil
+		if !l.Valid() || !l.ch.chosen(key) {
+			return
+		}
+		if i, ok := l.ch.cursor(); ok && l.ch.key(i) == key {
+			if ed := l.editors[r.node]; ed != nil && l.v.rows[key] == r {
+				ed.start()
+			}
+		}
+	})
 }
 
 // List returns a vertical list of items, a row for each made with row,
@@ -131,7 +191,13 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 	}
 	l.setRowStyle(rowStyle)
 	el.OnFocus(func(on bool) { l.focus.Set(on) })
-	el.OnKey(func(k KeyEvent) bool { return l.ch.keyDown(k) || v.pageKeys(k) })
+	el.OnKey(func(k KeyEvent) bool {
+		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
+			return true
+		}
+		return l.ch.keyDown(k) || v.pageKeys(k)
+	})
+	c.e.x(el.id).widget = rowEditHost(l)
 	return l
 }
 
@@ -155,6 +221,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		}
 		if ev.Kind != PointerPress || ev.Button != 0 || l.v.header != nil && l.v.header(r.i) {
 			return
+		}
+		if l.editors != nil {
+			l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
 		}
 		l.ch.click(r.i, ev.Mods)
 		if ev.Clicks == 2 && l.ch.activate != nil {

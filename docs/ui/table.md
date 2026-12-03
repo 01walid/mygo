@@ -134,7 +134,7 @@ The following table features from pre-1.0 are not yet in MyGo 1.0: cell block
 selection (`CellSelect`, `CellsStyle`, `RowHeader`), dragging headers to
 reorder columns, persisting and restoring column layout (`Columns`), horizontal
 scrolling, `Fixed`, `Frozen`, and `VirtualColumns`, `HeaderCell`, `RoundRows`, sticky
-section headers, inline renaming (`EditableText`), and outlines in columns
+section headers, and outlines in columns
 (`OutlineTable`).
 
 ## Accessibility

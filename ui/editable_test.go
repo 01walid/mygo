@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -73,4 +76,105 @@ func TestEditableText(t *testing.T) {
 func editOfFocus(tt *Tester) *textEdit {
 	ed, _ := tt.e.editor().(*textEdit)
 	return ed
+}
+
+func TestEditableTextInRows(t *testing.T) {
+	names := []*Signal[string]{}
+	for i := range 20 {
+		names = append(names, NewSignal(fmt.Sprintf("file%d.txt", i)))
+	}
+	sel := NewSignal(-1)
+	var activated []int
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(20), self, func(i int, r ListRow) {
+			EditableText(names[i])
+			Text("kind")
+		}).RowHeight(30).Select(sel).OnActivate(func(i int) { activated = append(activated, i) })
+	}, 400, 400)
+	// A click on a row not chosen chooses it, and the list keeps the
+	// focus: the text takes none.
+	tt.Click("file2.txt")
+	if sel.Peek() != 2 || tt.e.focused != l.id {
+		t.Fatalf("a click chose %d, focus on the list %v", sel.Peek(), tt.e.focused == l.id)
+	}
+	tt.Advance(time.Second)
+	if editOfFocus(tt) != nil {
+		t.Fatal("a click on a row not chosen edits it")
+	}
+	// F2 edits the text of the row chosen; Enter keeps it and gives the
+	// focus back to the list.
+	tt.Key(0, KeyF2)
+	ed := editOfFocus(tt)
+	if ed == nil {
+		t.Fatal("F2 shows no input")
+	}
+	if a, b := ed.sel(); a != 0 || b != 5 {
+		t.Errorf("F2 selected %d to %d", a, b)
+	}
+	tt.Type("notes")
+	tt.Key(0, KeyEnter)
+	if names[2].Peek() != "notes.txt" || tt.e.focused != l.id || len(activated) != 0 {
+		t.Fatalf("after Enter: %q, focus on the list %v, activated %v", names[2].Peek(), tt.e.focused == l.id, activated)
+	}
+	// The keys move the rows again.
+	tt.Key(0, KeyDown)
+	if sel.Peek() != 3 {
+		t.Errorf("Down after editing chose %d", sel.Peek())
+	}
+	// Enter: edits on macOS, activates elsewhere.
+	tt.Key(0, KeyEnter)
+	if macKeys {
+		if editOfFocus(tt) == nil {
+			t.Error("Enter on macOS shows no input")
+		}
+		tt.Key(0, KeyEscape)
+		if names[3].Peek() != "file3.txt" || tt.e.focused != l.id {
+			t.Errorf("Escape: %q", names[3].Peek())
+		}
+	} else if !slices.Equal(activated, []int{3}) || editOfFocus(tt) != nil {
+		t.Errorf("Enter activated %v", activated)
+	}
+	// A click on the text of the row chosen edits it once a double click
+	// could no longer come.
+	tt.Click("file3.txt")
+	if editOfFocus(tt) != nil {
+		t.Fatal("edits at once")
+	}
+	tt.Advance(time.Second)
+	if editOfFocus(tt) == nil {
+		t.Fatal("a click on the text of the row chosen does not edit it")
+	}
+	tt.Key(0, KeyEscape)
+	// A double click activates it, and does not edit.
+	activated = nil
+	r, _ := tt.Find("file3.txt")
+	tt.ClickCount(Point{r.X + 5, r.Y + 5}, 2)
+	tt.Advance(time.Second)
+	if editOfFocus(tt) != nil || !slices.Equal(activated, []int{3}) {
+		t.Errorf("a double click: editing %v, activated %v", editOfFocus(tt) != nil, activated)
+	}
+	// A click beside the text, on the row chosen, does not edit.
+	b, _ := rowBox(l, 3)
+	tt.ClickAt(Point{b.X + b.W - 5, b.Y + 5})
+	tt.Advance(time.Second)
+	if editOfFocus(tt) != nil {
+		t.Error("a click beside the text edits it")
+	}
+}
+
+func TestEditableTextPassesClicks(t *testing.T) {
+	title := NewSignal("Card")
+	clicks := 0
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+			Box().Style(Style{Padding: style.Pad(12)}).OnClick(func() { clicks++ }).Children(func() {
+				EditableText(title)
+			})
+		})
+	}, 400, 300)
+	tt.Click("Card")
+	if clicks != 1 || !tt.Focused("Card") {
+		t.Errorf("a click on the text: the card heard %d, the text focused %v", clicks, tt.Focused("Card"))
+	}
 }
