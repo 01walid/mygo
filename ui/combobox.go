@@ -410,7 +410,7 @@ func comboLooksOf() *comboLooks {
 	return looks(&comboLooksMade, func() *comboLooks {
 		hi := menuHiStyle()
 		return &comboLooks{
-			panel:  menuStyle().With(Style{MaxHeight: 280}),
+			panel:  menuStyle().With(overlayMotion()).With(Style{MaxHeight: 280}),
 			option: menuRowStyle().With(Style{Checked: &hi}),
 		}
 	})

@@ -85,10 +85,19 @@ its edge facing the anchor, unless its style sets `OriginX` or
 
 ## Animating overlays
 
+The theme's overlays come and go with motion: a popover, a dialog, a
+select's and a combobox's options, a menu drawn in the window and a
+tooltip fade in as they grow from 96%, from their anchor where they have
+one, and fade out as they shrink, in 150 ms; a dialog's backdrop fades
+with its panel. While the system asks for less motion
+(`Preferences.ReduceMotion`), they only fade.
+
 Give the `panel` passed to `ui.Dialog` or `ui.Popover` a `Transition`,
-`Enter` and `Exit` style. When closed, the layer stays painted as a
+`Enter` and `Exit` style of your own (`m.Style` for a drawn menu,
+`c.SetTooltipStyle` for tooltips); empty `Enter` and `Exit` styles turn
+the motion off. When closed, the layer stays painted as a
 non-interactive ghost until its exit animation finishes. On `ui.Dialog`,
-the backdrop fades in and out automatically alongside the panel:
+the backdrop fades in and out alongside the panel:
 
 ```go
 var modalAnim = ui.Style{

@@ -36,6 +36,10 @@ import (
 type Menu struct {
 	items    []*MenuItem
 	maxWidth float32
+	// style is the app's look of the panel drawn, over the theme's
+	// (Style); styled says it has one.
+	style  Style
+	styled bool
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
 	e     *engine
@@ -77,7 +81,7 @@ func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
 // fills.
 func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 	it := m.add(label, platform.MenuItemSubmenu)
-	it.sub = &Menu{e: m.e, owner: m.owner}
+	it.sub = &Menu{e: m.e, owner: m.owner, style: m.style, styled: m.styled}
 	build(it.sub)
 	return it
 }
@@ -87,6 +91,18 @@ func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 // width from it.
 func (m *Menu) MaxWidth(w float32) *Menu {
 	m.maxWidth = w
+	return m
+}
+
+// Style styles the panel of the menu as drawn in the window, over the
+// theme's look, and those of its submenus made after it: a radius,
+// colors, or the motion it shows and goes with (Transition, Enter and
+// Exit; empty Enter and Exit styles turn off the theme's fade). The
+// system's menus take no style from it.
+//
+//	m.Style(ui.Style{Radius: 12, Enter: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: -4}}})
+func (m *Menu) Style(st Style) *Menu {
+	m.style, m.styled = m.style.With(st), true
 	return m
 }
 
@@ -564,9 +580,12 @@ func (dm *drawnMenu) show(keys bool) {
 // build makes the menu's panel and rows.
 func (dm *drawnMenu) build() {
 	panel := dm.panel
-	st := menuStyle()
+	st := menuStyle().With(overlayMotion())
 	if dm.m.maxWidth > 0 {
 		st.MaxWidth = style.Px(dm.m.maxWidth)
+	}
+	if dm.m.styled {
+		st = st.With(dm.m.style)
 	}
 	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()

@@ -56,7 +56,7 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		Text("▾").Style(mutedStyle())
 	})
 	sel.Popup(func(panel Element) {
-		panel.baseStyle(menuStyle().With(Style{MinWidth: style.Px(e.n(id).w)}))
+		panel.baseStyle(menuStyle().With(overlayMotion()).With(Style{MinWidth: style.Px(e.n(id).w)}))
 		for _, o := range readList[string](options) {
 			sel.Item(o).Label(o).baseStyle(optionStyle()).Children(func() {
 				Text(func() string {

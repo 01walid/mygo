@@ -60,6 +60,7 @@ func TestMenuItemIcon(t *testing.T) {
 
 	tt.SetSystemMenus(false)
 	tt.RightClickAt(Point{20, 20})
+	tt.Advance(time.Second) // past the menu's fade
 	icon := func(label string) Point {
 		r := box(t, tt, label)
 		// The icon is after the row's padding of 8, 16 wide.

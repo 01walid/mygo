@@ -86,11 +86,20 @@ func TestPopoverOnlyMakesItsNodes(t *testing.T) {
 	if d.Painted > 5 {
 		t.Errorf("opening the popover painted %d nodes, want its own", d.Painted)
 	}
+	tt.Advance(time.Second)
 	before = tt.Stats()
 	open.Set(false)
 	tt.Frame()
-	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted != 0 {
+	// It fades out, painting its own nodes and laying out none.
+	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted > 5 {
 		t.Errorf("closing the popover laid out or painted: %+v", d)
+	}
+	tt.Advance(time.Second)
+	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted > 5 {
+		t.Errorf("the popover going laid out or painted: %+v", d)
+	}
+	if tt.Animating() || len(tt.e.layers) != 0 {
+		t.Errorf("the popover's fade stays: animating %v, %d layers", tt.Animating(), len(tt.e.layers))
 	}
 }
 
