@@ -33,6 +33,11 @@ type Pose struct {
 	Scale              float32
 	Rotate             float32
 	OriginX, OriginY   s.Fraction
+	ScaleX, ScaleY     float32
+	SkewX, SkewY       float32
+	RotateX, RotateY   float32
+	Z                  float32
+	Perspective        float32
 }
 ```
 
@@ -52,6 +57,27 @@ type Pose struct {
 - `OriginX` and `OriginY` set the transform origin as fractions of the
   element's box (`s.Frac(0)` is top-left, `s.Frac(1)` is bottom-right;
   unset is the center `0.5`).
+- `ScaleX` and `ScaleY` scale one axis, times `Scale` (`0` keeps `1`).
+- `SkewX` and `SkewY` slant the element by degrees, as CSS's `skew`.
+- `RotateX` and `RotateY` turn the element in 3D, in degrees, around its
+  horizontal and vertical axes through the origin; `Z` moves it toward
+  the viewer.
+- `Perspective` is how far the viewer is from the element, in DIPs, as
+  CSS's `perspective()` (800 looks natural for a card turning over);
+  without it, a turn only looks narrower. Each element flattens its 3D
+  pose into its parent's plane, as CSS's flat `transform-style`.
+
+```go
+var front = ui.Style{Pose: s.Pose{Scale: 1, Perspective: 800}, BackfaceHidden: true,
+	Transition: &ui.Transition{Animation: ui.Smooth}}
+var back = ui.Style{Pose: s.Pose{RotateY: 180, Perspective: 800}, BackfaceHidden: true,
+	Transition: &ui.Transition{Animation: ui.Smooth}}
+```
+
+`Style.BackfaceHidden` hides an element, and takes it from the pointer,
+while its pose turns its back to the viewer: the two faces of a card
+turning over, the back turned 180 degrees more than the front, show one
+at a time.
 
 Because the zero `s.Pose{}` means "not set" when merging styles with
 `Style.With`, use `s.Pose{Scale: 1}` to explicitly clear a pose from a
@@ -119,9 +145,13 @@ spinners and game cameras).
 
 Pointer hit-testing unposes window coordinates back through each
 element's `Pose` (and its ancestors' poses), so clicks and hovers reach
-controls where they appear. `Element.Bounds()` returns the element's
-layout box; poses do not shift overlay anchors or scroll-into-view
-targets.
+controls where they appear. `Element.Bounds()` returns the box the
+element shows in, as its pose and its ancestors' move it, and
+`Element.LayoutBounds()` the box the layout gave it. Popovers, menus and
+tooltips anchor to where their anchor shows, and `ScrollIntoView` and
+the focus scroll to where an element shows. A [web
+view](web-view.md) in a posed or scaled panel shows its page laid out at
+its own size and scaled with the panel.
 
 Metal, Direct3D 11, OpenGL, WebGL 2 and the CPU renderer all draw posed
 elements and projective `Painter.Transform` matrices, keeping fills,
@@ -129,8 +159,4 @@ borders, shadows, text, paths, images and effects sharp.
 
 ## Not yet in 1.0
 
-- Element-level non-uniform scale (`Scale(x, y)`), `Skew`, 3D element
-  transforms (`RotateX`, `RotateY`, `TranslateZ`, `Perspective`,
-  `BackfaceHidden`), and `LayoutBounds` / `LocalToWindow` /
-  `WindowToLocal` helpers. (Projective 3D transforms inside `Draw` work
-  via `ui.Matrix` and `Painter.Transform`.)
+- `LocalToWindow` / `WindowToLocal` helpers.

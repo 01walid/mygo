@@ -23,6 +23,11 @@ For several sections stacked in a bordered box, use an
 focusable trigger with `ui.Show` (see [custom widgets](custom-widgets.md));
 `CollapsibleBase` is not yet in MyGo 1.0.
 
+The content opens and closes with motion, growing in and collapsing out
+over 200 ms and moving what is below it (`Style.Collapse` in its `Enter`
+and `Exit`); where the desktop asks for less motion, it shows and hides
+at once.
+
 ## Accessibility
 
 Assistive technology sees a disclosure named by its label, expanded or

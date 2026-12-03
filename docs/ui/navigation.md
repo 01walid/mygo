@@ -93,7 +93,43 @@ Users move back and forward with:
   (`ui.KeyBack`, `ui.KeyForward`).
 - `ui.BackButton(app.router)` and `ui.ForwardButton(app.router)`, which
   disable themselves automatically when `CanGoBack` or `CanGoForward` is
-  false.
+  false, and whose right-click menu lists the pages to go back or
+  forward to (see [History buttons](history-buttons.md)).
+
+In a [right-to-left](right-to-left.md) interface, `Alt+Right` goes back
+and `Alt+Left` forward.
+
+## Page transitions
+
+`Router.Transition` chooses how pages replace each other:
+
+- `ui.PageAuto` (the default) slides a page in from the right going
+  deeper, as from `/notes` to `/notes/42`, and out to the right going
+  back, the page below moving a little the other way; pages across, as
+  from `/notes` to `/settings`, fade in. In a right-to-left interface the
+  slides mirror.
+- `ui.PageFade` fades pages in.
+- `ui.PageNone` shows pages at once.
+- `ui.PageMatch` fades the page going out as the page coming fades in,
+  while the elements with a `Transition.Match` in the page coming move
+  from where those with the same key showed in the page going out (see
+  [Transitions](transitions.md#shared-elements-match)).
+
+`Router.Animation`, if set, is how pages move: by default they ease out
+over 250 ms as they slide, 150 ms as they fade, and 300 ms as they fade
+into each other. Where the desktop asks for less motion, pages fade, and
+`c.DisableAnimations()` shows the next page at once. While a page goes
+away, it takes no clicks or focus. In tests, advance the clock past the
+transition (`tt.Advance(time.Second)`) or use `PageNone` before clicking
+in the new page.
+
+## Browser history
+
+In a browser (`mygo dev -web`, `mygo build -platform web`), the first
+router a window mounts follows the tab's history in the URL's fragment
+(`#/notes/42`): its pages are entries of the tab's history, so the
+browser's back and forward buttons and reloads go to them, and a link to
+a fragment opens its page.
 
 ## Layouts
 
@@ -138,12 +174,11 @@ mounted page in a new history entry. Read query parameters reactively with
 Navigating to a page moves keyboard focus into it — restoring the element
 that had focus there before, or focusing the page itself. When focus is
 outside the router (for example, in a sidebar choosing pages), focus
-stays where it is.
+stays where it is, and screen readers announce the new page's title
+(`r.Title`).
 
 ## Not yet in 1.0
 
-Page transitions (`TransitionSlide`, `TransitionFade`, `TransitionMatch`,
-`router.Animation`), phone `SystemStack` / `HideTabs`, syncing the first
-router with browser history (`#/...` fragments), announcing page titles to
-screen readers, and right-click history menus on `BackButton` and
-`ForwardButton` are not yet in 1.0.
+Phones' system navigation stack (`SystemStack`, `HideTabs`, swipe back
+and Android's predictive back) is not yet in 1.0: on phones, pages
+transition as on desktops.

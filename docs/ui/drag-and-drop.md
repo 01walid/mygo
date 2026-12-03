@@ -60,6 +60,29 @@ ui.Column().
 Files dragged from other apps are handled with
 [`OnFileDrop` and `OnFileDragOver`](input.md#dropped-files).
 
+## Reordering a list
+
+`ListElement.Reorder` lets the user drag a [list](list.md)'s rows to
+another place: the rows chosen when the row dragged is one of them,
+else that row. A line shows where they would go, a badge counts several
+rows, and the list scrolls while the pointer is near its top or bottom.
+`move` gets the rows' indexes, in order, and the index of the row they
+go before; `ui.MoveItems` moves the items so:
+
+```go
+ui.List(tasks, Task.Key, taskRow).
+	SelectMany(chosen).
+	MoveAnimation(ui.Snappy).
+	Reorder(func(rows []int, to int) {
+		tasks.Set(ui.MoveItems(tasks.Peek(), rows, to))
+	})
+```
+
+## Moving an element with the pointer
+
+To move an element itself, not a value it stands for, as a sheet pulled
+up or a card thrown aside, use [`Element.Draggable`](motion.md#gestures).
+
 ## Between windows and applications
 
 `Element.DragData` starts a system drag with explicit representations from
@@ -199,6 +222,6 @@ lifetimes.
 
 ## Not yet in 1.0
 
-Built-in drag reordering of `List`, `Table` and `GridView` rows, dragging
-multiple rows with a count badge or `DragLabel`, and auto-scrolling
+Built-in drag reordering of `Table` and `GridView` items, dragging rows
+out of a list (`DragRows`, with `DragLabel`), and auto-scrolling other
 containers as a drag nears their edges are not yet in 1.0.

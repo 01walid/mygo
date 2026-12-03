@@ -48,6 +48,8 @@ popovers, menus drawn in the window) follow the view's root as
 - The picker of the toolbar, then a click on the content, chooses the
   element under the pointer: the click goes to the inspector, not to the
   element. Escape stops picking.
+- The toolbar's **RTL** button lays the window out [right to
+  left](right-to-left.md), and back; the inspector stays left to right.
 
 ## Styles
 
@@ -122,5 +124,5 @@ and paints it and its ancestors. The inspector's own work is left out.
 ## Not yet in 1.0
 
 Recording each element's source `file:line` (`MYGO_EDITOR`), finding
-elements in the tree with Cmd+F, live editing of `Shadow`, `Pose` and
-`Transition` fields, and the RTL toggle are not yet in 1.0.
+elements in the tree with Cmd+F, and live editing of `Shadow`, `Pose`
+and `Transition` fields are not yet in 1.0.
