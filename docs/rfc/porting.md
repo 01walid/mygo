@@ -687,9 +687,11 @@ constructor to hang them off), and the new methods' names in `Painter`'s
 and `Element`'s descriptors. A `Color` without its wide components
 measured no smaller, so it keeps them inline.
 
-Left: `Blur` in transitions (and so
-TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);
-a cached subtree drawn at its pose's scale;
+`Blur` in transitions came with motion (`Style.Blur` in an `Enter` or
+`Exit`), and its layer took its pose and opacity only later (see "Fixes
+from the Linux GUI tests").
+
+Left: a cached subtree drawn at its pose's scale;
 WebP and BMP in `DecodeBitmap` (they would grow every app that decodes);
 a bitmap's smaller levels; the paths' spill into CPU layers past the
 atlas (paths draw in tiles of it); wide colors drawn only inside a
@@ -1725,6 +1727,65 @@ the ports' unit tests could not:
   the engine now closes as the frame ends (TestCloseInFrame).
 - TestNativeGTKDataDrag's port changed a variable its view no longer
   reads again; its destination follows a signal.
+- **Group opacity** (TestContentWindowGroupOpacity, on the CPU renderer
+  as on the GPU's): 1.0 faded each thing an element paints on its own,
+  so children overlapping one another or its background showed through
+  each other (63 where two boxes at half opacity overlapped, 127
+  elsewhere). Pre-1.0's group.go is back on 1.0's layers: a faded
+  element with children paints into a layer (`nodeExt.fading`, an
+  `effectState` with `group`) drawn at its opacity, and flat when
+  nothing it paints overlaps (`overlapping`, as pre-1.0's). It tries
+  the layer first, as most faded containers overlap, and marks itself
+  `apart` to paint flat from the next frame when nothing did; painting
+  flat, it checks what it painted and swaps it for the layer at once
+  when some of it overlaps (`checkGroup`), so a subtree paints twice in
+  a frame only as it comes to overlap, which keeps the router's and
+  popovers' paint budgets. A hole (a web view) or a backdrop inside
+  paints flat. An opacity change of an element in its group layer marks
+  the element alone, as an Effect's; one that stops fading, or takes a
+  layer of another kind, lets go of the layer and has its subtree paint
+  anew (`dropGroup`). Tests: group_test.go.
+- **Blur's layer** (TestContentWindowTransitionBlur): `Style.Blur`
+  painted its layer before the element's pose, clip and opacity were
+  applied, so an `Enter` through a blur showed where `XPercent` did not
+  move it, and an `Exit` through a blur and a fade stayed opaque. It now
+  paints where an Effect's layer does (TestBlurInAnEnter,
+  TestBlurFadesInAnExit).
+- **Keys of no name** (TestKeysByPositionGTK): the platforms send a
+  modifier pressed alone, a lock key or a key of no name as
+  `RawKeyPressed` and `RawKeyReleased`, by `Code`, which 1.0 dropped.
+  They go to the `OnKey` and `OnKeyUp` of the focus and those around it,
+  and to `ObserveInput`, and nowhere else; taking one tells the
+  platform, which keeps it from the system (`engine.rawKey`).
+  `Tester.CodeDown` and `CodeUp` press them (rawkeys_test.go).
+- Two ports raced what 1.0 does sooner: TestContentWindowWebView clicked
+  on a popover whose signal its click had set before the frame that
+  places it over the page (it waits for the panel to paint), and
+  TestTitleBarRoomFollowsButtons read the title bar's room, which the
+  view now hears as the window is made, before GTK allocated the buttons
+  (it waits for their sizes).
+- Ports that leaned on a view running again, or changed signals off the
+  main thread: 22 `Signal.Set` calls from the test goroutine (most a
+  web view's slot) ran the effects they woke there, making and removing
+  elements and native web views off the main thread; they go through
+  `mygo.RunOnMain`. Waits for "a frame showing the web view" counted the
+  frames of a parent painted before the web view was in it: the counter
+  starts again as the web view goes in, in the same step on the main
+  thread, as before 1.0 (TestConsumeActivationClick,
+  TestConsumeActivationClickInactiveInput, the web view's unhandled keys
+  tests, TestContentWindowWebViewRoundedScaled). TestWindowHiddenBuildsAsItHides
+  waits for the view to have seen the window shown, not for a flag false
+  from the start, and TestOccludedWindowGivesBackDrawables paints again
+  as the window shows (`WindowHidden`), as its view ran again then.
+
+Sizes, release builds: counter-native on macOS 8,959,490 → 8,992,914
+bytes, on Windows 9,045,504 → 9,068,544, on Linux 8,323,335, unchanged
+(it fits the padding); examples/hello unchanged but on Windows (+512).
+Group opacity is most of it, about 14 KB of code before stripping:
+every app paints `Style.Opacity`, a plain field, so the layer it needs
+(`paintLayer`, `inkMargin`, the overlap check, and the equality of the
+`Style` a layer's look compares) is linked where only Cache, Effect and
+Blur linked it before. Keys of no name add about 400 bytes.
 
 ## Phones' navigation
 

@@ -46,7 +46,7 @@ func TestContentWindowWebView(t *testing.T) {
 	if v.Window() != w || v.Page().WebView() != v {
 		t.Error("the web view's window or page")
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(webViewPage, "")
 	waitForPage(t, v.Page(), "window.ready")
 	if id, err := mygo.EvalAs[float64](v.Page(), "window.windowId"); err != nil || int(id) != w.ID() {
@@ -116,7 +116,7 @@ func TestContentWindowWebViewTab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<input id=a> <input id=b><script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready")
 	w.Focus()
@@ -167,7 +167,7 @@ func TestContentWindowWebViewDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<body style="margin:0;height:100vh"><script>
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("dragleave", () => (window.left = true));
@@ -241,7 +241,7 @@ func TestContentWindowWebViewEditMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleEditMenu}}))
 	defer mygo.App.SetMenu(nil)
 	clipboard := mygo.Clipboard.ReadText()
@@ -383,7 +383,7 @@ func TestContentWindowWebViewUnhandledKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { shown.Store(0); view.Set(v) })
 	v.Page().LoadHTML(`<p>Text to read.</p><input id=i>
 <script>
 addEventListener("keydown", (e) => { if (e.key === "l") { e.preventDefault(); window.took = (window.took || "") + "l"; } });
@@ -449,7 +449,7 @@ func TestContentWindowWebViewUnhandledKeysInFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { shown.Store(0); view.Set(v) })
 	v.Page().LoadHTML(`<p>Outside the frame.</p><iframe srcdoc="<p id=x tabindex=0>In the frame.</p>"></iframe>
 <script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready && document.querySelector('iframe').contentDocument?.getElementById('x')")

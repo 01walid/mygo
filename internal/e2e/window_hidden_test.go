@@ -61,7 +61,7 @@ func TestWindowHiddenBuildsAsItHides(t *testing.T) {
 			// sight a moment before it first shows.
 			w.Focus()
 			eventually(t, "the window focused", w.IsFocused)
-			eventually(t, "the view sees the window shown", func() bool { return !lastHidden.Load() })
+			eventually(t, "the view sees the window shown", func() bool { return builtShown.Load() && !lastHidden.Load() })
 			builtHidden.Store(false)
 			undo := s.do(w)
 			eventually(t, "the view told as the window hides", builtHidden.Load)

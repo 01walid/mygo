@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"math"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,6 +57,9 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	scale := ui.NewSignal(float32(1))
 	var panel ui.Element // main thread only
+	// Frames painting the panel since the web view went in it, whose
+	// placement such a frame tells the window.
+	var painted atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view rounded", Width: 400, Height: 300, Content: ui.View(func() {
 		clearBackground()
 		// A patch of native UI, where the display is read to tell it can
@@ -64,7 +68,7 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 		panel = ui.Box().Style(func() ui.Style {
 			return ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200,
 				Pose: style.Pose{Scale: scale.Get(), OriginX: style.Frac(0), OriginY: style.Frac(0)}}
-		}).Children(func() {
+		}).Draw(countFrames(&painted)).Children(func() {
 			webViewSlot(view, ui.Style{Grow: 1, Radius: 40})
 		})
 	})})
@@ -72,7 +76,7 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { painted.Store(0); view.Set(v) })
 	// The page notes its sizes as it resizes, with what the test was
 	// doing then.
 	v.Page().LoadHTML(`<!doctype html><body style="margin:0;height:100vh;background:#f00"
@@ -88,6 +92,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true })
 		t.Helper()
 		var f ui.Rect
 		eventually(t, "the web view placed", func() bool {
+			if painted.Load() == 0 {
+				return false
+			}
 			f = onMain(panel.Bounds)
 			return math.Abs(float64(f.W-280*want)) < 0.5
 		})
@@ -205,7 +212,7 @@ func TestContentWindowWebViewFades(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadHTML(`<!doctype html><body style="margin:0;height:100vh;background:#f00">
 	<script>
 	requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true }))

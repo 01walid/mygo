@@ -42,7 +42,7 @@ func TestAccessDescribedByErrorMessageSearch(t *testing.T) {
 			return ok && (named || c.attr == "AXSubrole") && strings.Contains(v, c.want)
 		})
 	}
-	bad.Set(false)
+	mygo.RunOnMain(func() { bad.Set(false) })
 	eventually(t, "the valid field", func() bool {
 		v, _, named, ok := axAttribute(w, "Find", "AXErrorMessageElements")
 		help, _, _, _ := axAttribute(w, "Find", "AXHelp")
