@@ -64,13 +64,11 @@ Skipped, with what they need:
   TestAccessDescribedByErrorOrientationSearch (after the search field,
   orientation, deletion and insertion): `DescribedBy`, `Invalid`,
   `ErrorMessage`, an element naming others to assistive technology.
-- TestAccessPasswordWrite: password fields.
 - TestAutomationCLI: a button's children presentational to assistive
   technology; 1.0's buttons show their label as a text inside them too,
   which numbers the snapshot's refs otherwise.
 
-Left out of tests that are back: Combobox telling what its suggestions
-complete (TestAccessAutoComplete's City), a List shown as a grid
+Left out of tests that are back: a List shown as a grid
 (TestAccessGrid on Linux), an element naming the region it controls
 (TestAccessControlsPopupSortSelected's Controls), keys of elements outside
 collections (TestAutomation and TestAutomationOutOfSight press by ID; a

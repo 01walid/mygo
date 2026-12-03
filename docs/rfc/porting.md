@@ -280,17 +280,13 @@ change.
 Simplified, waiting for what is not in 1.0 yet:
 
 - **Widgets** the gallery and the docs' demos name where they would
-  show: `SplitButton`, `Toggle` and `ToggleGroup`, `Radio` and
-  `RadioGroup` (the gallery's plan is a `Segmented`), `RangeSlider`,
-  `StepSlider` (the demos snap a `Slider` in an `Effect`), `Spinner`,
-  progress bars of unknown progress, `SearchField`, `Autocomplete`,
-  `TokenField`, `EditableText` (the tables' names are plain text),
-  `FindBar` (the editor has its own), `Calendar`, `DateInput`,
-  `TimeInput`, `ColorWell`, `ColorPicker`, `Form`, `Field` and
-  `Fieldset` (rows of a label and a control), `CheckboxGroup` (a group
-  of check boxes under a title), the bases (`TabsBase`, `SwitchBase`,
-  `SelectBase`, `SegmentedBase`, `CollapsibleBase`, `TooltipBase`),
-  `OutlineTable`, `Video` (ui/video), and password fields.
+  show: progress bars of unknown progress, renaming a table's rows in
+  place (the tables' names are plain text), `FindBar` (the editor has
+  its own), `Calendar`, `DateInput`, `TimeInput`, `ColorWell`,
+  `ColorPicker`, `Form`, `Field` and `Fieldset` (rows of a label and a
+  control), the bases (`TabsBase`, `SwitchBase`, `SelectBase`,
+  `SegmentedBase`, `CollapsibleBase`, `TooltipBase`), `OutlineTable`,
+  and `Video` (ui/video). The form controls are back (below).
 - **Layout and drawing**: grids (`Grid`, `ColumnTracks`, `Fr`, spans),
   borders of each side and dashed ones (the gallery draws its dashed
   box with a path), gradients and stripes as an element's background
@@ -449,6 +445,71 @@ element takes the keyboard, not when the window loses it.
   the context with one load (`here`), so they still inline:
   counter-native stayed at 8,684,450 bytes (32 more than before the
   stack, for the stack itself).
+
+## Form controls
+
+Ported, with their tests on `Tester` (count budgets from `Tester.Stats`),
+their docs pages and demos, and their places in the gallery: `Toggle`,
+`ToggleGroup` and `ToggleBase`; `Radio`, `RadioGroup` and `RadioBase`;
+`CheckboxGroup`; `Spinner`; `SplitButton` and `PrimarySplitButton`
+(`SplitButtonParts`); `StepSlider` and `RangeSlider`; `SearchField`;
+`Autocomplete`; `TokenField` with `Query`; `EditableText`; password
+fields (`TextInputElement.Password`), `TextInputElement.AutoComplete`
+(Combobox tells `AutoCompleteList`) and `TextInputElement.Search`.
+
+Engine additions:
+
+- A roving tab stop: a group's members (`nodeExt.rove`) are one stop of
+  Tab, the group's `stop` the one it stops at, resolved when Tab needs
+  it among the members enabled and shown (`skipsTab`, `tabStop`), so
+  that a member disabled later gives the stop on. focusOrder and
+  tabOrder reach it through `engine.skipTab`, which the first group sets
+  (`roveIn`). ToggleGroup, RadioGroup and SplitButton use it; the arrows
+  of a group inside a `Toolbar` go on to the toolbar's controls past its
+  ends.
+- A disabled element disables what it holds: presses, Space and Enter,
+  Tab and assistive technology's actions pass over its descendants,
+  which assistive technology sees disabled, and disabling it takes the
+  focus from inside it.
+- `nodeExt.keepFocus`: a press on the element leaves the focus where it
+  is (a token's remove button beside the field's input).
+- The text editor: `password` (bullets, no copy or cut, words over the
+  whole text, a double click selecting all, nothing told to input
+  methods or assistive technology, `TextTraits.Secure`), `complete` and
+  `search` told to assistive technology by its `describe`, which tells
+  the placeholder too; `keys`, a hook taking keys before the editor (the
+  suggestions' arrows and Enter, Escape); `replaceAll`, an undoable edit
+  of the whole text with the caret at its end.
+- `RoleToggleButton`; `Checkbox` keeps its signal as its widget, for
+  `CheckboxGroup`; sliders' Home and End, their knob's middle mapped
+  over the track less a knob, and the step told to assistive technology
+  (`sliderStep`).
+
+API changes from before 1.0: values are signals (`*Signal[T]`,
+`*Signal[[]string]` for tokens) in place of pointers, and `OnClick`,
+`OnSubmit` and the signals replace `Clicked`, `Changed`, `Submitted` and
+`Chosen`; `Spinner()` takes no context; `SplitButtonParts`' fields are
+`Element`s; `Password` takes a `BoolValue`; `SearchField` and
+`Autocomplete` return the `*TextInputElement` of their text, and
+`TokenField` a `*TokenFieldElement` whose `Label`, `Placeholder` and
+`Focus` reach its input and whose `Query` binds a signal (the app debounces
+with `Context.After` rather than asking `Changed` every frame);
+`RadioGroup` is laid out as a row with `Style` (no `Row()`); the Spinner
+keeps turning while the desktop asks for less motion, as before and as
+the system's.
+
+Left: `EditableText` in a `List`'s or `Table`'s rows (Return or F2 on
+the row chosen, a click on the text of a row already chosen) and its
+passing a click on to a card around it, which need the collections'
+editing hooks; a token field's chips wrapping onto more lines (1.0's
+flex does not wrap: they share one line, clipped); `ToggleGroup`'s
+`FillEqually`; a split button without a face of its own in a toolbar and
+its two items in the toolbar's overflow menu; right-to-left arrows.
+
+Sizes, release builds: counter-native 8,700,994 → 8,701,058 bytes (+64:
+the disabled-ancestor checks in pointerDown, activate, accessAction,
+accessTree, focusOrder and the `Disabled` binding, about 350 bytes of
+code, the rest alignment); examples/hello 9,902,786, unchanged.
 
 ## What is left
 
@@ -763,11 +824,11 @@ To port, in waves:
    technology, inline objects and the rest of the old `Span` (wavy and
    dotted lines, padding, shadows, strokes), a text area that lays out
    only the paragraphs in view, caret blinking, context menus of text,
-   password fields, date and time inputs, `Form` and fields (labels,
+   date and time inputs, `Form` and fields (labels,
    descriptions, errors: `DecimalInput` shows its fault by color alone),
    the input method client (`text_input_client.go`).
    **Overlays, what is left**:
-   autocomplete; the headless bases (`PopoverBase`, `DialogBase`,
+   the headless bases (`PopoverBase`, `DialogBase`,
    `SelectBase[T]`, `ComboboxBase`, `TooltipBase`, `ToastViewportBase`)
    and `AttachTo`'s anchors as public API; menus' item `Content`, `Icon`,
    `ID`, `Highlighted`, `EditItems` and text inputs' own context menus,
