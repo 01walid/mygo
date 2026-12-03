@@ -222,6 +222,11 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		// arranging it does.
 		w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
 	}
+	if hasH {
+		// The same for the height, before an aspect ratio takes the width
+		// from it.
+		h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
+	}
 	if ar := s.AspectRatio; ar > 0 {
 		// One side known, the other follows.
 		switch {
