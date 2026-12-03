@@ -93,16 +93,23 @@ type clientEditor struct {
 	c   TextInputClient
 }
 
-// client returns the client while its element has the focus.
+// client returns the client while its element has the focus, and input
+// methods may edit it.
 func (a *clientEditor) client() TextInputClient {
-	e := a.e
-	if e.closed || e.focused != a.id || e.n(a.id).gen != a.gen || e.n(a.id).flags&(flagRemoved|flagDisabled) != 0 {
+	if !a.focused() {
 		return nil
 	}
 	if o, ok := a.c.(TextInputOptions); ok && o.ReadOnly() {
 		return nil
 	}
 	return a.c
+}
+
+// focused reports whether the client's element has the focus, read-only
+// or not: a read-only client still copies and selects all (commander).
+func (a *clientEditor) focused() bool {
+	e := a.e
+	return !e.closed && e.focused == a.id && e.n(a.id).gen == a.gen && e.n(a.id).flags&(flagRemoved|flagDisabled) == 0
 }
 
 // pointerOver asks the client for the cursor where the pointer is, if it

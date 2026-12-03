@@ -82,3 +82,22 @@ func TestRichTextEditMenu(t *testing.T) {
 		t.Fatalf("the app's menu: %q", got)
 	}
 }
+
+// A read-only editor takes the Edit menu's Copy and Select All, and no
+// command that edits.
+func TestRichTextReadOnlyEditMenu(t *testing.T) {
+	doc := NewDocument(NewText("one two"))
+	tt, _ := editorTester(t, doc, 500, 400, EditorOptions{ReadOnly: true})
+	focusEditor(t, tt)
+	tt.Command("selectAll")
+	if a, z := doc.Selection(); a != 0 || z != 7 {
+		t.Fatalf("Select All selected %d-%d", a, z)
+	}
+	tt.SetClipboard("")
+	if !tt.Command("copy") || tt.Clipboard() != "one two" {
+		t.Fatalf("Copy copied %q", tt.Clipboard())
+	}
+	if tt.Command("cut") || tt.Command("bold") || doc.Text().String() != "one two" {
+		t.Fatalf("a read-only editor took an edit: %q", doc.Text().String())
+	}
+}

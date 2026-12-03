@@ -283,9 +283,9 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		label = "Rich text"
 	}
 	el.Role(ui.RoleTextField).Label(label).Access(ed.access)
-	if !ed.opts.ReadOnly {
-		el.TextInputClient(ed)
-	}
+	// A read-only editor is a client too, which input methods leave
+	// (ReadOnly), for the Edit menu's Copy and Select All.
+	el.TextInputClient(ed)
 	if ed.opts.NoScrollbar {
 		el.Scrollbars(false)
 	}

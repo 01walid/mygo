@@ -167,7 +167,7 @@ func (e *engine) commanderOf(id nodeID) commander {
 	case textClient:
 		cm, _ = ed.tc.(commander)
 	case *clientEditor:
-		if ed.client() != nil {
+		if ed.focused() {
 			cm, _ = ed.c.(commander)
 		}
 	case commander:

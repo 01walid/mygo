@@ -51,6 +51,11 @@ func TestCodeEditorEditMenuReadOnly(t *testing.T) {
 			t.Errorf("%s enabled %v, want %v", name, got, want)
 		}
 	}
+	// Through the menu bar, as the focused element's.
+	ct.tt.SetClipboard("")
+	if !ct.tt.Command("copy") || ct.tt.Clipboard() != "one" {
+		t.Fatalf("the menu's Copy copied %q", ct.tt.Clipboard())
+	}
 }
 
 // The editor speaks the window's language, as its labels and its find
