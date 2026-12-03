@@ -54,6 +54,17 @@ var (
 
 除非 `JustifyItems`（水平）和 `Align`（垂直）另有说明，或对某一个子元素用 `JustifySelf` 和 `AlignSelf`，子元素会拉伸填满它们的单元格。适应内容的轨道会共享剩余空间，除非由 `Justify`（列）或 `AlignContent`（行）另行放置：`s.Start`、`s.Center`、`s.End`、`s.SpaceBetween`……
 
+`s.Baseline` 用作 `Align` 或 `AlignSelf` 时，让同一行中子元素的第一行文本对齐，和在弹性布局的行中一样：这一行的高度足以容纳对齐后的子元素，跨越多行的子元素放在起始处。
+
+子元素的 `Margin` 让它与单元格的边缘保持距离，并计入适应内容的轨道。自动外边距（`s.AutoMargin`）像 CSS 一样，在对齐之前占据单元格中剩余的空间：两侧都是自动外边距时子元素居中，只有一侧时把它推到另一侧。
+
+```go
+ui.Box().Style(ui.Style{Columns: s.Repeat(2, s.FitContent()), Align: s.Baseline, GapX: 8}).Children(func() {
+	ui.Text("42").Style(ui.Style{FontSize: 40})
+	ui.Text("points").Style(ui.Style{Margin: s.Pad(0, 0, 0, 4)})
+})
+```
+
 ## 网格自身的尺寸
 
 没有设置 `Height` 的网格与它的行一样高，行适应其内容，`Fr` 行则按内容所需。在行或列中测量时，有 `Fr` 列的网格取得给它的宽度，与 `Width: s.Fill` 的子元素一样；所有列都适应内容或都是 `Fixed` 时，则取各列的宽度之和。

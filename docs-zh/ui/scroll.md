@@ -26,6 +26,8 @@ ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Overflow: s.ScrollBoth}).
 
 滚动容器响应鼠标滚轮（每格 40 DIP；按住 Shift 横向滚动）、触控板（精确的 DIP 增量）和触摸屏（锁定轴向的平移、甩动减速，以及 iOS 上的越界回弹和 Android 上的越界退让）。滚动期间按整设备像素移动的未变化子元素会平移并重放已绘制的操作，而不重新绘制。
 
+键盘像浏览器滚动页面那样滚动它们：方向键每次一行（40 DIP），Page Up、Page Down、空格和 Shift+空格每次一页减去一行，Home 和 End（macOS 上还有 Cmd+上和 Cmd+下）滚到顶部和底部。焦点和快捷键都没有处理的按键交给焦点外层能朝那个方向滚动的最内层容器；没有容器包含焦点时，交给指针下方的容器。文本输入框把这些按键留给自己的光标；链接只响应 Enter，空格用来滚动。
+
 给滚动容器一个有界的尺寸，或设置 `Grow: 1`（`ui.ScrollView` 的默认值）。对于很长的行或条目集合，使用虚拟化的[列表](list.md)、[表格](table.md)、[树](tree.md)或[网格视图](grid-view.md)，它们只为视口中的条目创建元素。
 
 ## 滚动到可见
@@ -102,7 +104,7 @@ ui.Dynamic(func() {
 
 `Element.ScrollSnap` 让滚动容器停在其中元素用 `Style.SnapAlign`（只作用于一个轴时用 `SnapAlignX` 和 `SnapAlignY`）标记的位置，如同 CSS 的 `scroll-snap-type` 和 `scroll-snap-align`：元素的 `s.Start`、`s.Center` 或 `s.End` 与容器内边距以内的内容盒子对齐的位置。
 
-- `s.SnapMandatory` 总是停在某个位置：滚轮的一格和在滚动条轨道上的按下会前进到那个方向的下一个位置；触控板、手指和拖动的滑块在停稳或松开后滑到最近的位置。
+- `s.SnapMandatory` 总是停在某个位置：滚轮的一格、滚动按键和在滚动条轨道上的按下会前进到那个方向的下一个位置；触控板、手指和拖动的滑块在停稳或松开后滑到最近的位置。
 - `s.SnapProximity` 只在滚动停在离某个位置不到视图三分之一的地方时才停到那里。
 
 ```go
@@ -113,7 +115,7 @@ ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12
 })
 ```
 
-比视图大的元素在填满视图的任何地方都可以停下。停在某个元素时，布局移动它，比如窗口改变尺寸，容器仍停在它那里；应用滚动容器时（`ScrollTo`、`ScrollIntoView`、`ScrollState`），容器停在那里不动。`List` 停在它的行的位置。桌面要求减少动效时，立即停下。
+比视图大的元素在填满视图的任何地方都可以停下。停在某个元素时，布局移动它，比如窗口改变尺寸，容器仍停在它那里；应用滚动容器时（`ScrollTo`、`ScrollState`），容器停在那里不动。滚动到可见的元素（`ScrollIntoView`，或焦点移到它）对齐到它的位置，或者外层标记了位置的元素的位置，不论 `Align` 要求什么。`List` 停在它的行的位置。桌面要求减少动效时，立即停下。
 
 `Element.InView` 跟随元素是否显示在周围的容器中，用来在它接近时加载它要显示的内容，或在它滚动进入视口时让它入场（见[动效](motion.md#进入视图和滚动)）。
 
@@ -192,8 +194,3 @@ if hovered || dragging {
 ## 辅助功能
 
 `ui.ScrollView` 的角色是 `ui.RoleScroll`；辅助技术看到一个滚动区域，并能把其中的元素滚动到可见。
-
-## 1.0 尚未提供
-
-- 方向键、Page Up、Page Down、Home 和 End 滚动滚动容器，以及吸附跟随它们。
-- 吸附的容器把滚动到可见的元素对齐到它的位置。

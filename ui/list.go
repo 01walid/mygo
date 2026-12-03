@@ -84,8 +84,10 @@ type ListElement[T any, K comparable] struct {
 	// ownLook says the rows show they are chosen by what holds the list,
 	// as a table choosing cells, not by their styles.
 	ownLook bool
-	// drag is a drag choosing rows (DragSelect).
-	drag *dragSel
+	// drag is a drag choosing rows (DragSelect), and across what it does
+	// sideways, choosing a table's cells (CellSelect).
+	drag   *dragSel
+	across *dragAcross
 	// editors are the EditableTexts of rows, by row; rename cancels
 	// editing the text of a chosen row clicked, due after renameDelay.
 	editors map[nodeID]*rowEditor

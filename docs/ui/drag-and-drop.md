@@ -232,4 +232,5 @@ A value dragged within the window (with `DragFrom`, or rows dragged out)
 near an edge of a container that scrolls (a `ScrollView`, a list, a grid
 view, a table sideways) scrolls it, faster the nearer the pointer is, a
 step a frame while the pointer stays, so that a target out of view can be
-reached. Drags from other apps do not scroll containers yet.
+reached. Files and data dragged in from other apps scroll them the same
+way.

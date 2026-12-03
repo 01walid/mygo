@@ -84,6 +84,7 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 	e := t.e
 	l.ownLook = true
 	l.DragSelect()
+	l.across = &dragAcross{to: tb.cellDragTo, area: tb.scrolledArea}
 	// The cursor's column stays made out of view (VirtualColumns), for the
 	// keys to move from it.
 	t.keep = func(j int) bool { return t.cols[j].id() == cells.Peek().Cursor }
@@ -406,33 +407,50 @@ func (tb *TableElement[T, K]) cellPointer(r *vrow[T, K], ev PointerEvent) {
 		}
 		tb.cells.Set(c)
 	case PointerMove:
-		d := l.drag
-		if d == nil || !d.on {
-			return
+		if d := l.drag; d != nil && d.on {
+			tb.cellDragTo(ev.Window.X)
 		}
-		c := tb.cells.Peek()
-		from := tb.colIndex(c.Anchor)
-		if c.All || from < 0 {
-			return // whole rows, from a row header
-		}
-		to := tb.columnAt(ev.Window.X)
-		if to < 0 {
-			return
-		}
-		if t.cols[to].RowHeader {
-			// Over a RowHeader column, the nearest of the others toward the
-			// cell pressed.
-			dir := 1
-			if t.pos[to] > t.pos[from] {
-				dir = -1
-			}
-			if to = tb.nextCol(t.pos[to], dir); to < 0 {
-				return
-			}
-		}
-		c.Cursor = t.cols[to].id()
-		tb.cells.Set(c)
 	}
+}
+
+// cellDragTo sets the Cursor's column to the one at the window's x, as a
+// drag over the cells goes.
+func (tb *TableElement[T, K]) cellDragTo(x float32) {
+	t := tb.t
+	c := tb.cells.Peek()
+	from := tb.colIndex(c.Anchor)
+	if c.All || from < 0 {
+		return // whole rows, from a row header
+	}
+	to := tb.columnAt(x)
+	if to < 0 {
+		return
+	}
+	if t.cols[to].RowHeader {
+		// Over a RowHeader column, the nearest of the others toward the
+		// cell pressed.
+		dir := 1
+		if t.pos[to] > t.pos[from] {
+			dir = -1
+		}
+		if to = tb.nextCol(t.pos[to], dir); to < 0 {
+			return
+		}
+	}
+	c.Cursor = t.cols[to].id()
+	tb.cells.Set(c)
+}
+
+// scrolledArea returns the part of the rows that scrolls sideways, in
+// the window: beside the frozen columns.
+func (tb *TableElement[T, K]) scrolledArea() (x, w float32) {
+	t := tb.t
+	b := tb.Rows.Bounds()
+	fw := min(t.frozenW, b.W)
+	if t.e.rtlAt(tb.Rows.id) {
+		return b.X, b.W - fw
+	}
+	return b.X + fw, b.W - fw
 }
 
 // cellKeys moves the Cursor's column with Left and Right, extending the

@@ -319,7 +319,9 @@ func (c *Context) Announce(text string) {
 // On an option (RoleOption) it says which is selected in place of
 // Checked, as the option highlighted in a select's open list, which
 // screen readers read as selected while the one chosen stays checked
-// for its look.
+// for its look. A table or a grid (RoleTable, RoleGrid, RoleTreeGrid)
+// whose rows or cells tell it chooses them, as ARIA's grid holds its
+// gridcells' aria-selected.
 func (el Element) AccessSelected[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e

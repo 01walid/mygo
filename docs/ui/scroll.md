@@ -34,6 +34,15 @@ on iOS / yield on Android). Unchanged children that move by whole device
 pixels during scrolling replay their painted ops translated rather than
 repainting.
 
+The keyboard scrolls them as browsers scroll pages: the arrow keys by a
+line (40 DIPs), Page Up, Page Down, Space and Shift+Space by a page less
+a line, Home and End (and Cmd+Up and Cmd+Down on macOS) to the top and
+the bottom. The keys go to the innermost container around the focus
+that can go that way, once the focus and the shortcuts left them, or to
+the one under the pointer when no container holds the focus. A text
+input keeps them for its caret, and a link takes Enter alone, Space
+scrolling.
+
 Give a scroll container a bounded size or `Grow: 1` (the default on
 `ui.ScrollView`). For long collections of rows or items, use a
 virtualized [List](list.md), [Table](table.md), [Tree](tree.md) or
@@ -145,8 +154,9 @@ the elements in it mark with `Style.SnapAlign` (`SnapAlignX` and
 `scroll-snap-align`: where their `s.Start`, `s.Center` or `s.End` lines
 up with the container's content box, inside its padding.
 
-- `s.SnapMandatory` always rests at a place: a notch of the wheel and a
-  press on a scroll bar's track go on to the next place that way, and a
+- `s.SnapMandatory` always rests at a place: a notch of the wheel, a
+  scrolling key and a press on a scroll bar's track go on to the next
+  place that way, and a
   touchpad, a finger and a dragged thumb glide to the nearest once they
   settle or let go.
 - `s.SnapProximity` rests at a place only where the scrolling stops
@@ -162,8 +172,10 @@ ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12
 
 An element larger than the view rests anywhere it fills it. Resting at an
 element, the container stays at it as the layout moves it, as when the
-window resizes; where the app scrolls it (`ScrollTo`, `ScrollIntoView`, a
-`ScrollState`), it stays. A `List` snaps at its rows' places. While the
+window resizes; where the app scrolls it (`ScrollTo`, a `ScrollState`),
+it stays. An element scrolled into view (`ScrollIntoView`, the focus
+moving to it) lines up at its place, or at the place of the element
+around it that marks one, whatever `Align` asked. A `List` snaps at its rows' places. While the
 desktop asks for less motion, it rests at once.
 
 `Element.InView` follows whether an element shows within the containers
@@ -274,10 +286,3 @@ if hovered || dragging {
 
 `ui.ScrollView` has `ui.RoleScroll`; assistive technology sees a scroll
 area and can scroll elements inside it into view.
-
-## Not yet in 1.0
-
-- The arrow keys, Page Up, Page Down, Home and End scrolling a scroll
-  container, and snapping following them.
-- A container that snaps lining up an element scrolled into view at its
-  place.

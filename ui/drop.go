@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/transfer"
@@ -101,6 +102,12 @@ type drops struct {
 	// formatsDirty says the targets' formats may have changed.
 	formats      []transfer.Format
 	formatsDirty bool
+	// inAt is where files or data from another app are dragged (filesIn
+	// says files), and scrolling cancels the step of the container they
+	// scroll near an edge of.
+	inAt      Point
+	filesIn   bool
+	scrolling func()
 }
 
 // dropRecord is what an element takes.
@@ -172,14 +179,64 @@ func (e *engine) drops() *drops {
 	}
 	d := &drops{e: e, targets: map[nodeID]*dropRecord{}, formatsDirty: true}
 	e.drop = d
-	e.on(platform.FileDragOver, func(ev platform.SurfaceEvent) bool { return d.fileDrag(evPoint(ev)) })
-	e.on(platform.FileDragLeave, func(platform.SurfaceEvent) bool { d.setFileOver(0); return false })
-	e.on(platform.FileDrop, d.fileDrop)
-	e.on(platform.DataDragOver, d.dataDrag)
-	e.on(platform.DataDragLeave, func(platform.SurfaceEvent) bool { d.clearData(); return false })
-	e.on(platform.DataDrop, d.dataDrop)
+	e.on(platform.FileDragOver, func(ev platform.SurfaceEvent) bool {
+		p := evPoint(ev)
+		d.edge(p, true)
+		return d.fileDrag(p)
+	})
+	e.on(platform.FileDragLeave, func(platform.SurfaceEvent) bool { d.stopEdge(); d.setFileOver(0); return false })
+	e.on(platform.FileDrop, func(ev platform.SurfaceEvent) bool { d.stopEdge(); return d.fileDrop(ev) })
+	e.on(platform.DataDragOver, func(ev platform.SurfaceEvent) bool {
+		d.edge(evPoint(ev), false)
+		return d.dataDrag(ev)
+	})
+	e.on(platform.DataDragLeave, func(platform.SurfaceEvent) bool { d.stopEdge(); d.clearData(); return false })
+	e.on(platform.DataDrop, func(ev platform.SurfaceEvent) bool { d.stopEdge(); return d.dataDrop(ev) })
 	e.afterFrame(d.frame)
 	return d
+}
+
+// edge follows files (files) or data from another app dragged at p: near
+// an edge of a scroll container, or past it, they scroll it, a step a
+// frame, as a value dragged in the window does (dragger.autoScroll).
+func (d *drops) edge(p Point, files bool) {
+	d.inAt, d.filesIn = p, files
+	if d.scrolling == nil {
+		d.edgeStep()
+	}
+}
+
+// edgeStep scrolls the container under what is dragged in a frame's
+// way, and asks for the next step while it moves.
+func (d *drops) edgeStep() {
+	d.scrolling = nil
+	e := d.e
+	if e.closed {
+		return
+	}
+	id, dx, dy := e.edgeScroll(d.inAt)
+	if id == 0 || !e.edgeStep(id, dx, dy) {
+		return
+	}
+	// What is under it changes as the content moves.
+	if d.filesIn {
+		d.fileDrag(d.inAt)
+	} else if in := d.incoming; in != nil {
+		dd := *in
+		dd.Offer.Formats = slices.Clone(in.Offer.Formats)
+		id, _ := d.dataTarget(d.inAt, &dd)
+		d.setDataOver(id, &dd)
+	}
+	d.scrolling = e.schedule(16*time.Millisecond, d.edgeStep)
+	e.wake()
+}
+
+// stopEdge stops scrolling for what is dragged in: it left, or dropped.
+func (d *drops) stopEdge() {
+	if d.scrolling != nil {
+		d.scrolling()
+		d.scrolling = nil
+	}
 }
 
 // madeDrops returns the window's drop targets, nil while it has none.

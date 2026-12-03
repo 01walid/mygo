@@ -60,7 +60,7 @@ ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
 - `AccessHidden(v)` 让元素及其内部的元素在仍然显示的同时不出现在辅助功能树中，与 HTML 的 `aria-hidden` 相同：例如正在滑出的页面，或一叠卡片中最前面那张后面的卡片。
 - `IgnoreInput(v)` 让指针和键盘越过元素及其内部的元素，它们仍会显示，也仍会被读出：例如只在指针悬停于行上时才显示的删除按钮。同时设置 `AccessHidden` 时，它们完全惰性。
 - `AccessDisabled(v)` 告诉辅助技术元素及其内部的元素不可用，与 HTML 的 `aria-disabled` 相同，但它们仍接收焦点和指针：例如表单无效时的提交按钮，它的 `Tooltip` 说明原因。
-- `AccessSelected(v)` 表示选项、标签页或单元格已被选中，但不把它显示为 `Checked`；在选项上，它取代 `Checked`。
+- `AccessSelected(v)` 表示选项、标签页、行或单元格已被选中，但不把它显示为 `Checked`；在选项上，它取代 `Checked`。行或单元格这样表示时，它们所在的表格或网格就是选择它们的容器，如同 ARIA 的 grid 持有其单元格的 `aria-selected`。
 - `PositionInSet(pos, size)` 给出元素在整个集合中的位置，用于只创建可见条目的列表（“第 12 项，共 50 项”）。
 - `Controls(target)` 指明元素所控制的元素，例如展开按钮所控制的区域；屏幕阅读器会提示用户跳转过去。
 - `Lang(tag)` 设置元素内部文本的语言，是一个 BCP 47 标签，文本栈会按这种语言绘制文本，例如把日语的汉字与中文区分开。
@@ -86,7 +86,7 @@ ui.Text("直").Lang("ja")
 - `Level(n)` 是标题的级别，或树中条目的深度，从 1 开始。
 - `Current(kind)` 表示元素是周围元素中的当前项（`aria-current`）：`CurrentPage`、`CurrentStep`、`CurrentLocation`、`CurrentDate`、`CurrentTime`、`CurrentItem` 或 `CurrentNone`。
 - `RoleDescription(s)` 用用户的语言为角色命名，例如一组幻灯片组成的“carousel”（`aria-roledescription`）。
-- `HasPopup(kind)` 是元素打开的弹出层的类型：`PopupMenu`、`PopupListBox`、`PopupTree`、`PopupGrid`、`PopupDialog` 或 `PopupNone`。
+- `HasPopup(kind)` 是元素打开的弹出层的类型：`PopupMenu`、`PopupListBox`、`PopupTree`、`PopupGrid`、`PopupDialog` 或 `PopupNone`。菜单按钮（`MenuButton`、`Element.Menu`、`MenuBase`）自己声明 `PopupMenu`。
 - `Orientation(o)` 表示元素沿 `ui.Vertical` 或 `ui.Horizontal` 方向排列（`aria-orientation`）；它只做说明。
 - `KeyShortcuts(mods, key)` 指出按下或聚焦元素的按键（`aria-keyshortcuts`），写法与平台菜单相同；用 `Shortcut` 处理该按键。每个按键调用一次。
 - `Multiselectable(v)`、`ReadOnly(v)` 和 `Multiline(on)` 说明可以选择多个条目的列表，以及你自己的字段。

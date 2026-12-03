@@ -85,6 +85,22 @@ for one child. Tracks that fit their content share the room left over
 unless `Justify` (the columns) or `AlignContent` (the rows) place them
 instead: `s.Start`, `s.Center`, `s.End`, `s.SpaceBetween`…
 
+`s.Baseline`, as `Align` or `AlignSelf`, lines up the first lines of
+text of the children in a row, as in a flex row: the row is as high as
+that takes, and a child spanning several rows is placed at its start.
+
+A child's `Margin` keeps it clear of its cell's edges, and counts in the
+tracks that fit their content. Automatic margins (`s.AutoMargin`) take
+the room left in the cell before it is aligned, as CSS's: on both sides
+they center the child, on one they push it to the other.
+
+```go
+ui.Box().Style(ui.Style{Columns: s.Repeat(2, s.FitContent()), Align: s.Baseline, GapX: 8}).Children(func() {
+	ui.Text("42").Style(ui.Style{FontSize: 40})
+	ui.Text("points").Style(ui.Style{Margin: s.Pad(0, 0, 0, 4)})
+})
+```
+
 ## The grid's own size
 
 A grid whose `Height` is not set is as high as its rows, which fit their

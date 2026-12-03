@@ -521,6 +521,18 @@ func (d *dragger) scrollStep() {
 	if s, ok := a.shower.(autoScroller); ok && s.scrollsItself(id) {
 		return
 	}
+	if !e.edgeStep(id, dx, dy) {
+		return
+	}
+	// What is under the pointer changes as the content moves.
+	d.over(d.at)
+	d.scrolling = e.schedule(16*time.Millisecond, d.scrollStep)
+	e.wake()
+}
+
+// edgeStep scrolls container id, which edgeScroll returned, by (dx,
+// dy), and reports whether it moved.
+func (e *engine) edgeStep(id nodeID, dx, dy float32) bool {
 	x := e.x(id)
 	moved := false
 	if x.virt != nil {
@@ -531,13 +543,7 @@ func (d *dragger) scrollStep() {
 		e.scrollBy(id, dx, dy)
 		moved = x.scrollX != sx || x.scrollY != sy
 	}
-	if !moved {
-		return
-	}
-	// What is under the pointer changes as the content moves.
-	d.over(d.at)
-	d.scrolling = e.schedule(16*time.Millisecond, d.scrollStep)
-	e.wake()
+	return moved
 }
 
 // edgeScroll returns the innermost scroll container under p that p is
