@@ -191,15 +191,17 @@ A base of one element returns it; a base of several returns its parts
 | `TreeBase(roots, key, children, row)` | the tree, whose `row` makes the whole row |
 | `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()` |
 | `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
+| `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
 | `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
 
 States show through the style: `Checked` on a chosen tab, a checked box
 or an option chosen, `Focused` on the highlighted item of a menu or a
-select, `Disabled` on what cannot be used.
+select, `Checked` on the highlighted option of a combobox, whose field
+keeps the focus, `Disabled` on what cannot be used.
 
 ## Not yet in 1.0
 
-`ComboboxBase`, `FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`
+`FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`
 and `DimDisabled(false)` are not yet in 1.0. `ui.ToggleBase` and
 `ui.RadioBase` are the toggle and the radio button without a look
 ([toggle](toggle.md#without-a-look), [radio](radio.md#without-a-look)).

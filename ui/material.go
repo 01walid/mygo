@@ -82,6 +82,9 @@ func (e *engine) preferences() Preferences {
 // setPreferences follows the desktop's settings: what they change of the
 // window's looks paints again.
 func (e *engine) setPreferences(pr Preferences) {
+	if e.reduceMotion != pr.ReduceMotion && e.reduceChanged != nil {
+		defer e.reduceChanged()
+	}
 	e.reduceMotion = pr.ReduceMotion
 	pr.ReduceMotion = false
 	if pr != e.prefs {

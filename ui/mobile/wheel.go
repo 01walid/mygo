@@ -89,8 +89,12 @@ func numbers(lo, hi int, format string) []string {
 }
 
 // TimePicker shows wheels of hours and minutes choosing value's time of
-// day, which keeps its date, as UIDatePicker's time mode, of 24 hours.
+// day, which keeps its date, as UIDatePicker's time mode: of 24 hours, or
+// of 12 with a wheel of AM and PM, named in the window's language, as the
+// user's region writes times (Context.Region), following it as it
+// changes.
 func TimePicker(value *ui.Signal[time.Time]) ui.Element {
+	c := ui.Current()
 	hour, minute := ui.NewSignal(value.Peek().Hour()), ui.NewSignal(value.Peek().Minute())
 	ui.Effect(func() {
 		v := value.Get()
@@ -107,10 +111,53 @@ func TimePicker(value *ui.Signal[time.Time]) ui.Element {
 			return struct{}{}
 		})
 	})
+	h12 := ui.NewMemo(func() bool { return twelveHours(c) })
 	return ui.Row().Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
-		Wheel(hour, numbers(0, 23, "%02d")).Label("Hour")
-		Wheel(minute, numbers(0, 59, "%02d")).Label("Minute")
+		ui.Dynamic(func() {
+			if !h12.Get() {
+				Wheel(hour, numbers(0, 23, "%02d")).Label("Hour")
+				Wheel(minute, numbers(0, 59, "%02d")).Label("Minute")
+				return
+			}
+			// 12 is the first hour of a half of the day, shown as the
+			// wheel's last.
+			half := ui.NewSignal((hour.Peek() + 11) % 12)
+			pm := ui.NewSignal(hour.Peek() / 12)
+			ui.Effect(func() {
+				h := hour.Get()
+				half.Set((h + 11) % 12)
+				pm.Set(h / 12)
+			})
+			ui.Effect(func() {
+				hour.Set((half.Get()+1)%12 + 12*pm.Get())
+			})
+			am, pmName := i18n.DayPeriods(locale(c), i18n.Abbreviated)
+			Wheel(half, numbers(1, 12, "%d")).Label("Hour")
+			Wheel(minute, numbers(0, 59, "%02d")).Label("Minute")
+			Wheel(pm, []string{am, pmName}).Label("AM/PM")
+		})
 	})
+}
+
+// twelveHours reports whether the user's region writes times of 12 hours,
+// with AM and PM, or, where the system says nothing, the window's
+// language does.
+func twelveHours(c *ui.Context) bool {
+	r := c.Region().Get()
+	if r.HourCycle != 12 && r.HourCycle != 24 {
+		return i18n.HourCycle(locale(c)) == 12
+	}
+	return r.HourCycle == 12
+}
+
+// locale returns the locale times are written in: the window's language
+// in the user's region.
+func locale(c *ui.Context) string {
+	lang := c.Locale()
+	if lang == "" {
+		lang = "en"
+	}
+	return c.Region().Get().FormatLocale(lang)
 }
 
 // DatePicker shows wheels of month, day and year choosing value's date,

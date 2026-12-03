@@ -35,6 +35,17 @@ ui.ToggleGroup(func() {
 }).Label("Style")
 ```
 
+By default each toggle is as wide as its label. `FillEqually` stretches
+the group across its parent and shares the width equally among its
+toggles, as a [segmented control's](segmented.md) does:
+
+```go
+ui.ToggleGroup(func() {
+	ui.Toggle(off, "Off")
+	ui.Toggle(always, "On, always")
+}).FillEqually().Label("Mode")
+```
+
 For a choice of one among several, as a view mode, use a
 [segmented control](segmented.md).
 

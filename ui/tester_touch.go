@@ -42,3 +42,38 @@ func (t *Tester) SetInsets(top, right, bottom, left float32) {
 // Animating reports whether fingers left something moving, or anything
 // else animates: the window asks for frames until it stops.
 func (t *Tester) FingersMoving() bool { return t.e.fingersMove }
+
+// testTouch is a Tester's window as a touch screen's surface: it keeps
+// the edit menu and the magnifier showing.
+type testTouch struct {
+	menu      []string
+	menuAt    Point
+	magnifier *Point
+}
+
+func (h *testHost) touchSurface() platform.TouchSurface { return &h.touch }
+
+func (s *testTouch) Haptic(string) {}
+func (s *testTouch) ShowEditMenu(x, y float64, actions []string) {
+	s.menu, s.menuAt = actions, Point{float32(x), float32(y)}
+}
+func (s *testTouch) HideEditMenu() { s.menu = nil }
+func (s *testTouch) ShowMagnifier(x, y float64) {
+	s.magnifier = &Point{float32(x), float32(y)}
+}
+func (s *testTouch) HideMagnifier()        { s.magnifier = nil }
+func (s *testTouch) SetBackAvailable(bool) {}
+
+// EditMenu returns the commands of the system's edit menu showing over
+// a text a finger edits ("cut", "copy", "paste", "selectAll"), and
+// where, nil while none shows.
+func (t *Tester) EditMenu() ([]string, Point) { return t.h.touch.menu, t.h.touch.menuAt }
+
+// Magnifier reports where the system's magnifier shows, as a finger
+// drags a text's handle.
+func (t *Tester) Magnifier() (Point, bool) {
+	if m := t.h.touch.magnifier; m != nil {
+		return *m, true
+	}
+	return Point{}, false
+}

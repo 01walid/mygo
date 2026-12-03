@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
 
@@ -191,6 +192,9 @@ type fingers struct {
 	pressTimer, holdTimer func()
 	// backOn is what the surface was last told of the back.
 	backOn, backTold bool
+	// tx is the handles and the edit menu of the text a finger edits
+	// (touch_text.go).
+	tx touchText
 }
 
 // overState is what a container shows past its ends: raw is how far the
@@ -200,6 +204,9 @@ type overState struct {
 	gen       uint32
 	raw, over [2]float32
 	v         [2]float32
+	// shown is the over that last painted where content stretches
+	// rather than moves (overscrollStretch).
+	shown     [2]float32
 	barsUntil time.Time
 	// fired says a pull refreshed, as the finger lifted.
 	fired bool
@@ -285,6 +292,14 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		f.stopTimers()
 		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, aimX: t.aimX, aimY: t.aimY}
 		t.sample(f.now(), x, y)
+		if h := f.handleAt(x, y); h != handleNone {
+			// A text handle takes the finger before what is under it;
+			// the edit menu goes while it drags.
+			f.tx.held = h
+			f.hideEditMenu()
+			return true
+		}
+		f.textDown()
 		f.catchBounces()
 		if f.fl.on {
 			// A finger stops content flinging, and taps nothing.
@@ -310,6 +325,10 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 	case platform.PointerMove:
 		if !t.down {
 			return false
+		}
+		if f.tx.held != handleNone {
+			f.dragHandle(x, y)
+			return true
 		}
 		if t.swallow {
 			if !t.caught || math.Hypot(float64(x-t.x0), float64(y-t.y0)) < touchSlop {
@@ -337,7 +356,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				t.lx, t.ly = x, y
 				return true
 			}
-			if d := f.dragAlong(t.x0, t.y0, axis); d != 0 && d != e.pressed {
+			toward := dy
+			if axis == panX {
+				toward = dx
+			}
+			if d := f.dragAlong(t.x0, t.y0, axis, toward); d != 0 && d != e.pressed {
 				// What drags that way around what the finger pressed
 				// takes it, as a row a finger swipes aside.
 				if t.waiting {
@@ -373,6 +396,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if !t.down {
 			return false
 		}
+		if f.tx.held != handleNone {
+			t.down = false
+			f.releaseHandle()
+			return true
+		}
 		if ev.Canceled || ev.Kind == platform.PointerCancel {
 			f.cancel()
 			return true
@@ -393,9 +421,13 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if was.waiting {
 			// A tap quicker than the delay: it presses, and lets go.
 			f.pressNow()
+			f.e.schedule(0, f.textTapped)
 			return false
 		}
 		if !was.panning {
+			// A tap, which the window takes: then the text it placed the
+			// caret of shows its handle.
+			f.e.schedule(0, f.textTapped)
 			return false
 		}
 		t.sample(f.now(), x, y)
@@ -613,8 +645,11 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 
 // dragAlong returns the innermost element around what is under x, y whose
 // OnPointer follows a finger along axis (DragAxis), unless something
-// inside it scrolls that way.
-func (f *fingers) dragAlong(x, y float32, axis panAxes) nodeID {
+// inside it scrolls that way: but for content at its start that the
+// finger moves toward (toward > 0), which hands the finger on, as a
+// sheet's list scrolled to its top lets a finger going down drag the
+// sheet.
+func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
@@ -624,10 +659,32 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes) nodeID {
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
-			return 0
+			if toward <= 0 || f.pulls(id) || !f.atStart(id, axis) {
+				return 0
+			}
 		}
 	}
 	return 0
+}
+
+// atStart reports whether the content of the scroll container id is at
+// its start along axis.
+func (f *fingers) atStart(id nodeID, axis panAxes) bool {
+	xe := f.e.ext[id]
+	if xe == nil {
+		return true
+	}
+	if xe.virt != nil {
+		if axis == panX {
+			return true
+		}
+		off, _, _ := xe.virt.bar()
+		return off <= 0
+	}
+	if axis == panX {
+		return xe.scrollX <= 0
+	}
+	return xe.scrollY <= 0
 }
 
 // pressOn has the finger press id, from where it went down.
@@ -821,9 +878,26 @@ func (f *fingers) setOver(id nodeID, o *overState, axis int) {
 	f.showOver(id, o)
 }
 
-// showOver moves what id holds to where its overscroll shows.
+// showOver moves what id holds to where its overscroll shows; on
+// Android, it stretches it where it is (stretch), and a pull to
+// refresh's indicator comes down over it.
 func (f *fingers) showOver(id nodeID, o *overState) {
 	e := f.e
+	if overscrollKind == overscrollStretch {
+		if o.shown == o.over {
+			return
+		}
+		was := o.shown
+		o.shown = o.over
+		if f.pulls(id) && was[1] <= 0 && o.over[1] <= 0 && was[0] == 0 && o.over[0] == 0 {
+			// The indicator alone moves.
+			e.mark(id, dirtyPaint)
+			return
+		}
+		// What it holds paints stretched anew.
+		e.markTree(id, dirtyPaint)
+		return
+	}
 	xe := e.x(id)
 	if xe.overX == o.over[0] && xe.overY == o.over[1] {
 		return
@@ -1125,9 +1199,11 @@ func (f *fingers) longPress() {
 	case xe != nil && xe.touch != nil && xe.touch.onLongPress != nil:
 		e.handle(xe.touch.onLongPress)
 	case e.n(id).flags&flagTextInput != 0:
-		// A word chosen, as a double click does.
+		// A word chosen, as a double click does, with its handles and
+		// the system's edit menu.
 		e.pointerDown(p, 0, 2, e.mods)
 		e.pointerUp(p, 0, false, e.mods)
+		f.wordChosen(id)
 	default:
 		// The context menu, as the secondary button does.
 		e.contextMenu(id, p, false)
@@ -1273,6 +1349,41 @@ func (f *fingers) paint(p *Painter, id nodeID, box Rect) {
 		s, co := float32(sin), float32(cos)
 		p.Line(cx+co*5, cy+s*5, cx+co*10, cy+s*10, 2.5, c.Alpha(a))
 	}
+}
+
+// stretchShare is how much of the distance content shows past its end it
+// grows by, along the container, as Android's stretch.
+const stretchShare = 0.5
+
+// stretch returns the transform of what id holds, in its box, where
+// Android's stretch shows: grown along the way the finger pulled it past
+// its end, from the other end; nothing for a pull to refresh, whose
+// indicator comes down over the content instead.
+func (f *fingers) stretch(id nodeID, box Rect) (scene.Affine, bool) {
+	if overscrollKind != overscrollStretch {
+		return scene.Affine{}, false
+	}
+	o := f.overOf(id)
+	if o == nil {
+		return scene.Affine{}, false
+	}
+	over := o.over
+	if f.pulls(id) && over[1] < 0 {
+		over[1] = 0
+	}
+	if over == ([2]float32{}) || box.W <= 0 || box.H <= 0 {
+		return scene.Affine{}, false
+	}
+	sx := 1 + abs32(over[0])/box.W*stretchShare
+	sy := 1 + abs32(over[1])/box.H*stretchShare
+	px, py := box.X, box.Y
+	if over[0] > 0 {
+		px += box.W
+	}
+	if over[1] > 0 {
+		py += box.H
+	}
+	return scene.Translation(px, py).Mul(scene.Scaling(sx, sy)).Mul(scene.Translation(-px, -py)), true
 }
 
 // bars returns how much the scroll indicators of id show, from 0 to 1:

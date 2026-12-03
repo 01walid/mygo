@@ -63,6 +63,13 @@ save.Group.Disabled(app.saving)
 save.Button.Disabled(func() bool { return !app.dirty.Get() })
 ```
 
+In a [toolbar](toolbar.md), it takes no face of its own until the pointer
+is over it, as the toolbar's buttons: then its face shows, and the
+segment under the pointer a shade deeper. When the toolbar has no room
+for it, its overflow menu lists its two segments: choosing the button's
+does the action, and the arrow's ("More options", or its `Label`) opens
+its menu as a submenu.
+
 ## Keyboard
 
 A split button is one stop of Tab, which goes to the segment that had the

@@ -38,9 +38,12 @@ type layer struct {
 	anchorGen uint32
 	at        Rect
 	place     Placement
-	// side is the side of its anchor it went to, flipped or not.
-	side Side
-	gone bool
+	// side is the side of its anchor it went to, flipped or not, and
+	// placed what the view reads of it (Element.AttachedPlacement), made
+	// as it first does.
+	side   Side
+	placed *Signal[Placement]
+	gone   bool
 
 	// ret is the element that had the focus as the layer opened, which
 	// gets it back as the layer closes with the focus in it.
@@ -91,11 +94,26 @@ const (
 // by default), lined up with it by Align (Start by default, or Center or
 // End), Offset DIPs from it. Where there is not room on that side, it
 // goes to the other one if that has more, and it moves along to stay in
-// the window.
+// the window, EdgeMargin DIPs from its edges: 4 when it is 0, none when
+// it is negative, as the insets CSS anchor positioning keeps a box in. A
+// panel that scrolls is no taller than the room it has there.
 type Placement struct {
-	Side   Side
-	Align  style.Align
-	Offset float32
+	Side       Side
+	Align      style.Align
+	Offset     float32
+	EdgeMargin float32
+}
+
+// margin returns how far from the window's edges the placement keeps a
+// panel.
+func (p Placement) margin() float32 {
+	switch {
+	case p.EdgeMargin < 0:
+		return 0
+	case p.EdgeMargin == 0:
+		return layerMargin
+	}
+	return p.EdgeMargin
 }
 
 // Side is a side of an overlay's anchor.
@@ -167,7 +185,8 @@ func (e *engine) popLayer(l *layer) {
 	if i >= 0 && e.motion != nil && e.motion.leaveLayer(e, l) {
 		// Its elements go to their Exit in a layer of their own, in its
 		// place, which takes no input; l can open again meanwhile.
-		e.layers[i] = &layer{root: l.root, flags: layerNoInput, ghost: true}
+		// It keeps the side it was on, which its pose grows from.
+		e.layers[i] = &layer{root: l.root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
 	} else {
 		if i >= 0 {
 			e.layers = slices.Delete(e.layers, i, i+1)
@@ -301,7 +320,8 @@ func (e *engine) layoutLayer(l *layer) {
 	if !ok {
 		return
 	}
-	maxW := max(e.layerWidth(l)-2*layerMargin, 0)
+	margin := l.place.margin()
+	maxW := max(e.layerWidth(l)-2*margin, 0)
 	w, h := e.measure(l.root, maxW, inf)
 	w = min(w, maxW)
 	side := l.place.Side
@@ -333,12 +353,12 @@ func (e *engine) layoutLayer(l *layer) {
 		default:
 			v = start
 		}
-		return max(min(v, room-layerMargin-length), layerMargin)
+		return max(min(v, room-margin-length), margin)
 	}
 	switch side {
 	case SideBottom, SideTop:
-		below := e.height - layerMargin - (a.Y + a.H + gap)
-		above := a.Y - gap - layerMargin
+		below := e.height - margin - (a.Y + a.H + gap)
+		above := a.Y - gap - margin
 		if side == SideBottom && h > below && above > below {
 			side = SideTop
 		} else if side == SideTop && h > above && below > above {
@@ -355,21 +375,30 @@ func (e *engine) layoutLayer(l *layer) {
 		}
 		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
 	default:
-		right := e.layerWidth(l) - layerMargin - (a.X + a.W + gap)
-		left := a.X - gap - layerMargin
+		right := e.layerWidth(l) - margin - (a.X + a.W + gap)
+		left := a.X - gap - margin
 		if side == SideRight && w > right && left > right {
 			side = SideLeft
 		} else if side == SideLeft && w > left && right > left {
 			side = SideRight
 		}
 		y = along(a.Y, a.H, h, e.height, false)
-		h = min(h, max(e.height-2*layerMargin, 0))
+		h = min(h, max(e.height-2*margin, 0))
 		x = a.X + a.W + gap
 		if side == SideLeft {
 			x = a.X - gap - w
 		}
 	}
-	l.side = side
+	if l.side != side {
+		l.side = side
+		if l.placed != nil {
+			// The view hears of it after the frame, as it reads the
+			// layout's results.
+			pl, placed := l.place, l.placed
+			pl.Side = side
+			e.host.post(func() { e.handle(func() { placed.Set(pl) }) })
+		}
+	}
 	if n.x != x || n.y != y {
 		e.place(l.root, x, y)
 	}
@@ -590,4 +619,71 @@ func (e *engine) runTimers(now time.Time) {
 		e.timers = slices.Delete(e.timers, i, i+1)
 		e.handle(t.fn)
 	}
+}
+
+// AttachedPlacement returns where the panel of an overlay attached to an
+// element (AttachTo, Popover, PopoverBase, a menu's or a select's popup,
+// a tooltip) went as the window laid it out: its Placement, with the Side
+// it went to where it had no room on the one asked for, as Floating UI's
+// placement, for an arrow pointing at the anchor or a motion coming from
+// it. The view reads it after the frame that laid the panel out, and a
+// binding reading it follows it; Draw reads the frame's own. Elements
+// that are no such panel return the zero Placement.
+//
+// The pose of such a panel scales and turns around the middle of its
+// edge facing the anchor (the anchor's middle, along it) unless its
+// style sets OriginX or OriginY, so that a panel scaling in grows from
+// its anchor, as Radix's popper transform origin.
+func (el Element) AttachedPlacement() Placement {
+	id := el.node()
+	if id == 0 {
+		return Placement{}
+	}
+	e := el.c.e
+	for _, l := range e.layers {
+		if l.root != id || l.ghost || l.flags&layerFill != 0 {
+			continue
+		}
+		if l.placed == nil {
+			pl := l.place
+			pl.Side = l.side
+			if pl.Side == 0 {
+				pl.Side = SideBottom
+			}
+			l.placed = NewSignal(pl)
+		}
+		if e.inFrame {
+			pl := l.placed.Peek()
+			pl.Side = l.side
+			return pl
+		}
+		return l.placed.Get()
+	}
+	return Placement{}
+}
+
+// attachedOrigin returns the origin of the pose of the panel id of an
+// attached layer, whose box is r, as fractions of it: the middle of its
+// edge facing its anchor, along the anchor's middle.
+func (e *engine) attachedOrigin(id nodeID, r Rect) (float32, float32, bool) {
+	for _, l := range e.layers {
+		if l.root != id || l.side == 0 || r.W <= 0 || r.H <= 0 {
+			continue
+		}
+		a := l.at
+		fx := min(max((a.X+a.W/2-r.X)/r.W, 0), 1)
+		fy := min(max((a.Y+a.H/2-r.Y)/r.H, 0), 1)
+		switch l.side {
+		case SideBottom:
+			fy = 0
+		case SideTop:
+			fy = 1
+		case SideRight:
+			fx = 0
+		case SideLeft:
+			fx = 1
+		}
+		return fx, fy, true
+	}
+	return 0, 0, false
 }

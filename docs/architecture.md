@@ -1062,7 +1062,9 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
 - **Windows** fill the screen, the one shown last in front. Their size is
   the root view's, and the insets of what covers it (the system's bars,
   the cutout, the keyboard) come with it (`Resized`): native UI lays out
-  inside them (`platform.InsetSurface`, `ui`'s `padInsets`), pages inside
+  inside them (`platform.InsetSurface`, `ui`'s `setInsets`, the scroll
+  containers ending at the bottom going on under the inset there:
+  `extendUnderBottom`; views read them with `Context.SafeArea`), pages inside
   the bars on Android and as WKWebView insets them on iOS.
 - **Pages.** WKWebView takes the app's schemes as `WKURLSchemeHandler`s
   and the bridge's messages through `messageHandlers.mygo`, as on macOS.

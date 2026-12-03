@@ -70,6 +70,10 @@ func (e *engine) paint() {
 			// The copy of what a drag carries, under the pointer.
 			e.gesture.paint(&e.painter)
 		}
+		if e.touch != nil {
+			// A text's handles, over all of it.
+			e.touch.paintTop(&e.painter)
+		}
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}
@@ -354,12 +358,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if clips {
 		p.pushClipRadii(box, radii)
 	}
-	outer := p.clip
+	outer, outerXF := p.clip, p.xf
 	if clips {
 		p.clip = p.clip.Intersect(box)
 		if xe := e.ext[id]; xe != nil {
 			ox -= xe.scrollX + xe.overX
 			oy -= xe.scrollY + xe.overY
+		}
+		if e.touch != nil {
+			// Android's stretch of content past its end.
+			if m, ok := e.touch.stretch(id, box); ok {
+				p.xf = p.xf.Mul(m.Pixels(p.scale))
+			}
 		}
 	}
 	for c := n.first; c != 0; c = e.n(c).next {
@@ -372,7 +382,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		}
 		p.node(c, ox, oy, childPrev, start, prevOK)
 	}
-	p.clip = outer
+	p.clip, p.xf = outer, outerXF
 	if clips {
 		bars := float32(1)
 		if e.touch != nil {

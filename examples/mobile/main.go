@@ -608,6 +608,9 @@ func main() {
 		return preferences.Set("background runs", n+1)
 	})
 	a := newApp()
+	// Back as it was after each reload of mygo dev, and when the system
+	// ended it: what its signals hold.
+	mygo.KeepState(a)
 	mygo.App.OnOpenURL(func(u string) {
 		a.link.Set(u)
 		a.tab.Set(4)

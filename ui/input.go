@@ -211,6 +211,17 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 		defer e.insp.handled()
 	}
+	switch ev.Kind {
+	case platform.PointerDown:
+		e.byFinger = ev.Touch
+	case platform.KeyPressed:
+		e.byFinger = false
+		fallthrough
+	case platform.TextInput, platform.SurfaceCommand:
+		if e.touch != nil {
+			e.touch.typed()
+		}
+	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
 		// What a finger does beyond a press (touch.go): it pans, flings
 		// and long-presses.
@@ -264,7 +275,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.activeFn(on)
 		}
 	case platform.AccessibilityOn:
-		e.access = true
+		e.access, e.live = true, nil
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
 		e.accessAction(ev)
@@ -512,7 +523,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, 0)
 	if !canceled && button == 0 && !e.pressTaken && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
-			e.handle(x.onClick)
+			e.click(x)
 		}
 	}
 	e.rehover()
@@ -524,10 +535,24 @@ func (e *engine) activate(id nodeID) bool {
 		return false
 	}
 	if x := e.ext[id]; x != nil && x.onClick != nil {
-		e.handle(x.onClick)
+		e.click(x)
 		return true
 	}
 	return false
+}
+
+// click runs what clicking a node does: what choosing it does as an
+// option of a popup (choose), then its OnClick.
+func (e *engine) click(x *nodeExt) {
+	if x.choose == nil {
+		e.handle(x.onClick)
+		return
+	}
+	choose, then := x.choose, x.onClick
+	e.handle(func() {
+		choose()
+		then()
+	})
 }
 
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the
@@ -687,17 +712,21 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 			// A Placer's element does not scroll: those around it do.
 			continue
 		}
-		if x != nil && x.virt != nil {
-			// A virtual container scrolls itself; where the row lands is
-			// known once it has placed its rows again.
-			box := e.absRect(p)
-			x.virt.reveal(r.Y-box.Y, r.H)
-			return
-		}
-		if x == nil || x.contentH == 0 && x.contentW == 0 {
+		if x == nil || x.virt == nil && x.contentH == 0 && x.contentW == 0 {
 			continue
 		}
-		box := e.absRect(p)
+		// r is where id shows, posed: the container too, whose poses (a
+		// popup growing in, say) scale what it scrolls by.
+		box, k := e.shownBox(p), float32(1)
+		if lay := e.absRect(p); lay.H > 0 && box.H > 0 {
+			k = box.H / lay.H
+		}
+		if x.virt != nil {
+			// A virtual container scrolls itself; where the row lands is
+			// known once it has placed its rows again.
+			x.virt.reveal((r.Y-box.Y)/k, r.H/k)
+			return
+		}
 		dy := float32(0)
 		if r.Y < box.Y {
 			dy = r.Y - box.Y
@@ -705,7 +734,7 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 			dy = r.Y + r.H - box.Y - box.H
 		}
 		if dy != 0 {
-			e.scrollBy(p, 0, dy)
+			e.scrollBy(p, 0, dy/k)
 			r.Y -= dy
 		}
 	}

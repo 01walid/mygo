@@ -71,15 +71,26 @@ type BarButton struct {
 
 // BottomBar shows a bar of destinations across the bottom of a screen,
 // choosing selected: UITabBar's on Cupertino, Material's navigation bar on
-// Material, drawn by the app rather than the system.
+// Material, drawn by the app rather than the system, its background
+// reaching down under the home indicator (Context.SafeArea). It hides
+// while the keyboard shows.
 func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 	cupertino := Current() == Cupertino
 	height, size := float32(49), float32(10)
 	if !cupertino {
 		height, size = 80, 12
 	}
+	safe := ui.Current().SafeArea()
 	bar := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Width: style.Fill, Background: style.Palette.Surface, NoShrink: true}).Role(ui.RoleTabList)
+	// The keyboard covers it, as it does the system's.
+	bar.Hidden(func() bool { return safe.Get().Bottom > keyboardAtLeast })
 	bar.Children(func() {
+		// Down to the screen's edge, under the home indicator or the
+		// system's bar: the window's root keeps the bar above it.
+		ui.Box().Style(func() ui.Style {
+			return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Percent(100),
+				Height: style.Px(safe.Get().Bottom), Background: style.Palette.Surface}
+		})
 		for i, b := range buttons {
 			on := func() bool { return selected.Get() == i }
 			color := func() style.Color {
@@ -120,6 +131,10 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 	})
 	return bar
 }
+
+// keyboardAtLeast tells a keyboard from the system's bars in the window's
+// inset at the bottom, in DIPs.
+const keyboardAtLeast = 120
 
 // DrawerOptions are how a Drawer shows.
 type DrawerOptions struct {
@@ -181,8 +196,11 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 				} else {
 					st.Left = style.Px(0)
 				}
+				safe := c.SafeArea()
 				panel := ui.Column().Style(func() ui.Style {
 					s := st
+					area := safe.Get()
+					s.Padding = style.Pad(area.Top, 0, area.Bottom, 0)
 					x := d.at.Get()
 					if !in.Get() {
 						x = sign * width
