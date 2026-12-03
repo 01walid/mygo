@@ -96,8 +96,10 @@ const maxFling = 8000
 
 // dragState is an element that the pointer drags (Draggable).
 type dragState struct {
-	o      DraggableOptions
-	offset *Signal[Point]
+	o DraggableOptions
+	// set sets the offset: a func, not the signal, so that apps without
+	// Draggable keep no *Signal[Point] in the engine's types.
+	set func(Point)
 	// x, y is where it shows from its place; rest where it comes to rest.
 	x, y float32
 	rest Point
@@ -151,7 +153,7 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 	if offset == nil {
 		offset = NewSignal(Point{})
 	}
-	d := &dragState{o: o, offset: offset}
+	d := &dragState{o: o, set: offset.Set}
 	m := e.motionOf(id)
 	m.drag = d
 	n := e.n(id)
@@ -201,7 +203,7 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 		at := d.band(e, id, Point{d.start.X + dx, d.start.Y + dy})
 		d.show(e, id, at)
 		d.rest = at
-		d.offset.Set(at)
+		d.set(at)
 	case PointerRelease, PointerCancel:
 		if !d.pressed {
 			return
@@ -230,7 +232,7 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 			d.o.OnDragEnd(v)
 		}
 		e.dragTo(id, d, to, v)
-		d.offset.Set(to)
+		d.set(to)
 	}
 }
 

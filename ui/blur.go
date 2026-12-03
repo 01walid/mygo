@@ -24,16 +24,18 @@ func (b *blurEffect) PaintEffect(p *Painter, box Rect, content *Bitmap, inset Po
 func (p *Painter) paintBlur(id nodeID, x, y float32) bool {
 	e := p.e
 	m := e.motionOf(id)
-	if m.blur == nil {
-		m.blur = &effectState{fx: &blurEffect{}}
+	st, _ := m.blur.(*effectState)
+	if st == nil {
+		st = &effectState{fx: &blurEffect{}}
+		m.blur = st
 	}
-	m.blur.fx.(*blurEffect).sigma = e.paintStyle(id).Blur
-	if !p.paintEffectLayer(id, m.blur, x, y) {
+	st.fx.(*blurEffect).sigma = e.paintStyle(id).Blur
+	if !p.paintEffectLayer(id, st, x, y) {
 		return false
 	}
 	if e.n(id).flags&flagMoving != 0 {
 		// It renders again in each frame its tracks move.
-		m.blur.drawn = false
+		st.drawn = false
 	}
 	return true
 }

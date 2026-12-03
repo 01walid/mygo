@@ -246,8 +246,9 @@ type motionState struct {
 	// it comes in (Transition.AfterExits), from from.
 	held bool
 	from Style
-	// blur is the layer the node renders into to show blurred.
-	blur *effectState
+	// blur is the layer the node renders into to show blurred: an
+	// *effectState, whose type apps without effects lack.
+	blur any
 	// match is the node's Match, as it last showed (match.go).
 	match *matchState
 	// drag is the node's Draggable (draggable.go).
