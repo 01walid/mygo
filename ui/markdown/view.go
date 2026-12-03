@@ -544,7 +544,7 @@ func (st *viewState) shows(j int) bool {
 func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyle) {
 	d := st.doc
 	th := &st.th
-	kids := make([]*blockRow, 0, len(r.kids.Peek())+1)
+	kids := st.kidsOf(r)
 	first, fmHidden := true, false
 	prevHeading := 0
 	for j := parent + 1; j < d.Block(parent).Next; j = d.Block(j).Next {
@@ -571,7 +571,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 		}
 		row.top.Set(top)
 		st.syncRow(row, j, tight, base)
-		kids = append(kids, row)
+		kids.add(row)
 		prevHeading = 0
 		if b.Kind == parser.Heading {
 			prevHeading = b.Level
@@ -585,7 +585,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 			}
 		}
 	}
-	st.setKids(r, kids)
+	st.setKids(r, &kids)
 }
 
 // rowOf returns the row of block j in r's, made if it has none.
@@ -600,14 +600,47 @@ func (st *viewState) rowOf(r *blockRow, j int) *blockRow {
 	return row
 }
 
+// kidList is the rows a sync gives a row, in order: the row's list as it
+// is while they match it, so that a sync changing no row's place, as a
+// streamed paragraph growing, makes no list.
+type kidList struct {
+	cur, out []*blockRow
+	n        int
+	changed  bool
+}
+
+// kidsOf starts the rows of r.
+func (st *viewState) kidsOf(r *blockRow) kidList { return kidList{cur: r.kids.Peek()} }
+
+// add adds row after those added.
+func (k *kidList) add(row *blockRow) {
+	if !k.changed {
+		if k.n < len(k.cur) && k.cur[k.n] == row {
+			k.n++
+			return
+		}
+		k.out = make([]*blockRow, k.n, len(k.cur)+1)
+		copy(k.out, k.cur[:k.n])
+		k.changed = true
+	}
+	k.out = append(k.out, row)
+	k.n++
+}
+
 // setKids makes kids r's rows, letting go of those it no longer has.
-func (st *viewState) setKids(r *blockRow, kids []*blockRow) {
+func (st *viewState) setKids(r *blockRow, kids *kidList) {
 	for k, row := range r.kidMap {
 		if row.pass != st.pass {
 			delete(r.kidMap, k)
 		}
 	}
-	r.kids.Set(kids)
+	switch {
+	case kids.changed:
+		r.kids.Set(kids.out)
+	case kids.n < len(kids.cur):
+		// Fewer, the first the same.
+		r.kids.Set(slices.Clone(kids.cur[:kids.n]))
+	}
 }
 
 // syncRow makes row follow block j.
@@ -1031,7 +1064,7 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 	if r.width == nil {
 		r.width = ui.NewSignal(th.em(th.ListIndent))
 	}
-	items := make([]*blockRow, 0, len(r.kids.Peek())+1)
+	items := st.kidsOf(r)
 	n := b.Number
 	for k := j + 1; k < b.Next; k = d.Block(k).Next {
 		item := st.rowOf(r, k)
@@ -1039,7 +1072,7 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 			item.number, item.task, item.label = ui.NewSignal(0), ui.NewSignal(parser.NoTask), ui.NewSignal("")
 		}
 		top := float32(0)
-		if len(items) > 0 {
+		if items.n > 0 {
 			gap := th.BlockSpacing
 			if b.Tight {
 				gap = th.ItemSpacing
@@ -1055,12 +1088,12 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 			item.label.Set(st.taskName(k))
 		}
 		st.syncKids(item, k, b.Tight, base)
-		items = append(items, item)
+		items.add(item)
 		n++
 	}
-	st.setKids(r, items)
+	st.setKids(r, &items)
 	if b.Ordered {
-		last := b.Number + max(0, len(items)-1)
+		last := b.Number + max(0, items.n-1)
 		l := st.c.ShapeText(itoa(last)+string(b.Marker), ui.Style{Font: th.Font, FontSize: th.FontSize}, 0)
 		r.width.Set(max(th.em(th.ListIndent), l.Width+th.em(0.5)))
 	}
@@ -1197,7 +1230,7 @@ func (st *viewState) noteNumber(label string) int { return st.notes[parser.Norma
 func (st *viewState) syncFootnotes() {
 	d := st.doc
 	r := st.footnotes
-	var rows []*blockRow
+	rows := st.kidsOf(r)
 	for i := 1; i < d.Len(); i++ {
 		b := d.Block(i)
 		if b.Kind != parser.FootnoteDefinition {
@@ -1213,9 +1246,9 @@ func (st *viewState) syncFootnotes() {
 		row.number.Set(st.notes[parser.NormalizeLabel(b.Label())])
 		row.top.Set(st.th.em(0.25))
 		st.syncKids(row, i, false, spanStyle{color: st.th.Muted, size: st.th.em(0.875)})
-		rows = append(rows, row)
+		rows.add(row)
 	}
-	st.setKids(r, rows)
+	st.setKids(r, &rows)
 }
 
 // footnote makes a footnote: its number, then its blocks.

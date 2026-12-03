@@ -15,6 +15,8 @@ type tableState struct {
 	widths *ui.Signal[[]float32]
 	aligns []parser.Align
 	cells  map[*blockRow]cellWidth
+	// buf is where a sync measures the widths.
+	buf []float32
 }
 
 // cellWidth is the width of a cell's text as it was at a revision.
@@ -40,29 +42,33 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	cols := len(b.Align)
 	padX := th.em(th.TableCellPadding[0])
 	maxW := th.em(th.TableMaxColumn)
-	widths := make([]float32, cols)
+	// The widths are measured in the table's buffer, and become the
+	// columns' only as they change.
+	widths := slices.Grow(ts.buf[:0], cols)[:cols]
+	clear(widths)
 	if b.Open {
 		copy(widths, ts.widths.Peek())
 	}
-	rows := make([]*blockRow, 0, len(r.kids.Peek())+1)
+	ts.buf = widths
+	rows := st.kidsOf(r)
 	for k := j + 1; k < b.Next; k = d.Block(k).Next {
 		row := st.rowOf(r, k)
 		if row.number == nil {
 			row.number = ui.NewSignal(0)
 		}
-		row.number.Set(len(rows))
+		row.number.Set(rows.n)
 		rb := d.Block(k)
 		s := base
 		if rb.Header {
 			s.weight = th.StrongWeight
 		}
-		cells := make([]*blockRow, 0, cols)
-		for cell := k + 1; cell < rb.Next && len(cells) < cols; cell = d.Block(cell).Next {
+		cells := st.kidsOf(row)
+		for cell := k + 1; cell < rb.Next && cells.n < cols; cell = d.Block(cell).Next {
 			cr := st.rowOf(row, cell)
 			if cr.number == nil {
 				cr.number = ui.NewSignal(0)
 			}
-			cr.number.Set(len(cells))
+			cr.number.Set(cells.n)
 			st.syncPara(cr, cell, s)
 			cb := d.Block(cell)
 			cw, ok := ts.cells[cr]
@@ -71,20 +77,22 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 				cw = cellWidth{cb.Revision(), cb.End, l.Width}
 				ts.cells[cr] = cw
 			}
-			k := len(cells)
+			k := cells.n
 			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
-			cells = append(cells, cr)
+			cells.add(cr)
 		}
-		st.setKids(row, cells)
-		rows = append(rows, row)
+		st.setKids(row, &cells)
+		rows.add(row)
 	}
-	st.setKids(r, rows)
+	st.setKids(r, &rows)
 	for cr := range ts.cells {
 		if cr.pass != st.pass {
 			delete(ts.cells, cr)
 		}
 	}
-	ts.widths.Set(widths)
+	if !slices.Equal(widths, ts.widths.Peek()) {
+		ts.widths.Set(slices.Clone(widths))
+	}
 }
 
 // table makes a table: rows of cells as wide as their columns, scrolling

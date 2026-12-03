@@ -138,9 +138,10 @@ func (st *viewState) highlight(cs *codeState, i int) {
 		if ch.ok {
 			continue
 		}
-		var spans []ui.Span
 		first := k * chunkLines
 		last := min(first+chunkLines, n)
+		// A span is large (its Style): made at its size, not grown.
+		spans := make([]ui.Span, 0, chunkSpans(cs, first, last))
 		for l := first; l < last; l++ {
 			if l > first {
 				spans = append(spans, ui.Span{Text: "\n"})
@@ -170,7 +171,20 @@ func (st *viewState) highlight(cs *codeState, i int) {
 		ch.spans.Set(spans)
 		ch.ok = true
 	}
-	cs.list.Set(slices.Clone(cs.chunks))
+	if !slices.Equal(cs.list.Peek(), cs.chunks) {
+		cs.list.Set(slices.Clone(cs.chunks))
+	}
+}
+
+// chunkSpans returns at most how many spans lines first to last of cs
+// make: the newlines between them, a span a token and one for each
+// line's rest.
+func chunkSpans(cs *codeState, first, last int) int {
+	n := 1
+	for l := first; l < last; l++ {
+		n += 2 + len(cs.toks[l])
+	}
+	return n
 }
 
 // codeBlock makes a code block, through the hooks of the options.
