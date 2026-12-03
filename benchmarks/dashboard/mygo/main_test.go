@@ -17,6 +17,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// switchOffDrawn is ui.Switch's off track in the app's theme: its Border,
+// SWITCH_OFF, mixed 15% toward its Text.
+const switchOffDrawn = 0xb4b9c0
+
 // save writes the tester's last frame to $PNGDIR/name.png, to look at.
 func save(tt *ui.Tester, name string) {
 	dir := os.Getenv("PNGDIR")
@@ -116,13 +120,15 @@ func TestGeometry(t *testing.T) {
 	if y := rowTop(tt, "#10200"); y != tableTop+tableHeaderHeight {
 		t.Errorf("the first order row at y %v", y)
 	}
-	// The compare switch's track, above its knob: SWITCH_OFF, then
-	// PRIMARY once a click at the runner's point turns it on.
-	if got := pixel(tt, 1216, 418); got != colSwitchOff {
+	// The compare switch's track, above its knob: ui.Switch's off track
+	// (the theme's Border mixed 15% toward its Text), then PRIMARY once a
+	// click at the runner's point turns it on and the knob has slid.
+	if got := pixel(tt, 1216, 418); got != switchOffDrawn {
 		t.Errorf("the compare switch's track is %06x", got)
 	}
 	tt.ClickAt(at(1216, 426))
-	if got := pixel(tt, 1216, 418); got != colPrimary {
+	tt.Advance(time.Second)
+	if got := pixel(tt, 1216, 418); !near(got, colPrimary) {
 		t.Errorf("after a click at (1216, 426), the compare switch's track is %06x", got)
 	}
 }

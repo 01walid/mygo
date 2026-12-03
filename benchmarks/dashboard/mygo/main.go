@@ -26,10 +26,11 @@
 //   - Segmented control: ui.SegmentedBase styled to the spec. ui.Segmented's
 //     own border and 2 DIP gap cannot be taken away (a zero field of
 //     ui.Style is "not set").
-//   - Switches: the built-in ui.Switch, whose track is 32x18 with a 14 DIP
+//   - Switches: the built-in ui.Switch, whose track is 36x20 with a 16 DIP
 //     knob (no style reaches the track), centered in the spec's 40x22 box,
 //     which takes the clicks. The off track is the theme's Border
-//     (0xd1d5db, SWITCH_OFF), the on track the accent (PRIMARY).
+//     (0xd1d5db, SWITCH_OFF) mixed 15% toward its Text, 0xb4b9c0, the on
+//     track the accent (PRIMARY), the knob sliding between in 140 ms.
 //   - Check boxes: the built-in ui.Checkbox, whose box is 16 DIPs, not 18,
 //     centered where the spec's box is (x 941..957), its label at x 968.
 //   - Nav items and the AMOUNT title: ui.ButtonBase (MyGo's headless button)
