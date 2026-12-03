@@ -73,7 +73,10 @@ ui.Box().Style(func() ui.Style {
 - **Clip:** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}`
   clips the element and its children to its box inset, as CSS's
   `clip-path: inset()`; what it hides takes no clicks.
-- **Opacity:** `Opacity: s.Frac(0.5)` (`0` to `1`; unset is opaque).
+- **Opacity:** `Opacity: s.Frac(0.5)` (`0` to `1`; unset is opaque)
+  fades the element and what is inside it as one, as CSS's opacity:
+  children overlapping one another or the element's background show as
+  one image at that opacity, not each through the others.
 - **Pose:** `Pose: s.Pose{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY}`
   moves, scales and turns the element at paint time without affecting
   layout (see [Motion](motion.md#poses)).

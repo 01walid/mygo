@@ -109,7 +109,17 @@ var popupStyle = ui.Style{
 只有当父元素在上一帧已经布局过时，元素才从 `Enter` 播放动画，因此一次性打开的页面或对话框不会让其中的每个后代都播放动画。元素离开时，在播放到 `Exit` 的动画期间仍会渲染，但不占用布局空间，不接收指针或键盘输入，并对辅助技术隐藏；`Dialog` 的背景遮罩会随其面板自动淡出。
 
 - `Enter` 或 `Exit` 中的 `Style.Collapse` 沿父元素的方向收走元素占用的空间，其内容被裁剪而不是缩小布局，因此元素展开入场、折叠离场，并推动兄弟元素；作为会变化的样式，它可以打开和关闭面板。
-- `Style.Blur` 按指定的 DIP 数模糊元素，用于穿过模糊的 `Enter` 或 `Exit`。
+- `Style.Blur` 按指定的 DIP 数模糊元素及其内部内容，用于穿过模糊的 `Enter` 或 `Exit`。元素先渲染到一个图层，再连同其 `Pose` 和 `Opacity` 模糊绘制，因此它在姿态所放的位置一边淡入一边变清晰：
+
+  ```go
+  var toastStyle = ui.Style{
+  	Background: s.Palette.Surface,
+  	Padding:    s.Pad(12),
+  	Transition: &ui.Transition{Animation: ui.Smooth},
+  	Enter:      &ui.Style{Opacity: s.Frac(0), Blur: 8},
+  	Exit:       &ui.Style{Opacity: s.Frac(0), Blur: 8, Pose: s.Pose{YPercent: 20}},
+  }
+  ```
 - `ExitDuration`、`ExitEase` 和 `ExitDelay` 为离场单独设定时间，与入场分开（`ExitDelay` 为负时不等待动画的 `Delay`）。
 - `AfterExits` 让兄弟元素离开期间出现的元素先等待：它在看不见的情况下占好位置，等兄弟元素离开后再入场，因此父元素每次只显示一个。
 - `Element.ChildExit(v)` 让离开元素的子元素前往 `v`，而不是它们自己的 `Exit`，用于只有在离开时才知道去向的情况：

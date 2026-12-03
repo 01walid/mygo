@@ -303,6 +303,12 @@ type effectState struct {
 	// blur blurs it by so many DIPs.
 	cache bool
 	blur  float32
+	// group says it fades as a group (Style.Opacity, group.go), drawn
+	// at the element's opacity.
+	group bool
+	// apart says nothing the group painted into it overlapped: it
+	// paints flat (group.go).
+	apart bool
 	// What the content was last rendered for: where the element's corner
 	// was within the layer's first pixel, its scale, its look (its style
 	// but for what the layer takes: its pose and opacity), its focus ring
@@ -450,7 +456,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			e.forgetPaint(id)
 		}
 	}()
-	if st.fx == nil && !st.cache && st.blur <= 0 {
+	if st.fx == nil && !st.cache && st.blur <= 0 && !st.group {
 		return false
 	}
 	n := e.n(id)
@@ -499,10 +505,11 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			// Its top left w×h pixels, sharing its texture.
 			st.bmp = &Bitmap{img: st.img, w: w, h: h}
 		}
-		// A kept layer keeps its texture while frames that leave it as it
-		// is draw elsewhere; one an effect or a blur draws anew is freed
+		// A kept layer (a Cache's, a group's) keeps its texture while
+		// frames that leave it as it is draw elsewhere; one an effect or
+		// a blur draws anew is freed
 		// once frames stop drawing it.
-		st.img.Transient = !st.cache
+		st.img.Transient = !st.cache && !st.group
 		ls := st.img.Scene
 		ls.Reset(st.img.W, st.img.H, scene.Color{})
 		part := st.img.W != w || st.img.H != h

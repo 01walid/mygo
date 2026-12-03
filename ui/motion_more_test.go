@@ -202,6 +202,74 @@ func TestBlurInAnExit(t *testing.T) {
 	}
 }
 
+// TestBlurInAnEnter checks that an element entering through a blur shows
+// blurred where its pose puts it, as TestContentWindowTransitionBlur
+// looks on screen: its layer takes its pose, centered here by XPercent and
+// YPercent, as Element.Blur's does.
+func TestBlurInAnEnter(t *testing.T) {
+	show := NewSignal(false)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
+			Show(show, func() {
+				Box().Label("box").Style(Style{Position: style.Absolute, Left: 170, Top: 120, Width: 80, Height: 40,
+					Pose:       style.Pose{XPercent: -50, YPercent: -50},
+					Background: style.RGB(220, 30, 40),
+					Transition: &Transition{Animation: Animation{Duration: time.Hour, Ease: Linear}},
+					Enter:      &Style{Opacity: style.Frac(1), Blur: 6}})
+			})
+		})
+	}, 340, 240)
+	show.Set(true)
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	if b := tt.e.paintStyle(tt.find("box")).Blur; b < 5.9 {
+		t.Fatalf("entering, the blur is %v", b)
+	}
+	img := tt.Image()
+	// Its middle, and red spread 4 DIPs beyond its right edge, at 210.
+	if px := img.RGBAAt(170, 120); px.R < 200 || px.G > 50 {
+		t.Fatalf("the middle of the blurred box is %+v", px)
+	}
+	if px := img.RGBAAt(214, 120); px.R < px.G+20 || px.G > 240 {
+		t.Fatalf("past its edge, %+v", px)
+	}
+	if px := img.RGBAAt(246, 120); px.G < 245 {
+		t.Fatalf("where its box would be unposed, %+v", px)
+	}
+}
+
+// TestBlurFadesInAnExit checks that an element leaving through a blur and
+// a fade shows both at once: its layer is drawn at its opacity.
+func TestBlurFadesInAnExit(t *testing.T) {
+	open := NewSignal(true)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+			Show(open, func() {
+				Box().Style(Style{Width: 60, Height: 60, Background: style.RGB(255, 0, 0),
+					Transition: linear, Exit: &Style{Blur: 8, Opacity: style.Frac(0)}})
+			})
+		})
+	}, 200, 200)
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	var id nodeID
+	for c := tt.e.n(tt.e.root).first; c != 0; c = tt.e.n(c).first {
+		if tt.e.paintStyle(c).Blur > 0 {
+			id = c
+		}
+	}
+	o, _ := tt.e.paintStyle(id).Opacity.Value()
+	if id == 0 || o < 0.1 || o > 0.9 {
+		t.Fatalf("on its way out, the box (%d) is at opacity %v", id, o)
+	}
+	// Its middle, which the blur leaves red, shows at its opacity.
+	want := 255 * (1 - o)
+	if px := tt.Image().RGBAAt(30, 30); px.R < 250 || float32(px.G) < want-8 || float32(px.G) > want+8 {
+		t.Fatalf("at opacity %v, its middle is %+v", o, px)
+	}
+}
+
 func TestChildExitAndExitTiming(t *testing.T) {
 	step := NewSignal(0)
 	dir := NewSignal(float32(1))

@@ -310,9 +310,6 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		// It keeps its room, and paints nothing.
 		return
 	}
-	if st.Blur > 0 && e.motion != nil && p.layerOf != id && e.motion.blur(p, id, x, y) {
-		return
-	}
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
 	// pushed counts the clips it pushed: its collapsing's, its own.
@@ -334,7 +331,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	// pose, clip and opacity.
 	inLayer := p.layerOf == id
 	if !inLayer {
+		own := float32(1)
 		if o, ok := st.Opacity.Value(); ok {
+			own = o
 			p.opacity *= o
 		}
 		if p.opacity <= 0 {
@@ -360,8 +359,29 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 				return // nothing of it shows
 			}
 		}
+		group := own < 1 && n.first != 0
+		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 && e.motion != nil || xe.fx != nil) {
+			// Opaque now, or in a layer of another kind, which fades it
+			// as one too.
+			p.dropGroup(id, xe)
+		}
+		// Blurred (Style.Blur), it renders into a layer, which takes its
+		// pose, clip and opacity, as an Effect's does.
+		if st.Blur > 0 && e.motion != nil && e.motion.blur(p, id, x, y) {
+			return
+		}
 		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {
 			return
+		}
+		if group {
+			// Faded with what is inside it, it paints as a group
+			// (group.go): through its layer, or flat, then checked.
+			if p.paintGroup(id, x, y) {
+				return
+			}
+			if xe = e.ext[id]; xe.fading != nil {
+				defer p.checkGroup(id, x, y, p.groupMark())
+			}
 		}
 	}
 	radii := st.radii()
