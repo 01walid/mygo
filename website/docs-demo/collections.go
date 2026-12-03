@@ -234,12 +234,38 @@ func init() {
 		chosen, _ := tree("Files")
 		status(func() string { return "Chose " + chosen.Get() })
 	})
-	// Outline: the same tree, made only as rows show; in a table's
-	// columns it waits for OutlineTable.
+	// Outline: the project's files in a table's columns, the folders
+	// opening with Option-click (Alt-click) all inside them too.
 	demo("outline", func() {
-		chosen, _ := tree("Outline")
+		chosen := ui.NewSignal("mygo/ui/button.go")
+		cols := []ui.TableColumn{{Title: "Name"}, {Title: "Kind", Width: 110}, {Title: "Items", Width: 70, Align: s.End}}
+		ui.OutlineTable(collectionsProject(), func(n *collectionsNode) string { return n.path },
+			func(n *collectionsNode) []*collectionsNode { return n.kids }, cols,
+			func(n *collectionsNode, col int) {
+				switch col {
+				case 0:
+					ic := iconFile
+					if n.kids != nil {
+						ic = iconFolder
+					}
+					ui.Icon(ic).Style(icon16)
+					ui.Text(path.Base(n.path)).Style(noWrap)
+				case 1:
+					kind := "File"
+					if n.kids != nil {
+						kind = "Folder"
+					}
+					ui.Text(kind).Style(muted)
+				case 2:
+					if n.kids != nil {
+						ui.Textf("%d", len(n.kids)).Style(muted)
+					}
+				}
+			}).Select(chosen).Expanded(ui.NewSet("mygo", "mygo/ui")).
+			RowLabel(func(n *collectionsNode) string { return path.Base(n.path) }).Label("Outline").
+			Style(framed.With(ui.Style{Height: 240}))
 		status(func() string {
-			return "Chose " + chosen.Get() + ". Right and Left open and close the item chosen; outlines in columns are not yet in MyGo 1.0"
+			return "Chose " + chosen.Get() + ". Right and Left open and close the item chosen, with Option (Shift elsewhere) all inside it"
 		})
 	})
 }

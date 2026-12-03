@@ -167,6 +167,10 @@ func (el Element) Key(k any) Element {
 	return el
 }
 
+// accessExpander is a widget whose element assistive technology expands
+// and collapses, as a tree's row.
+type accessExpander interface{ accessExpand(open bool) }
+
 // accessEditor is a widget whose text assistive technology edits: a text
 // input's editor, reached through this interface so that apps without
 // one link none of it.
@@ -230,7 +234,15 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.handle(func() { x.access(&an) })
 		}
 		open := ev.Action == platform.AccessExpand
-		if (an.States&platform.AccessExpanded != 0) == open || e.activate(id) || x.role != platform.RoleTreeItem {
+		if (an.States&platform.AccessExpanded != 0) == open {
+			return
+		}
+		if ex, ok := x.widget.(accessExpander); ok {
+			// A tree's row opens and closes its item, leaving the choice.
+			e.handle(func() { ex.accessExpand(open) })
+			return
+		}
+		if e.activate(id) || x.role != platform.RoleTreeItem {
 			return
 		}
 		// A tree opens and closes its items by the arrows.
