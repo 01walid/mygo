@@ -123,13 +123,13 @@ func (a Attachment) Anchors() (at, self Anchor, ok bool) {
 }
 
 // Snap is how a scroll container comes to rest at the places the elements
-// in it mark (ui.Style.ScrollSnap and SnapAlign), as CSS's
+// in it mark (ui.Element.ScrollSnap and ui.Style.SnapAlign), as CSS's
 // scroll-snap-type.
 type Snap uint8
 
 const (
-	// SnapMandatory always rests at a place: the wheel and the keys go
-	// from place to place.
+	// SnapMandatory always rests at a place: a notch of the wheel goes on
+	// to the next place.
 	SnapMandatory Snap = iota + 1
 	// SnapProximity rests at a place only where scrolling stops within a
 	// third of the view of it, and wherever it stops in between.

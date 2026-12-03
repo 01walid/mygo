@@ -209,7 +209,7 @@ func init() {
 		styleMethods[name] = length(name)
 		styleMethods[name+"Percent"] = percent(name)
 	}
-	for _, name := range []string{"AspectRatio", "ZIndex", "ScrollSnap", "SnapAlign", "SnapAlignX", "SnapAlignY", "BorderStyle"} {
+	for _, name := range []string{"AspectRatio", "ZIndex", "SnapAlign", "SnapAlignX", "SnapAlignY", "BorderStyle"} {
 		styleMethods[name] = plain(name)
 	}
 	styleMethods["Sticky"] = set(value("Position", "Sticky"))

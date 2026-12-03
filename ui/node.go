@@ -151,6 +151,8 @@ type nodeExt struct {
 	// bars is how its scroll bars show (scrollbar.go), nil as the theme
 	// says.
 	bars *barConf
+	// snap is where it rests, if it snaps (Element.ScrollSnap, snap.go).
+	snap *snapState
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.

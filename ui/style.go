@@ -117,11 +117,11 @@ type Style struct {
 	ZIndex int16
 	// Overflow clips the children to the element, or scrolls them.
 	Overflow style.Overflow
-	// ScrollSnap makes a scroll container come to rest at the places the
-	// elements in it mark with SnapAlign (SnapAlignX and SnapAlignY for
-	// one axis), as CSS's scroll-snap-type and scroll-snap-align: their
-	// Start, Center or End lined up with its content box.
-	ScrollSnap                        style.Snap
+	// SnapAlign marks a place where the scroll container around the
+	// element comes to rest, if it snaps (Element.ScrollSnap): where the
+	// element's Start, Center or End lines up with the container's content
+	// box, as CSS's scroll-snap-align; SnapAlignX and SnapAlignY on one
+	// axis only.
 	SnapAlign, SnapAlignX, SnapAlignY style.Align
 	// Invisible hides the element and what is inside it, which keep their
 	// room but paint nothing and take neither the pointer, the focus nor
@@ -367,9 +367,6 @@ func (s *Style) merge(o *Style) {
 	setI(&s.ZIndex, o.ZIndex)
 	if o.Overflow != 0 {
 		s.Overflow = o.Overflow
-	}
-	if o.ScrollSnap != 0 {
-		s.ScrollSnap = o.ScrollSnap
 	}
 	if o.SnapAlign != 0 {
 		s.SnapAlign = o.SnapAlign
@@ -771,7 +768,7 @@ func styleDiff(a, b *Style) uint32 {
 		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse ||
 		a.Reverse != b.Reverse || a.Margin != b.Margin || a.WrapReverse != b.WrapReverse ||
 		a.AspectRatio != b.AspectRatio || a.Start != b.Start || a.End != b.End || a.Attach != b.Attach ||
-		a.Borders != b.Borders || a.ScrollSnap != b.ScrollSnap || a.SnapAlign != b.SnapAlign ||
+		a.Borders != b.Borders || a.SnapAlign != b.SnapAlign ||
 		a.SnapAlignX != b.SnapAlignX || a.SnapAlignY != b.SnapAlignY {
 		d |= dirtyLayout | dirtyPaint
 	}

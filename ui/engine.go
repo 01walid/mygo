@@ -87,6 +87,10 @@ type engine struct {
 	barDrag     barDrag
 	barOver     nodeID
 	barOverAxis uint8
+	// under is the innermost node under the pointer within the scroll
+	// containers it is over, which show their bars, hitScroller where
+	// hitIn finds it.
+	under, hitScroller nodeID
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine
@@ -214,7 +218,9 @@ type engine struct {
 	// link none of it.
 	tracked     []*ScrollState
 	trackScroll func(presented bool)
-	dragWin     func(id nodeID, clicks int)
+	// snap is scroll snapping (snap.go), nil until ScrollSnap.
+	snap    snapEngine
+	dragWin func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is
 	// one stop of Tab (skipsTab), set as the first such group is made, so
 	// that apps without one link none of it.
@@ -376,6 +382,8 @@ type toucher interface {
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)
+	// holds reports whether a finger holds container id, panning it.
+	holds(id nodeID) bool
 	// surface reads what the window's surface tells of a touch screen:
 	// its insets. lowMemory lets go of what the next frames make again.
 	surface(s platform.Surface)
@@ -560,6 +568,9 @@ func (e *engine) frame(now time.Time) {
 	e.layout()
 	if e.trackScroll != nil {
 		e.trackScroll(false)
+	}
+	if e.snap != nil {
+		e.snap.laid()
 	}
 	e.fstats.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {

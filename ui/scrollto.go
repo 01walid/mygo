@@ -112,6 +112,10 @@ func (e *engine) shownBox(id nodeID) Rect {
 func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	xe := e.x(id)
 	ox, oy := e.scrollOffset(xe)
+	if e.snap != nil {
+		// The app takes over from snapping.
+		e.snap.halt(id)
+	}
 	if len(a) == 0 || e.reduceMotion || e.instant {
 		e.stopScroll(id)
 		e.scrollStep(id, xe, x-ox, y-oy)

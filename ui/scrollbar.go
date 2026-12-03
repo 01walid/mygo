@@ -526,10 +526,10 @@ func (e *engine) barGeometry(id nodeID, box Rect) scrollGeometry {
 	return g
 }
 
-// hovers reports whether the pointer is over id: id is the hovered node
+// hovers reports whether the pointer is over id: id is the node under it
 // or holds it.
 func (e *engine) hovers(id nodeID) bool {
-	for a := e.hovered; a != 0; a = e.n(a).parent {
+	for a := e.under; a != 0; a = e.n(a).parent {
 		if a == id {
 			return true
 		}
@@ -644,8 +644,8 @@ func (e *engine) barAt(id nodeID, p Point) (nodeID, uint8, scrollGeometry) {
 // containers it is in, which color the bar under it.
 func (e *engine) overBars(p Point) {
 	id, axis := nodeID(0), uint8(0)
-	if e.hovered != 0 {
-		id, axis, _ = e.barAt(e.hovered, p)
+	if e.under != 0 {
+		id, axis, _ = e.barAt(e.under, p)
 	}
 	if id == e.barOver && axis == e.barOverAxis {
 		return
@@ -665,7 +665,8 @@ func (e *engine) overBars(p Point) {
 // and reports whether it did. Bars that do not show take no press, as
 // AppKit's overlay scrollers: it goes to the content under them.
 func (e *engine) barPress(p Point) bool {
-	id, axis, g := e.barAt(e.hit(p), p)
+	_, under := e.hitUnder(p)
+	id, axis, g := e.barAt(under, p)
 	if id == 0 {
 		return false
 	}
@@ -694,10 +695,12 @@ func (e *engine) barPress(p Point) bool {
 		if along < tStart {
 			page = -page
 		}
+		dx, dy := page, float32(0)
 		if vertical {
-			e.scrollBar(id, xe, 0, page)
-		} else {
-			e.scrollBar(id, xe, page, 0)
+			dx, dy = 0, page
+		}
+		if e.snap == nil || !e.snap.notch(id, dx, dy) {
+			e.scrollBar(id, xe, dx, dy)
 		}
 	}
 	e.mark(id, dirtyPaint)
@@ -768,6 +771,10 @@ func (e *engine) endBarDrag(id nodeID) {
 	if e.barDrag.id == id && id != 0 {
 		e.barDrag = barDrag{}
 		e.mark(id, dirtyPaint)
+		if e.snap != nil {
+			// Let go, it rests at the nearest place.
+			e.snap.scrolled(id)
+		}
 	}
 }
 

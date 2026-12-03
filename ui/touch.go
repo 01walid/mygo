@@ -829,6 +829,11 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 			went = xe.scrollY - y0
 		}
 	}
+	if went != 0 && e.snap != nil {
+		// It rests at the nearest place once the finger and its fling
+		// settle.
+		e.snap.scrolled(id)
+	}
 	left := d - went
 	if abs32(left) < 1e-3 || momentum || !f.canOverscroll(id, axis) {
 		return went != 0
@@ -984,6 +989,8 @@ func (f *fingers) startBounce(id nodeID, vx, vy float32) {
 	e.fingersMove = true
 	e.wake()
 }
+
+func (f *fingers) holds(id nodeID) bool { return f.t.down && f.t.panning && f.t.target == id }
 
 // settle springs id back to where it rests, as its pull to refresh ends or
 // starts.

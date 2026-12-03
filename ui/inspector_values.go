@@ -257,7 +257,6 @@ var (
 	directionNames   = []string{"Vertical", "Horizontal"}
 	alignNames       = []string{"Start", "Center", "End", "Stretch", "SpaceBetween", "SpaceAround", "SpaceEvenly", "Baseline"}
 	positionNames    = []string{"Relative", "Absolute", "Sticky"}
-	snapNames        = []string{"SnapMandatory", "SnapProximity"}
 	borderStyleNames = []string{"Solid", "Dashed"}
 	anchorNames      = []string{"AnchorTopLeft", "AnchorTop", "AnchorTopRight", "AnchorLeft", "AnchorCenter", "AnchorRight",
 		"AnchorBottomLeft", "AnchorBottom", "AnchorBottomRight", "AnchorTopStart", "AnchorStart", "AnchorBottomStart",

@@ -172,7 +172,6 @@ var styleFields = []styleField{
 	{name: "Attach", get: func(s *Style) (string, bool) { return fmtAttach(s.Attach), s.Attach != 0 }},
 	intField("ZIndex", func(s *Style) *int16 { return &s.ZIndex }),
 	enumField("Overflow", false, overflowNames, func(s *Style) *style.Overflow { return &s.Overflow }),
-	enumField("ScrollSnap", false, snapNames, func(s *Style) *style.Snap { return &s.ScrollSnap }),
 	enumField("SnapAlign", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlign }),
 	enumField("SnapAlignX", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignX }),
 	enumField("SnapAlignY", false, alignNames, func(s *Style) *style.Align { return &s.SnapAlignY }),

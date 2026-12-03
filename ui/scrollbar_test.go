@@ -377,3 +377,32 @@ func TestScrollbarVirtualList(t *testing.T) {
 		t.Errorf("dragged 100 DIPs, the list is at %v, want %v", off(), want)
 	}
 }
+
+// A scroll container shows its bars to the pointer over it, though it
+// takes no clicks: they go to what holds it, and to what it is over.
+func TestScrollbarsTakeNoClicks(t *testing.T) {
+	var outer, under int
+	var sc Element
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+			Box().OnClick(func() { under++ }).Style(Style{Position: style.Absolute, Width: 200, Height: 200})
+			Box().OnClick(func() { outer++ }).Style(Style{Width: 200, Height: 200}).Children(func() {
+				sc = ScrollView().Style(Style{Height: 100, MaxHeight: style.Px(100)}).Children(func() {
+					Box().Style(Style{Height: 400})
+				})
+			})
+		})
+	}, 200, 200)
+	tt.ClickAt(Point{50, 50})
+	if outer != 1 || under != 0 {
+		t.Fatalf("a click in the scroll container: %d to what holds it, %d to what is under it", outer, under)
+	}
+	tt.MoveTo(Point{50, 50})
+	if !tt.e.barsShown(sc.node(), tt.e.ext[sc.node()]) {
+		t.Fatal("the pointer over the container: its bars do not show")
+	}
+	tt.MoveTo(Point{50, 150})
+	if tt.e.barsShown(sc.node(), tt.e.ext[sc.node()]) {
+		t.Fatal("the pointer left the container: its bars show")
+	}
+}

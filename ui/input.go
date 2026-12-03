@@ -210,9 +210,15 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return id
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil && (e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) || e.overflowing(id)) {
-		// A scroll container the pointer is over shows its bars.
-		return id
+	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil {
+		if e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+			return id
+		}
+		if e.hitScroller == 0 && e.overflowing(id) {
+			// The innermost scroll container at p, whose bars show, though
+			// it takes no clicks.
+			e.hitScroller = id
+		}
 	}
 	return 0
 }
@@ -340,9 +346,55 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		e.pointerTo(e.pressed, PointerMove, p, 0, 0)
 		return
 	}
-	e.setHover(e.hit(p))
+	e.hoverAt(p)
 	e.track(p)
 	e.overBars(p)
+}
+
+// hoverAt moves the hover to what is at p.
+func (e *engine) hoverAt(p Point) {
+	h, under := e.hitUnder(p)
+	e.setHover(h)
+	e.setUnder(under)
+}
+
+// hitUnder returns the node at p, as hit does, and the innermost node at
+// p within the scroll containers p is over, which take no clicks but show
+// their bars to the pointer (scrollbar.go).
+func (e *engine) hitUnder(p Point) (hit, under nodeID) {
+	e.hitScroller = 0
+	h := e.hit(p)
+	s := e.hitScroller
+	e.hitScroller = 0
+	if s == 0 || h == s {
+		return h, h
+	}
+	for a := s; a != 0; a = e.n(a).parent {
+		if a == h {
+			return h, s
+		}
+	}
+	if h == 0 {
+		return h, s
+	}
+	return h, h
+}
+
+// setUnder moves what the pointer is over, for the scroll bars, to id:
+// the scroll containers it entered or left paint anew.
+func (e *engine) setUnder(id nodeID) {
+	if id == e.under {
+		return
+	}
+	for _, c := range [2]nodeID{e.under, id} {
+		for a := c; a != 0; a = e.n(a).parent {
+			if e.n(a).flags&flagRemoved != 0 {
+				break
+			}
+			e.barsHover(a)
+		}
+	}
+	e.under = id
 }
 
 // pointerTracker is a widget that follows the pointer over its element,
@@ -394,12 +446,15 @@ func (e *engine) track(p Point) {
 // rehover finds what is under the pointer after a frame moved things.
 func (e *engine) rehover() {
 	if e.pointerIn && e.pressed == 0 {
-		e.setHover(e.hit(e.pointer))
+		e.hoverAt(e.pointer)
 	}
 }
 
 // setHover moves the hover to id and its ancestors.
 func (e *engine) setHover(id nodeID) {
+	if id == 0 {
+		e.setUnder(0)
+	}
 	if id == e.hovered {
 		return
 	}
@@ -416,7 +471,6 @@ func (e *engine) setHover(id nodeID) {
 		if x := e.ext[a]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(false) })
 		}
-		e.barsHover(a)
 		return false
 	})
 	wasIn := map[nodeID]bool{}
@@ -431,7 +485,6 @@ func (e *engine) setHover(id nodeID) {
 		if x := e.ext[a]; x != nil && x.onHover != nil {
 			e.handle(func() { x.onHover(true) })
 		}
-		e.barsHover(a)
 		return false
 	})
 	if id == 0 && e.barOver != 0 {
@@ -836,9 +889,16 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 	id := e.deepHit(p)
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil {
+			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
+				// A list that snaps, to the next place it rests at.
+				return
+			}
 			took := false
 			e.handle(func() { took = x.onScroll(hdx, hdy) })
 			if took {
+				if x.snap != nil && precise {
+					e.snap.scrolled(id)
+				}
 				return
 			}
 		}
@@ -858,6 +918,10 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 			if !sy {
 				dy = 0
 			}
+			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
+				// To the next place it rests at.
+				return
+			}
 			if !precise && !e.reduceMotion {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
@@ -865,6 +929,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 				return
 			}
 			e.scrollBy(id, dx, dy)
+			if e.snap != nil {
+				e.snap.scrolled(id)
+			}
 			e.rehover()
 			return
 		}

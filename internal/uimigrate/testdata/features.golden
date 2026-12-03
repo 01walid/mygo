@@ -87,7 +87,7 @@ func (a *app) view() {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
-		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed)
+		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed).ScrollSnap(style.SnapProximity)
 		ui.ScrollView().Children(func() {
 			ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})
 		})

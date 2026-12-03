@@ -190,14 +190,14 @@ var uiMethods = set(
 	"PullToRefresh", "Query", "Range", "ReadOnly", "Ref", "Relayout", "Remove", "Reorder",
 	"Repaint", "Reset", "ReturnKey", "Reveal", "Role", "RoleDescription", "RoundRows",
 	"RowCount", "RowHeight", "RowIndex", "RowLabel", "RowStyle", "RowWidth", "ScrollBy",
-	"ScrollIntoView", "ScrollTo", "ScrollToEnd", "ScrollWith", "ScrollX", "ScrollbarAxes",
-	"ScrollbarInsets", "ScrollbarStyle", "Scrollbars", "Search", "Second", "Select",
-	"SelectColumns", "SelectMany", "Selectable", "SelectedColumns", "SelectedTexts",
-	"Selecting", "SelectionColor", "SelectionTextColor", "SetTextSelection", "Shown", "Sort",
-	"SortBy", "Step", "Style", "TabStop", "TextClient", "TextInputClient", "TextObjects",
-	"TextSelection", "Tooltip", "TooltipTruncated", "TrackScroll", "Transitioning",
-	"Truncated", "Unselectable", "Valid", "Value", "VirtualColumns", "Visible",
-	"WindowToLocal",
+	"ScrollIntoView", "ScrollSnap", "ScrollTo", "ScrollToEnd", "ScrollWith", "ScrollX",
+	"ScrollbarAxes", "ScrollbarInsets", "ScrollbarStyle", "Scrollbars", "Search", "Second",
+	"Select", "SelectColumns", "SelectMany", "Selectable", "SelectedColumns",
+	"SelectedTexts", "Selecting", "SelectionColor", "SelectionTextColor", "SetTextSelection",
+	"Shown", "Sort", "SortBy", "Step", "Style", "TabStop", "TextClient", "TextInputClient",
+	"TextObjects", "TextSelection", "Tooltip", "TooltipTruncated", "TrackScroll",
+	"Transitioning", "Truncated", "Unselectable", "Valid", "Value", "VirtualColumns",
+	"Visible", "WindowToLocal",
 )
 
 // elementFuncs are the functions of package ui returning an element or its parts.
