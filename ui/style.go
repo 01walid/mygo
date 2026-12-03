@@ -77,7 +77,9 @@ type Style struct {
 	// grid sets.
 	ColumnStart, RowStart, ColumnSpan, RowSpan int16
 	// Position Absolute takes the element out of its parent's flow, and
-	// places it by Top, Right, Bottom and Left from the parent's edges.
+	// places it by Top, Right, Bottom and Left from the parent's edges
+	// inside its border (CSS's padding box), of which their percentages
+	// are.
 	Position                 style.Position
 	Top, Right, Bottom, Left style.Length
 	// Overflow clips the children to the element, or scrolls them.

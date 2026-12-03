@@ -29,7 +29,7 @@ var (
 	colors = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
 	page    = ui.Style{Width: s.Fill, Height: s.Fill}
-	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(16), Align: s.Center}
+	toolbar = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 12, Padding: s.Pad(16), Align: s.Center}
 	grid    = ui.Style{Gap: 12, Padding: s.Pad(0, 16, 16, 16)}
 	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
 	card    = ui.Style{Width: s.Px(132), Height: s.Px(116), Align: s.Center, Justify: s.Center, Gap: 14,

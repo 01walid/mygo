@@ -45,9 +45,9 @@ func overlayMotion() Style {
 // they start.
 func popoverStyle() Style {
 	return Style{
-		Padding: style.Pad(8), Gap: 4, Radius: 8, MinWidth: 120,
+		Padding: style.Pad(4), Gap: 4, Radius: 8, MinWidth: 120,
 		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
-		Shadow: style.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.16)},
+		Shadow: style.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)},
 	}
 }
 

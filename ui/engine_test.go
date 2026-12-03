@@ -75,6 +75,27 @@ func TestLayoutAbsoluteAndPercent(t *testing.T) {
 	}
 }
 
+// Absolute children are placed inside their parent's border, past its
+// padding, as CSS places them in the padding box.
+func TestLayoutAbsoluteInsideTheBorder(t *testing.T) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100, BorderWidth: 2, Padding: style.Pad(8)}).Children(func() {
+			Box().Label("corner").Style(Style{Position: style.Absolute, Left: 5, Top: 5, Width: 10, Height: 10})
+			Box().Label("far").Style(Style{Position: style.Absolute, Right: style.Px(0), Bottom: style.Px(0), Width: 10, Height: 10})
+			Box().Label("fill").Style(Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Percent(50), Height: 4})
+		})
+	}, 300, 200)
+	if r := box(t, tt, "corner"); r != (Rect{7, 7, 10, 10}) {
+		t.Errorf("corner = %v", r)
+	}
+	if r := box(t, tt, "far"); r != (Rect{188, 88, 10, 10}) {
+		t.Errorf("far = %v", r)
+	}
+	if r := box(t, tt, "fill"); r != (Rect{2, 50, 196, 4}) {
+		t.Errorf("fill = %v", r)
+	}
+}
+
 func TestShrinkWrapsText(t *testing.T) {
 	long := "the quick brown fox jumps over the lazy dog again and again"
 	tt := NewTester(func() {

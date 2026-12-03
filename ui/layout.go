@@ -477,35 +477,38 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			extentW, extentH = em, ec
 		}
 	}
-	// Out of the flow: placed from the edges.
+	// Out of the flow: placed from the edges inside the border, as CSS
+	// places them in the padding box.
+	bw := s.BorderWidth
+	pw, ph := max(w-2*bw, 0), max(h-2*bw, 0)
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
 		if cs.Position != style.Absolute {
 			continue
 		}
-		cw, ch := e.measure(c, iw, ih)
-		left, hasL := cs.Left.Resolve(iw)
-		right, hasR := cs.Right.Resolve(iw)
-		top, hasT := cs.Top.Resolve(ih)
-		bottom, hasB := cs.Bottom.Resolve(ih)
+		cw, ch := e.measure(c, pw, ph)
+		left, hasL := cs.Left.Resolve(pw)
+		right, hasR := cs.Right.Resolve(pw)
+		top, hasT := cs.Top.Resolve(ph)
+		bottom, hasB := cs.Bottom.Resolve(ph)
 		if hasL && hasR {
-			if _, fixed := cs.Width.Resolve(iw); !fixed {
-				cw = max(w-left-right, 0)
+			if _, fixed := cs.Width.Resolve(pw); !fixed {
+				cw = max(pw-left-right, 0)
 			}
 		}
 		if hasT && hasB {
-			if _, fixed := cs.Height.Resolve(ih); !fixed {
-				ch = max(h-top-bottom, 0)
+			if _, fixed := cs.Height.Resolve(ph); !fixed {
+				ch = max(ph-top-bottom, 0)
 			}
 		}
 		x, y := left, top
 		if !hasL && (hasR || rtl) {
-			x = w - right - cw
+			x = pw - right - cw
 		}
 		if !hasT && hasB {
-			y = h - bottom - ch
+			y = ph - bottom - ch
 		}
-		e.place(c, x, y)
+		e.place(c, bw+x, bw+y)
 		e.arrange(c, cw, ch)
 	}
 	if sx || sy {
