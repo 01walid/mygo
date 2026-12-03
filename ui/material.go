@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
@@ -251,40 +249,5 @@ func (p *Painter) Effect(fx *scene.Effect, r Rect, radii [4]float32, blur float3
 // FillRadii paints r in c, each corner rounded by its radius, from the
 // top-left clockwise.
 func (p *Painter) FillRadii(r Rect, radii [4]float32, c style.Color) {
-	s := p.scale
-	p.add(scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: [4]float32{radii[0] * s, radii[1] * s, radii[2] * s, radii[3] * s},
-		Continuous: continuousCorners, Color: sceneColor(p.e.theme.Resolve(c))})
-}
-
-// FillGradient paints r with g, its corners rounded by radius.
-func (p *Painter) FillGradient(r Rect, g LinearGradient, radius float32) {
-	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners}
-	t := p.e.theme
-	op.Paint = scene.PaintLinear
-	op.Color, op.Color2 = sceneColor(t.Resolve(g.From)), sceneColor(t.Resolve(g.To))
-	op.Gradient = gradientLine(op.Rect, g)
-	p.add(op)
-}
-
-// gradientLine returns where g's From and To lie across r, in its units:
-// along a line through its middle at g's angle, as long as r's corners
-// are apart along it, as CSS's linear-gradient places them.
-func gradientLine(r scene.Rect, g LinearGradient) [4]float32 {
-	// CSS angles: 0deg points up, 90deg right.
-	a := float64(g.Angle) * math.Pi / 180
-	dx, dy := float32(math.Sin(a)), float32(-math.Cos(a))
-	half := (abs32(r.W*dx) + abs32(r.H*dy)) / 2
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	x0, y0, x1, y1 := cx-dx*half, cy-dy*half, cx+dx*half, cy+dy*half
-	start, end := g.Start, g.End
-	if start == 0 && end == 0 {
-		end = 1
-	}
-	sx, sy := x0+(x1-x0)*start, y0+(y1-y0)*start
-	ex, ey := x0+(x1-x0)*end, y0+(y1-y0)*end
-	if end-start < 0.5/max(2*half, 1) {
-		// Stops at one place: a hard edge, half a pixel wide.
-		ex, ey = sx+dx*0.5, sy+dy*0.5
-	}
-	return [4]float32{sx, sy, ex, ey}
+	p.fillRadii(r, p.pixelRadii(radii), p.e.theme.Resolve(c), 0, style.Color{})
 }

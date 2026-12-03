@@ -14,6 +14,23 @@ type GradientStop struct {
 	At    float32
 }
 
+// Gradient is what fills an element in place of its Background
+// (Style.Gradient), paints its border (Style.BorderGradient) or masks it
+// (Mask): a *LinearGradient, *RadialGradient or *ConicGradient, or
+// *Stripes for an element's fill. A style holds it by pointer, compared
+// as the styles of states are: make gradients once, as package variables.
+//
+//	var sunset = &ui.LinearGradient{From: s.Hex("#f97316"), To: s.Hex("#db2777"), Angle: 135, Oklab: true}
+//	ui.Box().Style(ui.Style{Height: 80, Radius: 12, Gradient: sunset})
+type Gradient interface {
+	// paintOp sets the paint of op, across its rectangle, and returns its
+	// colors outside the sRGB gamut (Painter.wide), the zero Color for
+	// none.
+	paintOp(p *Painter, op *scene.Op) (c, c2 style.Color)
+	// shows reports whether any of its colors shows, in t.
+	shows(t *Theme) bool
+}
+
 // ConicGradient blends colors around a point, as CSS's conic-gradient()
 // does: its stops at their places around a turn, clockwise from its
 // angle.
@@ -30,8 +47,9 @@ type ConicGradient struct {
 	Oklab bool
 }
 
-// LinearGradient blends colors along a line across a path's bounds, as
-// CSS's linear-gradient does: two, From and To, or as many as its Stops.
+// LinearGradient blends colors along a line across a box or a path's
+// bounds, as CSS's linear-gradient does: two, From and To, or as many as
+// its Stops.
 //
 //	p.FillPathGradient(&path, ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
 type LinearGradient struct {
@@ -52,24 +70,153 @@ type LinearGradient struct {
 	Stops []GradientStop
 }
 
+// RadialGradient blends colors outward from a point, as CSS's
+// radial-gradient() does, as a glow:
+//
+//	var glow = &ui.RadialGradient{Stops: []ui.GradientStop{
+//		{Color: s.RGBA(99, 102, 241, 0.6), At: 0},
+//		{Color: s.Transparent, At: 1},
+//	}}
+type RadialGradient struct {
+	Stops []GradientStop
+	// Center is the point the colors spread from, in fractions of the
+	// box's width and height from its top left corner; the zero Point is
+	// its middle, as ConicGradient's is.
+	Center Point
+	// Radius is how far the gradient reaches from its center, in DIPs; 0
+	// reaches the corner of the box farthest from the center, as CSS's
+	// farthest-corner does. The gradient shows its first color before the
+	// center and its last past the radius.
+	Radius float32
+	// Oklab mixes the colors in the Oklab color space, as LinearGradient's
+	// does.
+	Oklab bool
+}
+
+// Stripes are stripes of Color over an element's Background
+// (Style.Gradient), Width DIPs wide with Gap DIPs between them, running
+// at Angle degrees clockwise from upwards: 0 draws vertical stripes, 90
+// horizontal ones, and 45 slanting ones like slashes, as to mark what is
+// unavailable.
+type Stripes struct {
+	Color             style.Color
+	Width, Gap, Angle float32
+}
+
+func (g *LinearGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.linear(op, *g)
+	if len(g.Stops) > 0 {
+		return style.Color{}, style.Color{}
+	}
+	t := p.e.theme
+	return t.Resolve(g.From), t.Resolve(g.To)
+}
+
+func (g *LinearGradient) shows(t *Theme) bool {
+	if len(g.Stops) > 0 {
+		return stopsShow(t, g.Stops)
+	}
+	return t.Resolve(g.From).A > 0 || t.Resolve(g.To).A > 0
+}
+
+func (g *RadialGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.radial(op, *g)
+	return style.Color{}, style.Color{}
+}
+
+func (g *RadialGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
+
+func (g *ConicGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.conic(op, *g)
+	return style.Color{}, style.Color{}
+}
+
+func (g *ConicGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
+
+// paintOp paints the stripes over op's Color, which the caller sets to
+// the background.
+func (g *Stripes) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	c := p.e.theme.Resolve(g.Color)
+	a := float64(g.Angle) * math.Pi / 180
+	w := max(g.Width*p.scale, 0.5)
+	op.Paint, op.Color2, op.Color = scene.PaintStripes, op.Color, sceneColor(c)
+	op.Gradient = [4]float32{float32(math.Cos(a)), float32(math.Sin(a)), w, w + max(g.Gap*p.scale, 0)}
+	return c, style.Color{}
+}
+
+func (g *Stripes) shows(t *Theme) bool { return t.Resolve(g.Color).A > 0 }
+
+// stopsShow reports whether any of the stops shows.
+func stopsShow(t *Theme, stops []GradientStop) bool {
+	for _, s := range stops {
+		if t.Resolve(s.Color).A > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// FillGradient paints r with g, its corners rounded by radius: from From
+// to To, or through its Stops, mixed in sRGB or Oklab.
+func (p *Painter) FillGradient(r Rect, g LinearGradient, radius float32) {
+	p.fillGradient(r, &g, p.radii(radius))
+}
+
+// FillRadialGradient paints r with g, its colors spreading out from a
+// point of it, its corners rounded by radius.
+func (p *Painter) FillRadialGradient(r Rect, g RadialGradient, radius float32) {
+	p.fillGradient(r, &g, p.radii(radius))
+}
+
+// FillConicGradient paints r with g, its colors turning around a point of
+// it, its corners rounded by radius.
+func (p *Painter) FillConicGradient(r Rect, g ConicGradient, radius float32) {
+	p.fillGradient(r, &g, p.radii(radius))
+}
+
+// fillGradient paints r with g, its corners rounded by radii in pixels.
+func (p *Painter) fillGradient(r Rect, g Gradient, radii [4]float32) {
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: radii, Continuous: continuousCorners}
+	c, c2 := g.paintOp(p, &op)
+	op.Wide = p.wide(c, c2, style.Color{})
+	p.add(op)
+}
+
 // FillPathGradient fills a path, by its FillRule, with a linear gradient
 // across its bounds.
 func (p *Painter) FillPathGradient(path *Path, g LinearGradient) {
-	f := &p.e.pathState().flat
-	path.flatten(f, p.scale)
-	p.linearPaint = &g
-	p.drawPath(f, 0, style.RGB(255, 255, 255))
-	p.linearPaint = nil
+	p.fillPathWith(path, 0, &g)
 }
 
 // StrokePathGradient draws the outline of a path, as StrokePath does, in a
 // linear gradient across its bounds.
 func (p *Painter) StrokePathGradient(path *Path, width float32, g LinearGradient) {
+	p.fillPathWith(path, width, &g)
+}
+
+// FillPathConicGradient fills a path, by its FillRule, with a conic
+// gradient around its bounds.
+func (p *Painter) FillPathConicGradient(path *Path, g ConicGradient) {
+	p.fillPathWith(path, 0, &g)
+}
+
+// FillPathRadialGradient fills a path, by its FillRule, with a radial
+// gradient across its bounds.
+func (p *Painter) FillPathRadialGradient(path *Path, g RadialGradient) {
+	p.fillPathWith(path, 0, &g)
+}
+
+// fillPathWith fills a path, or with width > 0 strokes it, with g.
+func (p *Painter) fillPathWith(path *Path, width float32, g Gradient) {
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
-	p.linearPaint = &g
-	p.drawPath(f, width*p.scale, style.RGB(255, 255, 255).Alpha(f.capFade(width*p.scale)))
-	p.linearPaint = nil
+	p.pathPaint = g
+	c := style.RGB(255, 255, 255)
+	if width > 0 {
+		c = c.Alpha(f.capFade(width * p.scale))
+	}
+	p.drawPath(f, width*p.scale, c)
+	p.pathPaint = nil
 }
 
 // linear sets the paint of op to g, along a line across its rectangle.
@@ -109,16 +256,6 @@ func (p *Painter) linear(op *scene.Op, g LinearGradient) {
 	op.Gradient = [4]float32{sx, sy, ex, ey}
 }
 
-// FillPathConicGradient fills a path, by its FillRule, with a conic
-// gradient around its bounds.
-func (p *Painter) FillPathConicGradient(path *Path, g ConicGradient) {
-	f := &p.e.pathState().flat
-	path.flatten(f, p.scale)
-	p.conicPaint = &g
-	p.drawPath(f, 0, style.RGB(255, 255, 255))
-	p.conicPaint = nil
-}
-
 // conic sets the paint of op to g, around a point of its rectangle.
 func (p *Painter) conic(op *scene.Op, g ConicGradient) {
 	c := g.Center
@@ -130,6 +267,29 @@ func (p *Painter) conic(op *scene.Op, g ConicGradient) {
 		op.Paint = scene.PaintConicOklab
 	}
 	op.Gradient = [4]float32{op.Rect.X + op.Rect.W*c.X, op.Rect.Y + op.Rect.H*c.Y, g.Angle * math.Pi / 180, 0}
+	op.Stops = p.stops(g.Stops)
+}
+
+// radial sets the paint of op to g, from a point of its rectangle.
+func (p *Painter) radial(op *scene.Op, g RadialGradient) {
+	c := g.Center
+	if c == (Point{}) {
+		c = Point{0.5, 0.5}
+	}
+	r := op.Rect
+	cx, cy := r.X+r.W*c.X, r.Y+r.H*c.Y
+	radius := g.Radius * p.scale
+	if radius <= 0 {
+		// The farthest corner, as CSS's farthest-corner.
+		dx, dy := max(abs32(cx-r.X), abs32(r.X+r.W-cx)), max(abs32(cy-r.Y), abs32(r.Y+r.H-cy))
+		radius = float32(math.Sqrt(float64(dx*dx + dy*dy)))
+	}
+	op.Paint = scene.PaintRadial
+	if g.Oklab {
+		op.Paint = scene.PaintRadialOklab
+	}
+	// At least half a pixel, as in an empty box: its stops a hard edge.
+	op.Gradient = [4]float32{cx, cy, max(radius, 0.5), 0}
 	op.Stops = p.stops(g.Stops)
 }
 

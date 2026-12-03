@@ -615,6 +615,67 @@ to 8,701,090: the frame's check of the nil loop hook, 48; the spring's
 `Velocity` checked with its options, 16; the window's fields for
 `Accelerated`, 32); examples/hello did not change.
 
+## Drawing, element effects and masks
+
+Ported: gradients of elements (`Style.Gradient` and
+`Style.BorderGradient`: `*LinearGradient` with stops and Oklab,
+`*RadialGradient`, `*ConicGradient`, `*Stripes` over the background),
+`Painter.FillGradient` with stops and Oklab, `FillRadialGradient`,
+`FillConicGradient`, `FillPathRadialGradient`; `Painter.ClipPath`;
+per-corner radii (`Style.Corners`, `style.Round`); inset and several
+shadows (`style.Shadow.Inset`, `Style.Shadows`, `Painter.InsetShadow`);
+`Style.ClipInset` (hiding from the pointer too); masks (`Element.Mask`
+with `Mask`, `MaskBox`, `MaskComposite`); `Element.Cache`, `Element.Blur`
+and layers for `Element.Effect`; `glass.Group` (`glass.NewGroup`,
+`GroupElement.Pane`); wide-gamut colors (`style.Oklch`, `style.P3`,
+`Color.MixOklab`, `Color.SRGB`, `Color.Wide`) in fills, borders,
+shadows, stripes, gradients, glyphs and `EffectColor` (so ui/shader's
+uniforms), with the window host switching Metal to a wide gamut
+(`useWide`); `YUVImage`, `YUVFormat`, `YUVMatrix`, `Bitmap.UpdateYUV`;
+`Bitmap.ReleasePixels`, `DecodeImage`, `DecodeBitmapScaled`, and EXIF
+orientation in `DecodeBitmap`. Their tests are back as Tester and render
+tests (drawing_test.go, mask_test.go, cache_test.go, effect_test.go,
+widecolor_test.go, bitmap_test.go, yuv_test.go, style/widecolor_test.go,
+ui/shader's TestWideColors, glass's TestGroupMergesNearPanes), with
+`Tester.Stats` budgets for layers and blur.
+
+Engine additions: `Stats.Layers` (layers rendered); an element's layer
+(`effectState` on `nodeExt.fx`) renders its subtree untransformed at the
+layer's corner with a painter of its own, and is kept while its look
+(its resolved style but for the pose and opacity, which the layer op
+takes), focus ring, theme, scale, size, place within a pixel and subtree
+paint the same; a pose or opacity change of an element in a layer marks
+the element alone, not its subtree; an element leaving its layer has its
+subtree paint anew (`forgetPaint`), as their ranges are the layer's;
+`clipSelf` (ClipInset and masks) runs before the layer, which it clips;
+`engine.paints` counts paints, by which masks of layers and path clips
+are kept (`keptMask`) a paint after their last use; `Painter.copy` carries
+the scene's wide colors along with ops and glyphs.
+
+Changed from the old API: gradients, shadows, masks and clips are style
+fields or element methods, not element methods per kind
+(`LinearGradient`, `RadialGradient`, `ConicGradient`, `Stripes`,
+`BorderConicGradient`, `InsetShadow`, `ClipInset(...)`,
+`MaskLinearGradient`, `Masks`): `Style{Gradient: &g}`,
+`Style{Shadows: &s.Shadows{{…, Inset: true}}}`,
+`Style{ClipInset: s.Inset{…}}`, `Element.Mask(...)`. Gradients and the
+list of shadows are held by pointer, so that `Style` compares; make them
+once, as package variables. `Oklch` and `P3` moved to package `style`.
+`Element.Blur` takes a value or a signal (`FloatValue`). A cached
+element's Draw is part of what it holds: a Repaint of the element
+alone draws the layer as it is. `Corners` with 2 or 3 values follows
+CSS's border-radius.
+
+Left: per-side and dashed borders; mask images other than gradients;
+`Blur` and the new fields in transitions (and so
+TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);
+effect layers made in steps of 64 pixels, kept as an element resizes
+(each size makes a layer); a cached subtree drawn at its pose's scale;
+WebP and BMP in `DecodeBitmap` (they would grow every app that decodes);
+a bitmap's smaller levels; the paths' spill into CPU layers past the
+atlas (paths draw in tiles of it); wide colors drawn only inside a
+layer switch no window to a wide gamut.
+
 ## What is left
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
@@ -838,13 +899,9 @@ knows elements by their place in the tree (indexes, and routers' pages
 by location), not by the old call-site ids, and brings back scrolls and
 routers, not `Local`s (which the new API has not).
 
-Left of them: `glass.Group` (merged panes), which waits for ui/shader;
-element effects that render a subtree into a layer (the old
-`Element.Effect` for ui/shader's effects, `Cache`, `Blur` of an
-element), and masks (`Masks`, `MaskLinearGradient`); gradients' stops,
-Oklab, conic and radial ones, and wide-gamut colors of effects
-(`EffectColor` returns sRGB for both); `render.NewPlayer` and the
-example's `-preview`, which wait for `ui.Video`; Recorders while windows
+Left of them (`glass.Group`, element layers, masks, gradients and
+wide-gamut colors of effects came with "Drawing, element effects and
+masks" above): `render.NewPlayer` and the example's `-preview`, which wait for `ui.Video`; Recorders while windows
 of package ui show in the process (they share the signals' graph);
 devstate's `Local`s and nested `Route.View`s; an end-to-end test of
 automation through a window.
@@ -925,8 +982,8 @@ they shrink, and Reduce Motion for the fade; a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
-orientation; the paths' linear and radial gradients, clip paths and the CPU
-layers the old atlas spilled into.
+orientation; the CPU layers the old atlas spilled into (paths larger than
+the atlas draw in tiles of it).
 
 Left of the collections, from the old `ListState`: following the end
 (`FollowEnd`, its animation), rows that glide as they move
@@ -1007,8 +1064,7 @@ containers reaching under the bottom inset, and `Context` reporting the
 insets (sheets and bars do not pad for the home indicator); a video
 held while its window is out of sight, and a muted one for less motion;
 a decoder's video wakes only through the window it is attached to
-(one at a time); the wide gamut, and
-`Bitmap.ReleasePixels`; `mygo.KeepState` of `examples/mobile`, whose state is
+(one at a time); `mygo.KeepState` of `examples/mobile`, whose state is
 signals; the TimePicker's 12-hour clock of the user's region.
 
 To port, in waves:
@@ -1042,10 +1098,10 @@ To port, in waves:
    toolbar's overflow menu (it waits for menus), a sidebar's item
    chosen as assistive technology focuses it, collapsibles opening and
    closing with motion, a stepper repeating while held, and right to
-   left. **Drawing**: gradients of
-   elements (paths have linear and conic ones; `Painter.FillGradient`
-   draws neither stops nor Oklab yet), clip paths, per-corner radii,
-   shadows; materials are in (above).
+   left. **Drawing**, what is left: per-side and dashed borders, effect
+   layers in steps of size, a cached subtree drawn at its pose's scale,
+   and transitions of the new style fields (see "Drawing, element effects
+   and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), `mygo vet`'s and `mygo migrate-ui`'s checks
    for the new API, and the Chinese docs (`docs-zh`, which still need

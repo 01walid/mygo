@@ -91,6 +91,29 @@ rim and curves the bezel.
 In a drawing, `glass.Paint(p, r, radius, g)` paints a pane of glass over
 what the painter painted before it.
 
+## Merged panes
+
+`glass.NewGroup` makes a row of elements on one glass surface, as AppKit's
+`NSGlassEffectContainerView` does: panes that nearly touch blend into one,
+with one bezel around the whole surface, and separate as they move apart.
+
+```go
+cut := ui.Style{Width: 76, Height: 44, Align: s.Center, Justify: s.Center}
+
+g := glass.NewGroup(glass.Group{Radius: 22})
+g.Style(ui.Style{Gap: 6}).Children(func() {
+	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Cut") }))
+	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Copy") }))
+})
+```
+
+`Merge`, 24 DIPs when 0, is how smoothly the panes blend: it bridges panes
+up to about 12 DIPs apart, and a negative `Merge` keeps them apart. A
+group holds up to 8 panes. The elements are an ordinary row's and keep
+their own backgrounds, borders and hit areas; the glass paints behind
+them, and follows them as they lay out anew, as a gap a signal animates
+moves them.
+
 ## Native glass over a web view
 
 On macOS 26 and later, `Glass{Native: true}` asks for the system's

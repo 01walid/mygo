@@ -493,6 +493,11 @@ type pathState struct {
 	// reach, and where its edges cross a row of tiles.
 	reached []bool
 	cross   []pathCrossing
+	// clips are the masks of clips and of masks' layers made lately
+	// (Painter.ClipPath, Element.Mask), by their shapes; maskScene is
+	// where masks' layers are drawn.
+	clips     map[uint64]*pathClip
+	maskScene *scene.Scene
 }
 
 // paths returns the engine's path state, made on first use.
@@ -641,16 +646,17 @@ func (p *Painter) drawPath(f *flatPath, width float32, c style.Color) {
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
 		op := scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf}
-		if p.conicPaint != nil || p.linearPaint != nil {
+		if p.pathPaint != nil {
 			// The gradient spans the path's bounds, and half a stroke's
 			// width beyond: what square caps and miter joins reach past it
 			// takes the color of its edge.
 			op.Rect = scene.Rect{X: minX - hw, Y: minY - hw, W: maxX - minX + 2*hw, H: maxY - minY + 2*hw}
 			op.Opacity = p.opacity
-			if p.conicPaint != nil {
-				p.conic(&op, *p.conicPaint)
-			} else {
-				p.linear(&op, *p.linearPaint)
+			p.pathPaint.paintOp(p, &op)
+		} else if w := p.wide(c.Alpha(p.opacity), style.Color{}, style.Color{}); w != 0 {
+			// The glyphs' color outside the sRGB gamut.
+			for i := start; i < end; i++ {
+				p.s.Glyphs[i].Wide = w
 			}
 		}
 		p.s.Ops = append(p.s.Ops, op)

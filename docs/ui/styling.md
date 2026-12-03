@@ -57,8 +57,17 @@ ui.Box().Style(func() ui.Style {
 
 - **Background and border:** `Background`, `BorderWidth`, `BorderColor`,
   `Radius` (drawn with continuous curves on macOS, circular arcs
-  elsewhere). Borders sit inside the element's size (`border-box`).
-- **Shadow:** `Shadow: s.Shadow{X, Y, Blur, Spread, Color}`.
+  elsewhere), or `Corners: s.Round(tl, tr, br, bl)` for corners of their
+  own. Borders sit inside the element's size (`border-box`).
+- **Gradients:** `Gradient` paints a `*ui.LinearGradient`,
+  `*ui.RadialGradient`, `*ui.ConicGradient` or `*ui.Stripes` in place of
+  the background (stripes over it), and `BorderGradient` the border (see
+  [Gradients, shadows and corners](#gradients-shadows-and-corners)).
+- **Shadow:** `Shadow: s.Shadow{X, Y, Blur, Spread, Color, Inset}`, and
+  more in `Shadows: &s.Shadows{…}`, painted after it.
+- **Clip:** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}`
+  clips the element and its children to its box inset, as CSS's
+  `clip-path: inset()`; what it hides takes no clicks.
 - **Opacity:** `Opacity: s.Frac(0.5)` (`0` to `1`; unset is opaque).
 - **Pose:** `Pose: s.Pose{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY}`
   moves, scales and turns the element at paint time without affecting
@@ -80,6 +89,67 @@ ui.Box().Style(func() ui.Style {
 Layout properties (`Width`, `Height`, `Padding`, `Gap`, `Align`,
 `Justify`, `Overflow`, `Position`, …) are documented in
 [Layout](layout.md).
+
+## Gradients, shadows and corners
+
+A gradient is a value of its own, held by pointer: make it once, as a
+package variable, as the styles of states are. `ui.Style` stays a value
+that compares, so that a style that does not change costs nothing.
+
+```go
+var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
+	{Color: s.Hex("#f97316"), At: 0},
+	{Color: s.Hex("#db2777"), At: 1},
+}}
+
+var card = ui.Style{
+	Gradient: sunset,
+	Corners:  s.Round(16, 16, 4, 4),
+	Shadows: &s.Shadows{
+		{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
+		{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
+		{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
+	},
+}
+```
+
+- `ui.LinearGradient` runs along `Angle` (CSS's: 0 up, 90 to the right)
+  from `From` to `To`, or through `Stops`; `ui.RadialGradient` spreads
+  from `Center` (a fraction of the box) to `Radius` DIPs, or to the
+  farthest corner; `ui.ConicGradient` turns around `Center` from `Angle`.
+  `Oklab: true` mixes their colors in Oklab, as CSS's `in oklab`.
+- `ui.Stripes{Color, Width, Gap, Angle}` paints stripes over the
+  background, as a progress bar's.
+- `BorderGradient` paints the border with a gradient, over the
+  background, which keeps its own.
+- Outer shadows paint under the background, inner ones (`Inset: true`)
+  over it, inside the border, each over those before it.
+
+## Masks, layers and blur
+
+- `Element.Mask(layers...)` shows the element as much as the alpha of its
+  masks, as CSS's `mask`: each `ui.Mask` a gradient (`Image`) across its
+  box (`ui.MaskBorderBox`, `ui.MaskPaddingBox` or `ui.MaskContentBox`),
+  composited with those under it (`ui.MaskAdd`, `ui.MaskSubtract`,
+  `ui.MaskIntersect`, `ui.MaskExclude`), the first over the others. One
+  gradient across the border box masks as it paints; layers make a mask
+  once for each size.
+
+```go
+var fadeOut = &ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
+
+ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
+```
+
+- `Element.Cache()` keeps what the element paints, with its children, in
+  a bitmap of the GPU that frames draw as one image, as Flutter's
+  `RepaintBoundary`: for a still subtree that costs much to paint, near
+  something that changes. Its pose and opacity move the bitmap; it renders
+  again only as what is inside it changes.
+- `Element.Blur(sigma)` blurs the element and its children by `sigma`
+  DIPs, as CSS's `filter: blur()`, from a bitmap of them as `Cache` keeps:
+  a blur a signal or a transition moves blurs that bitmap again, without
+  painting what is inside.
 
 ## Interactive states
 
@@ -113,7 +183,14 @@ Create colors with package `style`:
 - `s.Transparent` (an explicitly set transparent color, distinct from the
   zero `s.Color{}`).
 - `c.Alpha(a)` scales alpha while preserving theme tokens.
-- `c.Mix(other, t)` mixes two colors in sRGB.
+- `c.Mix(other, t)` mixes two colors in sRGB, and `c.MixOklab(other, t)`
+  in Oklab, as CSS's `color-mix(in oklab)`: brighter between saturated
+  colors.
+- `s.Oklch(l, c, h)` and `s.P3(r, g, b)` make colors that reach beyond
+  sRGB, as CSS's `oklch()` and `color(display-p3)`. A window whose screen
+  shows a wide gamut (a Mac's Display P3) draws them as they are, on the
+  GPU, in fills, borders, shadows, gradients, text and shaders' uniforms;
+  elsewhere, and on the CPU, they draw as their nearest sRGB colors.
 
 ### Theme tokens and adaptive pairs
 
@@ -147,6 +224,8 @@ rgba := c.Theme().Resolve(s.Palette.Accent)
   (`c.NativeGlassSupported()`).
 - `Element.Effect(fx)` renders the element and its children through a GPU
   shader effect (see [Shaders](shaders.md)).
+- `Element.Mask`, `Element.Cache` and `Element.Blur` (see
+  [Masks, layers and blur](#masks-layers-and-blur)).
 
 ## Themes and preferences
 
@@ -206,10 +285,8 @@ A window not taking the keyboard draws the accent in
 
 ## Not yet in 1.0
 
-Per-side and dashed borders, inset and multiple shadows, box background
-and border gradients or stripes (`Gradient`, `RadialGradient`,
-`ConicGradient`, `Stripes`), element `Blur`, `ClipInset`, gradient
-`Masks`, `Cache`, `Oklch` / `MixOklab` wide-gamut colors, per-subtree
-`ui.Themed`, and theme helpers (`Spacing`, `Space`, `Rem`,
+Per-side and dashed borders, mask images other than gradients, a `Blur`
+in styles (`Enter`), transitions of `Corners`, `Shadows` and `ClipInset`,
+per-subtree `ui.Themed`, and theme helpers (`Spacing`, `Space`, `Rem`,
 `ScrollbarStyle`, `Inverse`, `FocusRingWidth`, `FocusRingOffset`) are not
 yet in 1.0.

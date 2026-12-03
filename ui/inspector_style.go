@@ -122,7 +122,17 @@ var styleFields = []styleField{
 	floatField("BorderWidth", false, func(s *Style) *float32 { return &s.BorderWidth }),
 	colorField("BorderColor", false, func(s *Style) *style.Color { return &s.BorderColor }),
 	floatField("Radius", false, func(s *Style) *float32 { return &s.Radius }),
+	{name: "Corners", get: func(s *Style) (string, bool) { return fmtCorners(s.Corners), s.Corners.IsSet() }},
+	{name: "Gradient", get: func(s *Style) (string, bool) { return fmtGradient(s.Gradient), s.Gradient != nil }},
+	{name: "BorderGradient", get: func(s *Style) (string, bool) { return fmtGradient(s.BorderGradient), s.BorderGradient != nil }},
 	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} }},
+	{name: "Shadows", get: func(s *Style) (string, bool) {
+		if s.Shadows == nil {
+			return "nil", false
+		}
+		return fmtShadows(s.Shadows), true
+	}},
+	{name: "ClipInset", get: func(s *Style) (string, bool) { return fmtInset(s.ClipInset), s.ClipInset.IsSet() }},
 	{name: "Opacity",
 		get: func(s *Style) (string, bool) { _, ok := s.Opacity.Value(); return fmtFraction(s.Opacity), ok },
 		set: func(s *Style, xs []valExpr, _ string) error {

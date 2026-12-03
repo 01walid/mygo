@@ -15,10 +15,13 @@ import (
 // engine is a window's retained interface: its nodes, styles and what
 // they last laid out and painted.
 type engine struct {
-	nodes   []node
-	texts   []string
-	tcache  []textCache
-	ext     []*nodeExt
+	nodes  []node
+	texts  []string
+	tcache []textCache
+	ext    []*nodeExt
+	// paints counts the frames painted, by which masks made lately are
+	// kept (mask.go).
+	paints  uint64
 	free    []nodeID
 	retired []nodeID
 	styles  styleTable
@@ -309,6 +312,9 @@ type Stats struct {
 	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
+	// Layers is how many layers of elements (Effect, Cache, Blur) painted
+	// what they hold anew.
+	Layers int
 }
 
 func newEngine(h host) *engine {

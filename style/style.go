@@ -116,10 +116,94 @@ func Frac(v float32) Fraction { return Fraction{max(0, min(v, 1)), true} }
 func (f Fraction) Value() (float32, bool) { return f.v, f.set }
 
 // Shadow is a shadow an element casts: moved by X and Y, blurred by Blur
-// and grown by Spread, in DIPs.
+// and grown by Spread, in DIPs. As CSS's box-shadow, it shows only
+// outside the element's box, so that a translucent background does not
+// show it through. An Inset shadow shows only inside the box instead,
+// within its border and rounded corners, over the background and under
+// the content, as CSS's box-shadow: inset: Spread grows it inward.
 type Shadow struct {
 	X, Y, Blur, Spread float32
 	Color              Color
+	Inset              bool
+}
+
+// Shadows are shadows an element casts beyond its Shadow
+// (ui.Style.Shadows), painted in order, each over those before it, outer
+// ones under the background and inset ones over it:
+//
+//	var raised = ui.Style{Shadows: &s.Shadows{
+//		{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
+//		{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
+//		{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
+//	}}
+//
+// A style holds them by pointer: make them once, as package variables,
+// as the styles of states are.
+type Shadows []Shadow
+
+// Corners are the radii of a box's corners, in DIPs: its top left, top
+// right, bottom right and bottom left. Made by Round; the zero Corners are
+// not set.
+type Corners struct {
+	TopLeft, TopRight, BottomRight, BottomLeft float32
+	set                                        bool
+}
+
+// Round returns the radii of corners as CSS's border-radius takes them:
+// one radius for all four; the top left and bottom right, then the top
+// right and bottom left; the top left, the top right and bottom left, then
+// the bottom right; or the top left, top right, bottom right and bottom
+// left. Round(0) and Round() set square corners, which a literal of
+// zeros does not; values past four are ignored.
+func Round(r ...float32) Corners {
+	switch len(r) {
+	case 0:
+		return Corners{set: true}
+	case 1:
+		return Corners{r[0], r[0], r[0], r[0], true}
+	case 2:
+		return Corners{r[0], r[1], r[0], r[1], true}
+	case 3:
+		return Corners{r[0], r[1], r[2], r[1], true}
+	}
+	return Corners{r[0], r[1], r[2], r[3], true}
+}
+
+// IsSet reports whether the corners were set: made by Round, or with a
+// radius that is not 0.
+func (c Corners) IsSet() bool {
+	return c.set || c.TopLeft != 0 || c.TopRight != 0 || c.BottomRight != 0 || c.BottomLeft != 0
+}
+
+// Radii returns the radii, from the top left corner clockwise.
+func (c Corners) Radii() [4]float32 {
+	return [4]float32{c.TopLeft, c.TopRight, c.BottomRight, c.BottomLeft}
+}
+
+// Inset is how far a clip lies inside each edge of a box
+// (ui.Style.ClipInset), as CSS's clip-path: inset() takes it: in DIPs, or
+// with Percent in percent of the box's height (Top and Bottom) and width
+// (Right and Left). A negative side reaches beyond the box, as a clip
+// along one axis that leaves a shadow whole along the other. Radius rounds
+// the clip's corners. The zero Inset is not set:
+//
+//	ui.Style{ClipInset: s.Inset{Right: 50, Percent: true}} // its left half
+type Inset struct {
+	Top, Right, Bottom, Left float32
+	Percent                  bool
+	Radius                   float32
+}
+
+// IsSet reports whether the inset was set.
+func (i Inset) IsSet() bool { return i != Inset{} }
+
+// Edges returns the insets in DIPs within a box w×h DIPs: its top, right,
+// bottom and left.
+func (i Inset) Edges(w, h float32) [4]float32 {
+	if i.Percent {
+		return [4]float32{i.Top * h / 100, i.Right * w / 100, i.Bottom * h / 100, i.Left * w / 100}
+	}
+	return [4]float32{i.Top, i.Right, i.Bottom, i.Left}
 }
 
 // Pose moves, scales and turns an element where it paints, after layout:

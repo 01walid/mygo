@@ -1,0 +1,254 @@
+package ui
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"weak"
+
+	"github.com/egoist/mygo/internal/scene"
+)
+
+// weakImage returns a function returning img while something else keeps
+// it, and nil once nothing does, for the image types of package image;
+// nil for others.
+func weakImage(img image.Image) func() image.Image {
+	switch m := img.(type) {
+	case *image.RGBA:
+		return weakOf(m)
+	case *image.NRGBA:
+		return weakOf(m)
+	case *image.RGBA64:
+		return weakOf(m)
+	case *image.NRGBA64:
+		return weakOf(m)
+	case *image.Gray:
+		return weakOf(m)
+	case *image.Gray16:
+		return weakOf(m)
+	case *image.Alpha:
+		return weakOf(m)
+	case *image.Alpha16:
+		return weakOf(m)
+	case *image.CMYK:
+		return weakOf(m)
+	case *image.Paletted:
+		return weakOf(m)
+	case *image.YCbCr:
+		return weakOf(m)
+	case *image.NYCbCrA:
+		return weakOf(m)
+	}
+	return nil
+}
+
+func weakOf[T any, P interface {
+	*T
+	image.Image
+}](m P) func() image.Image {
+	w := weak.Make((*T)(m))
+	return func() image.Image {
+		if p := w.Value(); p != nil {
+			return P(p)
+		}
+		return nil
+	}
+}
+
+// DecodeBitmapScaled decodes as DecodeBitmap, to a bitmap no longer on
+// either side than maxSide pixels: a list of thumbnails of photos holds
+// the memory of its thumbnails, not of its photos. It does not enlarge.
+// Unlike DecodeBitmap it does not keep data, so that its bitmap holds
+// only its pixels, and ReleasePixels leaves them.
+func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
+	s, err := decodeImage(data)
+	if err != nil {
+		return nil, err
+	}
+	s = shrinkImage(s, maxSide)
+	return &Bitmap{img: s, w: s.W, h: s.H}, nil
+}
+
+// DecodeImage decodes a picture whose format is not known up front, as
+// one downloaded: a bitmap of what DecodeBitmap decodes, else an SVG of a
+// size, else DecodeBitmap's error.
+func DecodeImage(data []byte) (ImageSource, error) {
+	b, err := DecodeBitmap(data)
+	if err == nil {
+		return b, nil
+	}
+	if s, serr := ParseSVG(data); serr == nil && s.w > 0 && s.h > 0 {
+		return s, nil
+	}
+	return nil, err
+}
+
+// shrinkImage averages each pixel of the result over the pixels it covers.
+func shrinkImage(s *scene.Image, maxSide int) *scene.Image {
+	if maxSide <= 0 || (s.W <= maxSide && s.H <= maxSide) {
+		return s
+	}
+	w, h := maxSide, maxSide
+	if s.W > s.H {
+		h = max(s.H*maxSide/s.W, 1)
+	} else {
+		w = max(s.W*maxSide/s.H, 1)
+	}
+	out := make([]byte, 4*w*h)
+	for y := range h {
+		y0, y1 := y*s.H/h, max((y+1)*s.H/h, y*s.H/h+1)
+		for x := range w {
+			x0, x1 := x*s.W/w, max((x+1)*s.W/w, x*s.W/w+1)
+			var sum [4]int
+			for sy := y0; sy < y1; sy++ {
+				row := s.Pix[sy*s.W*4:]
+				for sx := x0; sx < x1; sx++ {
+					for k := range 4 {
+						sum[k] += int(row[sx*4+k])
+					}
+				}
+			}
+			n := (x1 - x0) * (y1 - y0)
+			for k := range 4 {
+				out[(y*w+x)*4+k] = byte((sum[k] + n/2) / n)
+			}
+		}
+	}
+	return scene.NewImageRGBA(w, h, out)
+}
+
+// decodeImage decodes the bytes to a premultiplied RGBA bitmap, upright
+// as a JPEG's EXIF orientation says.
+func decodeImage(data []byte) (*scene.Image, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	s := scene.NewImage(img)
+	if o := exifOrientation(data); o > 1 {
+		s = orient(s, o)
+	}
+	return s, nil
+}
+
+// ReleasePixels drops the CPU pixels of a bitmap, keeping the copies a GPU
+// renderer uploaded: the bitmap draws as before. The pixels are made
+// again when something needs them, a renderer that lost its textures or
+// let one go, or the CPU renderer, and a GPU renderer's upload drops them
+// again: decoded again from the data DecodeBitmap took, or converted
+// again from the image NewBitmap took, which the bitmap keeps from then
+// on, without a copy. Either must stay as it was. A bitmap NewBitmap made
+// of an image the app no longer keeps (or of a type other than package
+// image's), a canvas's, or one Update changed has nothing else to make
+// them from and keeps them. Call it once the bitmap has shown, on the
+// main thread, as drawing does.
+func (b *Bitmap) ReleasePixels() {
+	if b.img.Scene != nil || b.img.Surface != nil {
+		return
+	}
+	if b.remake == nil {
+		var img image.Image
+		if b.source != nil {
+			img = b.source()
+		}
+		if img == nil {
+			return
+		}
+		b.remake = func() (*scene.Image, error) { return scene.NewImage(img), nil }
+		b.source = nil
+	}
+	b.img.Restore = func() []byte {
+		s, err := b.remake()
+		if err != nil {
+			return nil
+		}
+		return s.Pix
+	}
+	b.img.Dropped = func() { b.img.Pix = nil }
+	b.img.Pix = nil
+}
+
+// exifOrientation returns the orientation of a JPEG's EXIF data, 1 to 8,
+// or 0 without one.
+func exifOrientation(jpg []byte) int {
+	if len(jpg) < 4 || jpg[0] != 0xff || jpg[1] != 0xd8 {
+		return 0
+	}
+	for i := 2; i+4 <= len(jpg); {
+		if jpg[i] != 0xff {
+			return 0
+		}
+		marker, size := jpg[i+1], int(binary.BigEndian.Uint16(jpg[i+2:]))
+		if marker == 0xda || size < 2 || i+2+size > len(jpg) { // the image data starts
+			return 0
+		}
+		seg := jpg[i+4 : i+2+size]
+		if marker == 0xe1 && len(seg) > 14 && string(seg[:6]) == "Exif\x00\x00" {
+			return tiffOrientation(seg[6:])
+		}
+		i += 2 + size
+	}
+	return 0
+}
+
+// tiffOrientation reads the Orientation tag of the first IFD of TIFF data.
+func tiffOrientation(t []byte) int {
+	var bo binary.ByteOrder
+	switch string(t[:2]) {
+	case "II":
+		bo = binary.LittleEndian
+	case "MM":
+		bo = binary.BigEndian
+	default:
+		return 0
+	}
+	ifd := int(bo.Uint32(t[4:]))
+	if ifd < 8 || ifd+2 > len(t) {
+		return 0
+	}
+	n := int(bo.Uint16(t[ifd:]))
+	for e := ifd + 2; e+12 <= len(t) && n > 0; e, n = e+12, n-1 {
+		if bo.Uint16(t[e:]) == 0x0112 && bo.Uint16(t[e+2:]) == 3 { // Orientation, a SHORT
+			if o := int(bo.Uint16(t[e+8:])); o >= 1 && o <= 8 {
+				return o
+			}
+			return 0
+		}
+	}
+	return 0
+}
+
+// orient turns and flips img as EXIF orientation o says it is to show.
+func orient(img *scene.Image, o int) *scene.Image {
+	w, h := img.W, img.H
+	dw, dh := w, h
+	if o >= 5 {
+		dw, dh = h, w
+	}
+	out := make([]byte, 4*dw*dh)
+	for y := range dh {
+		for x := range dw {
+			var sx, sy int
+			switch o {
+			case 2:
+				sx, sy = w-1-x, y
+			case 3:
+				sx, sy = w-1-x, h-1-y
+			case 4:
+				sx, sy = x, h-1-y
+			case 5:
+				sx, sy = y, x
+			case 6:
+				sx, sy = y, h-1-x
+			case 7:
+				sx, sy = w-1-y, h-1-x
+			case 8:
+				sx, sy = w-1-y, x
+			default:
+				sx, sy = x, y
+			}
+			copy(out[4*(y*dw+x):4*(y*dw+x)+4], img.Pix[4*(sy*w+sx):])
+		}
+	}
+	return scene.NewImageRGBA(dw, dh, out)
+}
