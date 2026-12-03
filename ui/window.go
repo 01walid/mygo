@@ -162,6 +162,10 @@ type windowHost struct {
 	// view is the view to make, until the window first needs it (mount).
 	view func()
 	bg   scene.Color
+	// told is what accelerated last told the frame being painted, and
+	// toldAsked that a frame asked (Painter.Accelerated); rechecking that
+	// it rechecks after each frame.
+	told, toldAsked, rechecking bool
 }
 
 func (h *windowHost) locale() string {
