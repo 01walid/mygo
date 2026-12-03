@@ -57,3 +57,28 @@ func TestPosedResizePaintsInsideAnew(t *testing.T) {
 		t.Errorf("the posed element resized, what is inside kept its old pose: %s", d)
 	}
 }
+
+// An element whose effect goes paints what is inside it in the window
+// anew, rather than copy what it painted into the effect's layer.
+func TestEffectRemovedPaintsInsideAnew(t *testing.T) {
+	var el Element
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10), Align: style.Start}).Children(func() {
+			// A box first, so that what the content painted into the
+			// layer, from its start, is not where the window's are.
+			sized(30, 10, Style{Background: gBlue})
+			el = Column().Style(Style{Background: style.RGB(200, 200, 200), Padding: style.Pad(4)}).Children(func() {
+				sized(70, 20, Style{Background: gRed})
+				Text("inside")
+			}).Effect(imageEffect{})
+		})
+	}, 200, 100)
+	el.Effect(nil)
+	tt.Frame()
+	if layerOf(tt, el) != nil {
+		t.Error("the element kept its layer")
+	}
+	if d := repaintedSame(tt); d != "" {
+		t.Errorf("the effect gone, what was inside painted wrong: %s", d)
+	}
+}

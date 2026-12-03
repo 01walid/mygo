@@ -439,6 +439,12 @@ func (e *engine) layer(id nodeID) *effectState {
 func (e *engine) dropLayer(id nodeID, st *effectState) {
 	if st.fx == nil && !st.cache && st.blur == 0 {
 		e.x(id).fx = nil
+		if st.drawn {
+			// What is inside painted into the layer, whose scene its
+			// ranges are of: it paints anew in the window's.
+			st.drawn = false
+			e.forgetPaint(id)
+		}
 	}
 }
 
