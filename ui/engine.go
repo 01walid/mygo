@@ -267,6 +267,9 @@ type toucher interface {
 	// its clip; bars returns how much its scroll bars show, from 0 to 1.
 	paint(p *Painter, id nodeID, box Rect)
 	bars(id nodeID) float32
+	// stretch returns the transform of what id holds as Android's
+	// stretch shows it.
+	stretch(id nodeID, box Rect) (scene.Affine, bool)
 	// settle springs id's content back to where it rests, as its pull to
 	// refresh starts or ends.
 	settle(id nodeID)

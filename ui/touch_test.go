@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -545,5 +546,90 @@ func TestScrollToTop(t *testing.T) {
 	}
 	if y, _ := scrollOf(tt, sv); y != 0 {
 		t.Errorf("after a tap on the status bar: at %v", y)
+	}
+}
+
+// stripeApp is a scroll view of a red stripe 100 down its content, 10
+// tall, over more.
+func stripeApp(refreshing *Signal[bool]) (func(), *Element, *Element) {
+	sv, stripe := new(Element), new(Element)
+	return func() {
+		*sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(Style{Height: style.Px(100), NoShrink: true})
+			*stripe = Box().Style(Style{Height: style.Px(10), NoShrink: true, Background: style.RGB(255, 0, 0)})
+			Box().Style(Style{Height: style.Px(400), NoShrink: true})
+		})
+		if refreshing != nil {
+			sv.PullToRefresh(refreshing, func() {})
+		}
+	}, sv, stripe
+}
+
+func red(c color.RGBA) bool { return c.R > 200 && c.G < 60 && c.B < 60 }
+
+// On Android, content pulled past its end stretches where it is, from
+// its other end, rather than moving: it lays out and takes the pointer
+// where it was.
+func TestTouchStretches(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	app, sv, stripe := stripeApp(nil)
+	tt := NewTester(app, 200, 200)
+	tt.FingerDown(Point{100, 50})
+	tt.Advance(time.Millisecond)
+	tt.FingerMove(Point{100, 60})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(Point{100, 160})
+	tt.Frame()
+	o := tt.e.touch.(*fingers).overOf(sv.id)
+	if o == nil || o.over[1] >= 0 {
+		t.Fatalf("pulled past the top, it shows %+v", o)
+	}
+	if _, over := scrollOf(tt, *sv); over != 0 {
+		t.Errorf("the content moved by %v", over)
+	}
+	if r := stripe.Bounds(); r.Y != 100 {
+		t.Errorf("the stripe lays out at %v", r.Y)
+	}
+	sy := 1 - o.over[1]/200*stretchShare
+	img := tt.Image()
+	if top := 100 * sy; !red(img.RGBAAt(100, int(top+5))) || red(img.RGBAAt(100, int(top-3))) {
+		t.Errorf("stretched by %v, the stripe does not start at %v", sy, top)
+	}
+	tt.FingerUp(Point{100, 160})
+	for range 100 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if !red(tt.Image().RGBAAt(100, 101)) {
+		t.Error("back at rest, the stripe does not show at 100")
+	}
+}
+
+// On Android, a pull to refresh's indicator comes down over the content,
+// which does not move.
+func TestPullToRefreshOverContent(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	refreshing := NewSignal(false)
+	app, sv, _ := stripeApp(refreshing)
+	tt := NewTester(app, 200, 200)
+	tt.FingerDown(Point{100, 20})
+	tt.FingerMove(Point{100, 30})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(Point{100, 190})
+	tt.Frame()
+	o := tt.e.touch.(*fingers).overOf(sv.id)
+	if o == nil || -o.over[1] < refreshPull {
+		t.Fatalf("pulled, it shows %+v", o)
+	}
+	img := tt.Image()
+	if !red(img.RGBAAt(100, 105)) || !red(img.RGBAAt(5, 105)) {
+		t.Error("the content moved as the finger pulled")
+	}
+	cy := int(min(-o.over[1], refreshPull*1.5) - 20)
+	if img.RGBAAt(100, cy) == img.RGBAAt(5, cy) {
+		t.Errorf("no indicator at %v", cy)
+	}
+	tt.FingerUp(Point{100, 190})
+	if !refreshing.Peek() {
+		t.Error("the pull did not refresh")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
 
@@ -200,6 +201,9 @@ type overState struct {
 	gen       uint32
 	raw, over [2]float32
 	v         [2]float32
+	// shown is the over that last painted where content stretches
+	// rather than moves (overscrollStretch).
+	shown     [2]float32
 	barsUntil time.Time
 	// fired says a pull refreshed, as the finger lifted.
 	fired bool
@@ -850,9 +854,26 @@ func (f *fingers) setOver(id nodeID, o *overState, axis int) {
 	f.showOver(id, o)
 }
 
-// showOver moves what id holds to where its overscroll shows.
+// showOver moves what id holds to where its overscroll shows; on
+// Android, it stretches it where it is (stretch), and a pull to
+// refresh's indicator comes down over it.
 func (f *fingers) showOver(id nodeID, o *overState) {
 	e := f.e
+	if overscrollKind == overscrollStretch {
+		if o.shown == o.over {
+			return
+		}
+		was := o.shown
+		o.shown = o.over
+		if f.pulls(id) && was[1] <= 0 && o.over[1] <= 0 && was[0] == 0 && o.over[0] == 0 {
+			// The indicator alone moves.
+			e.mark(id, dirtyPaint)
+			return
+		}
+		// What it holds paints stretched anew.
+		e.markTree(id, dirtyPaint)
+		return
+	}
 	xe := e.x(id)
 	if xe.overX == o.over[0] && xe.overY == o.over[1] {
 		return
@@ -1302,6 +1323,41 @@ func (f *fingers) paint(p *Painter, id nodeID, box Rect) {
 		s, co := float32(sin), float32(cos)
 		p.Line(cx+co*5, cy+s*5, cx+co*10, cy+s*10, 2.5, c.Alpha(a))
 	}
+}
+
+// stretchShare is how much of the distance content shows past its end it
+// grows by, along the container, as Android's stretch.
+const stretchShare = 0.5
+
+// stretch returns the transform of what id holds, in its box, where
+// Android's stretch shows: grown along the way the finger pulled it past
+// its end, from the other end; nothing for a pull to refresh, whose
+// indicator comes down over the content instead.
+func (f *fingers) stretch(id nodeID, box Rect) (scene.Affine, bool) {
+	if overscrollKind != overscrollStretch {
+		return scene.Affine{}, false
+	}
+	o := f.overOf(id)
+	if o == nil {
+		return scene.Affine{}, false
+	}
+	over := o.over
+	if f.pulls(id) && over[1] < 0 {
+		over[1] = 0
+	}
+	if over == ([2]float32{}) || box.W <= 0 || box.H <= 0 {
+		return scene.Affine{}, false
+	}
+	sx := 1 + abs32(over[0])/box.W*stretchShare
+	sy := 1 + abs32(over[1])/box.H*stretchShare
+	px, py := box.X, box.Y
+	if over[0] > 0 {
+		px += box.W
+	}
+	if over[1] > 0 {
+		py += box.H
+	}
+	return scene.Translation(px, py).Mul(scene.Scaling(sx, sy)).Mul(scene.Translation(-px, -py)), true
 }
 
 // bars returns how much the scroll indicators of id show, from 0 to 1:
