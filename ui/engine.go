@@ -963,6 +963,10 @@ func (el Element) Style[V StyleValue](v V) Element {
 	}
 	e := el.c.e
 	set := func(s Style) uint32 {
+		if el.node() == 0 {
+			// Gone, or its id another's: the binding outlived it.
+			return 0
+		}
 		m := *e.styles.get(e.n(id).base)
 		if m.Grow != 0 && s.Grow == 0 {
 			// The widget's own Grow gives way to a size the app sets.
@@ -980,13 +984,20 @@ func (el Element) Style[V StyleValue](v V) Element {
 	case Style:
 		e.setStyle(id, set(x))
 	case func() Style:
-		reactive.Bind(func() uint32 { return set(x()) }, func(s uint32) { e.setStyle(id, s) })
+		reactive.Bind(func() uint32 { return set(x()) }, func(s uint32) { el.restyle(s) })
 	case *Signal[Style]:
-		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { e.setStyle(id, s) })
+		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
 	case *Memo[Style]:
-		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { e.setStyle(id, s) })
+		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
 	}
 	return el
+}
+
+// restyle sets the style a binding of Style interned, while el lasts.
+func (el Element) restyle(s uint32) {
+	if id := el.node(); id != 0 {
+		el.c.e.setStyle(id, s)
+	}
 }
 
 // baseStyle sets a widget's own style, under the app's: Style merges
@@ -1023,7 +1034,7 @@ func (el Element) Label[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindString(v, func(s string) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				e.x(id).label = s
 				e.mark(id, dirtyAccess)
 			}
@@ -1038,10 +1049,10 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			n := e.n(id)
-			if n.flags&flagRemoved != 0 {
+			if el.node() == 0 {
 				return
 			}
+			n := e.n(id)
 			if on {
 				n.flags |= flagDisabled
 				if e.within(e.focused, id) {
@@ -1063,9 +1074,12 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
+			if el.node() == 0 {
+				return
+			}
 			n := e.n(id)
 			over := e.overHidden(id)
-			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on && !over {
+			if (n.flags&flagHidden != 0) == on && !over {
 				return
 			}
 			if over {
@@ -1091,7 +1105,7 @@ func (el Element) Checked[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				e.setState(id, stateChecked, on)
 				e.mark(id, dirtyAccess)
 			}

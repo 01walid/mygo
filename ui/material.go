@@ -140,7 +140,11 @@ func (el Element) Material(m Material) Element {
 func (el Element) MaterialFunc(fn func() Material) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		reactive.Bind(fn, func(m Material) { e.setMaterial(id, el.attach(m)) })
+		reactive.Bind(fn, func(m Material) {
+			if el.node() != 0 {
+				e.setMaterial(id, el.attach(m))
+			}
+		})
 	}
 	return el
 }

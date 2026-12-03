@@ -41,7 +41,7 @@ func (el Element) IgnoreInput[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved != 0 || e.x(id).ignore == on {
+			if el.node() == 0 || e.x(id).ignore == on {
 				return
 			}
 			e.x(id).ignore = on
@@ -69,7 +69,7 @@ func (el Element) AccessHidden[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				e.x(id).accessHidden = on
 				e.mark(id, dirtyAccess)
 				e.mark(e.root, dirtyAccess)
@@ -104,7 +104,7 @@ func (el Element) AccessDisabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved == 0 {
+			if el.node() != 0 {
 				e.x(id).accessDisabled = on
 				e.mark(id, dirtyAccess)
 				e.mark(e.root, dirtyAccess)
@@ -130,7 +130,7 @@ func (el Element) Lang[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindString(v, func(tag string) {
-			if e.n(id).flags&flagRemoved != 0 || e.x(id).lang == tag {
+			if el.node() == 0 || e.x(id).lang == tag {
 				return
 			}
 			e.x(id).lang = tag
@@ -326,7 +326,7 @@ func (el Element) AccessSelected[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindBool(v, func(on bool) {
-			if e.n(id).flags&flagRemoved != 0 {
+			if el.node() == 0 {
 				return
 			}
 			x := e.x(id)

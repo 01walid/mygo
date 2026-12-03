@@ -405,7 +405,7 @@ func (el Element) Blur[V FloatValue](sigma V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		bindFloat(sigma, func(v float64) {
-			if e.n(id).flags&flagRemoved != 0 {
+			if el.node() == 0 {
 				return
 			}
 			st := e.layer(id)
