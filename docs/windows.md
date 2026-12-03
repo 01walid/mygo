@@ -242,7 +242,7 @@ win.Focus()             // Blur, IsFocused
 it since: a minimized window is still visible, on every platform, as is one
 covered by others or on another desktop. `IsMinimized` tells that it is
 minimized, and in a window of native UI,
-[`Context.WindowHidden`](ui/windows.md#hidden-windows) whether any of it shows on screen.
+[`Context.WindowHidden`](ui/windows.md#active-hidden-and-region) whether any of it shows on screen.
 
 `CornerRadius` returns the radius the window's corners are rounded to on
 screen, in DIPs, for content inset from the window's edges to round its own
@@ -258,7 +258,7 @@ inner := max(win.CornerRadius()-8, 0) // a card 8 DIPs in from the edges
 ```
 
 Sizes and positions are in the window's DIPs, whatever the zoom of its
-page (`Page.SetZoomFactor`) or of its [native UI](ui/windows.md#zoom):
+page (`Page.SetZoomFactor`) or of its [native UI](ui/windows.md#not-yet-in-10):
 at a zoom of 1.25, a page area of 1000 DIPs shows 800 of the page's CSS
 pixels, or of the view's DIPs. `Bounds`, `ContentBounds`, `Size`,
 `ContentSize` and `Position` read them back;
@@ -359,7 +359,7 @@ so that users tell at a glance which window has it, and MyGo's do too:
   their window is inactive, for CSS, and `windowActive()` of
   `mygo-runtime` (see [inactive windows](frontend.md#inactive-windows)).
 - Native UI reads `c.WindowActive()`, and its built-in widgets fade their
-  accent to gray (see [native UI](ui/windows.md#active-and-inactive-windows)).
+  accent to gray (see [native UI](ui/windows.md#active-hidden-and-region)).
 
 A window's focusable flyout taking the keyboard leaves the window active:
 on Windows its title bar and Mica stay active too. A window that never had

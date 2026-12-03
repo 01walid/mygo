@@ -6,7 +6,7 @@ own. It is all Go. Native UI draws a game as it draws the rest: package
 `game` runs its loop in an element and looks at its world through a
 camera, package `game/gamepad` reads its controllers, and core packages
 draw its pixel art ([Pixelated bitmaps](../ui/image.md) and
-[parts of them](../ui/drawing.md#parts-of-bitmaps)) and play its sound
+[parts of them](../ui/drawing.md#images-and-icons)) and play its sound
 ([`audio`](../audio.md)).
 
 [examples/mayoi](../../examples/mayoi), a little survivor game after the
