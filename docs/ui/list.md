@@ -189,12 +189,89 @@ ui.List(tasks, Task.Key, taskRow).
 	})
 ```
 
-## Not yet in MyGo 1.0
+## Rows wider than the list
 
-The following list features from pre-1.0 are not yet in MyGo 1.0: horizontal
-row scrolling (`RowWidth`, `ScrollWith`), dragging rows out (`DragRows`,
-`DragLabel`), scroll-end callbacks (`EndReached`, `NearEnd`), and custom
-selection colors (`SelectionColor`).
+`RowWidth(w)` makes the rows at least `w` DIPs wide (a number, or a
+signal or function of one), as the columns of a table ask: where they are
+wider than the list, it scrolls sideways too (the wheel sideways, or with
+Shift), and where they are not, they grow to its width. A header above the
+rows goes with them through `ScrollWith(el)`: give it `Overflow: s.Clip`,
+so that what scrolls out of it does not show. `ScrollX()` says how far the
+rows scrolled. `ui.Table` does this for its columns.
+
+```go
+head := ui.Row().Style(ui.Style{Overflow: s.Clip}).Children(titles)
+ui.List(files, File.Key, fileRow).RowWidth(columnsWidth).ScrollWith(head)
+```
+
+## Loading more
+
+A list paging in a long collection, from a database or the network, loads
+the next page in `EndReached(fn)`: the list calls it once the user's
+scrolling (the wheel, a touchpad, the scroll bar, the keys, a drag) brought
+the rows in view within `NearEnd(n)` rows of the end (0, the default, for
+the last row alone). Start the load off the UI thread: the rows loaded
+show as they come.
+
+```go
+ui.List(chats, Chat.Key, chatRow).NearEnd(20).EndReached(func(last int) {
+	if more.Peek() && !loading.Peek() {
+		loading.Set(true)
+		go loadPage(len(chats.Peek())) // sets chats with the page added
+	}
+})
+```
+
+It is called as the rows in view come near the end, not again while they
+stay there. Once they left it, or the rows changed in number, as when a
+page was added, the user's next scroll near the end calls it again: a page
+arriving does not call it by itself, so a list never loads page after page
+on its own. `ScrollTo`, `ScrollBy`, `ScrollToEnd`, the list showing first,
+being resized and rows sorted again do not call it. A list whose first
+page does not fill it cannot be scrolled, so load a first page taller than
+the list.
+
+## Selection colors
+
+`SelectionColor(c)` fills the rows chosen with `c` in place of the accent,
+as a quiet gray in a file tree beside an editor: with or without the focus,
+and in a window not drawn as active. Their text keeps the theme's `Text`,
+unless `SelectionTextColor(c)` says otherwise; alone, `SelectionTextColor`
+colors the text of the rows chosen on the accent.
+
+```go
+ui.List(files, File.Key, fileRow).Select(chosen).
+	SelectionColor(s.Palette.SurfacePressed)
+```
+
+## Dragging rows out
+
+`DragRows(fn)` lets the user drag rows out of the list, to drop them
+elsewhere: the rows chosen, when the row dragged is one of them, else that
+row, drag the value `fn` returns, which `OnDrop` and `OnDragOver` take as
+they take any value dragged. The list itself takes nothing and shows no
+line between its rows, so a target inside it, as a folder in a list of
+files, or one around it, gets the value wherever the pointer is. Return nil
+for rows that do not drag. A list cannot both `Reorder` and `DragRows`.
+
+```go
+ui.List(files, File.Key, func(f File, r ui.ListRow) {
+	ui.Text(f.Name)
+	if f.Dir {
+		r.Element().OnDrop(func(paths []string, _ ui.Point) { move(paths, f) })
+	}
+}).SelectMany(chosen).DragRows(func(rows []int) any {
+	return pathsOf(rows) // []string
+})
+```
+
+A copy of the row follows the pointer, and covers the row it is over. With
+`DragLabel(fn)`, a label naming what is dragged follows below and to the
+right of the pointer instead, leaving the row it would drop on readable, as
+in a tree of folders. Several rows dragged show their number on its
+corner. Return "" for rows that keep the copy. The label shows while the
+rows are dragged within the window; a drag leaving it with data shows the
+system's drag image. See [drag and drop](drag-and-drop.md).
 
 ## Accessibility
 

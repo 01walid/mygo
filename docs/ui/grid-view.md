@@ -47,7 +47,27 @@ receiving the item and a `ui.ListRow` (`r.Index()`, `r.Selected()`,
 - `ItemLabel(fn)` names each cell for assistive technology and enables
   type-ahead selection while the grid has the focus.
 
-Reordering grid items by dragging is not yet in MyGo 1.0.
+## Reordering
+
+`Reorder(move)` lets the user drag items to another place in the grid: the
+items chosen, when the item dragged is one of them, else that item. `move`
+gets their indexes, in order, and the index of the item they go before (the
+number of items for the end); `ui.MoveItems` moves the items so. As they are
+dragged, a copy of the cell follows the pointer, a badge counts several, a
+line beside a cell shows where they would go, and the grid scrolls while the
+pointer is near its top or bottom. With `SelectMany`, a press on an item
+chosen among several chooses it alone as it is released, so that dragging
+them keeps them.
+
+```go
+ui.GridView(photos, Photo.Key, photoCell).SelectMany(chosen).
+	Reorder(func(items []int, to int) {
+		photos.Set(ui.MoveItems(photos.Peek(), items, to))
+	})
+```
+
+Right to left, the items fill the rows from the right, and Left moves to
+the next item.
 
 ## Accessibility
 

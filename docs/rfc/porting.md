@@ -305,8 +305,8 @@ Simplified, waiting for what is not in 1.0 yet:
   a selection shared by a container's texts, `Image`'s grayscale,
   Oklch colors, and font features (the gallery's tabular digits).
 - **Motion**: `Draggable` (the docs' motion card moves on a click, the
-  inputlatency drag moves its box by a pose from `OnPointer`), and
-  reordering a grid by dragging (a `GridView` does not reorder).
+  inputlatency drag moves its box by a pose from `OnPointer`). The
+  gallery's swatches and the docs' photos reorder by dragging again.
 - **The window**: `Context.Size` (the gallery has no compact layout of
   a phone's width; effort-slider centers a stage of the demo's size),
   zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), right to left
@@ -850,9 +850,9 @@ by a 16 KB page; a `[]*VideoPlayer` field of the engine had linked the
 players' methods, as the engine's type goes in interfaces, and is an
 `any` now. examples/hello 9,902,786, unchanged.
 
-Left of it: rows a list drags out (`DragRows`, with `DragLabel`), drag
-to scroll near the edges of containers other than a list reordering;
-what phones' touch still lacks (below). internal/e2e's tests and its
+Left of it: what phones' touch still lacks (below); rows a list drags
+out and drags scrolling the containers they near came with the
+collections' rest (below). internal/e2e's tests and its
 harness are back (docs/rfc/removed-tests.md lists what they skip).
 
 ## Text and input
@@ -1228,10 +1228,11 @@ or a `GridView` (a `List` reorders, with the motion port's
 `MoveAnimation`); a Table's horizontal scrolling, frozen and virtual
 columns, cells chosen as a block (`CellSelect`, `ColumnRange`) and
 columns moved by dragging are a second virtual axis of the table,
-larger than this port. Merged with the motion port: a list that
-reorders takes a drag from its rows, so `DragSelect` chooses rows by
-dragging only in lists that do not reorder; wrapped lines collapse and
-mirror right to left as one line does (grids do not mirror yet).
+larger than this port, and came after it (below). Merged with the
+motion port: a list that reorders takes a drag from its rows, so
+`DragSelect` chooses rows by dragging only in lists that do not
+reorder; wrapped lines collapse and mirror right to left as one line
+does.
 
 Sizes, release builds with `mygo_noinspector`: counter-native 8,718,162
 → 8,719,826 bytes (+1,664: wrapping lines in `arrangeFlex` and the new
@@ -1242,6 +1243,68 @@ unchanged. Development builds of counter-native, with the inspector:
 values of `Shadow`, `Pose` and `Transition` and the motion they link,
 grids' overlay with `internal/gridlayout` and paths, and the `List`
 features its tree links).
+
+## The collections' rest
+
+Ported (ui/list_side.go, list_dragout.go, gridview_reorder.go,
+table.go, table_layout.go, cellselect.go), with their tests on `Tester`
+and the docs' pages:
+
+- **Lists** (docs/ui/list.md): `RowWidth` and `ScrollWith` (rows wider
+  than the list scroll sideways, by the virtual container's own offset,
+  a header going with them; `ScrollX`), `EndReached` and `NearEnd`
+  (only the user's scrolling calls it, once per approach), and
+  `SelectionColor` and `SelectionTextColor`.
+- **Dragging** (docs/ui/drag-and-drop.md): `DragRows` and `DragLabel`
+  on lists and tables, the rows' value taken by `OnDrop` and
+  `OnDragOver`, their number and label beside the pointer; a value
+  dragged in the window scrolls the scroll container or virtual
+  container it nears an edge of, a step a frame, sideways too.
+- **Grid views** (docs/ui/grid-view.md): `Reorder`, the items chosen
+  dragged together, a line beside the cell they go before; grids'
+  columns and grid views' items mirror right to left, Left and Right
+  following.
+- **Tables** (docs/ui/table.md): columns moved by dragging their
+  headers and resized between `MinWidth` and `MaxWidth`, a double click
+  fitting them; `Fixed`, `Frozen` (the columns pinned in the strip, the
+  others in a clipped box beside them); `Columns` keeping a
+  `TableLayout` signal, changed once per gesture; scrolling sideways
+  with the header; `VirtualColumns` (cells of the columns in view and
+  half the table's width about them, each with its own reactive owner
+  disposed as it goes, `ColIndex` and `ColCount` read for all);
+  `HeaderCell`, `RoundRows`, `Header` sections; `CellSelect` with
+  `ColumnRange`, `CellsStyle`, `RowHeader`, `CellSelected`,
+  `SelectedColumns` and `SelectColumns`; `DragSelect`, `Reorder` and
+  `DragRows` passed to the rows. Sortable headers take the focus by Tab
+  and sort with Enter or Space. The look is the old ui's: rows 32 high,
+  a header without a background with separators between its columns,
+  sort arrows and trees' disclosures drawn as chevrons, which turn as a
+  tree's rows open, and the tree's choice in the accent.
+
+Engine additions: the virtual container's `sideScroll` (the rows'
+offset sideways, the elements going with them, and a horizontal bar in
+`virtualBar`), its `endReach`, and `laidRow` and `dropped` hooks for
+tables; `engine.revealRect` scrolling a virtual container sideways;
+the dragger's `autoScroll` and `edgeScroll`; `ListElement.ownLook`,
+for tables styling their own chosen cells.
+
+API changes from before 1.0: `ListState.Columns` is
+`Table.Columns(*Signal[TableLayout])`, which no `Changed` reports;
+`CellSelect` takes the `*Signal[ColumnRange]` the old `Cells` was, and
+needs `SelectMany`; `CellSelected` takes the row's key; `HeaderCell`,
+`VirtualColumns`, `RoundRows`, `EndReached`, `NearEnd`, `DragRows` and
+`DragLabel` are methods.
+
+Left: drags choosing cells scroll the table down and up, not sideways;
+a header dragged is drawn in its order among the others, not above
+them; `Emphasized` and `KeepAccent` (a cell's binding reads
+`CellSelected`, and the block shows in gray without the focus); drags
+from other apps do not scroll containers.
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,821,410
+→ 8,821,538 bytes (+128; its text +608: `virtualBar`'s horizontal bar
+and `revealRect`'s sideways reveal, which every scroll container
+reaches); examples/hello 9,902,786, unchanged.
 
 ## Phones, ui/mobile, ui/video and ui/shader
 

@@ -187,21 +187,22 @@ func (g *gallery) list() {
 	}).Style(ui.Style{Height: 340})
 	card("Grid view", func() {
 		// 10,000 swatches, as many columns as fit, several chosen by their
-		// numbers.
-		swatches := make([]int, 10000)
-		for i := range swatches {
-			swatches[i] = i
+		// numbers, in the order the user drags them to.
+		order := make([]int, 10000)
+		for i := range order {
+			order[i] = i
 		}
+		swatches := ui.NewSignalFunc(order, nil)
 		chosen := ui.NewSet[int]()
 		ui.GridView(swatches, func(n int) int { return n }, func(n int, _ ui.ListRow) {
 			ui.Box().Style(ui.Style{Grow: 1, AlignSelf: s.Stretch, Radius: 6, Background: hsl(float64(n%36)*10, 0.6, 0.65)})
 			ui.Textf("%d", n).Style(ui.Style{FontSize: 12, AlignSelf: s.Center, Padding: s.Pad(4, 0)})
 		}).CellSize(96, 96).SelectMany(chosen).ItemLabel(func(n int) string { return fmt.Sprintf("Swatch %d", n) }).
+			Reorder(func(items []int, to int) { swatches.Set(ui.MoveItems(swatches.Peek(), items, to)) }).
 			Label("Swatches").Style(ui.Style{Grow: 1, Height: s.Px(0), Gap: 6, Padding: s.Pad(6)})
 		ui.Text(func() string {
-			return fmt.Sprintf("%d chosen of 10,000, made only as they show. The arrows move in both directions; Shift and Cmd choose several.", chosen.Len())
+			return fmt.Sprintf("%d chosen of 10,000, made only as they show. The arrows move in both directions; Shift and Cmd choose several, and dragging moves them.", chosen.Len())
 		}).Style(small)
-		notYet("reordering by dragging")
 	}).Style(ui.Style{Height: 380})
 }
 

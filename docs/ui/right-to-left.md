@@ -10,12 +10,15 @@ Right to left:
 
 - a `ui.Row` lays its children out from the right, and the `Start` of
   `Justify`, `Align`, `AlignSelf` and `TextAlign` is the right;
+- a grid's columns (`Columns`) go from the right, and a
+  [`GridView`](grid-view.md)'s items fill its rows from the right;
 - an absolute element placed from neither side goes to the right;
 - scrolling sideways starts at the right, and the vertical scroll bar is
   on the left;
 - controls mirror what points along the line: arrows and chevrons, the
   fill of sliders and progress bars, switches, the Left and Right keys
-  of tabs, segmented controls, radio groups, lists and steppers, which
+  of tabs, segmented controls, radio groups, lists, grid views, the cells of a
+  [table](table.md) and steppers, which
   way a [router](navigation.md)'s pages slide and which of Alt+Left and
   Alt+Right goes back, and where menus and popovers open;
 - paragraphs without a strongly directional character, as numbers, read
