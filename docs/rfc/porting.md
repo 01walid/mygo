@@ -1725,6 +1725,26 @@ the ports' unit tests could not:
   the engine now closes as the frame ends (TestCloseInFrame).
 - TestNativeGTKDataDrag's port changed a variable its view no longer
   reads again; its destination follows a signal.
+- **Rows pressed**: a List's rows and a GridView's items take clicks
+  with `OnPointer`, so assistive technology's press did nothing on
+  them; it chooses them as a click does (`nodeExt.accessPress`).
+- **Keys after a drawn menu**: the window learned of the focus going to
+  a text input only as the next frame ended, so keys typed as a drawn
+  menu gave it back reached no input method on GTK; an event moving the
+  focus tells it at once (`engine.focusInput`).
+- **Input before the first frame**: a click on a window as it shows,
+  before its first frame, found nothing laid out; the host lays out and
+  paints first (TestContentWindowTransforms, TestContentWindowPerspective).
+
+Sizes after this wave's merges (scrolling keys, inline elements, Morph,
+the editor's and markdown's rest, phones' navigation) and these fixes:
+counter-native 8,958,658 → 8,976,002 bytes, of which `__text` +8,192,
+`__gopclntab` +7,328 and `__go_type` +4,640, all on paths every app of
+native UI takes: the scrolling keys (`scrollKeyIn`, `scrollKey`,
+`keyScroller`, `scrollLimits`, about 3.2 KB), the reveal snapping and
+going sideways (0.7 KB), the access tree's actions, choice and names
+(about 1.7 KB), `Themed` dimming while inactive (0.8 KB); hello is
+unchanged (9,902,786).
 
 ## Phones' navigation
 
