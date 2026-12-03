@@ -164,11 +164,11 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Menu button](menu-button.md): a button opening a menu below it, the
   system's or one MyGo draws in the window with the theme's look.
 - [Split button](split-button.md): a button joined to an arrow opening a
-  menu of related actions (not yet in 1.0).
+  menu of related actions.
 - [Context menu](context-menu.md): a menu of the system's for any element,
   on a right click, or one MyGo draws in the window with the theme's look.
 - [Toggle](toggle.md): a button that stays pressed, and toggles joined in a
-  group (not yet in 1.0).
+  group.
 - [Segmented control](segmented.md): segments choosing one of a few views.
 - [Toolbar](toolbar.md): a row of controls along a window.
 
@@ -176,12 +176,12 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 
 - [Checkbox](checkbox.md): a check box that turns an option on and off.
 - [Switch](switch.md): a switch that turns a setting on and off.
-- [Radio](radio.md): radio buttons choosing one value, in a group (not yet
-  in 1.0).
+- [Radio](radio.md): radio buttons choosing one value, in a group, and
+  check box groups.
 - [Select](select.md): a drop-down choosing one of a list.
 - [Slider](slider.md): a slider setting a value in a range.
-- [Range slider](range-slider.md): two knobs setting a low and a high value
-  (not yet in 1.0).
+- [Range slider](range-slider.md): two knobs setting a low and a high
+  value.
 - [Stepper](stepper.md): arrows stepping a value up and down.
 - [Rating](rating.md): stars setting a rating.
 
@@ -195,15 +195,15 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
 - [Search field](search-field.md): a field for searching, which Escape
-  clears (not yet in 1.0).
+  clears.
 - [Combobox](combobox.md): a field choosing one of a list, which typing
   filters.
-- [Autocomplete](autocomplete.md): a text input suggesting what was typed
-  (not yet in 1.0).
+- [Autocomplete](autocomplete.md): a text input suggesting what was
+  typed.
 - [Token field](token-field.md): a list of strings as chips, as tags or
-  recipients (not yet in 1.0).
+  recipients.
 - [Editable text](editable-text.md): a text renamed in place, as a file's
-  name in Finder (not yet in 1.0).
+  name in Finder.
 - [Find bar](find-bar.md): a bar for finding text, with the count of
   matches (not yet in 1.0).
 - [Rich text editor](rich-text-editor.md): attributed text with formats,
@@ -279,7 +279,7 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 
 - [Progress bar](progress.md): work done so far.
 - [Spinner](spinner.md): spokes turning while work of unknown length goes
-  on (not yet in 1.0).
+  on.
 - [Meter](meter.md): a value in a range, colored by its level.
 - [Badge](badge.md): a short text in a pill, as a count.
 

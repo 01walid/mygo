@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -55,7 +54,29 @@ func init() {
 		})
 	})
 
-	notYet("radio", "Radio and RadioGroup")
+	demo("radio", func() {
+		size, align := ui.NewSignal("Medium"), ui.NewSignal(s.Center)
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 48, Align: s.Start}).Children(func() {
+			ui.Column().Style(column).Children(func() {
+				ui.Text("Size").Style(small)
+				ui.RadioGroup(func() {
+					for _, v := range []string{"Small", "Medium", "Large"} {
+						ui.Radio(size, v, v)
+					}
+				}).Label("Size")
+			})
+			ui.Column().Style(column).Children(func() {
+				ui.Text("Alignment").Style(small)
+				ui.RadioGroup(func() {
+					ui.Radio(align, s.Start, "Left")
+					ui.Radio(align, s.Center, "Center")
+					ui.Radio(align, s.End, "Right")
+				}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+			})
+		})
+		names := map[s.Align]string{s.Start: "left", s.Center: "center", s.End: "right"}
+		status(func() string { return fmt.Sprintf("%s, aligned %s", size.Get(), names[align.Get()]) })
+	})
 
 	prices := map[string]string{"Free": "$0", "Pro": "$12", "Team": "$30"}
 	demo("select", func() {
@@ -69,18 +90,17 @@ func init() {
 
 	demo("slider", func() {
 		volume, quality := ui.NewSignal(35.0), ui.NewSignal(75.0)
-		// The quality steps by 25: what the slider sets snaps to a step.
-		ui.Effect(func() {
-			v := quality.Get()
-			quality.Set(math.Round(v/25) * 25)
-		})
 		ui.Slider(volume, 0, 100).Label("Volume").Style(wide)
 		status(func() string { return fmt.Sprintf("Volume: %.0f", volume.Get()) })
-		ui.Slider(quality, 0, 100).Label("Quality").Style(wide)
+		ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(wide)
 		status(func() string { return fmt.Sprintf("Quality: %.0f%%", quality.Get()) })
 	})
 
-	notYet("range-slider", "RangeSlider")
+	demo("range-slider", func() {
+		minPrice, maxPrice := ui.NewSignal(200.0), ui.NewSignal(800.0)
+		ui.RangeSlider(minPrice, maxPrice, 0, 1000, 10).Label("Price").Style(wide)
+		ui.Text(func() string { return fmt.Sprintf("$%.0f – $%.0f", minPrice.Get(), maxPrice.Get()) })
+	})
 
 	demo("stepper", func() {
 		copies := ui.NewSignal(2.0)

@@ -164,11 +164,14 @@ Give custom widgets a [`Role`](accessibility.md#roles), a `Label`, and
 ## Not yet in 1.0
 
 The unstyled headless widget bases (`ButtonBase`, `CheckboxBase`,
-`CheckboxStateBase`, `SwitchBase`, `ToggleBase`, `RadioBase`,
-`SliderBase`, `TabsBase`, `SegmentedBase`, `CollapsibleBase`,
-`AccordionBase`, `TreeBase`, `SelectBase`, `ComboboxBase`, `PopoverBase`,
-`DialogBase`, `MenuBase`, `ContextMenuBase`, `TooltipBase`,
-`ToastViewportBase`, `TextInputBase`, `TextAreaBase`) are not yet in 1.0,
+`CheckboxStateBase`, `SwitchBase`, `SliderBase`, `TabsBase`,
+`SegmentedBase`, `CollapsibleBase`, `AccordionBase`, `TreeBase`,
+`SelectBase`, `ComboboxBase`, `PopoverBase`, `DialogBase`, `MenuBase`,
+`ContextMenuBase`, `TooltipBase`, `ToastViewportBase`, `TextInputBase`,
+`TextAreaBase`) are not yet in 1.0,
 nor are `FocusRing(false)`, `FocusRingOffset`, `FocusRingColor`,
 `DimDisabled(false)` or `AccessDisabled`. Build custom controls directly
-from `ui.Box`, `ui.Row`, `ui.Column`, `Element.BaseStyle` and handlers.
+from `ui.Box`, `ui.Row`, `ui.Column`, `Element.BaseStyle` and handlers;
+`ui.ToggleBase` and `ui.RadioBase` are the toggle and the radio button
+without a look ([toggle](toggle.md#without-a-look),
+[radio](radio.md#without-a-look)).

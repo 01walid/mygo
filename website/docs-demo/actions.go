@@ -88,7 +88,31 @@ func init() {
 }
 
 func init() {
-	notYet("split-button", "SplitButton and PrimarySplitButton")
+	demo("split-button", func() {
+		last, dirty := ui.NewSignal(""), ui.NewSignal(true)
+		ui.Row().Style(row).Children(func() {
+			save := ui.SplitButton("Save")
+			save.Button.Disabled(func() bool { return !dirty.Get() }).OnClick(func() { last.Set("Saved"); dirty.Set(false) })
+			save.Arrow.Menu(func(m *ui.Menu) {
+				m.Item("Save As…").OnClick(func() { last.Set("Saved as…") })
+				m.Item("Save a Copy…").OnClick(func() { last.Set("Saved a copy") })
+				m.Item("Revert").Disabled(!dirty.Peek()).OnClick(func() { last.Set("Reverted"); dirty.Set(false) })
+			})
+			run := ui.PrimarySplitButton("Run")
+			run.Button.OnClick(func() { last.Set("Ran Debug"); dirty.Set(true) })
+			run.Arrow.PopoverMenuButton(func(m *ui.Menu) {
+				for _, target := range []string{"Debug", "Release", "Tests"} {
+					m.Item("Run " + target).OnClick(func() { last.Set("Ran " + target); dirty.Set(true) })
+				}
+			})
+		})
+		status(func() string {
+			if l := last.Get(); l != "" {
+				return l
+			}
+			return "Save, or a choice of the arrows' menus"
+		})
+	})
 }
 
 // actionsNote is a note of the context menu's demo.
@@ -176,8 +200,44 @@ func init() {
 	})
 }
 
+// actionsIconUnderline is the toggle demo's underline.
+var actionsIconUnderline = icon(`<path d="M6 4v6a6 6 0 0 0 12 0V4M4 20h16"/>`)
+
 func init() {
-	notYet("toggle", "Toggle and ToggleGroup")
+	demo("toggle", func() {
+		inspector, bold, italic, underline := ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
+		ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+			ui.Toggle(inspector, "Inspector")
+			ui.ToggleGroup(func() {
+				for _, t := range []struct {
+					on   *ui.Signal[bool]
+					name string
+					icon *ui.SVG
+				}{{bold, "Bold", iconBold}, {italic, "Italic", iconItalic}, {underline, "Underline", actionsIconUnderline}} {
+					ui.Toggle(t.on, "").Label(t.name).Tooltip(t.name).Children(func() { ui.Icon(t.icon).Style(icon16) })
+				}
+			}).Label("Style")
+		})
+		ui.Text("The quick brown fox").Style(func() ui.Style {
+			st := ui.Style{FontSize: 18}
+			if bold.Get() {
+				st.FontWeight = s.Bold
+			}
+			if italic.Get() {
+				st.Italic = true
+			}
+			if underline.Get() {
+				st.Underline = true
+			}
+			return st
+		})
+		status(func() string {
+			if inspector.Get() {
+				return "Inspector shown"
+			}
+			return "Inspector hidden"
+		})
+	})
 }
 
 var (
