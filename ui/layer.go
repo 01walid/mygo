@@ -497,7 +497,7 @@ func (e *engine) focusOrder() []nodeID {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
+		if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 || len(e.inert) > 0 && slices.Contains(e.inert, id) {
 			// What is in a disabled element is too.
 			return
 		}

@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
@@ -56,7 +57,16 @@ import (
 // Location, Query, Title, CanGoBack, CanGoForward) are read as signals
 // are: a binding reading them follows the router. Change it on the main
 // thread: from another goroutine, in Context.Post.
+//
+// Pages slide or fade in (Transition).
 type Router struct {
+	// Transition is how pages replace each other, and Animation, if set,
+	// how they move: by default easing out over 250 ms as they slide,
+	// 150 ms as they fade, and 300 ms as they fade into each other
+	// (PageMatch).
+	Transition PageTransition
+	Animation  *Animation
+
 	entries []*routeEntry
 	at      int
 	// base numbers entries[0] among all the entries the history had, as
@@ -71,6 +81,34 @@ type Router struct {
 	live    map[uint64]*routePage
 	layouts map[uint64]int
 }
+
+// PageTransition is how a Router's pages replace each other.
+type PageTransition uint8
+
+const (
+	// PageAuto slides a page in from the right going deeper, as from
+	// "/notes" to "/notes/42", and out to the right going back; pages
+	// across, as from "/notes" to "/settings", fade in. Where the desktop
+	// asks for less motion, they all fade.
+	PageAuto PageTransition = iota
+	// PageFade fades pages in.
+	PageFade
+	// PageNone shows pages at once.
+	PageNone
+	// PageMatch fades the page going out as the page coming fades in,
+	// while the elements of a Transition's Match in the page coming move
+	// from where those of the same key showed in the page going out, as
+	// a photo of a grid growing into the photo's own page. Only elements
+	// the page makes as it comes match: a page kept in the history fades.
+	PageMatch
+)
+
+// How long pages take to slide, to fade in, and to fade into each other.
+const (
+	slideTime = 250 * time.Millisecond
+	fadeTime  = 150 * time.Millisecond
+	matchTime = 300 * time.Millisecond
+)
 
 // routeEntry is an entry of the history: a location of a page.
 type routeEntry struct {
@@ -447,9 +485,14 @@ type routeView struct {
 	parent *Route
 	fn     func(*Route)
 	// pages are the pages made, shown the one of id shown, the others
-	// hidden.
+	// hidden, each in its frame in stage, which the box holds.
 	pages map[uint64]*routePage
 	shown uint64
+	stage Element
+	// moving are the pages of the transition going on, the one going
+	// away first, and settle when it ends.
+	moving [2]*routePage
+	settle func()
 }
 
 // routePage is a page a view made: its element, what owns its bindings,
@@ -458,6 +501,7 @@ type routeView struct {
 type routePage struct {
 	id       uint64
 	view     *routeView
+	frame    Element // the router's, holding el, which it moves
 	el       Element
 	owner    *reactive.Owner
 	loc      *reactive.Signal[string]
@@ -528,7 +572,9 @@ func newRouteView(c *Context, r *Router, box Element, parent *Route, fn func(*Ro
 	if parent != nil {
 		v.level = parent.level + 1
 	}
+	box.Children(func() { v.stage = Column().baseStyle(pageStyle()) })
 	reactive.OnCleanup(func() {
+		v.done()
 		for _, pg := range v.pages {
 			v.drop(pg)
 		}
@@ -560,19 +606,34 @@ func (v *routeView) update() {
 		if e.focused != 0 && e.within(e.focused, old.el.id) {
 			old.focus, old.focusGen = e.focused, e.n(e.focused).gen
 		}
-		old.el.Hidden(true)
+	}
+	v.done()
+	from := ""
+	if old != nil {
+		from = old.loc.Peek()
 	}
 	pg := v.pages[id]
 	if pg == nil {
 		pg = v.make(id, cur)
 	} else {
 		pg.loc.Set(cur.loc)
-		pg.el.Hidden(false)
+		pg.frame.Hidden(false)
+	}
+	if old != nil && !v.transition(old, pg, from, cur.loc) {
+		old.frame.Hidden(true)
 	}
 	v.shown = id
 	v.keep(cur)
-	if old == nil || !moving {
+	if old == nil {
 		// The first page shows as the view does: the focus is the app's.
+		return
+	}
+	if !moving {
+		// The focus stays outside, as in a sidebar choosing the pages:
+		// assistive technology reads the title of the page that shows.
+		if t := pg.title.Peek(); t != "" {
+			e.said = append(e.said, t)
+		}
 		return
 	}
 	switch f := pg.focus; {
@@ -604,14 +665,141 @@ func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
 	r.live[id] = pg
 	defer func() { m := r.madeSignal(); m.Set(m.Peek() + 1) }()
 	pg.owner.Run(func() {
-		c.in(v.box.id, 0, func() {
-			pg.el = Column().baseStyle(pageStyle())
-			e.x(pg.el.id).widget = pg
-			pg.el.Label(pg.title).OnKey(func(k KeyEvent) bool { return v.tab(pg, k) })
-			pg.el.Children(func() { v.fn(route) })
+		c.in(v.stage.id, 0, func() {
+			pg.frame = Column().baseStyle(pageStyle())
+			e.x(pg.frame.id).widget = pg
+			pg.frame.Children(func() {
+				pg.el = Column().baseStyle(pageStyle())
+				pg.el.Label(pg.title).OnKey(func(k KeyEvent) bool { return v.tab(pg, k) })
+				pg.el.Children(func() { v.fn(route) })
+			})
 		})
 	})
 	return pg
+}
+
+// transition starts the page old going away as pg comes, from location
+// from, and reports whether old stays in sight while it goes.
+func (v *routeView) transition(old, pg *routePage, from, to string) bool {
+	r, e := v.r, v.c.e
+	if r.Transition == PageNone || e.instant {
+		return false
+	}
+	dir := 0
+	if r.Transition == PageAuto && !e.reduceMotion {
+		offset := 0
+		if v.parent != nil {
+			offset = v.parent.offset + v.parent.rest
+		}
+		a, b := segmentsOf(from), segmentsOf(to)
+		a, b = a[min(offset, len(a)):], b[min(offset, len(b)):]
+		switch {
+		case len(b) > len(a) && slices.Equal(b[:len(a)], a):
+			dir = 1
+		case len(a) > len(b) && slices.Equal(a[:len(b)], b):
+			dir = -1
+		}
+	}
+	if e.motion == nil {
+		e.motion = motionCode{}
+	}
+	anim := r.animation(dir)
+	tr := &Transition{Animation: anim, Opacity: true, Pose: true}
+	page := pageStyle()
+	// A page over the other fills the stage, in front of it.
+	over := page.With(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)})
+	front := func(pg *routePage) {
+		e.unlink(pg.frame.id)
+		e.insert(v.stage.id, pg.frame.id, 0)
+	}
+	move := func(pg *routePage, from, to Style) {
+		pg.frame.baseStyle(to)
+		e.animateWith(pg.frame.id, &from, &to, tr, anim)
+	}
+	fade := func(s Style) Style { s.Opacity = style.Frac(0); return s }
+	switch {
+	case r.Transition == PageMatch:
+		// The page going away fades out under the one coming, whose
+		// elements of a Match come from its own.
+		front(pg)
+		move(old, over, fade(over))
+		move(pg, fade(page), page)
+	case dir == 0:
+		// Across, the page fades in in place of the other, which goes at
+		// once: the two would blur into each other.
+		move(pg, fade(page), page)
+		return false
+	default:
+		// The page going away and the one coming: the one in front in
+		// the history slides over the other, which moves less.
+		v.stage.baseStyle(page.With(Style{Overflow: style.Clip}))
+		upper := over.With(Style{Background: style.Palette.Background, Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}})
+		lower := page.With(Style{Background: style.Palette.Background})
+		at := func(s Style, x float32) Style { s.Pose.XPercent = x; return s }
+		if dir > 0 {
+			front(pg)
+			move(old, lower, at(lower, -30))
+			move(pg, at(upper, 100), upper)
+		} else {
+			front(old)
+			move(old, upper, at(upper, 100))
+			move(pg, at(lower, -30), lower)
+		}
+	}
+	v.moving = [2]*routePage{old, pg}
+	e.inert = append(e.inert, old.frame.id)
+	d := anim.Duration
+	if d <= 0 {
+		d = anim.Spring.SettleTime()
+	}
+	v.settle = e.schedule(d+anim.Delay, v.done)
+	return true
+}
+
+// done ends the transition going on, if any: the page going away hides,
+// and the one shown stands in the stage as it did before.
+func (v *routeView) done() {
+	if v.settle != nil {
+		v.settle()
+		v.settle = nil
+	}
+	e := v.c.e
+	for i, pg := range v.moving {
+		if pg == nil {
+			continue
+		}
+		if i == 0 {
+			e.inert = slices.DeleteFunc(e.inert, func(id nodeID) bool { return id == pg.frame.id })
+		}
+		if !pg.frame.Valid() {
+			continue
+		}
+		if e.n(pg.frame.id).flags&flagMoving != 0 {
+			e.stopMotion(pg.frame.id)
+		}
+		pg.frame.baseStyle(pageStyle())
+		if i == 0 && pg.id != v.shown {
+			pg.frame.Hidden(true)
+		}
+	}
+	if v.moving[0] != nil && v.stage.Valid() {
+		v.stage.baseStyle(pageStyle())
+	}
+	v.moving = [2]*routePage{}
+}
+
+// animation returns how pages go in direction dir (0 fading).
+func (r *Router) animation(dir int) Animation {
+	if r.Animation != nil {
+		return *r.Animation
+	}
+	if r.Transition == PageMatch {
+		return Animation{Duration: matchTime, Ease: EaseOut}
+	}
+	if dir == 0 {
+		return Animation{Duration: fadeTime, Ease: EaseOut}
+	}
+	return Animation{Duration: slideTime, Ease: EaseOut}
 }
 
 // tab moves the focus from the page itself, which takes it as it shows:
@@ -667,8 +855,8 @@ func (v *routeView) keep(cur *routeEntry) {
 // drop removes a page and what it made.
 func (v *routeView) drop(pg *routePage) {
 	pg.owner.Dispose()
-	if pg.el.Valid() {
-		v.c.e.remove(pg.el.id)
+	if pg.frame.Valid() {
+		v.c.e.remove(pg.frame.id)
 	}
 	delete(v.pages, pg.id)
 	if v.r.live[pg.id] == pg {

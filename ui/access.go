@@ -64,7 +64,7 @@ const (
 // accessTree describes the window to assistive technology: the nodes
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
-	t := &platform.AccessTree{Focus: uint64(e.focused)}
+	t := &platform.AccessTree{Focus: uint64(e.focused), Announcements: e.saidNow}
 	var walk func(id nodeID, parent int, off bool)
 	walk = func(id nodeID, parent int, off bool) {
 		n := e.n(id)

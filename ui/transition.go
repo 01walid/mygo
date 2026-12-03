@@ -720,6 +720,10 @@ func (e *engine) tick(now time.Time) {
 		if m.match != nil && !m.match.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
 			m.match = nil
 		}
+		if m.match != nil && m.match.start {
+			// Its Position and Size tracks start as it is laid out.
+			rest = false
+		}
 		if m.tracks[propContent] == nil {
 			if cm := e.ext[r.id].content; cm != nil {
 				cm.old = nil

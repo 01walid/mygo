@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -74,7 +76,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 	var walk func(nodeID)
 	walk = func(n nodeID) {
 		nd := e.n(n)
-		if nd.flags&flagHidden != 0 {
+		if nd.flags&flagHidden != 0 || len(e.inert) > 0 && slices.Contains(e.inert, n) {
 			return
 		}
 		if n == id {

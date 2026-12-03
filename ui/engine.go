@@ -70,6 +70,12 @@ type engine struct {
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
+	// inert are elements in sight that take neither the pointer nor the
+	// keyboard, as a Router's page going away.
+	inert []nodeID
+	// said are texts for assistive technology to read out, as a Router's
+	// page title, said those the last frame told it.
+	said, saidNow []string
 	// focusVisible says the focus came from the keyboard.
 	focusVisible bool
 	pointer      Point
@@ -403,6 +409,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	e.saidNow, e.said = e.said, nil
 	if e.access {
 		e.host.updateAccessibility(e.accessTree())
 	}

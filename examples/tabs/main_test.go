@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -27,6 +28,7 @@ func TestTabs(t *testing.T) {
 	if err := settings.Click("About"); err != nil {
 		t.Fatal(err)
 	}
+	settings.Advance(time.Second) // the page slides in
 	if err := settings.Click("Licenses"); err != nil {
 		t.Fatal(err)
 	}

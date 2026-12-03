@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
@@ -128,7 +129,7 @@ func (e *engine) hit(p Point) nodeID {
 
 func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || len(e.inert) > 0 && slices.Contains(e.inert, id) {
 		return 0
 	}
 	x, y := ox+n.x, oy+n.y

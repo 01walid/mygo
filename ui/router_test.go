@@ -178,6 +178,7 @@ func atoi(s string) int {
 
 func TestRouterView(t *testing.T) {
 	r := NewRouter("/")
+	r.Transition = PageNone
 	var note string
 	made := 0
 	tt := NewTester(func() {
@@ -347,6 +348,7 @@ func TestRouterKeepsPages(t *testing.T) {
 
 func TestRouterFocus(t *testing.T) {
 	r := NewRouter("/")
+	r.Transition = PageNone // pages show at once, to click at once
 	name := NewSignal("")
 	tt := NewTester(func() {
 		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
