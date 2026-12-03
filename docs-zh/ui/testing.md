@@ -82,7 +82,7 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 ## 窗口和系统
 
-`tt.SetWindowActive(false)` 把窗口绘制为位于其他窗口后面的样子，`tt.SetWindowHidden(true)` 隐藏它，`tt.SetRegion(r)` 更改用户的区域格式，`tt.SetPreferences(p)` 更改桌面的设置，每一项都和系统所做的一样，作用于 `c.WindowActive()`、`c.WindowHidden()`、`c.Region()` 和 `c.Preferences()` 的信号。
+`tt.SetWindowActive(false)` 把窗口绘制为位于其他窗口后面的样子，`tt.SetWindowHidden(true)` 隐藏它，`tt.SetRegion(r)` 更改用户的区域格式，`tt.SetPreferences(p)` 更改桌面的设置，每一项都和系统所做的一样，作用于 `c.WindowActive()`、`c.WindowHidden()`、`c.Region()` 和 `c.Preferences()` 的信号。`tt.SetZoom(z)` 像 `c.SetZoom` 一样缩放内容；测试器的坐标仍是窗口的：`Find`、`ClickAt`、`MoveTo`、`Scroll`、`Access` 和 `TextInputState` 以窗口的 DIP 为单位，是视图的 `z` 倍。
 
 ## 测试构建后的应用
 
@@ -92,4 +92,4 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 - `NewTesterWith` / `TesterOptions`（用 `SetDark`、`SetPreferences`、`SetReduceMotion` 等在测试器上配置设置）。
 - `AccessByRole`、`AccessAll` 和 `AccessInfo`。
-- `SetZoom`、`UsePointer`、`FailClipboard` 和 `WebViewAt`。
+- `UsePointer`、`FailClipboard` 和 `WebViewAt`。

@@ -193,6 +193,32 @@ max-content width (clamped to `MinWidth`/`MaxWidth` and the work area)
 and its height at that width, resizing automatically as content changes
 (see [Size a flyout to its content](../windows.md#size-a-flyout-to-its-content)).
 
+## Zoom
+
+`c.SetZoom(z)` zooms the window's content as a browser zooms a page: the
+view lays out in a window `1/z` its size and shows `z` times larger,
+drawn at the screen's resolution times `z`, so that text, icons and
+images stay sharp. `c.Zoom()` returns it, 1 for none; it is clamped to
+between 0.25 and 5. What the view sees (`c.Size()`, `c.TitleBar()`,
+`c.SafeArea()`, `Bounds`) is in the content's DIPs; the pointer, text
+input, accessibility, context menus, drags and web views follow the zoom,
+and the window's own sizes stay in its DIPs.
+
+```go
+c := ui.Current()
+ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { c.SetZoom(c.Zoom() * 1.25) })
+ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { c.SetZoom(c.Zoom() / 1.25) })
+ui.Shortcut(ui.Cmd, ui.Key0, func() { c.SetZoom(1) })
+```
+
+`c.Size()` is the size of the content, read as a signal is, which
+changes as the window resizes or zooms:
+
+```go
+size := c.Size()
+ui.Show(func() bool { return size.Get().Width >= 700 }, sidebar)
+```
+
 ## Closing
 
 A handler can close its own window directly. Because an app
@@ -225,7 +251,3 @@ GOOS=windows go build -tags mygo_nowebview .
 With `mygo_nowebview`, `NewWindow` panics for webview windows (without
 `Content`), `Window.NewWebView` returns an error, `WebViewAvailable`
 returns false, and cookie calls fail. Other platforms ignore the tag.
-
-## Not yet in 1.0
-
-- Content zoom (`Context.SetZoom`, `Context.Zoom`) and `Context.Size`.

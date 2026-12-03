@@ -64,9 +64,16 @@ ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
 
 在工具提示中说明原因的禁用按钮，用 `AccessDisabled` 代替 `Disabled` 来保留指针操作（见[辅助功能](accessibility.md#状态与可见性)）。
 
-## MyGo 1.0 尚未提供
+## 被截断的文本
 
-`ui.Themed`（按子树覆盖主题）和 `Truncated` 尚未进入 MyGo 1.0。
+`TooltipTruncated` 把元素的完整文本显示为它的提示，仅在布局截断它时显示：以“…”结尾的文本（`MaxLines`），或比其方框更宽的单行文本（`NoWrap`）。对于自身没有文本的元素，如按钮，提示是其中的文本：
+
+```go
+ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
+ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
+```
+
+`Element.Truncated()` 报告上一帧的同一情况，供以其他方式显示完整文本的视图使用。在 `ui.Themed` 内打开的提示采用它的主题（见[样式](styling.md#视图局部的主题)）。
 
 ## 辅助功能
 

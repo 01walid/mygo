@@ -177,7 +177,8 @@ ui.Box().Style(ui.Style{Width: 400, Height: 300}).Draw(func(p *ui.Painter, r ui.
 
 - `p.Visible()` 返回在外围滚动容器和裁剪之内的可见矩形（以窗口 DIP 为单位），这样很高的自定义绘制只需绘制显示出来的部分。
 - `p.Hovered()` 和 `p.Pressed()` 报告正在绘制的元素的指针状态，并在这些状态变化时自动安排重绘，无需任何绑定。
-- `p.Preferences()` 报告 `ReduceMotion`、`ReduceTransparency` 和 `HighContrast`。
+- `p.Preferences()` 报告 `ReduceMotion`、`ReduceTransparency` 和 `HighContrast`，`p.Theme()` 是元素绘制所用的主题：在 `ui.Themed` 内即为它的主题。
+- `p.FocusRing(r, radius)` 围绕 `r` 绘制主题的焦点环，供焦点环围绕自身一部分的控件使用（见[自定义控件](custom-widgets.md#焦点环和禁用外观)）。
 - `p.Now()` 返回这一帧的时间戳，`p.ReduceMotion()` 报告系统是否偏好减少动效，`p.AnimationFrame()`（或 `p.RepaintNext()`）安排元素在下一个显示帧重绘：
 
 ```go
@@ -198,4 +199,4 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 ## 1.0 尚未提供
 
-`DrawOver`、`ui.ParsePath`/`MustParsePath`、`Element.HitTest`、`Canvas` 的区域和缓存（画布整体绘制）、`Painter.StrokeDashed`、`Painter.FocusRing`、`Painter.AnimationFrameRate`，以及 `ui.Transform` 的辅助构造函数（`Translation`、`Scaling`、`Rotation`，请直接构造 `ui.Matrix`）在 1.0 中尚未提供。
+`DrawOver`、`ui.ParsePath`/`MustParsePath`、`Element.HitTest`、`Canvas` 的区域和缓存（画布整体绘制）、`Painter.StrokeDashed`、`Painter.AnimationFrameRate`，以及 `ui.Transform` 的辅助构造函数（`Translation`、`Scaling`、`Rotation`，请直接构造 `ui.Matrix`）在 1.0 中尚未提供。

@@ -156,6 +156,14 @@ ui.Show(app.unread, func() {
 })
 ```
 
+### Themes of overlays
+
+An overlay takes the theme of where it is opened: a popover, a drawn
+menu, a tooltip, a dialog or the popup of a select or a combobox opened
+from inside a `ui.Themed` shows in its theme, as a panel of
+`ui.AttachTo` takes its element's, and one opened elsewhere keeps the
+window's (see [Styling](styling.md#themes-for-part-of-a-view)).
+
 ## Headless overlays
 
 The overlays have [bases](custom-widgets.md#headless-bases) without a
@@ -186,5 +194,5 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 ## Not yet in 1.0
 
-`PressedOutside`, `OverlayShortcut`, `Element.Modal`, and scoped
-per-subtree `Themed` overlays are not yet in 1.0.
+`PressedOutside`, `OverlayShortcut` and `Element.Modal` are not yet in
+1.0.

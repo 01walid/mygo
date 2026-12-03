@@ -98,6 +98,10 @@ ui.Show(app.unread, func() {
 })
 ```
 
+### 浮层的主题
+
+浮层采用其打开之处的主题：从 `ui.Themed` 内打开的浮层、绘制的菜单、工具提示、对话框，以及选择器或组合框的弹出框，都以它的主题显示，就像 `ui.AttachTo` 的面板采用其元素的主题；在别处打开的浮层保留窗口的主题（见[样式](styling.md#视图局部的主题)）。
+
 ## 无外观的浮层
 
 浮层有无外观的[基础](custom-widgets.md#无外观的基础)，具备它们的行为和辅助技术读取的内容：
@@ -120,4 +124,4 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 ## 1.0 尚未提供
 
-`PressedOutside`、`OverlayShortcut`、`Element.Modal`，以及作用于子树的 `Themed` 浮层在 1.0 中尚未提供。
+`PressedOutside`、`OverlayShortcut` 和 `Element.Modal` 在 1.0 中尚未提供。

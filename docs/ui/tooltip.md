@@ -88,10 +88,21 @@ A disabled button showing why in its tooltip keeps the pointer with
 `AccessDisabled` in place of `Disabled` (see
 [accessibility](accessibility.md#states-and-visibility)).
 
-## Not yet in MyGo 1.0
+## Cut text
 
-`ui.Themed` (per-subtree theme overrides) and `Truncated` are not yet in
-MyGo 1.0.
+`TooltipTruncated` shows an element's text whole as its tip, only while
+the layout cuts it: a text ending in "…" (`MaxLines`), or one line
+(`NoWrap`) wider than its box. On an element without text of its own, as
+a button, it is the text inside it:
+
+```go
+ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
+ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
+```
+
+`Element.Truncated()` reports the same of the last frame, for a view
+that shows the whole text otherwise. Tips opened inside a `ui.Themed`
+take its theme (see [Styling](styling.md#themes-for-part-of-a-view)).
 
 ## Accessibility
 

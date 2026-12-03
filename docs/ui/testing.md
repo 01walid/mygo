@@ -156,6 +156,9 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 user's formats, and `tt.SetPreferences(p)` the desktop's settings, each
 as the system would, for the signals of `c.WindowActive()`,
 `c.WindowHidden()`, `c.Region()` and `c.Preferences()`.
+`tt.SetZoom(z)` zooms the content as `c.SetZoom` does; the tester's
+coordinates stay the window's: `Find`, `ClickAt`, `MoveTo`, `Scroll`,
+`Access` and `TextInputState` are in its DIPs, `z` times the view's.
 
 ## Testing the built app
 
@@ -170,4 +173,4 @@ their `Element.Key`, acts on them, and drives the app over its socket.
 - `NewTesterWith` / `TesterOptions` (configure settings on the tester
   with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
 - `AccessByRole`, `AccessAll`, and `AccessInfo`.
-- `SetZoom`, `UsePointer`, `FailClipboard`, and `WebViewAt`.
+- `UsePointer`, `FailClipboard`, and `WebViewAt`.
