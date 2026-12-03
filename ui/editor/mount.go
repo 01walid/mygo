@@ -284,9 +284,11 @@ func (ed *editor) Place(w, h float32) {
 	ed.frame.first, ed.frame.last = first, last
 	ed.prepare(&ed.frame)
 
-	// The rows of the lines in view, and those leaving it removed.
+	// The rows of the lines in view. Those leaving it show the lines
+	// coming into it, as a list's cells are reused, and the rest go.
 	ed.pass++
 	h64 := &v.heights
+	coming := ed.coming[:0]
 	for line := first; line <= last && line < h64.n; line++ {
 		g := h64.geometry(line)
 		if g.hidden && g.bottom <= g.top {
@@ -294,27 +296,40 @@ func (ed *editor) Place(w, h float32) {
 		}
 		r := ed.rows[line]
 		if r == nil {
-			r = ed.makeRow(line)
+			coming = append(coming, line)
+			continue
 		}
-		r.pass = ed.pass
-		r.el.Place(0, ed.lineY(g), w, float32(g.bottom-g.top))
-		if k := ed.rowKey(line, g); k != r.key {
-			r.key = k
-			r.el.Repaint()
+		ed.placeRow(r, line, g, w)
+	}
+	free := ed.free[:0]
+	for line, r := range ed.rows {
+		if r.pass != ed.pass {
+			free = append(free, r)
+			delete(ed.rows, line)
 		}
 	}
+	for _, line := range coming {
+		var r *rowNode
+		if n := len(free); n > 0 {
+			r, free = free[n-1], free[:n-1]
+			r.line, r.key = line, 0
+			ed.rows[line] = r
+		} else {
+			r = ed.makeRow(line)
+		}
+		ed.placeRow(r, line, h64.geometry(line), w)
+	}
+	for i, r := range free {
+		r.el.Remove()
+		free[i] = nil
+	}
+	ed.coming, ed.free = coming, free[:0]
 	for _, line := range ed.repaintLines {
 		if r := ed.rows[line]; r != nil {
 			r.el.Repaint()
 		}
 	}
 	ed.repaintLines = ed.repaintLines[:0]
-	for line, r := range ed.rows {
-		if r.pass != ed.pass {
-			r.el.Remove()
-			delete(ed.rows, line)
-		}
-	}
 	ed.placeElements(w, h)
 	ed.lines.Place(0, 0, w, h)
 	ed.elemBox.Place(0, 0, w, h)
@@ -438,6 +453,17 @@ func (ed *editor) autoscrolling() bool {
 		return true
 	}
 	return !ed.view.wrap && ed.gesture.drag == nil && past(ed.pointer.X, ed.textX, ed.r.W-ed.trackWidth()) != 0
+}
+
+// placeRow places the row of a line in view, and has it paint again when
+// what it paints changed.
+func (ed *editor) placeRow(r *rowNode, line int, g lineGeometry, w float32) {
+	r.pass = ed.pass
+	r.el.Place(0, ed.lineY(g), w, float32(g.bottom-g.top))
+	if k := ed.rowKey(line, g); k != r.key {
+		r.key = k
+		r.el.Repaint()
+	}
 }
 
 // makeRow makes the element of a line.

@@ -202,13 +202,15 @@ func TestBudgetScroll(t *testing.T) {
 }
 
 // A frame scrolled is painted as one painted anew: the rows replayed
-// moved are where they would be.
+// moved are where they would be, and those leaving the view and showing
+// the lines coming into it show those.
 func TestScrollReplaysPixels(t *testing.T) {
 	b := newBudgetTest(t, goLines(300))
 	lh := b.st.ed.view.lineHeight
 	for range 5 {
 		b.tt.Scroll(400, 300, 0, 2.5*lh)
 	}
+	b.tt.Scroll(400, 300, 0, -4.5*lh)
 	got := b.tt.Image()
 	fresh := newBudgetTest(t, goLines(300))
 	// The pointer where the wheel turned, as over the first.

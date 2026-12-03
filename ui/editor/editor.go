@@ -266,6 +266,10 @@ type editor struct {
 	lines, elemBox ui.Element
 	overlay        ui.Element
 	rows           map[int]*rowNode
+	// coming and free are a frame's lines coming into view and rows
+	// leaving it, kept for the next.
+	coming         []int
+	free           []*rowNode
 	pass           int
 	frame          frame
 	overlayPainted uint64
