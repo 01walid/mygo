@@ -58,6 +58,14 @@ It rewrites what is mechanical:
   `OnSubmit`, and `c.Shortcut(mods, key)` `ui.Shortcut(mods, key,
   func() { … })`. `c.Key(k)` becomes `.Key(k)` on the element.
 - `ui.Text(fmt.Sprintf(…))` becomes `ui.Textf(…)`.
+- Grids become boxes with `Columns` (`ui.Grid(c).Columns(3)` is a
+  `ui.Box` with `Columns: s.Repeat(3, s.Fr(1))`, `ColumnTracks` and
+  `RowTracks` `s.Tracks(…)`), and a grid's children keep their
+  `ColumnStart`, `ColumnSpan`, `RowStart` and `RowSpan`. `.Wrap()` on a
+  row is `Wrap: true`; `.Gradient(from, to, angle)` is
+  `Gradient: &ui.LinearGradient{…}`.
+- Methods that became `ui.Style` fields of text inputs follow them:
+  `.PlaceholderColor(c)`, `.CaretWidth(w)`, `.CaretColor(c)`.
 
 What needs a decision gets a `// TODO(mygo 1.0): …` comment above it,
 and the command lists each with its file and line:
@@ -68,8 +76,9 @@ and the command lists each with its file and line:
 - pointers given to inputs (`ui.TextInput(&draft)`), which take signals;
 - `if`, `for` and `switch` statements that make elements, which now run
   once: `ui.Show`, `ui.For` or `ui.Dynamic`;
-- polls and APIs that are gone (`Hovered()`, `ui.Local`, `ui.Handle`,
-  margins…), with what replaces them;
+- polls and APIs that are gone (`Hovered()`, `DoubleClicked()`,
+  `ui.Local`, `ui.Handle`…), with what replaces them (see
+  [What 1.0 leaves out](#what-10-leaves-out));
 - style methods called on an element after it is made, and fields set
   to 0 that a 1.0 `ui.Style` cannot tell from "not set" (`Radius(0)`,
   `Gap(0)`).
@@ -195,6 +204,33 @@ func appView() {
 	})
 }
 ```
+
+## What 1.0 leaves out
+
+These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
+
+| Pre-1.0 | 1.0 |
+|---|---|
+| `el.Hovered()`, `el.Pressed()`, `el.Clicked()`, `Changed()`, `Submitted()` | `Hover`/`Pressed` styles, `.OnHover`, `.OnPress`, `.OnClick`, a signal's `Effect` or `Watch`, `.OnSubmit` |
+| `el.DoubleClicked()` | `.OnPointer(func(ev ui.PointerEvent) { … })` with `ev.Kind == ui.PointerPress && ev.Clicks == 2` |
+| `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`, or `.OnPointer` with `ev.Button == 1` |
+| `ui.Local`, `ui.Handle`, `OnUnmount` | `ui.NewSignal` in the component, `ui.Element` with `.Ref(&el)`, `ui.OnCleanup` |
+| `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`: `toast` gets each toast's `ToastParts`; add toasts with `c.AddToast` |
+| `TextInput(…).TextRanges(…)` (styled runs in a text input) | [`ui/richtext`](rich-text-editor.md)'s editor, or [`ui/editor`](code-editor.md)'s highlighting for code |
+| `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | [`ui/editor`](code-editor.md)'s `View`, which has line numbers and gutters |
+| `p.MeasureText(width, spans…)`, `c.MeasureText` | `ui.ShapeText(s, style, width)` (`p.ShapeText` in a `Draw`) and the layout's `Width` and `Height` |
+| `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
+| `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `Style.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
+
+Some APIs left out of the first 1.0 builds are back with 1.0's shapes:
+`TruncateMiddle`, `TruncateStart` and `PreserveSpaces` are methods of
+`ui.Element`; `MaxLength` and `OnPaste` of text inputs and areas, with
+`Keyboard`, `ReturnKey` and `Autofill` on areas too; `PlaceholderColor`
+and `CaretWidth` are fields of `ui.Style`; `CheckboxState`,
+`SelectBaseOpen` (with a `*ui.Signal[bool]`), `TextInputBufferBase`,
+`TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
+`Painter.StrokePathConicGradient` and `chart.AnimatedLinear.Peek` keep
+their names.
 
 ## Key steps
 

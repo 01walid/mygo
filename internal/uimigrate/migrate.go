@@ -709,7 +709,8 @@ var goneHints = map[string]string{
 	"DroppedFiles":      "ui.DroppedFiles is gone: use .OnFileDrop(func(files []string) { … })",
 	"ListState":         "ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]",
 	"RefreshState":      "ui.RefreshState is gone: .PullToRefresh(refreshing *ui.Signal[bool], fn)",
-	"TextLines":         "ui.TextLines is gone",
+	"TextLines":         "ui.TextLines is gone: a text with line numbers and gutters is ui/editor's View; to paint beside a text, lay it out with ui.ShapeText",
+	"ToastBase":         "ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one",
 	"Modal":             "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
 	"InputEvent":        "ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch",
 	"ElementTransition": "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
@@ -742,6 +743,10 @@ var methodHints = map[string]string{
 	"Transition":     "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
 	"HandleInput":    "HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch",
 	"KeepFocus":      "KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)",
+	"TextRanges":     "TextRanges is gone: an editable text with styled runs is ui/richtext's editor, or ui/editor's highlighting for code",
+	"TrackLines":     "TrackLines is gone: ui/editor's View has line numbers and gutters",
+	"MeasureText":    "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw) and read its Width and Height",
+	"TextLine":       "TextLine is gone: paint the layout with p.TextColored(l, x, y, color, colorAt)",
 }
 
 // rewriteExprs rewrites calls and selectors: context arguments, moved
