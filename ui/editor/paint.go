@@ -872,8 +872,10 @@ func (ed *editor) paintWhitespace(p *ui.Painter, f *frame, l *lineLayout, row *r
 			continue
 		}
 		w := min(x1-x0-4, v.charWidth*2)
-		p.Fill(ui.Rect{X: x0 + 2, Y: cy - 0.5, W: w, H: 1}, ct.Whitespace, 0)
-		polyline(p, []ui.Point{{X: x0 + 2 + w - 3, Y: cy - 3}, {X: x0 + 2 + w, Y: cy}, {X: x0 + 2 + w - 3, Y: cy + 3}}, 1, ct.Whitespace)
+		var path ui.Path
+		path.MoveTo(x0+2, cy).LineTo(x0+2+w, cy)
+		path.MoveTo(x0+2+w-3, cy-3).LineTo(x0+2+w, cy).LineTo(x0+2+w-3, cy+3)
+		p.StrokePath(&path, 1, ct.Whitespace)
 	}
 }
 
@@ -895,51 +897,24 @@ func squiggle(p *ui.Painter, x, y, w float32, c style.Color) {
 	polyline(p, pts, 1, c)
 }
 
-// polyline strokes the segments between pts, width wide: squares along
-// them, as paths are not drawn yet.
+// polyline strokes the segments between pts, width wide.
 func polyline(p *ui.Painter, pts []ui.Point, width float32, c style.Color) {
-	step := 0.5 / max(p.Scale(), 1)
-	for i := 1; i < len(pts); i++ {
-		a, b := pts[i-1], pts[i]
-		dx, dy := b.X-a.X, b.Y-a.Y
-		switch {
-		case dy == 0:
-			p.Fill(ui.Rect{X: min(a.X, b.X), Y: a.Y - width/2, W: abs(dx), H: width}, c, 0)
-			continue
-		case dx == 0:
-			p.Fill(ui.Rect{X: a.X - width/2, Y: min(a.Y, b.Y), W: width, H: abs(dy)}, c, 0)
-			continue
-		}
-		n := int(max(abs(dx), abs(dy))/step) + 1
-		for k := 0; k <= n; k++ {
-			t := float32(k) / float32(n)
-			p.Fill(ui.Rect{X: a.X + dx*t - width/2, Y: a.Y + dy*t - width/2, W: width, H: width}, c, 0)
-		}
+	if len(pts) < 2 {
+		return
 	}
+	var path ui.Path
+	path.MoveTo(pts[0].X, pts[0].Y)
+	for _, pt := range pts[1:] {
+		path.LineTo(pt.X, pt.Y)
+	}
+	p.StrokePath(&path, width, c)
 }
 
-// fillTriangle fills the triangle of a, b and c, in rows of device
-// pixels.
+// fillTriangle fills the triangle of a, b and c.
 func fillTriangle(p *ui.Painter, a, b, c ui.Point, col style.Color) {
-	step := 1 / max(p.Scale(), 1)
-	y0 := min(a.Y, b.Y, c.Y)
-	y1 := max(a.Y, b.Y, c.Y)
-	edges := [3][2]ui.Point{{a, b}, {b, c}, {c, a}}
-	for y := y0; y < y1; y += step {
-		cy := y + step/2
-		lo, hi := float32(math.Inf(1)), float32(math.Inf(-1))
-		for _, e := range edges {
-			p0, p1 := e[0], e[1]
-			if (cy < p0.Y) == (cy < p1.Y) {
-				continue
-			}
-			x := p0.X + (cy-p0.Y)/(p1.Y-p0.Y)*(p1.X-p0.X)
-			lo, hi = min(lo, x), max(hi, x)
-		}
-		if hi > lo {
-			p.Fill(ui.Rect{X: lo, Y: y, W: hi - lo, H: step}, col, 0)
-		}
-	}
+	var path ui.Path
+	path.MoveTo(a.X, a.Y).LineTo(b.X, b.Y).LineTo(c.X, c.Y).Close()
+	p.FillPath(&path, col)
 }
 
 // paintGutterLine paints the gutter of a line: its number, fold marker,

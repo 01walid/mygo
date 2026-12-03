@@ -153,14 +153,14 @@ func (ed *editor) paintBlock(p *ui.Painter, pv *paraView, r ui.Rect) {
 		for level := range depth {
 			bar := ui.Rect{X: r.X + indent + float32(level)*lk.indent*0.75, Y: top, W: w, H: h}
 			// Rounded only at the ends of its quotation.
-			fill := bar
+			radii := [4]float32{w / 2, w / 2, w / 2, w / 2}
 			if ctx.quoteAbove > level {
-				fill.Y, fill.H = fill.Y-w, fill.H+w
+				radii[0], radii[1] = 0, 0
 			}
 			if ctx.quoteBelow > level {
-				fill.H += w
+				radii[2], radii[3] = 0, 0
 			}
-			p.Clip(bar, 0, func() { p.Fill(fill, lk.QuoteBar, w/2) })
+			p.FillRadii(bar, radii, lk.QuoteBar)
 		}
 	}
 }

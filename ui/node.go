@@ -475,7 +475,9 @@ func (e *engine) restyle(id nodeID) {
 	}
 	a, b := e.styles.get(n.rstyle), e.styles.get(r)
 	n.rstyle = r
-	if b.Hover != nil || e.styles.get(n.style).Hover != nil {
+	// A cursor of its own shows over it, over its parent's: the pointer
+	// finds it.
+	if b.Hover != nil || b.Cursor != 0 || e.styles.get(n.style).Hover != nil {
 		n.flags |= flagHovers
 	}
 	if b.Transition != nil && e.motion == nil {

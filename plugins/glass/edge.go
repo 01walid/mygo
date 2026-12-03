@@ -112,7 +112,23 @@ func toned(c [3]float32, saturation, offset float32) [3]float32 {
 	return c
 }
 
-// fillGradient fills box, rounded by radii, with g.
+// fillGradient fills box, rounded by radii, with g: as a rounded
+// rectangle when its corners are alike, else as a path.
 func fillGradient(p *ui.Painter, box ui.Rect, radii [4]float32, g ui.LinearGradient) {
-	p.FillGradient(box, g, max(radii[0], radii[1], radii[2], radii[3]))
+	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
+		p.FillGradient(box, g, radii[0])
+		return
+	}
+	var path ui.Path
+	x0, y0, x1, y1 := box.X, box.Y, box.X+box.W, box.Y+box.H
+	// A cubic Bézier's control points for a quarter circle are k of the
+	// radius from its ends.
+	const k = 0.5523
+	tl, tr, br, bl := radii[0], radii[1], radii[2], radii[3]
+	path.MoveTo(x0+tl, y0).LineTo(x1-tr, y0)
+	path.CubeTo(x1-tr+k*tr, y0, x1, y0+tr-k*tr, x1, y0+tr).LineTo(x1, y1-br)
+	path.CubeTo(x1, y1-br+k*br, x1-br+k*br, y1, x1-br, y1).LineTo(x0+bl, y1)
+	path.CubeTo(x0+bl-k*bl, y1, x0, y1-bl+k*bl, x0, y1-bl).LineTo(x0, y0+tl)
+	path.CubeTo(x0, y0+tl-k*tl, x0+tl-k*tl, y0, x0+tl, y0).Close()
+	p.FillPathGradient(&path, g)
 }

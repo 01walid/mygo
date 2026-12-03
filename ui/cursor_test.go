@@ -45,3 +45,23 @@ func TestCursorFollowsStyle(t *testing.T) {
 		t.Fatalf("off the element: %v", tt.Cursor())
 	}
 }
+
+// CursorDefault sets the arrow over an ancestor's cursor, as over an
+// editor's scroll bar inside its text's I-beam: it is not the unset
+// cursor, which shows the ancestor's.
+func TestCursorDefaultOverridesAncestor(t *testing.T) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: s(200), Height: s(100), Direction: style.Horizontal, Cursor: style.CursorText}).OnPointer(func(PointerEvent) {}).Children(func() {
+			Box().Style(Style{Width: s(100), Height: s(100), Background: style.RGB(0, 0, 0), Cursor: style.CursorDefault})
+			Box().Style(Style{Width: s(100), Height: s(100), Background: style.RGB(0, 0, 0)})
+		})
+	}, 200, 100)
+	tt.MoveTo(Point{X: 50, Y: 50})
+	if tt.Cursor() != style.CursorDefault {
+		t.Fatalf("over the child setting the arrow: %v", tt.Cursor())
+	}
+	tt.MoveTo(Point{X: 150, Y: 50})
+	if tt.Cursor() != style.CursorText {
+		t.Fatalf("over the child setting none: %v", tt.Cursor())
+	}
+}

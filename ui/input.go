@@ -394,7 +394,7 @@ func (e *engine) setHover(id nodeID) {
 }
 
 // updateCursor shows the cursor of the innermost hovered node that sets
-// one.
+// one, up to what takes clicks: a button in a text field shows no I-beam.
 func (e *engine) updateCursor() {
 	c := style.CursorDefault
 	e.chain(e.hovered, func(a nodeID) bool {
@@ -402,7 +402,7 @@ func (e *engine) updateCursor() {
 			c = cur
 			return true
 		}
-		return false
+		return e.n(a).flags&flagClickable != 0
 	})
 	if c != e.cursor {
 		e.cursor = c

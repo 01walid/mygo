@@ -329,7 +329,12 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 		}
 	}
-	p.background(id, xe, box, radii, st)
+	// What an element clips meets its border at rounded corners, where
+	// both are smoothed: painted over it there, it would thin the border.
+	// The border goes over them instead.
+	clips := st.Overflow != 0 && st.Overflow != style.Visible
+	borderOver := clips && n.first != 0 && st.BorderWidth > 0 && st.Gradient == nil && st.BorderGradient == nil
+	p.background(id, xe, box, radii, st, !borderOver)
 	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
 		p.insetShadow(box, radii, st.BorderWidth, st.Shadow)
 	}
@@ -352,10 +357,18 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.focusRing(id, box, st)
 		return
 	}
-	clips := st.Overflow != 0 && st.Overflow != style.Visible
 	ox, oy := x, y
 	if clips {
-		p.pushClipRadii(box, radii)
+		// Inside the border, as CSS clips to the padding box.
+		inner, innerRadii := box, radii
+		if st.BorderWidth > 0 {
+			bw := p.borderWidth(st.BorderWidth) / p.scale
+			inner = Rect{box.X + bw, box.Y + bw, max(box.W-2*bw, 0), max(box.H-2*bw, 0)}
+			for i := range innerRadii {
+				innerRadii[i] = max(innerRadii[i]-bw, 0)
+			}
+		}
+		p.pushClipRadii(inner, innerRadii)
 	}
 	outer, outerXF := p.clip, p.xf
 	if clips {
@@ -396,6 +409,11 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			if xe.virt != nil {
 				p.virtualBar(box, xe.virt, bars, p.e.rtlAt(id))
 			}
+		}
+	}
+	if borderOver {
+		if bc := p.e.theme.Resolve(st.BorderColor); bc.A > 0 {
+			p.fillRadii(box, p.pixelRadii(radii), style.Transparent, st.BorderWidth, bc)
 		}
 	}
 	p.focusRing(id, box, st)
@@ -528,7 +546,7 @@ func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
 // place, and its border, with the corners' radii in DIPs. A gradient in
 // either place paints through gradientBox, which only the gradients'
 // methods reach: apps that make none do not link painting them.
-func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *Style, withBorder bool) {
 	if g := st.Gradient; g != nil || st.BorderGradient != nil {
 		if g == nil {
 			g = st.BorderGradient
@@ -539,7 +557,7 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
 	bc := t.Resolve(st.BorderColor)
-	border := st.BorderWidth > 0 && bc.A > 0
+	border := withBorder && st.BorderWidth > 0 && bc.A > 0
 	if xe != nil && xe.material != nil {
 		// The material in place of the background, under the border.
 		xe.material.PaintMaterial(p, box, radii)
@@ -549,7 +567,11 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 		return
 	}
 	if bg := t.Resolve(st.Background); bg.A > 0 || border {
-		p.fillRadii(box, pr, bg, st.BorderWidth, bc)
+		bw := st.BorderWidth
+		if !border {
+			bw = 0
+		}
+		p.fillRadii(box, pr, bg, bw, bc)
 	}
 }
 

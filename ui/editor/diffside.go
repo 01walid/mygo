@@ -154,7 +154,7 @@ func (s *diffSide) paintBlock(p *ui.Painter, ed *editor, b *block, r ui.Rect, to
 		c := ct.Text.Alpha(0.07)
 		p.Clip(text, 0, func() {
 			fillerStripes(p.Visible(), corner, func(from, to [2]float32) {
-				polyline(p, []ui.Point{{X: from[0], Y: from[1]}, {X: to[0], Y: to[1]}}, 1, c)
+				p.StrokePolyline([][2]float32{from, to}, 1, c)
 			})
 		})
 	case blockDeleted:

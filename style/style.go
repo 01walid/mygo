@@ -320,57 +320,58 @@ const (
 	Black    Weight = 900
 )
 
-// Cursor is a pointer shape. The zero Cursor is not set, and shows the
-// default arrow.
+// Cursor is a pointer shape. The zero Cursor is not set: the element
+// shows its parent's, the default arrow at the root. CursorDefault sets
+// the arrow, over an ancestor's cursor.
 type Cursor uint8
 
 // Pointer shapes.
 const (
-	CursorDefault    = Cursor(platform.CursorDefault)
-	CursorPointer    = Cursor(platform.CursorPointer)
-	CursorText       = Cursor(platform.CursorText)
-	CursorMove       = Cursor(platform.CursorMove)
-	CursorResizeEW   = Cursor(platform.CursorResizeEW)
-	CursorResizeNS   = Cursor(platform.CursorResizeNS)
-	CursorResizeNWSE = Cursor(platform.CursorResizeNWSE)
-	CursorResizeNESW = Cursor(platform.CursorResizeNESW)
-	CursorNotAllowed = Cursor(platform.CursorNotAllowed)
-	CursorCrosshair  = Cursor(platform.CursorCrosshair)
-	CursorGrab       = Cursor(platform.CursorGrab)
-	CursorGrabbing   = Cursor(platform.CursorGrabbing)
+	CursorDefault    = Cursor(platform.CursorDefault) + 1
+	CursorPointer    = Cursor(platform.CursorPointer) + 1
+	CursorText       = Cursor(platform.CursorText) + 1
+	CursorMove       = Cursor(platform.CursorMove) + 1
+	CursorResizeEW   = Cursor(platform.CursorResizeEW) + 1
+	CursorResizeNS   = Cursor(platform.CursorResizeNS) + 1
+	CursorResizeNWSE = Cursor(platform.CursorResizeNWSE) + 1
+	CursorResizeNESW = Cursor(platform.CursorResizeNESW) + 1
+	CursorNotAllowed = Cursor(platform.CursorNotAllowed) + 1
+	CursorCrosshair  = Cursor(platform.CursorCrosshair) + 1
+	CursorGrab       = Cursor(platform.CursorGrab) + 1
+	CursorGrabbing   = Cursor(platform.CursorGrabbing) + 1
 	// CursorResizeN, E, S and W resize toward one side only, as at the
 	// limit of a resize.
-	CursorResizeN = Cursor(platform.CursorResizeN)
-	CursorResizeE = Cursor(platform.CursorResizeE)
-	CursorResizeS = Cursor(platform.CursorResizeS)
-	CursorResizeW = Cursor(platform.CursorResizeW)
+	CursorResizeN = Cursor(platform.CursorResizeN) + 1
+	CursorResizeE = Cursor(platform.CursorResizeE) + 1
+	CursorResizeS = Cursor(platform.CursorResizeS) + 1
+	CursorResizeW = Cursor(platform.CursorResizeW) + 1
 	// CursorResizeColumn and CursorResizeRow move the line between columns
 	// or rows, as of a table or a split.
-	CursorResizeColumn = Cursor(platform.CursorResizeColumn)
-	CursorResizeRow    = Cursor(platform.CursorResizeRow)
-	CursorVerticalText = Cursor(platform.CursorVerticalText)
+	CursorResizeColumn = Cursor(platform.CursorResizeColumn) + 1
+	CursorResizeRow    = Cursor(platform.CursorResizeRow) + 1
+	CursorVerticalText = Cursor(platform.CursorVerticalText) + 1
 	// CursorCopy and CursorAlias show that a drop copies or links what is
 	// dragged.
-	CursorCopy        = Cursor(platform.CursorCopy)
-	CursorAlias       = Cursor(platform.CursorAlias)
-	CursorContextMenu = Cursor(platform.CursorContextMenu)
+	CursorCopy        = Cursor(platform.CursorCopy) + 1
+	CursorAlias       = Cursor(platform.CursorAlias) + 1
+	CursorContextMenu = Cursor(platform.CursorContextMenu) + 1
 	// CursorNone hides the pointer over the element, as over a video.
-	CursorNone = Cursor(platform.CursorNone)
+	CursorNone = Cursor(platform.CursorNone) + 1
 	// CursorProgress shows that the app is busy while it can still be
 	// used, as over an element marked busy (aria-busy), and CursorWait
 	// that it cannot be.
-	CursorProgress = Cursor(platform.CursorProgress)
-	CursorWait     = Cursor(platform.CursorWait)
-	CursorHelp     = Cursor(platform.CursorHelp)
+	CursorProgress = Cursor(platform.CursorProgress) + 1
+	CursorWait     = Cursor(platform.CursorWait) + 1
+	CursorHelp     = Cursor(platform.CursorHelp) + 1
 	// CursorCell selects cells, as of a spreadsheet.
-	CursorCell = Cursor(platform.CursorCell)
+	CursorCell = Cursor(platform.CursorCell) + 1
 	// CursorZoomIn and CursorZoomOut show that a click zooms, as over an
 	// image.
-	CursorZoomIn  = Cursor(platform.CursorZoomIn)
-	CursorZoomOut = Cursor(platform.CursorZoomOut)
+	CursorZoomIn  = Cursor(platform.CursorZoomIn) + 1
+	CursorZoomOut = Cursor(platform.CursorZoomOut) + 1
 	// CursorAllScroll scrolls in every direction, as a middle-button
 	// autoscroll does.
-	CursorAllScroll = Cursor(platform.CursorAllScroll)
+	CursorAllScroll = Cursor(platform.CursorAllScroll) + 1
 	// CursorNoDrop shows that what is dragged cannot be dropped here.
-	CursorNoDrop = Cursor(platform.CursorNoDrop)
+	CursorNoDrop = Cursor(platform.CursorNoDrop) + 1
 )

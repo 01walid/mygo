@@ -313,7 +313,14 @@ func (h *windowHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int))
 	return true
 }
 
-func (h *windowHost) setCursor(c style.Cursor) { h.conn.Surface.SetCursor(platform.Cursor(c)) }
+func (h *windowHost) setCursor(c style.Cursor) {
+	// The style's cursors are the platform's after 0, not set.
+	pc := platform.CursorDefault
+	if c != 0 {
+		pc = platform.Cursor(c - 1)
+	}
+	h.conn.Surface.SetCursor(pc)
+}
 
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 
