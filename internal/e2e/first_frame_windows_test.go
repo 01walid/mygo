@@ -120,3 +120,15 @@ func TestShownFlyoutCloakedUntilComposed(t *testing.T) {
 	unhold()
 	eventually(t, "the flyout uncloaked once its first frame was composed", func() bool { return firstFrameRevealed(fl) })
 }
+
+// shownOnScreen waits until the first frame of w's native UI reached its
+// surface and DWM shows the window: a frame its view built for an event
+// before the first WM_PAINT paints, but shows only with that WM_PAINT,
+// and a click on a window still cloaked goes to what is under it.
+func shownOnScreen(t *testing.T, w *mygo.Window) {
+	t.Helper()
+	eventually(t, "the window shown with its first frame", func() bool {
+		c, drawn := cloaked(w)
+		return drawn && !c
+	})
+}

@@ -61,6 +61,7 @@ func TestConsumeActivationClick(t *testing.T) {
 				}
 				if kind != "page" {
 					eventually(t, "the native frame built", func() bool { return frames.Load() > 0 })
+					shownOnScreen(t, w)
 				}
 				if page != nil {
 					page.LoadHTML(`<body style="margin:0;height:100vh"

@@ -45,6 +45,13 @@ func onMain[T any](fn func() T) (v T) {
 	return v
 }
 
+// setOnMain sets a signal on the main thread, where signals change: set
+// from a test's goroutine, its effects would run there, racing the
+// window's frames.
+func setOnMain[T any](s *ui.Signal[T], v T) {
+	mygo.RunOnMain(func() { s.Set(v) })
+}
+
 // keyShortcuts returns an Access function telling the keys, pairs of
 // modifiers and a key, that press the element (aria-keyshortcuts), as
 // menus write them.

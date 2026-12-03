@@ -2109,3 +2109,30 @@ the VM's display slept and no frames ran (`caffeinate -u`).
 Sizes, release builds: counter-native +176 bytes, the check of typing
 keys on the key path every native UI app reaches; examples/hello
 unchanged.
+
+## Fixes from the Windows GUI tests
+
+`internal/e2e` on Windows 11 Arm (the VM, desktop session) fails only
+where main (6c848a1d2) fails too: the unified clipboard's foreign
+owner, a flyout fitting its content, the SQLite plugin (no build of
+sqlitecore for windows-arm64) and recent documents; the cookies',
+browsing data's and sessions' tests hang on both. What the port broke:
+
+- **Keys taken**: the engine set a key's `Handled` but told the
+  backend nothing, so Windows ran Edit › Paste's shortcut after a field
+  pasted (twice), and Android's back closed the app a Router went back
+  in. `event` reports a key the content took again
+  (`TestKeyTakenReachesSurface`).
+- **Text in a new language**: lines broken anew at another width reused
+  the old shaping (`text.LayoutFrom`), in the old language. A layout
+  knows the generation of the text system it was made in, and one of an
+  earlier generation is shaped anew
+  (`TestLayoutFromShapesAnewInAnotherLanguage`, `TestLocaleShapesTextAnew`).
+
+Tests ported wrong: signals set from the test's goroutine (`setOnMain`),
+a click before the window showed (a frame built for an early event
+draws while the window is still cloaked: `shownOnScreen`), and the
+inspector's test with the pointer resting over the inspector's tree,
+whose hovered row is highlighted over the content (`pointerOnContent`).
+
+Sizes, release builds: unchanged.

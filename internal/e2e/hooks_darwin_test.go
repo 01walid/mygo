@@ -539,3 +539,11 @@ func requireForeground(_ *testing.T, w *mygo.Window) { w.Focus() }
 // Only X servers keep a keyboard's state for the tests after a test: see
 // left_behind_linux_test.go.
 func keyboardState() (state string, restore func()) { return "", func() {} }
+
+// shownOnScreen returns at once: AppKit shows a window as it orders it in,
+// and clicks reach it before its first frame.
+func shownOnScreen(*testing.T, *mygo.Window) {}
+
+// pointerOnContent moves nothing here: tests that open something under
+// the pointer leave it where it is.
+func pointerOnContent(*mygo.Window, float64, float64) {}

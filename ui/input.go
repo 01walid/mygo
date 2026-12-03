@@ -309,6 +309,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			// still goes to the input method (keyTypes).
 			*ev.Handled = took && !e.keyTypes
 		}
+		// The backends hear whether the content took the key: a menu's
+		// shortcut does not run for a key a field acted on (Ctrl+V on
+		// Windows pastes once), nor Android's back close the app a
+		// Router went back in.
+		return took
 	case platform.RawKeyPressed:
 		return e.rawKey(KeyEvent{Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 	case platform.ModifiersChanged:
