@@ -578,6 +578,9 @@ type routeView struct {
 	// away first, and settle when it ends.
 	moving [2]*routePage
 	settle func()
+	// gone is the page going away that no entry keeps, as one Replace
+	// replaced: dropped as its transition ends.
+	gone *routePage
 	// peek is the page before, which a gesture going back shows under the
 	// page shown, taken peekX of the way back (router_swipe.go), and
 	// unpeek ends it, nil without one.
@@ -929,6 +932,12 @@ func (v *routeView) done() {
 		v.stage.baseStyle(pageStyle())
 	}
 	v.moving = [2]*routePage{}
+	if pg := v.gone; pg != nil {
+		v.gone = nil
+		if v.pages[pg.id] == pg && pg.id != v.shown {
+			v.drop(pg)
+		}
+	}
 }
 
 // animation returns how pages go in direction dir (0 fading).
@@ -989,9 +998,15 @@ func (v *routeView) keep(cur *routeEntry) {
 		}
 	}
 	for id, pg := range v.pages {
-		if !kept[id] {
-			v.drop(pg)
+		if kept[id] {
+			continue
 		}
+		if pg == v.moving[0] {
+			// Still sliding away: it goes as it ends.
+			v.gone = pg
+			continue
+		}
+		v.drop(pg)
 	}
 }
 
@@ -999,7 +1014,10 @@ func (v *routeView) keep(cur *routeEntry) {
 func (v *routeView) drop(pg *routePage) {
 	pg.owner.Dispose()
 	if pg.frame.Valid() {
-		v.c.e.remove(pg.frame.id)
+		e := v.c.e
+		// Inert while it went, its id is another's once it is gone.
+		e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
+		e.remove(pg.frame.id)
 	}
 	delete(v.pages, pg.id)
 	if v.r.live[pg.id] == pg {
