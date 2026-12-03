@@ -42,8 +42,22 @@ type Options struct {
 
 	// OnLink, when set, handles a click on a link, given its destination.
 	// Without it, links to http, https and mailto addresses open in the
-	// browser, and others do nothing.
+	// browser, a link to #a-heading scrolls to that heading (or to the
+	// block AnchorBlock finds), and others do nothing.
 	OnLink func(url string)
+	// LinkMenu, when set, makes the context menu of a link, given its
+	// destination, as a chat's Copy Path and Reveal in Finder for a link
+	// to a file: m.EditItems adds the text's Copy and Select All to it.
+	// A link it leaves empty keeps the view's menu, as do links to
+	// #a-heading and a link whose destination is still coming.
+	LinkMenu func(m *ui.Menu, url string)
+	// LinkIcon, when set, makes an object at the start of a link's text,
+	// from its destination and the size of the text around it in DIPs:
+	// one on the baseline, inside the link, which stays on the line of
+	// the link's first word and copies as nothing. When it returns false,
+	// the link has none; a link still being written has none yet. It is
+	// asked again whenever the paragraph changes: keep what it makes.
+	LinkIcon func(dest string, size float32) (InlineObject, bool)
 	// LinkColor, when set, colors the text of a link to dest, a
 	// mention's, a reference's and code's included, in place of
 	// Theme.Link when it returns true: a citation, or an aside, in a
@@ -65,6 +79,22 @@ type Options struct {
 	// CodeLink, when set, makes code within text a link where it returns
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
+	// Anchor, when set, is the anchor the view scrolls to, with or
+	// without its "#": the heading of that slug, as Slug makes it, or the
+	// block AnchorBlock finds, brought to the top of the scroll
+	// containers around the view, as a browser does. The view follows it, scrolling to it as
+	// the document first shows it, as another document replaces it, and
+	// as Anchor's value changes: a docs reader opens guide.md#install at
+	// its heading. ViewElement.ScrollToAnchor scrolls to one at any time.
+	Anchor func() string
+	// AnchorBlock, when set, finds the block an anchor names, given the
+	// view's document and the anchor without its "#", for Anchor,
+	// ScrollToAnchor and the links to #an-anchor the view follows itself:
+	// a notes app finds the paragraph that ends in ^block-id. It returns
+	// the block's index, or -1 to look for the heading of that slug, as
+	// without it. A row or a cell of a table scrolls the table into view.
+	// The document is the view's: read it, never change it.
+	AnchorBlock func(d *parser.Document, name string) int
 	// LoadImage loads the image at url, on a goroutine of its own, for the
 	// views to show; until it has, they show its description. Without
 	// it, images show as their descriptions. FileImages loads files.
@@ -82,13 +112,32 @@ type Options struct {
 	WrapCode bool
 	// Math, when set, makes blocks of display math from their TeX, which
 	// show as their TeX without it, and again as the TeX changes; math
-	// within text shows as its TeX.
+	// within text shows as its TeX, unless InlineMath makes it.
 	Math func(tex string)
+	// InlineMath, when set, makes math within text an object of the
+	// text, from its TeX and the size of the text around it in DIPs: one
+	// on the baseline, which wraps with the words and copies as its
+	// source, as $x_i$. When it returns false, the math shows as its
+	// TeX. It is asked again whenever the paragraph changes, as for each
+	// token of a paragraph streaming in: keep what it makes.
+	InlineMath func(tex string, size float32) (InlineObject, bool)
 	// HTML, when set, makes HTML blocks from their HTML, which show as
 	// their HTML without it, and again as it changes; within text, the
 	// tags of formatting (<b>, <i>, <code>, <br>, <mark>, <sub>, …)
 	// apply, and other tags show as text.
 	HTML func(html string)
+	// Block, when set, is asked first for each block, given the view's
+	// document and the block's index, and makes the block in its place
+	// when it returns true; a block it leaves to the view shows as
+	// without it. It is asked as the block shows and again as the block
+	// changes, as a block streaming in does: what it made then goes. The
+	// document is the view's: read it, never change it. It makes front
+	// matter too (parser.ExtFrontmatter), which shows otherwise only with
+	// EnableFrontmatter.
+	Block func(d *parser.Document, i int) bool
+	// frontmatter is set only by EnableFrontmatter, so that views that
+	// don't use it don't link the collapsible block.
+	frontmatter func(st *viewState, r *blockRow)
 
 	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
 	Reveal *Reveal
@@ -100,6 +149,15 @@ type Options struct {
 	ShareSelection bool
 
 	images sync.Map // url → *imageEntry
+}
+
+// InlineObject is math within text, as Options.InlineMath makes it, or a
+// link's icon, as Options.LinkIcon does: a box Width wide, Height above
+// the baseline and Depth below it, in DIPs, which Draw paints in r, its
+// box in the window. Draw only paints: it may run more than once a frame.
+type InlineObject struct {
+	Width, Height, Depth float32
+	Draw                 func(p *ui.Painter, r ui.Rect)
 }
 
 // ViewElement is a view View or Stream made.
@@ -125,6 +183,15 @@ type ViewElement struct {
 // that the text that came so far shows: text held back for a sentence, a
 // line or a paragraph to end keeps it false until the stream is done.
 func (v *ViewElement) Revealed() ui.Reader[bool] { return v.revealed }
+
+// ScrollToAnchor scrolls the scroll containers around the view to bring
+// to their top the heading of the slug name, with or without its "#", or to the block
+// Options.AnchorBlock finds for it, and reports whether the document has
+// one. A heading still to come, as of a document streaming in, is
+// scrolled to as it shows.
+func (v *ViewElement) ScrollToAnchor(name string) bool {
+	return v.st.scrollToAnchor(name)
+}
 
 // View shows src, finished Markdown, as it reads: CommonMark and what
 // Options.Extensions add. src may be a string, or a function, signal or
@@ -216,6 +283,14 @@ type viewState struct {
 	// view is noted in.
 	nested []*nestedView
 	cur    *blockRow
+	// anchor is an anchor to scroll to once the document has it.
+	anchor string
+	// fmOpen says the block of front matter is open (EnableFrontmatter).
+	fmOpen *ui.Signal[bool]
+	// fmShown says Block made the front matter, which without
+	// EnableFrontmatter is otherwise hidden: the block after it has room
+	// above it only then.
+	fmShown *ui.Signal[bool]
 }
 
 // nestedView is a view sharing the selection of the view around it,
@@ -300,6 +375,13 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		st.tick.Get()
 		ui.Untrack(func() struct{} { st.update(text, on); return struct{}{} })
 	})
+	if o.Anchor != nil {
+		ui.Watch(o.Anchor, func(name, _ string) {
+			if name != "" {
+				st.scrollToAnchor(name)
+			}
+		})
+	}
 	return &ViewElement{Element: root, revealed: st.revealed, st: st}
 }
 
@@ -320,13 +402,20 @@ func (st *viewState) update(text string, streaming bool) {
 		// Another text, not more of it: blocks where blocks were show
 		// other text.
 		st.gen++
+		if st.o.Anchor != nil {
+			// The anchor, in the new document.
+			st.anchor = ui.Untrack(st.o.Anchor)
+		}
 	}
 	st.doc.Set(text[:shown])
-	st.fade = st.reveal.fadeAt(now, false, st.o.Reveal)
+	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
+	if st.anchor != "" {
+		st.scrollToAnchor(st.anchor)
+	}
 	st.revealed.Set(st.reveal.revealed())
 	if !revealing && !st.reveal.fading() {
 		// Idle: the next text to reveal starts a step of its own, not
@@ -366,7 +455,8 @@ type blockRow struct {
 	// last saw it.
 	i, pass int
 	// top is the room above it, alpha how far it faded in: blocks but text
-	// fade as a whole.
+	// fade as a whole. A negative top is room only while fmShown is true,
+	// above the block after front matter that Block alone may show.
 	top, alpha *ui.Signal[float32]
 	// The text of a paragraph, a heading or a cell: what it was made of,
 	// and its spans.
@@ -392,6 +482,13 @@ type blockRow struct {
 	code *codeState
 	tab  *tableState
 	imgs *ui.Signal[[]imageRef]
+	// el is the element showing the block, once made, which anchors
+	// scroll to.
+	el ui.Element
+	// ver changes as the block does, for Options.Block to be asked
+	// again, and seen is what the block was as ver last changed.
+	ver  *ui.Signal[int]
+	seen [3]int
 }
 
 func newRow(k blockKey) *blockRow {
@@ -419,8 +516,11 @@ func (st *viewState) keyOf(i int) blockKey {
 func (st *viewState) shows(j int) bool {
 	b := st.doc.Block(j)
 	switch {
-	case b.Kind == parser.FootnoteDefinition, b.Kind == parser.Frontmatter:
+	case b.Kind == parser.FootnoteDefinition:
 		return false
+	case b.Kind == parser.Frontmatter:
+		// Shown only by EnableFrontmatter's block, or Block.
+		return st.o.frontmatter != nil || st.o.Block != nil
 	case b.Kind == parser.Paragraph && st.doc.LineCount(j) == 0:
 		return false
 	}
@@ -433,7 +533,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 	d := st.doc
 	th := &st.th
 	kids := make([]*blockRow, 0, len(r.kids.Peek())+1)
-	first := true
+	first, fmHidden := true, false
 	prevHeading := 0
 	for j := parent + 1; j < d.Block(parent).Next; j = d.Block(j).Next {
 		if !st.shows(j) {
@@ -454,6 +554,9 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 			}
 		}
 		row := st.rowOf(r, j)
+		if fmHidden {
+			top, fmHidden = -top, false
+		}
 		row.top.Set(top)
 		st.syncRow(row, j, tight, base)
 		kids = append(kids, row)
@@ -462,6 +565,13 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 			prevHeading = b.Level
 		}
 		first = false
+		if b.Kind == parser.Frontmatter && st.o.frontmatter == nil {
+			// Shown only if Block makes it.
+			fmHidden = true
+			if st.fmShown == nil {
+				st.fmShown = ui.NewSignal(false)
+			}
+		}
 	}
 	st.setKids(r, kids)
 }
@@ -493,6 +603,16 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 	d := st.doc
 	th := &st.th
 	b := d.Block(j)
+	if st.o.Block != nil {
+		// Asked again as the block changes.
+		now := [3]int{b.End, int(b.Revision()), b.Next}
+		if r.ver == nil {
+			r.ver, r.seen = ui.NewSignal(0), now
+		} else if now != r.seen {
+			r.seen = now
+			r.ver.Update(func(n int) int { return n + 1 })
+		}
+	}
 	switch b.Kind {
 	case parser.Paragraph, parser.Heading, parser.List, parser.Quote:
 	default:
@@ -514,7 +634,7 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 		s := base
 		s.weight, s.size, s.color = h.Weight, th.em(h.Size), h.Color
 		st.syncPara(r, j, s)
-	case parser.CodeBlock:
+	case parser.CodeBlock, parser.Frontmatter:
 		st.syncCode(r, j)
 	case parser.HTMLBlock, parser.MathBlock:
 		if r.text == nil {
@@ -560,6 +680,8 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	if st.o.LinkColor != nil {
 		sb.linkColor = st.o.linkColor
 	}
+	sb.math, sb.linkIcon = st.o.InlineMath, st.o.LinkIcon
+	sb.noteClick = st.noteClick
 	sb.resolve, sb.resolvers = nil, st.o.resolvers()
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
@@ -575,7 +697,9 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	for len(dests) < len(p.spans) {
 		dests = append(dests, "")
 	}
-	same := r.spans != nil && slices.Equal(dests, r.dests) && slices.EqualFunc(p.spans, r.para.spans, sameSpan)
+	// Objects may draw otherwise with the same size: their text paints
+	// anew.
+	same := r.spans != nil && len(p.objects) == 0 && slices.Equal(dests, r.dests) && slices.EqualFunc(p.spans, r.para.spans, sameSpan)
 	r.para, r.dests = p, dests
 	if r.spans == nil {
 		r.spans = ui.NewSignalFunc[[]ui.Span](p.spans, nil)
@@ -587,7 +711,18 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 // sameSpan reports whether two spans look and do alike, their links' ends
 // told apart by the paragraph's destinations.
 func sameSpan(a, b ui.Span) bool {
-	return a.Text == b.Text && a.Style == b.Style && a.Link == b.Link && (a.OnClick == nil) == (b.OnClick == nil)
+	return a.Text == b.Text && a.Style == b.Style && a.Link == b.Link && (a.OnClick == nil) == (b.OnClick == nil) &&
+		a.ObjectWidth == b.ObjectWidth && a.ObjectHeight == b.ObjectHeight && a.ObjectDescent == b.ObjectDescent
+}
+
+// noteClick returns what a click on a reference to the footnote of label
+// does: it scrolls to the footnote.
+func (st *viewState) noteClick(label string) func() {
+	return func() {
+		if i, ok := st.doc.Footnote(label); ok {
+			st.scrollToBlock(i)
+		}
+	}
 }
 
 // linkSpan makes sp a link to dest: Options.OnLink's, else one opening it
@@ -597,6 +732,9 @@ func (st *viewState) linkSpan(sp *ui.Span, dest string) {
 	case st.o.OnLink != nil:
 		on := st.o.OnLink
 		sp.OnClick = func() { on(dest) }
+	case strings.HasPrefix(dest, "#"):
+		// To a heading, or the block AnchorBlock finds.
+		sp.OnClick = func() { st.scrollToAnchor(dest) }
 	case linkAllowed(dest):
 		sp.Link = dest
 	default:
@@ -697,13 +835,46 @@ func (st *viewState) blocks(c *ui.Context, r *blockRow) {
 // fading as a whole where it does, and what it shows.
 func (st *viewState) block(c *ui.Context, r *blockRow) {
 	box := ui.Column().Style(func() ui.Style {
-		s := ui.Style{Padding: style.Pad(r.top.Get(), 0, 0, 0)}
+		top := r.top.Get()
+		if top < 0 {
+			top = 0
+			if st.fmShown.Get() {
+				top = -r.top.Peek()
+			}
+		}
+		s := ui.Style{Padding: style.Pad(top, 0, 0, 0)}
 		if a := r.alpha.Get(); a < 1 {
 			s.Opacity = style.Frac(a)
 		}
 		return s
 	})
-	box.Children(func() { st.making(r, func() { st.content(c, r) }) })
+	r.el = box
+	if st.o.Block == nil {
+		box.Children(func() { st.making(r, func() { st.content(c, r) }) })
+		return
+	}
+	box.Children(func() { st.blockHook(c, r) })
+}
+
+// blockHook makes block r through Options.Block, asked as the block shows
+// and again as it changes, or as the view makes it where Block leaves it.
+func (st *viewState) blockHook(c *ui.Context, r *blockRow) {
+	claimed := ui.NewSignal(false)
+	ui.Dynamic(func() {
+		r.ver.Get()
+		made := false
+		st.making(r, func() {
+			ui.Untrack(func() struct{} { made = st.o.Block(st.doc, r.i); return struct{}{} })
+		})
+		claimed.Set(made)
+		if st.fmShown != nil && r.key.kind == parser.Frontmatter {
+			st.fmShown.Set(made)
+		}
+	})
+	// The view's own, made once while Block leaves the block to it.
+	ui.Show(func() bool { return !claimed.Get() }, func() {
+		st.making(r, func() { st.content(c, r) })
+	})
 }
 
 // content makes what a block shows.
@@ -733,6 +904,10 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 		})
 	case parser.CodeBlock:
 		st.codeBlock(r)
+	case parser.Frontmatter:
+		if st.o.frontmatter != nil {
+			st.o.frontmatter(st, r)
+		}
 	case parser.HTMLBlock:
 		if st.o.HTML != nil {
 			ui.Dynamic(func() { st.making(r, func() { st.o.HTML(r.text.Get()) }) })
@@ -769,6 +944,26 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 func (st *viewState) text(r *blockRow, s ui.Style) ui.Element {
 	el := ui.RichText(r.spans).Style(s)
 	st.note(el, r, nil, -1)
+	if st.o.InlineMath != nil || st.o.LinkIcon != nil {
+		el.DrawObjects(func(p *ui.Painter, at int, box ui.Rect) {
+			objects := r.para.objects
+			if k, ok := slices.BinarySearchFunc(objects, at, func(o mathObject, at int) int { return o.rune - at }); ok && objects[k].draw != nil {
+				objects[k].draw(p, box)
+			}
+		})
+	}
+	if menu := st.o.LinkMenu; menu != nil {
+		el.LinkMenu(func(m *ui.Menu, k int) {
+			if k >= len(r.dests) {
+				return
+			}
+			// Links to #a-heading, footnotes' and those still coming keep
+			// the view's menu: they have no destination of their own.
+			if dest := r.dests[k]; dest != "" && !strings.HasPrefix(dest, "#") {
+				menu(m, dest)
+			}
+		})
+	}
 	return el
 }
 
@@ -858,9 +1053,10 @@ func (st *viewState) list(c *ui.Context, r *blockRow) {
 	ordered, marker := r.key.ordered, st.doc.Block(r.i).Marker
 	ui.Column().Role(ui.RoleList).Children(func() {
 		ui.For(r.kids, rowKey, func(item *blockRow) {
-			ui.Row().Role(ui.RoleListItem).Style(func() ui.Style {
+			item.el = ui.Row().Role(ui.RoleListItem).Style(func() ui.Style {
 				return ui.Style{Align: style.Start, Padding: style.Pad(item.top.Get(), 0, 0, 0)}
-			}).Children(func() {
+			})
+			item.el.Children(func() {
 				st.marker(r, item, ordered, marker, depth)
 				ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() { st.blocks(c, item) })
 			})
@@ -990,12 +1186,86 @@ func (st *viewState) syncFootnotes() {
 // footnote makes a footnote: its number, then its blocks.
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
-	ui.Row().Style(ui.Style{Align: style.Start, Padding: style.Pad(th.em(0.25), 0, 0, 0)}).Children(func() {
+	r.el = ui.Row().Style(ui.Style{Align: style.Start, Padding: style.Pad(th.em(0.25), 0, 0, 0)}).Children(func() {
 		ui.Textf("%d.", r.number).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875), Width: style.Px(th.em(1.6)), NoShrink: true}).Unselectable()
 		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), TextColor: th.Muted, FontSize: th.em(0.875)}).Children(func() {
 			st.blocks(c, r)
 		})
 	})
+}
+
+// scrollToAnchor scrolls to the block of anchor name, and reports
+// whether the document has it; one it has not yet is scrolled to as it
+// shows.
+func (st *viewState) scrollToAnchor(name string) bool {
+	name = strings.TrimPrefix(name, "#")
+	i := st.anchorNamed(name)
+	if i < 0 {
+		st.anchor = name
+		return false
+	}
+	st.anchor = ""
+	st.scrollToBlock(i)
+	return true
+}
+
+// anchorNamed returns the block to scroll to for the anchor name: the one
+// Options.AnchorBlock finds, else the heading of that slug, or -1.
+func (st *viewState) anchorNamed(name string) int {
+	d := st.doc
+	if find := st.o.AnchorBlock; find != nil {
+		if i := find(d, name); i > 0 && i < d.Len() {
+			// A table shows its rows and cells itself.
+			for k := d.Block(i).Kind; k == parser.TableRow || k == parser.TableCell; k = d.Block(i).Kind {
+				i = d.Block(i).Parent
+			}
+			return i
+		}
+	}
+	for i := 1; i < d.Len(); i++ {
+		if d.Block(i).Kind == parser.Heading && Slug(parser.PlainText(d.Inlines(i))) == strings.ToLower(name) {
+			return i
+		}
+	}
+	return -1
+}
+
+// scrollToBlock scrolls the containers around the view to show block i:
+// as the frame lays it out, when it has just been made.
+func (st *viewState) scrollToBlock(i int) {
+	r := st.rowOfBlock(st.root, i)
+	if r == nil {
+		r = st.rowOfBlock(st.footnotes, i)
+	}
+	if r == nil {
+		return
+	}
+	if !r.el.Valid() {
+		// Its row is made as the batch ends.
+		st.c.After(0, func() {
+			if r.el.Valid() {
+				r.el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+			}
+		})
+		return
+	}
+	r.el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+}
+
+// rowOfBlock returns the row showing block i among r's, nil for none.
+func (st *viewState) rowOfBlock(r *blockRow, i int) *blockRow {
+	for _, k := range r.kids.Peek() {
+		if k.pass != st.pass {
+			continue
+		}
+		if k.i == i {
+			return k
+		}
+		if k.i < i && i < st.doc.Block(k.i).Next {
+			return st.rowOfBlock(k, i)
+		}
+	}
+	return nil
 }
 
 // Slug returns the anchor of a heading of text, as GitHub makes it: in

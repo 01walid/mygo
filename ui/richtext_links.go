@@ -184,3 +184,71 @@ func linkAction(e *engine, ev platform.SurfaceEvent) {
 		e.handle(func() { tn.open(k) })
 	}
 }
+
+// LinkMenu gives the links of the text, a RichText, a context menu of
+// their own: build fills the menu of link run k, its index among the
+// spans, as it opens where the link is clicked with the secondary button,
+// or Control-clicked on macOS, and for the menu key or Shift+F10 while
+// the link has the focus. A link whose menu build leaves empty, and the
+// text beside the links, keep the context menu around the text, as its
+// Selectable container's. A chat gives a link to a file Copy Path and
+// Reveal in Finder:
+//
+//	ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
+//		path := spans[k].Link
+//		m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
+//	})
+//
+// The build function reads the app's state without following it (Peek
+// for signals), as a context menu's does.
+func (el Element) LinkMenu(build func(m *Menu, k int)) Element {
+	id := el.node()
+	if id == 0 || el.c.e.n(id).kind != kindText {
+		return el
+	}
+	e := el.c.e
+	tn := e.textNode(id)
+	k := -1
+	t := &menuTrigger{el: el, build: func(m *Menu) {
+		if k >= 0 && k < len(tn.spans) {
+			build(m, k)
+		}
+	}, open: NewSignal(false)}
+	OnCleanup(t.close)
+	x := e.x(id)
+	own := x.onMenu
+	x.onMenu = func(p Point, keys bool) {
+		k = -1
+		switch {
+		case keys && e.focused == id:
+			k = tn.fl
+		case !keys:
+			r := e.absRect(id)
+			k = tn.linkAt(p.X-r.X, p.Y-r.Y)
+		}
+		if k >= 0 {
+			// Built to tell whether it has items, then again as it shows.
+			m := &Menu{e: e, owner: id}
+			Untrack(func() struct{} { t.build(m); return struct{}{} })
+			if len(m.items) > 0 {
+				t.openAt(p, keys)
+				return
+			}
+		}
+		if own != nil {
+			own(p, keys)
+			return
+		}
+		// The menu around the text.
+		for at := e.n(id).parent; at != 0; at = e.n(at).parent {
+			if e.n(at).flags&flagDisabled != 0 {
+				return
+			}
+			if ax := e.ext[at]; ax != nil && ax.onMenu != nil {
+				ax.onMenu(p, keys)
+				return
+			}
+		}
+	}
+	return el
+}

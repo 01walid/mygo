@@ -71,7 +71,8 @@ opts.Reveal = &markdown.Reveal{
 `ByParagraph` show one unit at a time, the last three only once complete: a
 sentence ends at `.`, `!`, `?`, or `…` followed by a space or newline, an
 ideographic full stop (`。`, `！`, `？`), or the end of a line. `AtOnce` shows
-text immediately without pacing. A negative `Fade` turns fading off.
+text immediately without pacing. A negative `Fade` turns fading off, as does
+the desktop's Reduce Motion.
 
 ### Once a reply has shown
 
@@ -143,6 +144,97 @@ opts.OnLink = func(url string) { openLink(url) }
 - `markdown.Slug(text)` returns GitHub's heading anchor slug for a heading's
   text.
 
+`LinkMenu` gives each link a [context menu](context-menu.md) of its own,
+given its destination, such as Copy Path and Reveal in Finder for a file
+a chat's reply links. It replaces the menu of the `Selectable` container
+around the view, and `EditItems` puts the text's Copy and Select All back
+in it. Links to `#a-heading`, footnote references, and a link whose
+destination is still streaming in keep the menu around them:
+
+```go
+opts.LinkMenu = func(m *ui.Menu, url string) {
+	m.Item("Copy Path").OnClick(func() { copyPath(url) })
+	m.Item("Reveal in Finder").OnClick(func() { reveal(url) })
+	m.Separator()
+	m.EditItems()
+}
+```
+
+### Anchors
+
+Links to `#a-heading` scroll the view to the heading of that slug, and
+footnote references to their footnote, unless `OnLink` is set. `Anchor`
+opens a document at a heading, as a docs reader opens `guide.md#install`:
+a function, such as a signal's `Get`, returning its slug with or without
+the `#`. The view scrolls the heading to the top of the scroll containers
+around it as the document first shows, as another document replaces it,
+and as `Anchor` changes; a heading still streaming in is scrolled to as it
+shows. `ViewElement.ScrollToAnchor` scrolls to one at any time, and
+reports whether the document has it:
+
+```go
+anchor := ui.NewSignal("#install")
+opts.Anchor = anchor.Get
+opts.OnLink = func(url string) {
+	if strings.HasPrefix(url, "#") {
+		anchor.Set(url)
+		return
+	}
+	openLink(url)
+}
+
+md := markdown.View(guide, &opts)
+// Later, from a table of contents:
+md.ScrollToAnchor("configuration")
+```
+
+`AnchorBlock` finds the block an anchor names, for `Anchor`,
+`ScrollToAnchor`, and the links the view follows itself. Given the view's
+document (see [the parser](#the-parser)) and the anchor without its `#`,
+it returns the block's index, or -1 for the heading of that slug. A notes
+app goes to the paragraph ending in `^block-id`, as Obsidian's
+`[[note#^block-id]]` does:
+
+```go
+opts.AnchorBlock = func(d *parser.Document, name string) int {
+	if !strings.HasPrefix(name, "^") {
+		return -1 // a heading's slug
+	}
+	for i := 1; i < d.Len(); i++ {
+		if d.Block(i).Kind == parser.Paragraph && strings.HasSuffix(strings.TrimSpace(d.Lines(i)), " "+name) {
+			return i
+		}
+	}
+	return -1
+}
+```
+
+A table's row or cell scrolls the table into view. The document is the
+view's: read it, never change it.
+
+### Link icons
+
+`LinkIcon` puts an icon at the start of a link's text, from its
+destination and the size of the text around it: an `InlineObject`, a box
+`Width` wide, `Height` above the baseline and `Depth` below it, which
+`Draw` paints. The icon clicks as the link, stays on the line of the
+link's first word, and copies as nothing. When it returns false the link
+has none, and a link still streaming in has none yet:
+
+```go
+opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
+	if !strings.HasPrefix(dest, "http") {
+		return markdown.InlineObject{}, false
+	}
+	return markdown.InlineObject{
+		Width: size * 1.2, Height: size * 0.86, Depth: size * 0.14,
+		Draw: func(p *ui.Painter, r ui.Rect) {
+			p.Icon(globe, ui.Rect{X: r.X, Y: r.Y, W: size, H: size}, linkColor)
+		},
+	}, true
+}
+```
+
 Images show their description until `LoadImage` loads them on a background
 goroutine; without `LoadImage`, views load nothing from the network or disk.
 `markdown.FileImages(dir)` loads PNG, JPEG, GIF, and SVG files relative to
@@ -207,6 +299,23 @@ opts.CodeBlock = func(b *markdown.CodeBlockView) {
 }
 ```
 
+`SourceLine` is the line of the view's source a block starts on, from 1:
+its opening fence, or indented code's first line. Line k of a fenced
+block's code is line `SourceLine()+k` of the source, so a block shown as
+a view of the Markdown in it passes that view's tasks to the outer
+view's `OnTask` at their lines in the source:
+
+```go
+opts.Code = map[string]func(*markdown.CodeBlockView){
+	"tasks": func(b *markdown.CodeBlockView) {
+		start := b.SourceLine()
+		markdown.View(b.Code, &markdown.Options{OnTask: func(line int, checked bool) {
+			opts.OnTask(start+line, checked)
+		}})
+	},
+}
+```
+
 ## Math and HTML
 
 Math between `$$…$$`, `\[…\]`, or `\(…\)` shows as its TeX in the code font
@@ -218,6 +327,60 @@ Raw HTML blocks show as text by default so replies cannot hide content.
 `Options.HTML` renders HTML blocks instead (such as `<details>` or `<think>`).
 Within inline text, formatting tags (`<b>`, `<i>`, `<u>`, `<s>`, `<code>`,
 `<kbd>`, `<mark>`, `<sub>`, `<sup>`, and `<br>`) apply automatically.
+
+`InlineMath` makes math within text an `InlineObject` of the paragraph,
+from its TeX and the size of the text around it, which wraps with the
+words. Copied as text or Markdown, it is its source, such as `$x_i$`.
+When it returns false, the math shows as TeX. It is asked whenever its
+paragraph changes, as each frame of one streaming in, so keep what it
+makes:
+
+```go
+opts.InlineMath = func(tex string, size float32) (markdown.InlineObject, bool) {
+	f, err := formula(tex, size) // laid out once, kept by TeX and size
+	if err != nil {
+		return markdown.InlineObject{}, false
+	}
+	return markdown.InlineObject{Width: f.W, Height: f.Ascent, Depth: f.Descent, Draw: f.Draw}, true
+}
+```
+
+## Custom blocks
+
+`Block` is asked first for each block, given the view's document and the
+block's index, and makes the block in its place when it returns true; a
+block it leaves shows as without it. It is asked again as the block
+changes, as one streaming in does, and what it made before goes:
+
+```go
+opts.Block = func(d *parser.Document, i int) bool {
+	b := d.Block(i)
+	if b.Kind != parser.Quote || !strings.HasPrefix(d.Lines(i), "Note:") {
+		return false
+	}
+	callout(d.Lines(i))
+	return true
+}
+```
+
+## Front matter
+
+The metadata at the start of a document, YAML between `---` lines or TOML
+between `+++` lines, is read with the `parser.ExtFrontmatter` extension,
+which `Default` leaves out: a reply that opens with a thematic break is
+not front matter. `EnableFrontmatter` turns the extension on, keeping the
+others (or `Default` when none are set), and shows the metadata as a
+collapsible block of code, closed at first:
+
+```go
+opts.EnableFrontmatter()
+```
+
+With `parser.ExtFrontmatter` alone, the view reads the metadata and hides
+it, and the app does not link the collapsible block. `Block` shows it as
+the app likes instead, from the block's `Info` (`yaml` or `toml`) and
+`Lines`, the metadata between the fences. Metadata selected alone copies
+as its lines, as code does.
 
 ## Styling
 
@@ -249,23 +412,14 @@ block quotes and GitHub alerts (`QuoteBar`, `QuoteText`, `QuoteBarWidth`,
 `TableStripe`, `TableCellPadding`, `TableMaxColumn`). Lengths in ems scale
 with `FontSize`.
 
-## Not yet in MyGo 1.0
-
-The following features from pre-1.0 are not yet in MyGo 1.0:
-
-- `LinkMenu`, `LinkIcon`, `Anchor`, and `AnchorBlock` heading scrolling;
-- `InlineMath` and custom `Block` render hooks;
-- `EnableFrontmatter` collapsible UI (`parser.ExtFrontmatter` parses front
-  matter and hides the block in the view);
-- `CodeBlockView.SourceLine` and Reduce Motion for the reveal fade.
-
 ## Accessibility
 
 Lists and items have `RoleList` and `RoleListItem`, tables have `RoleTable`,
 `RoleRow`, `RoleColumnHeader`, and `RoleCell`, task boxes have `RoleCheckBox`
 with checked state (focusable and interactive when `OnTask` is set), images
 are named by their alt text (`RoleImage`), and code blocks are groups named by
-their language with a Copy code button.
+their language with a Copy code button. Front matter is a group named
+Front matter, whose header is a disclosure, expanded while open.
 
 ## The parser
 

@@ -67,11 +67,15 @@ type layKey struct {
 	composeAt int
 	width     float32
 	gen       uint32
+	spans     int
 	ctx       paraContext
 }
 
 // paraContext is what a paragraph's neighbors make of it.
 type paraContext struct {
+	// margin is room above it outside what it paints (Space), above the
+	// room inside.
+	margin       float32
 	above, below float32
 	indent       float32
 	// codeFirst and codeLast say it starts or ends a block of code;
@@ -330,6 +334,15 @@ func (ed *editor) context(t Text, p int, para *richPara) paraContext {
 			c.below = lk.size * lk.CodeBlockPadding[1]
 		}
 	}
+	if ed.opts.Space != nil {
+		// The app's room: more, outside a block of code's background, or
+		// less, down to none.
+		if sp := ed.opts.Space(p); sp > 0 {
+			c.margin = sp
+		} else if sp < 0 {
+			c.above = max(0, c.above+sp)
+		}
+	}
 	if prev != nil {
 		c.quoteAbove = prev.style.quoteDepth()
 	}
@@ -526,6 +539,9 @@ func (ed *editor) keyOf(p int, para *richPara, width float32) layKey {
 	runs, nruns := fingerprint(para)
 	k := layKey{runs: runs, nruns: nruns, n: para.n, style: para.style, width: width, gen: ed.lookGen,
 		ctx: ed.context(ed.text, p, para)}
+	if ed.opts.Spans != nil {
+		k.spans = ed.spansVer
+	}
 	if ed.compose != "" && ed.caretPara() == p {
 		k.compose, k.composeAt = ed.compose, ed.caret-ed.text.paraStart(p)
 	}
@@ -544,7 +560,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 	pv.key = k
 	pv.block = blockAttachment(para) != nil && k.compose == ""
 	pv.left, pv.right = lk.insets(st)
-	pv.above, pv.below = k.ctx.above, k.ctx.below
+	pv.above, pv.below = k.ctx.margin+k.ctx.above, k.ctx.below
 	w := max(width-pv.left-pv.right-1, 1)
 	// The runs' texts and fonts, with the composition at its place.
 	line := lineOf(ed.text, p)
@@ -600,6 +616,9 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 	if cAt >= 0 {
 		add(k.compose, ed.doc.typingAttributes())
 	}
+	if ed.opts.Spans != nil && len(pv.runs) > 0 {
+		spans, pv.runs = ed.restyle(p, st, b.String(), spans, pv.runs)
+	}
 	ts := lk.paraStyle(st)
 	if st.Row != NoRow {
 		pv.t = ed.layRow(p, b.String(), spans, ts, st, w)
@@ -614,17 +633,25 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 		if len(spans) > 0 {
 			params.Spans = text.EncodeSpans(spans)
 		}
-		pl, ok := pv.t.(plainText)
-		var l *text.Layout
-		if ok && pl.l.Params.Text == params.Text && pl.l.Params.Spans == params.Spans && pl.l.Params.Style == params.Style {
-			// Only its lines break again.
-			l = ed.ts.LayoutFrom(pl.l, params)
+		if end > chunkRunes {
+			// A paragraph this long is laid out in chunks.
+			pv.t = ed.layChunks(pv.t, params, spans)
 		} else {
-			l = ed.ts.Layout(params)
+			pl, ok := pv.t.(plainText)
+			var l *text.Layout
+			if ok && pl.l.Params.Text == params.Text && pl.l.Params.Spans == params.Spans && pl.l.Params.Style == params.Style {
+				// Only its lines break again.
+				l = ed.ts.LayoutFrom(pl.l, params)
+			} else {
+				l = ed.ts.Layout(params)
+			}
+			pv.t = plainText{l}
+			ed.stats.laid++
 		}
-		pv.t = plainText{l}
 	}
-	ed.stats.laid++
+	if st.Row != NoRow {
+		ed.stats.laid++
+	}
 	_, h := pv.t.size()
 	if h <= 0 {
 		_, _, h = ed.ts.Metrics(ts)
@@ -638,6 +665,56 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 	if pv.marker != "" {
 		pv.markerLay = ed.ts.Layout(text.Params{Text: pv.marker, Style: ts})
 	}
+}
+
+// restyle gives the runs of paragraph p, of text s, to EditorOptions.Spans
+// as ui's spans, and returns them as it says they are drawn: split where
+// its spans are, each piece with the look its span gives over the run's
+// font and attachment. Spans whose text is not s leave the runs as they
+// were.
+func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span, runs []runLook) ([]text.Span, []runLook) {
+	in := make([]ui.Span, len(runs))
+	at, r0 := 0, 0
+	for k := range runs {
+		e := at + runeOffset(s[at:], runs[k].end-r0)
+		sp, rl := &spans[k], &runs[k]
+		in[k] = ui.Span{Text: s[at:e], Style: ui.Style{Font: sp.Family, FontSize: sp.Size, FontWeight: style.Weight(sp.Weight),
+			Italic: sp.Italic, LetterSpacing: sp.LetterSpacing, TextColor: rl.color, Background: rl.bg,
+			Underline: rl.under, Strikethrough: rl.strike}}
+		at, r0 = e, runs[k].end
+	}
+	out := ed.opts.Spans(p, st, in)
+	n := 0
+	for _, o := range out {
+		if !strings.HasPrefix(s[n:], o.Text) {
+			return spans, runs
+		}
+		n += len(o.Text)
+	}
+	if n != len(s) {
+		return spans, runs
+	}
+	ns := make([]text.Span, 0, len(out))
+	nr := make([]runLook, 0, len(out))
+	k, start := 0, 0
+	for _, o := range out {
+		end := start + utf8.RuneCountInString(o.Text)
+		for start < end {
+			for runs[k].end <= start {
+				k++
+			}
+			seg := min(end, runs[k].end)
+			sp, rl := spans[k], runs[k]
+			os := &o.Style
+			sp.Family, sp.Size, sp.Weight, sp.Italic = os.Font, os.FontSize, int(os.FontWeight), os.Italic
+			sp.LetterSpacing, sp.SpacingSet = os.LetterSpacing, os.LetterSpacing != 0
+			rl.color, rl.bg, rl.under, rl.strike = os.TextColor, os.Background, os.Underline, os.Strikethrough
+			sp.End, rl.end = seg, seg
+			ns, nr = append(ns, sp), append(nr, rl)
+			start = seg
+		}
+	}
+	return ns, nr
 }
 
 // runeOffset returns the byte offset of rune i of s.

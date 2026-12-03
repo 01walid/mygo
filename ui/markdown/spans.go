@@ -15,7 +15,10 @@ import (
 type para struct {
 	spans []ui.Span
 	marks []runMark
-	runes int
+	// objects are its math and links' icons drawn by the app, in order
+	// (Options.InlineMath and LinkIcon).
+	objects []mathObject
+	runes   int
 	// fading says its spans fade in: they are made anew as they do.
 	fading bool
 	// refs are the inlines of its mentions, references and code, and
@@ -37,6 +40,14 @@ type para struct {
 type runMark struct {
 	rune, src, end int
 	exact          bool
+}
+
+// mathObject is math within a paragraph that Options.InlineMath made an
+// object of: its rune, the source of the math, delimiters included, and
+// how it draws. A link's icon (Options.LinkIcon) is one with no source.
+type mathObject struct {
+	rune, src, end int
+	draw           func(p *ui.Painter, r ui.Rect)
 }
 
 // spanStyle is the style inlines set as the builder descends: what
@@ -77,6 +88,14 @@ type spanBuilder struct {
 	resolvers uint8
 	// base is the size of the paragraph's text, which sub text shrinks.
 	base float32
+	// math makes math within text objects (Options.InlineMath), and
+	// linkIcon the objects at the start of links (Options.LinkIcon).
+	math     func(tex string, size float32) (InlineObject, bool)
+	linkIcon func(dest string, size float32) (InlineObject, bool)
+	// noteClick makes what a click on the reference to the footnote of a
+	// label does, and note is the label of the reference being added.
+	noteClick func(label string) func()
+	note      string
 	// cur is the link being built: its inline and destination.
 	cur     *parser.Inline
 	curDest string
@@ -255,6 +274,9 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	if s.inLink && !s.pendingLink && sb.cur != nil && sb.link != nil {
 		sb.link(&sp, sb.cur, sb.curDest)
 	}
+	if sb.note != "" && sb.noteClick != nil {
+		sp.OnClick = sb.noteClick(sb.note)
+	}
 	sb.p.spans = append(sb.p.spans, sp)
 	sb.p.marks = append(sb.p.marks, runMark{rune: sb.p.runes, src: src, end: end, exact: exact})
 	sb.p.runes += utf8.RuneCountInString(text)
@@ -375,7 +397,10 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				// A link still being written has none yet.
 				cs.color = sb.colorLink(n.Dest)
 			}
-			sb.inLink(n, n.Dest, func() { sb.inlines(k+1, n.Next, cs) })
+			sb.inLink(n, n.Dest, func() {
+				sb.addLinkIcon(n, cs)
+				sb.inlines(k+1, n.Next, cs)
+			})
 		case parser.Image:
 			// Images within text show their description; a paragraph of
 			// images alone shows the images (see imagesOnly).
@@ -391,6 +416,9 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				sb.add(n.Text, n.Start, n.End, true, s)
 			}
 		case parser.Math:
+			if sb.mathObject(n, sb.htmlStyle(s)) {
+				continue
+			}
 			// Math within text shows as its TeX, as code.
 			cs := s
 			cs.font = sb.th.CodeFont
@@ -411,9 +439,75 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			if num > 0 {
 				label = itoa(num)
 			}
+			// A click scrolls to the footnote.
+			sb.note = n.Text
 			sb.add("["+label+"]", n.Start, n.End, false, cs)
+			sb.note = ""
 		}
 	}
+}
+
+// linkIconJoiner, a word joiner, keeps a link's icon on the line of its
+// first word: lines break around an object. It copies as nothing, as the
+// icon does.
+const linkIconJoiner = '\u2060'
+
+// objectSize returns the size of the text around an object in style s.
+func (sb *spanBuilder) objectSize(s spanStyle) float32 {
+	size := sb.size(s)
+	if s.sub {
+		size *= 0.75
+	}
+	return size
+}
+
+// addObject adds o as an object of the text, from the source's [src,
+// end), in style s: a link's when s is in one.
+func (sb *spanBuilder) addObject(o InlineObject, src, end int, s spanStyle, size float32) {
+	p := sb.p
+	p.objects = append(p.objects, mathObject{rune: p.runes, src: src, end: end, draw: o.Draw})
+	sp := ui.Span{Text: "\uFFFC", Style: ui.Style{FontSize: size},
+		ObjectWidth: o.Width, ObjectHeight: max(o.Height, 0), ObjectDescent: max(o.Depth, 0)}
+	if s.inLink && !s.pendingLink && sb.cur != nil && sb.link != nil {
+		sb.link(&sp, sb.cur, sb.curDest)
+	}
+	if sb.fade != nil && sb.fade(src) < 1 {
+		// Its paragraph is made anew as it fades in, which it does not.
+		p.fading = true
+	}
+	p.spans = append(p.spans, sp)
+	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end})
+	p.runes++
+}
+
+// addLinkIcon adds the object Options.LinkIcon makes for link n, in style
+// s, at its start. It comes from no source, so that it copies as nothing.
+func (sb *spanBuilder) addLinkIcon(n *parser.Inline, s spanStyle) {
+	if sb.linkIcon == nil || n.Pending {
+		return
+	}
+	size := sb.objectSize(s)
+	o, ok := sb.linkIcon(n.Dest, size)
+	if !ok || !(o.Width > 0) {
+		return
+	}
+	sb.addObject(o, n.Start, n.Start, s, size)
+	sb.addSpan(string(linkIconJoiner), n.Start, n.Start, false, s, 1)
+}
+
+// mathObject adds math n, within text of style s, as the object
+// Options.InlineMath makes of it, and reports whether it made one.
+func (sb *spanBuilder) mathObject(n *parser.Inline, s spanStyle) bool {
+	if sb.math == nil {
+		return false
+	}
+	size := sb.objectSize(s)
+	o, ok := sb.math(n.Text, size)
+	if !ok || !(o.Width > 0) {
+		return false
+	}
+	sb.addObject(o, n.Start, n.End, s, size)
+	return true
 }
 
 // codeStart returns where a code span's text starts in the source.

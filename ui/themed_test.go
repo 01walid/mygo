@@ -233,3 +233,68 @@ func TestThemedOverlays(t *testing.T) {
 		t.Errorf("the tooltip is filled with %v, want the light theme's text color %v", got, light.Text)
 	}
 }
+
+// TestThemedDimsWhenInactive: a Themed's accent fades to its theme's
+// InactiveAccent while the window is not drawn active, as the window's
+// own theme does, and comes back as it is active again; Context.Theme
+// inside it stays the theme given.
+func TestThemedDimsWhenInactive(t *testing.T) {
+	dark, light := DarkTheme(), LightTheme()
+	var outside, inside Element
+	var painted *Theme
+	tt := NewTester(func() {
+		Current().SetTheme(dark)
+		Row().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+			outside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent})
+			Themed(light).Style(Style{Padding: style.Pad(4)}).Children(func() {
+				inside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).Draw(func(p *Painter, _ Rect) {
+					painted = p.Theme()
+				})
+			})
+		})
+	}, 200, 100)
+	center := func(el Element) style.Color {
+		b := el.Bounds()
+		return themePixel(tt, b.X+b.W/2, b.Y+b.H/2)
+	}
+	if got := center(inside); got != light.Accent {
+		t.Fatalf("active, the scope's accent paints %v, want %v", got, light.Accent)
+	}
+	tt.SetWindowActive(false)
+	if got, want := center(inside), light.Resolve(light.InactiveAccent); got != want {
+		t.Errorf("inactive, the scope's accent paints %v, want its InactiveAccent %v", got, want)
+	}
+	if got, want := center(outside), dark.Resolve(dark.InactiveAccent); got != want {
+		t.Errorf("inactive, the window's accent paints %v, want %v", got, want)
+	}
+	if painted.Accent != light.Resolve(light.InactiveAccent) {
+		t.Errorf("Painter.Theme inside is %v, want the dimmed accent", painted.Accent)
+	}
+	tt.SetWindowActive(true)
+	if got := center(inside); got != light.Accent {
+		t.Errorf("active again, the scope's accent paints %v, want %v", got, light.Accent)
+	}
+	if painted != light {
+		t.Errorf("active again, Painter.Theme inside is not the scope's theme")
+	}
+}
+
+// TestThemedDimsWithoutTheWindow: a Themed whose theme has an
+// InactiveAccent dims even when the window's theme has none.
+func TestThemedDimsWithoutTheWindow(t *testing.T) {
+	plain := *DarkTheme()
+	plain.InactiveAccent = style.Color{}
+	light := LightTheme()
+	var inside Element
+	tt := NewTester(func() {
+		Current().SetTheme(&plain)
+		Themed(light).Children(func() {
+			inside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent})
+		})
+	}, 200, 100)
+	tt.SetWindowActive(false)
+	b := inside.Bounds()
+	if got, want := themePixel(tt, b.X+10, b.Y+10), light.Resolve(light.InactiveAccent); got != want {
+		t.Errorf("inactive, the scope's accent paints %v, want %v", got, want)
+	}
+}

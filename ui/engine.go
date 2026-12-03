@@ -45,6 +45,9 @@ type engine struct {
 	lit, dim *Theme
 	dimOf    *Theme
 	inactive bool
+	// dims are the copies of Themed's themes in their InactiveAccent,
+	// while the window is drawn inactive (drawnScoped).
+	dims map[*Theme]*Theme
 	// themed says a Themed was made, whose elements show in a theme of
 	// their own (themeOf).
 	themed bool
@@ -170,6 +173,10 @@ type engine struct {
 	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
 	// window (SetMenuPresentation).
 	drawnMenus bool
+	// menuOpen is the *menuTrigger whose drawn menu shows: a window shows
+	// one at a time. An any, so that apps without menus do not link the
+	// trigger's type through the engine's.
+	menuOpen any
 
 	// motion is the code that animates, once an element has a transition
 	// (transition.go): nil in apps without, which do not link it. moving

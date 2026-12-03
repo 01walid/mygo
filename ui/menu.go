@@ -40,6 +40,10 @@ type Menu struct {
 	// (Style); styled says it has one.
 	style  Style
 	styled bool
+	// itemStyle styles the rows of its items over the theme's look
+	// (PopoverMenuButtonOptions.Item), when itemStyled.
+	itemStyle  Style
+	itemStyled bool
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
 	e     *engine
@@ -81,7 +85,7 @@ func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
 // fills.
 func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 	it := m.add(label, platform.MenuItemSubmenu)
-	it.sub = &Menu{e: m.e, owner: m.owner, style: m.style, styled: m.styled}
+	it.sub = &Menu{e: m.e, owner: m.owner, style: m.style, styled: m.styled, itemStyle: m.itemStyle, itemStyled: m.itemStyled}
 	build(it.sub)
 	return it
 }
@@ -92,6 +96,30 @@ func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 func (m *Menu) MaxWidth(w float32) *Menu {
 	m.maxWidth = w
 	return m
+}
+
+// panelStyle styles the panel of m and of its submenus with st, under the
+// styles they were given.
+func (m *Menu) panelStyle(st Style) {
+	if m == nil {
+		return
+	}
+	m.style, m.styled = st.With(m.style), true
+	for _, it := range m.items {
+		it.sub.panelStyle(st)
+	}
+}
+
+// item styles the rows of m's items, and of its submenus', with st over
+// the theme's look.
+func (m *Menu) item(st Style) {
+	if m == nil {
+		return
+	}
+	m.itemStyle, m.itemStyled = st, true
+	for _, it := range m.items {
+		it.sub.item(st)
+	}
 }
 
 // Style styles the panel of the menu as drawn in the window, over the
@@ -330,9 +358,83 @@ func (el Element) Menu(build func(m *Menu)) Element {
 }
 
 // PopoverMenuButton makes the element a menu button whose menu is drawn
-// in the window, as Menu does while the window draws its menus.
-func (el Element) PopoverMenuButton(build func(m *Menu)) Element {
-	return el.menuTrigger(build, true, true)
+// in the window, as Menu does while the window draws its menus. Its
+// options, at most one, place the menu elsewhere by the button, let the
+// app open and close it, and style its panel and rows: the menu of a ⋯
+// button at the window's end lines up with the button's end, and closes
+// from an event of the app's:
+//
+//	more.PopoverMenuButton(build, ui.PopoverMenuButtonOptions{
+//		Placement: ui.Placement{Align: s.End}, Open: app.moreOpen,
+//	})
+func (el Element) PopoverMenuButton(build func(m *Menu), options ...PopoverMenuButtonOptions) Element {
+	if len(options) > 1 {
+		panic("ui: PopoverMenuButton takes at most one PopoverMenuButtonOptions")
+	}
+	if len(options) == 0 {
+		return el.menuTrigger(build, true, true)
+	}
+	return el.popoverMenuTrigger(build, &options[0])
+}
+
+// PopoverMenuButtonOptions are how a menu button whose menu is drawn in
+// the window (PopoverMenuButton) shows it. The zero options show it below
+// the button, lined up with its start, opened and closed by the user
+// alone, with the theme's look.
+type PopoverMenuButtonOptions struct {
+	// Placement places the menu by the button as a Popover's panel is
+	// placed: Side SideTop puts it above, SideRight after it, and Align
+	// s.End lines it up with the button's end. Where the window has no
+	// room, it goes to the other side. The zero Placement is below,
+	// lined up with the start, 4 DIPs from the button.
+	Placement Placement
+	// Open, when set, is whether the menu shows, as MenuBase's open: the
+	// button sets it as the user opens and closes the menu, and the app
+	// opens the menu by setting it to true, or closes it by setting it to
+	// false, as when what it acts on goes away in the background. A menu
+	// the app opens takes the focus, with no item highlighted, and gives
+	// it back as it closes. A disabled button opens none, setting it back
+	// to false.
+	Open *Signal[bool]
+	// Panel styles the panel of the menu and of its submenus over the
+	// theme's look, as Menu.Style does: an app's own surface, radius or
+	// shadow.
+	Panel Style
+	// Item styles the row of each item of the menu and of its submenus
+	// over the theme's look, under the highlight: a slimmer row, or
+	// other corners. The row keeps its content.
+	Item Style
+}
+
+// popoverMenuTrigger is PopoverMenuButton with options, linked only by
+// apps passing them.
+func (el Element) popoverMenuTrigger(build func(m *Menu), o *PopoverMenuButtonOptions) Element {
+	if el.node() == 0 {
+		return el
+	}
+	opts := *o
+	if opts.Placement.Offset == 0 {
+		opts.Placement.Offset = 4
+	}
+	t := el.menuTriggerWith(build, true, true, opts.Open)
+	t.opts = &opts
+	if opts.Open == nil {
+		return el
+	}
+	e := el.c.e
+	Watch(opts.Open.Get, func(on, _ bool) {
+		switch {
+		case on && t.dm == nil:
+			if e.disabledIn(el.id, 0) {
+				opts.Open.Set(false)
+				return
+			}
+			t.show(Point{}, false)
+		case !on && t.dm != nil:
+			t.close()
+		}
+	})
+	return el
 }
 
 // MenuButton returns a button showing label that opens a menu below it,
@@ -342,9 +444,10 @@ func MenuButton(label string, build func(m *Menu)) Element {
 }
 
 // PopoverMenuButton returns a button showing label that opens a menu
-// drawn in the window below it (Element.PopoverMenuButton).
-func PopoverMenuButton(label string, build func(m *Menu)) Element {
-	return menuButton(label).PopoverMenuButton(build)
+// drawn in the window below it (Element.PopoverMenuButton), with its
+// options, at most one.
+func PopoverMenuButton(label string, build func(m *Menu), options ...PopoverMenuButtonOptions) Element {
+	return menuButton(label).PopoverMenuButton(build, options...)
 }
 
 // menuButton returns the button of a MenuButton, showing label and an
@@ -370,19 +473,31 @@ type menuTrigger struct {
 	button bool
 	open   *Signal[bool]
 	dm     *drawnMenu
+	// opts are a PopoverMenuButton's options, nil for none.
+	opts *PopoverMenuButtonOptions
 }
 
 func (el Element) menuTrigger(build func(m *Menu), drawn, button bool) Element {
+	el.menuTriggerWith(build, drawn, button, nil)
+	return el
+}
+
+// menuTriggerWith makes el open the menu, with open as whether it shows
+// (a new signal for nil), and returns it (nil if el was not made).
+func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open *Signal[bool]) *menuTrigger {
 	id := el.node()
 	if id == 0 {
-		return el
+		return nil
 	}
 	e := el.c.e
-	t := &menuTrigger{el: el, build: build, drawn: drawn, button: button, open: NewSignal(false)}
+	if open == nil {
+		open = NewSignal(false)
+	}
+	t := &menuTrigger{el: el, build: build, drawn: drawn, button: button, open: open}
 	reactive.OnCleanup(t.close)
 	if !button {
 		e.x(id).onMenu = t.openAt
-		return el
+		return t
 	}
 	el.Focusable()
 	if x := e.x(id); x.role == 0 || x.role == RoleButton {
@@ -431,7 +546,7 @@ func (el Element) menuTrigger(build func(m *Menu), drawn, button bool) Element {
 		}
 		return true
 	})
-	return el
+	return t
 }
 
 // toggle opens a menu button's menu, or closes it.
@@ -484,10 +599,33 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			return
 		}
 	}
-	dm := &drawnMenu{c: el.c, m: m, closed: func() { t.dm = nil; t.open.Set(false) }}
+	if o, _ := e.menuOpen.(*menuTrigger); o != nil && o != t {
+		// One drawn menu at a time: another opening closes it.
+		o.close()
+	}
+	e.menuOpen = t
+	dm := &drawnMenu{c: el.c, m: m, closed: func() {
+		t.dm = nil
+		if o, _ := e.menuOpen.(*menuTrigger); o == t {
+			e.menuOpen = nil
+		}
+		t.open.Set(false)
+	}}
 	dm.l = layer{flags: layerOutside | layerSwallow | layerEscape}
 	if t.button {
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
+		if o := t.opts; o != nil {
+			dm.l.place = o.Placement
+			if o.Panel != (Style{}) {
+				m.style, m.styled = o.Panel.With(m.style), true
+				for _, it := range m.items {
+					it.sub.panelStyle(o.Panel)
+				}
+			}
+			if o.Item != (Style{}) {
+				m.item(o.Item)
+			}
+		}
 	} else {
 		dm.l.at = Rect{p.X, p.Y, 0, 0}
 		dm.l.from, dm.l.fromGen = id, e.n(id).gen
@@ -665,7 +803,11 @@ func (dm *drawnMenu) rowsIn() {
 			})
 			continue
 		}
-		row := c.add(kindBox).baseStyle(menuRowStyle()).Role(dm.role(it)).Label(it.label)
+		rowStyle := menuRowStyle()
+		if dm.m.itemStyled {
+			rowStyle = rowStyle.With(dm.m.itemStyle)
+		}
+		row := c.add(kindBox).baseStyle(rowStyle).Role(dm.role(it)).Label(it.label)
 		if it.id != "" {
 			row.Key(it.id)
 		}

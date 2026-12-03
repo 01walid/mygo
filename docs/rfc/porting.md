@@ -127,25 +127,24 @@ and `LineHeight`; an editor's edits are told by `OnChange`, not
 `Alignment` (`AlignStart`, `AlignCenter`, `AlignEnd`, the old values,
 so saved JSON reads as before); `TagStyle` returns a `ui.Style`;
 `HideMarker` takes the style alone; `DefaultTheme()` takes no window
-theme; `Attachment.KeepBuilt` went (an element is made while its
-paragraph is in view or near it). A `Document` is used on the main
-thread.
+theme; `Attachment.KeepBuilt` keeps a block's element made out of view
+(by `ListElement.Keep`, see "The last of markdown and the rich text
+editor"); others are made while their paragraph is in view or near it.
+`EditorOptions.SpansVersion` is a function the editor follows, not a
+number. A `Document` is used on the main thread.
 
-Left of it: very long paragraphs laid out in windows of lines (old
-chunk.go: a paragraph is laid out whole, so typing in one of 100,000
-runes shapes it all); the input method client beyond the caret's
-paragraph (ranges' bounds, marked ranges, the selection set by on-screen
+Left of it: the input method client beyond the caret's paragraph
+(ranges' bounds, marked ranges, the selection set by on-screen
 keyboards: the engine's bridge takes a paragraph's text and selection);
-caret blinking; assistive technology reading the text and its selection
-(the editor is a labeled text field); `EditorOptions.Spans`,
-`SpansVersion`, `Space` and `NoScrollbar`; `Document.ContentHeight` and
-`ScrollBy`; scrolling while a drag selects past an edge (it follows the
-pointer's moves only); a right click outside the selection moving the
-caret; the caret's line kept still while paragraphs above it change
-height (the list keeps its anchor paragraph); a block's element is
-given the text's width as last laid out, 0 before the first layout;
-the old tests of these (chunk_test, scroll_test, metrics_test and the
-parts of editor_test, block_test and ime_test that read them).
+a right click outside the selection moving the caret; the caret's line
+kept still while paragraphs above it change height (the list keeps its
+anchor paragraph); a block's element is given the text's width as last
+laid out, 0 before the first layout; the old tests of these (the parts
+of editor_test, block_test and ime_test that read them). Long
+paragraphs, the caret's blink, assistive technology, `Spans`, `Space`,
+`NoScrollbar`, `ScrollBy`, `ContentHeight` and scrolling while a drag
+selects came later (see "The last of markdown and the rich text
+editor").
 
 ## ui/editor
 
@@ -690,12 +689,13 @@ measured no smaller, so it keeps them inline.
 
 Left: `Blur` in transitions (and so
 TestContentWindowTransitionBlur, which needs `Blur` in an `Enter`);
-effect layers made in steps of 64 pixels, kept as an element resizes
-(each size makes a layer); a cached subtree drawn at its pose's scale;
+a cached subtree drawn at its pose's scale;
 WebP and BMP in `DecodeBitmap` (they would grow every app that decodes);
 a bitmap's smaller levels; the paths' spill into CPU layers past the
 atlas (paths draw in tiles of it); wide colors drawn only inside a
-layer switch no window to a wide gamut.
+layer switch no window to a wide gamut. Effect layers in steps of 64
+pixels came later (see "The last of markdown and the rich text
+editor").
 
 ## What is left
 
@@ -1126,13 +1126,11 @@ list), `ui/netimage`, `ui/golden`; `examples/markdown-chat`,
 `examples/chart-streaming`. The drawing they needed: paths and
 polylines (above).
 
-Left of them: markdown's copying across blocks and as Markdown or HTML
-(it waits for a selection shared by a container's texts), inline
-objects (`InlineMath`, `LinkIcon`), link menus, previews and tooltips,
-anchors and scrolling to a heading (`Anchor`, `AnchorBlock`, footnote
-references), front matter's collapsible block, nested views sharing a
-selection, `ShareSelection`, code's tab size, images' aspect ratio as
-they shrink, and Reduce Motion for the fade; a chart's grid lines and
+Left of them: markdown's links' previews and tooltips (`Preview`),
+code's tab size and images' aspect ratio as they shrink (copying,
+`ShareSelection`, inline objects, link menus, anchors, front matter and
+Reduce Motion for the fade came later: see "The last of markdown and
+the rich text editor"); a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
@@ -1693,9 +1691,8 @@ To port, in waves:
    bases).
 2. **Motion, what is left**: a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**: ported
-   (phones' system stack and swipe back, below). **Drawing**, what is left: effect layers
-   in steps of size, a cached subtree drawn at its pose's scale, and
-   transitions of `Blur` (see "Drawing, element effects and masks").
+   (phones' system stack and swipe back, below). **Drawing**, what is left: a cached
+   subtree drawn at its pose's scale and transitions of `Blur` (see "Drawing, element effects and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
    still need regenerating after the English docs rewrite).
@@ -1788,3 +1785,68 @@ made). Checked live on the iOS simulator: `examples/tabs` (the stack,
 UIKit's swipe and back button, `HideTabs` both ways) and a router of
 its own following a finger and going back or not. Android's emulator
 was not checked live.
+
+## The last of markdown and the rich text editor
+
+Ported, the last of the pre-1.0 lists of `docs/ui`:
+
+- **Themed** (ui/themed.go, windowstate.go): a `Themed`'s accent fades
+  to its theme's `InactiveAccent` in a window not drawn active, as the
+  window's own theme does: copies of the scoped themes, made once each
+  while the window is inactive (`engine.drawnScoped`).
+- **PopoverMenuButtonOptions** (ui/menu.go): a menu button's drawn
+  menu placed by the button as a Popover's panel (`Placement`), opened
+  and closed through a signal (`Open`), its panel and rows styled over
+  the theme's look (`Panel`, `Item`); a window shows one drawn menu at a
+  time, another opening closing it.
+- **Layers in steps of size**: an effect's, `Cache`'s or `Blur`'s layer
+  is a canvas made in steps of 64 pixels, the content drawn into its top
+  left part (`scene.Scene.Drawn`), resized in place only as the content
+  outgrows it or it is two steps too large, so a layer animating its
+  size no longer makes a texture a frame. The old canvas cache is not
+  ported: the engine's dirty bits say when a subtree paints anew.
+- **ui/markdown**: `LinkMenu` (on a new `Element.LinkMenu` of
+  RichText's links), `LinkIcon` and `InlineMath` (inline objects of
+  the paragraph's text), `Anchor` as a function of a heading and
+  `AnchorBlock`/`ScrollToAnchor`, which land a heading at the top of the
+  view (`ScrollIntoViewOptions{Align: style.Start}`; `ScrollIntoView`
+  of an element not laid out yet waits for the frame that lays it out,
+  so a link to a heading streamed in the same frame lands); `Block`, a
+  hook making a block's element; `EnableFrontmatter`, a collapsible
+  block of highlighted code under a header (a disclosure for assistive
+  technology), or the app's through `Block`; `CodeBlockView.SourceLine`;
+  the reveal's fade off while the desktop asks for less motion. Tests:
+  anchor_test, frontmatter_test (with the chevron's pixels),
+  inline_objects_test, ui's richtext_linkmenu_test.
+- **ui/richtext**: `EditorOptions.Spans` (the runs as `ui.Span`s, given
+  back restyled, their text the same) with `SpansVersion`, a function
+  followed as a signal, not a number; `Space`, room above a paragraph
+  (a margin outside a block of code, a negative one taking from the
+  space above), whose signals an effect over the rows made follows;
+  `NoScrollbar`; `Document.ScrollBy` and `ContentHeight`;
+  `Attachment.KeepBuilt`, on a new `ListElement.Keep` that makes and
+  places rows out of view; the caret's blink, a timer of the window's
+  clock that repaints the caret's row alone and stops while the editor
+  is blurred, read-only or in a window not active (caret.go); a drag
+  selecting past the top or bottom scrolling, by velocity and the time
+  since its last step, so a slow frame does not slow it; assistive
+  technology reading the value, the selection and the formats of runs
+  (`TextRuns`, alike neighbors merged). Paragraphs of more than 2048
+  runes are laid out in chunks that start lines (chunk.go): a chunk is
+  laid out from its first rune and ends at its last line's start, so
+  lines break as one layout's do; an edit lays the chunks out again
+  from the one it touched until a line starts where a kept chunk did,
+  and keeps the rest. Typing in a paragraph of 240,000 runes takes 5 ms
+  in place of 157. Tests: options_test and chunk_test, the chunked
+  paragraph's frame checked against one layout's pixels.
+
+Engine additions: `Element.LinkMenu`, `ListElement.Keep`,
+`ListElement.ContentHeight`, `ScrollIntoView` deferred to the next
+layout.
+
+Sizes, release builds: counter-native 8,958,658 → 8,958,802 bytes,
+the Themed's copies of themes, which the theme lookup every app reaches
+calls (`drawnScoped` and its map's type). PopoverMenuButtonOptions had
+put an engine field of type `*menuTrigger`, which linked the trigger's
+types into every app (832 bytes): it is an `any`. examples/hello
+9,902,786, unchanged.

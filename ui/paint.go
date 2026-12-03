@@ -327,7 +327,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	xe := e.ext[id]
 	if xe != nil && xe.theme != nil {
 		// A Themed's: it and what is inside it paint in its theme.
-		e.theme = xe.theme
+		e.theme = e.drawnScoped(xe.theme)
 	}
 	// In a layer of its own (an Effect, Cache or Blur: effect.go), the
 	// element renders unposed, unclipped and opaque: the layer takes its

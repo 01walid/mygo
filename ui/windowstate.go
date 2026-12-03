@@ -39,8 +39,13 @@ func (e *engine) setActive(on bool) {
 		return
 	}
 	e.inactive = !on
+	e.dims = nil
 	if e.lit != nil {
 		e.setTheme(e.lit)
+	}
+	if e.themed {
+		// The Themed's elements, which setTheme may not have marked.
+		e.markAll(dirtyPaint)
 	}
 	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
 		e.handle(func() { a.Set(on) })
@@ -56,11 +61,38 @@ func (e *engine) drawnTheme(t *Theme) *Theme {
 	if e.dim != nil && e.dimOf == t {
 		return e.dim
 	}
+	d := dimmed(t)
+	e.dim, e.dimOf = d, t
+	return d
+}
+
+// drawnScoped returns the theme a Themed's elements draw t as: t while the
+// window is drawn active, else its copy in its InactiveAccent, made once
+// per theme until the window is drawn active again.
+func (e *engine) drawnScoped(t *Theme) *Theme {
+	if !e.inactive || !t.InactiveAccent.IsSet() {
+		return t
+	}
+	if t == e.lit {
+		return e.drawnTheme(t)
+	}
+	if d, ok := e.dims[t]; ok {
+		return d
+	}
+	d := dimmed(t)
+	if e.dims == nil {
+		e.dims = map[*Theme]*Theme{}
+	}
+	e.dims[t] = d
+	return d
+}
+
+// dimmed returns a copy of t with its accent faded to its InactiveAccent.
+func dimmed(t *Theme) *Theme {
 	d := *t
 	a := t.Resolve(t.InactiveAccent)
 	d.Accent, d.AccentHover, d.AccentPressed = a, a, a
 	d.Selection = withAlpha(a, t.Resolve(t.Selection).A)
-	e.dim, e.dimOf = &d, t
 	return &d
 }
 

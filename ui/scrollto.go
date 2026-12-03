@@ -35,13 +35,25 @@ type ScrollIntoViewOptions struct {
 // ScrollIntoView scrolls the scroll containers around the element to
 // show it, as o says, where its pose shows it. A container that snaps
 // (ScrollSnap) lines up the place of the element, or of the element
-// around it that marks one, in place of o.Align.
+// around it that marks one, in place of o.Align. An element not laid out
+// yet, as one just made, scrolls into view once the next frame lays it
+// out.
 func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	id := el.node()
 	if id == 0 {
 		return
 	}
 	e := el.c.e
+	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 {
+		// Where it goes is not known yet: once the frame laid it out.
+		e.beforeLayout = append(e.beforeLayout, func() {
+			if el.node() != 0 && e.n(id).dirty&dirtyLayout == 0 {
+				el.ScrollIntoView(o)
+			}
+		})
+		e.wake()
+		return
+	}
 	r := e.shownBox(id)
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]

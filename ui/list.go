@@ -461,6 +461,31 @@ func (l *ListElement[T, K]) ScrollBy(dy float32) bool {
 	return l.Valid() && l.v.scrollBy(float64(dy))
 }
 
+// Keep makes the rows of the indexes rows returns, and keeps them, whether
+// they are in view or not, where they would be: a row of an element that
+// keeps state, as a video playing or a form half filled, keeps it while
+// the list scrolls away, and its height, so that the rows around it keep
+// their places as it changes. It is asked at each layout, as the list
+// lays out; keep the indexes found rather than looking for them each
+// time.
+func (l *ListElement[T, K]) Keep(rows func() []int) *ListElement[T, K] {
+	l.v.keep = rows
+	l.c.e.mark(l.id, dirtyWindow|dirtyPaint)
+	return l
+}
+
+// ContentHeight returns how tall the list's rows are together, with the
+// gaps between them, as its last layout found them: the rows measured at
+// their heights, the others estimated. An app that sizes the list to its
+// rows, in a scroll container of its own, reads it. It is 0 before the
+// list was laid out.
+func (l *ListElement[T, K]) ContentHeight() float32 {
+	if !l.Valid() {
+		return 0
+	}
+	return float32(l.v.content)
+}
+
 // FollowEnd starts the list at its end, and keeps the end in view as rows
 // are added or grow while it shows it, as a chat or a log does: scrolling
 // away from the end stops following it, and scrolling back to it follows

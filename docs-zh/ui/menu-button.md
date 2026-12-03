@@ -59,6 +59,28 @@ ui.Row().PopoverMenu(menu).Children(func() {
 
 按下按钮、移到某个菜单项再松开，可以一个手势选择该项，与系统的菜单按钮一样。
 
+### 位置、打开和样式
+
+`ui.PopoverMenuButtonOptions` 放在构建函数之后，可以把菜单放到别处、让应用打开和关闭菜单，以及设置菜单的样式。`Placement` 像放置[弹出框](popover.md#位置与样式)的面板一样放置菜单：`Align: s.End` 让菜单与按钮的末端对齐，适合窗口末端的 ⋯ 按钮；`Side: ui.SideTop` 把菜单放在按钮上方，`Side: ui.SideRight` 放在按钮之后。窗口空间不够时，菜单仍会换到另一侧。`Open` 是 `*ui.Signal[bool]`，表示菜单是否显示：用户打开和关闭菜单时，按钮会设置它；应用设置它来打开菜单，或者关闭菜单，例如菜单作用的对象在后台消失时。应用打开的菜单会获得焦点，不高亮任何菜单项，关闭时把焦点交还；禁用的按钮不打开菜单，并把 `Open` 设回 false。一个窗口同一时间只显示一个绘制的菜单：另一个菜单打开时会关闭它。
+
+`Panel` 在主题外观之上设置菜单面板及每个子菜单面板的样式，与 `Menu.Style` 相同，用于让菜单采用应用自己的表面；`Item` 设置每个菜单项行的样式，位于高亮样式之下：
+
+```go
+moreOpen := ui.NewSignal(false)
+
+ui.Button("").Label("More").Children(func() {
+	ui.Icon(dotsIcon)
+}).PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
+	Placement: ui.Placement{Align: s.End},
+	Open:      moreOpen,
+	Panel:     ui.Style{Background: s.Hex("#1f2937"), Radius: 12},
+	Item:      ui.Style{Padding: s.Pad(2, 8), Radius: 6},
+})
+
+// Later, on an event from elsewhere:
+moreOpen.Set(false)
+```
+
 ### 无外观
 
 `ui.MenuBase(open)` 是无外观的菜单按钮：它的 `Trigger` 打开由 `Popup` 构建的菜单，其中的 `Item`、`CheckItem`、`RadioItem` 和 `Separator` 都由应用设置样式和填充内容。具有焦点的菜单项就是高亮项，应用其 `Focused` 样式：
@@ -81,8 +103,6 @@ m.Popup(func(panel ui.Element) {
 ```
 
 `Submenu` 在菜单的 `Popup` 中创建，返回子菜单的各个部分：它的 `Trigger` 是菜单中的一项，指针移到它上面或单击它时，会在旁边打开子菜单；按 Right、Enter 或 Space 时也会打开，焦点位于子菜单的第一项。Left 和 Escape 关闭子菜单，焦点回到它的菜单项；选择其中一项会关闭所有菜单。指针朝子菜单移动时经过菜单的其他项，子菜单保持打开，与 macOS 的菜单一样。
-
-MyGo 1.0 还没有 `PopoverMenuButtonOptions`。
 
 ## 测试
 
