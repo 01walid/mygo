@@ -60,10 +60,6 @@ Skipped, with what they need:
   scaled panel.
 - TestAccessDisabled (darwin, linux): `AccessDisabled`.
 - TestAccessListBox: `SelectBase` and the list box roles.
-- TestAccessDescribedByErrorMessageSearch,
-  TestAccessDescribedByErrorOrientationSearch (after the search field,
-  orientation, deletion and insertion): `DescribedBy`, `Invalid`,
-  `ErrorMessage`, an element naming others to assistive technology.
 - TestAccessPasswordWrite: password fields.
 - TestAutomationCLI: a button's children presentational to assistive
   technology; 1.0's buttons show their label as a text inside them too,
@@ -82,8 +78,9 @@ content.
 ## package mygo
 
 Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
-`ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (without the
-region), TestContentFollowsPreferences (less motion alone),
+`ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (with the
+region, which a date input follows), TestContentFollowsPreferences (less
+motion alone),
 TestContentMenuRoles (the page roles alone).
 
 Skipped, with what they need:
@@ -95,6 +92,5 @@ Skipped, with what they need:
   `TextInput`.
 - TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).
 - TestContentMenuRightToLeft, TestContentDirection: right to left layout.
-- TestContentLocale (the region): `Context.Region`.
 - TestContentMenuIcon, TestMenuIconSVGInADrawnMenu: menu items' `Icon`
   and `IconColor`.

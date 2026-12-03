@@ -285,12 +285,10 @@ Simplified, waiting for what is not in 1.0 yet:
   `StepSlider` (the demos snap a `Slider` in an `Effect`), `Spinner`,
   progress bars of unknown progress, `SearchField`, `Autocomplete`,
   `TokenField`, `EditableText` (the tables' names are plain text),
-  `FindBar` (the editor has its own), `Calendar`, `DateInput`,
-  `TimeInput`, `ColorWell`, `ColorPicker`, `Form`, `Field` and
-  `Fieldset` (rows of a label and a control), `CheckboxGroup` (a group
-  of check boxes under a title), the bases (`TabsBase`, `SwitchBase`,
-  `SelectBase`, `SegmentedBase`, `CollapsibleBase`, `TooltipBase`),
-  `OutlineTable`, `Video` (ui/video), and password fields.
+  `CheckboxGroup` (a group of check boxes under a title), the bases
+  (`TabsBase`, `SwitchBase`, `SelectBase`, `SegmentedBase`,
+  `CollapsibleBase`, `TooltipBase`), `Video` (ui/video), and password
+  fields.
 - **Layout and drawing**: grids (`Grid`, `ColumnTracks`, `Fr`, spans),
   borders of each side and dashed ones (the gallery draws its dashed
   box with a path), gradients and stripes as an element's background
@@ -307,9 +305,10 @@ Simplified, waiting for what is not in 1.0 yet:
 - **The window**: `Context.Size` (the gallery has no compact layout of
   a phone's width; effort-slider centers a stage of the demo's size),
   zoom (`SetZoom`, the gallery's Cmd+= and Cmd+-), right to left
-  (`Direction(RightToLeft)`, the gallery's toggle), `Context.Region`
-  (the Languages page formats in the language chosen, or the window's),
-  `Context.Locale` followed as it changes, and the router's system stack
+  (`Direction(RightToLeft)`, the gallery's toggle), the Languages page's
+  formats in the language chosen (the window's language stays the
+  system's), `Context.Locale` followed as it changes by apps' own
+  bindings, and the router's system stack
   and `HideTabs` (the tabs example's settings show a back button of
   their own on every platform).
 - **Glass**: the gallery's Glass page waits for plugins/glass.
@@ -449,6 +448,52 @@ element takes the keyboard, not when the window loses it.
   the context with one load (`here`), so they still inline:
   counter-native stayed at 8,684,450 bytes (32 more than before the
   stack, for the stack itself).
+
+## Forms, dates, colors, outlines and the find bar
+
+Ported, with their tests on `Tester` (budgets of `Stats` included), docs
+pages and demos, and the gallery's cards: `Form`, `Field` (`Description`,
+`Error`, `Invalid`, `DescribedBy`, `ErrorMessage`, `Control`) and
+`Fieldset`; `Calendar` (`Browse`, `OnChoose`), `DateInput`, `TimeInput`;
+`ColorPicker`, `ColorWell`; `FindBar`; `OutlineTable`, and on `Tree`
+`Indent`, `Prefix` with `TreeRow.Arrow`, Option-click and Option+Right
+and Left (Shift elsewhere) opening and closing all inside an item, and
+collapsing an item choosing it from a row inside.
+
+The engine gained: `Style.Invalid`, the state of an invalid element
+(and the inspector's `:invalid`); on every element `LabelledBy`,
+`Description`, `Invalid`, `DescribedBy` and `ErrorMessage`, kept in a
+side record (`accessRel`, form.go) that the access tree reads; an active
+descendant, the child assistive technology has the focus on while its
+element has the keyboard's (a calendar's day under the keys); what is
+inside a disabled element takes no presses and Tab passes it;
+`Context.Region` and `Tester.SetRegion`, and the controls' formats and
+MyGo's own strings following the language and the formats as they
+change, by a hook the first of them sets (formats.go); `RoleColorWell`;
+assistive technology's expand and collapse of a tree's row open the
+item asked for without choosing it. `DecimalInput` now tells its fault
+to assistive technology (invalid, its message) and shows it under its
+control in a `Field`.
+
+API changes against the old: values are signals (`*Signal[time.Time]`,
+`*Signal[style.Color]`, `*Signal[bool]` for the find bar's open), and
+`Changed` is gone: watch the signal, or `OnChoose` for a calendar's day
+picked. `FindBar(open, query, matches func() int, current)` follows a
+function counting the matches and shows nothing while closed.
+`OutlineTable(roots, key, children, columns, cell)` takes a key like
+`Tree` and keeps its open items in `Expanded`'s `Set`; `OutlineState`
+and `OutlineRow` are `Tree`'s `Set` and `TreeRow` (`Depth`,
+`HasChildren`, `Expanded`, `Arrow`). Left out: a time input's typing on
+a touch screen's keyboard, `Generation` (the items are walked again as
+the signals the roots and `children` read change), the find bar's
+`Radius` (style the element around it), and the platforms' expand
+action flag (`AccessNode.Actions`, not set by the 1.0 engine for any
+element). The widgets' looks are made as the first of them is (`lazy`),
+not by ui's init: counter-native's release build grew by 432 bytes with
+all of it (8,700,994 to 8,701,426: the `Invalid` field of every `Style`
+and its merging, the access tree's relations and active descendant, the
+disabled ancestors' check of presses and Tab, the locale hook); hello
+did not change (9,902,786).
 
 ## What is left
 
@@ -763,9 +808,7 @@ To port, in waves:
    technology, inline objects and the rest of the old `Span` (wavy and
    dotted lines, padding, shadows, strokes), a text area that lays out
    only the paragraphs in view, caret blinking, context menus of text,
-   password fields, date and time inputs, `Form` and fields (labels,
-   descriptions, errors: `DecimalInput` shows its fault by color alone),
-   the input method client (`text_input_client.go`).
+   password fields, the input method client (`text_input_client.go`).
    **Overlays, what is left**:
    autocomplete; the headless bases (`PopoverBase`, `DialogBase`,
    `SelectBase[T]`, `ComboboxBase`, `TooltipBase`, `ToastViewportBase`)
