@@ -56,6 +56,16 @@ func (a *app) view(c *ui.Context) {
 		for i := range a.count {
 			ui.Text(c, fmt.Sprint(i)).Margin(4)
 		}
+		panel := ui.Column(c)
+		if panel.PressedOutside() {
+			a.on = false
+		}
+		if panel.OverlayShortcut(0, ui.KeyEscape) {
+			a.on = false
+		}
+		if _, pressure, ok := panel.PressedPointer(); ok {
+			a.count = int(pressure)
+		}
 		ui.Scroll(c).Children(func() {
 			ui.Progress(c, 0.5).FillWidth()
 		})
