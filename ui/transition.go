@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -131,9 +130,6 @@ type motionEngine interface {
 	// nodes of l, closing, and reports whether some stay as they do.
 	leave(e *engine, id nodeID) bool
 	leaveLayer(e *engine, l *layer) bool
-	// content starts a text's ContentTransition, and paint paints it.
-	content(e *engine, id nodeID, cm *contentMotion, s string)
-	paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c style.Color)
 	// fadeWith returns a style fading in and out as one with s comes and
 	// goes, if it does.
 	fadeWith(s *Style) (Style, bool)
@@ -162,12 +158,6 @@ func (motionCode) sized(e *engine, id nodeID, w, h float32) (float32, float32) {
 }
 func (motionCode) leave(e *engine, id nodeID) bool     { return e.leave(id) }
 func (motionCode) leaveLayer(e *engine, l *layer) bool { return e.leaveLayer(l) }
-func (motionCode) content(e *engine, id nodeID, cm *contentMotion, s string) {
-	e.changeContent(id, cm, s)
-}
-func (motionCode) paint(p *Painter, cm *contentMotion, v float32, l *text.Layout, x, y float32, box Rect, c style.Color) {
-	p.paintContent(cm, v, l, x, y, box, c)
-}
 
 func (motionCode) blur(p *Painter, id nodeID, x, y float32) bool { return p.paintBlur(id, x, y) }
 func (motionCode) revive(e *engine, id nodeID)                   { e.revive(id) }
@@ -209,7 +199,8 @@ const (
 	// where a container scrolls to (ScrollTo).
 	propDrag
 	propScroll
-	// propContent goes from 0 to 1 as a ContentTransition's text changes.
+	// propContent goes from 0 to 1 as a ContentTransition's content
+	// changes.
 	propContent
 	propCount
 )
@@ -975,7 +966,7 @@ func (e *engine) tick(now time.Time) {
 		}
 		if m.tracks[propContent] == nil {
 			if cm := e.ext[r.id].content; cm != nil {
-				cm.old = nil
+				cm.rest()
 			}
 		}
 		e.markTree(r.id, dirtyPaint)

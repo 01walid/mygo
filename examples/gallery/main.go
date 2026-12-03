@@ -173,6 +173,8 @@ var (
 	chevronIcon = icon(`<path d="m6 9 6 6 6-6"/>`)
 	dotsIcon    = icon(`<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`)
 	loaderIcon  = icon(`<path d="M21 12a9 9 0 1 1-6.2-8.6"/>`)
+	playIcon    = icon(`<path d="M7 4.5v15l12-7.5z"/>`)
+	pauseIcon   = icon(`<path d="M8 5v14M16 5v14"/>`)
 	// A picture in its own colors: gradients, a clip path, and a dot in
 	// currentColor.
 	badge = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">

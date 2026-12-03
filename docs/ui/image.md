@@ -71,8 +71,12 @@ ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).C
 })
 ```
 
-To switch between sources or fits as a signal changes, put `ui.Image` in
-`ui.Dynamic` or `ui.Show`.
+To show another picture as a signal changes, give `ui.Image` a function,
+signal or memo of its source (`func() ui.ImageSource`) rather than the
+source: it follows it, at the size of the picture it shows unless its
+style sizes it, and with a `ContentTransition` the pictures cross-fade
+(see [Transitions](transitions.md#content-transitions)). To switch fits,
+put `ui.Image` in `ui.Dynamic` or `ui.Show`.
 
 ## SVGs
 

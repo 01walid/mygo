@@ -218,10 +218,12 @@ container smoothly, and `Element.ScrollIntoView` shows an element, at
 
 ## Content transitions
 
-`Element.ContentTransition` animates a `ui.Text` element when its string
-changes. By default, the old text crossfades into the new text. With
-`Numeric: true`, only the characters that changed roll up (when a number
-grows) or down (when it shrinks) while unchanged characters stay still:
+`Element.ContentTransition` animates what an element shows as it
+changes: a `ui.Text`'s, `ui.Textf`'s or `ui.RichText`'s string, a
+`ui.Icon`'s SVG, a `ui.Image`'s picture. By default, the old text
+crossfades into the new text. With `Numeric: true`, only the characters
+that changed roll up (when a number grows) or down (when it shrinks)
+while unchanged characters stay still:
 
 ```go
 ui.Textf("%d", count).
@@ -229,8 +231,42 @@ ui.Textf("%d", count).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
-Content transitions run purely in paint frames. Under Reduce Motion,
-numeric transitions fall back to a crossfade.
+With `Morph: true`, the characters both texts have move from where they
+were to where they are, to their size and color, while the others fade
+out or in, as Keynote's Magic Move by characters: words reflowing, a
+title rewritten, letters rearranged. The characters pair along the
+longest sequence the texts share, then with the nearest of the same
+characters left. A text changing again on its way morphs from where its
+characters show. A text with a `Transition.Match` morphs from the
+characters of the text with the same `Match` that showed before, as its
+box flies from that one's:
+
+```go
+type heading struct{}
+
+title := ui.Style{FontSize: 13, Transition: &ui.Transition{Animation: ui.Snappy, Match: heading{}}}
+ui.Text(item.Name).Style(title).ContentTransition(ui.ContentTransition{Morph: true, Animation: ui.Snappy})
+```
+
+An `Icon` or `Image` given a function, signal or memo of its source
+follows it; with a `ContentTransition`, the old icon shrinks away as the
+new one grows in, as SwiftUI's replace symbol effect, and an image
+crossfades:
+
+```go
+ui.Icon(func() *ui.SVG {
+	if muted.Get() {
+		return speakerOff
+	}
+	return speakerOn
+}).ContentTransition(ui.ContentTransition{})
+```
+
+Content transitions run purely in paint frames: changing the content
+runs the binding that gave it, and the frames that follow paint without
+running a binding or laying anything out. Under Reduce Motion, they all
+fall back to a crossfade. Apps that never call `ContentTransition` link
+none of their code.
 
 ## Animated values
 
@@ -428,8 +464,3 @@ In tests on `ui.Tester`, advance the clock with `t.Advance(d)`, inspect
 or a frame loop moves) and `t.FrameRequested()`, and toggle reduced
 motion with `t.SetReduceMotion(true)`. A `ui.Recorder` runs frame loops
 at the video's times.
-
-## Not yet in 1.0
-
-`ContentTransition.Morph` and icon/image content transitions are not yet
-in 1.0.

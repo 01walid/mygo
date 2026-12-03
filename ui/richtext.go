@@ -184,6 +184,16 @@ func (tn *textNode) setSpans(s []Span) {
 	if e.n(tn.id).flags&flagRemoved != 0 {
 		return
 	}
+	if x := e.ext[tn.id]; x != nil && x.content != nil && x.content.morphs() {
+		// Morphing from what it shows, in its runs' colors.
+		var b strings.Builder
+		for _, sp := range s {
+			b.WriteString(sp.Text)
+		}
+		if str := b.String(); str != e.texts[tn.id] {
+			x.content.changeText(e, tn.id, str)
+		}
+	}
 	tn.spans = s
 	tn.ends = tn.ends[:0]
 	var b strings.Builder
@@ -581,13 +591,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		return
 	}
 	// The runs' colors, worked out once per paint.
-	colors := make([]style.Color, len(tn.spans))
-	for k := range tn.spans {
-		colors[k] = ts.color
-		if c := tn.spanStyle(k).TextColor; c.IsSet() {
-			colors[k] = c
-		}
-	}
+	colors := tn.colors(ts)
 	// Shadows under strokes, strokes under the glyphs, of the text and the
 	// runs that have them, as only apps that make them link.
 	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows, tn.strokes)
@@ -597,6 +601,30 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		}
 		return style.Color{}, false
 	})
+	tn.paintLines(p, l, x, y, ts, colors)
+	if tn.drawObjects != nil {
+		for _, o := range tn.objects(l, x, y) {
+			tn.drawObjects(p, o.Index, o.Rect)
+		}
+	}
+	tn.paintRing(p, x, y)
+}
+
+// colors returns the colors of the runs, in a text of ts.
+func (tn *textNode) colors(ts *textStyle) []style.Color {
+	colors := make([]style.Color, len(tn.spans))
+	for k := range tn.spans {
+		colors[k] = ts.color
+		if c := tn.spanStyle(k).TextColor; c.IsSet() {
+			colors[k] = c
+		}
+	}
+	return colors
+}
+
+// paintLines paints the lines of the runs, in their colors, over their
+// glyphs laid out in l from (x, y), in a text of ts.
+func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *textStyle, colors []style.Color) {
 	start := 0
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
@@ -608,12 +636,6 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		}
 		start = tn.ends[k]
 	}
-	if tn.drawObjects != nil {
-		for _, o := range tn.objects(l, x, y) {
-			tn.drawObjects(p, o.Index, o.Rect)
-		}
-	}
-	tn.paintRing(p, x, y)
 }
 
 // Selectable lets the text be selected with the pointer, by dragging, a

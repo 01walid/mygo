@@ -99,7 +99,7 @@ func Image(url string, o ...Options) ui.Element {
 				opacity.Set(0)
 				c.After(16*time.Millisecond, fade)
 			}
-			ui.Image(s).Fit(fit).Style(func() ui.Style {
+			ui.Image(func() ui.ImageSource { return s }).Fit(fit).Style(func() ui.Style {
 				return ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Opacity: style.Frac(opacity.Get())}
 			})
 		})

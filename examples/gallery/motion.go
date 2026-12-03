@@ -50,6 +50,7 @@ var (
 	tilesView  = ui.Style{Position: s.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Direction: s.Horizontal, Padding: s.Pad(12), Gap: 12,
 		Transition: tileFade, Enter: &ui.Style{Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}}
 	detailView   = tilesView.With(ui.Style{Direction: s.Vertical, Gap: 10})
+	tileMorph    = ui.ContentTransition{Morph: true, Animation: tileSpring}
 	tileNames    = []string{"Ocean", "Forest", "Desert"}
 	tileHeadings = []string{"Ocean at dusk", "Forest in the rain", "Desert at noon"}
 
@@ -181,7 +182,7 @@ func (g *gallery) motion() {
 		},
 		func() {
 			card("Magic Move", func() {
-				ui.Text("A tile flies into its detail view from where it was, as the rest fades.").Style(small)
+				ui.Text("A tile flies into its detail view from where it was, its title morphing into the heading, as the rest fades.").Style(small)
 				open := ui.NewSignal(-1)
 				ui.Box().Style(tileStage).Children(func() {
 					ui.Dynamic(func() {
@@ -193,7 +194,7 @@ func (g *gallery) motion() {
 										Cursor: s.CursorPointer, Transition: shared(tileMatch{i})}).
 										Label(tileNames[i]).OnClick(func() { open.Set(i) }).Children(func() {
 										ui.Text(tileNames[i]).Style(ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255),
-											Transition: shared(tileTitle{i})})
+											Transition: shared(tileTitle{i})}).ContentTransition(tileMorph)
 									})
 								}
 							})
@@ -202,7 +203,8 @@ func (g *gallery) motion() {
 						ui.Column().Style(detailView).Children(func() {
 							ui.Box().Style(ui.Style{Height: 110, Radius: 16, Background: motionColors[i], Transition: shared(tileMatch{i})})
 							ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
-								ui.Text(tileHeadings[i]).Style(ui.Style{FontSize: 18, FontWeight: s.Bold, Grow: 1, Transition: shared(tileTitle{i})})
+								ui.Text(tileHeadings[i]).Style(ui.Style{FontSize: 18, FontWeight: s.Bold, Grow: 1, Transition: shared(tileTitle{i})}).
+									ContentTransition(tileMorph)
 								ui.Button("Close").OnClick(func() { open.Set(-1) })
 							})
 						})
@@ -238,8 +240,30 @@ func (g *gallery) motion() {
 			})
 		},
 		func() {
-			card("Keyframes and morphing titles", func() {
-				notYet("keyframe sequences and timelines, and a title morphing into a heading (ContentTransition.Morph)")
+			card("Morphing text and icons", func() {
+				ui.Text("Characters move to where the new text has them, and icons replace each other, in frames that only paint.").Style(small)
+				playing := ui.NewSignal(false)
+				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+					ui.Button("").Label("Play").OnClick(func() { playing.Set(!playing.Peek()) }).Children(func() {
+						ui.Icon(func() *ui.SVG {
+							if playing.Get() {
+								return pauseIcon
+							}
+							return playIcon
+						}).ContentTransition(ui.ContentTransition{Animation: ui.Snappy})
+					})
+					ui.Text(func() string {
+						if playing.Get() {
+							return "Now playing: Ocean at dusk"
+						}
+						return "Paused at dusk"
+					}).Style(ui.Style{FontSize: 16, FontWeight: s.Bold}).ContentTransition(tileMorph)
+				})
+			})
+		},
+		func() {
+			card("Keyframes", func() {
+				notYet("keyframe sequences and timelines")
 			})
 		},
 	)

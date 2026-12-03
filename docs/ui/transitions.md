@@ -180,10 +180,11 @@ type of your own for the identity, so it is no other's. A
 
 ## Content transitions
 
-`Element.ContentTransition` animates changes to a `ui.Text` or
-`ui.Textf` element's string. By default the old text crossfades to the
-new one; with `Numeric: true`, only the characters that changed roll up
-or down while unchanged digits stay still:
+`Element.ContentTransition` animates what an element shows as it
+changes: the string of a `ui.Text`, `ui.Textf` or `ui.RichText`, the SVG
+of a `ui.Icon`, the picture of a `ui.Image`. By default the old text
+crossfades to the new one; with `Numeric: true`, only the characters that
+changed roll up or down while unchanged digits stay still:
 
 ```go
 ui.Textf("%d", count).
@@ -191,11 +192,56 @@ ui.Textf("%d", count).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
+With `Morph: true`, the characters the old and the new text share move
+from where they were to where they are, growing or shrinking to their
+size and going to their color, while those of the old text alone fade
+out and those of the new fade in, as Keynote's Magic Move by characters.
+A `RichText` morphs too, its characters going to the colors of their
+runs, its lines and highlights fading:
+
+```go
+ui.Text(func() string {
+	if expanded.Get() {
+		return "Daily deals"
+	}
+	return "Deals"
+}).ContentTransition(ui.ContentTransition{Morph: true, Animation: ui.Snappy})
+```
+
+A text with a `Match` and a `Morph`, appearing where another with the
+same `Match` and a `Morph` showed, morphs from that one's characters as
+its box comes from that one's: a card's title becomes the detail page's
+heading, letter by letter. It does not fade in, even with `Fly`: its
+characters do.
+
+An `Icon` or an `Image` given a function, signal or memo follows it. With
+a `ContentTransition`, the old icon shrinks away as the new one grows in,
+as SwiftUI's replace symbol effect, and an image's old picture fades out
+as the new one fades in:
+
+```go
+ui.Icon(func() *ui.SVG {
+	if playing.Get() {
+		return pauseIcon
+	}
+	return playIcon
+}).ContentTransition(ui.ContentTransition{Animation: ui.Snappy})
+
+ui.Image(func() ui.ImageSource { return photos[shown.Get()] }).
+	Fit(ui.Cover).
+	ContentTransition(ui.ContentTransition{})
+```
+
+An image takes the size of the picture it shows, unless its style sizes
+it. Changing its content runs only the binding that gave it: the frames
+of the transition paint, and lay out nothing.
+
 ## Reduced motion
 
 While the desktop asks for less motion (`c.Preferences().ReduceMotion`,
 or `tt.SetReduceMotion(true)` in tests), `Pose`, `Position` and `Size`
-snap immediately, and `ContentTransition` crossfades instead of rolling.
+snap immediately, and `ContentTransition` crossfades instead of rolling,
+morphing or scaling icons.
 `Colors`, `Opacity`, `Radius` and `Shadow` still animate smoothly so
 fades play in place. Frames are only requested while tracks are moving.
 
@@ -219,8 +265,3 @@ ui.Watch(moving.Get, func(on, _ bool) {
 	}
 })
 ```
-
-## Not yet in 1.0
-
-- `ContentTransition.Morph` (animated values, keyframes and timelines
-  are in [Motion](motion.md)).

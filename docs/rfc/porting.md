@@ -736,7 +736,8 @@ scale, rotate, origin) moves paint and the pointer, not layout;
 `Style.Enter` and `Style.Exit` for presence in `Show`, `For`, `Dynamic`
 and layers (a closed overlay's root stays as a layer that takes no input
 until its elements left; a dialog's backdrop fades with its panel);
-`Element.ContentTransition` (crossfade, `Numeric` roll); reduced motion
+`Element.ContentTransition` (crossfade, `Numeric` roll, `Morph`, and
+icons and images that change; see "Content transitions" below); reduced motion
 from `Preferences.ReduceMotion` (`Tester.SetReduceMotion`); the frame
 asks for the next only while something moves (`Tester.Animating`,
 `Tester.FrameRequested`). Apps without a `*Transition` or a
@@ -1539,6 +1540,72 @@ arranging and the access tree, `atLeft`, and `Context.add`'s panic for
 `Children` on a text). The layout is reached only through `Inline`,
 which sets `engine.inline`. examples/hello 9,902,786, unchanged.
 
+## Content transitions: Morph, icons and images
+
+Ported, with pre-1.0's tests of morphing on `Tester` (ui/content.go,
+morph.go, image.go; docs/ui/transitions.md and motion.md, with their
+docs-zh twins; the gallery's Magic Move titles and its "Morphing text
+and icons" card):
+
+- **Morph** (`ContentTransition{Morph: true}`): the characters the old
+  and the new text share move from where they were to where they are,
+  paired by the longest common subsequence of their clusters and then
+  the nearest left over, growing or shrinking to their size and going to
+  their color; the others fade. A change mid-morph goes on from the
+  glyphs as they show; a `RichText` morphs too, its runs' colors
+  followed and its lines, highlights, shadows and strokes cross-fading.
+  A text with a `Match` appearing where another text with a Morph and
+  the same Match showed morphs from that one's glyphs as its box comes
+  from that one's (`matchRec.text`, a shot taken after each frame of the
+  texts that morph).
+- **Icons and images that change**: `Icon` and `Image` take a function,
+  a signal or a memo of their source (`SVGValue`, `ImageValue`) and
+  follow it; with a `ContentTransition` the old icon shrinks away and
+  fades as the new one grows in, as SwiftUI's replace symbol effect, and
+  an image cross-fades. With less motion, both only fade.
+
+Engine changes: `nodeExt.content` is a `contentNode` interface, whose
+only implementation, `*contentMotion`, apps without a
+`ContentTransition` do not link; `motionEngine` lost `content` and
+`paint` (a text's painter asks the node's `contentNode`, an Icon's or
+Image's draw function the hooks its `ContentTransition` set on the
+widget, `contentSource`); `RichText`'s spans tell a morphing
+`contentNode` of their text before they change; `Painter.Icon` honors
+the pose's transform (`p.xf`), which before 1.0's port of poses it
+ignored.
+
+API changes from before 1.0: `ContentTransition.Animation` is an
+`Animation`, not a `*Animation`; `Down` is gone, a `Numeric` roll going
+down as the number shrinks by itself; `Image[V ImageValue]` and
+`Icon[V SVGValue]` take a `*Bitmap` or an `*SVG` as before, or a
+function, signal or memo of one, but no longer a value typed
+`ImageSource` (`func() ImageSource { return src }` gives one); an Image
+following a source takes its picture's size, as it changes, unless its
+style sizes it; a Match's morph does not fade the text in with `Fly`;
+there is no `linkMorph` (1.0 keeps no global table of texts to race on,
+so pre-1.0's TestMorphLinksAcrossTesters has nothing to test).
+
+Left, and why: a text's shadows and strokes (`TextShadow`,
+`TextStroke`) cross-fade, the old text's and the new's, rather than
+moving with each glyph as before 1.0: 1.0 paints them a layout at a
+time (`glyphEffects`), and moving them with the glyphs would need that
+painter to take each glyph's transform, for texts that morph with
+shadows, which no example has; the lines and highlights of a rich text
+going are painted from its spans as they were when the morph began
+(cloned), not followed if they change again mid-morph; `ScaleContent`
+with a Match's morph is not treated apart, the morphing glyphs scaled
+with the box, as before 1.0.
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,958,658
+→ 8,958,578 bytes (−80: `motionEngine` lost two methods); examples/hello
+9,902,786, unchanged. An app showing only icons and images of its own,
+as examples/launcher, links the path that follows a changing source,
+since a generic constructor's shape cannot drop its other cases
+(10,094,562 → 10,094,786, +224); it is bound with `reactive.NewEffect`
+rather than `bindValue`, whose instances of reactive's generic types for
+`ImageSource` and `*SVG` cost 18 KB. The gallery, which morphs and
+changes icons, grew 67,904 bytes.
+
 ## Phones, ui/mobile, ui/video and ui/shader
 
 Ported. **Phones** (ui/touch.go, linked only on ios, android and js by
@@ -1624,10 +1691,7 @@ To port, in waves:
    controls, forms, dates, colors and outlines).
    **Overlays**: ported (the section on accessibility, menus and the
    bases).
-2. **Motion, what is left**: `Morph` and content transitions of icons
-   and images (an `Icon`'s or `Image`'s source is fixed in 1.0: a change
-   rebuilds it, which `Enter` and `Exit` animate);
-   a posed subtree paints anew in each frame it moves rather than
+2. **Motion, what is left**: a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**: ported
    (phones' system stack and swipe back, below). **Drawing**, what is left: effect layers
    in steps of size, a cached subtree drawn at its pose's scale, and

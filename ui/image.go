@@ -231,37 +231,185 @@ func (s *SVG) imageSize() (float32, float32)    { return s.w, s.h }
 
 // imageState is what an Image element shows.
 type imageState struct {
+	e    *engine
+	el   Element
+	id   nodeID
 	src  ImageSource
 	fit  Fit
 	gray bool
+	// sized says the element has its picture's size as its own.
+	sized bool
+	// changed and paint are its ContentTransition's, nil without one:
+	// changed starts it as the source changes from old, and paint paints
+	// it in r, while it moves.
+	changed func(old ImageSource)
+	paint   func(p *Painter, r Rect) bool
+}
+
+func (st *imageState) contentTransition(cm *contentMotion) {
+	e, id := st.e, st.id
+	st.changed = func(old ImageSource) { cm.changePicture(e, id, old) }
+	st.paint = func(p *Painter, r Rect) bool {
+		_, v, ok := e.contentMoving(id)
+		if ok {
+			cm.paintImage(p, v, st.src, r, st.fit)
+		}
+		return ok
+	}
+}
+
+// ImageValue is what Image takes: a *Bitmap or an *SVG, or a function,
+// signal or memo giving an ImageSource, which it follows.
+type ImageValue interface {
+	*Bitmap | *SVG | func() ImageSource | *Signal[ImageSource] | *Memo[ImageSource]
 }
 
 // Image returns an element showing a bitmap or an SVG in its own colors,
 // at its own size in DIPs unless its style sizes it, fitted as Fit says
-// (Contain by default). src may be a signal of one, which it follows.
-func Image(src ImageSource) *ImageElement {
+// (Contain by default).
+//
+// Given a function, signal or memo of its source, it follows it, at the
+// size of the picture it shows unless its style sizes it, and a
+// ContentTransition fades from one picture to the next:
+//
+//	ui.Image(func() ui.ImageSource { return photos[shown.Get()] }).ContentTransition(ui.ContentTransition{})
+func Image[V ImageValue](src V) *ImageElement {
+	switch x := any(src).(type) {
+	case *Bitmap:
+		return bitmapImage(x)
+	case *SVG:
+		return svgImage(x)
+	}
+	return boundImage(any(src))
+}
+
+// bitmapImage, svgImage and boundImage are Image of a bitmap, of an SVG
+// and of a function, signal or memo: apart, so that apps that show only
+// pictures of their own do not link following them.
+func bitmapImage(b *Bitmap) *ImageElement {
+	st := newImage()
+	if b != nil {
+		st.src = b
+	}
+	return st.made()
+}
+
+func svgImage(s *SVG) *ImageElement {
+	st := newImage()
+	if s != nil {
+		st.src = s
+	}
+	return st.made()
+}
+
+func boundImage(src any) *ImageElement {
+	st := newImage()
+	var get func() ImageSource
+	switch x := src.(type) {
+	case func() ImageSource:
+		get = x
+	case interface{ Get() ImageSource }:
+		get = x.Get
+	}
+	follow(func() { src := get(); untracked(func() { st.set(src) }) })
+	return st.made()
+}
+
+// newImage makes an Image's element, which made finishes once it has its
+// source: apart from Image, so that each type it takes does not make a
+// copy of them.
+func newImage() *imageState {
 	c := here()
 	el := c.add(kindBox).Role(RoleImage)
-	e := c.e
-	id := el.id
-	st := &imageState{src: src}
-	e.x(id).widget = st
-	w, h := float32(0), float32(0)
-	if src != nil {
-		w, h = src.imageSize()
-	}
-	el.baseStyle(Style{Width: style.Length(max(w, 0.01)), Height: style.Length(max(h, 0.01))})
+	st := &imageState{e: c.e, el: el, id: el.id}
+	c.e.x(el.id).widget = st
+	return st
+}
+
+func (st *imageState) made() *ImageElement {
+	e, el, id := st.e, st.el, st.id
+	// Its picture's size is the element's.
+	el.baseStyle(imageSize(st.src))
+	st.sized = true
+	st.view(st.src)
 	el.Draw(func(p *Painter, r Rect) {
 		// The style's corners round the picture, where it shows.
 		p.imageRadii, p.imageGray = e.style(id).radii(), st.gray
-		p.Image(st.src, r, st.fit)
+		if st.paint == nil || !st.paint(p, r) {
+			p.Image(st.src, r, st.fit)
+		}
 		p.imageRadii, p.imageGray = [4]float32{}, false
 	})
-	if b, ok := src.(*Bitmap); ok && b != nil {
-		// Bitmap.Update paints it again.
-		b.views = append(b.views, el)
-	}
 	return &ImageElement{Element: el, st: st}
+}
+
+// set shows src, which a function, signal or memo gave.
+func (st *imageState) set(src ImageSource) {
+	if b, ok := src.(*Bitmap); ok && b == nil {
+		src = nil
+	} else if s, ok := src.(*SVG); ok && s == nil {
+		src = nil
+	}
+	if src == st.src {
+		return
+	}
+	old := st.src
+	e := st.e
+	if st.changed != nil {
+		st.changed(old)
+	}
+	st.src = src
+	st.view(src)
+	if st.sized && sizeOf(old) != sizeOf(src) {
+		st.resize(src)
+	}
+	e.mark(st.id, dirtyPaint)
+}
+
+// imageSize returns the style of an Image showing src: its size.
+func imageSize(src ImageSource) Style {
+	s := sizeOf(src)
+	return Style{Width: style.Length(max(s[0], 0.01)), Height: style.Length(max(s[1], 0.01))}
+}
+
+// resize has the element take the size of src, as its own: but where
+// its style sizes it.
+func (st *imageState) resize(src ImageSource) {
+	e, id := st.e, st.id
+	n := e.n(id)
+	was, base := *e.styles.get(n.base), imageSize(src)
+	b := was
+	b.Width, b.Height = base.Width, base.Height
+	n.base = e.styles.intern(b)
+	cur := *e.styles.get(n.style)
+	if cur.Width == was.Width {
+		cur.Width = b.Width
+	}
+	if cur.Height == was.Height {
+		cur.Height = b.Height
+	}
+	e.setStyle(id, e.styles.intern(cur))
+}
+
+// view has Bitmap.Update paint the image again, while it shows src.
+func (st *imageState) view(src ImageSource) {
+	if b, ok := src.(*Bitmap); ok && b != nil {
+		for _, v := range b.views {
+			if v == st.el {
+				return
+			}
+		}
+		b.views = append(b.views, st.el)
+	}
+}
+
+// sizeOf returns the size of src, none for nil.
+func sizeOf(src ImageSource) [2]float32 {
+	if src == nil {
+		return [2]float32{}
+	}
+	w, h := src.imageSize()
+	return [2]float32{w, h}
 }
 
 // ImageElement is an Image.
@@ -288,30 +436,115 @@ func (i *ImageElement) Grayscale[V BoolValue](v V) *ImageElement {
 	return i
 }
 
+// SVGValue is what Icon takes: an *SVG, or a function, signal or memo
+// giving one, which it follows.
+type SVGValue interface {
+	*SVG | func() *SVG | *Signal[*SVG] | *Memo[*SVG]
+}
+
 // Icon returns an element showing an SVG's shapes in the color of the
 // text, which it inherits as text does, whatever colors the SVG has. It is
 // as high as the font size, keeping the SVG's aspect ratio, unless its
 // style sizes it.
-func Icon(s *SVG) Element {
+//
+// Given a function, signal or memo of its SVG, it follows it; a
+// ContentTransition has the old icon shrink away as the new one grows
+// in, as SwiftUI's replace symbol effect:
+//
+//	ui.Icon(func() *ui.SVG {
+//		if playing.Get() {
+//			return pauseIcon
+//		}
+//		return playIcon
+//	}).ContentTransition(ui.ContentTransition{})
+func Icon[V SVGValue](v V) Element {
+	if s, ok := any(v).(*SVG); ok {
+		st := newIcon()
+		st.s = s
+		return st.el
+	}
+	return boundIcon(any(v))
+}
+
+// boundIcon is Icon of a function, signal or memo, apart as boundImage.
+func boundIcon(v any) Element {
+	st := newIcon()
+	var get func() *SVG
+	switch x := v.(type) {
+	case func() *SVG:
+		get = x
+	case interface{ Get() *SVG }:
+		get = x.Get
+	}
+	follow(func() { s := get(); untracked(func() { st.set(s) }) })
+	return st.el
+}
+
+// newIcon makes an Icon's element, apart from Icon as newImage.
+func newIcon() *iconState {
 	c := here()
 	el := c.add(kindBox)
-	e := c.e
-	id := el.id
-	e.x(id).widget = iconSize{e, id, s}
+	e, id := c.e, el.id
+	st := &iconState{e: e, el: el, id: id}
+	e.x(id).widget = st
 	el.baseStyle(Style{AlignSelf: style.Center})
-	el.Draw(func(p *Painter, r Rect) { p.Icon(s, r, e.textStyleOf(id).color) })
-	return el
+	el.Draw(func(p *Painter, r Rect) {
+		c := e.textStyleOf(id).color
+		if st.paint == nil || !st.paint(p, r, c) {
+			p.Icon(st.s, r, c)
+		}
+	})
+	return st
 }
 
-// iconSize sizes an Icon: as high as its font size, which its style may
-// set, keeping the SVG's aspect ratio.
-type iconSize struct {
+// iconState is an Icon's SVG, which sizes it: as high as its font size,
+// which its style may set, keeping the SVG's aspect ratio.
+type iconState struct {
 	e  *engine
+	el Element
 	id nodeID
 	s  *SVG
+	// changed and paint are its ContentTransition's, as an Image's.
+	changed func(old *SVG)
+	paint   func(p *Painter, r Rect, c style.Color) bool
 }
 
-func (z iconSize) measureContent(maxW, maxH float32) (float32, float32) {
+func (st *iconState) contentTransition(cm *contentMotion) {
+	e, id := st.e, st.id
+	st.changed = func(old *SVG) {
+		var o ImageSource
+		if old != nil {
+			o = old
+		}
+		cm.changePicture(e, id, o)
+	}
+	st.paint = func(p *Painter, r Rect, c style.Color) bool {
+		_, v, ok := e.contentMoving(id)
+		if ok {
+			cm.paintIcon(p, v, st.s, r, c)
+		}
+		return ok
+	}
+}
+
+// set shows s, which a function, signal or memo gave.
+func (st *iconState) set(s *SVG) {
+	if s == st.s {
+		return
+	}
+	old, e := st.s, st.e
+	if st.changed != nil {
+		st.changed(old)
+	}
+	st.s = s
+	if old == nil || s == nil || old.w*s.h != s.w*old.h {
+		e.mark(st.id, dirtyLayout|dirtyPaint)
+	} else {
+		e.mark(st.id, dirtyPaint)
+	}
+}
+
+func (z *iconState) measureContent(maxW, maxH float32) (float32, float32) {
 	size := z.e.theme.FontSize
 	if st := z.e.textStyleOf(z.id); st.ts.Size > 0 {
 		size = st.ts.Size
@@ -449,7 +682,7 @@ func (p *Painter) Icon(s *SVG, r Rect, c style.Color) {
 	start := int32(len(p.s.Glyphs))
 	c = c.Alpha(p.opacity)
 	p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{X: d.X, Y: d.Y, W: float32(gi.W), H: float32(gi.H), U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: sceneColor(c)})
-	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1})
+	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1, Transform: p.xf})
 }
 
 // ImageRegion paints the part src of a bitmap, in its pixels, stretched

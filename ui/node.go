@@ -137,8 +137,8 @@ type nodeExt struct {
 	// not OnClick: a row of a collection, taking clicks with OnPointer,
 	// is chosen as a click chooses it.
 	accessPress func()
-	draw      func(p *Painter, r Rect)
-	drawOver  func(p *Painter, r Rect)
+	draw        func(p *Painter, r Rect)
+	drawOver    func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
 	// it scrolls.
 	scrollX, scrollY   float32
@@ -197,8 +197,8 @@ type nodeExt struct {
 	// motion is what the node's transitions show while they move
 	// (transition.go).
 	motion *motionState
-	// content is a text's ContentTransition (content.go).
-	content *contentMotion
+	// content is the element's ContentTransition (content.go).
+	content contentNode
 	// onTabIn runs as Tab or Shift+Tab (back) moves the focus to the
 	// node, as a web view's page then takes the keyboard; accessIn adds
 	// the nodes assistive technology finds in it beyond its children, as

@@ -147,6 +147,19 @@ func bindValue[T comparable](v any, set func(T)) {
 	}
 }
 
+// follow runs fn now and whenever what it reads changes, for as long as
+// the component making it lasts: a binding of a value given as a
+// function, a signal or a memo, as bindValue makes, without an instance
+// of reactive's generic types for the value's type, which every app
+// calling a generic constructor with a constant would link (Image, Icon).
+// fn reads the value tracked, and sets it untracked.
+func follow(fn func()) { reactive.NewEffect(fn) }
+
+// untracked runs fn without tracking what it reads.
+func untracked(fn func()) {
+	reactive.Untrack(func() struct{} { fn(); return struct{}{} })
+}
+
 // bindString binds a StringValue.
 func bindString[V StringValue](v V, set func(string)) {
 	switch x := any(v).(type) {
