@@ -242,7 +242,7 @@ From `c := ui.Current()`:
 
 `AutoFocus`, `FocusOptions{PreventScroll}`, `TabStop(false)`,
 `FocusGroup`, `FocusBind`, `FocusLeft`, `FocusTakesText`, `PassThrough`,
-`IgnoreInput`, `HitTest`, `PressedInside`, `PressedPointer` / pen pressure
+`HitTest`, `PressedInside`, `PressedPointer` / pen pressure
 on `PointerEvent`, `Context.KeyDown`/`KeysDown`, `ObserveInput`,
 `ShortcutRepeated`, and async `OpenURLThen`/`WriteClipboardThen` callbacks
 are not yet in 1.0.

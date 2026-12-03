@@ -238,7 +238,3 @@ until the user interacts with the page.
 
 Videos are decorations ignored by assistive technology unless `Label`
 names them, as images are.
-
-## Not yet in 1.0
-
-- `Bitmap.UpdateYUV` for custom Y′CbCr streams.

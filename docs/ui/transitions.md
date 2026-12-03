@@ -201,4 +201,5 @@ that should not show as motion, as restoring a window's state.
 ## Not yet in 1.0
 
 - Separate `Width`/`Height` flags (use `Size`) and `ContentTransition.Morph`.
-- Imperative `AnimateTo`, `Transitioning()`, keyframes and timelines.
+- `Transitioning()` (animated values, keyframes and timelines are in
+  [Motion](motion.md)).

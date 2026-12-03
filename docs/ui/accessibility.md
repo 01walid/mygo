@@ -118,6 +118,15 @@ Elements report their interactive states automatically:
 - `Lang(tag)` sets the language of the texts inside an element, a BCP 47
   tag, in which the text stack draws them, as the Han characters of
   Japanese apart from Chinese.
+- `LabelledBy(label)` names an element by another one, as a form's label
+  beside its input; `Description(text)` and `DescribedBy(desc)` tell more
+  than the name, as help text read after it.
+- `Invalid(v)` says what was typed is not valid, and `ErrorMessage(msg)`
+  names the element saying why.
+- `ActiveDescendant(child)` names the option a field highlights while it
+  keeps the focus, as a combobox's (`ComboboxBase` sets it).
+- `Sort(dir)` tells the order a table's rows are sorted in by the column
+  whose header the element is.
 
 ```go
 ui.Button("Delete").OnClick(remove).IgnoreInput(func() bool { return !hovered.Get() })
@@ -130,6 +139,11 @@ ui.Text("直").Lang("ja")
 `Context.Announce` asks screen readers to read a text out once, after what
 they are reading: news the focus does not bring, as a task done. Toasts
 announce their title and description so.
+
+Elements with the roles of live regions are read out as they change:
+what a `RoleLog` gains and a `RoleStatus`'s text after what screen
+readers are reading, a `RoleAlert`'s at once. `Tester.Alerts` returns
+what alerts read out.
 
 ```go
 ui.Button("Export").OnClick(func() {
@@ -179,12 +193,9 @@ announced.
 
 ## Not yet in 1.0
 
-These accessibility APIs from pre-1.0 are not yet in 1.0: `LabelledBy`,
-`DescribedBy`, `Description`, `Error`, `Invalid`, `ErrorMessage`,
-`Expanded`, `Value`, `Range`, `Step`, `Level`, `ActiveDescendant`,
-`Busy`, `Current`, `AutoComplete`, `RoleDescription`, `HasPopup`,
-`Sort`, `Orientation`, `KeyShortcuts`, `Multiselectable`, `ReadOnly`,
-`Multiline`, `RowCount`, `ColumnCount`, `RowIndex`, `ColumnIndex`,
-live regions that read out what changes in them (`RoleLog`, `RoleAlert`
-and `RoleStatus` are roles alone; announce with `Context.Announce`), and
+These accessibility methods of elements from pre-1.0 are not yet in
+1.0: `Error`, `Expanded`, `Value`, `Range`, `Step`, `Level`, `Busy`,
+`Current`, `RoleDescription`, `HasPopup`, `Orientation`, `KeyShortcuts`,
+`Multiselectable`, `ReadOnly`, `Multiline`, `RowCount`, `ColumnCount`,
+`RowIndex` and `ColumnIndex` (set them in `Element.Access`), and
 `RoleNone`.

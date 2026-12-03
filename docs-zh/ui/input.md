@@ -173,4 +173,4 @@ ui.Column().
 
 ## 1.0 尚未提供
 
-`AutoFocus`、`FocusOptions{PreventScroll}`、`TabStop(false)`、`FocusGroup`、`FocusBind`、`FocusLeft`、`FocusTakesText`、`PassThrough`、`IgnoreInput`、`HitTest`、`PressedInside`、`PointerEvent` 上的 `PressedPointer` / 笔压，`Context.KeyDown`/`KeysDown`、`ObserveInput`、`ShortcutRepeated`，以及异步的 `OpenURLThen`/`WriteClipboardThen` 回调在 1.0 中尚未提供。
+`AutoFocus`、`FocusOptions{PreventScroll}`、`TabStop(false)`、`FocusGroup`、`FocusBind`、`FocusLeft`、`FocusTakesText`、`PassThrough`、`HitTest`、`PressedInside`、`PointerEvent` 上的 `PressedPointer` / 笔压，`Context.KeyDown`/`KeysDown`、`ObserveInput`、`ShortcutRepeated`，以及异步的 `OpenURLThen`/`WriteClipboardThen` 回调在 1.0 中尚未提供。

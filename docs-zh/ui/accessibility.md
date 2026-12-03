@@ -64,6 +64,10 @@ ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
 - `PositionInSet(pos, size)` 给出元素在整个集合中的位置，用于只创建可见条目的列表（“第 12 项，共 50 项”）。
 - `Controls(target)` 指明元素所控制的元素，例如展开按钮所控制的区域；屏幕阅读器会提示用户跳转过去。
 - `Lang(tag)` 设置元素内部文本的语言，是一个 BCP 47 标签，文本栈会按这种语言绘制文本，例如把日语的汉字与中文区分开。
+- `LabelledBy(label)` 用另一个元素为元素命名，例如表单中输入框旁的标签；`Description(text)` 和 `DescribedBy(desc)` 给出名称之外的说明，例如名称之后读出的帮助文本。
+- `Invalid(v)` 表示输入的内容无效，`ErrorMessage(msg)` 指向说明原因的元素。
+- `ActiveDescendant(child)` 指出字段保持焦点时高亮的选项，例如组合框的选项（`ComboboxBase` 会自己设置）。
+- `Sort(dir)` 说明表格的行按该元素作为表头的那一列以什么顺序排序。
 
 ```go
 ui.Button("Delete").OnClick(remove).IgnoreInput(func() bool { return !hovered.Get() })
@@ -74,6 +78,8 @@ ui.Text("直").Lang("ja")
 ## 播报
 
 `Context.Announce` 请求屏幕阅读器在读完当前内容后，把一段文本朗读一次：用于焦点不会带来的消息，例如任务完成。Toast 就是这样播报它的标题和描述的。
+
+具有实时区域角色的元素会在变化时被读出：`RoleLog` 新增的内容和 `RoleStatus` 的文本在屏幕阅读器读完当前内容后读出，`RoleAlert` 的文本则立即读出。`Tester.Alerts` 返回警告读出的内容。
 
 ```go
 ui.Button("Export").OnClick(func() {
@@ -113,4 +119,4 @@ for _, n := range tree.Nodes {
 
 ## 1.0 尚未提供
 
-1.0 之前的以下辅助功能 API 在 1.0 中尚未提供：`LabelledBy`、`DescribedBy`、`Description`、`Error`、`Invalid`、`ErrorMessage`、`Expanded`、`Value`、`Range`、`Step`、`Level`、`ActiveDescendant`、`Busy`、`Current`、`AutoComplete`、`RoleDescription`、`HasPopup`、`Sort`、`Orientation`、`KeyShortcuts`、`Multiselectable`、`ReadOnly`、`Multiline`、`RowCount`、`ColumnCount`、`RowIndex`、`ColumnIndex`，朗读其中变化内容的实时区域（`RoleLog`、`RoleAlert` 和 `RoleStatus` 只是角色；请用 `Context.Announce` 播报），以及 `RoleNone`。
+1.0 之前元素的以下辅助功能方法在 1.0 中尚未提供：`Error`、`Expanded`、`Value`、`Range`、`Step`、`Level`、`Busy`、`Current`、`RoleDescription`、`HasPopup`、`Orientation`、`KeyShortcuts`、`Multiselectable`、`ReadOnly`、`Multiline`、`RowCount`、`ColumnCount`、`RowIndex` 和 `ColumnIndex`（请在 `Element.Access` 中设置），以及 `RoleNone`。

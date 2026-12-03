@@ -144,4 +144,4 @@ ui.Textf("%d", count).
 ## 1.0 尚未提供
 
 - 单独的 `Width`/`Height` 标志（请使用 `Size`）和 `ContentTransition.Morph`。
-- 命令式的 `AnimateTo`、`Transitioning()`、关键帧和时间线。
+- `Transitioning()`（动画值、关键帧和时间线见[动效](motion.md)）。

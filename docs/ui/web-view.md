@@ -111,7 +111,9 @@ A web view has no intrinsic size. `ui.WebView` sets a base style of
 border and padding, which paint around it), clipped to the element's
 `Radius` and to any ancestor scroll containers or clips. A web view
 scrolled out of view hides. `Style.Opacity` fades the page with the
-element.
+element. In a panel posed or scaled with `Style.Pose`, as a popover
+growing in, the page is laid out at its size and shown scaled with the
+panel.
 
 ```go
 ui.WebView(preview).Style(ui.Style{
@@ -273,5 +275,4 @@ Because the page is composited by the OS rather than painted by MyGo:
 
 ## Not yet in 1.0
 
-- Compositor-scaled web views under `Style.Pose` scale transforms.
 - `Tester.WebViewAt`.

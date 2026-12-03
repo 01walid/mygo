@@ -285,8 +285,8 @@ A window not taking the keyboard draws the accent in
 
 ## Not yet in 1.0
 
-Per-side and dashed borders, mask images other than gradients, a `Blur`
-in styles (`Enter`), transitions of `Corners`, `Shadows` and `ClipInset`,
+Per-side and dashed borders, mask images other than gradients,
+transitions of `Corners`, `Shadows` and `ClipInset`,
 per-subtree `ui.Themed`, and theme helpers (`Spacing`, `Space`, `Rem`,
 `ScrollbarStyle`, `Inverse`, `FocusRingWidth`, `FocusRingOffset`) are not
 yet in 1.0.

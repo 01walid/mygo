@@ -187,4 +187,4 @@ ui.Effect(func() {
 
 ## 1.0 尚未提供
 
-单边边框和虚线边框、渐变以外的遮罩图像、样式中的 `Blur`（`Enter`）、`Corners`、`Shadows` 和 `ClipInset` 的过渡、按子树设置的 `ui.Themed`，以及主题辅助函数（`Spacing`、`Space`、`Rem`、`ScrollbarStyle`、`Inverse`、`FocusRingWidth`、`FocusRingOffset`）尚未进入 1.0。
+单边边框和虚线边框、渐变以外的遮罩图像、`Corners`、`Shadows` 和 `ClipInset` 的过渡、按子树设置的 `ui.Themed`，以及主题辅助函数（`Spacing`、`Space`、`Rem`、`ScrollbarStyle`、`Inverse`、`FocusRingWidth`、`FocusRingOffset`）尚未进入 1.0。

@@ -77,5 +77,4 @@ p.Text(layout, originX, originY, p.Theme().Text)
 
 ## 1.0 尚未提供
 
-- 无样式的 `TextInputBase` / `TextAreaBase`（`TextInput`、`TextArea`、`TextInputBuffer` 和 `TextAreaBuffer` 本身就是系统输入法的客户端；见[文本输入](text-input.md)）。
 - `ShapeRichText` / `ShapeRichTextWith` / `TextShape`（两端对齐的段落、首行缩进、内嵌对象），以及视觉光标亲和性辅助函数（`TextCaretPosition`、`MoveCaret`、`SelectionRanges`）。
