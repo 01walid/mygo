@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/internal/gridlayout"
 	"runtime"
 	"strings"
 	"time"
@@ -64,6 +65,10 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
+	// linesBuf is the stack of the lines of the children being laid out
+	// (Wrap), grid what grids lay out with, made by the first.
+	linesBuf []flexLine
+	grid     *gridState
 	// windowing is the virtual container placing its rows, 0 for none.
 	windowing nodeID
 	// placeShown has the Placers that place what shows of their elements
@@ -227,9 +232,11 @@ type engine struct {
 	// are on (inspector.go): nil elsewhere, and in builds without it
 	// (mygo_noinspector), which link none of it. dock is the width its
 	// panel takes at the window's right, which the view is laid out
-	// beside.
-	insp devTools
-	dock float32
+	// beside, dockH the height it takes at the bottom of a phone, which
+	// the view is laid out above.
+	insp  devTools
+	dock  float32
+	dockH float32
 
 	access   bool
 	asked    bool
@@ -499,6 +506,11 @@ type devTools interface {
 	styled(id nodeID, s uint32) uint32
 	// forced returns the states the inspector forces on the element.
 	forced(id nodeID) uint8
+	// gridTracks tells where grid id's tracks went, from its content box
+	// at (x0, y0), for its layout overlay.
+	gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result)
+	// made notes where the app makes element id, for the Styles tab.
+	made(id nodeID)
 }
 
 // setTheme changes the theme the window shows: t, or in a window not
@@ -671,6 +683,9 @@ func (c *Context) add(k kind) Element {
 	e := c.e
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
+	if inspectorBuilt && e.insp != nil {
+		e.insp.made(id)
+	}
 	return Element{c: c, id: id, gen: e.n(id).gen}
 }
 

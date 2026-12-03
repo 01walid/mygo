@@ -55,6 +55,20 @@ func (t *Tester) OpenedURLs() []string { return t.h.opened }
 // openURL notes a URL a link opened.
 func (h *testHost) openURL(url string) { h.opened = append(h.opened, url) }
 
+// openFile notes the URL of a file opened in the system's application
+// for it, as the inspector opens an element's source without an editor,
+// and fails as FailOpenURL says.
+func (h *testHost) openFile(url string, done func(error)) {
+	h.opened = append(h.opened, url)
+	if done != nil {
+		done(h.openErr)
+	}
+}
+
+// FailOpenURL makes opening a file in the system's application fail
+// with err from now on, nil for none.
+func (t *Tester) FailOpenURL(err error) { t.h.openErr = err }
+
 // SetLocale sets the language of the window's interface, as a BCP 47 tag
 // (Context.Locale), which text naming no language of its own is shaped
 // in, as a window does when the system's changes. The text system is the

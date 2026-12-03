@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 
+	"github.com/egoist/mygo/internal/gridlayout"
 	"github.com/egoist/mygo/style"
 )
 
@@ -30,12 +31,13 @@ rounds:
 		root := e.n(e.root)
 		switch {
 		case layoutDirty(root):
-			w := e.width
+			w, h := e.width, e.height
 			if inspectorBuilt {
-				// Beside the inspector's panel.
+				// Beside the inspector's panel, or above it.
 				w -= e.dock
+				h -= e.dockH
 			}
-			e.arrange(e.root, w, e.height)
+			e.arrange(e.root, w, h)
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.
@@ -292,7 +294,24 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 	if sy {
 		ih = inf
 	}
-	var main, cross, shrinkable, gaps float32
+	if s.isGrid() && gridlayout.Layout != nil {
+		// Its rows as high as their content asks, unless its height is
+		// set: they share the room only as it is laid out.
+		if _, set := s.Height.Resolve(ih); !set {
+			ih = inf
+		}
+		return e.layoutGrid(id, iw, ih, false)
+	}
+	gap, lineGap := s.flexGaps(row)
+	mainSize := ih
+	if row {
+		mainSize = iw
+	}
+	wrap := s.Wrap && mainSize < inf
+	// Lines: along, as long as the longest; across, their heights and
+	// the gaps between them. A child collapsing takes part of its room
+	// and of the gap before it.
+	var main, cross, lineMain, lineCross, shrinkable float32
 	count := 0
 	start := len(e.kidsBuf)
 	defer func() { e.kidsBuf = e.kidsBuf[:start] }()
@@ -303,28 +322,33 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		}
 		cw, ch := e.measure(c, iw, ih)
 		f := e.collapsed(c)
+		m, x := ch, cw
 		if row {
-			main += cw * f
-			cross = max(cross, ch)
+			m, x = cw, ch
+		}
+		if count > 0 && wrap && lineMain+(gap+m)*f > mainSize+0.01 {
+			main, cross = max(main, lineMain), cross+lineCross+lineGap
+			lineMain, lineCross, count = 0, 0, 0
+		}
+		if count > 0 {
+			lineMain += gap * f
+		}
+		lineMain += m * f
+		lineCross = max(lineCross, x)
+		if row && !wrap {
 			if !cs.NoShrink {
 				shrinkable += cw
 			}
-			e.kidsBuf = append(e.kidsBuf, kid{id: c, main: cw, cross: ch, basis: cw})
-		} else {
-			main += ch * f
-			cross = max(cross, cw)
-		}
-		if count > 0 {
-			gaps += f
+			e.kidsBuf = append(e.kidsBuf, kid{id: c, main: cw, cross: ch, basis: cw, f: f})
 		}
 		count++
 	}
-	main += s.Gap * gaps
-	if over := main - iw; row && !sx && iw < inf && over > 0 && shrinkable > 0 {
+	main, cross = max(main, lineMain), cross+lineCross
+	if over := main - iw; row && !wrap && !sx && iw < inf && over > 0 && shrinkable > 0 {
 		// Wider than the room: the children shrink as arrange shrinks
 		// them, and a text wraps at its narrower width, taller.
-		main, cross = s.Gap*gaps, 0
-		for _, k := range e.kidsBuf[start:] {
+		main, cross = 0, 0
+		for i, k := range e.kidsBuf[start:] {
 			cs := e.style(k.id)
 			if !cs.NoShrink {
 				k.main = clampSize(max(k.main-over*k.basis/shrinkable, 0), cs.MinWidth, cs.MaxWidth, iw)
@@ -332,7 +356,10 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 					_, k.cross = e.measure(k.id, k.main, ih)
 				}
 			}
-			main += k.main * e.collapsed(k.id)
+			if i > 0 {
+				main += gap * k.f
+			}
+			main += k.main * k.f
 			cross = max(cross, k.cross)
 		}
 	}
@@ -340,6 +367,32 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		return main, cross
 	}
 	return cross, main
+}
+
+// isGrid reports whether the style lays its children out in a grid.
+func (s *Style) isGrid() bool { return s.Columns.Len() > 0 || s.Rows.Len() > 0 }
+
+// gaps returns the room between the children horizontally and
+// vertically.
+func (s *Style) gaps() (x, y float32) {
+	x, y = s.Gap, s.Gap
+	if s.GapX != 0 {
+		x = s.GapX
+	}
+	if s.GapY != 0 {
+		y = s.GapY
+	}
+	return x, y
+}
+
+// flexGaps returns the room between the children along the direction and
+// between lines.
+func (s *Style) flexGaps(row bool) (along, lines float32) {
+	x, y := s.gaps()
+	if row {
+		return x, y
+	}
+	return y, x
 }
 
 // arrange gives id the size w×h, and lays its children out in it.
@@ -381,181 +434,27 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
 	row := s.Direction == style.Horizontal
 	sx, sy := s.scrolls()
-	mainSize, crossSize := ih, iw
-	if row {
-		mainSize, crossSize = iw, ih
-	}
-	scrollMain := row && sx || !row && sy
-	scrollCross := row && sy || !row && sx
-
-	// The children's sizes along the direction, from what they measure.
-	// The children go on a stack the engine keeps, which the children's
-	// own arranging grows past them and gives back.
-	start := len(e.kidsBuf)
-	defer func() { e.kidsBuf = e.kidsBuf[:start] }()
-	var total, grow, shrinkable float32
-	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		cs := e.style(c)
-		if cs.Position == style.Absolute {
-			continue
-		}
-		mw, mh := iw, ih
-		if sx {
-			mw = inf
-		}
-		if sy {
-			mh = inf
-		}
-		cw, ch := e.measure(c, mw, mh)
-		k := kid{id: c, main: ch, cross: cw, f: 1}
-		if row {
-			k.main, k.cross = cw, ch
-		}
-		if f := e.collapsed(c); f < 1 {
-			// Collapsing: laid out at its size, taking part of its room.
-			k.f, k.full = f, k.main
-			k.main *= f
-		}
-		k.basis = k.main
-		total += k.main
-		grow += cs.Grow
-		if !cs.NoShrink {
-			shrinkable += k.main
-		}
-		e.kidsBuf = append(e.kidsBuf, k)
-	}
-	kids := e.kidsBuf[start:]
-	for i := 1; i < len(kids); i++ {
-		total += s.Gap * kids[i].f
-	}
-	free := mainSize - total
-	switch {
-	case free > 0 && grow > 0 && !scrollMain:
-		for i := range kids {
-			if g := e.style(kids[i].id).Grow; g > 0 {
-				kids[i].main += free * g / grow
-			}
-		}
-		free = 0
-	case free < 0 && shrinkable > 0 && !scrollMain:
-		over := -free
-		for i := range kids {
-			if !e.style(kids[i].id).NoShrink {
-				kids[i].main = max(kids[i].main-over*kids[i].basis/shrinkable, 0)
-			}
-		}
-		free = 0
-	}
-	// Across: stretched, or as measured at the size along.
-	var extentMain, extentCross float32
-	for i := range kids {
-		k := &kids[i]
-		cs := e.style(k.id)
-		align := cs.AlignSelf
-		if align == 0 {
-			align = s.Align
-		}
-		if align == 0 {
-			align = style.Stretch
-		}
-		_, fixedCross := cs.Height.Resolve(ih)
-		if row {
-			k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
-		} else {
-			k.main = clampSize(k.main, cs.MinHeight, cs.MaxHeight, ih)
-			_, fixedCross = cs.Width.Resolve(iw)
-		}
-		if k.main != k.basis {
-			// A text wraps anew at its new width, and so is taller.
-			if row {
-				_, k.cross = e.measure(k.id, k.main, ih)
-			} else if e.n(k.id).kind == kindText {
-				k.cross, _ = e.measure(k.id, iw, k.main)
-			}
-		}
-		if align == style.Stretch && !fixedCross && !scrollCross {
-			if row {
-				k.cross = clampSize(crossSize, cs.MinHeight, cs.MaxHeight, ih)
-			} else {
-				k.cross = clampSize(crossSize, cs.MinWidth, cs.MaxWidth, iw)
-			}
-		}
-		k.align = align
-		extentCross = max(extentCross, k.cross)
-	}
+	var extentW, extentH float32
 	// Right to left, the children's boxes mirror across the content box,
 	// or across what scrolls of it.
 	rtl := e.rtlAt(id)
 	span := iw
-	if rtl && sx {
+	if s.isGrid() && gridlayout.Layout != nil {
+		gw, gh := iw, ih
+		if sx {
+			gw = inf
+		}
+		if sy {
+			gh = inf
+		}
+		extentW, extentH = e.layoutGrid(id, gw, gh, true)
+	} else {
+		var em, ec float32
+		em, ec, span = e.arrangeFlex(id, s, row, sx, sy, rtl, l, t, iw, ih)
+		extentW, extentH = ec, em
 		if row {
-			var along float32
-			for i, k := range kids {
-				if i > 0 {
-					along += s.Gap * k.f
-				}
-				along += k.main
-			}
-			span = max(iw, along)
-		} else {
-			span = max(iw, extentCross)
+			extentW, extentH = em, ec
 		}
-	}
-	// Along: where the first goes, and the room between.
-	var pos, between float32
-	if free > 0 {
-		n := float32(len(kids))
-		switch s.Justify {
-		case style.Center:
-			pos = free / 2
-		case style.End:
-			pos = free
-		case style.SpaceBetween:
-			if len(kids) > 1 {
-				between = free / (n - 1)
-			}
-		case style.SpaceAround:
-			between = free / n
-			pos = between / 2
-		case style.SpaceEvenly:
-			between = free / (n + 1)
-			pos = between
-		}
-	}
-	for i, k := range kids {
-		if i > 0 {
-			pos += (s.Gap + between) * k.f
-		}
-		var off float32
-		switch k.align {
-		case style.Center:
-			off = (crossSize - k.cross) / 2
-		case style.End:
-			off = crossSize - k.cross
-		}
-		if scrollCross {
-			off = 0
-		}
-		var x, y, cw, ch float32
-		full := k.main
-		if k.f < 1 {
-			full = max(k.full, k.main)
-		}
-		if row {
-			x, y, cw, ch = l+pos, t+off, full, k.cross
-		} else {
-			x, y, cw, ch = l+off, t+pos, k.cross, full
-		}
-		if rtl {
-			x = 2*l + span - x - cw
-		}
-		e.place(k.id, x, y)
-		e.arrange(k.id, cw, ch)
-		if k.f < 1 {
-			e.collapseBox(k.id, row, k.main)
-		}
-		pos += k.main
-		extentMain = pos
 	}
 	// Out of the flow: placed from the edges.
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
@@ -591,11 +490,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	if sx || sy {
 		x := e.x(id)
 		was := x.contentW
-		if row {
-			x.contentW, x.contentH = extentMain+l+r, extentCross+t+b
-		} else {
-			x.contentW, x.contentH = extentCross+l+r, extentMain+t+b
-		}
+		x.contentW, x.contentH = extentW+l+r, extentH+t+b
 		switch {
 		case rtl && sx:
 			// Right to left, scrolling sideways starts at the right, and
@@ -612,6 +507,264 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 		e.clampScroll(id)
 	}
+}
+
+// flexLine is a line of the children of a flex container: those from a
+// to b in the engine's stack, across it cross DIPs from the first line's
+// start, size DIPs high.
+type flexLine struct {
+	a, b       int
+	at, size   float32
+	free, grow float32
+}
+
+// spread returns where the first of n things goes in room free, and the
+// room between them, as a places them.
+func spread(a style.Align, free float32, n int) (start, between float32) {
+	f := float32(n)
+	switch a {
+	case style.Center:
+		return free / 2, 0
+	case style.End:
+		return free, 0
+	case style.SpaceBetween:
+		if n > 1 {
+			return 0, free / (f - 1)
+		}
+	case style.SpaceAround:
+		return free / f / 2, free / f
+	case style.SpaceEvenly:
+		return free / (f + 1), free / (f + 1)
+	}
+	return 0, 0
+}
+
+// arrangeFlex lays the children of id out along its direction in its
+// content box of iw×ih from (l, t), on lines as many as Wrap needs, and
+// returns how far they reach along it and across it, and the width the
+// children mirror across right to left.
+func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, iw, ih float32) (extentMain, extentCross, span float32) {
+	mainSize, crossSize := ih, iw
+	if row {
+		mainSize, crossSize = iw, ih
+	}
+	scrollMain := row && sx || !row && sy
+	scrollCross := row && sy || !row && sx
+	gap, lineGap := s.flexGaps(row)
+	wrap := s.Wrap && !scrollMain
+
+	// The children's sizes along the direction, from what they measure.
+	// The children go on a stack the engine keeps, which the children's
+	// own arranging grows past them and gives back; their lines on
+	// another.
+	start, lstart := len(e.kidsBuf), len(e.linesBuf)
+	defer func() { e.kidsBuf, e.linesBuf = e.kidsBuf[:start], e.linesBuf[:lstart] }()
+	mw, mh := iw, ih
+	if sx {
+		mw = inf
+	}
+	if sy {
+		mh = inf
+	}
+	line := flexLine{a: start}
+	// gaps counts the gaps between the line's children, each the part
+	// of it the child after it takes as it collapses.
+	var total, grow, shrinkable, gaps float32
+	endLine := func(b int) {
+		total += gap * gaps
+		line.b = b
+		line.free, line.grow = mainSize-total, grow
+		if line.free < 0 && shrinkable > 0 && !scrollMain {
+			// Shrunk below their sizes, in proportion to them.
+			over := -line.free
+			for i := line.a; i < b; i++ {
+				k := &e.kidsBuf[i]
+				if !e.style(k.id).NoShrink {
+					k.main = max(k.main-over*k.basis/shrinkable, 0)
+				}
+			}
+			line.free = 0
+		}
+		e.linesBuf = append(e.linesBuf, line)
+		line = flexLine{a: b}
+		total, grow, shrinkable, gaps = 0, 0, 0, 0
+	}
+	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		cs := e.style(c)
+		if cs.Position == style.Absolute {
+			continue
+		}
+		cw, ch := e.measure(c, mw, mh)
+		k := kid{id: c, main: ch, cross: cw, f: 1}
+		if row {
+			k.main, k.cross = cw, ch
+		}
+		if f := e.collapsed(c); f < 1 {
+			// Collapsing: laid out at its size, taking part of its room.
+			k.f, k.full = f, k.main
+			k.main *= f
+		}
+		k.basis = k.main
+		n := len(e.kidsBuf)
+		if wrap && n > line.a && total+gap*(gaps+k.f)+k.main > mainSize+0.01 {
+			endLine(n)
+		}
+		if n > line.a {
+			gaps += k.f
+		}
+		total += k.main
+		grow += cs.Grow
+		if !cs.NoShrink {
+			shrinkable += k.main
+		}
+		e.kidsBuf = append(e.kidsBuf, k)
+	}
+	endLine(len(e.kidsBuf))
+	lines := e.linesBuf[lstart:]
+
+	// Along: grown into the room left. Across: as measured at the size
+	// along, a line as high as its highest child.
+	for li := range lines {
+		ln := &lines[li]
+		if ln.free > 0 && ln.grow > 0 && !scrollMain {
+			for i := ln.a; i < ln.b; i++ {
+				k := &e.kidsBuf[i]
+				if g := e.style(k.id).Grow; g > 0 {
+					k.main += ln.free * g / ln.grow
+				}
+			}
+			ln.free = 0
+		}
+		for i := ln.a; i < ln.b; i++ {
+			k := &e.kidsBuf[i]
+			cs := e.style(k.id)
+			align := cs.AlignSelf
+			if align == 0 {
+				align = s.Align
+			}
+			if align == 0 {
+				align = style.Stretch
+			}
+			if row {
+				k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
+			} else {
+				k.main = clampSize(k.main, cs.MinHeight, cs.MaxHeight, ih)
+			}
+			if k.main != k.basis {
+				// A text wraps anew at its new width, and so is taller.
+				if row {
+					_, k.cross = e.measure(k.id, k.main, mh)
+				} else if e.n(k.id).kind == kindText {
+					k.cross, _ = e.measure(k.id, mw, k.main)
+				}
+			}
+			k.align = align
+			ln.size = max(ln.size, k.cross)
+		}
+	}
+	tallest := lines[0].size
+	// The lines across, as AlignContent places them: a container that
+	// does not wrap is one line as high as itself.
+	if !wrap {
+		lines[0].size = crossSize
+	} else {
+		var used float32
+		for _, ln := range lines {
+			used += ln.size
+		}
+		used += lineGap * float32(len(lines)-1)
+		free := crossSize - used
+		var at, between float32
+		if free > 0 && crossSize < inf && !scrollCross {
+			at, between = spread(s.AlignContent, free, len(lines))
+			if s.AlignContent == style.Stretch {
+				for i := range lines {
+					lines[i].size += free / float32(len(lines))
+				}
+			}
+		}
+		for i := range lines {
+			lines[i].at = at
+			at += lines[i].size + lineGap + between
+		}
+	}
+	span = iw
+	if rtl && sx {
+		switch {
+		case row:
+			for _, ln := range lines {
+				var along float32
+				for i := ln.a; i < ln.b; i++ {
+					if i > ln.a {
+						along += gap * e.kidsBuf[i].f
+					}
+					along += e.kidsBuf[i].main
+				}
+				span = max(span, along)
+			}
+		case wrap:
+			last := lines[len(lines)-1]
+			span = max(span, last.at+last.size)
+		default:
+			span = max(span, tallest)
+		}
+	}
+	for _, ln := range lines {
+		lineCross := ln.size
+		// Along: where the first goes, and the room between.
+		var pos, between float32
+		if ln.free > 0 {
+			pos, between = spread(s.Justify, ln.free, ln.b-ln.a)
+		}
+		for i := ln.a; i < ln.b; i++ {
+			k := &e.kidsBuf[i]
+			if i > ln.a {
+				pos += (gap + between) * k.f
+			}
+			cs := e.style(k.id)
+			_, fixedCross := cs.Height.Resolve(ih)
+			if !row {
+				_, fixedCross = cs.Width.Resolve(iw)
+			}
+			if k.align == style.Stretch && !fixedCross && !scrollCross {
+				if row {
+					k.cross = clampSize(lineCross, cs.MinHeight, cs.MaxHeight, ih)
+				} else {
+					k.cross = clampSize(lineCross, cs.MinWidth, cs.MaxWidth, iw)
+				}
+			}
+			off := ln.at
+			switch {
+			case scrollCross:
+			case k.align == style.Center:
+				off += (lineCross - k.cross) / 2
+			case k.align == style.End:
+				off += lineCross - k.cross
+			}
+			var x, y, cw, ch float32
+			full := k.main
+			if k.f < 1 {
+				full = max(k.full, k.main)
+			}
+			if row {
+				x, y, cw, ch = l+pos, t+off, full, k.cross
+			} else {
+				x, y, cw, ch = l+off, t+pos, k.cross, full
+			}
+			if rtl {
+				x = 2*l + span - x - cw
+			}
+			e.place(k.id, x, y)
+			e.arrange(k.id, cw, ch)
+			if k.f < 1 {
+				e.collapseBox(k.id, row, k.main)
+			}
+			pos += k.main
+			extentCross = max(extentCross, off+k.cross)
+		}
+		extentMain = max(extentMain, pos)
+	}
+	return extentMain, extentCross, span
 }
 
 // kid is a child being laid out.

@@ -467,3 +467,38 @@ func TestTokenFieldWithoutQuery(t *testing.T) {
 
 // strings_ returns a signal holding a list of strings.
 func strings_(v []string) *Signal[[]string] { return NewSignalFunc(v, slices.Equal[[]string]) }
+
+// TestTokenFieldWraps: chips fill the field's lines and wrap onto more, the
+// input taking the room left on the last; adding a chip lays out the
+// field and that chip, not the others.
+func TestTokenFieldWraps(t *testing.T) {
+	tags := strings_([]string{"alpha", "beta"})
+	tt := NewTester(func() {
+		Column().Label("around").Style(Style{Align: style.Start}).Children(func() {
+			TokenField(tags, []string(nil)).Label("Tags").Style(Style{Width: 200})
+		})
+	}, 400, 300)
+	one := box(t, tt, "around")
+	tags.Set([]string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"})
+	tt.Frame()
+	more := box(t, tt, "around")
+	if more.H <= one.H+10 {
+		t.Fatalf("six chips in 200 DIPs: the field is %v, from %v with two", more, one)
+	}
+	zeta, _ := tt.Find("Remove zeta")
+	alpha, _ := tt.Find("Remove alpha")
+	if zeta.Y <= alpha.Y {
+		t.Errorf("the last chip is on the first line: %v, %v", zeta, alpha)
+	}
+	input, _ := tt.Find("Tags")
+	if input.Y+input.H > more.Y+more.H+0.5 {
+		t.Errorf("the input %v is outside its field %v", input, more)
+	}
+	before := tt.Stats()
+	tags.Set(append(slices.Clone(tags.Peek()), "eta"))
+	tt.Frame()
+	if d := diff(tt.Stats(), before); d.Shaped > 1 || d.Made > 6 {
+		t.Errorf("adding a chip: %+v", d)
+	}
+	tt.Untracked()
+}

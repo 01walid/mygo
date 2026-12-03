@@ -78,6 +78,17 @@ A list is one stop of Tab.
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
   selection while the list has the focus.
+- `DragSelect()` lets a drag over the rows choose them, with `SelectMany`:
+  those from the row pressed to the one under the pointer, besides the rows
+  chosen when Cmd (Ctrl on Linux and Windows) was held as it began. Held
+  near the list's top or bottom, or past them, the drag scrolls the list.
+  `list.DragSelecting()` reports whether one goes on, to put off work that
+  follows the choice until it ends.
+- A right-click opening a row's context menu (`r.Element().ContextMenu`)
+  chooses the row, alone, when several may be chosen and it is not among
+  them, for the menu to act on the rows chosen; `MenuKeepsSelection()`
+  leaves them as they are. Choosing one row (`Select` alone), a right-click
+  chooses nothing.
 
 Files chosen by ID and deleted:
 
@@ -116,19 +127,42 @@ inspect what is in view:
 - `list.Visible()` returns `(first, last)`, the half-open range `[first, last)`
   of rows shown in the last frame.
 
-To keep a chat scrolled to its latest message as replies arrive:
+## Following the end
+
+`FollowEnd()` starts the list at its end and keeps the end in view as rows
+come or grow while it shows it, as a chat or a log does. Scrolling away
+from the end stops following it, and scrolling back to it follows again.
+`FollowAnimation(a)` glides to the end as rows come instead of jumping
+there, as `a` says (`ui.Smooth`, a spring or a curve): a glide on its way
+goes on from where it is as more comes, the user scrolling stops it, and
+rows loading above (older messages) neither move the rows in view nor
+start one. Where the desktop asks for less motion the end shows at once.
+
+- `list.AtEnd()` reports whether the list showed its end in its last
+  frame; a binding reading it follows it.
+- `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
+  follows again.
 
 ```go
-var list *ui.ListElement[*Message, int]
-list = ui.List(messages, func(m *Message) int { return m.ID }, func(m *Message, _ ui.ListRow) {
-	messageView(m)
-})
+var list *ui.ListElement[Message, int]
+list = ui.List(messages, func(m Message) int { return m.ID }, messageRow).
+	FollowEnd().FollowAnimation(ui.Smooth)
 
-// When appending a message while already at the end:
-n := len(messages.Peek())
-if _, last := list.Visible(); last >= n-1 {
-	list.ScrollTo(n-1, s.End)
-}
+ui.Button("Jump to latest").Disabled(list.AtEnd).OnClick(list.ScrollToEnd)
+```
+
+## Section headers
+
+`Header(fn)` says which items head sections: the header of the section at
+the top of the list stays there while the rows of its section scroll under
+it, until the next header pushes it away, as the days of a chat or the
+letters of contacts. Give header rows a background, as they paint over
+the rows under them. Headers are not chosen: clicks pass them, and the
+keys move over them.
+
+```go
+ui.List(items, Item.Key, itemRow).
+	Header(func(it Item) bool { return it.IsDay })
 ```
 
 ## Moving rows
@@ -157,12 +191,10 @@ ui.List(tasks, Task.Key, taskRow).
 
 ## Not yet in MyGo 1.0
 
-The following list features from pre-1.0 are not yet in MyGo 1.0: automatic
-end-following (`FollowEnd`, `FollowAnimation`), sticky section headers
-(`Header`), horizontal row scrolling (`RowWidth`, `ScrollWith`), dragging rows
-out (`DragRows`, `DragLabel`), drag-to-select (`DragSelect`), scroll-end callbacks
-(`EndReached`, `NearEnd`), custom selection colors (`SelectionColor`), and
-right-click selection (`MenuKeepsSelection`).
+The following list features from pre-1.0 are not yet in MyGo 1.0: horizontal
+row scrolling (`RowWidth`, `ScrollWith`), dragging rows out (`DragRows`,
+`DragLabel`), scroll-end callbacks (`EndReached`, `NearEnd`), and custom
+selection colors (`SelectionColor`).
 
 ## Accessibility
 

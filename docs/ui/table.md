@@ -64,6 +64,58 @@ The table renders items in the order given: derive the sorted slice in a
 `ui.NewMemoFunc` that reads `order`, as shown above. Because rows are keyed,
 selection follows items as their order changes.
 
+To sort by several columns, pass a `*ui.Signal[[]ui.SortOrder]` to
+`SortBy(by)`, the first column first. A click sorts by a column alone, or
+reverses it; a Cmd-click (Finder's way) or a Shift-click (web grids') adds
+the column after the others, ascending, then reverses it, then takes it
+out. The headers number their arrows when several columns sort. With
+`Sort` set too, it holds the first of them.
+
+```go
+by := ui.NewSignalFunc([]ui.SortOrder{{Column: "Kind"}, {Column: "Name"}}, nil)
+sorted := ui.NewMemoFunc(func() []File {
+	out := slices.Clone(files.Get())
+	slices.SortStableFunc(out, func(a, b File) int {
+		for _, o := range by.Get() {
+			if d := compareBy(a, b, o.Column); d != 0 {
+				if o.Descending {
+					return -d
+				}
+				return d
+			}
+		}
+		return 0
+	})
+	return out
+}, nil)
+
+ui.Table(sorted, File.Key, cols, fileCell).SortBy(by)
+```
+
+For a table of your own, `Element.Sort(dir)` tells assistive technology
+how a column header's column sorts the rows: `ui.SortAscending`,
+`ui.SortDescending`, `ui.SortOther` or `ui.SortNone`.
+
+## Menus
+
+`HeaderMenu(fill)` gives the headers a context menu, which `fill(m, col)`
+fills as it opens; `CellMenu(fill)` gives the cells one, filled by
+`fill(m, item, col)`. A right-click on a row that is not chosen chooses it,
+alone, in a table choosing several rows (`SelectMany`), for the menu to act
+on the rows chosen, as Finder does; `MenuKeepsSelection()` leaves the rows
+chosen as they are. Choosing one row (`Select`), a right-click chooses
+nothing.
+
+```go
+ui.Table(files, File.Key, cols, fileCell).SelectMany(chosen).
+	HeaderMenu(func(m *ui.Menu, col int) {
+		m.Item("Hide " + cols[col].Title).OnClick(func() { hide(col) })
+	}).
+	CellMenu(func(m *ui.Menu, f File, col int) {
+		m.Item("Move to Trash").OnClick(func() { trash(chosen.PeekKeys()) })
+	})
+```
+
 ## Rows, selection, and scrolling
 
 Rows are `28` DIPs high by default. `RowHeight(h)` sets another fixed height,
@@ -81,9 +133,8 @@ or `0` to measure each row to its tallest cell.
 The following table features from pre-1.0 are not yet in MyGo 1.0: cell block
 selection (`CellSelect`, `CellsStyle`, `RowHeader`), dragging headers to
 reorder columns, persisting and restoring column layout (`Columns`), horizontal
-scrolling, `Fixed`, `Frozen`, and `VirtualColumns`, multi-column sorting
-(`SortBy`), `HeaderMenu`, `HeaderCell`, and `CellMenu`, `RoundRows`, sticky
-section headers, inline renaming (`EditableText`), and outlines in columns
+scrolling, `Fixed`, `Frozen`, and `VirtualColumns`, `HeaderCell`, `RoundRows`, sticky
+section headers, and outlines in columns
 (`OutlineTable`).
 
 ## Accessibility

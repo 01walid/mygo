@@ -62,22 +62,21 @@ func TestAutomationCLI(t *testing.T) {
 	must(nil, "wait", "--timeout", "0")
 	must([]string{
 		`@e1 [text] "Count: 0"`,
-		`@e2 [button] "Add"`,
-		`@e3 [textField] "Name"`,
+		`@e2 [button] "Add" key=add`,
+		`@e3 [textField] "Name" key=name`,
 	}, "snapshot")
 	if out := must(nil, "snapshot", "-i"); strings.Contains(out, "Count") || !strings.Contains(out, `@e2 [button] "Add"`) {
 		t.Errorf("snapshot -i:\n%s", out)
 	}
 
-	// Pressing by ref, as assistive technology does, and the counter's
-	// change once the window settled. (Elements of 1.0 have no keys but
-	// the rows of collections: the old press by key=add is by ref too.)
+	// Pressing by ref and by key, as assistive technology does, and the
+	// counter's change once the window settled.
 	settle([]string{`- @e1 [text] "Count: 0"`, `+ @e1 [text] "Count: 1"`}, "press", "@e2")
-	settle([]string{`- @e1 [text] "Count: 1"`, `+ @e1 [text] "Count: 2"`}, "press", "@e2")
+	settle([]string{`- @e1 [text] "Count: 1"`, `+ @e1 [text] "Count: 2"`}, "press", "key=add")
 
 	// Filling the field shows the greeting, with a ref of its own.
-	out := settle([]string{`- @e3 [textField] "Name"`, `+ @e4 [text] "Hello, Ada"`}, "fill", "@e3", "Ada")
-	if !strings.Contains(out, `+ @e3 [textField] "Name" value="Ada"`) {
+	out := settle([]string{`- @e3 [textField] "Name" key=name`, `+ @e4 [text] "Hello, Ada"`}, "fill", "@e3", "Ada")
+	if !strings.Contains(out, `+ @e3 [textField] "Name" value="Ada" key=name`) {
 		t.Errorf("fill:\n%s", out)
 	}
 

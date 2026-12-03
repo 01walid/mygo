@@ -101,6 +101,52 @@ func TestInspectorNarrowWindow(t *testing.T) {
 	}
 }
 
+// TestInspectorOnAPhone docks the panel along the bottom of a phone's
+// narrow window, which leaves the content the top 45% of it, all its
+// width, and beside a wide one as on a desktop.
+func TestInspectorOnAPhone(t *testing.T) {
+	inspectorOnPhone = true
+	defer func() { inspectorOnPhone = false }()
+	clicks := 0
+	tt, in := inspected(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Button("Top").OnClick(func() { clicks++ })
+		})
+	})
+	tt.Resize(390, 800)
+	openInspector(tt, in)
+	root := tt.e.n(tt.e.root)
+	if root.w != 390 || root.h != 360 {
+		t.Errorf("above the inspector, the content is %v × %v", root.w, root.h)
+	}
+	p := tt.e.absRect(in.panelEl.id)
+	if p != (Rect{0, 360, 390, 440}) {
+		t.Errorf("the panel is at %+v", p)
+	}
+	// The content takes the pointer above the panel, and the panel below.
+	tt.Click("Top")
+	if clicks != 1 {
+		t.Error("the content's button took no click")
+	}
+	if r, ok := tt.Find("Elements"); !ok || r.Y < 360 {
+		t.Errorf("the panel's tab is at %+v", r)
+	}
+	tt.Click("Performance")
+	if in.tab.Peek() != inspPerformance {
+		t.Error("a click on the panel did not change its tab")
+	}
+	// A phone held sideways is as wide as a desktop's narrow window.
+	tt.Resize(844, 390)
+	if root := tt.e.n(tt.e.root); root.w != 844-inspectorWidth || root.h != 390 {
+		t.Errorf("in a wide window, the content is %v × %v", root.w, root.h)
+	}
+	handle(in.toggle)
+	tt.Frame()
+	if root := tt.e.n(tt.e.root); root.w != 844 || root.h != 390 {
+		t.Errorf("with the inspector closed, the content is %v × %v", root.w, root.h)
+	}
+}
+
 func TestInspectorFollowsTheContent(t *testing.T) {
 	tt, in := inspected(func() {
 		n := NewSignal(0)
@@ -403,6 +449,37 @@ func TestInspectorLayoutOverlay(t *testing.T) {
 	}
 }
 
+// A grid's overlay shows its tracks: the gap between its columns is
+// hatched, and the inspector knows where its tracks went.
+func TestInspectorGridOverlay(t *testing.T) {
+	var grid Element
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			grid = Box().Style(Style{Columns: style.Tracks(style.Fixed(40), style.Fr(1)), Gap: 30, Width: 200, Height: 80}).Children(func() {
+				Box().Style(Style{Height: 20})
+				Box().Style(Style{Height: 20})
+			})
+		})
+	})
+	openInspector(tt, in)
+	gap := Point{20 + 40 + 15, 60}
+	before := tt.Image().RGBAAt(int(gap.X), int(gap.Y))
+	if err := tt.Click("Show the layout of Column"); err != nil {
+		t.Fatal(err)
+	}
+	tr := in.tracks[grid.id]
+	if tr == nil || len(tr.cols) != 2 || tr.cols[1][0] != 70 || tr.cols[1][1] != 130 {
+		t.Fatalf("the grid's tracks: %+v", tr)
+	}
+	purple := func(c color.RGBA) int { return int(c.R) + int(c.B) - 2*int(c.G) }
+	if after := tt.Image().RGBAAt(int(gap.X), int(gap.Y)); purple(after) <= purple(before) {
+		t.Errorf("the gap between the columns is not hatched: %v, then %v", before, after)
+	}
+	if !tt.HasText("grid") {
+		t.Error("the grid's badge does not say grid")
+	}
+}
+
 func TestInspectorPerformance(t *testing.T) {
 	tt, in := inspected(func() {
 		n := NewSignal(0)
@@ -528,6 +605,17 @@ func TestInspectorValues(t *testing.T) {
 		{"Cursor", "s.CursorPointer", "s.CursorPointer"},
 		{"TextAlign", "s.Center", "s.Center"},
 		{"MaxLines", "2", "2"},
+		{"Columns", "s.Repeat(3, s.Fr(1))", "s.Repeat(3, s.Fr(1))"},
+		{"Columns", "s.Tracks(s.Fixed(220), s.Fr(1).Min(120), s.FitContent())", "s.Tracks(s.Fixed(220), s.Fr(1).Min(120), s.FitContent())"},
+		{"Rows", "s.Tracks(s.Fr(2).MinContent())", "s.Tracks(s.Fr(2).MinContent())"},
+		{"ColumnSpan", "-1", "-1"},
+		{"Wrap", "true", "true"},
+		{"GapY", "6", "6"},
+		{"JustifyItems", "s.Center", "s.Center"},
+		{"Shadow", "s.Shadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.Shadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
+		{"Shadow", "Shadow{Blur: 4}", "s.Shadow{Blur: 4}"},
+		{"Pose", "s.Pose{Y: -2, Scale: 1.05}", "s.Pose{Y: -2, Scale: 1.05}"},
+		{"Pose", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
 	} {
 		i := fieldIndex(tc.field)
 		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
@@ -541,8 +629,31 @@ func TestInspectorValues(t *testing.T) {
 			t.Errorf("%s: %s does not read back", tc.field, got)
 		}
 	}
+	// Transitions, which are pointers: they read back as the same.
+	for _, tc := range []struct{ typed, want string }{
+		{"&ui.Transition{Colors: true}", "&ui.Transition{Colors: true}"},
+		{"&ui.Transition{Animation: ui.Snappy, Pose: true, Opacity: true}", "&ui.Transition{Animation: ui.Snappy, Opacity: true, Pose: true}"},
+		{"&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}, Size: true}",
+			"&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}, Size: true}"},
+		{"&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 1 * time.Second, Bounce: 0.2}}, Colors: true}",
+			"&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 1 * time.Second, Bounce: 0.2}}, Colors: true}"},
+	} {
+		i := fieldIndex("Transition")
+		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
+		got, ok := styleFields[i].get(&s)
+		if bad[0] || !ok || got != tc.want {
+			t.Errorf("Transition: %s reads as %s (%v, %v), want %s", tc.typed, got, bad[0], ok, tc.want)
+		}
+		s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		if got2, _ := styleFields[i].get(&s2); bad[0] || got2 != got {
+			t.Errorf("Transition: %s does not read back", got)
+		}
+	}
 	for _, tc := range []struct{ field, typed string }{
 		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "s.Bold"}, {"Gap", "50%"},
+		{"Shadow", "s.Shadow{Depth: 2}"}, {"Shadow", "s.Pose{Y: 2}"}, {"Pose", "s.Pose{Y: wide}"}, {"Shadow", "s.Shadow{Y: 2, Y: 3}"},
+		{"Transition", "&ui.Transition{Colors: 1}"}, {"Transition", "&ui.Transition{Animation: ui.Animation{Duration: 200}}"},
+		{"Transition", "&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Bounce: 0.2, Stiffness: 100}}}"},
 	} {
 		i := fieldIndex(tc.field)
 		if _, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {

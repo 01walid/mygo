@@ -25,8 +25,16 @@ type Style struct {
 	MaxWidth, MaxHeight style.Length
 	// Padding is the room inside the element's edges, around its children.
 	Padding style.Edges
-	// Gap is the room between the children.
-	Gap float32
+	// Gap is the room between the children: along the direction, between
+	// the lines of a Wrap, and between the columns and the rows of a grid.
+	// GapX and GapY set the room horizontally and vertically over it: a
+	// row's GapX is between its children, its GapY between its lines.
+	Gap        float32
+	GapX, GapY float32
+	// Wrap breaks the children onto more lines where they do not fit along
+	// the direction, as chips do, the lines placed across it by
+	// AlignContent.
+	Wrap bool
 	// Grow takes a share of the room left in the parent's direction, in
 	// proportion to the other children's; NoShrink keeps the element from
 	// shrinking below its size when the room is short.
@@ -38,6 +46,31 @@ type Style struct {
 	Align     style.Align
 	Justify   style.Align
 	AlignSelf style.Align
+	// AlignContent places the lines of a Wrap across the direction, and a
+	// grid's rows down it, in the room they leave: Start by default for
+	// lines, and for a grid's rows sharing the room among those that fit
+	// their content; Stretch grows the lines to fill it.
+	AlignContent style.Align
+
+	// Columns and Rows lay the children out in a grid, as CSS grid does:
+	// they fill its cells row by row, or go where ColumnStart and RowStart
+	// put them, and the grid adds rows, fitting their content, as they
+	// need them. s.Repeat(3, s.Fr(1)) is three columns of equal width,
+	// s.Tracks(s.Fixed(220), s.Fr(1)) a sidebar and the rest. A grid's
+	// Justify places its columns in the room they leave (sharing it among
+	// those that fit their content when not set), AlignContent its rows;
+	// JustifyItems places its children in their cells horizontally
+	// (Stretch by default), Align vertically.
+	Columns, Rows style.TrackList
+	JustifyItems  style.Align
+	// JustifySelf places the element in its grid cell horizontally, over
+	// its grid's JustifyItems, as AlignSelf does vertically.
+	JustifySelf style.Align
+	// ColumnStart and RowStart put the element in a column and a row of
+	// its grid, counting from 1 (0 places it); ColumnSpan and RowSpan
+	// make it span that many, a negative span every track to the last the
+	// grid sets.
+	ColumnStart, RowStart, ColumnSpan, RowSpan int16
 	// Position Absolute takes the element out of its parent's flow, and
 	// places it by Top, Right, Bottom and Left from the parent's edges.
 	Position                 style.Position
@@ -151,6 +184,9 @@ func (s Style) With(o Style) Style {
 		}
 	}
 	setF(&s.Gap, o.Gap)
+	setF(&s.GapX, o.GapX)
+	setF(&s.GapY, o.GapY)
+	s.Wrap = s.Wrap || o.Wrap
 	setF(&s.Grow, o.Grow)
 	s.NoShrink = s.NoShrink || o.NoShrink
 	if o.Align != 0 {
@@ -162,6 +198,30 @@ func (s Style) With(o Style) Style {
 	if o.AlignSelf != 0 {
 		s.AlignSelf = o.AlignSelf
 	}
+	if o.AlignContent != 0 {
+		s.AlignContent = o.AlignContent
+	}
+	if o.Columns.Len() > 0 {
+		s.Columns = o.Columns
+	}
+	if o.Rows.Len() > 0 {
+		s.Rows = o.Rows
+	}
+	if o.JustifyItems != 0 {
+		s.JustifyItems = o.JustifyItems
+	}
+	if o.JustifySelf != 0 {
+		s.JustifySelf = o.JustifySelf
+	}
+	setI := func(dst *int16, v int16) {
+		if v != 0 {
+			*dst = v
+		}
+	}
+	setI(&s.ColumnStart, o.ColumnStart)
+	setI(&s.RowStart, o.RowStart)
+	setI(&s.ColumnSpan, o.ColumnSpan)
+	setI(&s.RowSpan, o.RowSpan)
 	if o.Position != 0 {
 		s.Position = o.Position
 	}
@@ -398,6 +458,10 @@ func styleDiff(a, b *Style) uint32 {
 	if a.Direction != b.Direction || a.Width != b.Width || a.Height != b.Height ||
 		a.MinWidth != b.MinWidth || a.MinHeight != b.MinHeight || a.MaxWidth != b.MaxWidth ||
 		a.MaxHeight != b.MaxHeight || a.Padding != b.Padding || a.Gap != b.Gap || a.Grow != b.Grow ||
+		a.GapX != b.GapX || a.GapY != b.GapY || a.Wrap != b.Wrap || a.AlignContent != b.AlignContent ||
+		a.Columns != b.Columns || a.Rows != b.Rows || a.JustifyItems != b.JustifyItems ||
+		a.JustifySelf != b.JustifySelf || a.ColumnStart != b.ColumnStart || a.RowStart != b.RowStart ||
+		a.ColumnSpan != b.ColumnSpan || a.RowSpan != b.RowSpan ||
 		a.NoShrink != b.NoShrink || a.Align != b.Align || a.Justify != b.Justify ||
 		a.AlignSelf != b.AlignSelf || a.Position != b.Position || a.Top != b.Top ||
 		a.Right != b.Right || a.Bottom != b.Bottom || a.Left != b.Left || a.Overflow != b.Overflow ||

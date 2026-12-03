@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/gridlayout"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -76,6 +79,8 @@ type inspRow struct {
 	// the content.
 	kids, open    bool
 	badge, layout bool
+	// grid says it lays out a grid, whose badge says so.
+	grid bool
 }
 
 // inspEdits are what the Styles tab changed of an element's style.
@@ -109,10 +114,25 @@ type inspector struct {
 	panelEl        Element
 	overlayEl      Element
 	tree           *ListElement[inspRow, inspKey]
+	// tracks are where grids' tracks went, by grid.
+	tracks map[nodeID]*inspTracks
+	// src are where the app made each element, as the return addresses
+	// of the calls on the stack then, by node (made); openable whether
+	// the last location shown is a file here.
+	src      []inspSrc
+	sourceOf func(id nodeID) string
+	openable openableSource
+	// find is the tree's find bar.
+	find inspFind
+	// warnings are the inspector's own issues, as an editor that would
+	// not start.
+	warnings []string
 	// width is the panel's width as the user left it, dockW the width it
-	// takes in the window.
+	// takes in the window, dockH the height it takes along the bottom of
+	// a phone instead (inspectorBelow).
 	width float32
 	dockW *Signal[float32]
+	dockH *Signal[float32]
 	tab   *Signal[int]
 
 	// rows are the rows of the tree; sel the row chosen, whose element
@@ -188,6 +208,7 @@ func newInspector(e *engine) *inspector {
 		e:          e,
 		picking:    NewSignal(false),
 		dockW:      NewSignal[float32](0),
+		dockH:      NewSignal[float32](0),
 		tab:        NewSignal(inspElements),
 		rows:       NewSignalFunc[[]inspRow](nil, slices.Equal),
 		sel:        NewSignal(inspKey{}),
@@ -198,6 +219,8 @@ func newInspector(e *engine) *inspector {
 		issues:     NewSignalFunc[[]string](nil, slices.Equal),
 		width:      inspectorWidth,
 	}
+	in.sourceOf = in.source
+	in.find = inspFind{open: NewSignal(false), query: NewSignal(""), current: NewSignal(0), count: NewSignal(0)}
 	e.insp = in
 	return in
 }
@@ -227,7 +250,8 @@ func (in *inspector) show() {
 	})
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
-		root.baseStyle(Style{Align: style.End})
+		// At the right, or along the bottom of a phone.
+		root.baseStyle(Style{Align: style.End, Justify: style.End})
 		in.buildPanel()
 	})
 	in.panel.panel = in.panelEl.id
@@ -264,8 +288,8 @@ func (in *inspector) close() {
 	in.sel.Set(inspKey{})
 	in.rows.Set(nil)
 	in.details = inspDetails{}
-	if e.dock != 0 {
-		e.dock = 0
+	if e.dock != 0 || e.dockH != 0 {
+		e.dock, e.dockH = 0, 0
 		in.relayoutView()
 	}
 }
@@ -303,12 +327,27 @@ func (in *inspector) updateDock() {
 		pw = w / 2
 	}
 	pw = max(pw, 0)
-	if pw != e.dock {
-		e.dock = pw
+	var ph float32
+	if inspectorBelow(w) {
+		// Along the bottom of a phone, which leaves the content 45% of it.
+		pw, ph = 0, max(e.height-max(e.height*0.45, 0), 0)
+	}
+	if pw != e.dock || ph != e.dockH {
+		e.dock, e.dockH = pw, ph
 		in.relayoutView()
 	}
 	in.dockW.Set(pw)
+	in.dockH.Set(ph)
 }
+
+// inspectorOnPhone says the inspector runs on a phone, where it docks
+// along the bottom of a narrow window (inspectorBelow).
+var inspectorOnPhone = runtime.GOOS == "ios" || runtime.GOOS == "android"
+
+// inspectorBelow says whether the panel docks along the window's bottom: on
+// a phone's narrow screen, where neither half of it side by side would be
+// of use.
+func inspectorBelow(w float32) bool { return inspectorOnPhone && w < inspectorNarrow }
 
 // event takes the inspector's keys, and the pointer over the content
 // while picking.
@@ -337,7 +376,8 @@ func (in *inspector) toPanel(ev *platform.SurfaceEvent) bool {
 	e := in.e
 	switch ev.Kind {
 	case platform.PointerMove, platform.PointerDown, platform.PointerUp, platform.PointerScroll:
-		return float32(ev.X) >= e.width-e.dock || e.pressed != 0 && in.mine(e.pressed)
+		return e.dock > 0 && float32(ev.X) >= e.width-e.dock || e.dockH > 0 && float32(ev.Y) >= e.height-e.dockH ||
+			e.pressed != 0 && in.mine(e.pressed)
 	case platform.PointerCancel:
 		return e.pressed != 0 && in.mine(e.pressed)
 	case platform.KeyPressed, platform.TextInput, platform.TextComposition:
@@ -398,7 +438,7 @@ func (in *inspector) pointer(ev *platform.SurfaceEvent) bool {
 		return true
 	}
 	p := Point{float32(ev.X), float32(ev.Y)}
-	if !in.open || !in.picking.Peek() || p.X >= e.width-e.dock {
+	if !in.open || !in.picking.Peek() || p.X >= e.width-e.dock || p.Y >= e.height-e.dockH {
 		return false
 	}
 	switch ev.Kind {
@@ -577,7 +617,8 @@ func (in *inspector) walk(rows []inspRow, id nodeID, depth int) []inspRow {
 	attrs := in.attrs(id)
 	r := inspRow{key: inspKey{id: id}, depth: depth, kids: n.first != 0}
 	r.open = r.kids && in.isOpen(id, depth)
-	r.badge = in.flowKids(id) >= 2
+	r.grid = n.kind != kindText && e.style(id).isGrid()
+	r.badge = in.flowKids(id) >= 2 || r.grid && n.first != 0
 	r.layout = in.layoutOn[id]
 	// An element holding a text alone shows it inline, as a button's
 	// label, until it is opened.
@@ -787,6 +828,10 @@ func (in *inspector) toggleLayout(id nodeID) {
 		delete(in.layoutOn, id)
 	} else {
 		in.layoutOn[id] = true
+		if in.e.style(id).isGrid() {
+			// Laid out again, it tells where its tracks go.
+			in.e.mark(id, dirtyLayout)
+		}
 	}
 	in.overlayEl.Repaint()
 	in.refresh()
@@ -914,7 +959,63 @@ func (in *inspector) listIssues() []string {
 			out = append(out, d)
 		}
 	}
-	return out
+	return append(out, in.warnings...)
+}
+
+// warn lists msg in the Issues tab, the last ten.
+func (in *inspector) warn(msg string) {
+	if len(in.warnings) == 10 {
+		in.warnings = slices.Delete(in.warnings, 0, 1)
+	}
+	in.warnings = append(in.warnings, msg)
+	in.issues.Set(in.listIssues())
+}
+
+// inspSrcDepth is how many calls made notes of an element's making:
+// enough to reach out of package ui's constructors and helpers.
+const inspSrcDepth = 8
+
+// inspSrc is where the app made a node of a generation: the return
+// addresses of the calls on the stack, which source reads only for the
+// element chosen.
+type inspSrc struct {
+	gen uint32
+	n   uint8
+	pc  [inspSrcDepth]uintptr
+}
+
+// made notes where the app makes node id, cheaply: the stack's return
+// addresses alone, without their functions, files and lines.
+func (in *inspector) made(id nodeID) {
+	if int(id) >= len(in.src) {
+		in.src = slices.Grow(in.src, int(id)+1-len(in.src))[:int(id)+1]
+	}
+	s := &in.src[id]
+	s.gen = in.e.n(id).gen
+	s.n = uint8(runtime.Callers(3, s.pc[:]))
+}
+
+// uiPackage prefixes the names of the functions of package ui.
+const uiPackage = "github.com/egoist/mygo/ui."
+
+// source returns the file and line of the innermost call outside package
+// ui that made node id, or "" when it is not known.
+func (in *inspector) source(id nodeID) string {
+	if int(id) >= len(in.src) || in.src[id].gen != in.e.n(id).gen || in.src[id].n == 0 {
+		return ""
+	}
+	s := &in.src[id]
+	frames := runtime.CallersFrames(s.pc[:s.n])
+	for {
+		f, more := frames.Next()
+		if f.Function != "" && !strings.HasPrefix(f.Function, uiPackage) && !strings.HasPrefix(f.Function, "runtime.") &&
+			!strings.HasPrefix(f.Function, "testing.") && !strings.HasPrefix(f.Function, "github.com/egoist/mygo/internal/reactive.") {
+			return f.File + ":" + strconv.Itoa(f.Line)
+		}
+		if !more {
+			return ""
+		}
+	}
 }
 
 // clip returns s cut to n runes, on one line.
@@ -1024,4 +1125,33 @@ func roleName(r AccessRole) string {
 		return "Insertion"
 	}
 	return ""
+}
+
+// inspTracks is where a grid's tracks went as it was last laid out, from
+// its box's origin: the lines its layout overlay draws.
+type inspTracks struct {
+	gen        uint32
+	cols, rows [][2]float32 // start and size
+	w, h       float32
+}
+
+// gridTracks keeps where grid id's tracks went, for its overlay.
+func (in *inspector) gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result) {
+	if in.tracks == nil {
+		in.tracks = map[nodeID]*inspTracks{}
+	}
+	t := in.tracks[id]
+	if t == nil {
+		t = &inspTracks{}
+		in.tracks[id] = t
+	}
+	t.gen = in.e.n(id).gen
+	t.cols, t.rows = t.cols[:0], t.rows[:0]
+	for i, at := range r.ColAt {
+		t.cols = append(t.cols, [2]float32{x0 + at, r.Cols[i]})
+	}
+	for i, at := range r.RowAt {
+		t.rows = append(t.rows, [2]float32{y0 + at, r.Rows[i]})
+	}
+	t.w, t.h = r.UsedW, r.UsedH
 }

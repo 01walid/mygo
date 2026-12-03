@@ -419,3 +419,27 @@ func (t *track) step(now time.Time) {
 		t.value, t.velocity, t.moving = t.target, [maxChannels]float64{}, false
 	}
 }
+
+// progress returns how far a value going by a has come after t, from 0
+// to 1 (past it where a spring overshoots).
+func (a *Animation) progress(t time.Duration) float64 {
+	if a.Duration > 0 {
+		if t >= a.Duration {
+			return 1
+		}
+		ease := a.Ease
+		if ease == nil {
+			ease = EaseOut
+		}
+		return float64(ease(float32(t) / float32(a.Duration)))
+	}
+	return a.Spring.Progress(t)
+}
+
+// length returns how long a value going by a takes to arrive.
+func (a *Animation) length() time.Duration {
+	if a.Duration > 0 {
+		return a.Duration
+	}
+	return a.Spring.SettleTime()
+}

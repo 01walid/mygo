@@ -134,6 +134,11 @@ func init() {
 	}
 	demo("table", func() {
 		files := collectionsFiles()
+		// The names, renamed in place: F2, or Return on macOS.
+		names := map[int]*ui.Signal[string]{}
+		for _, f := range files {
+			names[f.id] = ui.NewSignal(f.name)
+		}
 		order := ui.NewSignal(ui.SortOrder{Column: "Name"})
 		row := ui.NewSignal(1) // Budget 2026.xlsx
 		chosen := ui.NewSet(1)
@@ -150,7 +155,7 @@ func init() {
 					r = cmp.Compare(a.size, b.size)
 				}
 				if r == 0 {
-					r = cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
+					r = cmp.Compare(strings.ToLower(names[a.id].Peek()), strings.ToLower(names[b.id].Peek()))
 				}
 				if sort.Descending {
 					r = -r
@@ -164,15 +169,15 @@ func init() {
 			case 0:
 				ui.Row().Style(row8).Children(func() {
 					ui.Icon(collectionsFileIcon(f.name)).Style(icon16)
-					ui.Text(f.name).Style(noWrap)
+					ui.EditableText(names[f.id]).Style(noWrap)
 				})
 			case 1:
 				ui.Text(f.kind).Style(noWrap)
 			case 2:
 				ui.Text(collectionsSize(f.size))
 			}
-		}).Sort(order).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return f.name }).
-			OnActivate(func(f *collectionsFile) { opened.Set(f.name) }).Label("Files").Style(framed.With(ui.Style{Height: 236}))
+		}).Sort(order).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return names[f.id].Peek() }).
+			OnActivate(func(f *collectionsFile) { opened.Set(names[f.id].Peek()) }).Label("Files").Style(framed.With(ui.Style{Height: 236}))
 		status(func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o

@@ -48,6 +48,34 @@ func floatField(name string, text bool, f func(*Style) *float32) styleField {
 		unset: func(s *Style) { *f(s) = 0 }}
 }
 
+func intField(name string, f func(*Style) *int16) styleField {
+	return styleField{name: name,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmt.Sprint(v), v != 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err != nil {
+				return err
+			}
+			v, err := toNum(x)
+			*f(s) = int16(v)
+			return err
+		},
+		unset: func(s *Style) { *f(s) = 0 }}
+}
+
+func tracksField(name string, f func(*Style) *style.TrackList) styleField {
+	return styleField{name: name,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmtTracks(v), v.Len() > 0 },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				*f(s), err = toTracks(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { *f(s) = style.TrackList{} }}
+}
+
 func colorField(name string, text bool, f func(*Style) *style.Color) styleField {
 	return styleField{name: name, text: text,
 		get: func(s *Style) (string, bool) { v := *f(s); return fmtColor(v), v.IsSet() },
@@ -107,11 +135,23 @@ var styleFields = []styleField{
 		},
 		unset: func(s *Style) { s.Padding = style.Edges{} }},
 	floatField("Gap", false, func(s *Style) *float32 { return &s.Gap }),
+	floatField("GapX", false, func(s *Style) *float32 { return &s.GapX }),
+	floatField("GapY", false, func(s *Style) *float32 { return &s.GapY }),
+	boolField("Wrap", false, func(s *Style) *bool { return &s.Wrap }),
 	floatField("Grow", false, func(s *Style) *float32 { return &s.Grow }),
 	boolField("NoShrink", false, func(s *Style) *bool { return &s.NoShrink }),
 	enumField("Align", false, alignNames, func(s *Style) *style.Align { return &s.Align }),
 	enumField("Justify", false, alignNames, func(s *Style) *style.Align { return &s.Justify }),
 	enumField("AlignSelf", false, alignNames, func(s *Style) *style.Align { return &s.AlignSelf }),
+	enumField("AlignContent", false, alignNames, func(s *Style) *style.Align { return &s.AlignContent }),
+	tracksField("Columns", func(s *Style) *style.TrackList { return &s.Columns }),
+	tracksField("Rows", func(s *Style) *style.TrackList { return &s.Rows }),
+	enumField("JustifyItems", false, alignNames, func(s *Style) *style.Align { return &s.JustifyItems }),
+	enumField("JustifySelf", false, alignNames, func(s *Style) *style.Align { return &s.JustifySelf }),
+	intField("ColumnStart", func(s *Style) *int16 { return &s.ColumnStart }),
+	intField("RowStart", func(s *Style) *int16 { return &s.RowStart }),
+	intField("ColumnSpan", func(s *Style) *int16 { return &s.ColumnSpan }),
+	intField("RowSpan", func(s *Style) *int16 { return &s.RowSpan }),
 	enumField("Position", false, positionNames, func(s *Style) *style.Position { return &s.Position }),
 	lengthField("Top", func(s *Style) *style.Length { return &s.Top }),
 	lengthField("Right", func(s *Style) *style.Length { return &s.Right }),
@@ -125,7 +165,16 @@ var styleFields = []styleField{
 	{name: "Corners", get: func(s *Style) (string, bool) { return fmtCorners(s.Corners), s.Corners.IsSet() }},
 	{name: "Gradient", get: func(s *Style) (string, bool) { return fmtGradient(s.Gradient), s.Gradient != nil }},
 	{name: "BorderGradient", get: func(s *Style) (string, bool) { return fmtGradient(s.BorderGradient), s.BorderGradient != nil }},
-	{name: "Shadow", get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} }},
+	{name: "Shadow",
+		get: func(s *Style) (string, bool) { return fmtShadow(s.Shadow), s.Shadow != style.Shadow{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Shadow, err = toShadow(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Shadow = style.Shadow{} }},
 	{name: "Shadows", get: func(s *Style) (string, bool) {
 		if s.Shadows == nil {
 			return "nil", false
@@ -143,7 +192,16 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *Style) { s.Opacity = style.Fraction{} }},
-	{name: "Pose", get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} }},
+	{name: "Pose",
+		get: func(s *Style) (string, bool) { return fmtPose(s.Pose), s.Pose != style.Pose{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.Pose, err = toPose(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Pose = style.Pose{} }},
 	boolField("BackfaceHidden", false, func(s *Style) *bool { return &s.BackfaceHidden }),
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
@@ -193,7 +251,20 @@ var styleFields = []styleField{
 	boolField("NoWrap", false, func(s *Style) *bool { return &s.NoWrap }),
 	boolField("Underline", true, func(s *Style) *bool { return &s.Underline }),
 	boolField("Strikethrough", true, func(s *Style) *bool { return &s.Strikethrough }),
-	{name: "Transition", get: func(s *Style) (string, bool) { return fmt.Sprintf("%T", s.Transition), s.Transition != nil }},
+	{name: "Transition",
+		get: func(s *Style) (string, bool) { return fmtTransition(s.Transition), s.Transition != nil },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err != nil {
+				return err
+			}
+			t, err := toTransition(x)
+			if err == nil {
+				s.Transition = t
+			}
+			return err
+		},
+		unset: func(s *Style) { s.Transition = nil }},
 }
 
 // fieldIndex returns the index of the field named name, -1 for none.

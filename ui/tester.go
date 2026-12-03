@@ -44,9 +44,11 @@ type testHost struct {
 	mu     sync.Mutex
 	posted []func()
 	clip   testClipboard
-	// opened are the URLs links opened.
-	opened []string
-	clock  time.Time
+	// opened are the URLs links opened, openErr what opening a file fails
+	// with (FailOpenURL).
+	opened  []string
+	openErr error
+	clock   time.Time
 	// menu is the system's menu showing, and chosen what gets its choice
 	// (Tester.Menu); native says the host has the system's menus.
 	menu   *platform.Menu

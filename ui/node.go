@@ -124,9 +124,12 @@ type nodeExt struct {
 	onMove   func(x, y float32)
 	onFocus  func(bool)
 	onScroll func(dx, dy float32) bool
-	// onMenu opens the node's context menu at a point of the window.
-	onMenu func(at Point, keys bool)
-	draw   func(p *Painter, r Rect)
+	// onMenu opens the node's context menu at a point of the window;
+	// menuPress runs as a click opens one on the node or inside it, as a
+	// row of a collection is then chosen.
+	onMenu    func(at Point, keys bool)
+	menuPress func()
+	draw      func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
 	// it scrolls.
 	scrollX, scrollY   float32

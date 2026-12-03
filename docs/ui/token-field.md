@@ -18,8 +18,10 @@ ui.TokenField(tags, allTags).Label("Tags")
 The suggestions are a slice, or a function, signal or memo giving one;
 `[]string(nil)` suggests nothing. `Label` names the field's input and
 `Placeholder` shows a text in it while it is empty, as "Add a tag…";
-`Style` lays out the field. The chips and the input share one line: a long
-list of tokens is clipped rather than wrapped.
+`Style` lays out the field. The chips wrap onto more lines as they fill
+the field ([wrapping](layout.md#wrapping)), the input taking the room left
+on the last line, or a line of its own when less than 80 DIPs are left;
+adding a token makes its chip alone and lays out the field again.
 
 ## Suggestions as the user types
 

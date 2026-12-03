@@ -50,15 +50,14 @@ TestWindowActive (with native UI drawn active or not), TestTextLanguage
 button's children presentational), and TestAccessControlsPopupSortSelected's
 `Controls`.
 
-Skipped, with what they need:
+With the inspector's rest, TestContentWindowInspector is back too: none
+is skipped.
 
-- TestContentWindowInspector: the inspector of native UI.
-
-Left out of tests that are back: a List shown as a grid
-(TestAccessGrid on Linux), keys of elements outside
-collections (TestAutomation and TestAutomationOutOfSight press by ID; a
-`For`'s keys sit on a group the access tree leaves out), and an element's
-own Cmd+C enabling Copy on macOS (TestContentWindowEditMenuEnabled). Rows
+Left out of tests that are back: an element's own Cmd+C enabling Copy on macOS
+(TestContentWindowEditMenuEnabled). Back in them: a List shown as a grid
+(TestAccessGrid on Linux, with `ListElement.Role`), and keys of elements
+outside collections (TestAutomation, TestAutomationOutOfSight and
+TestAutomationCLI press by `Element.Key` again). Rows
 of grids are named by their app (`Label`), as 1.0 names no element by its
 content.
 
@@ -73,6 +72,5 @@ TestMenuIconSVGInADrawnMenu, TestContentMenuRightToLeft and
 TestContentDirection (right to left; the direction checked by where a
 row lays a box out, as a view runs once).
 
-Skipped, with what they need:
-
-- TestContentInspector: the inspector of native UI.
+With the inspector's rest, TestContentInspector is back too: none is
+skipped.

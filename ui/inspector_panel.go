@@ -29,17 +29,31 @@ var (
 	inspChip    = Style{Padding: style.Pad(1, 5), Radius: 4, FontSize: 11, TextColor: style.Palette.TextMuted, Cursor: style.CursorPointer,
 		Hover: &Style{Background: style.Palette.SurfaceHover}, Checked: &Style{Background: style.Palette.Selection, TextColor: style.Palette.Text}}
 	inspValue = Style{TextColor: style.Palette.Accent, Cursor: style.CursorText}
+	inspLink  = Style{TextColor: style.Palette.Accent, Cursor: style.CursorPointer, Hover: &Style{Underline: true}}
 )
 
 // buildPanel makes the panel.
 func (in *inspector) buildPanel() {
 	in.panelEl = Row().Style(func() Style {
 		s := inspPanelStyle
-		s.Width = style.Px(in.dockW.Get())
+		if h := in.dockH.Get(); h > 0 {
+			// Along the bottom of a phone, the full width of it.
+			s.Width, s.Height = style.Fill, style.Px(h)
+		} else {
+			s.Width = style.Px(in.dockW.Get())
+		}
 		return s
-	}).Label("Inspector").Direction(LeftToRight).Children(func() {
+	}).Label("Inspector").Direction(LeftToRight).OnKey(func(k KeyEvent) bool {
+		if k.Key == KeyF && k.Mods == Cmd {
+			in.tab.Set(inspElements)
+			in.find.open.Set(true)
+			return true
+		}
+		return false
+	}).Children(func() {
 		in.edge()
 		Column().Style(Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+			Show(func() bool { return in.dockH.Get() > 0 }, func() { Divider() })
 			in.toolbar()
 			Divider()
 			TabPanels(in.tab, func() { in.elementsTab() }, func() { in.perfTab() }, func() { in.issuesTab() })
@@ -65,9 +79,18 @@ func (in *inspector) buildPanel() {
 // edge is the panel's left edge, which a drag resizes it by.
 func (in *inspector) edge() {
 	var from, w0 float32
-	Box().Style(Style{Width: 5, Cursor: style.CursorResizeEW}).Label("Resize the inspector").
+	Box().Style(func() Style {
+		if in.dockH.Get() > 0 {
+			// Along a phone's bottom, the divider above the toolbar.
+			return Style{Width: 0}
+		}
+		return Style{Width: 5, Cursor: style.CursorResizeEW}
+	}).Label("Resize the inspector").
 		Draw(func(p *Painter, r Rect) { p.Fill(Rect{r.X, r.Y, 1, r.H}, style.Palette.Border, 0) }).
 		OnPointer(func(ev PointerEvent) {
+			if in.dockH.Peek() > 0 {
+				return
+			}
 			switch ev.Kind {
 			case PointerPress:
 				from, w0 = ev.Window.X, in.e.dock
@@ -108,9 +131,15 @@ func (in *inspector) toolbar() {
 // chosen.
 func (in *inspector) elementsTab() {
 	Column().Style(Style{Grow: 1, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+		in.findBar()
 		in.tree = List(in.rows, func(r inspRow) inspKey { return r.key }, in.treeRow).
 			Select(in.sel).RowHeight(20).Label("Elements").
 			Style(Style{Grow: 1, MinHeight: style.Px(80)})
+		// Left and Right, and Cmd+C, before the list's keys.
+		if x := in.e.x(in.tree.id); x.onKey != nil {
+			keys := x.onKey
+			x.onKey = func(k KeyEvent) bool { return in.treeKey(k) || keys(k) }
+		}
 		OnCleanup(func() { in.tree = nil })
 		Divider()
 		ScrollView().Style(Style{Grow: 0, Height: style.Percent(55)}).Label("Styles").Children(func() {
@@ -126,6 +155,7 @@ func (in *inspector) elementsTab() {
 // treeRow makes a row of the tree.
 func (in *inspector) treeRow(r inspRow, lr ListRow) {
 	id := r.key.id
+	lr.Element().ContextMenu(func(m *Menu) { in.rowMenu(m, id) })
 	lr.Element().OnHover(func(on bool) {
 		if on {
 			in.hover(id)
@@ -146,7 +176,11 @@ func (in *inspector) treeRow(r inspRow, lr ListRow) {
 		}
 		Text(r.tag).Style(Style{NoWrap: true, MaxLines: 1})
 		if r.badge && !r.key.close {
-			Text("flex").Style(inspChip).Checked(r.layout).Label("Show the layout of " + in.tagOf(id)).
+			kind := "flex"
+			if r.grid {
+				kind = "grid"
+			}
+			Text(kind).Style(inspChip).Checked(r.layout).Label("Show the layout of " + in.tagOf(id)).
 				OnClick(func() { in.toggleLayout(id) })
 		}
 	})
@@ -193,6 +227,8 @@ type inspDetails struct {
 	flow, layout bool
 	props        []string
 	edited       bool
+	// source is where the app made it, file:line, or "".
+	source string
 }
 
 type inspCrumb struct {
@@ -214,7 +250,7 @@ func (in *inspector) describe(id nodeID) inspDetails {
 		return inspDetails{}
 	}
 	n := e.n(id)
-	d := inspDetails{id: id, tag: in.tagOf(id), forced: in.forced(id)}
+	d := inspDetails{id: id, tag: in.tagOf(id), forced: in.forced(id), source: in.sourceOf(id)}
 	for a := n.parent; a != 0; a = e.n(a).parent {
 		if e.n(a).kind != kindGroup {
 			d.path = append(d.path, inspCrumb{a, in.tagOf(a)})
@@ -390,6 +426,16 @@ func (in *inspector) stylesView() {
 		})
 		if d.states != "" {
 			Text("Now " + d.states).Style(inspMuted)
+		}
+		if d.source != "" {
+			// Where the app made it, which opens in the editor.
+			Row().Style(Style{Gap: 6, Align: style.Center}).Children(func() {
+				Text("Made at").Style(inspMuted)
+				src := Text(shortSource(d.source)).Style(inspMuted).Tooltip(d.source)
+				if in.canOpenSource(d.source) {
+					src.Style(inspLink).Role(RoleLink).OnClick(func() { in.openSource(d.source) })
+				}
+			})
 		}
 		in.rule(id, inspOwn, stylePkg+"Style {", d.own)
 		for _, s := range d.subs {
@@ -598,7 +644,10 @@ func stepNumber(s string, step float64) (string, bool) {
 // perfTab shows the work of the view's last frames.
 func (in *inspector) perfTab() {
 	Column().Style(Style{Padding: style.Pad(8, 10), Gap: 8, Grow: 1}).Children(func() {
-		Text("What each frame of the view did: a change costs what it changed, not the size of the window.").Style(inspMuted)
+		Row().Style(Style{Gap: 6, Align: style.Start}).Children(func() {
+			Text("What each frame of the view did: a change costs what it changed, not the size of the window.").Style(inspMuted.With(Style{Grow: 1}))
+			Button("Copy").Style(inspSmall).Label("Copy the counts").OnClick(func() { in.copyText(in.perfText()) })
+		})
 		Dynamic(func() {
 			in.perfVer.Get()
 			Untrack(func() struct{} { in.perfView(); return struct{}{} })
@@ -689,6 +738,9 @@ func (in *inspector) issuesTab() {
 	ScrollView().Style(Style{Padding: style.Pad(8, 10), Gap: 6}).Children(func() {
 		Show(func() bool { return len(in.issues.Get()) == 0 }, func() {
 			Text("No issues.").Style(inspMuted)
+		}, func() {
+			Button("Copy").Style(inspSmall.With(Style{AlignSelf: style.End})).Label("Copy the issues").
+				OnClick(func() { in.copyText(in.issuesText()) })
 		})
 		For(in.issues, func(s string) string { return s }, func(s string) {
 			Row().Style(Style{Gap: 6}).Children(func() {

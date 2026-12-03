@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -204,6 +205,42 @@ func fmtPose(p style.Pose) string {
 	return valuePkg + "Pose{" + strings.Join(parts, ", ") + "}"
 }
 
+func fmtTrack(t style.Track) string {
+	kind, v, mn, mc := t.Spec()
+	var b string
+	switch kind {
+	case style.TrackFixed:
+		b = valuePkg + "Fixed(" + fmtNum(v) + ")"
+	case style.TrackFr:
+		b = valuePkg + "Fr(" + fmtNum(v) + ")"
+	default:
+		b = valuePkg + "FitContent()"
+	}
+	if mn != 0 {
+		b += ".Min(" + fmtNum(mn) + ")"
+	}
+	if mc {
+		b += ".MinContent()"
+	}
+	return b
+}
+
+func fmtTracks(l style.TrackList) string {
+	n := l.Len()
+	same := n > 1
+	for i := 1; i < n && same; i++ {
+		same = l.At(i) == l.At(0)
+	}
+	if same {
+		return valuePkg + "Repeat(" + strconv.Itoa(n) + ", " + fmtTrack(l.At(0)) + ")"
+	}
+	parts := make([]string, n)
+	for i := range n {
+		parts[i] = fmtTrack(l.At(i))
+	}
+	return valuePkg + "Tracks(" + strings.Join(parts, ", ") + ")"
+}
+
 // The names of the values of the enumerations, from their value 1.
 var (
 	directionNames = []string{"Vertical", "Horizontal"}
@@ -259,6 +296,18 @@ type valExpr struct {
 	call           bool
 	args           []valExpr
 	methods        []valExpr
+	// dur says num is a time.Duration (200 * time.Millisecond); lit
+	// that the name is of a composite literal of fields
+	// (s.Shadow{Y: 2, Blur: 8}), possibly taken the address of.
+	dur    bool
+	lit    bool
+	fields []valField
+}
+
+// valField is a field of a composite literal as typed.
+type valField struct {
+	name string
+	x    valExpr
 }
 
 var errValue = errors.New("not a value of this field")
@@ -306,6 +355,15 @@ func (p *valParser) expr() (valExpr, error) {
 		return valExpr{}, errValue
 	}
 	c := p.s[p.i]
+	if c == '&' {
+		// &ui.Transition{...}: the address of a literal.
+		p.i++
+		x, err := p.expr()
+		if err != nil || !x.lit {
+			return valExpr{}, errValue
+		}
+		return x, nil
+	}
 	switch {
 	case c == '"' || c == '`':
 		end := strings.IndexByte(p.s[p.i+1:], c)
@@ -345,6 +403,25 @@ func (p *valParser) expr() (valExpr, error) {
 		case strings.HasPrefix(p.s[p.i:], "px"):
 			p.i += 2
 		}
+		// A duration: 200 * time.Millisecond.
+		at := p.i
+		p.space()
+		if p.i < len(p.s) && p.s[p.i] == '*' && !x.percent {
+			p.i++
+			p.space()
+			j := p.i
+			for j < len(p.s) && (isIdent(p.s[j]) || p.s[j] == '.') {
+				j++
+			}
+			unit, ok := durationUnits[p.s[p.i:j]]
+			if !ok {
+				return valExpr{}, errValue
+			}
+			p.i = j
+			x.num, x.dur = v*float64(unit), true
+			return x, nil
+		}
+		p.i = at
 		return x, nil
 	case isIdent(c):
 		var name strings.Builder
@@ -365,6 +442,14 @@ func (p *valParser) expr() (valExpr, error) {
 			break
 		}
 		x := valExpr{name: unqualify(name.String())}
+		if p.i < len(p.s) && p.s[p.i] == '{' {
+			fields, err := p.fields()
+			if err != nil {
+				return valExpr{}, err
+			}
+			x.lit, x.fields = true, fields
+			return x, nil
+		}
 		if p.i < len(p.s) && p.s[p.i] == '(' {
 			args, err := p.args()
 			if err != nil {
@@ -399,6 +484,47 @@ func (p *valParser) expr() (valExpr, error) {
 		return x, nil
 	}
 	return valExpr{}, errValue
+}
+
+// durationUnits are the durations of package time a number multiplies.
+var durationUnits = map[string]time.Duration{
+	"time.Nanosecond": time.Nanosecond, "time.Microsecond": time.Microsecond,
+	"time.Millisecond": time.Millisecond, "time.Second": time.Second, "time.Minute": time.Minute,
+}
+
+// fields parses the fields of a composite literal, {Name: value, ...}.
+func (p *valParser) fields() ([]valField, error) {
+	p.i++ // {
+	var out []valField
+	for {
+		p.space()
+		if p.i < len(p.s) && p.s[p.i] == '}' {
+			p.i++
+			return out, nil
+		}
+		j := p.i
+		for j < len(p.s) && (isIdent(p.s[j]) || '0' <= p.s[j] && p.s[j] <= '9') {
+			j++
+		}
+		name := p.s[p.i:j]
+		p.i = j
+		p.space()
+		if name == "" || p.i >= len(p.s) || p.s[p.i] != ':' {
+			return nil, errValue
+		}
+		p.i++
+		x, err := p.expr()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, valField{name, x})
+		p.space()
+		if p.i < len(p.s) && p.s[p.i] == ',' {
+			p.i++
+		} else if p.i >= len(p.s) || p.s[p.i] != '}' {
+			return nil, errValue
+		}
+	}
 }
 
 func (p *valParser) args() ([]valExpr, error) {
@@ -613,4 +739,374 @@ func toString(xs []valExpr, raw string) string {
 		return xs[0].str
 	}
 	return strings.TrimSpace(raw)
+}
+
+func toTrack(x valExpr) (style.Track, error) {
+	var t style.Track
+	switch {
+	case !x.call:
+		return t, errValue
+	case strings.EqualFold(x.name, "FitContent") && len(x.args) == 0:
+		t = style.FitContent()
+	case len(x.args) != 1:
+		return t, errValue
+	case strings.EqualFold(x.name, "Fixed"), strings.EqualFold(x.name, "Fr"):
+		v, err := toNum(x.args[0])
+		if err != nil {
+			return t, err
+		}
+		if t = style.Fixed(v); strings.EqualFold(x.name, "Fr") {
+			t = style.Fr(v)
+		}
+	default:
+		return t, errValue
+	}
+	for _, m := range x.methods {
+		switch {
+		case strings.EqualFold(m.name, "Min") && len(m.args) == 1:
+			v, err := toNum(m.args[0])
+			if err != nil {
+				return t, err
+			}
+			t = t.Min(v)
+		case strings.EqualFold(m.name, "MinContent") && len(m.args) == 0:
+			t = t.MinContent()
+		default:
+			return t, errValue
+		}
+	}
+	return t, nil
+}
+
+func toTracks(x valExpr) (style.TrackList, error) {
+	switch {
+	case x.call && strings.EqualFold(x.name, "Repeat") && len(x.args) == 2:
+		n, err := toNum(x.args[0])
+		if err != nil || n < 1 {
+			return style.TrackList{}, errValue
+		}
+		t, err := toTrack(x.args[1])
+		return style.Repeat(int(n), t), err
+	case x.call && strings.EqualFold(x.name, "Tracks") && len(x.args) > 0:
+		ts := make([]style.Track, len(x.args))
+		for i, a := range x.args {
+			var err error
+			if ts[i], err = toTrack(a); err != nil {
+				return style.TrackList{}, err
+			}
+		}
+		return style.Tracks(ts...), nil
+	}
+	return style.TrackList{}, errValue
+}
+
+// literal returns the fields of x, a composite literal of the type named
+// name, by name, or an error when x is not one or has a field twice.
+func literal(x valExpr, name string) (map[string]valExpr, error) {
+	if !x.lit || x.name != name && x.name != "" {
+		return nil, errValue
+	}
+	out := map[string]valExpr{}
+	for _, f := range x.fields {
+		if _, twice := out[f.name]; twice {
+			return nil, errValue
+		}
+		out[f.name] = f.x
+	}
+	return out, nil
+}
+
+// setNums sets the fields of a literal that are numbers, by name, and
+// reports an error for a field that is not among them or not a number.
+func setNums(fs map[string]valExpr, nums map[string]*float32) error {
+	for name, x := range fs {
+		ptr, ok := nums[name]
+		if !ok {
+			continue
+		}
+		v, err := toNum(x)
+		if err != nil {
+			return err
+		}
+		*ptr = v
+		delete(fs, name)
+	}
+	return nil
+}
+
+func toShadow(x valExpr) (style.Shadow, error) {
+	var sh style.Shadow
+	fs, err := literal(x, "Shadow")
+	if err != nil {
+		return sh, err
+	}
+	if err := setNums(fs, map[string]*float32{"X": &sh.X, "Y": &sh.Y, "Blur": &sh.Blur, "Spread": &sh.Spread}); err != nil {
+		return sh, err
+	}
+	if c, ok := fs["Color"]; ok {
+		if sh.Color, err = toColor(c); err != nil {
+			return sh, err
+		}
+		delete(fs, "Color")
+	}
+	if len(fs) > 0 {
+		return sh, errValue
+	}
+	return sh, nil
+}
+
+func toPose(x valExpr) (style.Pose, error) {
+	var po style.Pose
+	fs, err := literal(x, "Pose")
+	if err != nil {
+		return po, err
+	}
+	if err := setNums(fs, map[string]*float32{"X": &po.X, "Y": &po.Y, "XPercent": &po.XPercent, "YPercent": &po.YPercent,
+		"Scale": &po.Scale, "Rotate": &po.Rotate, "ScaleX": &po.ScaleX, "ScaleY": &po.ScaleY, "SkewX": &po.SkewX,
+		"SkewY": &po.SkewY, "RotateX": &po.RotateX, "RotateY": &po.RotateY, "Z": &po.Z, "Perspective": &po.Perspective}); err != nil {
+		return po, err
+	}
+	for name, f := range map[string]*style.Fraction{"OriginX": &po.OriginX, "OriginY": &po.OriginY} {
+		if v, ok := fs[name]; ok {
+			if *f, err = toFraction(v); err != nil {
+				return po, err
+			}
+			delete(fs, name)
+		}
+	}
+	if len(fs) > 0 {
+		return po, errValue
+	}
+	return po, nil
+}
+
+// easings are the easing curves the Styles tab names.
+var easings = [...]struct {
+	name string
+	fn   Easing
+}{{"Linear", Linear}, {"EaseIn", EaseIn}, {"EaseOut", EaseOut}, {"EaseInOut", EaseInOut}}
+
+// animations are the springs the Styles tab names.
+var animations = [...]struct {
+	name string
+	a    *Animation
+}{{"Smooth", &Smooth}, {"Snappy", &Snappy}, {"Bouncy", &Bouncy}}
+
+func fmtDuration(d time.Duration) string {
+	switch {
+	case d%time.Second == 0:
+		return strconv.FormatInt(int64(d/time.Second), 10) + " * time.Second"
+	case d%time.Millisecond == 0:
+		return strconv.FormatInt(int64(d/time.Millisecond), 10) + " * time.Millisecond"
+	}
+	return strconv.FormatInt(int64(d), 10) + " * time.Nanosecond"
+}
+
+func fmtAnimation(a Animation) string {
+	for _, n := range animations {
+		if sameAnimation(a, *n.a) {
+			return stylePkg + n.name
+		}
+	}
+	var parts []string
+	if a.Duration != 0 {
+		parts = append(parts, "Duration: "+fmtDuration(a.Duration))
+	}
+	if a.Ease != nil {
+		name := "Ease(…)"
+		for _, e := range easings {
+			if reflect.ValueOf(a.Ease).Pointer() == reflect.ValueOf(e.fn).Pointer() {
+				name = stylePkg + e.name
+			}
+		}
+		parts = append(parts, "Ease: "+name)
+	}
+	if a.Spring != (SpringOptions{}) {
+		var sp []string
+		if a.Spring.Duration != 0 {
+			sp = append(sp, "Duration: "+fmtDuration(a.Spring.Duration))
+		}
+		for _, f := range [...]struct {
+			name string
+			v    float64
+		}{{"Bounce", a.Spring.Bounce}, {"Mass", a.Spring.Mass}, {"Stiffness", a.Spring.Stiffness}, {"Damping", a.Spring.Damping}, {"Precision", a.Spring.Precision}} {
+			if f.v != 0 {
+				sp = append(sp, f.name+": "+strconv.FormatFloat(f.v, 'g', -1, 64))
+			}
+		}
+		parts = append(parts, "Spring: "+stylePkg+"SpringOptions{"+strings.Join(sp, ", ")+"}")
+	}
+	if a.Delay != 0 {
+		parts = append(parts, "Delay: "+fmtDuration(a.Delay))
+	}
+	return stylePkg + "Animation{" + strings.Join(parts, ", ") + "}"
+}
+
+// sameAnimation reports whether a and b are the same, their curves by
+// their functions.
+func sameAnimation(a, b Animation) bool {
+	pa, pb := uintptr(0), uintptr(0)
+	if a.Ease != nil {
+		pa = reflect.ValueOf(a.Ease).Pointer()
+	}
+	if b.Ease != nil {
+		pb = reflect.ValueOf(b.Ease).Pointer()
+	}
+	return pa == pb && a.Duration == b.Duration && a.Spring == b.Spring && a.Delay == b.Delay
+}
+
+// transitionFlags are the fields of a Transition saying what animates.
+var transitionFlags = [...]struct {
+	name string
+	get  func(t *Transition) *bool
+}{
+	{"Colors", func(t *Transition) *bool { return &t.Colors }},
+	{"Opacity", func(t *Transition) *bool { return &t.Opacity }},
+	{"Radius", func(t *Transition) *bool { return &t.Radius }},
+	{"Shadow", func(t *Transition) *bool { return &t.Shadow }},
+	{"Pose", func(t *Transition) *bool { return &t.Pose }},
+	{"Position", func(t *Transition) *bool { return &t.Position }},
+	{"Size", func(t *Transition) *bool { return &t.Size }},
+	{"AfterExits", func(t *Transition) *bool { return &t.AfterExits }},
+	{"Fly", func(t *Transition) *bool { return &t.Fly }},
+	{"ScaleContent", func(t *Transition) *bool { return &t.ScaleContent }},
+}
+
+// transitionTimes are the durations of a Transition the Styles tab edits.
+var transitionTimes = [...]struct {
+	name string
+	get  func(t *Transition) *time.Duration
+}{
+	{"ExitDuration", func(t *Transition) *time.Duration { return &t.ExitDuration }},
+	{"ExitDelay", func(t *Transition) *time.Duration { return &t.ExitDelay }},
+}
+
+func fmtTransition(v TransitionValue) string {
+	t, ok := v.(*Transition)
+	if !ok {
+		return fmt.Sprintf("%T", v)
+	}
+	var parts []string
+	if !sameAnimation(t.Animation, Animation{}) {
+		parts = append(parts, "Animation: "+fmtAnimation(t.Animation))
+	}
+	for _, f := range transitionFlags {
+		if *f.get(t) {
+			parts = append(parts, f.name+": true")
+		}
+	}
+	for _, f := range transitionTimes {
+		if d := *f.get(t); d != 0 {
+			parts = append(parts, f.name+": "+fmtDuration(d))
+		}
+	}
+	return "&" + stylePkg + "Transition{" + strings.Join(parts, ", ") + "}"
+}
+
+func toDuration(x valExpr) (time.Duration, error) {
+	if !x.dur && !(x.isNum && x.num == 0) {
+		return 0, errValue
+	}
+	return time.Duration(x.num), nil
+}
+
+func toAnimation(x valExpr) (Animation, error) {
+	if !x.lit && !x.call {
+		for _, n := range animations {
+			if x.name == n.name {
+				return *n.a, nil
+			}
+		}
+		return Animation{}, errValue
+	}
+	var a Animation
+	fs, err := literal(x, "Animation")
+	if err != nil {
+		return a, err
+	}
+	for name, v := range fs {
+		switch name {
+		case "Duration":
+			a.Duration, err = toDuration(v)
+		case "Delay":
+			a.Delay, err = toDuration(v)
+		case "Ease":
+			err = errValue
+			for _, e := range easings {
+				if v.name == e.name && !v.call && !v.lit {
+					a.Ease, err = e.fn, nil
+				}
+			}
+		case "Spring":
+			var sf map[string]valExpr
+			if sf, err = literal(v, "SpringOptions"); err != nil {
+				return a, err
+			}
+			for sn, sv := range sf {
+				switch sn {
+				case "Duration":
+					a.Spring.Duration, err = toDuration(sv)
+				case "Bounce", "Mass", "Stiffness", "Damping", "Precision":
+					if !sv.isNum || sv.percent || sv.dur {
+						return a, errValue
+					}
+					*map[string]*float64{"Bounce": &a.Spring.Bounce, "Mass": &a.Spring.Mass, "Stiffness": &a.Spring.Stiffness,
+						"Damping": &a.Spring.Damping, "Precision": &a.Spring.Precision}[sn] = sv.num
+				default:
+					err = errValue
+				}
+				if err != nil {
+					return a, err
+				}
+			}
+		default:
+			err = errValue
+		}
+		if err != nil {
+			return a, err
+		}
+	}
+	if (a.Spring.Duration != 0 || a.Spring.Bounce != 0) && (a.Spring.Stiffness != 0 || a.Spring.Damping != 0) {
+		return a, errValue // which a spring would panic on
+	}
+	return a, nil
+}
+
+func toTransition(x valExpr) (*Transition, error) {
+	fs, err := literal(x, "Transition")
+	if err != nil {
+		return nil, err
+	}
+	t := &Transition{}
+	for name, v := range fs {
+		if name == "Animation" {
+			if t.Animation, err = toAnimation(v); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		found := false
+		for _, f := range transitionTimes {
+			if f.name == name {
+				d, err := toDuration(v)
+				if err != nil {
+					return nil, err
+				}
+				*f.get(t), found = d, true
+			}
+		}
+		for _, f := range transitionFlags {
+			if f.name == name {
+				b, err := toBool(v)
+				if err != nil {
+					return nil, err
+				}
+				*f.get(t), found = b, true
+			}
+		}
+		if !found {
+			return nil, errValue
+		}
+	}
+	return t, nil
 }

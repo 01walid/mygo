@@ -19,8 +19,10 @@ mygo.NewWindow(mygo.WindowOptions{
 ```
 
 The panel takes the right of the window, and the view and its overlays
-are laid out beside it. Drag the panel's left edge to resize it. It
-follows the window's theme, light or dark.
+are laid out beside it. Drag the panel's left edge to resize it; in a
+window narrower than 520 points it takes half. On a phone held upright it
+docks along the bottom instead, the full width of the screen, and leaves
+the view the top 45%. It follows the window's theme, light or dark.
 
 Production builds of `mygo build` leave the inspector out, as their
 developer tools are off: the build tag `mygo_noinspector` removes it
@@ -43,13 +45,37 @@ popovers, menus drawn in the window) follow the view's root as
 - Hovering a row highlights its element over the content, as Chrome does:
   its content in blue, padding in green and border in yellow, with its
   size.
-- Clicking a row chooses its element; Up and Down move the choice. The
-  breadcrumbs above its style choose an element of the path to it.
+- Clicking a row chooses its element; Up and Down move the choice, Left
+  closes the element chosen or goes to the one around it, and Right opens
+  it or goes into it. The breadcrumbs above its style choose an element of
+  the path to it.
+- `Cmd+F` (`Ctrl+F`) finds elements by their tag, text, label or key,
+  closed in the tree or not: Enter goes to the next match, Shift+Enter to
+  the one before, and Escape closes the bar.
 - The picker of the toolbar, then a click on the content, chooses the
   element under the pointer: the click goes to the inspector, not to the
   element. Escape stops picking.
 - The toolbar's **RTL** button lays the window out [right to
   left](right-to-left.md), and back; the inspector stays left to right.
+
+## Copying
+
+`Cmd+C` (`Ctrl+C`) in the tree copies the element chosen as markup, with
+everything inside it open and nothing cut short, for an issue or a chat:
+
+```
+<Column key="app">
+  <Row key="toolbar">
+    <Button>Add</Button>
+  </Row>
+  <Text>Inside</Text>
+</Column>
+```
+
+A row's context menu copies its element, or its styles as the Styles tab
+shows them, in Go, the fields turned off as comments. **Copy** in
+Performance copies the counts as a table of text, and in Issues the
+issues, one a line.
 
 ## Styles
 
@@ -71,8 +97,11 @@ shows struck through, and the field is the view's meanwhile.
 
 - The box before a field turns it off and on.
 - The `+` of a style adds a field, typed as `Opacity: 0.5`.
-- Fields the tab cannot change, as `Shadow`, `Pose` or `Transition`, show
-  without a box.
+- `Shadow`, `Pose` and `Transition` are typed as their Go literals:
+  `s.Shadow{Y: 2, Blur: 8, Color: s.Palette.Shadow}`, `s.Pose{Y: -2,
+  Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an
+  `Animation` as `ui.Smooth`, `ui.Snappy`, `ui.Bouncy` or
+  `ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}`.
 
 The changes apply over what the view sets, so they outlast its bindings
 running again, and last until **Reset** or the inspector closes. They
@@ -86,6 +115,26 @@ and the fields to remove:
 // Remove Radius (10)
 ```
 
+## Where an element is made
+
+Below its states, the element chosen shows the file and line of the code
+that made it, as `main.go:42`, its whole path in a tooltip: the innermost
+call outside package `ui` as the element was made. Click it to open that
+line in your editor: the command `MYGO_EDITOR` names, else `VISUAL`'s or
+`EDITOR`'s, with the line passed as each editor expects (VS Code and its
+forks, Cursor, Zed, Sublime Text, the JetBrains IDEs, TextMate, Vim's and
+Emacs's windows, Notepad++). A command with `{file}` and `{line}` says
+where they go, for an editor not known: `MYGO_EDITOR='kitty nvim +{line}
+{file}'`. Editors that draw in a terminal, which an app does not have,
+are passed over. Without an editor the file opens in the system's
+application for it. What goes wrong is listed in **Issues**.
+
+Windows with developer tools note where each element is made as it is
+made, about half a microsecond each (the calls on the stack, read only for
+the element chosen); production builds note nothing. A build with
+`-trimpath`, or an app run away from its source, shows the location
+without a link.
+
 ## Forcing states
 
 The chips above the style force states on the element chosen, to style a
@@ -98,10 +147,12 @@ inspector closes.
 ## Showing layouts
 
 Containers laying out two children or more have a `flex` badge in the
-tree, and their style a **Show layout** button. Either keeps their layout
-over the content until clicked again or the inspector closes: their
-padding, the boxes of their children, and the room between them hatched:
-the gaps, and the room the children leave.
+tree (`grid` for a grid), and their style a **Show layout** button. Either
+keeps their layout over the content until clicked again or the inspector
+closes: their padding, the boxes of their children, and the room between
+them hatched: the gaps, and the room the children leave. A grid shows its
+tracks instead, their lines numbered from 1 as `ColumnStart` and
+`RowStart` count them, and its gaps hatched.
 
 ## Performance and issues
 
@@ -120,9 +171,3 @@ and paints it and its ancestors. The inspector's own work is left out.
   purpose. Windows with developer tools log each place once.
 - Two elements under one parent given the same `Key`: automation finds
   one of them by it.
-
-## Not yet in 1.0
-
-Recording each element's source `file:line` (`MYGO_EDITOR`), finding
-elements in the tree with Cmd+F, and live editing of `Shadow`, `Pose`
-and `Transition` fields are not yet in 1.0.
