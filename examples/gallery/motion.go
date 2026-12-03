@@ -47,7 +47,7 @@ var (
 	tileSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12}}
 	tileStage  = ui.Style{Height: 190, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
 	tileFade   = &ui.Transition{Animation: tileSpring}
-	tilesView  = ui.Style{Position: s.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Direction: s.Horizontal, Padding: s.Pad(12), Gap: 12,
+	tilesView  = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Direction: s.Horizontal, Padding: s.Pad(12), Gap: 12,
 		Transition: tileFade, Enter: &ui.Style{Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}}
 	detailView   = tilesView.With(ui.Style{Direction: s.Vertical, Gap: 10})
 	tileMorph    = ui.ContentTransition{Morph: true, Animation: tileSpring}
@@ -57,10 +57,10 @@ var (
 	flipStage = ui.Style{Height: 150, Align: s.Center, Justify: s.Center}
 	flipCard  = ui.Style{Width: 200, Height: 120}
 	flipTurn  = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}
-	flipFront = ui.Style{Position: s.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
+	flipFront = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
 		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.12)},
 		BackfaceHidden: true, Transition: flipTurn, Cursor: s.CursorPointer}
-	flipBack = flipFront.With(ui.Style{Background: s.Palette.Accent, BorderWidth: 0})
+	flipBack = flipFront.With(ui.Style{Background: s.Palette.Accent, Borders: s.Pad(0)})
 )
 
 // tileMatch and tileTitle are what a tile and its title share with the
