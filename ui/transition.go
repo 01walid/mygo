@@ -178,8 +178,10 @@ const (
 	propCollapse
 	propPosition
 	propSize
-	// propDrag is where a Draggable element goes to rest.
+	// propDrag is where a Draggable element goes to rest, propScroll
+	// where a container scrolls to (ScrollTo).
 	propDrag
+	propScroll
 	// propContent goes from 0 to 1 as a ContentTransition's text changes.
 	propContent
 	propCount
@@ -639,12 +641,12 @@ func (e *engine) stopMotion(id nodeID) {
 	n := e.n(id)
 	m := e.ext[id].motion
 	size := m.tracks[propSize] != nil || m.tracks[propCollapse] != nil
-	content, drag := m.tracks[propContent], m.tracks[propDrag]
+	content, drag, scroll := m.tracks[propContent], m.tracks[propDrag], m.tracks[propScroll]
 	m.tracks = [propCount]*track{}
-	m.tracks[propContent], m.tracks[propDrag] = content, drag
+	m.tracks[propContent], m.tracks[propDrag], m.tracks[propScroll] = content, drag, scroll
 	m.held = false
 	n.flags &^= flagEntering | flagCollapsing
-	if content == nil && drag == nil {
+	if content == nil && drag == nil && scroll == nil {
 		n.flags &^= flagMoving
 	} else {
 		m.show(e.style(id))
@@ -703,6 +705,10 @@ func (e *engine) tick(now time.Time) {
 			t.advance(now)
 			if prop == propSize || prop == propCollapse {
 				size = true
+			}
+			if prop == propScroll {
+				x := e.x(r.id)
+				e.scrollBy(r.id, float32(t.value[0])-x.scrollX, float32(t.value[1])-x.scrollY)
 			}
 			if !t.moving && !t.pending {
 				m.tracks[prop] = nil

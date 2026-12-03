@@ -634,7 +634,7 @@ func (e *engine) moveFocus(back bool) {
 // input taking the focus, its caret, as an editor as high as its lines
 // shows the line it is on rather than its last.
 func (e *engine) reveal(id nodeID) {
-	r := e.absRect(id)
+	r := e.shownBox(id)
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
 			var st platform.TextInputState
@@ -761,6 +761,11 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 // scrollBy scrolls a scroll container by (dx, dy), within its content.
 func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 	x := e.x(id)
+	if e.n(id).flags&flagMoving != 0 && x.motion != nil && x.motion.tracks[propScroll] != nil && !e.inFrame {
+		// The wheel, a finger or the keyboard takes over from a scroll
+		// on its way.
+		x.motion.tracks[propScroll] = nil
+	}
 	n := e.n(id)
 	sx := max(min(x.scrollX+dx, x.contentW-n.w), 0)
 	sy := max(min(x.scrollY+dy, x.contentH-n.h), 0)

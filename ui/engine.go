@@ -153,8 +153,9 @@ type engine struct {
 	// presses beyond what elements do with them, as dragging values and
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
-	// matches are the elements with a Match, a *matchTable (match.go).
-	matches any
+	// matches are the elements with a Match, a *matchTable (match.go);
+	// inViews those telling whether they show, an *inViews (inview.go).
+	matches, inViews any
 	gesture pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
@@ -888,8 +889,18 @@ func (el Element) Repaint() {
 }
 
 // Bounds returns the element's box in the window, in DIPs, as last laid
-// out.
+// out and as the poses of it and its ancestors show it: the bounds of
+// what it shows. LayoutBounds is the box the layout gave it.
 func (el Element) Bounds() Rect {
+	if id := el.node(); id != 0 {
+		return el.c.e.shownBox(id)
+	}
+	return Rect{}
+}
+
+// LayoutBounds returns the element's box in the window, in DIPs, as the
+// layout gave it, before any pose moved it.
+func (el Element) LayoutBounds() Rect {
 	if id := el.node(); id != 0 {
 		return el.c.e.absRect(id)
 	}

@@ -384,7 +384,7 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		}
 		return Rect{}, e.n(l.root).laid
 	}
-	l.at = e.absRect(l.anchor)
+	l.at = e.shownBox(l.anchor)
 	return l.at, true
 }
 
@@ -445,7 +445,7 @@ func (e *engine) pressOutside(p Point) bool {
 			continue
 		}
 		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
-			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.absRect(l.anchor).Contains(p) {
+			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.shownBox(l.anchor).Contains(p) {
 			return false
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {

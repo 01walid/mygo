@@ -297,7 +297,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	if len(m.items) == 0 {
 		return
 	}
-	r := e.absRect(id)
+	r := e.shownBox(id)
 	if t.button {
 		p = Point{r.X, r.Y + r.H}
 	}

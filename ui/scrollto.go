@@ -1,0 +1,142 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
+)
+
+// Scrolling a container by the app, at once or smoothly.
+
+// ScrollTo scrolls the element, a scroll container, to (x, y), within
+// its content: at once, or, given an Animation, smoothly, in frames that
+// only paint. The wheel, a finger or another ScrollTo takes over from a
+// scroll on its way. While the desktop asks for less motion, it scrolls
+// at once.
+//
+//	view.ScrollTo(0, 0, ui.Smooth) // back to the top
+func (el Element) ScrollTo(x, y float32, a ...Animation) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	el.c.e.scrollTo(id, x, y, a)
+}
+
+// ScrollIntoViewOptions say how ScrollIntoView scrolls.
+type ScrollIntoViewOptions struct {
+	// Align is where the element lands in the containers around it:
+	// Start at their top, Center in their middle, End at their bottom,
+	// and, when zero, as little as shows it whole.
+	Align style.Align
+	// Animation, if set, scrolls smoothly, as ScrollTo does.
+	Animation *Animation
+}
+
+// ScrollIntoView scrolls the scroll containers around the element to
+// show it, as o says, where its pose shows it.
+func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	e := el.c.e
+	r := e.shownBox(id)
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		x := e.ext[p]
+		if x == nil || x.contentH == 0 && x.contentW == 0 {
+			continue
+		}
+		if x.virt != nil {
+			box := e.absRect(p)
+			x.virt.reveal(r.Y-box.Y, r.H)
+			return
+		}
+		box := e.absRect(p)
+		dx, dy := intoView(r.X, r.W, box.X, box.W, o.Align), intoView(r.Y, r.H, box.Y, box.H, o.Align)
+		if dx == 0 && dy == 0 {
+			continue
+		}
+		tx := min(max(x.scrollX+dx, 0), max(x.contentW-e.n(p).w, 0))
+		ty := min(max(x.scrollY+dy, 0), max(x.contentH-e.n(p).h, 0))
+		var a []Animation
+		if o.Animation != nil {
+			a = append(a, *o.Animation)
+		}
+		dx, dy = tx-x.scrollX, ty-x.scrollY
+		e.scrollTo(p, tx, ty, a)
+		r.X -= dx
+		r.Y -= dy
+	}
+}
+
+// intoView returns how far a container at at, size long, scrolls to show
+// what is at r, n long, aligned as a says.
+func intoView(r, n, at, size float32, a style.Align) float32 {
+	switch a {
+	case style.Start:
+		return r - at
+	case style.Center:
+		return r + n/2 - at - size/2
+	case style.End:
+		return r + n - at - size
+	}
+	switch {
+	case r < at:
+		return r - at
+	case r+n > at+size:
+		return min(r+n-at-size, r-at)
+	}
+	return 0
+}
+
+// shownBox returns the box id shows in, in window DIPs: where the layout
+// put it, as the poses of it and its ancestors move it.
+func (e *engine) shownBox(id nodeID) Rect {
+	r := e.absRect(id)
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
+			continue
+		}
+		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
+			b := m.Bounds(rectScene(r))
+			r = Rect{b.X, b.Y, b.W, b.H}
+		}
+	}
+	return r
+}
+
+// scrollTo scrolls id to (x, y): at once, or as a says.
+func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
+	xe := e.x(id)
+	if len(a) == 0 || e.reduceMotion || e.instant {
+		e.stopScroll(id)
+		e.scrollBy(id, x-xe.scrollX, y-xe.scrollY)
+		return
+	}
+	if e.motion == nil {
+		e.motion = motionCode{}
+	}
+	m := e.motionOf(id)
+	now := e.clock()
+	t := m.tracks[propScroll]
+	if t == nil {
+		t = &track{}
+		t.jump([]float64{float64(xe.scrollX), float64(xe.scrollY)}, now)
+		m.tracks[propScroll] = t
+	}
+	t.to([]float64{float64(x), float64(y)}, a[0], now)
+	e.startMoving(id, m)
+}
+
+// stopScroll stops a scroll of id on its way, as the wheel takes over.
+func (e *engine) stopScroll(id nodeID) {
+	if e.n(id).flags&flagMoving == 0 {
+		return
+	}
+	if m := e.ext[id].motion; m != nil {
+		m.tracks[propScroll] = nil
+	}
+}
+
+// rectScene returns r as a scene's rectangle.
+func rectScene(r Rect) scene.Rect { return scene.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H} }
