@@ -337,6 +337,20 @@ For custom materials and GPU shaders, see [`Element.Material`](styling.md#materi
 [Shaders](shaders.md), and [Liquid Glass](../plugins/glass.md). For
 declarative transitions on styles, see [Motion](motion.md).
 
-## Not yet in 1.0
+## Canvases of layers
 
-`Canvas` regions and caches (a canvas draws whole) are not yet in 1.0.
+Before 1.0, canvases had two parts that `Element.Effect`, `Cache` and
+`Blur` drew their layers with: a region, the canvas's top left part that
+a layer drew into at the element's scale in a canvas made a step larger,
+and a cache, which compared what the subtree painted with what it painted
+last to skip drawing it again. Neither was an API of `Canvas`, and an app
+draws a canvas whole, as it chooses when.
+
+In 1.0 the layers keep regions: a layer's canvas is made in steps of 64
+pixels, its content draws into the top left part, and a layer that grows
+or shrinks by a few pixels, as an animation of its size does, keeps its
+canvas and its texture; only a canvas it outgrows, or two steps too large,
+is made anew in place. The cache went: the retained engine knows from
+what changed (a style, a child, a size, a `Repaint`) whether what a
+subtree paints changed, so a layer draws again only then, with nothing to
+compare.

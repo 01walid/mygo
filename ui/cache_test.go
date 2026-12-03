@@ -161,7 +161,7 @@ func TestCacheAreaClipped(t *testing.T) {
 		})
 	}, 600, 400)
 	layer := layerOf(tt, el)
-	if w, h := layer.img.W, layer.img.H; w != 108 || h != 48 {
+	if w, h := layer.bmp.Size(); w != 108 || h != 48 {
 		t.Errorf("layer of %d×%d, want 108×48 for 100×40 and the focus ring's reach", w, h)
 	}
 }
@@ -241,5 +241,70 @@ func TestLayerLeft(t *testing.T) {
 		if op.Kind == scene.OpImage {
 			t.Error("an image drawn without a layer")
 		}
+	}
+}
+
+// A layer whose content grows and shrinks by a few pixels at a time, as an
+// animation of its size does, keeps one canvas, a step larger than the
+// content, drawing into its top left part: the canvas is made anew in
+// place only as the content outgrows it, or shrinks two steps below it,
+// and the element shows as it does painted as it is.
+func TestLayerKeepsItsCanvasAsItResizes(t *testing.T) {
+	var card Element
+	view := func(cache bool, w *Signal[float32]) func() {
+		return func() {
+			Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
+				el := Box().Style(func() Style {
+					return Style{Width: style.Px(w.Get()), Height: 40, Radius: 8, Background: gRed,
+						Shadow: style.Shadow{Y: 2, Blur: 6, Color: style.RGBA(0, 0, 0, 0.3)}}
+				}).Children(func() { Text("Card") })
+				if cache {
+					card = el.Cache()
+				}
+			})
+		}
+	}
+	cw, pw := NewSignal[float32](90), NewSignal[float32](90)
+	ct, pt := NewTester(view(true, cw), 400, 120), NewTester(view(false, pw), 400, 120)
+	layer := layerOf(ct, card)
+	if layer == nil || layer.img == nil {
+		t.Fatal("no layer")
+	}
+	img := layer.img
+	cw0, ch0 := img.W, img.H
+	if cw0%effectLayerStep != 0 || ch0%effectLayerStep != 0 {
+		t.Errorf("canvas of %d×%d, not in steps of %d", cw0, ch0, effectLayerStep)
+	}
+	for i := range 12 {
+		w := float32(90) + float32(i)/2 // fractions of pixels too
+		cw.Set(w)
+		pw.Set(w)
+		ct.Frame()
+		pt.Frame()
+		if d := sameImage(ct.Image(), pt.Image()); d != "" {
+			t.Fatalf("at %v wide: cached differs from painted as it is: %s", w, d)
+		}
+		if bw, _ := layer.bmp.Size(); layer.img.W < bw {
+			t.Fatalf("at %v wide: canvas %d wide for content %d", w, layer.img.W, bw)
+		}
+	}
+	if layer.img != img {
+		t.Error("the canvas was made anew rather than resized in place")
+	}
+	if img.W != cw0 {
+		t.Errorf("content grown by 5.5 pixels: canvas %d wide, was %d: not kept", img.W, cw0)
+	}
+	// Grown past it, it is resized in place; shrunk two steps below, made
+	// smaller again.
+	cw.Set(300)
+	ct.Frame()
+	if layer.img != img || img.W <= cw0 {
+		t.Errorf("grown to 300: canvas %d wide (was %d), same %v", img.W, cw0, layer.img == img)
+	}
+	big := img.W
+	cw.Set(100)
+	ct.Frame()
+	if img.W >= big {
+		t.Errorf("shrunk to 100: canvas still %d wide", img.W)
 	}
 }

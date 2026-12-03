@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"math"
 	"slices"
 
@@ -317,6 +318,21 @@ type effectState struct {
 // maxEffectLayer bounds the side of an effect's layer, in pixels.
 const maxEffectLayer = 8192
 
+// effectLayerStep is the multiple of pixels a layer's canvas is made in,
+// as Chromium makes the textures of its render passes: one a little
+// larger than the content holds it as the element's edges cross pixels on
+// the way of an animation, or as its text grows, rather than a texture
+// made for each size. The content draws into the canvas's top left part
+// (scene.Scene.Drawn), which the layer shows. A canvas two steps larger
+// than the content is made smaller again.
+const effectLayerStep = 64
+
+// layerSide is the side of a layer's canvas holding n pixels: n rounded
+// up to a step.
+func layerSide(n int) int {
+	return min((n+effectLayerStep-1)/effectLayerStep*effectLayerStep, maxEffectLayer)
+}
+
 // Effect draws the element through fx, from its content, as SwiftUI's
 // effects do (shader.Effect): the element with its children renders into
 // a layer, which fx paints, nil for none. The content renders again only
@@ -469,10 +485,18 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	look := *e.paintStyle(id)
 	look.Pose, look.Opacity, look.Blur = style.Pose{}, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
-	if !st.drawn || st.img.W != w || st.img.H != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
+	if !st.drawn || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
 		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint<<16) != 0 {
-		if st.img == nil || st.img.W != w || st.img.H != h {
-			st.img = scene.NewCanvas(w, h)
+		switch img := st.img; {
+		case img == nil:
+			st.img = scene.NewCanvas(layerSide(w), layerSide(h))
+		case img.W < w || img.H < h || img.W-w >= 2*effectLayerStep || img.H-h >= 2*effectLayerStep:
+			// Made anew in place: renderers replace its texture, rather
+			// than keep one for each size it took.
+			img.Resize(layerSide(w), layerSide(h))
+		}
+		if b := st.bmp; b == nil || b.w != w || b.h != h {
+			// Its top left w×h pixels, sharing its texture.
 			st.bmp = &Bitmap{img: st.img, w: w, h: h}
 		}
 		// A kept layer keeps its texture while frames that leave it as it
@@ -480,13 +504,26 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		// once frames stop drawing it.
 		st.img.Transient = !st.cache
 		ls := st.img.Scene
-		ls.Reset(w, h, scene.Color{})
+		ls.Reset(st.img.W, st.img.H, scene.Color{})
+		part := st.img.W != w || st.img.H != h
+		if part {
+			// Backdrops end at the content's edge, as in a layer of its
+			// size.
+			ls.Drawn = image.Pt(w, h)
+		}
 		ls.Scale = s
 		ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
 		// The content moved to the layer's corner, untransformed, so that
-		// it paints the pixels it paints in the window.
+		// it paints the pixels it paints in the window, and nothing
+		// beyond its part of the layer.
 		sp := &Painter{e: e, s: ls, prev: ls, scale: s, opacity: 1, clip: unbounded, layerOf: id}
-		sp.self(id, x-x0/s, y-y0/s, [3]int32{}, [3]int32{}, false)
+		content := func() { sp.self(id, x-x0/s, y-y0/s, [3]int32{}, [3]int32{}, false) }
+		if part {
+			sp.clip = Rect{W: float32(w) / s, H: float32(h) / s}
+			sp.Clip(sp.clip, 0, content)
+		} else {
+			content()
+		}
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
 		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
