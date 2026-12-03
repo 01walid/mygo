@@ -2,7 +2,6 @@ package ui
 
 import (
 	"math"
-	"strconv"
 	"time"
 	"unicode"
 
@@ -205,7 +204,6 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 		v := value.Get()
 		x := e.x(id)
 		x.min, x.max, x.now = lo, hi, v
-		x.value = strconv.FormatFloat(v, 'f', -1, 64)
 		e.mark(id, dirtyAccess)
 	})
 	return el
@@ -281,7 +279,6 @@ func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
 		v = f
 		x := e.x(id)
 		x.min, x.max, x.now = lo, hi, f
-		x.value = strconv.FormatFloat(f, 'f', -1, 64)
 		el.Repaint()
 		e.mark(id, dirtyAccess)
 	})
@@ -373,7 +370,6 @@ func Rating(value *Signal[int], max int) Element {
 		v := value.Get()
 		x := e.x(id)
 		x.min, x.max, x.now = 0, float64(max), float64(v)
-		x.value = strconv.Itoa(v)
 		e.mark(id, dirtyAccess)
 	})
 	return el

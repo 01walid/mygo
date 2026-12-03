@@ -69,8 +69,14 @@ func TestDialogFromClick(t *testing.T) {
 			// Frames pause, so that the click's frame is one after a pause,
 			// which AppKit drew as it displayed the view.
 			time.Sleep(200 * time.Millisecond)
-			// The button lays out at the top-left of the window.
-			click(win, 60, 15)
+			// The button lays out at the top-left of the window. Its
+			// OnClick runs as the click's release is handled, and the
+			// dialog with it: the click returns once the dialog does.
+			clickDone := make(chan struct{})
+			go func() {
+				defer close(clickDone)
+				click(win, 60, 15)
+			}()
 			eventually(t, "the click", clicked.Load)
 			eventually(t, "the dialog to show", func() bool {
 				var running, shows bool
@@ -86,6 +92,14 @@ func TestDialogFromClick(t *testing.T) {
 				t.Fatal("no dialog to dismiss")
 			}
 			eventually(t, "the dialog to return", returned.Load)
+			eventually(t, "the click to return", func() bool {
+				select {
+				case <-clickDone:
+					return true
+				default:
+					return false
+				}
+			})
 			n := frames.Load()
 			win.Update(func() { root.Repaint() })
 			eventually(t, "a frame after the dialog", func() bool { return frames.Load() > n })

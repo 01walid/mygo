@@ -138,6 +138,9 @@ type engine struct {
 	pointerIn    bool
 	mods         Modifiers
 	cursor       style.Cursor
+	// keyTypes says the key down being handled was taken by an element
+	// taking text itself, and types still (key).
+	keyTypes bool
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent

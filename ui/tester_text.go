@@ -74,8 +74,7 @@ func (t *Tester) FailOpenURL(err error) { t.h.openErr = err }
 // process's: set it back to "" once done.
 func (t *Tester) SetLocale(tag string) {
 	t.h.lang = tag
-	t.e.text.SetLanguage(tag)
-	t.e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+	t.e.setLanguage(tag)
 	if fn := t.e.localeChanged; fn != nil {
 		t.e.handle(fn)
 	}

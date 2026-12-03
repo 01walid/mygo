@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strconv"
-
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -145,7 +143,6 @@ func SliderBase(value *Signal[float64], lo, hi float64) Element {
 		}
 		x := e.x(id)
 		x.min, x.max, x.now = lo, hi, v
-		x.value = strconv.FormatFloat(v, 'f', -1, 64)
 		e.mark(id, dirtyAccess)
 	})
 	return el

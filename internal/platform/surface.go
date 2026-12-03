@@ -649,12 +649,11 @@ type SurfaceEvent struct {
 	Mods   Modifiers
 	Repeat bool
 	// Handled, where a backend sets it on KeyPressed, is set to whether
-	// a handler of the content acted on the key (HandleInput, OnTextKey),
-	// rather than a text input keeping it to type, whose text the input
-	// method brings after it. A typing key that an element taking text
-	// itself (ui's TextCaret) takes is kept to type too: its text comes
-	// as an event the element may drop. A key taken either way reports
-	// true.
+	// a handler of the content acted on the key (ui's OnKey), rather than
+	// a text input keeping it to type, whose text the input method brings
+	// after it. A typing key that an element taking text itself (ui's
+	// TextClient) takes is kept to type too: its text comes to the
+	// element, which may drop it.
 	Handled *bool
 	Text    string
 	Caret   int

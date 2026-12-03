@@ -231,6 +231,16 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 	}
 }
 
+// setLanguage has the texts naming no language of their own shaped in
+// tag (text.System.SetLanguage) from the next frame. The shaping a text
+// keeps to break its lines again (shape) is the old language's glyphs,
+// as Japanese's 直 for Chinese's: it goes too.
+func (e *engine) setLanguage(tag string) {
+	e.text.SetLanguage(tag)
+	clear(e.tcache)
+	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+}
+
 // shape returns the layout of a text node at width (inf for none).
 func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if e.inline != nil {

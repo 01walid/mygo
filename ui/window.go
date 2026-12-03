@@ -113,8 +113,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		e.wake()
 	}
 	conn.LocaleChanged = func() {
-		e.text.SetLanguage(h.locale())
-		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+		e.setLanguage(h.locale())
 		if fn := e.localeChanged; fn != nil {
 			e.handle(fn)
 		}

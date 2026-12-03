@@ -76,11 +76,12 @@ type dragState struct {
 	dragOffset
 	rest Point
 	// The press: where it started in the parent's axes, the offset then,
-	// whether it drags, and the pointer's last moves, for its velocity.
-	pressed, dragging bool
-	from, start       Point
-	samples           [4]dragSample
-	n                 int
+	// whether it drags or caught the element going to rest, and the
+	// pointer's last moves, for its velocity.
+	pressed, dragging, caught bool
+	from, start               Point
+	samples                   [4]dragSample
+	n                         int
 }
 
 // dragOffset is where a Draggable element shows from its place.
@@ -154,11 +155,17 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 	case PointerPress:
 		// A press catches it where it shows.
 		m := e.ext[id].motion
+		caught := m.tracks[propDrag] != nil
 		m.tracks[propDrag] = nil
-		d.pressed, d.dragging = true, false
+		d.pressed, d.dragging, d.caught = true, false, caught
 		d.from, d.start = p, Point{d.x, d.y}
 		d.n = 0
 		d.sample(now, p)
+		if caught {
+			// The offset is where the press holds it.
+			d.rest = d.start
+			d.set(d.start)
+		}
 	case PointerMove:
 		if !d.pressed {
 			return
@@ -184,17 +191,23 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 			return
 		}
 		d.pressed = false
-		if !d.dragging {
+		dragged, caught := d.dragging, d.caught
+		d.caught = false
+		if !dragged && !caught {
 			return
 		}
-		d.dragging = false
-		if d.o.Dragging != nil {
-			d.o.Dragging.Set(false)
-		}
+		// A press that caught it going to rest and let go without
+		// dragging it sends it to rest from there, unthrown.
 		var v Point
-		if ev.Kind == PointerRelease {
-			d.sample(now, p)
-			v = d.velocity()
+		if dragged {
+			d.dragging = false
+			if d.o.Dragging != nil {
+				d.o.Dragging.Set(false)
+			}
+			if ev.Kind == PointerRelease {
+				d.sample(now, p)
+				v = d.velocity()
+			}
 		}
 		shown := Point{d.x, d.y}
 		to := d.clamp(shown)
@@ -203,7 +216,7 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 		} else if d.o.Snap != nil {
 			to = d.axes(d.o.Snap(d.clamp(Point{Project(shown.X, v.X), Project(shown.Y, v.Y)})), shown)
 		}
-		if d.o.OnDragEnd != nil {
+		if dragged && d.o.OnDragEnd != nil {
 			d.o.OnDragEnd(v)
 		}
 		e.dragTo(id, d, to, v)

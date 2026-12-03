@@ -16,7 +16,7 @@ import (
 // makers' software (Logi Options+): they come as KeyBack and KeyForward.
 func TestRouterSwipe(t *testing.T) {
 	var frames atomic.Int32
-	r := ui.NewRouter("/a")
+	r := onMain(func() *ui.Router { return ui.NewRouter("/a") })
 	mygo.RunOnMain(func() { r.Push("/b") })
 	view := func() {
 		r.View(func(rt *ui.Route) {

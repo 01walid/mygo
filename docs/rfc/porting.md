@@ -2069,3 +2069,43 @@ that was there if their types agree, as React's Fast Refresh keeps
 state by the order of hooks; wide colors drawn
 only inside a layer still switch no window to a wide gamut, as before
 1.0.
+
+## Fixes from the macOS GUI tests
+
+`internal/e2e` in a macOS 27 VM gives what main (6c848a1d2) gives there:
+252 results, 42 skipped, and on both TestContentWindowResizeFromFirstFrame
+failing (its `grow` and `latest_request` cases). What the port broke,
+each with a `ui.Tester` test that fails without its fix:
+
+- **Keys of a TextClient**: a typing key that an `OnKey` of an element
+  taking text itself (a terminal) took never reached the input method,
+  so it never typed. Such a key is no longer reported handled to the
+  backend: its text comes to the element, which may drop it
+  (`textclient_keys_test.go`).
+- **Value text**: sliders, steppers, meters and ratings put their number
+  in `AccessNode.Value`, which every backend reads as the value's text,
+  over the number itself (`access_valuetext_test.go`).
+- **The language**: texts shaped before the locale changed kept the old
+  language's glyphs (Japanese's 直 for Chinese's); `engine.setLanguage`
+  drops the shaping cache too (`locale_glyphs_test.go`).
+- **A release with no moves**: macOS's drag of a text can send a press
+  and a release with nothing between; the release's point was ignored,
+  and now moves the press there first (`release_moves_test.go`).
+- **Draggable**: a card caught on its spring stayed where it was caught
+  while its offset said where it would rest, and a spring at its end
+  left the card at 199.99887, not 200. A caught card now holds where it
+  is, its offset with it, and goes to rest from there once let go
+  unthrown; a spring ended puts it exactly (`draggable_catch_test.go`).
+
+Tests ported wrong: signals set from the test's goroutine (the effects
+then ran off the main thread and broke the context stack), routers made
+off it, a modal dialog clicked from the goroutine that waits on it
+(OnClick runs inside the click in 1.0), a click on a popover before a
+frame drew it over a page, and a click on Draggable's card while its
+spring still overshot 200 (it waits for `Transitioning` again, as
+main's test did). The accessibility tests that failed did so only while
+the VM's display slept and no frames ran (`caffeinate -u`).
+
+Sizes, release builds: counter-native +176 bytes, the check of typing
+keys on the key path every native UI app reaches; examples/hello
+unchanged.
