@@ -369,6 +369,9 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
+		if row && !wrap {
+			cw, ch = e.floored(c, cs, cw, ch, iw, ih)
+		}
 		f := e.collapsed(c)
 		k := kid{id: c, main: cw, cross: ch, basis: cw, f: f}
 		k.margins(cs, row, false, false)
@@ -413,10 +416,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		// Wider than the room: the children shrink as arrange shrinks
 		// them, and a text wraps at its narrower width, taller.
 		main, cross = 0, 0
+		e.shrinkKids(e.kidsBuf[start:], over, true, iw)
 		for i, k := range e.kidsBuf[start:] {
 			cs := e.style(k.id)
 			if !cs.NoShrink {
-				k.main = clampSize(max(k.main-over*k.basis/shrinkable, 0), cs.MinWidth, cs.MaxWidth, iw)
+				k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
 				if k.main != k.basis {
 					_, k.cross = e.measure(k.id, k.main, ih)
 				}
@@ -692,13 +696,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 		line.free, line.grow = mainSize-total, grow
 		if line.free < 0 && shrinkable > 0 && !scrollMain {
 			// Shrunk below their sizes, in proportion to them.
-			over := -line.free
-			for i := line.a; i < b; i++ {
-				k := &e.kidsBuf[i]
-				if !e.style(k.id).NoShrink {
-					k.main = max(k.main-over*k.basis/shrinkable, 0)
-				}
-			}
+			e.shrinkKids(e.kidsBuf[line.a:b], -line.free, row, mainSize)
 			line.free = 0
 		}
 		e.linesBuf = append(e.linesBuf, line)
@@ -711,6 +709,9 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			continue
 		}
 		cw, ch := e.measure(c, mw, mh)
+		if row && !wrap {
+			cw, ch = e.floored(c, cs, cw, ch, mw, mh)
+		}
 		k := kid{id: c, main: ch, cross: cw, f: 1}
 		if row {
 			k.main, k.cross = cw, ch
@@ -981,6 +982,150 @@ type kid struct {
 	ms, me, cs, ce float32
 	auto           uint8
 	base           float32
+}
+
+// shrinkKids shrinks kids by over along the direction, in proportion to
+// their sizes, but those that keep theirs (NoShrink): the children of a
+// row no narrower than minWidth, as CSS's flexible lengths, one reaching
+// it staying there as the others shrink by the rest. A column's shrink
+// to nothing, as what scrolls in them does. pw is the row's width.
+func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
+	fl := e.floors[:0]
+	for i := range kids {
+		k := &kids[i]
+		f := float32(-1) // kept as it is
+		if !e.style(k.id).NoShrink {
+			f = 0
+			if row {
+				f = min(e.minWidth(k.id, pw), k.basis)
+			}
+		}
+		fl = append(fl, f)
+	}
+	e.floors = fl
+	for over > 0.001 {
+		var sum float32
+		for i := range kids {
+			if fl[i] >= 0 {
+				sum += kids[i].basis
+			}
+		}
+		if sum <= 0 {
+			return
+		}
+		clamped := false
+		for i := range kids {
+			k := &kids[i]
+			if fl[i] >= 0 && k.basis-over*k.basis/sum < fl[i] {
+				clamped = true
+				over -= k.basis - fl[i]
+				k.main, fl[i] = fl[i], -1
+			}
+		}
+		if !clamped {
+			for i := range kids {
+				if k := &kids[i]; fl[i] >= 0 {
+					k.main = max(k.basis-over*k.basis/sum, 0)
+				}
+			}
+			return
+		}
+	}
+}
+
+// floored returns the size w×h child c of a row measured at in iw×ih,
+// widened to minWidth when a text in it wrapped: laid out within less,
+// its words would break, as they do not in CSS, where the row overflows.
+func (e *engine) floored(c nodeID, cs *Style, w, h, iw, ih float32) (float32, float32) {
+	if iw >= inf || cs.NoShrink || !e.wrapped(c) {
+		return w, h
+	}
+	if f := e.minWidth(c, iw); f > w {
+		_, h = e.measure(c, f, ih)
+		return f, h
+	}
+	return w, h
+}
+
+// wrapped reports whether a text in id, as just measured, is on more
+// lines than one: only then may it have broken a word to fit, which
+// minWidth looks for, shaping it again.
+func (e *engine) wrapped(id nodeID) bool {
+	n := e.n(id)
+	if n.kind == kindText {
+		l := e.tcache[id].l
+		return l != nil && len(l.Lines) > 1
+	}
+	for k := e.firstKid(id); k != 0; k = e.nextKid(k, id) {
+		if e.wrapped(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// minWidth returns the narrowest id lays out at in a row, CSS's
+// automatic minimum size of a flex item: as wide as its widest word and
+// its children's, its MinWidth when set (MinWidth 0 shrinks it to
+// nothing), and no wider than its Width. What scrolls across, a virtual
+// list, a widget sizing its own content and a grid shrink to nothing. pw
+// is the width of the row's content box.
+func (e *engine) minWidth(id nodeID, pw float32) float32 {
+	s := e.style(id)
+	if mw, ok := s.MinWidth.Resolve(pw); ok {
+		return mw
+	}
+	n := e.n(id)
+	if sx, _ := s.scrolls(); sx || n.flags&flagVirtual != 0 || s.isGrid() || e.measurer(id) != nil {
+		return 0
+	}
+	w := e.contentMin(id, s)
+	if sw, ok := s.Width.Resolve(pw); ok {
+		w = min(w, sw)
+	}
+	if mx, ok := s.MaxWidth.Resolve(pw); ok {
+		w = min(w, mx)
+	}
+	return w
+}
+
+// contentMin returns the narrowest the content of id lays out at, with
+// its padding and border: its widest word, or its children's minWidth,
+// side by side in a row.
+func (e *engine) contentMin(id nodeID, s *Style) float32 {
+	n := e.n(id)
+	l, _, r, _ := s.edges()
+	var c float32
+	switch {
+	case n.kind == kindText:
+		if n.first == 0 {
+			c = e.textWidest(id)
+		}
+	case n.first != 0:
+		row := s.Direction == style.Horizontal && !s.Wrap
+		gap, _ := s.flexGaps(row)
+		count := 0
+		for k := e.firstKid(id); k != 0; k = e.nextKid(k, id) {
+			ks := e.style(k)
+			if ks.outOfFlow() {
+				continue
+			}
+			w := e.minWidth(k, inf)
+			if m := &ks.Margin; m.IsSet() {
+				w += noAuto(m.Left) + noAuto(m.Right)
+			}
+			if row {
+				if count > 0 {
+					w += gap
+				}
+				c += w
+			} else {
+				c = max(c, w)
+			}
+			count++
+		}
+	}
+	return c + l + r
 }
 
 // The automatic margins of a kid.

@@ -256,6 +256,60 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if tc.ok && tc.l != nil && (tc.width == width || tc.l.Params.NoWrap || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
+	p, ts := e.textParams(id, width)
+	var l *text.Layout
+	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+		// The same text in the same font: its shaping is kept, only its
+		// lines break again.
+		l = e.text.LayoutFrom(tc.l, p)
+	} else {
+		l = e.text.Layout(p)
+	}
+	e.stats.Shaped++
+	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
+	return l
+}
+
+// textWidest returns the width of the widest word of text id, which it
+// lays out no narrower than in a row (minWidth), rather than break a word.
+// A text that does not wrap, or that is cut, is cut where the row gives
+// it less room: its floor is 0.
+func (e *engine) textWidest(id nodeID) float32 {
+	p, _ := e.textParams(id, 0.01)
+	if p.NoWrap || p.Ellipsis != "" || p.MaxLines > 0 {
+		return 0
+	}
+	key := widestWord{text: p.Text, spans: p.Spans, style: p.Style}
+	if m, ok := e.widest[id]; ok && m.text == key.text && m.spans == key.spans && m.style == key.style {
+		return m.w
+	}
+	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
+	tc := &e.tcache[id]
+	var l *text.Layout
+	if tc.l != nil && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.ts == p.Style {
+		l = e.text.LayoutFrom(tc.l, p)
+	} else {
+		l = e.text.Layout(p)
+	}
+	key.w = float32(math.Ceil(float64(l.Width)))
+	if e.widest == nil {
+		e.widest = map[nodeID]widestWord{}
+	}
+	e.widest[id] = key
+	return key.w
+}
+
+// widestWord is the width w of the widest word of a text, laid out with
+// style and spans.
+type widestWord struct {
+	text, spans string
+	style       text.Style
+	w           float32
+}
+
+// textParams returns the parameters of the layout of text id at width,
+// and its text style.
+func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 	ts := e.textStyleOf(id)
 	p := text.Params{Text: e.texts[id], Style: ts.ts, NoWrap: ts.noWrap, MaxLines: ts.maxLines,
 		Balance: ts.balance, Pretty: ts.pretty, Ellipsis: ts.ellipsis}
@@ -288,17 +342,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	case p.RTL:
 		p.Align = text.Right
 	}
-	var l *text.Layout
-	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
-		// The same text in the same font: its shaping is kept, only its
-		// lines break again.
-		l = e.text.LayoutFrom(tc.l, p)
-	} else {
-		l = e.text.Layout(p)
-	}
-	e.stats.Shaped++
-	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
-	return l
+	return p, ts
 }
 
 // atLeft reports whether the lines of l start at its left: a layout

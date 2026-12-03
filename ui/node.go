@@ -431,6 +431,9 @@ func (e *engine) recycle() {
 		e.nodes[id] = node{gen: gen, flags: flagRemoved}
 		e.texts[id] = ""
 		e.tcache[id] = textCache{}
+		if e.widest != nil {
+			delete(e.widest, id)
+		}
 		e.ext[id] = nil
 		e.free = append(e.free, id)
 	}

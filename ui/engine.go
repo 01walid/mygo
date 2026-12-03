@@ -77,6 +77,11 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
+	// floors are the narrowest the children of a row being shrunk go
+	// (shrinkKids); widest the widths of texts' widest words found
+	// (textWidest), by node, for the text they were found for.
+	floors []float32
+	widest map[nodeID]widestWord
 	// zUsed says a style ordering an element among its siblings, or
 	// making it sticky, was resolved; stickies are the sticky elements,
 	// and stuckMoved the count of moves when they last painted anew; zBuf

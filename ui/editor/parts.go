@@ -595,7 +595,9 @@ var (
 		Gap: 4, Padding: style.Pad(6), Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 		Radius: 6, Shadow: style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.18)},
 	}
-	partField  = ui.Style{Width: style.Px(220), MinHeight: 24, Padding: style.Pad(3, 6), FontSize: 12}
+	// A field gives way to the bar's buttons in a narrow editor: they keep
+	// their size, and it takes what room is left.
+	partField  = ui.Style{Width: style.Px(220), MinWidth: style.Px(0), MinHeight: 24, Padding: style.Pad(3, 6), FontSize: 12}
 	partButton = ui.Style{Padding: style.Pad(2, 6), MinHeight: 22, FontSize: 12}
 	partToggle = ui.Style{
 		Padding: style.Pad(2, 5), MinHeight: 22, FontSize: 11,

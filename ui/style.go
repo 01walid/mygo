@@ -51,7 +51,9 @@ type Style struct {
 	Wrap, WrapReverse bool
 	// Grow takes a share of the room left in the parent's direction, in
 	// proportion to the other children's; NoShrink keeps the element from
-	// shrinking below its size when the room is short. A widget's own
+	// shrinking below its size when the room is short. In a row, none
+	// shrinks below its widest word, or its MinWidth when set (CSS's
+	// min-width: auto). A widget's own
 	// Grow, as a list's, gives way to a Width or Height the app sets
 	// along the parent's direction, unless the app sets Grow too.
 	Grow     float32

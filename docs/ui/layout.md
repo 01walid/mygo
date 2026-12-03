@@ -57,6 +57,13 @@ var card = ui.Style{
   its parent's direction, like CSS's `flex-grow`.
 - `NoShrink: true` prevents the element from shrinking below its size when
   space is tight (like `flex-shrink: 0`).
+- In a row too narrow for its children, the children shrink, but none
+  below its widest word, as CSS's `min-width: auto`: a button's label stays
+  whole, a text wraps between its words, and a word wider than the room
+  overflows rather than break. `MinWidth` sets that floor instead, and
+  `MinWidth: s.Px(0)` lets the element shrink to nothing; a text that does
+  not wrap (`NoWrap`, `MaxLines`, `Ellipsis`) is cut where it gets less
+  room.
 
 Borders and padding are included within an element's `Width` and `Height`
 (`box-sizing: border-box`).
