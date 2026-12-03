@@ -48,6 +48,8 @@ func Checkbox(checked *Signal[bool], label string) Element {
 	el := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
 		Focusable().Role(RoleCheckBox).Label(label).Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
+	// What a CheckboxGroup around it checks.
+	c.e.x(el.id).widget = checked
 	el.Children(func() {
 		box := c.add(kindBox).baseStyle(Style{
 			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.Border,

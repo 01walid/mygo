@@ -500,7 +500,7 @@ func (e *engine) focusOrder() []nodeID {
 		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
-		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
+		if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 && (id == e.focused || !e.skipsTab(id)) {
 			order = append(order, id)
 		}
 		for c := n.first; c != 0; c = e.n(c).next {

@@ -47,12 +47,14 @@ const (
 	RoleTabPanel   = platform.RoleTabPanel
 	RoleRadioGroup = platform.RoleRadioGroup
 	RoleRadio      = platform.RoleRadio
-	RoleSplitter   = platform.RoleSplitter
-	RoleToolbar    = platform.RoleToolbar
-	RoleDisclosure = platform.RoleDisclosure
-	RoleNavigation = platform.RoleNavigation
-	RoleMeter      = platform.RoleMeter
-	RoleStepper    = platform.RoleStepper
+	// RoleToggleButton is a button that stays pressed, as a Toggle.
+	RoleToggleButton = platform.RoleToggleButton
+	RoleSplitter     = platform.RoleSplitter
+	RoleToolbar      = platform.RoleToolbar
+	RoleDisclosure   = platform.RoleDisclosure
+	RoleNavigation   = platform.RoleNavigation
+	RoleMeter        = platform.RoleMeter
+	RoleStepper      = platform.RoleStepper
 	// RoleDeletion and RoleInsertion hold content removed from or added
 	// to a document, as a diff's lines or a price struck out.
 	RoleDeletion  = platform.RoleDeletion

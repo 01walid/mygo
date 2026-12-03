@@ -80,7 +80,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 		if n == id {
 			start = len(order)
 		}
-		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 {
+		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 && !e.skipsTab(n) {
 			order = append(order, n)
 		}
 		for c := nd.first; c != 0; c = e.n(c).next {
@@ -92,6 +92,12 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 	}
 	walk(e.root)
 	return order, start, end
+}
+
+// skipsTab reports whether Tab passes over id (nodeExt.noTab).
+func (e *engine) skipsTab(id nodeID) bool {
+	x := e.ext[id]
+	return x != nil && x.noTab
 }
 
 // focusPast moves the focus from inside id to the element Tab reaches
