@@ -288,6 +288,13 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		if e.n(id).flags&flagDisabled != 0 {
 			return
 		}
+		r := e.absRect(id)
+		// How far along the slider the pointer is from its start: right
+		// to left, from its right.
+		wx -= r.X
+		if e.rtlAt(id) {
+			wx = r.W - wx
+		}
 		switch kind {
 		case PointerRelease, PointerCancel:
 			dragging = -1
@@ -304,8 +311,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 			}
 			held.set(1)
 		}
-		r := e.absRect(id)
-		v := valueAt(wx-r.X, r.W, lo, hi)
+		v := valueAt(wx, r.W, lo, hi)
 		switch dragging {
 		case -2:
 			// The high knob covers the low one, which may be all that can
@@ -334,15 +340,15 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 	el.OnPointer(func(ev PointerEvent) { drag(ev.Kind, -1, ev.Window.X) })
 	el.Children(func() {
 		// The knobs move across a rail as wide as the slider but a knob,
-		// from its start.
-		rail := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(knobW), Height: style.Px(20)})
+		// from its start, right to left from its right.
+		rail := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Start: style.Px(0), Top: style.Px(0), End: style.Px(knobW), Height: style.Px(20)})
 		rail.Children(func() {
 			for k, name := range [2]string{"minimum", "maximum"} {
 				v := vals[k]
 				knob := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Top: style.Px(0), Width: knobW, Height: 20}).
 					Focusable().Role(RoleSlider).Label(name)
 				knob.Style(func() Style {
-					return Style{Left: style.Percent(fraction(v.Get(), lo, hi) * 100)}
+					return Style{Start: style.Percent(fraction(v.Get(), lo, hi) * 100)}
 				})
 				kid := knob.id
 				e.x(kid).widget = rangeKnob{e: e, group: id, step: keyStep}
@@ -358,7 +364,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 						return false
 					}
 					from, to := bounds(k)
-					switch ke.Key {
+					switch e.lineKey(kid, ke.Key) {
 					case KeyLeft, KeyDown:
 						set(k, v.Peek()-keyStep)
 					case KeyRight, KeyUp:
@@ -389,9 +395,13 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		y := r.Y + 10
 		x0 := r.X + knobW/2 + (r.W-knobW)*fraction(low.Peek(), lo, hi)
 		x1 := r.X + knobW/2 + (r.W-knobW)*fraction(high.Peek(), lo, hi)
+		if e.rtlAt(id) {
+			// Right to left, from the right.
+			x0, x1 = r.X+r.W-(x0-r.X), r.X+r.W-(x1-r.X)
+		}
 		g := held.at(p, 150*time.Millisecond)
 		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
-		p.Fill(Rect{x0, y - th/2, x1 - x0, th}, style.Palette.Accent, th/2)
+		p.Fill(Rect{min(x0, x1), y - th/2, abs32(x1 - x0), th}, style.Palette.Accent, th/2)
 		paintTicks(p, r, ticks, y+knobH/2+4)
 		for k, x := range [2]float32{x0, x1} {
 			h := float32(0)
