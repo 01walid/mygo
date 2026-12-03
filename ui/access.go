@@ -271,7 +271,52 @@ func (e *engine) accessTree() *platform.AccessTree {
 		walk(l.root, -1, false, false, false, false)
 	}
 	e.gridChoice(t)
+	setPositions(t)
 	return t
+}
+
+// setPositions gives the options of a list box, the items of a menu and
+// the tabs of a tab list their places among their siblings of the kind,
+// where the app gave none (PositionInSet), as browsers do for ARIA's:
+// screen readers read the option the arrows are on as "2 of 5".
+func setPositions(t *platform.AccessTree) {
+	var sizes map[int]int
+	member := func(i int) (parent int, ok bool) {
+		n := &t.Nodes[i]
+		if n.Parent < 0 {
+			return 0, false
+		}
+		p := &t.Nodes[n.Parent]
+		switch n.Role {
+		case platform.RoleListItem:
+			ok = p.Role == platform.RoleList && p.States&platform.AccessSelectable != 0
+		case platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
+			ok = p.Role == platform.RoleMenu || p.Role == platform.RoleMenuBar
+		case platform.RoleTab:
+			ok = p.Role == platform.RoleTabList
+		}
+		return n.Parent, ok
+	}
+	for i := range t.Nodes {
+		if p, ok := member(i); ok {
+			if sizes == nil {
+				sizes = map[int]int{}
+			}
+			sizes[p]++
+		}
+	}
+	if sizes == nil {
+		return
+	}
+	at := map[int]int{}
+	for i := range t.Nodes {
+		if p, ok := member(i); ok {
+			at[p]++
+			if n := &t.Nodes[i]; n.PosInSet == 0 && n.SetSize == 0 {
+				n.PosInSet, n.SetSize = at[p], sizes[p]
+			}
+		}
+	}
 }
 
 // accessActions returns what assistive technology may do to the node an

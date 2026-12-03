@@ -1131,9 +1131,9 @@ code's tab size and images' aspect ratio as they shrink (copying,
 `ShareSelection`, inline objects, link menus, anchors, front matter and
 Reduce Motion for the fade came later: see "The last of markdown and
 the rich text editor"; a chart's scales moving
-between values, its axes as a grid and announcing the point chosen came
-with "Images, charts and the rest" below); the palette's active descendant and the
-combobox's states for assistive technology; the CPU layers the old atlas spilled into (paths larger than
+between values, its axes as a grid and announcing the point chosen, the
+palette's active descendant and the combobox's states for assistive
+technology came with "Images, charts and the rest" below); the CPU layers the old atlas spilled into (paths larger than
 the atlas draw in tiles of it).
 
 Left of the collections: dragging rows out, reordering a `Table` or a

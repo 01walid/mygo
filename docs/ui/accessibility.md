@@ -114,7 +114,9 @@ Elements report their interactive states automatically:
   table or a grid whose rows or cells say it chooses them, as ARIA's grid
   holds its cells' `aria-selected`.
 - `PositionInSet(pos, size)` gives an element's place among all of its
-  set, for a list that makes only the items in view ("12 of 50").
+  set, for a list that makes only the items in view ("12 of 50"). The
+  options of a list box, the items of a menu and the tabs of a tab list
+  without one are counted among their siblings, as browsers do.
 - `Controls(target)` names the element an element controls, as a
   disclosure button's region; screen readers offer to move there.
 - `Lang(tag)` sets the language of the texts inside an element, a BCP 47

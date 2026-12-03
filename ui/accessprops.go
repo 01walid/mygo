@@ -368,6 +368,9 @@ func (el Element) ActiveDescendant(child Element) Element {
 // of size, counting from 1, as ARIA's aria-posinset and aria-setsize: an
 // option or a row of a list that makes only those in view, which screen
 // readers read as "12 of 50". size -1 says the set's size is not known.
+// The options of a list box, the items of a menu and the tabs of a tab
+// list without one are counted among their siblings of the kind, as
+// browsers do.
 func (el Element) PositionInSet(pos, size int) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
