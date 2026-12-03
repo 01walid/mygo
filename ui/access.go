@@ -235,6 +235,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 			// presentational: it reads alone, named by what is inside it.
 			if leaf = n.kind != kindText && presentational(an.Role); leaf && an.Label == "" {
 				an.Label = e.innerText(id)
+			} else if an.Label == "" && n.kind != kindText && namedByContent(an.Role) {
+				// Rows, items, headers, headings, links and statuses are
+				// named by their content too, and show what is inside
+				// them, as a toast's button or a header's sort button.
+				an.Label = e.innerText(id)
 			}
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
@@ -349,6 +354,19 @@ func platformChoice(t *platform.AccessTree) {
 			n.States = n.States&^platform.AccessSelected | platform.AccessChecked
 		}
 	}
+}
+
+// namedByContent reports whether an element of role r without a Label is
+// named by the texts inside it, as ARIA names rows, list items, headers,
+// headings, links and statuses from their content, while it shows what
+// is inside it too.
+func namedByContent(r platform.AccessRole) bool {
+	switch r {
+	case platform.RoleListItem, platform.RoleRow, platform.RoleTreeItem,
+		platform.RoleColumnHeader, platform.RoleRowHeader, platform.RoleHeading, platform.RoleLink, platform.RoleStatus:
+		return true
+	}
+	return false
 }
 
 // says reports whether a node has something to tell assistive
