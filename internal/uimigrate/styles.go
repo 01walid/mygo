@@ -556,6 +556,8 @@ func (m *migration) merge(lit *ast.CompositeLit, fields []field) {
 						sides = [4]ast.Expr{a[0], a[0], a[0], a[0]}
 					case 2:
 						sides = [4]ast.Expr{a[0], a[1], a[0], a[1]}
+					case 3:
+						sides = [4]ast.Expr{a[0], a[1], a[2], a[1]}
 					case 4:
 						sides = [4]ast.Expr{a[0], a[1], a[2], a[3]}
 					}

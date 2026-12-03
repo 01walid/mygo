@@ -84,16 +84,21 @@ type Edges struct {
 	set, logical             bool
 }
 
-// Pad returns edges: one value for all four sides, two for the top and
-// bottom then the sides, or four for the top, right, bottom and left.
-// Pad(0) sets edges of 0, which a literal of zeros does not.
+// Pad returns edges as CSS's padding takes them: one value for all four
+// sides; two for the top and bottom, then the sides; three for the top,
+// the sides, then the bottom; or four for the top, right, bottom and
+// left. Pad(0) and Pad() set edges of 0, which a literal of zeros does
+// not; values past four are ignored.
 func Pad(v ...float32) Edges {
 	switch len(v) {
+	case 0:
 	case 1:
 		return Edges{v[0], v[0], v[0], v[0], true, false}
 	case 2:
 		return Edges{v[0], v[1], v[0], v[1], true, false}
-	case 4:
+	case 3:
+		return Edges{v[0], v[1], v[2], v[1], true, false}
+	default:
 		return Edges{v[0], v[1], v[2], v[3], true, false}
 	}
 	return Edges{set: true}
