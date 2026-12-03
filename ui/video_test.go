@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/media"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 )
@@ -409,3 +410,120 @@ type failingDecoder struct{ err error }
 
 func (d failingDecoder) Next() (VideoFrame, error) { return VideoFrame{}, d.err }
 func (d failingDecoder) Rewind() error             { return nil }
+
+// A video whose window is out of sight holds still, and goes on from
+// there as it shows again; one the desktop asked for less motion for
+// plays again as it no longer does.
+func TestVideoHeldOutOfSight(t *testing.T) {
+	p := newVideo(t, videoRed, videoGreen, videoBlue)
+	tt, _, shows := videoTester(p, NewSignal(true))
+	tt.SetWindowHidden(true)
+	at := p.Position()
+	tt.Advance(time.Second)
+	if pos := p.Position(); pos != at {
+		t.Errorf("out of sight, it moved from %v to %v", at, pos)
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	decodedAhead(t, p, 1)
+	tt.Advance(100 * time.Millisecond)
+	if got := shows(); got != videoGreen {
+		t.Errorf("in sight again, after 100 ms: %v", got)
+	}
+
+	q := newVideo(t, videoRed, videoGreen, videoBlue)
+	tt, _, shows = videoTester(q, NewSignal(true))
+	tt.SetReduceMotion(true)
+	tt.Advance(time.Second)
+	tt.SetReduceMotion(false)
+	tt.Frame()
+	decodedAhead(t, q, 1)
+	tt.Advance(100 * time.Millisecond)
+	if got := shows(); got != videoGreen {
+		t.Errorf("with motion again, after 100 ms: %v", got)
+	}
+}
+
+// A video two windows show moves on through the other as one closes, and
+// through one in sight before one out of it.
+func TestVideoAnyWindow(t *testing.T) {
+	p := newVideo(t, videoRed, videoGreen, videoBlue)
+	a, _, _ := videoTester(p, NewSignal(true))
+	b, _, shows := videoTester(p, NewSignal(true))
+	if p.e != a.e {
+		t.Fatal("the first window does not move it on")
+	}
+	a.SetWindowHidden(true)
+	if p.e != b.e {
+		t.Fatal("the window out of sight moves it on, the other in sight")
+	}
+	a.SetWindowHidden(false)
+	a.e.close()
+	if p.e != b.e {
+		t.Fatal("the window left does not move it on")
+	}
+	b.Frame()
+	decodedAhead(t, p, 1)
+	b.Advance(100 * time.Millisecond)
+	if got := shows(); got != videoGreen {
+		t.Errorf("after 100 ms in the window left: %v", got)
+	}
+	b.e.close()
+	if p.e != nil || len(p.in) != 0 {
+		t.Errorf("with no window, %v moves it on", p.e)
+	}
+}
+
+// fakeEngine is a system's player that only counts.
+type fakeEngine struct{ playing bool }
+
+func (f *fakeEngine) SetWake(func()) {}
+func (f *fakeEngine) Frame(time.Time) (media.Picture, bool, bool) {
+	return media.Picture{}, false, false
+}
+func (f *fakeEngine) Interval() time.Duration     { return 0 }
+func (f *fakeEngine) State() (media.State, error) { return media.Ready, nil }
+func (f *fakeEngine) Size() (int, int)            { return 0, 0 }
+func (f *fakeEngine) Duration() time.Duration     { return 0 }
+func (f *fakeEngine) Position() time.Duration     { return 0 }
+func (f *fakeEngine) Play()                       { f.playing = true }
+func (f *fakeEngine) Pause()                      { f.playing = false }
+func (f *fakeEngine) Seek(time.Duration)          {}
+func (f *fakeEngine) SetLoop(bool)                {}
+func (f *fakeEngine) SetRate(float64)             {}
+func (f *fakeEngine) SetVolume(float64)           {}
+func (f *fakeEngine) SetMuted(bool)               {}
+func (f *fakeEngine) Close() error                { return nil }
+
+// A system's video with sound plays on while its window is out of sight;
+// a muted one holds still then, and while the desktop asks for less
+// motion.
+func TestEngineVideoMutedHolds(t *testing.T) {
+	f := &fakeEngine{}
+	p := NewEngineVideoPlayer(f)
+	t.Cleanup(p.Close)
+	tt, _, _ := videoTester(p, NewSignal(true))
+	if !f.playing {
+		t.Fatal("shown, it does not play")
+	}
+	tt.SetWindowHidden(true)
+	if !f.playing {
+		t.Error("with sound, out of sight, it stopped")
+	}
+	p.SetMuted(true)
+	if f.playing {
+		t.Error("muted, out of sight, it plays")
+	}
+	tt.SetWindowHidden(false)
+	if !f.playing {
+		t.Error("muted, in sight, it does not play")
+	}
+	tt.SetReduceMotion(true)
+	if f.playing {
+		t.Error("muted, for less motion, it plays")
+	}
+	p.SetMuted(false)
+	if !f.playing {
+		t.Error("with sound, for less motion, it does not play")
+	}
+}

@@ -137,6 +137,11 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// reduceChanged runs as the desktop asks for less motion, or no
+	// more: videos (video.go) set it; videos are the players the
+	// window's elements show.
+	reduceChanged func()
+	videos        []*VideoPlayer
 	// prefs are the desktop's other settings (Preferences), and again
 	// the nodes whose drawings asked to paint in the next frame
 	// (Painter.RepaintNext).

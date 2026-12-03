@@ -67,6 +67,16 @@ Make players once, outside the view, as bitmaps. A new player starts
 playing as soon as a `ui.Video` shows it, and holds still while none
 does. Call a player's methods on the main thread.
 
+A video also holds still while no window showing it is in sight
+(`Context.WindowHidden`: minimized, on another desktop, covered), and goes
+on from where it stood as one shows again; a system's video with sound
+plays on unseen, as a browser's does, and a muted one, a picture only,
+holds still. While the desktop asks for less motion (`ReduceMotion`), a
+decoder's video shows its first frame and a system's muted one holds
+still; they play again as it no longer asks. One player can show in
+several windows: one in sight moves it on, and another takes over as
+that one closes or goes out of sight.
+
 What a player reports is backed by signals, so bindings and effects
 follow changes automatically without polling:
 
@@ -231,8 +241,4 @@ names them, as images are.
 
 ## Not yet in 1.0
 
-- Automatically pausing muted system videos while the window is hidden or
-  under `ReduceMotion` (decoder videos already pause under
-  `ReduceMotion`).
 - `Bitmap.UpdateYUV` for custom Y′CbCr streams.
-- Showing a single decoder player in multiple windows simultaneously.

@@ -71,10 +71,10 @@ const videoAhead = 2
 // which bindings follow. Call its methods on the main thread.
 type VideoPlayer struct {
 	bmp *Bitmap
-	// e is the window that shows the video, which moves it on, and shown
-	// how many of its elements show it.
+	// e is the window that moves the video on, one of in, the windows of
+	// the elements showing it, once for each.
 	e     *engine
-	shown int
+	in    []*engine
 	timer func()
 	// status is what the player reports, and pos where it is, in quarter
 	// seconds, for bindings to follow.
@@ -268,8 +268,12 @@ func (p *VideoPlayer) setWake(fn func()) {
 //	ui.Video(app.trailer).Fit(ui.Contain).Style(ui.Style{Width: s.Px(456), Height: s.Px(256)})
 //
 // The video plays while an element shows it, and holds still once none
-// does. While the desktop asks for less motion, a decoder's video shows
-// its first frame and does not play.
+// does, or while no window showing it is in sight (Context.WindowHidden),
+// going on from where it stood; a system's video with sound plays on
+// unseen, as a browser's does. While the desktop asks for less motion, a
+// decoder's video, and a system's muted one, shows its first frame and
+// does not play. Any window showing it moves it on: one in sight before
+// one out of it, and another as one closes.
 func Video(p *VideoPlayer) *ImageElement {
 	c := cur()
 	if p == nil {
@@ -283,37 +287,103 @@ func Video(p *VideoPlayer) *ImageElement {
 	e := c.e
 	p.attach(e)
 	reactive.OnCleanup(func() { p.detach(e) })
+	hidden := c.WindowHidden()
+	first := true
+	Effect(func() {
+		hidden.Get()
+		if !first {
+			// The window went out of sight or came back.
+			p.drive(true)
+		}
+		first = false
+	})
 	return img
 }
 
 // attach has the window of an element showing the video move it on.
 func (p *VideoPlayer) attach(e *engine) {
-	p.shown++
-	if p.e != nil && p.e != e && !p.e.closed {
-		return // another window moves it on
+	p.in = append(p.in, e)
+	if !slices.Contains(e.videos, p) {
+		e.videos = append(e.videos, p)
 	}
-	p.e = e
-	p.at = e.clock()
-	p.setWake(func() { e.host.post(p.tick) })
-	if p.eng != nil {
-		p.hold(false)
+	if e.reduceChanged == nil {
+		e.reduceChanged = func() {
+			for _, v := range e.videos {
+				if v.e == e {
+					v.drive(true)
+				}
+			}
+		}
 	}
-	p.schedule(0)
+	p.drive(false)
 }
 
 // detach lets go of an element showing the video: once none does, it
 // holds still.
 func (p *VideoPlayer) detach(e *engine) {
-	p.shown--
-	if p.shown > 0 || p.e != e {
-		return
+	if i := slices.Index(p.in, e); i >= 0 {
+		p.in = slices.Delete(p.in, i, i+1)
 	}
-	p.cancelTick()
-	p.setWake(nil)
-	p.e = nil
+	if !slices.Contains(p.in, e) {
+		if i := slices.Index(e.videos, p); i >= 0 {
+			e.videos = slices.Delete(e.videos, i, i+1)
+		}
+	}
+	p.drive(false)
+}
+
+// out reports whether nothing of the window e shows.
+func (e *engine) out() bool {
+	h, ok := e.host.(windowStateHost)
+	return ok && h.occluded()
+}
+
+// drive has a window showing the video move it on, one in sight before
+// one out of it, the one that did while it still may; with none, it
+// holds still. It moves the video on to now, or soon, as an element shows
+// it, as the view is built.
+func (p *VideoPlayer) drive(now bool) {
+	var to *engine
+	for _, e := range p.in {
+		if e.closed {
+			continue
+		}
+		if to == nil || to.out() && !e.out() || e == p.e && to.out() == e.out() {
+			to = e
+		}
+	}
+	if to != p.e {
+		if p.e != nil && !p.e.closed {
+			// Moved on to now by the window that moved it.
+			p.tick()
+		}
+		p.cancelTick()
+		p.e = to
+		if to == nil {
+			p.setWake(nil)
+			p.moving = false
+		} else {
+			p.at = to.clock()
+			p.setWake(func() { to.host.post(p.tick) })
+		}
+	}
 	if p.eng != nil {
-		p.hold(true)
+		p.holdEngine()
 	}
+	switch {
+	case p.e == nil:
+	case now:
+		p.tick()
+	default:
+		p.schedule(0)
+	}
+}
+
+// holdEngine pauses the system's engine while no window shows the video,
+// and a muted one, a picture only, while its window is out of sight or
+// the desktop asks for less motion; or lets it play again.
+func (p *VideoPlayer) holdEngine() {
+	p.hold(p.e == nil || p.muted && (p.e.reduceMotion || p.e.out()))
 }
 
 // schedule moves the video on in d.
@@ -396,7 +466,8 @@ func (p *VideoPlayer) tickDecoder(now time.Time) {
 		p.show(p.first)
 		return
 	}
-	p.moving = !p.paused && !p.ended
+	// Out of sight, it goes on from here as the window shows again.
+	p.moving = !p.paused && !p.ended && !p.e.out()
 	if !p.moving {
 		p.show(p.cur)
 		return
@@ -650,12 +721,15 @@ func (p *VideoPlayer) SetVolume(v float64) *VideoPlayer {
 // Volume returns the volume of the video's sound (SetVolume).
 func (p *VideoPlayer) Volume() float64 { return p.volume }
 
-// SetMuted silences the video's sound, or plays it again. It returns the
-// player.
+// SetMuted silences the video's sound, or plays it again. A muted
+// system's video is a picture only, as a background is: it holds still
+// while its window is out of sight and while the desktop asks for less
+// motion. It returns the player.
 func (p *VideoPlayer) SetMuted(m bool) *VideoPlayer {
 	p.muted = m
 	if p.eng != nil {
 		p.eng.SetMuted(m)
+		p.holdEngine()
 	}
 	return p
 }
