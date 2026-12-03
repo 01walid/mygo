@@ -216,7 +216,7 @@ func (in *inspector) describe(id nodeID) inspDetails {
 	for _, s := range [...]struct {
 		bit  uint8
 		name string
-	}{{stateHover, "hovered"}, {statePressed, "pressed"}, {stateFocused, "focused"}, {stateDisabled, "disabled"}, {stateChecked, "checked"}} {
+	}{{stateHover, "hovered"}, {statePressed, "pressed"}, {stateFocused, "focused"}, {stateDisabled, "disabled"}, {stateChecked, "checked"}, {stateInvalid, "invalid"}} {
 		if (n.state|d.forced)&s.bit != 0 {
 			states = append(states, s.name)
 		}
@@ -258,6 +258,8 @@ func (in *inspector) describe(id nodeID) inspDetails {
 			s.active = active&stateDisabled != 0
 		case inspChecked:
 			s.active = active&stateChecked != 0
+		case inspInvalid:
+			s.active = active&stateInvalid != 0
 		}
 		d.subs = append(d.subs, s)
 	}

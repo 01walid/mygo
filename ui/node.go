@@ -171,6 +171,10 @@ type nodeExt struct {
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)
+	// rel tells what names, describes and invalidates the node
+	// (Element.LabelledBy, Description, DescribedBy, Invalid,
+	// ErrorMessage: an *accessRel, which apps without them do not link).
+	rel accessDescriber
 	// gone runs as the node leaves the window, for what the platform
 	// holds of it (a web view's place).
 	gone func()

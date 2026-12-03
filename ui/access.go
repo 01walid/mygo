@@ -55,6 +55,7 @@ const (
 	RoleNavigation   = platform.RoleNavigation
 	RoleMeter        = platform.RoleMeter
 	RoleStepper      = platform.RoleStepper
+	RoleColorWell    = platform.RoleColorWell
 	// RoleDeletion and RoleInsertion hold content removed from or added
 	// to a document, as a diff's lines or a price struck out.
 	RoleDeletion  = platform.RoleDeletion
@@ -65,6 +66,14 @@ const (
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
 	t := &platform.AccessTree{Focus: uint64(e.focused)}
+	if x := e.ext[e.focused]; x != nil {
+		// The child it has assistive technology focus, as a calendar's day.
+		if h, ok := x.rel.(activeHolder); ok {
+			if id := h.activeNode(); id != 0 && e.shown(id) {
+				t.Focus = uint64(id)
+			}
+		}
+	}
 	var walk func(id nodeID, parent int, off bool)
 	walk = func(id nodeID, parent int, off bool) {
 		n := e.n(id)
@@ -105,6 +114,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 			if x := e.ext[id]; x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(&an)
+				}
+				if x.rel != nil {
+					// What names, describes and invalidates it (form.go).
+					x.rel.describe(&an)
 				}
 				if x.access != nil {
 					e.handle(func() { x.access(&an) })
@@ -157,6 +170,10 @@ func (el Element) Key(k any) Element {
 	}
 	return el
 }
+
+// accessExpander is a widget whose element assistive technology expands
+// and collapses, as a tree's row.
+type accessExpander interface{ accessExpand(open bool) }
 
 // accessEditor is a widget whose text assistive technology edits: a text
 // input's editor, reached through this interface so that apps without
@@ -221,7 +238,15 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.handle(func() { x.access(&an) })
 		}
 		open := ev.Action == platform.AccessExpand
-		if (an.States&platform.AccessExpanded != 0) == open || e.activate(id) || x.role != platform.RoleTreeItem {
+		if (an.States&platform.AccessExpanded != 0) == open {
+			return
+		}
+		if ex, ok := x.widget.(accessExpander); ok {
+			// A tree's row opens and closes its item, leaving the choice.
+			e.handle(func() { ex.accessExpand(open) })
+			return
+		}
+		if e.activate(id) || x.role != platform.RoleTreeItem {
 			return
 		}
 		// A tree opens and closes its items by the arrows.

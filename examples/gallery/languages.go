@@ -131,6 +131,14 @@ func (g *gallery) languages() {
 	card("Controls", func() {
 		search := ui.NewSignal("")
 		ui.SearchField(search).Label("Search").Style(ui.Style{Width: 220})
-		notYet("Calendar, DateInput and TimeInput, which say MyGo's own strings in the language; and right-to-left layout")
+		meeting := ui.NewSignal(time.Date(2026, 10, 15, 14, 30, 0, 0, time.Local))
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 24, Align: s.Start}).Children(func() {
+			ui.Calendar(meeting)
+			ui.Column().Style(ui.Style{Gap: 12}).Children(func() {
+				ui.Field("Day", func() { ui.DateInput(meeting) })
+				ui.Field("Time", func() { ui.TimeInput(meeting) })
+			})
+		})
+		notYet("right-to-left layout")
 	})
 }

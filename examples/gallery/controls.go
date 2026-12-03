@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -150,7 +151,30 @@ func (g *gallery) controls() {
 		notYet("progress bars of unknown progress")
 	})
 	card("Dates, times and colors", func() {
-		notYet("Calendar, DateInput, TimeInput, ColorWell and ColorPicker")
+		meeting := ui.NewSignal(time.Date(2026, 10, 15, 14, 30, 0, 0, time.Local))
+		due := ui.NewSignal(time.Date(2026, 10, 29, 0, 0, 0, 0, time.Local))
+		tint := ui.NewSignal(s.Hex("#2563eb"))
+		dueOpen := ui.NewSignal(false)
+		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 20, Align: s.Start}).Children(func() {
+			ui.Calendar(meeting).Label("Meeting")
+			ui.Column().Style(ui.Style{Gap: 12}).Children(func() {
+				ui.Form(func() {
+					ui.Field("Time", func() { ui.TimeInput(meeting) })
+					ui.Field("Tint", func() { ui.ColorWell(tint) })
+					ui.Field("Due", func() {
+						chip := ui.Button(func() string { return due.Get().Format("Jan 2") }).
+							OnClick(func() { dueOpen.Set(!dueOpen.Peek()) }).Style(ui.Style{AlignSelf: s.Start})
+						// Browse pages through the months without choosing,
+						// so the popover closes only on a day picked.
+						ui.Popover(chip, dueOpen, func(ui.Element) {
+							ui.Calendar(due).Browse().OnChoose(func(time.Time) { dueOpen.Set(false) })
+						})
+					})
+				})
+				ui.Text(func() string { return meeting.Get().Format("Monday, January 2 at 15:04") }).
+					Style(func() ui.Style { return ui.Style{TextColor: tint.Get()} })
+			})
+		})
 	})
 	card("Indicators", func() {
 		stars, battery := ui.NewSignal(4), ui.NewSignal(35.0)

@@ -20,10 +20,21 @@ var (
 	treeArrowStyle = Style{Width: 14, NoShrink: true, FontSize: 10, TextColor: style.Palette.TextMuted, TextAlign: style.Center}
 )
 
-// treeIndent is how far each level of a tree is indented.
+// treeIndent is how far each level of a tree is indented by default.
 const treeIndent = 16
 
-// TreeRow is an item of a Tree, as its row function makes it.
+// treeAllMod returns the modifier with which a click on an arrow, Right
+// and Left open and close all inside an item: Option on macOS, as in
+// AppKit's outline views, Shift elsewhere, as in GTK's tree views.
+func treeAllMod() Modifiers {
+	if macKeys {
+		return Alt
+	}
+	return Shift
+}
+
+// TreeRow is an item of a Tree or an OutlineTable, as its row function,
+// or its Prefix, makes it.
 type TreeRow struct {
 	ListRow
 	t treeHandle
@@ -34,6 +45,7 @@ type treeHandle interface {
 	open() bool
 	hasChildren() bool
 	toggle()
+	arrow() Element
 }
 
 // Depth returns how deep the item is, 0 for the roots.
@@ -49,47 +61,50 @@ func (r TreeRow) HasChildren() bool { return r.t.hasChildren() }
 // Toggle shows the item's children, or hides them.
 func (r TreeRow) Toggle() { r.t.toggle() }
 
+// Arrow makes, in a Prefix, the box that opens and closes the item as the
+// tree's arrow does, a click with Option (Shift elsewhere) opening or
+// closing all inside it: size it and draw in it, as an icon turning as
+// Expanded says. It is empty, and takes no clicks, for an item without
+// children.
+func (r TreeRow) Arrow() Element { return r.t.arrow() }
+
+// treeModel is what a Tree and an OutlineTable share: the items of a tree
+// that show, in the rows of a list, which arrows and keys open and close.
+type treeModel[T any, K comparable] struct {
+	c        *Context
+	l        *ListElement[treeEntry[T], K]
+	key      func(T) K
+	children func(T) []T
+	expanded *Signal[*Set[K]]
+	// indent is how far each level is indented; prefix, unless nil, makes
+	// the start of the rows in place of the indentation and the arrow.
+	indent float32
+	prefix func(r TreeRow)
+}
+
 // treeRow is what a TreeRow reads.
 type treeRow[T any, K comparable] struct {
-	t *TreeElement[T, K]
+	t *treeModel[T, K]
 	r *vrow[treeEntry[T], K]
 }
 
 func (h treeRow[T, K]) depth() int        { return int(h.r.item.depth) }
 func (h treeRow[T, K]) hasChildren() bool { return h.r.item.kids }
 func (h treeRow[T, K]) open() bool        { return h.t.expanded.Get().Has(h.r.key) }
-func (h treeRow[T, K]) toggle()           { h.t.expanded.Peek().Toggle(h.r.key) }
-func (h treeRow[T, K]) index() int        { return h.r.index() }
-func (h treeRow[T, K]) selected() bool    { return h.r.selected() }
-func (h treeRow[T, K]) element() Element  { return h.r.element() }
-
-// TreeElement is a Tree.
-type TreeElement[T any, K comparable] struct {
-	*ListElement[treeEntry[T], K]
-	expanded *Signal[*Set[K]]
+func (h treeRow[T, K]) toggle() {
+	h.t.setOpen(h.r.item.item, !h.t.expanded.Peek().PeekHas(h.r.key), false)
 }
+func (h treeRow[T, K]) index() int       { return h.r.index() }
+func (h treeRow[T, K]) selected() bool   { return h.r.selected() }
+func (h treeRow[T, K]) element() Element { return h.r.element() }
+func (h treeRow[T, K]) arrow() Element   { return h.t.arrowBox(h.r, Box()) }
 
-// Tree returns a tree of items: roots, and the children children gives
-// of an item, those of an item expanded showing under it, indented. It is
-// a List of the items that show, keyed by key, so only those in view are
-// made: trees of a million items are as fast as small ones. row makes the
-// content of an item's row, after the arrow that expands it.
-//
-// While the tree has the focus, Up and Down choose the items around, Home
-// and End the first and the last, Right expands the item chosen or goes
-// to its first child, and Left collapses it or goes to its parent. Which
-// items are expanded is a Set of their keys, the tree's own unless
-// Expanded gives one.
-//
-//	ui.Tree(app.roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { return n.Kids },
-//		func(n *Node, r ui.TreeRow) { ui.Text(n.Name) }).Select(app.chosen)
-func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow)) *TreeElement[T, K] {
-	c := cur()
+// newTreeModel makes l show the items of the tree of roots that show,
+// and its keys open and close them.
+func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], K], roots func() []T, key func(T) K, children func(T) []T) *treeModel[T, K] {
 	e := c.e
-	t := &TreeElement[T, K]{expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b })}
-	t.ListElement = newList(c, func(en treeEntry[T]) K { return key(en.item) }, listStyle, treeRowStyle)
-	l := t.ListElement
-	l.Role(RoleTree)
+	t := &treeModel[T, K]{c: c, l: l, key: key, children: children, indent: treeIndent,
+		expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b })}
 	l.v.role = RoleTreeItem
 	l.v.placed = func(r *vrow[treeEntry[T], K]) {
 		x := e.x(r.node)
@@ -102,19 +117,6 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 		}
 		e.mark(r.node, dirtyAccess)
 	}
-	l.v.mount = func(r *vrow[treeEntry[T], K]) {
-		l.mountRow(r)
-		h := treeRow[T, K]{t, r}
-		// The indentation and the arrow, apart from the row's gap.
-		Row().Style(Style{NoShrink: true}).Children(func() {
-			if d := r.item.depth; d > 0 {
-				Box().Style(Style{Width: style.Px(float32(d) * treeIndent)})
-			}
-			treeArrow(c, t, r)
-		})
-		row(r.item.item, TreeRow{ListRow{h}, h})
-	}
-	read := listReader[T](roots)
 	WatchFunc(func() []treeEntry[T] {
 		open := t.expanded.Get()
 		var out []treeEntry[T]
@@ -128,7 +130,7 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 				}
 			}
 		}
-		walk(read(), 0)
+		walk(roots(), 0)
 		return out
 	}, func(out, _ []treeEntry[T]) { l.setItems(out) }, nil)
 	keys := e.x(l.id).onKey
@@ -136,33 +138,182 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 	return t
 }
 
-// treeArrow makes the arrow of a tree's row, which expands its item.
-func treeArrow[T any, K comparable](c *Context, t *TreeElement[T, K], r *vrow[treeEntry[T], K]) Element {
-	e := c.e
-	h := treeRow[T, K]{t, r}
-	arrow := Text(func() string {
-		switch {
-		case !r.item.kids:
-			return ""
-		case t.expanded.Get().Has(r.key):
-			return "▾"
-		}
-		return "▸"
-	}).Style(treeArrowStyle)
-	if r.item.kids {
-		arrow.OnClick(h.toggle)
-		id := r.node
-		Effect(func() {
-			x := e.x(id)
-			if t.expanded.Get().Has(r.key) {
-				x.states |= platform.AccessExpanded
-			} else {
-				x.states &^= platform.AccessExpanded
-			}
-			e.mark(id, dirtyAccess)
-		})
+// start makes the start of row r: the indentation and the arrow, or the
+// tree's Prefix.
+func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
+	if t.prefix != nil {
+		h := treeRow[T, K]{t, r}
+		t.prefix(TreeRow{ListRow{h}, h})
+		return
 	}
-	return arrow
+	// The indentation and the arrow, apart from the row's gap.
+	Row().Style(Style{NoShrink: true}).Children(func() {
+		if d := r.item.depth; d > 0 {
+			Box().Style(Style{Width: style.Px(float32(d) * t.indent)})
+		}
+		t.arrowBox(r, Text(func() string {
+			switch {
+			case !r.item.kids:
+				return ""
+			case t.expanded.Get().Has(r.key):
+				return "▾"
+			}
+			return "▸"
+		}).Style(treeArrowStyle))
+	})
+}
+
+// arrowBox makes el the arrow of row r, which opens and closes its item,
+// and tells assistive technology whether the row is expanded.
+func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element {
+	if !r.item.kids {
+		return el
+	}
+	e := t.c.e
+	el.OnClick(func() {
+		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&treeAllMod() != 0)
+	})
+	id := r.node
+	e.x(id).widget = treeExpander[T, K]{t, r}
+	Effect(func() {
+		x := e.x(id)
+		if t.expanded.Get().Has(r.key) {
+			x.states |= platform.AccessExpanded
+		} else {
+			x.states &^= platform.AccessExpanded
+		}
+		e.mark(id, dirtyAccess)
+	})
+	return el
+}
+
+// treeExpander opens and closes a row's item for assistive technology.
+type treeExpander[T any, K comparable] struct {
+	t *treeModel[T, K]
+	r *vrow[treeEntry[T], K]
+}
+
+func (x treeExpander[T, K]) accessExpand(open bool) { x.t.setOpen(x.r.item.item, open, false) }
+
+// setOpen opens or closes item, and with all the items inside it.
+// Closing an item with the choice inside it chooses the item.
+func (t *treeModel[T, K]) setOpen(item T, open, all bool) {
+	l := t.l
+	k := t.key(item)
+	if !open {
+		if i, ok := l.ch.cursor(); ok && l.ch.sel != nil {
+			if at := t.indexOf(k, i); at >= 0 && at < i {
+				l.ch.choose(at)
+			}
+		}
+	}
+	set := t.expanded.Peek()
+	Batch(func() {
+		set.Set(k, open)
+		if !all {
+			return
+		}
+		var walk func(items []T)
+		walk = func(items []T) {
+			for _, it := range items {
+				if kids := t.children(it); len(kids) > 0 {
+					set.Set(t.key(it), open)
+					walk(kids)
+				}
+			}
+		}
+		walk(t.children(item))
+	})
+}
+
+// indexOf returns the index of the row of key k when it is row i or
+// holds it, -1 when it does not: the rows above i less deep than all
+// those between are those holding it.
+func (t *treeModel[T, K]) indexOf(k K, i int) int {
+	items := t.l.items
+	d := items[i].depth
+	for j := i; j >= 0; j-- {
+		if j == i || items[j].depth < d {
+			d = items[j].depth
+			if t.key(items[j].item) == k {
+				return j
+			}
+			if d == 0 {
+				break
+			}
+		}
+	}
+	return -1
+}
+
+// keyDown opens and closes with Right and Left, all inside with
+// treeAllMod.
+func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
+	if k.Mods != 0 && k.Mods != treeAllMod() || k.Key != KeyLeft && k.Key != KeyRight {
+		return false
+	}
+	l := t.l
+	i, ok := l.ch.cursor()
+	if !ok || l.ch.sel == nil {
+		return false
+	}
+	all := k.Mods == treeAllMod()
+	en := l.items[i]
+	open := t.expanded.Peek()
+	k0 := l.ch.key(i)
+	switch {
+	case k.Key == KeyRight && en.kids && (!open.PeekHas(k0) || all):
+		t.setOpen(en.item, true, all)
+	case k.Key == KeyRight && en.kids:
+		l.ch.choose(i + 1)
+	case k.Key == KeyLeft && en.kids && (open.PeekHas(k0) || all):
+		t.setOpen(en.item, false, all)
+	case k.Key == KeyLeft:
+		for j := i - 1; j >= 0; j-- {
+			if l.items[j].depth < en.depth {
+				l.ch.choose(j)
+				break
+			}
+		}
+	}
+	return true
+}
+
+// TreeElement is a Tree.
+type TreeElement[T any, K comparable] struct {
+	*ListElement[treeEntry[T], K]
+	tree *treeModel[T, K]
+}
+
+// Tree returns a tree of items: roots, and the children children gives
+// of an item, those of an item expanded showing under it, indented. It is
+// a List of the items that show, keyed by key, so only those in view are
+// made: trees of a million items are as fast as small ones. row makes the
+// content of an item's row, after the arrow that expands it.
+//
+// While the tree has the focus, Up and Down choose the items around, Home
+// and End the first and the last, Right expands the item chosen or goes
+// to its first child, and Left collapses it or goes to its parent; with
+// Option on macOS, Shift elsewhere, they expand and collapse all inside
+// it, as Option-click on an arrow does. Collapsing an item with the item
+// chosen inside it chooses the item. Which items are expanded is a Set of
+// their keys, the tree's own unless Expanded gives one.
+//
+//	ui.Tree(app.roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { return n.Kids },
+//		func(n *Node, r ui.TreeRow) { ui.Text(n.Name) }).Select(app.chosen)
+func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow)) *TreeElement[T, K] {
+	c := cur()
+	l := newList(c, func(en treeEntry[T]) K { return key(en.item) }, listStyle, treeRowStyle)
+	l.Role(RoleTree)
+	t := &TreeElement[T, K]{ListElement: l}
+	t.tree = newTreeModel(c, l, listReader[T](roots), key, children)
+	l.v.mount = func(r *vrow[treeEntry[T], K]) {
+		l.mountRow(r)
+		t.tree.start(r)
+		h := treeRow[T, K]{t.tree, r}
+		row(r.item.item, TreeRow{ListRow{h}, h})
+	}
+	return t
 }
 
 // listReader returns a function reading a ListValue, following it when
@@ -181,41 +332,37 @@ func listReader[T any, V ListValue[T]](v V) func() []T {
 	return func() []T { return nil }
 }
 
-// keyDown expands and collapses with Right and Left.
-func (t *TreeElement[T, K]) keyDown(k KeyEvent) bool {
-	if k.Mods != 0 || k.Key != KeyLeft && k.Key != KeyRight {
-		return false
-	}
-	l := t.ListElement
-	i, ok := l.ch.cursor()
-	if !ok || l.ch.sel == nil {
-		return false
-	}
-	en := l.items[i]
-	open := t.expanded.Peek()
-	k0 := l.ch.key(i)
-	switch {
-	case k.Key == KeyRight && en.kids && !open.PeekHas(k0):
-		open.Add(k0)
-	case k.Key == KeyRight && en.kids:
-		l.ch.choose(i + 1)
-	case k.Key == KeyLeft && en.kids && open.PeekHas(k0):
-		open.Delete(k0)
-	case k.Key == KeyLeft:
-		for j := i - 1; j >= 0; j-- {
-			if l.items[j].depth < en.depth {
-				l.ch.choose(j)
-				break
-			}
-		}
-	}
-	return true
-}
-
 // Expanded makes set the keys of the items expanded, which the user
 // changes and the app may too.
 func (t *TreeElement[T, K]) Expanded(set *Set[K]) *TreeElement[T, K] {
-	t.expanded.Set(set)
+	t.tree.expanded.Set(set)
+	return t
+}
+
+// Indent sets how far each level is indented, 16 DIPs by default.
+func (t *TreeElement[T, K]) Indent(px float32) *TreeElement[T, K] {
+	t.tree.indent = max(px, 0)
+	return t
+}
+
+// Prefix makes the start of each row with fn, in place of the
+// indentation and the arrow, for rows of a look of your own, as a file
+// tree's with lines along its levels: its TreeRow says how deep the item
+// is and whether it has children and shows them, and Arrow makes the box
+// that opens and closes it. The rows then have neither a gap nor padding
+// at their start, and center what they hold; the keys, the choice and
+// assistive technology are the tree's. Set it as the tree is made.
+//
+//	tree.Prefix(func(r ui.TreeRow) {
+//		ui.Box().Style(ui.Style{Width: s.Px(16 * float32(r.Depth())), NoShrink: true})
+//		r.Arrow().Style(ui.Style{Width: 20, Height: 28}).Children(func() {
+//			ui.Show(r.HasChildren(), func() { ui.Text(func() string { return chevron(r.Expanded()) }) })
+//		})
+//	})
+func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
+	t.tree.prefix = fn
+	// The rows of a tree with a Prefix of its own.
+	t.setRowStyle(listRowStyle.With(Style{Gap: 0, Padding: style.Pad(0, 6, 0, 0)}))
 	return t
 }
 

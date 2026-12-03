@@ -83,8 +83,9 @@ type Style struct {
 	Underline, Strikethrough bool
 
 	// The styles merged over this one while the element is hovered,
-	// pressed, has the focus, is disabled or checked, in that order.
-	Hover, Pressed, Focused, Disabled, Checked *Style
+	// pressed, has the focus, is disabled, checked or invalid (its value
+	// is not valid: Element.Invalid, a Field's Error), in that order.
+	Hover, Pressed, Focused, Disabled, Checked, Invalid *Style
 
 	// Transition, a *Transition, animates the changes of the element's
 	// style: of its states', its bindings', the theme's. Enter is the
@@ -198,6 +199,9 @@ func (s Style) With(o Style) Style {
 	if o.Checked != nil {
 		s.Checked = o.Checked
 	}
+	if o.Invalid != nil {
+		s.Invalid = o.Invalid
+	}
 	if o.Transition != nil {
 		s.Transition = o.Transition
 	}
@@ -230,6 +234,9 @@ const (
 	// stateFocusVisible is set with stateFocused when the focus came from
 	// the keyboard, which shows the ring.
 	stateFocusVisible
+	// stateInvalid is set while the element's value is not valid
+	// (Element.Invalid).
+	stateInvalid
 )
 
 // styleTable keeps one copy of every distinct style of a window, by id.
@@ -267,7 +274,8 @@ func (s *Style) hasStates(states uint8) bool {
 		states&statePressed != 0 && s.Pressed != nil ||
 		states&(stateFocused|stateFocusVisible) != 0 && s.Focused != nil ||
 		states&stateDisabled != 0 && s.Disabled != nil ||
-		states&stateChecked != 0 && s.Checked != nil
+		states&stateChecked != 0 && s.Checked != nil ||
+		states&stateInvalid != 0 && s.Invalid != nil
 }
 
 // resolve returns the id of the style of id with the styles of states
@@ -297,7 +305,10 @@ func (t *styleTable) resolve(id uint32, states uint8) uint32 {
 	if states&stateChecked != 0 && s.Checked != nil {
 		m = m.With(*s.Checked)
 	}
-	m.Hover, m.Pressed, m.Focused, m.Disabled, m.Checked = nil, nil, nil, nil, nil
+	if states&stateInvalid != 0 && s.Invalid != nil {
+		m = m.With(*s.Invalid)
+	}
+	m.Hover, m.Pressed, m.Focused, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil
 	r := t.intern(m)
 	t.resolved[key] = r
 	return r

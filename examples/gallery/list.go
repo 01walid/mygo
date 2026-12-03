@@ -149,35 +149,40 @@ func (g *gallery) list() {
 		}).Style(growCard)
 	})
 	card("Outline", func() {
-		// 100 folders of 100 files, made only as they show.
-		type item struct {
-			name   string
-			folder bool
+		// 100 folders of 100 files, made only as they show, in a table's
+		// columns, which sort by name.
+		order := ui.NewSignal(ui.SortOrder{Column: "Name"})
+		names := func(prefix string, n int) []string {
+			items := make([]string, n)
+			for i := range items {
+				j := i + 1
+				if order.Get().Descending {
+					j = n - i
+				}
+				items[i] = fmt.Sprintf("%s %03d", prefix, j)
+			}
+			return items
 		}
-		var roots []item
-		for i := range 100 {
-			roots = append(roots, item{fmt.Sprintf("Folder %03d", i+1), true})
-		}
-		children := func(it item) []item {
-			if !it.folder {
+		folder := func(item string) bool { return strings.HasPrefix(item, "Folder") && !strings.Contains(item, "/") }
+		children := func(item string) []string {
+			if !folder(item) {
 				return nil
 			}
-			kids := make([]item, 100)
-			for i := range kids {
-				kids[i] = item{fmt.Sprintf("%s/File %03d", it.name, i+1), false}
-			}
-			return kids
+			return names(item+"/File", 100)
 		}
-		ui.Tree(roots, func(it item) string { return it.name }, children, func(it item, _ ui.TreeRow) {
-			ui.Text(it.name[strings.LastIndexByte(it.name, '/')+1:]).Style(noWrap.With(grow))
-			if it.folder {
-				ui.Text("Folder").Style(small)
-			} else {
-				ui.Text("Document").Style(small)
-			}
-		}).RowHeight(28).Select(ui.NewSignal("")).Label("Outline").Style(fillList)
-		ui.Text("10,100 items, made only as they show. Right and Left open and close the item chosen.").Style(small)
-		notYet("outlines in a table's columns (OutlineTable)")
+		cols := []ui.TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 110}}
+		ui.OutlineTable(func() []string { return names("Folder", 100) }, func(item string) string { return item }, children, cols,
+			func(item string, col int) {
+				switch {
+				case col == 0:
+					ui.Text(item[strings.LastIndexByte(item, '/')+1:]).Style(noWrap)
+				case folder(item):
+					ui.Text("Folder").Style(small)
+				default:
+					ui.Text("Document").Style(small)
+				}
+			}).Sort(order).Select(ui.NewSignal("")).Label("Outline").Style(fillList)
+		ui.Text("10,100 items, made only as they show. Right and Left open and close the item chosen, and Option-click or Option with them all inside.").Style(small)
 	}).Style(ui.Style{Height: 340})
 	card("Grid view", func() {
 		// 10,000 swatches, as many columns as fit, several chosen by their

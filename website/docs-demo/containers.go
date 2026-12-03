@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,7 +23,7 @@ func init() {
 	containersSplit()
 	containersCollapsible()
 	containersAccordion()
-	notYet("form", "Form, Field and Fieldset")
+	containersForm()
 }
 
 // containersScroll is a log whose new lines scroll into view.
@@ -166,5 +167,29 @@ func containersAccordion() {
 			}
 			return "Every section closed"
 		})
+	})
+}
+
+// containersForm is a form whose labels line up, with a description, an
+// error as the email is typed, and a fieldset.
+func containersForm() {
+	demo("form", func() {
+		name, email, plan := ui.NewSignal("Ada Lovelace"), ui.NewSignal("ada"), ui.NewSignal("Pro")
+		mail, sound := ui.NewSignal(true), ui.NewSignal(false)
+		invalid := ui.NewMemo(func() string {
+			if v := email.Get(); v != "" && !strings.Contains(v, "@") {
+				return "Enter an email address."
+			}
+			return ""
+		})
+		ui.Form(func() {
+			ui.Field("Name", func() { ui.TextInput(name) })
+			ui.Field("Email", func() { ui.TextInput(email) }).Description("For receipts.").Error(invalid)
+			ui.Field("Plan", func() { ui.Select(plan, []string{"Free", "Pro", "Team"}) })
+			ui.Fieldset("Notifications", func() {
+				ui.Field("Email", func() { ui.Checkbox(mail, "Weekly summary") })
+				ui.Field("Sound", func() { ui.Switch(sound, "") })
+			})
+		}).Style(ui.Style{Width: 400})
 	})
 }

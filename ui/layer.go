@@ -249,10 +249,11 @@ func (e *engine) topModal() int {
 // focus, in tree order.
 func (e *engine) firstFocusable(id nodeID) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagExiting) != 0 {
+	// What is inside a disabled element, as a Fieldset's, is disabled too.
+	if n.flags&(flagHidden|flagExiting|flagDisabled) != 0 {
 		return 0
 	}
-	if n.flags&(flagFocusable|flagTextInput) != 0 && n.flags&flagDisabled == 0 {
+	if n.flags&(flagFocusable|flagTextInput) != 0 {
 		return id
 	}
 	for c := n.first; c != 0; c = e.n(c).next {

@@ -23,9 +23,13 @@ import (
 func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 	var frames atomic.Int32
 	query := ui.NewSignal("")
+	bad, message := ui.NewSignal(false), ui.NewSignal(false)
 	view := func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
-			ui.TextInput(query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch })
+			hint := ui.Text("Titles only")
+			in := ui.TextInput(query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch }).
+				DescribedBy(hint).Invalid(bad)
+			ui.Show(message, func() { in.ErrorMessage(ui.Text("Type a word")) })
 			ui.Column().Role(ui.RoleToolbar).Label("Tools").Access(func(n *platform.AccessNode) { n.States |= platform.AccessVertical }).Children(func() {
 				ui.Button("Bold")
 			})
@@ -54,10 +58,15 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 		})
 		return n, states, relations, ok
 	}
-	eventually(t, "the search field", func() bool {
-		n, states, _, ok := read("Find")
-		return ok && n.Role == "entry" && n.Attributes["xml-roles"] == "searchbox" &&
-			n.Attributes["text-input-type"] == "search" && !slices.Contains(states, "invalid-entry")
+	eventually(t, "the search field described by its hint", func() bool {
+		n, states, rel, ok := read("Find")
+		return ok && n.Role == "entry" && n.Description == "Titles only" && n.Attributes["xml-roles"] == "searchbox" &&
+			n.Attributes["text-input-type"] == "search" && slices.Equal(rel["described-by"], []string{"Titles only"}) &&
+			!slices.Contains(states, "invalid-entry")
+	})
+	eventually(t, "the hint describing the field", func() bool {
+		_, _, rel, ok := read("Titles only")
+		return ok && slices.Equal(rel["description-for"], []string{"Find"})
 	})
 	eventually(t, "the toolbar running up and down", func() bool {
 		_, states, _, ok := read("Tools")
@@ -73,5 +82,27 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 			return ok && n.Role == role
 		})
 	}
-	t.Skip("1.0: needs DescribedBy, Invalid and ErrorMessage (an element naming others to assistive technology)")
+	// Invalid without a message: the state alone, the description as it
+	// was.
+	bad.Set(true)
+	eventually(t, "the field invalid without a message", func() bool {
+		n, states, rel, ok := read("Find")
+		return ok && slices.Contains(states, "invalid-entry") && n.Description == "Titles only" && rel["error-message"] == nil
+	})
+	// Then with the element holding it, read first.
+	message.Set(true)
+	eventually(t, "the field pointing at its error", func() bool {
+		n, _, rel, ok := read("Find")
+		return ok && n.Description == "Type a word\nTitles only" && slices.Equal(rel["error-message"], []string{"Type a word"})
+	})
+	eventually(t, "the error naming its field", func() bool {
+		_, _, rel, ok := read("Type a word")
+		return ok && slices.Equal(rel["error-for"], []string{"Find"})
+	})
+	// Valid again, the message points at nothing.
+	bad.Set(false)
+	eventually(t, "the valid field", func() bool {
+		n, states, rel, ok := read("Find")
+		return ok && !slices.Contains(states, "invalid-entry") && n.Description == "Titles only" && rel["error-message"] == nil
+	})
 }

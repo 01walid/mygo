@@ -42,7 +42,9 @@ adds:
 - `r.Expanded()` — whether the item currently shows its children (a binding
   reading it follows that item);
 - `r.HasChildren()` — whether the item has children;
-- `r.Toggle()` — expands or collapses the item.
+- `r.Toggle()` — expands or collapses the item;
+- `r.Arrow()` — in a `Prefix`, makes the box that expands and collapses the
+  item ([rows of your own](outline.md#rows-of-your-own)).
 
 ## Expansion, selection, and scrolling
 
@@ -66,15 +68,19 @@ The tree is one stop of Tab. While focused:
   first and last visible items (plus **Page Up** and **Page Down** off macOS).
 - **Right** expands the chosen branch, or moves to its first child if already
   open.
-- **Left** collapses the chosen branch if open, or moves to its parent.
+- **Left** collapses the chosen branch if open, or moves to its parent;
+  collapsing a branch with the item chosen inside it chooses the branch.
+- With **Option** on macOS, **Shift** elsewhere, **Right** and **Left**
+  expand and collapse all inside the chosen branch.
 - **Enter** activates the chosen item (`OnActivate`).
 - Typing letters jumps to the matching item when `RowLabel` is set.
 
-## Not yet in MyGo 1.0
+## Outlines
 
-`ui.TreeBase` (a headless tree with custom row prefixes), `ui.OutlineTable`
-(a tree in table columns), recursive Option/Alt-click and Shift+arrow
-expansion, and right-to-left arrow reversal are not yet in MyGo 1.0.
+Option-click (Alt-click) on an arrow, and Right and Left with Option on
+macOS and Shift elsewhere, open and close all inside an item; `Indent` and
+`Prefix` change the start of the rows, and `ui.OutlineTable` shows a tree in a
+table's columns: see [Outline](outline.md).
 
 ## Accessibility
 

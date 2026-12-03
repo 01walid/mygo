@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
 )
 
@@ -72,6 +73,9 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 	row.Children(func() {
 		in := TextInput(text)
 		in.Style(Style{Width: 80})
+		// Named by the row's Label.
+		r := c.e.relOf(in.id)
+		r.label, r.labelOwn = row, true
 		in.OnFocus(func(in bool) {
 			if !in {
 				// What the app set, or what was typed, shown in full.
@@ -180,12 +184,19 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 	})
 	row.Children(func() {
 		in := TextInput(text)
-		in.Style(func() Style {
-			if fault.Get() != decimalFine {
-				return Style{Width: 100, BorderColor: style.Palette.Danger, Focused: &Style{BorderColor: style.Palette.Danger}}
-			}
-			return Style{Width: 100}
+		in.Style(Style{Width: 100})
+		// What is wrong marks the input invalid, which shows its border
+		// in the Danger color, and says why: assistive technology reads
+		// it, and a Field shows it below the input.
+		r := c.e.relOf(in.id)
+		r.label, r.labelOwn = row, true
+		r.check = NewSignal("")
+		Effect(func() {
+			f := fault.Get()
+			r.setInvalid(invalidCheck, f != decimalFine)
+			r.check.Set(d.message(c.Locale(), f))
 		})
+
 		in.OnFocus(func(in bool) {
 			if !in && fault.Peek() == decimalFine {
 				// What the app set, or what was typed, in full; what is
@@ -279,6 +290,26 @@ const (
 	decimalBelow                 // below lo
 	decimalAbove                 // above hi
 )
+
+// message returns what a DecimalInput says of fault, in the language
+// locale, "" for none.
+func (d *decimalLimits) message(locale string, fault decimalFault) string {
+	texts := l10n.In(locale)
+	switch fault {
+	case decimalFine:
+		return ""
+	case decimalTooExact:
+		if d.scale == 0 {
+			return texts.DecimalWhole()
+		}
+		return texts.DecimalPlaces(d.scale)
+	case decimalBelow:
+		return texts.DecimalAtLeast(formatDecimal(d.min, d.scale))
+	case decimalAbove:
+		return texts.DecimalAtMost(formatDecimal(d.max, d.scale))
+	}
+	return texts.DecimalInvalid()
+}
 
 // inRange reports whether v is below lo or above hi.
 func (d *decimalLimits) inRange(v *big.Int) decimalFault {
