@@ -261,7 +261,7 @@ func (b *CodeBlockView) Body() ui.Element {
 	st := b.st
 	th := &st.th
 	pad := th.em(th.CodeBlockPadding)
-	outer := ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), LineHeight: th.CodeLineHeight}
+	outer := ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), LineHeight: th.CodeLineHeight, TabSize: 4}
 	if !st.o.WrapCode {
 		outer.Overflow = style.ScrollX
 	}

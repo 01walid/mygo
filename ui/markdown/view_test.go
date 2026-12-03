@@ -3,6 +3,7 @@ package markdown
 import (
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -816,5 +817,31 @@ func TestImages(t *testing.T) {
 	})
 	if _, ok := accessNamed(tt, ui.RoleImage, "a cat"); !ok {
 		t.Error("no image named a cat")
+	}
+}
+
+// An image wider than the view shrinks to its width, keeping its aspect
+// ratio; one narrower keeps its size.
+func TestImagesKeepTheirAspectRatio(t *testing.T) {
+	wide := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 800, 400)))
+	small := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 40, 30)))
+	o := &Options{LoadImage: func(url string) (ui.ImageSource, error) {
+		if url == "wide.png" {
+			return wide, nil
+		}
+		return small, nil
+	}}
+	tt := ui.NewTester(func() { View("![wide](wide.png)\n\n![small](small.png)\n", o) }, 300, 600)
+	wait.Until(t, "the images to load", func() bool {
+		tt.Frame()
+		return !tt.HasText("wide") && !tt.HasText("small")
+	})
+	w, ok := accessNamed(tt, ui.RoleImage, "wide")
+	if !ok || w.Bounds.W > 300 || w.Bounds.W < 200 || math.Abs(float64(w.Bounds.H-w.Bounds.W/2)) > 0.5 {
+		t.Errorf("the wide image is %+v (%v), want as wide as the view and half as high", w.Bounds, ok)
+	}
+	s, ok := accessNamed(tt, ui.RoleImage, "small")
+	if !ok || s.Bounds.W != 40 || s.Bounds.H != 30 {
+		t.Errorf("the small image is %+v (%v), want 40×30", s.Bounds, ok)
 	}
 }
