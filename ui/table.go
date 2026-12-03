@@ -378,6 +378,13 @@ func (t *TableElement[T, K]) SelectMany(set *Set[K]) *TableElement[T, K] {
 	return t
 }
 
+// DragSelect lets a drag over the rows choose them, as a List's
+// DragSelect does.
+func (t *TableElement[T, K]) DragSelect() *TableElement[T, K] {
+	t.Rows.DragSelect()
+	return t
+}
+
 // MenuKeepsSelection leaves the rows chosen as they are for a
 // right-click, as a List's MenuKeepsSelection does.
 func (t *TableElement[T, K]) MenuKeepsSelection() *TableElement[T, K] {

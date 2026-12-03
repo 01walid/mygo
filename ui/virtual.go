@@ -401,16 +401,19 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	v.e.arrange(r.node, v.w, h)
 }
 
-// holdsFocus reports whether the focus is in row r, which is then kept
-// while it scrolls away.
+// holdsFocus reports whether the focus is in row r, or the pointer
+// presses it (as a drag choosing rows does), which is then kept while it
+// scrolls away.
 func (v *virtual[T, K]) holdsFocus(r *vrow[T, K]) bool {
 	e := v.e
-	for id := e.focused; id != 0; id = e.n(id).parent {
-		if id == r.node {
-			return true
-		}
-		if id == v.id {
-			return false
+	for _, at := range [2]nodeID{e.focused, e.pressed} {
+		for id := at; id != 0; id = e.n(id).parent {
+			if id == r.node {
+				return true
+			}
+			if id == v.id {
+				break
+			}
 		}
 	}
 	return false

@@ -379,6 +379,13 @@ func (t *TreeElement[T, K]) SelectMany(set *Set[K]) *TreeElement[T, K] {
 	return t
 }
 
+// DragSelect lets a drag over the rows choose them, as a List's
+// DragSelect does.
+func (t *TreeElement[T, K]) DragSelect() *TreeElement[T, K] {
+	t.ListElement.DragSelect()
+	return t
+}
+
 // MenuKeepsSelection leaves the items chosen as they are for a
 // right-click, as a List's MenuKeepsSelection does.
 func (t *TreeElement[T, K]) MenuKeepsSelection() *TreeElement[T, K] {

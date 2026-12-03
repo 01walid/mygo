@@ -68,6 +68,8 @@ type ListElement[T any, K comparable] struct {
 	styles   chosenStyles
 	rowStyle Style
 	activate func(T)
+	// drag is a drag choosing rows (DragSelect).
+	drag *dragSel
 }
 
 // List returns a vertical list of items, a row for each made with row,
@@ -148,6 +150,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
+		if l.drag != nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
+			l.dragPointer(r.i, ev)
+		}
 		if ev.Kind != PointerPress || ev.Button != 0 || l.v.header != nil && l.v.header(r.i) {
 			return
 		}
