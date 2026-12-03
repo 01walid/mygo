@@ -32,26 +32,26 @@ import { Greeter } from "./mygo"; // generated
 document.body.textContent = await Greeter.greet("Ada");
 ```
 
-下面是一个原生 UI 窗口，用 Go 函数根据应用状态生成界面：
+下面是一个原生 UI 窗口，它的视图只运行一次，把元素绑定到信号（signal）上：
 
 ```go
-type counter struct{ n int }
-
-func (s *counter) view(c *ui.Context) {
-	ui.Column(c).Fill().Center().Gap(12).Children(func() {
-		ui.Text(c, fmt.Sprint(s.n)).FontSize(40).Bold()
-		if ui.PrimaryButton(c, "Increment").Clicked() {
-			s.n++
-		}
+func counter() {
+	n := ui.NewSignal(0)
+	ui.Column().Style(ui.Style{
+		Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12,
+	}).Children(func() {
+		ui.Textf("%d", n).Style(ui.Style{FontSize: 40, FontWeight: s.Bold})
+		ui.PrimaryButton("Increment").OnClick(func() {
+			n.Update(func(v int) int { return v + 1 })
+		})
 	})
 }
 
 func main() {
-	s := &counter{}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Counter",
-			Content: ui.View(s.view),
+			Content: ui.View(counter),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

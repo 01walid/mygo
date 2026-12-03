@@ -25,7 +25,7 @@ mygo.App.WhenReady(func() {
 
 ```go
 func (app *notes) view(c *ui.Context) {
-	app.router.SystemStack = true // 在桌面和浏览器里没有任何变化
+	app.router.SystemStack = true // on desktops and in browsers, nothing changes
 	ui.Column(c).Fill().Children(func() {
 		if !app.router.InSystemStack(c) {
 			ui.Row(c).Children(func() {
@@ -103,12 +103,14 @@ ui.TextInput(c, &app.email).
 | `Drawer` | 从侧边滑入的面板 |
 | `PageView`、`PageDots` | 用手指轻扫切换的页面，在接近时才构建 |
 | `SwipeRow` | 用手指轻扫到一边以显示操作的行 |
-| `Wheel`、`DatePicker`、`TimePicker` | 可转动的滚轮，选择变化时有触感反馈 |
+| `Wheel`、`DatePicker`、`TimePicker` | 可转动的滚轮，选择变化时有触感反馈；时间按用户所在地区的写法显示为 12 小时制或 24 小时制 |
 | `TopBar`、`BottomBar`、`FloatingButton` | 由应用绘制的栏，用于在一个窗口内部路由 |
 | `ListRow`、`Section` | 行及行的分组，带按下时的外观 |
 | `Ink` | Material 的水波纹 |
 | `Switch` | 系统的开关 |
 | `Zoomable` | 可以用手指捏合、旋转和拖动的内容，比如照片 |
+
+窗口把原生 UI 保持在遮挡其边缘的部分（状态栏、刘海、主屏幕指示条、键盘）之内；止于窗口底部的滚动容器则延伸到主屏幕指示条下方，内容在它下面滚进滚出，和 UIKit 及 Android 的做法一样。`Context.SafeArea` 以信号的形式读取这些边距，供绘制在视图之上或沿边缘绘制的内容使用：`Sheet` 和 `Drawer` 会为它们给内容加上内边距，`BottomBar` 把背景一直画到主屏幕指示条下方，键盘显示时隐藏。
 
 `mobile.SetLook` 可以不论系统，选择一种设计。`examples/mobile` 演示了所有控件。
 
@@ -134,6 +136,6 @@ func TestCard(t *testing.T) {
 
 `MYGO_FRAME_STATS=1` 记录慢于 8 毫秒的帧，以及耗时所在，在手机上也一样：模拟器用 `SIMCTL_CHILD_MYGO_FRAME_STATS=1`，Android 上用 `adb shell am start ... --es mygo.env MYGO_FRAME_STATS=1`。
 
-端到端测试从另一个进程驱动运行中的应用，在模拟器和设备上都一样，使用[自动化插件](../plugins/automation.md#on-phones)：读取屏幕上的元素，对它们操作，发送手指和文本，截取屏幕，并等待画面稳定。
+端到端测试从另一个进程驱动运行中的应用，在模拟器和设备上都一样，使用[自动化插件](../plugins/automation.md#在手机上)：读取屏幕上的元素，对它们操作，发送手指和文本，截取屏幕，并等待画面稳定。
 
 在开发版中用四根手指轻点，可以打开原生 UI 的检查器：它显示在手机底部，包括元素、样式、帧时间和问题，就像在桌面上按 F12 打开的那样。

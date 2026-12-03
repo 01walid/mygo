@@ -8,7 +8,7 @@
 - [WebSocket](plugins/websocket.md)：一个由 Go 建立连接的 `WebSocket`，握手时可带请求头。
 - [SQLite](plugins/sqlite.md)：本地数据库、参数化查询和原子事务，使用由 Zig 编译的 SQLite C 引擎，不需要 cgo。
 - [文件监视](plugins/watch.md)：应用允许页面监视的目录中的文件变化。
-- [更新器](plugins/updater.md)：一个仿照 Sparkle 的更新窗口，会检查更新并提示安装。它完全用 Go 实现，窗口是网页，对使用原生 UI 的应用则是原生 UI。
+- [更新器](plugins/updater.md)：一个仿照 Sparkle 的更新窗口，会检查更新并提示安装。它完全用 Go 实现，窗口用原生 UI 绘制，不用 webview。
 - [终端](plugins/terminal.md)：原生 UI 的终端，一个用 Ghostty 的终端模拟器运行 shell 或任意程序的视图。它完全用 Go 实现，带一个由 CLI 打包进应用的原生库。
 - [玻璃](plugins/glass.md)：原生 UI 的 Liquid Glass，在每个平台上都像 macOS 绘制的那样，带 macOS 的滚动边缘和背景模糊。它完全用 Go 实现，带自己的着色器。
 - [游戏](plugins/game.md)：普通应用功能之外的游戏功能，按需启用：以固定步长运行的游戏循环及其输入处理、摄像机，以及采用统一标准布局的游戏手柄。完全用 Go 实现。
