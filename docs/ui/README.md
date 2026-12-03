@@ -125,7 +125,7 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Accessibility](accessibility.md): what screen readers see, naming
   elements, roles, descriptions and announcements.
 - [Right to left](right-to-left.md): interfaces laid out from the right
-  for Arabic and Hebrew (not yet in 1.0).
+  for Arabic and Hebrew.
 - [Languages](../i18n.md#native-ui): the window's language and regional
   formats, numbers and dates written in them, and the controls' own
   strings.
@@ -206,7 +206,7 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Editable text](editable-text.md): a text renamed in place, as a file's
   name in Finder.
 - [Find bar](find-bar.md): a bar for finding text, with the count of
-  matches (not yet in 1.0).
+  matches.
 - [Rich text editor](rich-text-editor.md): attributed text with formats,
   links, headings, lists, tasks and images, the shortcuts and Format menu
   of word processors, rich copy and paste, and Markdown.
@@ -226,13 +226,13 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 
 ## Dates and colors
 
-- [Calendar](calendar.md): a month choosing a day (not yet in 1.0).
+- [Calendar](calendar.md): a month choosing a day.
 - [Date input](date-input.md): a date in a field, chosen in a calendar below
-  it (not yet in 1.0).
+  it.
 - [Time input](time-input.md): the time of day, its hours and minutes typed
-  or stepped (not yet in 1.0).
+  or stepped.
 - [Color picker](color-picker.md): a color well, and the picker it opens
-  (not yet in 1.0).
+ .
 
 ## Collections
 
@@ -247,13 +247,12 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 
 - [Scroll view](scroll.md): containers that scroll their children.
 - [Grid](grid.md): children in columns and rows, as CSS grid lays them out
-  (not yet in 1.0).
+ .
 - [Split view](split.md): two panes with a divider the user drags.
 - [Collapsible](collapsible.md): content that a label shows and hides.
 - [Accordion](accordion.md): sections that open and close, one above the
   other.
-- [Form](form.md): labeled controls with descriptions and errors (not yet
-  in 1.0).
+- [Form](form.md): labeled controls with descriptions and errors.
 - [Web view](web-view.md): a web page in the window, under the native UI
   painted after it, as menus and dialogs.
 

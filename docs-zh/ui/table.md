@@ -102,7 +102,7 @@ ui.Table(files, File.Key, cols, fileCell).SelectMany(chosen).
 
 ## MyGo 1.0 尚未提供
 
-1.0 之前的以下表格功能尚未进入 MyGo 1.0：单元格块选择（`CellSelect`、`CellsStyle`、`RowHeader`），拖动表头重新排列列，保存和恢复列布局（`Columns`），横向滚动，`Fixed`、`Frozen` 和 `VirtualColumns`，`HeaderCell`，`RoundRows`，吸顶的分区标题，以及在列中显示大纲（`OutlineTable`）。
+1.0 之前的以下表格功能尚未进入 MyGo 1.0：单元格块选择（`CellSelect`、`CellsStyle`、`RowHeader`），拖动表头重新排列列，保存和恢复列布局（`Columns`），横向滚动，`Fixed`、`Frozen` 和 `VirtualColumns`，`HeaderCell`，`RoundRows`，以及吸顶的分区标题。在列中显示的大纲是 [`OutlineTable`](outline.md)。
 
 ## 辅助功能
 

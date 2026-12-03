@@ -133,9 +133,9 @@ or `0` to measure each row to its tallest cell.
 The following table features from pre-1.0 are not yet in MyGo 1.0: cell block
 selection (`CellSelect`, `CellsStyle`, `RowHeader`), dragging headers to
 reorder columns, persisting and restoring column layout (`Columns`), horizontal
-scrolling, `Fixed`, `Frozen`, and `VirtualColumns`, `HeaderCell`, `RoundRows`, sticky
-section headers, and outlines in columns
-(`OutlineTable`).
+scrolling, `Fixed`, `Frozen`, and `VirtualColumns`, `HeaderCell`, `RoundRows`, and
+sticky section headers. Outlines in columns are an
+[`OutlineTable`](outline.md).
 
 ## Accessibility
 
