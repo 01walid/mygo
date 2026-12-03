@@ -53,8 +53,9 @@ func openNative(s frontend.Session) {
 			case <-changed:
 				var v frontend.View
 				v, changed = s.Current()
-				// Signals set off the main thread are posted to it.
-				w.set(v)
+				// Signals belong to the main thread: the change is
+				// posted to it.
+				win.Update(func() { w.set(v) })
 			case <-s.Done():
 				return
 			}
@@ -76,9 +77,14 @@ func newWindow(s frontend.Session) *window {
 	return w
 }
 
-// set shows v, from any goroutine.
+// set shows v, on the main thread.
 func (w *window) set(v frontend.View) {
 	ui.Batch(func() {
+		// A view the user has not answered shows its checkbox as the
+		// session has it.
+		if !sameView(w.cur.Peek(), v) && v.Prompt != w.answered {
+			w.checked.Set(v.Checked)
+		}
 		w.cur.Set(v)
 		w.progress.Set(v.Progress)
 	})
@@ -117,14 +123,7 @@ func (w *window) view() {
 	root := ui.Column().Style(page)
 	root.Children(func() {
 		ui.Dynamic(func() {
-			v := w.cur.Get()
-			ui.Untrack(func() struct{} {
-				if v.Prompt != w.answered {
-					w.checked.Set(v.Checked)
-				}
-				return struct{}{}
-			})
-			w.parts(c, v)
+			w.parts(c, w.cur.Get())
 		})
 	})
 	// The window fits the parts as they are laid out.

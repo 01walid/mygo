@@ -51,7 +51,7 @@ func sortFiles(files []tableFile, order ui.SortOrder) []tableFile {
 }
 
 var (
-	rowsBox  = ui.Style{Height: 420, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Padding: s.Pad(4), Grow: 0}
+	rowsBox  = ui.Style{Height: 420, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Padding: s.Pad(4)}
 	listRow  = ui.Style{Direction: s.Horizontal, Height: 32, Padding: s.Pad(0, 12), Gap: 10, Align: s.Center, Grow: 1}
 	small12  = ui.Style{Font: "monospace", FontSize: 12}
 	twoCards = ui.Style{Direction: s.Horizontal, Gap: 18, Align: s.Stretch, Height: 260}

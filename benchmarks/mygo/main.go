@@ -135,7 +135,9 @@ var (
 	grow     = ui.Style{Grow: 1}
 	itemText = ui.Style{FontSize: 13, NoWrap: true}
 	itemSub  = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted, NoWrap: true}
-	listRows = ui.Style{Padding: s.Pad(0), Radius: 0, Gap: 0}
+	// The rows' own padding goes; the base's gap and radius stay (a row
+	// holds one element and none is chosen), as a zero sets neither.
+	listRows = ui.Style{Padding: s.Pad(0)}
 	bare     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(0)}
 )
 
