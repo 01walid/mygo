@@ -4586,7 +4586,7 @@ func TestDraggableByDragging(t *testing.T) {
 // buttons of a mouse, which arrive as keys.
 func TestRouterSideButtons(t *testing.T) {
 	var frames atomic.Int32
-	r := ui.NewRouter("/a")
+	r := onMain(func() *ui.Router { return ui.NewRouter("/a") })
 	mygo.RunOnMain(func() { r.Push("/b") })
 	view := func() {
 		r.View(func(rt *ui.Route) {
