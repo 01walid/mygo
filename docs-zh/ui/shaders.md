@@ -229,13 +229,32 @@ waves.Draw(p, r, shader.Options{Values: values})
 
 以及 `image1At` 到 `image3At` 等。`rectSize()` 返回着色器填充的矩形的尺寸（以 DIP 为单位），`pixelScale()` 返回每 DIP 的像素数。
 
+绘制到[画布](drawing.md#画布)中的着色器可以作为另一个着色器的输入，就像效果的多个处理遍那样：一遍在少量采样点上计算一个场并写入一个小画布，下一遍在窗口的每个像素上采样读取它（`Canvas.Bitmap`）：
+
+```go
+field := ui.NewCanvas(cols, rows)
+
+box.Draw(func(p *ui.Painter, r ui.Rect) {
+	field.Draw(p, func(cp *ui.Painter) {
+		windShader.Draw(cp, ui.Rect{W: float32(cols), H: float32(rows)}, shader.Options{Uniforms: wind})
+	})
+	glyphShader.Draw(p, r, shader.Options{Images: [4]*ui.Bitmap{field.Bitmap(), atlas}})
+})
+```
+
 ## 错误和开销
 
 `Compile` 报告着色器的错误及其所在的行；着色器只编译一次，用 `MustCompile` 作为包变量。`Compile` 大约需要一毫秒：它检查着色器，并把它翻译为 GPU 的语言（Metal、HLSL 或 GLSL），之后由 GPU 驱动编译。在 macOS 和 Windows 上，`Compile` 在单独的 goroutine 中启动这次编译，使包级别的着色器在第一帧之前就绪；这两个平台（以及 Linux 上的 Mesa）会把编译好的管线缓存到磁盘，供以后启动时使用。
 
-着色器在 GPU 上绘制的开销很小，无论它对每个像素做多少计算；在 CPU 上（软件渲染器和 `ui.Tester`）它以解释方式运行，每个像素需要几微秒。uniform 被设为非数字的值时，`Draw` 会 panic。
+着色器在 GPU 上绘制的开销很小，无论它对每个像素做多少计算；在 CPU 上（软件渲染器和 `ui.Tester`）它以解释方式运行，每个像素需要几微秒：整个窗口需要数秒。覆盖窗口大部分区域的着色器可以询问 `p.Accelerated()`，它在这种情况下为 false，在 GPU 渲染器于 CPU 上绘制时（WARP、llvmpipe、SwiftShader）也为 false，然后少画一些，或者什么都不画：
 
-## 1.0 尚未提供
+```go
+ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+	if !p.Accelerated() {
+		return // a backdrop, which the window does without
+	}
+	backdrop.Draw(p, r, shader.Options{})
+})
+```
 
-- 用于多遍着色器的离屏画布（`ui.Canvas`）。
-- 用于检测软件渲染的 `Painter.Accelerated()`。
+uniform 被设为非数字的值时，`Draw` 会 panic。

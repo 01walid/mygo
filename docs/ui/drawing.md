@@ -41,6 +41,9 @@ automatically. `p.Theme()` returns the window's `*ui.Theme`, and
 `p.Theme().Resolve(c)` resolves a color to concrete RGBA values when your
 drawing code inspects its channels.
 
+`Element.DrawOver` paints in the element's box after its children, as a
+frame over a picture or a badge over an icon; `Draw` paints before them.
+
 ## Shapes and fills
 
 - `p.Fill(r, c, radius)` and `p.FillRadii(r, [4]float32{tl, tr, br, bl}, c)`
@@ -52,7 +55,8 @@ drawing code inspects its channels.
   `p.FillConicGradient(r, ui.ConicGradient{…}, radius)` fill with the
   other kinds, as an element's `Gradient` does (see
   [Styling](styling.md#gradients-shadows-and-corners)).
-- `p.Border(r, c, width, radius)` draws an inside border.
+- `p.Border(r, c, width, radius)` draws an inside border, and
+  `p.StrokeDashed(r, c, radius, width)` a dashed one, as a drop zone's.
 - `p.Shadow(r, radius, x, y, blur, spread, c)` casts a box shadow, and
   `p.InsetShadow(r, radius, x, y, blur, spread, c)` an inner one, inside
   the rectangle's edges.
@@ -93,6 +97,16 @@ A stroke has round ends and joins by default:
 ```go
 edge := (&ui.Path{}).MoveTo(r.X, r.Y+r.H/2).LineTo(r.X+r.W, r.Y+r.H/2)
 p.StrokePath(edge.Cap(ui.ButtCap).Dash(0, 6, 4), 1.5, s.Palette.TextMuted)
+```
+
+`ui.ParsePath(d)` reads SVG path data (an icon's `d` attribute) into a
+path: absolute and relative commands, smooth curves and arcs, numbers
+run together as SVG writes them. In error, it returns the path up to the
+error, as SVG draws it, and the error; `ui.MustParsePath` panics instead,
+for data the app holds:
+
+```go
+var check = ui.MustParsePath("M4 12l5 5L20 6")
 ```
 
 Path gradients take `ui.LinearGradient` (with `From`/`To` or `Stops`,
@@ -211,6 +225,16 @@ p.Transform(ui.Matrix{A: 1, D: 1, X: r.X, Y: r.Y}, func() {
 })
 ```
 
+`ui.Translation(x, y)`, `ui.Scaling(sx, sy)`, `ui.Rotation(degrees)`
+(clockwise, as y goes down) and `ui.Skewing(x, y)` make the usual
+matrices, and `m.Around(x, y)` has `m` turn or scale about a point:
+
+```go
+p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
+	p.FillPath(&needle, s.Palette.Accent)
+})
+```
+
 Transforms nest. Input coordinates are not transformed by `p.Transform`:
 invert your view transform when mapping pointer events in `OnPointer`.
 
@@ -295,7 +319,16 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 A `Draw` animation paints only that element and its ancestors without
 running bindings or laying out, and stops asking for frames while the
-element is scrolled out of view or the window is out of sight. For
+element is scrolled out of view or the window is out of sight.
+
+`p.AnimationFrameRate(fps)` is `AnimationFrame` for a drawing that looks
+as smooth at `fps` frames a second as at the display's rate, as a record
+turning, a slow wave or a level meter: the window paints it that often
+rather than at each refresh (120 a second on ProMotion displays), and
+has the display refresh as often where it can (macOS), for less power.
+The rate rounds up to one the display shows evenly: 60, 40 or 30 a
+second of a 120 Hz display's. The window draws at the fastest anything
+in it asks for. For
 simulations and drawings that step state every frame, use a frame loop
 (`ui.OnFrame`, see [Motion](motion.md#frame-loops)) that calls
 `Repaint`.
@@ -306,8 +339,4 @@ declarative transitions on styles, see [Motion](motion.md).
 
 ## Not yet in 1.0
 
-`DrawOver`, `ui.ParsePath`/`MustParsePath`,
-`Canvas` regions and caches (a canvas draws whole), `Painter.StrokeDashed`,
-`Painter.AnimationFrameRate`, and `ui.Transform`
-helper constructors (`Translation`, `Scaling`, `Rotation` — construct
-`ui.Matrix` directly) are not yet in 1.0.
+`Canvas` regions and caches (a canvas draws whole) are not yet in 1.0.

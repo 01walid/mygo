@@ -148,8 +148,11 @@ type textNode struct {
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
 	// as in a text input.
-	selectable    bool
-	unselectable  bool
+	selectable   bool
+	unselectable bool
+	// edge scrolls the container around while the pointer selecting
+	// drags near its edges.
+	edge          edgeScroll
 	caret, anchor int
 	unit          int
 	from, to      int
@@ -192,10 +195,7 @@ func (tn *textNode) setSpans(s []Span) {
 		end += utf8.RuneCountInString(sp.Text)
 		tn.ends = append(tn.ends, end)
 		st := sp.Style
-		run := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-			Italic: st.Italic, LetterSpacing: st.LetterSpacing,
-			ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
-			BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+		run := sp.run(end)
 		shadows = shadows || sp.Shadow.color.A > 0
 		strokes = strokes || sp.Stroke.width > 0 && sp.Stroke.color.A > 0
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
@@ -236,6 +236,16 @@ func (tn *textNode) setSpans(s []Span) {
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }
+
+// run returns the run of the text's layout the span ends at end, in
+// runes: its font, its objects and its shift.
+func (sp *Span) run(end int) text.Span {
+	st := &sp.Style
+	return text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
+		Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
+		BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+}
 
 // sameFont reports whether two runs are in the same font.
 func sameFont(a, b text.Span) bool {
@@ -362,13 +372,11 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		if tn.press >= 0 || !tn.selectable || tn.unit == 0 {
 			return
 		}
-		a, b := tn.unitAt(tn.indexAt(ev.X, ev.Y), tn.unit)
-		if a < tn.from {
-			tn.anchor, tn.caret = tn.to, a
-		} else {
-			tn.anchor, tn.caret = tn.from, max(b, tn.to)
-		}
-		e.mark(tn.id, dirtyPaint)
+		tn.dragTo(ev.X, ev.Y)
+		tn.edge.drag(e, tn.id, ev.Window, func() bool { return tn.unit != 0 && tn.press < 0 }, func(p Point) {
+			r := e.absRect(tn.id)
+			tn.dragTo(p.X-r.X, p.Y-r.Y)
+		})
 	case PointerRelease, PointerCancel:
 		if sc := tn.scoped; sc != nil {
 			tn.scoped = nil
@@ -386,6 +394,19 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			}
 		}
 	}
+}
+
+// dragTo moves the end of the selection the pointer drags to (x, y), in
+// the element's box.
+func (tn *textNode) dragTo(x, y float32) {
+	e := tn.e
+	a, b := tn.unitAt(tn.indexAt(x, y), tn.unit)
+	if a < tn.from {
+		tn.anchor, tn.caret = tn.to, a
+	} else {
+		tn.anchor, tn.caret = tn.from, max(b, tn.to)
+	}
+	e.mark(tn.id, dirtyPaint)
 }
 
 // indexAt returns the rune closest to (x, y) in the element.
@@ -534,20 +555,25 @@ func (tn *textNode) selShown() (int, int, bool) {
 // paintText paints the selection, the runs' backgrounds, the glyphs in
 // the runs' colors, and their lines.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
-	// The runs' backgrounds, the selection over them, and the glyphs and
-	// their lines over it.
+	// The text's background, the runs', the selection over them, and the
+	// glyphs and their lines over it.
+	if ts.background.IsSet() {
+		p.textBackground(l, x, y, ts.background)
+	}
 	if len(tn.spans) > 0 {
 		tn.paintBackgrounds(p, l, x, y)
 	}
 	a, b, show := tn.selShown()
 	if show && a != b {
+		sel := ts.selectionColor()
 		for _, r := range l.Selection(a, b) {
-			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, style.Palette.Selection, 0)
+			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
 		}
 	}
 	if len(tn.spans) == 0 {
-		p.Text(l, x, y, ts.color)
-		p.decorate(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike)
+		t := *ts
+		t.background = style.Color{}
+		p.styledText(l, x, y, &t)
 		return
 	}
 	// The runs' colors, worked out once per paint.
@@ -558,18 +584,9 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 			colors[k] = c
 		}
 	}
-	// Shadows under strokes, strokes under the glyphs, of the runs that
-	// have them, as only apps that make them link.
-	if tn.shadows {
-		if fn := shadowPainter.Load(); fn != nil {
-			(*fn)(p, tn, l, x, y, colors)
-		}
-	}
-	if tn.strokes {
-		if fn := strokePainter.Load(); fn != nil {
-			(*fn)(p, tn, l, x, y, colors)
-		}
-	}
+	// Shadows under strokes, strokes under the glyphs, of the text and the
+	// runs that have them, as only apps that make them link.
+	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows, tn.strokes)
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
 		if k := tn.spanAt(cluster); k >= 0 {
 			return colors[k], true
@@ -580,8 +597,8 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
 		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
-		if tn.spans[k].fancyLines() {
-			p.spanLines(tn, l, x, y, k, colors[k], under, strike)
+		if d := tn.spans[k].lines(ts.lines); d.fancy() {
+			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
 		} else {
 			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
 		}

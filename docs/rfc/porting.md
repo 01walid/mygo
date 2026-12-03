@@ -402,8 +402,7 @@ moved rather than replaying their ops translated. The loading
 indicators' reduced motion is read as they paint: one at rest does not
 start moving when the preference changes until it paints again. The
 updater window lays out left to right in right-to-left languages (rows
-have no reverse direction yet), shows an unknown progress as an empty
-bar (no indeterminate `ProgressBar`), its notes' links are not reached
+have no reverse direction yet), its notes' links are not reached
 by Tab, and its notes' code blocks clip rather than scroll sideways. The
 farm's sprites take no tint (images have none in the scene): the night
 is a shade over the world. `Input.Focused` turns false when another
@@ -609,9 +608,8 @@ this frame; `Placement` is `TweenPlacement`; custom frame-by-frame
 motion is a `FrameLoop`, not `Painter.AnimationFrame` with the painter's
 time. A Canvas draws whole: the old regions drawn at a scale of their
 own, and canvases cached by a drawing, are left out, as no port needed
-them. Also left: `AnimateColor` (mixing in Oklab and `DisableAnimations` came
-with the motion port),
-the list's `FollowEnd` (chat-glow scrolls to its last message with
+them. `AnimateColor` is an animated value, `NewAnimatedColor` and
+`AnimateColorTo`. Also left: the list's `FollowEnd` (chat-glow scrolls to its last message with
 `ScrollTo`). counter-native's release build grew by 96 bytes (8,700,994
 to 8,701,090: the frame's check of the nil loop hook, 48; the spring's
 `Velocity` checked with its options, 16; the window's fields for
@@ -896,11 +894,17 @@ focused with `Focus` or `AutoFocus`, both methods of `Element`; `OnTextKey`, `Te
 `SetTextSelection` are methods of the text elements;
 `TextInputBuffer` and `TextAreaBuffer` take a `*TextBuffer`.
 
-Left: scrolling while a drag selects near a container's edges; text
-shadows, strokes and wavy lines in `Style` (`Span` has them); elements
-inline in a text (a `Span`'s object is drawn by `DrawObjects`); the
-selection shown under a drawn menu opened from it; `ShapeRichText` and
-`TextLayout`.
+Ported since: the old text styles as `Style` fields (`FixedLineHeight`,
+the decorations, `TextBackground`, `TextStroke`, `TextShadow`,
+`FontFeatures`, `TabSize`, `Balance`, `Pretty`, `Ellipsis`,
+`SelectionColor`, `CaretColor`), `Element.Truncated`, `FontFamilies`,
+scrolling while a drag selects near a container's edges, and
+`ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
+`*text.Layout` `ShapeText` does (offsets in runes, its caret types named
+`TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
+wrapper counting UTF-16). Left: elements inline in a text (a `Span`'s
+object is drawn by `DrawObjects`); the selection shown under a drawn
+menu opened from it.
 
 ## Motion, gestures, navigation and right to left
 
@@ -1354,8 +1358,9 @@ To port, in waves:
    controls, forms, dates, colors and outlines).
    **Overlays**: ported (the section on accessibility, menus and the
    bases).
-2. **Motion, what is left**: an animated color value (the old
-   `AnimateColor`); `Morph` and content transitions of icons and images;
+2. **Motion, what is left**: `Morph` and content transitions of icons
+   and images (an `Icon`'s or `Image`'s source is fixed in 1.0: a change
+   rebuilds it, which `Enter` and `Exit` animate);
    a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**, what is
    left: phones' system stack (`SystemStack`, `HideTabs`, swipe back,

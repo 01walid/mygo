@@ -30,6 +30,14 @@ ui.Text(func() string {
 - `Underline` 和 `Strikethrough`：文本装饰，也可以用在状态样式中，如 `Hover: &ui.Style{Underline: true}`。
 - `MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。
 - `NoWrap`：让每个段落保持在一行，只在换行符处断行。
+- `FixedLineHeight`：以 DIP 为单位的行高，与字号无关，优先于 `LineHeight`：让多行文本对齐到网格。一行永远不会比字体的上伸部和下伸部之和更矮。
+- `WavyUnderline` 和 `DottedUnderline`：波浪形的下划线（如拼写检查标记单词）或点状的下划线。`DecorationColor`、`DecorationThickness` 和 `UnderlineOffset` 设置下划线和删除线的颜色、粗细以及在基线下方的位置，如同 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。
+- `TextBackground`：在文本后面填充它的各行，作为高亮。
+- `TextStroke`（`ui.NewTextStroke(width, color)`）在字形下方描出其轮廓，形成光晕，让标签在图表或照片上仍然易读；`TextShadow`（`ui.NewTextShadow(x, y, blur, color)`）为字形投下阴影。不创建它们的应用不会链接它们的绘制代码。
+- `FontFeatures`：按标签开启 OpenType 特性，或以 `tag=value` 设置，用逗号分隔：`"tnum"` 让变化的数字等宽，`"liga=0"` 关闭连字。
+- `TabSize`：从每行开头起，每隔这么多个字体空格设一个制表位，如同 CSS 的 `tab-size`。不设置时，制表位由系统的文本引擎决定，各系统不同。
+- `Balance` 让各行长度大致相同，如同 CSS 的 `text-wrap: balance`，两行的标题在接近中间处断开；`Pretty` 避免每个段落的最后一行只有一个单词，如同 `text-wrap: pretty`；`Ellipsis` 代替 `…` 作为 `MaxLines` 截断文本的结尾。与 `MaxLines` 一样，它们只作用于元素自身的文本。
+- `SelectionColor`：选中文本的高亮颜色，代替主题的 `Selection`，例如彩色气泡上的文本需要在气泡上看得见的高亮；`CaretColor`：文本输入框插入符的颜色。
 
 ```go
 var heading = ui.Style{
@@ -44,9 +52,16 @@ ui.Text("Everything you need to ship a desktop app").Style(heading)
 
 阿拉伯语、希伯来语等从右到左书写的文字按 Unicode 双向算法塑形和排序，方向取自每个段落的第一个强方向字符。
 
+`Element.Truncated()` 返回一个读取器，表示在窗口的上一帧中，元素的文本是否因 `MaxLines` 或行宽不足而以省略号截断；对没有自身文本的元素（如按钮），表示其中的文本是否被截断。它在截断文本或让文本放得下的那一帧之后改变，例如工具提示只在名称被截断时才显示完整名称：
+
+```go
+name := ui.Text(file.Name).Style(ui.Style{MaxLines: 1})
+cut := name.Truncated()
+```
+
 ## 选择
 
-`Selectable` 让用户在 `ui.Text`、`ui.Textf` 或 `ui.RichText` 元素中选择文本：拖动、双击选择单词、三击选择段落，或用 Shift 加方向键；用 Cmd+C（Linux 和 Windows 上为 Ctrl+C）或“编辑”菜单的“拷贝”复制它；Cmd+A 全选。它的上下文菜单有“拷贝”和“全选”：
+`Selectable` 让用户在 `ui.Text`、`ui.Textf` 或 `ui.RichText` 元素中选择文本：拖动、双击选择单词、三击选择段落，或用 Shift 加方向键；用 Cmd+C（Linux 和 Windows 上为 Ctrl+C）或“编辑”菜单的“拷贝”复制它；Cmd+A 全选。在所在滚动容器的边缘附近或越过边缘拖动会滚动容器，越近越快，选择跟随滚入的文本。它的上下文菜单有“拷贝”和“全选”：
 
 ```go
 ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
@@ -143,6 +158,8 @@ func init() {
 
 字体族传入 `""` 会保留字体自己的字体族名称；传入自定义名称则把特定字形归到 `Style{Font: "Inter"}` 或 `Theme.Font` 之下。
 
+`ui.FontFamilies()` 像字体设置那样列出文本可用的字体族：先是应用注册的，再是系统的，各自按不区分大小写的顺序排列，并说明是否 `Monospaced`、是否 `Registered`。第一次调用会询问系统，安装了很多字体时需要一些时间；之后的调用复用这个列表，直到 `RegisterFont`。在浏览器中，列表只包含注册的字体族。
+
 在 `Element.Draw` 中自定义绘制时：
 
 - `ui.ShapeText(text, style, width)`（或 `c.ShapeText` / `p.ShapeText`）为 `Painter.Text`、`Painter.TextColored` 和 `Painter.Decorate` 塑形一个自动换行的段落。
@@ -150,6 +167,4 @@ func init() {
 
 ## 1.0 尚未提供
 
-- `ui.Style` 上作用于整段文本及元素内文本的 `FixedLineHeight`、`WavyUnderline`、`DottedUnderline`、`DecorationColor`、`DecorationThickness`、`UnderlineOffset`、`TextBackground`、`TextStroke`、`TextShadow`、`TabSize`、`Balance`、`Pretty`、`Ellipsis`、`Truncated`、`CaretColor`、`SelectionColor` 和 OpenType `FontFeatures`（这些线条、阴影和描边目前属于 `Span`；OpenType 特性可通过 `ui.Font` 配合 `ui.Shape` 使用）。
-- `Text`/`RichText` 中的内嵌子元素，以及选择时在靠近滚动容器边缘处拖动以滚动。
-- `ui.FontFamilies()`。
+- `Text`/`RichText` 中的内嵌子元素（片段的内联对象用 `DrawObjects` 绘制）。

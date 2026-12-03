@@ -73,7 +73,7 @@ ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
 ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
 ```
 
-`Element.Truncated()` 报告上一帧的同一情况，供以其他方式显示完整文本的视图使用。在 `ui.Themed` 内打开的提示采用它的主题（见[样式](styling.md#视图局部的主题)）。
+`Element.Truncated()` 返回跟随同一情况的读取器，供以其他方式显示完整文本的视图使用（见[文本](text.md)）。在 `ui.Themed` 内打开的提示采用它的主题（见[样式](styling.md#视图局部的主题)）。
 
 ## 辅助功能
 

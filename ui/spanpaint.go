@@ -59,41 +59,66 @@ type TextObject struct {
 
 // glyphPainter paints a text's glyphs otherwise than as they fill:
 // their shadows, or their strokes.
-type glyphPainter func(p *Painter, tn *textNode, l *text.Layout, x, y float32, colors []style.Color)
+type glyphPainter func(p *Painter, l *text.Layout, x, y float32, g *glyphLook)
 
 var shadowPainter, strokePainter atomic.Pointer[glyphPainter]
+
+// glyphLook gives the fill, the shadow and the stroke of the glyphs of a
+// text: the text's (ts), or those of its runs (tn, colors) that set them.
+type glyphLook struct {
+	ts     *textStyle
+	tn     *textNode
+	colors []style.Color
+}
+
+// at returns the fill, shadow and stroke of the glyphs of a cluster.
+func (g *glyphLook) at(cluster int) (style.Color, TextShadow, TextStroke) {
+	fill, sh, st := g.ts.color, g.ts.shadow, g.ts.stroke
+	if g.tn != nil {
+		if k := g.tn.spanAt(cluster); k >= 0 {
+			sp := &g.tn.spans[k]
+			fill = g.colors[k]
+			if sp.Shadow != (TextShadow{}) {
+				sh = sp.Shadow
+			}
+			if sp.Stroke != (TextStroke{}) {
+				st = sp.Stroke
+			}
+		}
+	}
+	return fill, sh, st
+}
 
 // linkTextShadows and linkTextStrokes publish the painting of shadows and
 // strokes, as NewTextShadow and NewTextStroke are called.
 func linkTextShadows() {
 	if shadowPainter.Load() == nil {
-		fn := glyphPainter((*Painter).spanShadows)
+		fn := glyphPainter((*Painter).textShadows)
 		shadowPainter.Store(&fn)
 	}
 }
 
 func linkTextStrokes() {
 	if strokePainter.Load() == nil {
-		fn := glyphPainter((*Painter).spanStrokes)
+		fn := glyphPainter((*Painter).textStrokes)
 		strokePainter.Store(&fn)
 	}
 }
 
-// spanShadows paints the shadows the glyphs of a RichText's runs cast,
-// under them and their strokes.
-func (p *Painter) spanShadows(tn *textNode, l *text.Layout, x, y float32, colors []style.Color) {
+// textShadows paints the shadows the glyphs of a text cast, under them
+// and their strokes.
+func (p *Painter) textShadows(l *text.Layout, x, y float32, look *glyphLook) {
 	sys := p.e.text
 	s := p.scale
 	start := int32(len(p.s.Glyphs))
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		for _, g := range line.Glyphs {
-			k := tn.spanAt(g.Cluster)
-			if g.Object || k < 0 {
+			if g.Object {
 				continue
 			}
-			sh := tn.spans[k].Shadow
-			fill := p.e.theme.Resolve(colors[k])
+			fill, sh, _ := look.at(g.Cluster)
+			fill = p.e.theme.Resolve(fill)
 			if sh.color.A == 0 || fill.A == 0 {
 				continue
 			}
@@ -120,9 +145,9 @@ func (p *Painter) spanShadows(tn *textNode, l *text.Layout, x, y float32, colors
 	}
 }
 
-// spanStrokes paints the strokes of the glyphs of a RichText's runs,
-// under the glyphs.
-func (p *Painter) spanStrokes(tn *textNode, l *text.Layout, x, y float32, colors []style.Color) {
+// textStrokes paints the strokes of the glyphs of a text, under the
+// glyphs.
+func (p *Painter) textStrokes(l *text.Layout, x, y float32, look *glyphLook) {
 	sys := p.e.text
 	s := p.scale
 	start := int32(len(p.s.Glyphs))
@@ -133,15 +158,14 @@ func (p *Painter) spanStrokes(tn *textNode, l *text.Layout, x, y float32, colors
 		}
 		baseline := sys.Baseline((y + line.Baseline) * s)
 		for _, g := range line.Glyphs {
-			k := tn.spanAt(g.Cluster)
-			if g.Object || k < 0 {
+			if g.Object {
 				continue
 			}
-			st := tn.spans[k].Stroke
+			fill, _, st := look.at(g.Cluster)
 			if st.width <= 0 || st.color.A == 0 {
 				continue
 			}
-			fill := p.e.theme.Resolve(colors[k])
+			fill = p.e.theme.Resolve(fill)
 			pen := (x + g.X) * s
 			gi := sys.StrokeGlyph(g.Font, g.ID, s, pen, text.ShadeOf(fill.R, fill.G, fill.B), false, true, st.width*s)
 			if !gi.OK {
@@ -161,6 +185,56 @@ func (p *Painter) spanStrokes(tn *textNode, l *text.Layout, x, y float32, colors
 	if end := int32(len(p.s.Glyphs)); end > start {
 		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf})
 	}
+}
+
+// glyphEffects paints the shadows and the strokes of a text's glyphs, of
+// a text or runs that have them, as only apps that make them link.
+func (p *Painter) glyphEffects(l *text.Layout, x, y float32, look *glyphLook, shadows, strokes bool) {
+	if shadows || look.ts.shadow.color.A > 0 {
+		if fn := shadowPainter.Load(); fn != nil {
+			(*fn)(p, l, x, y, look)
+		}
+	}
+	if strokes || look.ts.stroke.width > 0 && look.ts.stroke.color.A > 0 {
+		if fn := strokePainter.Load(); fn != nil {
+			(*fn)(p, l, x, y, look)
+		}
+	}
+}
+
+// styledText paints a text without runs of its own in its style: its
+// background, the shadows and strokes of its glyphs, the glyphs, and its
+// lines.
+func (p *Painter) styledText(l *text.Layout, x, y float32, ts *textStyle) {
+	if ts.background.IsSet() {
+		p.textBackground(l, x, y, ts.background)
+	}
+	p.glyphEffects(l, x, y, &glyphLook{ts: ts}, false, false)
+	p.Text(l, x, y, ts.color)
+	p.decorateAs(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike, &ts.lines)
+}
+
+// plain reports whether a text paints its glyphs and plain lines alone.
+func (ts *textStyle) plain() bool {
+	return !ts.background.IsSet() && ts.shadow == (TextShadow{}) && ts.stroke == (TextStroke{}) && !ts.lines.fancy()
+}
+
+// textBackground fills the lines of l behind them in c.
+func (p *Painter) textBackground(l *text.Layout, x, y float32, c style.Color) {
+	for li := range l.Lines {
+		line := &l.Lines[li]
+		if line.Width > 0 {
+			p.Fill(Rect{x + line.X, y + line.Y, line.Width, line.Height}, c, 0)
+		}
+	}
+}
+
+// selectionColor returns the highlight of the text's selection.
+func (ts *textStyle) selectionColor() style.Color {
+	if ts.selection.IsSet() {
+		return ts.selection
+	}
+	return style.Palette.Selection
 }
 
 // glyphRuns calls fn with each run of the glyphs of a line in one run of
@@ -239,57 +313,72 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 	}
 }
 
-// fancyLines reports whether run k's lines are drawn where the system's
-// text stack places them, in a wave or dots, or in a color, thickness or
-// place of their own, or raised with the run.
-func (sp *Span) fancyLines() bool {
-	return sp.WavyUnderline || sp.DottedUnderline || sp.DecorationColor.IsSet() || sp.DecorationThickness > 0 ||
-		sp.UnderlineOffset != 0 || sp.BaselineShift != 0
+// lines returns how run k draws its lines in a text drawing them so.
+func (sp *Span) lines(d lineDeco) lineDeco {
+	if sp.WavyUnderline || sp.DottedUnderline {
+		d.wavy, d.dotted = sp.WavyUnderline, sp.DottedUnderline
+	}
+	if sp.DecorationColor.IsSet() {
+		d.color = sp.DecorationColor
+	}
+	if sp.DecorationThickness > 0 {
+		d.thick = sp.DecorationThickness
+	}
+	if sp.UnderlineOffset != 0 {
+		d.offset = sp.UnderlineOffset
+	}
+	d.shift = sp.BaselineShift
+	return d
 }
 
-// spanLines draws the underline and strikethrough of run k, which
-// fancyLines has, in c unless it sets a DecorationColor, where the
-// system's text stack places them.
-func (p *Painter) spanLines(tn *textNode, l *text.Layout, x, y float32, k int, c style.Color, under, strike bool) {
-	sp := &tn.spans[k]
-	under = under || sp.WavyUnderline || sp.DottedUnderline
+// decoLines draws the underline and strikethrough of a text, or of run k
+// of tn, as d says, in c unless d has a color, where the system's text
+// stack places them.
+func (p *Painter) decoLines(l *text.Layout, x, y float32, tn *textNode, k int, d lineDeco, c style.Color, under, strike bool) {
+	under = under || d.wavy || d.dotted
 	if !under && !strike {
 		return
 	}
-	if sp.DecorationColor.IsSet() {
-		c = sp.DecorationColor
+	if d.color.IsSet() {
+		c = d.color
 	}
 	c = p.e.theme.Resolve(c)
 	if c.A == 0 {
 		return
 	}
-	ls := text.LineStyle{Thick: sp.DecorationThickness, Offset: sp.UnderlineOffset, HasOffset: sp.UnderlineOffset != 0}
+	ls := text.LineStyle{Thick: d.thick, Offset: d.offset, HasOffset: d.offset != 0}
+	draw := func(li, i, j int) {
+		for _, dc := range [2]text.Decoration{text.Underline, text.Strikethrough} {
+			if dc == text.Underline && !under || dc == text.Strikethrough && !strike {
+				continue
+			}
+			for _, st := range p.e.text.Decorate(l, li, i, j, x, y, p.scale, dc, ls) {
+				if st.X1 <= st.X0 || st.Bottom <= st.Top {
+					continue
+				}
+				switch {
+				case dc == text.Underline && d.wavy:
+					p.wave(st.X0, st.X1, (st.Top+st.Bottom)/2, max(st.Bottom-st.Top, 1), c)
+				case dc == text.Underline && d.dotted:
+					p.dots(st.X0, st.X1, st.Bottom, st.Bottom-st.Top, c)
+				default:
+					p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: st.X0, Y: st.Top, W: st.X1 - st.X0, H: st.Bottom - st.Top}, Color: sceneColor(c)})
+				}
+			}
+		}
+	}
 	for li := range l.Lines {
 		line := &l.Lines[li]
-		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {
+		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y || len(line.Glyphs) == 0 {
+			continue
+		}
+		if tn == nil {
+			draw(li, 0, len(line.Glyphs))
 			continue
 		}
 		tn.glyphRuns(line, func(r, i, j int, _, _ float32) {
-			if r != k {
-				return
-			}
-			for _, d := range [2]text.Decoration{text.Underline, text.Strikethrough} {
-				if d == text.Underline && !under || d == text.Strikethrough && !strike {
-					continue
-				}
-				for _, st := range p.e.text.Decorate(l, li, i, j, x, y, p.scale, d, ls) {
-					if st.X1 <= st.X0 || st.Bottom <= st.Top {
-						continue
-					}
-					switch {
-					case d == text.Underline && sp.WavyUnderline:
-						p.wave(st.X0, st.X1, (st.Top+st.Bottom)/2, max(st.Bottom-st.Top, 1), c)
-					case d == text.Underline && sp.DottedUnderline:
-						p.dots(st.X0, st.X1, st.Bottom, st.Bottom-st.Top, c)
-					default:
-						p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: st.X0, Y: st.Top, W: st.X1 - st.X0, H: st.Bottom - st.Top}, Color: sceneColor(c)})
-					}
-				}
+			if r == k {
+				draw(li, i, j)
 			}
 		})
 	}
@@ -297,21 +386,25 @@ func (p *Painter) spanLines(tn *textNode, l *text.Layout, x, y float32, k int, c
 
 // wave strokes a wave from x0 to x1 around y, in device pixels, thick
 // pixels wide and one and a half times as high, as spell checkers
-// underline words.
+// underline words: a column of the stroke for each device pixel, its ends
+// antialiased, so that it strokes no path.
 func (p *Painter) wave(x0, x1, y, thick float32, c style.Color) {
-	s := p.scale
 	amp := thick * 1.5 / 2
 	length := thick * 6
 	y += amp
-	var path Path
-	// Eight points a wave, the last at x1.
-	n := max(int(math.Ceil(float64((x1-x0)/(length/8)))), 1)
-	path.MoveTo(x0/s, y/s)
-	for i := 1; i <= n; i++ {
-		x := x0 + (x1-x0)*float32(i)/float32(n)
-		path.LineTo(x/s, (y-amp*float32(math.Sin(float64((x-x0)/length*2*math.Pi))))/s)
+	k := 2 * math.Pi / float64(length)
+	sc := sceneColor(c)
+	for cx := float32(math.Floor(float64(x0))); cx < x1; cx++ {
+		a, b := max(cx, x0), min(cx+1, x1)
+		if b <= a {
+			continue
+		}
+		m := float64((a+b)/2 - x0)
+		mid := y - amp*float32(math.Sin(m*k))
+		slope := float64(amp) * k * math.Cos(m*k)
+		half := thick / 2 * float32(math.Sqrt(1+slope*slope))
+		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: a, Y: mid - half, W: b - a, H: 2 * half}, Color: sc})
 	}
-	p.StrokePath(&path, thick/s, c)
 }
 
 // dots fills square dots as thick as the underline, which ends at bottom,

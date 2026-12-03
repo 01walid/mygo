@@ -70,6 +70,7 @@ type Transition struct {
 	Animation Animation
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+	Width, Height                         bool
 
 	ExitDuration time.Duration
 	ExitEase     Easing
@@ -89,10 +90,14 @@ type Transition struct {
   (such as rows of a `ui.For` reordering). Moving with a scrolling parent
   is not a position change.
 - `Size` animates width and height, laying out the element's content at
-  each intermediate size.
+  each intermediate size. `Width` or `Height`, in its place, animates one
+  of them alone, as CSS's `transition-property` names one: the other
+  follows the layout at once, as a panel springing open while the split
+  view holding it is dragged taller.
 
-Neither `Position` nor `Size` animates unless explicitly enabled, and
-changes caused by resizing the window never animate.
+Neither `Position` nor `Size` (nor `Width` or `Height`) animates unless
+explicitly enabled, and changes caused by resizing the window never
+animate.
 
 ```go
 var (
@@ -198,8 +203,24 @@ fades play in place. Frames are only requested while tracks are moving.
 their targets at once, transitions, router pages and all: for a change
 that should not show as motion, as restoring a window's state.
 
+## Whether an element moves
+
+`Element.Transitioning()` returns a reader of whether the element's
+transition, or a spring of its `Draggable`, moved it, changed its colors
+or its pose in the window's last frame. It changes after the frame that
+set the element moving or brought it to rest, as a pager settling a page
+only once its spring arrived:
+
+```go
+moving := page.Transitioning()
+ui.Watch(moving.Get, func(on, _ bool) {
+	if !on {
+		settle()
+	}
+})
+```
+
 ## Not yet in 1.0
 
-- Separate `Width`/`Height` flags (use `Size`) and `ContentTransition.Morph`.
-- `Transitioning()` (animated values, keyframes and timelines are in
-  [Motion](motion.md)).
+- `ContentTransition.Morph` (animated values, keyframes and timelines
+  are in [Motion](motion.md)).

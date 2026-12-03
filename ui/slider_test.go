@@ -238,3 +238,77 @@ func TestSliderOnPress(t *testing.T) {
 		t.Errorf("Right: heard %q, value %v", heard, v.Peek())
 	}
 }
+
+// A progress bar of a negative value slides a segment across, painting
+// itself again at the display's rate without running a binding or
+// laying anything out, from the right right to left; assistive
+// technology sees it of unknown length.
+func TestProgressBarIndeterminate(t *testing.T) {
+	value := NewSignal(-1.0)
+	rtl := NewSignal(false)
+	tt := NewTester(func() {
+		Dynamic(func() {
+			dir := LeftToRight
+			if rtl.Get() {
+				dir = RightToLeft
+			}
+			Box().Direction(dir).Style(Style{Padding: style.Pad(10), Background: style.RGB(255, 255, 255)}).Children(func() {
+				ProgressBar(value).Label("Connecting").Style(Style{Width: style.Px(200), Height: style.Px(10)})
+			})
+		})
+	}, 220, 30)
+	if n := accessNode(t, tt.Access(), platform.RoleProgress, "Connecting"); n.Now >= n.Min {
+		t.Errorf("the bar is not of unknown length: %+v", n)
+	}
+	// segment returns the first and last columns the accent covers, along
+	// the bar's middle.
+	segment := func() (int, int) {
+		img := tt.Image()
+		first, last := -1, -1
+		for x := 10; x < 210; x++ {
+			if c := img.RGBAAt(x, 15); int(c.B) > int(c.R)+60 {
+				if first < 0 {
+					first = x
+				}
+				last = x
+			}
+		}
+		return first, last
+	}
+	// to brings the clock to ms into the segment's 1.4 s crossing.
+	to := func(ms int64) {
+		tt.Advance(time.Duration((ms-tt.now.UnixMilli()%1400+1400)%1400) * time.Millisecond)
+	}
+	to(300)
+	_, a := segment()
+	before := tt.Stats()
+	tt.Advance(100 * time.Millisecond)
+	d := diff(tt.Stats(), before)
+	if d.Bindings != 0 || d.Measured != 0 || d.Painted == 0 {
+		t.Errorf("sliding: %+v", d)
+	}
+	_, b := segment()
+	if a < 0 || b <= a {
+		t.Errorf("left to right, the segment's end went from column %d to %d", a, b)
+	}
+	if !tt.FrameRequested() {
+		t.Error("the bar asks for no more frames")
+	}
+	rtl.Set(true)
+	to(300)
+	a, _ = segment()
+	tt.Advance(100 * time.Millisecond)
+	b, _ = segment()
+	if a < 0 || b >= a {
+		t.Errorf("right to left, the segment's start went from column %d to %d", a, b)
+	}
+	// A value of 0 or more stops it.
+	value.Set(0.5)
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Error("a bar of known value asks for frames")
+	}
+	if n := accessNode(t, tt.Access(), platform.RoleProgress, "Connecting"); n.Now != 0.5 {
+		t.Errorf("value %v, want 0.5", n.Now)
+	}
+}

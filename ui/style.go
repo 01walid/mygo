@@ -151,6 +151,53 @@ type Style struct {
 	// Underline and Strikethrough draw lines along the text, as a link's
 	// on hover: Hover: &ui.Style{Underline: true}.
 	Underline, Strikethrough bool
+	// FixedLineHeight is the height of a line in DIPs, whatever the font
+	// size, over LineHeight: rows of text that line up with a grid.
+	FixedLineHeight float32
+	// WavyUnderline and DottedUnderline underline the text in a wave, as
+	// spell checkers mark a word, or in dots. DecorationColor and
+	// DecorationThickness are the color and thickness in DIPs of its
+	// underlines and strikethroughs, and UnderlineOffset puts its
+	// underlines that many DIPs below the baseline, or above it when
+	// negative, as CSS's text-decoration-color, text-decoration-thickness
+	// and text-underline-offset: a link underlined clear of the
+	// descenders. Zero leaves them where the font puts them.
+	WavyUnderline, DottedUnderline       bool
+	DecorationColor                      style.Color
+	DecorationThickness, UnderlineOffset float32
+	// TextBackground fills the lines of the text behind it, as a
+	// highlight.
+	TextBackground style.Color
+	// TextStroke strokes the outlines of the glyphs under their fill
+	// (NewTextStroke), a halo that keeps a label readable over what is
+	// behind it, and TextShadow casts a shadow of them (NewTextShadow),
+	// as a caption over a photo: the text of the elements inside takes
+	// them too, unless it sets its own.
+	TextStroke TextStroke
+	TextShadow TextShadow
+	// FontFeatures turns on OpenType features of the font by tag, or sets
+	// them with tag=value, comma separated: "tnum" gives digits of one
+	// width for numbers that change, "liga=0" turns ligatures off. A font
+	// without a feature ignores it.
+	FontFeatures string
+	// TabSize puts tab stops every TabSize spaces of the font from the
+	// start of each line, as CSS's tab-size: a code block's tabs indent 2
+	// or 4 columns. Without it, tabs stop where the system's text stack
+	// puts them, which differs between systems.
+	TabSize float32
+	// Balance wraps the element's text in lines of about the same length,
+	// as CSS's text-wrap: balance, a heading of two lines splitting near
+	// its middle; Pretty keeps the last line of each paragraph from
+	// holding a single word, as text-wrap: pretty. Ellipsis ends text that
+	// MaxLines cuts in place of "…". Like MaxLines, they apply to the
+	// element's own text.
+	Balance, Pretty bool
+	Ellipsis        string
+	// SelectionColor is the highlight of selected text in place of the
+	// theme's Selection, as text on a colored bubble needs one that shows
+	// on it; CaretColor the color of the caret of text inputs, as CSS's
+	// caret-color.
+	SelectionColor, CaretColor style.Color
 
 	// The styles merged over this one while the element is hovered,
 	// pressed, has the focus, is disabled, checked or invalid (its value
@@ -311,6 +358,7 @@ func (s *Style) merge(o *Style) {
 	s.NoWrap = s.NoWrap || o.NoWrap
 	s.Underline = s.Underline || o.Underline
 	s.Strikethrough = s.Strikethrough || o.Strikethrough
+	s.mergeText(o)
 	if o.Hover != nil {
 		s.Hover = o.Hover
 	}
@@ -338,6 +386,46 @@ func (s *Style) merge(o *Style) {
 	if o.Exit != nil {
 		s.Exit = o.Exit
 	}
+}
+
+// mergeText merges the text fields of o past the commonest, apart from
+// merge to keep it short.
+func (s *Style) mergeText(o *Style) {
+	setF := func(dst *float32, v float32) {
+		if v != 0 {
+			*dst = v
+		}
+	}
+	setC := func(dst *style.Color, v style.Color) {
+		if v.IsSet() {
+			*dst = v
+		}
+	}
+	setF(&s.FixedLineHeight, o.FixedLineHeight)
+	if o.WavyUnderline || o.DottedUnderline {
+		s.WavyUnderline, s.DottedUnderline = o.WavyUnderline, o.DottedUnderline
+	}
+	setC(&s.DecorationColor, o.DecorationColor)
+	setF(&s.DecorationThickness, o.DecorationThickness)
+	setF(&s.UnderlineOffset, o.UnderlineOffset)
+	setC(&s.TextBackground, o.TextBackground)
+	if o.TextStroke != (TextStroke{}) {
+		s.TextStroke = o.TextStroke
+	}
+	if o.TextShadow != (TextShadow{}) {
+		s.TextShadow = o.TextShadow
+	}
+	if o.FontFeatures != "" {
+		s.FontFeatures = o.FontFeatures
+	}
+	setF(&s.TabSize, o.TabSize)
+	s.Balance = s.Balance || o.Balance
+	s.Pretty = s.Pretty || o.Pretty
+	if o.Ellipsis != "" {
+		s.Ellipsis = o.Ellipsis
+	}
+	setC(&s.SelectionColor, o.SelectionColor)
+	setC(&s.CaretColor, o.CaretColor)
 }
 
 // Styles merges styles, each over those before it.
@@ -532,10 +620,17 @@ func styleDiff(a, b *Style) uint32 {
 	}
 	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
 		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
-		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap {
+		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap ||
+		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
+		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis {
 		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
 	}
-	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough {
+	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough ||
+		a.WavyUnderline != b.WavyUnderline || a.DottedUnderline != b.DottedUnderline ||
+		a.DecorationColor != b.DecorationColor || a.DecorationThickness != b.DecorationThickness ||
+		a.UnderlineOffset != b.UnderlineOffset || a.TextBackground != b.TextBackground ||
+		a.TextStroke != b.TextStroke || a.TextShadow != b.TextShadow ||
+		a.SelectionColor != b.SelectionColor || a.CaretColor != b.CaretColor {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||

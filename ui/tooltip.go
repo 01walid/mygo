@@ -78,21 +78,11 @@ func (el Element) TooltipTruncated() Element {
 	return el
 }
 
-// Truncated reports whether the last layout cut the element's text, or
-// the text inside it, as a button's label, that shows: ending it in "…"
-// (Style.MaxLines), or keeping it on one line (Style.NoWrap) wider than
-// its box. It is a query of the last frame, not read as a signal is:
-// TooltipTruncated shows the text whole while it is cut.
-func (el Element) Truncated() bool {
-	id := el.node()
-	return id != 0 && el.c.e.truncated(id)
-}
-
 // truncated reports whether the last layout cut the text of id, or of the
 // texts shown inside it.
 func (e *engine) truncated(id nodeID) bool {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+	if !n.laid || n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
 		return false
 	}
 	if n.kind == kindText {

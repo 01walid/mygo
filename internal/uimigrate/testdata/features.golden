@@ -25,6 +25,11 @@ func header(title string) ui.Element {
 	return ui.Text(title).Style(ui.Style{FontSize: 20, FontWeight: style.Bold})
 }
 
+// caption takes the old text styles, now Style's fields.
+func caption(text string) ui.Element {
+	return ui.Text(text).Style(ui.Style{WavyUnderline: true, DecorationColor: red, TextShadow: ui.NewTextShadow(0, 1, 2, red), TextStroke: ui.NewTextStroke(2, red), FontFeatures: "tnum,liga=0", Balance: true, Ellipsis: "…"})
+}
+
 func (a *app) view() {
 	c := ui.Current()
 	s := fmt.Sprint(a.count) // s is taken: package style goes by its name

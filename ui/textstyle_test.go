@@ -1,0 +1,641 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
+)
+
+// layoutOf returns the layout the text labeled s last painted.
+func layoutOf(t *testing.T, tt *Tester, s string) *text.Layout {
+	t.Helper()
+	id := tt.find(s)
+	if id == 0 {
+		t.Fatalf("no text %q", s)
+	}
+	l := tt.e.tcache[id].l
+	if l == nil {
+		t.Fatalf("%q was not laid out", s)
+	}
+	return l
+}
+
+// strokesAndFills returns the glyphs the last frame painted in stroke and
+// in fill, and whether every stroke painted before every fill.
+func strokesAndFills(tt *Tester, stroke, fill style.Color) (strokes, fills []scene.Glyph, under bool) {
+	under = true
+	sc := tt.scene()
+	for _, op := range sc.Ops {
+		if op.Kind != scene.OpGlyphs {
+			continue
+		}
+		for _, g := range sc.Glyphs[op.Start:op.End] {
+			switch g.Color {
+			case sceneColor(stroke):
+				strokes = append(strokes, g)
+				under = under && len(fills) == 0
+			case sceneColor(fill):
+				fills = append(fills, g)
+			}
+		}
+	}
+	return strokes, fills, under
+}
+
+func TestTextStroke(t *testing.T) {
+	black, white := style.RGB(0, 0, 0), style.RGB(255, 255, 255)
+	tt := NewTester(func() {
+		Text("HH").Style(Style{FontSize: 32, TextColor: black, TextStroke: NewTextStroke(4, white)})
+	}, 300, 100)
+	strokes, fills, under := strokesAndFills(tt, white, black)
+	if len(strokes) != 2 || len(fills) != 2 {
+		t.Fatalf("%d strokes, %d fills, want 2 of each", len(strokes), len(fills))
+	}
+	if !under {
+		t.Error("a stroke paints over a glyph's fill")
+	}
+	for i, s := range strokes {
+		f := fills[i]
+		// Two DIPs outside the glyph, a pixel of padding beyond. Where the
+		// system antialiases the glyph by subpixels (ClearType), its box is
+		// a pixel wider each side than the coverage the stroke follows.
+		if s.X > f.X-2 || s.Y > f.Y-2 || s.X+s.W < f.X+f.W+2 || s.Y+s.H < f.Y+f.H+2 ||
+			s.X < f.X-3 || s.Y < f.Y-3 || s.X+s.W > f.X+f.W+3 || s.Y+s.H > f.Y+f.H+3 {
+			t.Errorf("stroke %d at %v,%v %v×%v, its glyph at %v,%v %v×%v", i, s.X, s.Y, s.W, s.H, f.X, f.Y, f.W, f.H)
+		}
+	}
+}
+
+// TestTextStrokeInherited strokes the texts inside an element with its
+// stroke, but one whose own stroke is none.
+func TestTextStrokeInherited(t *testing.T) {
+	black, red := style.RGB(0, 0, 0), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Column().Style(Style{TextStroke: NewTextStroke(2, red), TextColor: black}).Children(func() {
+			Text("A")
+			Text("B").Style(Style{TextStroke: NewTextStroke(0, red)})
+		})
+	}, 300, 100)
+	strokes, fills, _ := strokesAndFills(tt, red, black)
+	if len(strokes) != 1 || len(fills) != 2 {
+		t.Errorf("%d strokes, %d fills, want 1 and 2", len(strokes), len(fills))
+	}
+}
+
+// TestTextStrokeSpans strokes the text of a span with its own stroke,
+// over its paragraph's.
+func TestTextStrokeSpans(t *testing.T) {
+	black, blue, green := style.RGB(0, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 255, 0)
+	tt := NewTester(func() {
+		RichText(Spans{{Text: "ab"}, {Text: "cd", Stroke: NewTextStroke(2, green)}}).
+			Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+	}, 300, 100)
+	blues, fills, under := strokesAndFills(tt, blue, black)
+	greens, _, _ := strokesAndFills(tt, green, black)
+	if len(blues) != 2 || len(greens) != 2 || len(fills) != 4 || !under {
+		t.Errorf("%d blue strokes, %d green, %d fills, strokes under: %v; want 2, 2, 4, true", len(blues), len(greens), len(fills), under)
+	}
+}
+
+// TestTextShadow casts the shadows of two glyphs under them and their
+// strokes, offset and blurred as asked.
+func TestTextShadow(t *testing.T) {
+	black, red, white := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(255, 255, 255)
+	tt := NewTester(func() {
+		Text("HH").Style(Style{FontSize: 32, TextColor: black, TextStroke: NewTextStroke(1, white), TextShadow: NewTextShadow(5, 7, 4, red)})
+	}, 300, 100)
+	shadows, fills, under := strokesAndFills(tt, red, black)
+	strokes, _, strokesUnder := strokesAndFills(tt, red, white)
+	if len(shadows) != 2 || len(fills) != 2 || !under {
+		t.Fatalf("%d shadows, %d fills, shadows under: %v; want 2, 2, true", len(shadows), len(fills), under)
+	}
+	if len(strokes) != 2 || !strokesUnder {
+		t.Errorf("shadows under strokes: %v", strokesUnder)
+	}
+	for i, s := range shadows {
+		f := fills[i]
+		dx, dy := s.X+s.W/2-(f.X+f.W/2), s.Y+s.H/2-(f.Y+f.H/2)
+		// The blur widens it by three sigmas, of half the blur, each side.
+		if dx < 4 || dx > 6 || dy < 6 || dy > 8 || s.W < f.W+10 || s.H < f.H+10 {
+			t.Errorf("shadow %d at %v,%v %v×%v, its glyph at %v,%v %v×%v", i, s.X, s.Y, s.W, s.H, f.X, f.Y, f.W, f.H)
+		}
+	}
+}
+
+// TestTextShadowSpans casts the shadows of an element's texts, inherited
+// but where a text casts none, and of a span's own.
+func TestTextShadowSpans(t *testing.T) {
+	black, red, blue := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	tt := NewTester(func() {
+		Column().Style(Style{TextShadow: NewTextShadow(1, 1, 0, red), TextColor: black}).Children(func() {
+			Text("ab")
+			Text("cd").Style(Style{TextShadow: NewTextShadow(0, 0, 0, style.Transparent)})
+			RichText(Spans{{Text: "ef"}, {Text: "g", Shadow: NewTextShadow(0, 2, 0, blue)}})
+		})
+	}, 300, 100)
+	reds, fills, _ := strokesAndFills(tt, red, black)
+	blues, _, _ := strokesAndFills(tt, blue, black)
+	if len(reds) != 4 || len(blues) != 1 || len(fills) != 7 {
+		t.Errorf("%d red shadows, %d blue, %d fills; want 4, 1, 7", len(reds), len(blues), len(fills))
+	}
+}
+
+// TestTextShadowRenders paints a shadow offset beside its white glyph,
+// red, and blurred over more pixels.
+func TestTextShadowRenders(t *testing.T) {
+	view := func(blur float32) func() {
+		return func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+				Text("H").Style(Style{FontSize: 40, TextColor: style.RGB(255, 255, 255), TextShadow: NewTextShadow(40, 0, blur, style.RGB(255, 0, 0))})
+			})
+		}
+	}
+	sharp, soft := Render(view(0), 140, 60, 1), Render(view(12), 140, 60, 1)
+	// The pixels the shadow reddens along the middle row.
+	var sharpEdge, softEdge int
+	for x := range 140 {
+		if c := sharp.RGBAAt(x, 30); c.G < 128 {
+			sharpEdge++
+		}
+		if c := soft.RGBAAt(x, 30); c.G < 250 {
+			softEdge++
+		}
+	}
+	if sharpEdge == 0 || softEdge <= sharpEdge {
+		t.Errorf("red pixels across the middle: %d sharp, %d blurred", sharpEdge, softEdge)
+	}
+}
+
+// reddish reports a pixel mostly red.
+func reddish(c color.RGBA) bool { return c.R > 150 && c.G < 120 && c.B < 120 }
+
+// redsIn counts the red pixels of img in r, and the rows they are on.
+func redsIn(img *image.RGBA, r Rect) (n int, rows map[int]bool) {
+	rows = map[int]bool{}
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if reddish(img.RGBAAt(x, y)) {
+				n++
+				rows[y] = true
+			}
+		}
+	}
+	return n, rows
+}
+
+func TestTextDecorations(t *testing.T) {
+	red := style.RGB(255, 0, 0)
+	for _, tc := range []struct {
+		name string
+		view func()
+		test func(n int, rows map[int]bool) bool
+	}{
+		{"underline color", func() {
+			Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red})
+		}, func(n int, rows map[int]bool) bool { return n > 10 && len(rows) == 1 }},
+		{"thick strikethrough", func() {
+			Text("Hello").Label("t").Style(Style{Strikethrough: true, DecorationColor: red, DecorationThickness: 3})
+		}, func(n int, rows map[int]bool) bool { return len(rows) == 3 }},
+		{"wavy underline", func() {
+			Text("Hello world").Label("t").Style(Style{WavyUnderline: true, DecorationColor: red})
+		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
+		{"background", func() {
+			Text("Hello").Label("t").Style(Style{TextBackground: red})
+		}, func(n int, rows map[int]bool) bool { return n > 100 }},
+		{"spans", func() {
+			RichText(Spans{{Text: "plain "}, {Text: "found", Style: Style{Background: red}}, {Text: " typo", WavyUnderline: true, DecorationColor: red}}).Label("t")
+		}, func(n int, rows map[int]bool) bool { return n > 50 }},
+		{"spans under the text's color", func() {
+			RichText(Spans{{Text: "plain "}, {Text: "typo", WavyUnderline: true}}).Label("t").Style(Style{DecorationColor: red})
+		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
+	} {
+		tt := NewTester(func() {
+			Column().Style(Style{Align: style.Start}).Children(tc.view)
+		}, 300, 60)
+		r, _ := tt.Find("t")
+		if n, rows := redsIn(tt.Image(), Rect{r.X, r.Y, r.W, r.H + 4}); !tc.test(n, rows) {
+			t.Errorf("%s: %d red pixels on %d rows", tc.name, n, len(rows))
+		}
+	}
+}
+
+// TestDottedUnderline checks that a dotted underline is drawn as dots:
+// along the row of a solid underline under the same text, some of its
+// pixels are lit and some are not, set on the text or above it.
+func TestDottedUnderline(t *testing.T) {
+	red := style.RGB(255, 0, 0)
+	// lit returns the red pixels of the reddest row under the text, and
+	// how wide that row's run from its first to its last red pixel is.
+	lit := func(view func()) (n, span int) {
+		t.Helper()
+		tt := NewTester(func() { Column().Style(Style{Align: style.Start}).Children(view) }, 300, 60)
+		r, ok := tt.Find("t")
+		if !ok {
+			t.Fatal("no text")
+		}
+		img := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H+4); y++ {
+			count, first, last := 0, -1, -1
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if c := img.RGBAAt(x, y); c.R > 200 && c.G < 60 && c.B < 60 {
+					count++
+					if first < 0 {
+						first = x
+					}
+					last = x
+				}
+			}
+			if count > n {
+				n, span = count, last-first+1
+			}
+		}
+		return n, span
+	}
+	solid, _ := lit(func() { Text("Hello world").Label("t").Style(Style{Underline: true, DecorationColor: red}) })
+	for _, v := range []struct {
+		name string
+		view func()
+	}{
+		{"text", func() {
+			Text("Hello world").Label("t").Style(Style{DottedUnderline: true, DecorationColor: red})
+		}},
+		{"inherited", func() {
+			Box().Style(Style{DottedUnderline: true, DecorationColor: red}).Children(func() { Text("Hello world").Label("t") })
+		}},
+	} {
+		n, span := lit(v.view)
+		if n == 0 || span < solid*3/4 || n > span*2/3 {
+			t.Errorf("%s: %d dotted pixels over %d, a solid underline %d", v.name, n, span, solid)
+		}
+	}
+}
+
+// TestUnderlineOffset checks text-underline-offset: the top of the
+// underline that many DIPs below the baseline, set on the text or above
+// it, as thick as without it.
+func TestUnderlineOffset(t *testing.T) {
+	red := style.RGB(255, 0, 0)
+	// rows returns the rows of red pixels, from the baseline of the
+	// text's first line.
+	rows := func(view func()) []int {
+		t.Helper()
+		tt := NewTester(func() {
+			Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(view)
+		}, 300, 80)
+		r, _ := tt.Find("t")
+		l := layoutOf(t, tt, "t")
+		base := int(math.Round(float64(r.Y + l.Lines[0].Baseline)))
+		img := tt.Image()
+		var out []int
+		for y := 0; y < img.Bounds().Dy(); y++ {
+			for x := 0; x < img.Bounds().Dx(); x++ {
+				if reddish(img.RGBAAt(x, y)) {
+					out = append(out, y-base)
+					break
+				}
+			}
+		}
+		return out
+	}
+	plain := rows(func() { Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red}) })
+	if len(plain) == 0 {
+		t.Fatal("no underline")
+	}
+	for _, off := range []float32{3, 6} {
+		for _, v := range []struct {
+			name string
+			view func()
+		}{
+			{"text", func() {
+				Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red, UnderlineOffset: off})
+			}},
+			{"inherited", func() {
+				Box().Style(Style{UnderlineOffset: off}).Children(func() {
+					Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red})
+				})
+			}},
+		} {
+			got := rows(v.view)
+			if len(got) != len(plain) || got[0] != int(off) {
+				t.Errorf("offset %v, %s: rows %v, without it %v", off, v.name, got, plain)
+			}
+		}
+	}
+}
+
+// TestTabSize puts the tab stops of texts every so many spaces, set on
+// them or on an element around them.
+func TestTabSize(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{TabSize: 4, Font: "monospace", Align: style.Start}).Children(func() {
+			Text("a b").Label("space")
+			Text("ab").Label("none")
+			Text("\tb").Label("four")
+			Text("\tb").Label("two").Style(Style{TabSize: 2})
+		})
+	}, 400, 300)
+	width := func(label string) float32 {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("no %s", label)
+		}
+		return r.W
+	}
+	if four, two := layoutOf(t, tt, "four").Params.Style.TabSize, layoutOf(t, tt, "two").Params.Style.TabSize; four != 4 || two != 2 {
+		t.Errorf("tab sizes %v and %v, want 4 and 2", four, two)
+	}
+	space := width("space") - width("none")
+	letter := width("none") / 2
+	if d := width("four") - (4*space + letter); d < -0.5 || d > 0.5 {
+		t.Errorf("a tab of 4 spaces of %v with a letter of %v is %v wide", space, letter, width("four"))
+	}
+	if d := width("two") - (2*space + letter); d < -0.5 || d > 0.5 {
+		t.Errorf("a tab of 2 spaces of %v with a letter of %v is %v wide", space, letter, width("two"))
+	}
+}
+
+func TestLetterSpacingAndFeatures(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+			Text("Wide").Label("plain")
+			Text("Wide").Label("spaced").Style(Style{LetterSpacing: 6})
+			Row().Style(Style{FontFeatures: "tnum,liga=0", LetterSpacing: 1}).Children(func() {
+				Text("12:30").Label("time")
+			})
+		})
+	}, 400, 200)
+	plain, _ := tt.Find("plain")
+	spaced, _ := tt.Find("spaced")
+	if spaced.W < plain.W+3*6 {
+		t.Errorf("letter spacing of 6 makes Wide %v wide, from %v", spaced.W, plain.W)
+	}
+	if s := layoutOf(t, tt, "time").Params.Style; s.Features != "tnum,liga=0" || s.LetterSpacing != 1 {
+		t.Errorf("the text inherits features %q and letter spacing %v", s.Features, s.LetterSpacing)
+	}
+}
+
+// TestFixedLineHeight sets the height of lines in DIPs whatever the font
+// size, over a LineHeight around it.
+func TestFixedLineHeight(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{LineHeight: 3, Align: style.Start}).Children(func() {
+			Text("a\nb").Label("small").Style(Style{FontSize: 10, FixedLineHeight: 30})
+			Text("a\nb").Label("large").Style(Style{FontSize: 20, FixedLineHeight: 30})
+		})
+	}, 300, 200)
+	for _, s := range []string{"small", "large"} {
+		r, _ := tt.Find(s)
+		if r.H < 59.5 || r.H > 60.5 {
+			t.Errorf("%s: two lines of 30 DIPs are %v high", s, r.H)
+		}
+	}
+}
+
+// Balance wraps a text in as many lines as it would take, of about the
+// same length: the last is not a word alone.
+func TestBalancedText(t *testing.T) {
+	const s = "Balanced headings wrap their words evenly over lines x"
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Px(240), Align: style.Start}).Children(func() {
+			Text(s).Label("plain").Style(Style{FontSize: 20})
+			Text(s).Label("balanced").Style(Style{FontSize: 20, Balance: true})
+		})
+	}, 400, 400)
+	pl, bl := layoutOf(t, tt, "plain").Lines, layoutOf(t, tt, "balanced").Lines
+	if len(pl) < 2 || len(bl) != len(pl) {
+		t.Fatalf("%d lines plain, %d balanced", len(pl), len(bl))
+	}
+	spread := func(lines []text.Line) float32 {
+		lo, hi := float32(math.MaxFloat32), float32(0)
+		for _, l := range lines {
+			lo, hi = min(lo, l.Width), max(hi, l.Width)
+		}
+		return hi - lo
+	}
+	if spread(bl) >= spread(pl) {
+		t.Errorf("balanced lines spread %v, plain ones %v", spread(bl), spread(pl))
+	}
+}
+
+// Pretty wraps a paragraph as it would, but for its last line, which takes
+// a word from the line before rather than hold one alone.
+func TestPrettyText(t *testing.T) {
+	last := func(l *text.Layout) string {
+		line := l.Lines[len(l.Lines)-1]
+		return strings.TrimSpace(string(l.Runes[line.Start:line.End]))
+	}
+	// The first of these texts whose last line, wrapped as it is, is a
+	// word alone: where it wraps depends on the system's fonts.
+	words := strings.Fields("Body text wraps its words over as many lines as it takes and then ends on a word that is alone x")
+	var plain, pretty *text.Layout
+	for n := 8; n <= len(words); n++ {
+		s := strings.Join(words[:n], " ")
+		tt := NewTester(func() {
+			Column().Style(Style{Width: style.Px(240), Align: style.Start}).Children(func() {
+				Text(s).Label("plain").Style(Style{FontSize: 20})
+				Text(s).Label("pretty").Style(Style{FontSize: 20, Pretty: true})
+			})
+		}, 400, 400)
+		plain, pretty = layoutOf(t, tt, "plain"), layoutOf(t, tt, "pretty")
+		if len(plain.Lines) >= 2 && !strings.Contains(last(plain), " ") {
+			break
+		}
+	}
+	pl, pr := plain.Lines, pretty.Lines
+	if len(pl) < 2 || strings.Contains(last(plain), " ") {
+		t.Fatalf("no text ends on a word alone: %d lines, the last %q", len(pl), last(plain))
+	}
+	if len(pr) != len(pl) || !strings.Contains(last(pretty), " ") {
+		t.Errorf("%d lines pretty, the last %q", len(pr), last(pretty))
+	}
+	for i := range len(pl) - 2 {
+		if pl[i].Start != pr[i].Start || pl[i].End != pr[i].End {
+			t.Errorf("line %d moved: %d-%d, pretty %d-%d", i, pl[i].Start, pl[i].End, pr[i].Start, pr[i].End)
+		}
+	}
+}
+
+// TestEllipsis ends a text MaxLines cuts with the mark asked for.
+func TestEllipsis(t *testing.T) {
+	long := strings.Repeat("A long name that does not fit ", 4)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Px(120), Align: style.Start}).Children(func() {
+			Text(long).Label("arrow").Style(Style{MaxLines: 1, Ellipsis: " →"})
+		})
+	}, 400, 100)
+	l := layoutOf(t, tt, "arrow")
+	line := l.Lines[0]
+	if !l.Truncated || !strings.HasSuffix(string(l.Runes[line.Start:line.End]), "→") && !strings.HasSuffix(strings.TrimSpace(textOfLine(l, line)), "→") {
+		t.Errorf("cut %v, the line %q", l.Truncated, textOfLine(l, line))
+	}
+}
+
+// textOfLine returns what a line of a layout shows, its glyphs' clusters
+// included: an ellipsis is a glyph past the text's runes.
+func textOfLine(l *text.Layout, line text.Line) string {
+	s := string(l.Runes[line.Start:line.End])
+	if l.Truncated {
+		s += l.Params.Ellipsis
+	}
+	return s
+}
+
+// TestTruncated tells whether the text of an element was cut, after the
+// frame that cut it or let it fit: of a text, and of a text inside an
+// element, as a button's.
+func TestTruncated(t *testing.T) {
+	long := strings.Repeat("A long name that does not fit ", 4)
+	width := NewSignal(float32(120))
+	var cut, fits, plain, box, hidden Reader[bool]
+	tt := NewTester(func() {
+		Column().Style(Style{Align: style.Start}).Children(func() {
+			cut = Text(long).Style(func() Style { return Style{MaxLines: 1, Width: style.Px(width.Get())} }).Truncated()
+			fits = Text("Short").Style(Style{MaxLines: 1, Width: style.Px(120)}).Truncated()
+			plain = Text(long).Style(Style{Width: style.Px(120)}).Truncated()
+			box = Row().Style(Style{Width: style.Px(50)}).Children(func() {
+				Text(long).Style(Style{MaxLines: 1, MinWidth: style.Px(0)})
+			}).Truncated()
+			hidden = Row().Style(Style{Width: style.Px(50)}).Children(func() {
+				Text(long).Style(Style{MaxLines: 1, MinWidth: style.Px(0)}).Hidden(true)
+			}).Truncated()
+		})
+	}, 400, 300)
+	if !cut.Peek() || !box.Peek() {
+		t.Errorf("cut %v, inside a row %v; want true", cut.Peek(), box.Peek())
+	}
+	if fits.Peek() || plain.Peek() || hidden.Peek() {
+		t.Errorf("fits %v, plain %v, hidden %v; want false", fits.Peek(), plain.Peek(), hidden.Peek())
+	}
+	width.Set(2000)
+	tt.Frame()
+	if cut.Peek() {
+		t.Error("text that fits at its new width is still Truncated")
+	}
+	width.Set(120)
+	tt.Frame()
+	if !cut.Peek() {
+		t.Error("text narrowed again is not Truncated")
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}
+
+// TestCaretColor paints the caret of a focused text input in the color
+// CaretColor sets on it or on an element around it.
+func TestCaretColor(t *testing.T) {
+	magenta := style.RGB(255, 0, 255)
+	count := func(tt *Tester, want color.RGBA) int {
+		img, n := tt.Image(), 0
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+				if img.RGBAAt(x, y) == want {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	for name, build := range map[string]func(v *Signal[string]){
+		"on the input": func(v *Signal[string]) {
+			TextInput(v).Label("field").Style(Style{Width: style.Px(100), CaretColor: magenta})
+		},
+		"inherited": func(v *Signal[string]) {
+			Box().Style(Style{CaretColor: magenta}).Children(func() { TextInput(v).Label("field").Style(Style{Width: style.Px(100)}) })
+		},
+		"on a text area": func(v *Signal[string]) {
+			TextArea(v).Label("field").Style(Style{Width: style.Px(100), Height: style.Px(60), CaretColor: magenta})
+		},
+		"none": func(v *Signal[string]) { TextInput(v).Label("field").Style(Style{Width: style.Px(100)}) },
+	} {
+		v := NewSignal("")
+		tt := NewTester(func() { build(v) }, 200, 100)
+		tt.Focus("field")
+		tt.Frame()
+		n := count(tt, color.RGBA{255, 0, 255, 255})
+		if name == "none" && n != 0 {
+			t.Errorf("without CaretColor: %d pixels of magenta", n)
+		} else if name != "none" && n == 0 {
+			t.Errorf("%s: no pixel of the caret's color", name)
+		}
+	}
+}
+
+// TestSelectionColor highlights a selection in the color SelectionColor
+// sets around it, and others in the theme's.
+func TestSelectionColor(t *testing.T) {
+	highlight := style.RGB(255, 200, 0)
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+			Column().Selectable().Style(Style{SelectionColor: highlight}).Children(func() { Text("Colored") })
+			Column().Selectable().Children(func() { Text("Plain") })
+		})
+	}, 300, 150)
+	painted := func(name string, c style.Color) bool {
+		r, _ := tt.Find(name)
+		img := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if p := img.RGBAAt(x, y); p.R == c.R && p.G == c.G && p.B == c.B {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	selectBetween(t, tt, "Colored", 0, "Colored", 7)
+	if !painted("Colored", highlight) {
+		t.Error("the selection is not in its color")
+	}
+	selectBetween(t, tt, "Plain", 0, "Plain", 5)
+	if painted("Plain", highlight) {
+		t.Error("the plain selection is in the other's color")
+	}
+}
+
+// TestTextStyleChangesRepaint: a decoration's color changing paints the
+// text again and shapes nothing; a tab size changing shapes it anew.
+func TestTextStyleChangesRepaint(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	color := NewSignal(red)
+	tabs := NewSignal(float32(2))
+	NewTester(func() {}, 10, 10) // the text system's fonts, once
+	tt := NewTester(func() {
+		Column().Style(func() Style { return Style{DecorationColor: color.Get(), TabSize: tabs.Get()} }).Children(func() {
+			Text("a\tb").Style(Style{Underline: true})
+		})
+	}, 300, 100)
+	before := tt.Stats()
+	color.Set(blue)
+	tt.Frame()
+	if d := tt.Stats().Shaped - before.Shaped; d != 0 {
+		t.Errorf("a decoration's color shaped %d texts", d)
+	}
+	if len(fillsIn(tt, blue)) == 0 {
+		t.Error("the underline is not in its new color")
+	}
+	before = tt.Stats()
+	tabs.Set(4)
+	tt.Frame()
+	if d := tt.Stats().Shaped - before.Shaped; d != 1 {
+		t.Errorf("a tab size shaped %d texts, want 1", d)
+	}
+}
+
+func TestFontFamilies(t *testing.T) {
+	families := FontFamilies()
+	seen := map[string]bool{}
+	for _, f := range families {
+		key := strings.ToLower(f.Name)
+		if seen[key] {
+			t.Errorf("%q listed twice", f.Name)
+		}
+		seen[key] = true
+	}
+}

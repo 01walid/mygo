@@ -100,8 +100,8 @@ ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
 ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
 ```
 
-`Element.Truncated()` reports the same of the last frame, for a view
-that shows the whole text otherwise. Tips opened inside a `ui.Themed`
+`Element.Truncated()` returns a reader that follows the same, for a view
+that shows the whole text otherwise (see [Text](text.md)). Tips opened inside a `ui.Themed`
 take its theme (see [Styling](styling.md#themes-for-part-of-a-view)).
 
 ## Accessibility

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/gridlayout"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -223,9 +224,15 @@ type engine struct {
 	// data out of elements (dragdrop.go), and paints over the frame.
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
 	// matches are the elements with a Match, a *matchTable (match.go);
-	// inViews those telling whether they show, an *inViews (inview.go).
-	matches, inViews any
-	gesture          pointerGesture
+	// inViews those telling whether they show, an *inViews (inview.go),
+	// truncs whether their text is cut, a *truncations (truncated.go),
+	// pacing the drawings asking for a rate, a *pacer (framerate.go), and
+	// inMotion those telling whether they move, a *transitionings
+	// (transitioning.go).
+	matches, inViews, truncs, pacing, inMotion any
+	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
+	fstats  *frameStats
+	gesture pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
@@ -425,6 +432,15 @@ func newEngine(h host) *engine {
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e}
+	// A phone's host sets the environment after the package's variables
+	// took it. Read, not kept: Testers are made on many goroutines at once.
+	threshold, on := frameStatsThreshold, frameStatsOn
+	if !on {
+		threshold, on = frameStatsSetting(os.Getenv("MYGO_FRAME_STATS"))
+	}
+	if on {
+		e.fstats = newFrameStats(threshold)
+	}
 	if newTouch != nil {
 		e.touch = newTouch(e)
 	}
@@ -481,6 +497,7 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	defer e.ctx.enter()()
+	e.fstats.begin(e)
 	e.now = now
 	e.inFrame = true
 	defer func() {
@@ -512,6 +529,7 @@ func (e *engine) frame(now time.Time) {
 	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
 		return
 	}
+	e.fstats.lap(phaseAnimate)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameStart()
 	}
@@ -521,6 +539,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	e.fstats.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
 	}
@@ -544,7 +563,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.instant = false
 	e.paint()
+	e.fstats.lap(phasePaint)
 	e.host.present(e.prev)
+	e.fstats.lap(phasePresent)
 	for _, fn := range e.framed {
 		fn()
 	}
@@ -561,6 +582,7 @@ func (e *engine) frame(now time.Time) {
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameEnd()
 	}
+	e.fstats.end(e)
 }
 
 // devTools is what the inspector does in the engine's frames, input and
@@ -1072,6 +1094,16 @@ func (el Element) Focusable() Element {
 func (el Element) Role(r AccessRole) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).role = platform.AccessRole(r)
+	}
+	return el
+}
+
+// DrawOver paints the element with fn after its children, in the
+// element's box, as a frame over a picture or a badge over an icon.
+func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).drawOver = fn
+		el.c.e.mark(id, dirtyPaint)
 	}
 	return el
 }

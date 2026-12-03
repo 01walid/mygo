@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -454,5 +455,84 @@ func TestSelectableContainerOwnMenuAndKeys(t *testing.T) {
 	}
 	if got := copied(tt); got != "two\nThree" {
 		t.Errorf("Cmd+C copied %q", got)
+	}
+}
+
+// Dragging a selection near the bottom of the scroll container it is in
+// scrolls it, a step every frame while the pointer stays, the selection
+// following the text coming in; letting go stops it.
+func TestSelectionDragScrolls(t *testing.T) {
+	var lines []string
+	for i := range 40 {
+		lines = append(lines, fmt.Sprintf("Line %d of the text.", i))
+	}
+	tt := NewTester(func() {
+		ScrollView().Label("scroller").Style(Style{Height: style.Px(200)}).Children(func() {
+			Column().Selectable().Style(Style{Gap: 4}).Children(func() {
+				for _, l := range lines {
+					Text(l)
+				}
+			})
+		})
+	}, 300, 200)
+	scroller := tt.find("scroller")
+	from := textAt(t, tt, lines[0], 2)
+	tt.PressButton(from, 0, 1)
+	tt.MoveTo(Point{X: 100, Y: 195})
+	first := tt.e.x(scroller).scrollY
+	if first <= 0 {
+		t.Fatalf("near the bottom, the container did not scroll: %v", first)
+	}
+	for range 10 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	later := tt.e.x(scroller).scrollY
+	if later <= first {
+		t.Fatalf("held near the bottom, it stopped at %v", later)
+	}
+	tt.ReleaseButton(Point{X: 100, Y: 195}, 0)
+	text := copied(tt)
+	if !strings.HasPrefix(text, "ne 0 of the text.\nLine 1") || strings.Count(text, "\n") < 8 {
+		t.Errorf("the selection did not follow the scroll: %q", text)
+	}
+	stopped := tt.e.x(scroller).scrollY
+	tt.Advance(100 * time.Millisecond)
+	if tt.e.x(scroller).scrollY != stopped {
+		t.Error("let go, it goes on scrolling")
+	}
+}
+
+// A selectable text alone in a scroll container scrolls it too.
+func TestSelectableTextDragScrolls(t *testing.T) {
+	var b strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&b, "Line %d of the text.\n", i)
+	}
+	long := strings.TrimSuffix(b.String(), "\n")
+	tt := NewTester(func() {
+		ScrollView().Label("scroller").Style(Style{Height: style.Px(200)}).Children(func() {
+			Text(long).Selectable()
+		})
+	}, 300, 200)
+	scroller := tt.find("scroller")
+	tt.PressButton(textAt(t, tt, long, 0), 0, 1)
+	tt.MoveTo(Point{X: 100, Y: 198})
+	for range 10 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if tt.e.x(scroller).scrollY <= 0 {
+		t.Fatal("near the bottom, the container did not scroll")
+	}
+	tn := tt.e.ext[tt.find(long)].widgetOf().(*textNode)
+	before := tn.caret
+	tt.Advance(16 * time.Millisecond)
+	if tn.caret <= before {
+		t.Errorf("the selection stays at %d as the text scrolls", tn.caret)
+	}
+	tt.ReleaseButton(Point{X: 100, Y: 198}, 0)
+	stopped := tt.e.x(scroller).scrollY
+	tt.Advance(100 * time.Millisecond)
+	if tt.e.x(scroller).scrollY != stopped {
+		t.Error("let go, it goes on scrolling")
 	}
 }

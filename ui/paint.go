@@ -389,6 +389,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.text(id, box.X+l, box.Y+t)
 	}
 	if n.first == 0 {
+		if xe != nil && xe.drawOver != nil {
+			p.at = id
+			xe.drawOver(p, box)
+		}
 		p.focusRing(id, box, st)
 		return
 	}
@@ -450,6 +454,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		if bc := p.e.theme.Resolve(st.BorderColor); bc.A > 0 {
 			p.fillRadii(box, p.pixelRadii(radii), style.Transparent, st.BorderWidth, bc)
 		}
+	}
+	if xe != nil && xe.drawOver != nil {
+		p.at = id
+		xe.drawOver(p, box)
 	}
 	p.focusRing(id, box, st)
 }
@@ -831,6 +839,10 @@ func (p *Painter) text(id nodeID, x, y float32) {
 			e.motion.paint(p, xe.content, v, l2, x, y, Rect{x, y, n.w - l - r, n.h}, ts.color)
 			return
 		}
+	}
+	if !ts.plain() {
+		p.styledText(l2, x, y, &ts)
+		return
 	}
 	p.Text(l2, x, y, ts.color)
 	if ts.underline || ts.strike {

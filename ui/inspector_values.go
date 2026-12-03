@@ -967,6 +967,8 @@ var transitionFlags = [...]struct {
 	{"Pose", func(t *Transition) *bool { return &t.Pose }},
 	{"Position", func(t *Transition) *bool { return &t.Position }},
 	{"Size", func(t *Transition) *bool { return &t.Size }},
+	{"Width", func(t *Transition) *bool { return &t.Width }},
+	{"Height", func(t *Transition) *bool { return &t.Height }},
 	{"AfterExits", func(t *Transition) *bool { return &t.AfterExits }},
 	{"Fly", func(t *Transition) *bool { return &t.Fly }},
 	{"ScaleContent", func(t *Transition) *bool { return &t.ScaleContent }},

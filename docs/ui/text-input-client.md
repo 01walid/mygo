@@ -117,8 +117,56 @@ from, to, color, underline, strike)` for underlines and strikethroughs.
 For single-line glyph-by-glyph placement, see `ui.Shape` and
 `Painter.Glyphs` in [Text](text.md#fonts-and-shaping).
 
-## Not yet in 1.0
+## Rich text layout
 
-- `ShapeRichText` / `ShapeRichTextWith` / `TextShape` (justified
-  paragraphs, first-line indent, inline objects) and visual caret
-  affinity helpers (`TextCaretPosition`, `MoveCaret`, `SelectionRanges`).
+`ui.ShapeRichText(spans, style, width)` lays `ui.Spans` out as
+`ShapeText` lays a string, each span in the font its `Style` gives over
+`style`'s, with its inline objects (`ObjectWidth`, `ObjectHeight`,
+`ObjectDescent`, whose boxes are the layout's glyphs marked `Object`) and
+its `BaselineShift`. Paint it with `p.TextColored`, giving each rune its
+span's color. `ui.ShapeRichTextWith(spans, style, ui.TextShape{...})`
+lays it out as the paragraphs of a rich text editor or of a book:
+
+- `Align` aligns the lines within `Width`: `s.Start`, `s.Center` or
+  `s.End`; `RTL` lays them out as in an element laid out right to left.
+- `Justify` stretches every line `Width` wraps to `Width`, but the last of
+  each paragraph, widening the spaces between its words and the room
+  after Han characters and kana. `Align` places the last lines, and a line
+  with nothing to widen, as a long word broken across lines. Whitespace
+  ending a line hangs past `Width`, as the layout keeps it.
+- `Indent` moves the text's first line in by that many DIPs from the
+  side its paragraph starts at, and wraps it that much narrower, as CSS's
+  `text-indent`; lines after a newline are not indented.
+- `NoBreakWords` lets a word wider than `Width` overflow it rather than
+  break; `Balance` and `Pretty` wrap as `Style`'s do.
+
+```go
+layout := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
+	ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
+```
+
+The layout does all of this itself, from the lines the system's engine
+breaks, so a paragraph wraps, stretches and indents alike on every
+platform. Its `Lines` give each line's box (`X` including the alignment
+and the indent), baseline and runes, as a reader paginating finds where
+the next page starts.
+
+## Carets in mixed-direction text
+
+For visual navigation, keep a `ui.TextCaretPosition` (`Index`, in runes,
+and `Affinity`). `ui.TextDownstream` shows the caret at the edge of the
+text after it, `ui.TextUpstream` at that of the text before it: the two
+differ at a bidirectional boundary or a wrapped line. A layout's
+`CaretAt` paints that edge, `PositionAt` keeps it when hit-testing, and
+`MoveCaret(position, direction)` moves one grapheme left (negative) or
+right (positive) as the text shows. `SelectionRanges(anchor, caret)`
+maps a visual selection to `ui.TextRange`s, which can have gaps in
+mixed-direction text:
+
+```go
+caret = layout.MoveCaret(caret, 1)
+for _, r := range layout.SelectionRanges(anchor, caret) {
+	rects = append(rects, layout.Selection(r.Start, r.End)...)
+}
+// Use the same ranges for copy, deletion and replacement in your buffer.
+```

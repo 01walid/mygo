@@ -330,6 +330,28 @@ ui.Box().Style(func() ui.Style {
   `SeekProgress(p)` control the playhead. `Time`, `Progress` and
   `Settled` are tracked reads, and `Duration` and `Playing` are not.
 
+### Animated colors
+
+`ui.NewAnimatedColor(c, animation)` is a color that goes to the colors
+`Set` gives it, as an animated number does, mixed as transitions mix
+colors: with premultiplied alpha, so that a color fading in from
+transparent keeps its hue, and in Oklab with `Animation.Oklab`. It is
+for a color a style cannot say, such as one a `Draw` paints with; a
+style's colors animate with its `Transition`. `ui.AnimateColorTo(target,
+animation)` follows a function of signals:
+
+```go
+ink := ui.NewAnimatedColor(s.Palette.Text, ui.Animation{Duration: 200 * time.Millisecond})
+chart := ui.Box().Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, ink.Peek(), 4) })
+ui.Watch(ink.Get, func(_, _ s.Color) { chart.Repaint() })
+ui.Button("Alert").OnClick(func() { ink.Set(s.Palette.Danger) })
+```
+
+`Get`, `Peek`, `Target`, `Settled`, `Animate`, `Jump` and `Stop` work as
+an animated number's. As changing a color moves nothing, it still
+changes smoothly under Reduce Motion. At rest it is the color it was
+given, so a color of the theme follows the theme.
+
 Under Reduce Motion, animated values go to their targets at once,
 keyframes and timelines end at their last values, and loops rest at 1.
 For values that move nothing on screen, such as an opacity, set
@@ -403,6 +425,5 @@ at the video's times.
 
 ## Not yet in 1.0
 
-An animated color value (the old `AnimateColor`: a style's colors animate
-with its `Transition`), `ContentTransition.Morph` and icon/image content
-transitions are not yet in 1.0.
+`ContentTransition.Morph` and icon/image content transitions are not yet
+in 1.0.

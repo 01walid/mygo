@@ -63,6 +63,9 @@ type testHost struct {
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
+	// hz is the display's refresh rate (0 untold), and frameRate what
+	// the window told it last (Painter.AnimationFrameRate).
+	hz, frameRate float32
 	// lang is the interface's language (Tester.SetLocale).
 	lang string
 	// touch is what the window shows as a touch screen's (EditMenu).
@@ -70,6 +73,7 @@ type testHost struct {
 }
 
 func (h *testHost) requestFrame()                          { h.asked = true }
+func (h *testHost) framePath() string                      { return "drawn in memory" }
 func (h *testHost) present(s *scene.Scene)                 { h.last = s }
 func (h *testHost) setCursor(c style.Cursor)               { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }

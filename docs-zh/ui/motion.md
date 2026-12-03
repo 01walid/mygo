@@ -220,6 +220,19 @@ ui.Box().Style(func() ui.Style {
 - `ui.TimelineOptions` 接收 `Repeat`、`Alternate`、`Delay`、`RepeatDelay` 和 `Paused`（不立即播放）。
 - 方法：`Play`、`Pause`、`Restart`、`Reverse`、`Seek(d)` 和 `SeekProgress(p)` 控制播放头。`Time`、`Progress` 和 `Settled` 是被跟踪的读取，`Duration` 和 `Playing` 不是。
 
+### 动画颜色
+
+`ui.NewAnimatedColor(c, animation)` 是一个颜色，像动画数值一样走向 `Set` 给它的颜色，混合方式与过渡混合颜色相同：使用预乘 alpha，使从透明淡入的颜色保持其色相；设置 `Animation.Oklab` 时在 Oklab 中混合。它用于样式无法表达的颜色，例如 `Draw` 用来绘制的颜色；样式的颜色随其 `Transition` 播放动画。`ui.AnimateColorTo(target, animation)` 跟随一个读取信号的函数：
+
+```go
+ink := ui.NewAnimatedColor(s.Palette.Text, ui.Animation{Duration: 200 * time.Millisecond})
+chart := ui.Box().Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, ink.Peek(), 4) })
+ui.Watch(ink.Get, func(_, _ s.Color) { chart.Repaint() })
+ui.Button("Alert").OnClick(func() { ink.Set(s.Palette.Danger) })
+```
+
+`Get`、`Peek`、`Target`、`Settled`、`Animate`、`Jump` 和 `Stop` 与动画数值的相同。改变颜色不会移动任何东西，因此在“减少动效”下它仍平滑地变化。静止时它就是给定的颜色，因此主题的颜色会跟随主题。
+
 在“减少动效”下，动画值立即到达目标，关键帧和时间线结束在最后的值，循环停在 1。对于不会在屏幕上移动任何东西的值，例如不透明度，设置 `Animation.NonMotion`、`KeyframeOptions.NonMotion` 或 `TimelineOptions.NonMotion` 让它们继续动画。
 
 ## 帧循环
@@ -256,4 +269,4 @@ ui.Button("Stop").OnClick(spin.Stop)
 
 ## 1.0 尚未提供
 
-动画颜色值（旧的 `AnimateColor`：样式的颜色随其 `Transition` 动画）、`ContentTransition.Morph`，以及图标/图像的内容过渡在 1.0 中尚未提供。
+`ContentTransition.Morph` 以及图标/图像的内容过渡在 1.0 中尚未提供。

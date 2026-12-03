@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -49,6 +50,9 @@ type selScope struct {
 	start         [2]textPoint
 	unit          int
 	dragging      bool
+	// edge scrolls the container around while the pointer drags near its
+	// edges.
+	edge edgeScroll
 	// goalX is the x Up and Down keep, in the window, while goal says.
 	goalX float32
 	goal  bool
@@ -373,29 +377,86 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		if !sc.dragging {
 			return
 		}
-		at := sc.textAt(p)
-		if at.id == 0 {
-			return
-		}
-		if sc.unit > 1 {
-			a, b := sc.unitAt(at, sc.unit)
-			if sc.compare(at, sc.start[0]) < 0 {
-				sc.anchor, sc.caret = sc.start[1], textPoint{at.id, a}
-			} else {
-				sc.anchor, sc.caret = sc.start[0], textPoint{at.id, b}
-				if sc.compare(sc.caret, sc.start[1]) < 0 {
-					sc.caret = sc.start[1]
-				}
-			}
-		} else {
-			sc.caret = at
-		}
-		sc.sync()
+		sc.dragTo(p)
+		sc.edge.drag(e, sc.id, p, func() bool { return sc.dragging }, sc.dragTo)
 	case PointerRelease, PointerCancel:
 		if sc.dragging {
 			sc.dragging = false
 			sc.sync()
 		}
+	}
+}
+
+// dragTo moves the end of the selection the pointer drags to p, in the
+// window.
+func (sc *selScope) dragTo(p Point) {
+	at := sc.textAt(p)
+	if at.id == 0 {
+		return
+	}
+	if sc.unit > 1 {
+		a, b := sc.unitAt(at, sc.unit)
+		if sc.compare(at, sc.start[0]) < 0 {
+			sc.anchor, sc.caret = sc.start[1], textPoint{at.id, a}
+		} else {
+			sc.anchor, sc.caret = sc.start[0], textPoint{at.id, b}
+			if sc.compare(sc.caret, sc.start[1]) < 0 {
+				sc.caret = sc.start[1]
+			}
+		}
+	} else {
+		sc.caret = at
+	}
+	sc.sync()
+}
+
+// edgeScroll scrolls the scroll container around a text selecting while
+// the pointer drags near its edges, or past them, a step every frame, the
+// selection following the text coming in.
+type edgeScroll struct {
+	// at is where the pointer drags, in the window; timer the step to
+	// come, nil for none.
+	at    Point
+	timer func()
+}
+
+// drag notes that the pointer drags at at, in the window, selecting in
+// from: while on, the scroll container around from scrolls as at is near
+// its edges, and follow moves the selection to at after each step.
+func (s *edgeScroll) drag(e *engine, from nodeID, at Point, on func() bool, follow func(Point)) {
+	s.at = at
+	if s.timer != nil || !on() {
+		return
+	}
+	for id := from; id != 0; id = e.n(id).parent {
+		sx, sy := e.style(id).scrolls()
+		if !sx && !sy {
+			continue
+		}
+		b := e.absRect(id)
+		var dx, dy float32
+		if sx {
+			dx = dragScrollSpeed(s.at.X-b.X, b.W)
+		}
+		if sy {
+			dy = dragScrollSpeed(s.at.Y-b.Y, b.H)
+		}
+		x := e.x(id)
+		ox, oy := x.scrollX, x.scrollY
+		if dx != 0 || dy != 0 {
+			e.scrollBy(id, dx, dy)
+		}
+		if x.scrollX == ox && x.scrollY == oy {
+			return
+		}
+		follow(s.at)
+		s.timer = e.schedule(16*time.Millisecond, func() {
+			s.timer = nil
+			if e.n(from).flags&flagRemoved == 0 {
+				s.drag(e, from, s.at, on, follow)
+			}
+		})
+		return
 	}
 }
 

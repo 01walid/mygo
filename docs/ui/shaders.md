@@ -310,6 +310,22 @@ and `image1At` to `image3At`, and so on. `rectSize()` returns the size of
 the rectangle the shader fills, in DIPs, and `pixelScale()` the pixels a
 DIP.
 
+A shader drawing into a [canvas](drawing.md#canvases) makes the input of
+another, as the passes of an effect do: one computes a field at a few
+samples into a small canvas, the next reads it (`Canvas.Bitmap`),
+sampled, at every pixel of the window:
+
+```go
+field := ui.NewCanvas(cols, rows)
+
+box.Draw(func(p *ui.Painter, r ui.Rect) {
+	field.Draw(p, func(cp *ui.Painter) {
+		windShader.Draw(cp, ui.Rect{W: float32(cols), H: float32(rows)}, shader.Options{Uniforms: wind})
+	})
+	glyphShader.Draw(p, r, shader.Options{Images: [4]*ui.Bitmap{field.Bitmap(), atlas}})
+})
+```
+
 ## Errors and cost
 
 `Compile` reports what is wrong with a shader with its lines; compile
@@ -323,10 +339,18 @@ disk for later launches.
 
 A shader costs little to draw on a GPU, whatever it computes per pixel;
 on the CPU (the software renderer and `ui.Tester`) it runs interpreted, a
-few microseconds a pixel. `Draw` panics on a uniform set to a value that
-is not a number.
+few microseconds a pixel: seconds for a window. A shader covering much of
+the window can ask `p.Accelerated()`, which is false there and where the
+GPU's renderer draws on the CPU (WARP, llvmpipe, SwiftShader), and draw
+less, or nothing:
 
-## Not yet in 1.0
+```go
+ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+	if !p.Accelerated() {
+		return // a backdrop, which the window does without
+	}
+	backdrop.Draw(p, r, shader.Options{})
+})
+```
 
-- Off-screen canvases (`ui.Canvas`) for multi-pass shaders.
-- `Painter.Accelerated()` for detecting software rendering.
+`Draw` panics on a uniform set to a value that is not a number.

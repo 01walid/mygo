@@ -10,7 +10,7 @@ import (
 
 // Truncated reports the last layout's cut of an element's text: true
 // while MaxLines or NoWrap cut it, false once it fits.
-func TestTruncated(t *testing.T) {
+func TestTruncatedCuts(t *testing.T) {
 	long := strings.Repeat("A long name that does not fit ", 4)
 	for _, tc := range []struct {
 		name string
@@ -22,32 +22,32 @@ func TestTruncated(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			width := NewSignal(float32(120))
-			var cut, fits, plain, empty Element
+			var cut, fits, plain, empty Reader[bool]
 			tt := NewTester(func() {
 				Column().Style(Style{Align: style.Start, Overflow: style.Clip}).Children(func() {
 					w := func(st Style) func() Style {
 						return func() Style { st.Width = style.Px(width.Get()); return st }
 					}
-					cut = Text(long).Style(w(tc.cut))
-					fits = Text("Short").Style(w(tc.cut))
-					plain = Text(long).Style(w(Style{}))
-					empty = Column().Style(w(Style{}))
+					cut = Text(long).Style(w(tc.cut)).Truncated()
+					fits = Text("Short").Style(w(tc.cut)).Truncated()
+					plain = Text(long).Style(w(Style{})).Truncated()
+					empty = Column().Style(w(Style{})).Truncated()
 				})
 			}, 400, 300)
-			if !cut.Truncated() {
+			if !cut.Peek() {
 				t.Fatal("cut text is not Truncated")
 			}
-			if fits.Truncated() || plain.Truncated() || empty.Truncated() {
-				t.Fatalf("fits %v, plain %v, empty %v; want false", fits.Truncated(), plain.Truncated(), empty.Truncated())
+			if fits.Peek() || plain.Peek() || empty.Peek() {
+				t.Fatalf("fits %v, plain %v, empty %v; want false", fits.Peek(), plain.Peek(), empty.Peek())
 			}
 			width.Set(2000)
 			tt.Frame()
-			if cut.Truncated() {
+			if cut.Peek() {
 				t.Fatal("text that fits at its new width is still Truncated")
 			}
 			width.Set(120)
 			tt.Frame()
-			if !cut.Truncated() {
+			if !cut.Peek() {
 				t.Fatal("text narrowed again is not Truncated")
 			}
 		})
@@ -58,29 +58,29 @@ func TestTruncated(t *testing.T) {
 // a button's label, and not that of a sibling or of hidden text.
 func TestTruncatedInside(t *testing.T) {
 	label := "Export everything to a folder"
-	var narrow, wide, row, sibling, hidden Element
+	var narrow, wide, row, sibling, hidden Reader[bool]
 	NewTester(func() {
 		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
-			narrow = Button(label).Style(Style{Width: 60, NoWrap: true, Overflow: style.Clip})
-			wide = Button(label).Style(Style{NoWrap: true})
+			narrow = Button(label).Style(Style{Width: 60, NoWrap: true, Overflow: style.Clip}).Truncated()
+			wide = Button(label).Style(Style{NoWrap: true}).Truncated()
 			row = Row().Children(func() {
 				Row().Style(Style{Width: 50, Overflow: style.Clip}).Children(func() {
 					Text(label).Style(Style{NoWrap: true, MinWidth: 0})
 				})
-			})
-			sibling = Text("OK")
+			}).Truncated()
+			sibling = Text("OK").Truncated()
 			hidden = Row().Style(Style{Width: 50}).Children(func() {
 				Text(label).Style(Style{NoWrap: true}).Hidden(true)
-			})
+			}).Truncated()
 		})
 	}, 400, 300)
-	if !narrow.Truncated() {
+	if !narrow.Peek() {
 		t.Error("a button whose label is cut is not Truncated")
 	}
-	if wide.Truncated() || sibling.Truncated() || hidden.Truncated() {
-		t.Errorf("wide %v, sibling %v, hidden %v; want false", wide.Truncated(), sibling.Truncated(), hidden.Truncated())
+	if wide.Peek() || sibling.Peek() || hidden.Peek() {
+		t.Errorf("wide %v, sibling %v, hidden %v; want false", wide.Peek(), sibling.Peek(), hidden.Peek())
 	}
-	if !row.Truncated() {
+	if !row.Peek() {
 		t.Error("text cut two levels down does not make the row Truncated")
 	}
 }
