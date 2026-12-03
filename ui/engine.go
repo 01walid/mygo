@@ -1107,16 +1107,21 @@ func (el Element) LayoutBounds() Rect {
 	return Rect{}
 }
 
-// Focus gives the element the keyboard focus, and scrolls the scroll
-// containers around it to show it once laid out, unless options say
-// PreventScroll.
+// Focus gives the element the keyboard focus. When the focus moves to
+// it, it scrolls the containers around it as little as shows it, once
+// laid out, as Tab does and the web's focus() does, unless options say
+// PreventScroll: the focus given back to a cell of a grid as a dialog
+// closes keeps the grid where the user left it. While a pointer button
+// is held it scrolls nothing: what a press focuses, as the line a grip
+// moves, is under the pointer.
 //
 //	cell.Focus(ui.FocusOptions{PreventScroll: true})
 func (el Element) Focus(options ...FocusOptions) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		moved := e.focused != id
 		e.setFocus(id, true)
-		if e.focused == id && (len(options) == 0 || !options[0].PreventScroll) {
+		if moved && e.focused == id && e.pressed == 0 && (len(options) == 0 || !options[0].PreventScroll) {
 			e.revealFocus = true
 			e.wake()
 		}
