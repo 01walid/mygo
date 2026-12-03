@@ -102,10 +102,17 @@ type textNode struct {
 	// the ends of the selection, unit, from and to what a press selected,
 	// as in a text input.
 	selectable    bool
+	unselectable  bool
 	caret, anchor int
 	unit          int
 	from, to      int
 	b             *text.Boundaries
+	// scoped is the container a press selects in.
+	scoped *selScope
+	// scope is the Selectable container whose selection the text showed
+	// a part of last, sa and sb that part (textselect.go).
+	scope  nodeID
+	sa, sb int
 }
 
 // textNode returns the widget of the text node id, made on first use.
@@ -247,6 +254,9 @@ func (tn *textNode) pointerOver(x, y float32) style.Cursor {
 	if k >= 0 {
 		return style.CursorPointer
 	}
+	if tn.selectable || !tn.unselectable && tn.e.selScopeAround(tn.id) != nil {
+		return style.CursorText
+	}
 	return 0
 }
 
@@ -264,6 +274,16 @@ func (tn *textNode) pointer(ev PointerEvent) {
 	switch ev.Kind {
 	case PointerPress:
 		tn.press = tn.linkAt(ev.X, ev.Y)
+		tn.scoped = nil
+		if tn.press < 0 && !tn.selectable && !tn.unselectable {
+			// A press beside the links of a text in a Selectable
+			// container selects in the container.
+			if sc := e.selScopeAround(tn.id); sc != nil {
+				tn.scoped = sc
+				sc.pointer(ev)
+				return
+			}
+		}
 		if tn.press >= 0 || !tn.selectable || ev.Button != 0 {
 			return
 		}
@@ -279,6 +299,10 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		e.mark(tn.id, dirtyPaint)
 	case PointerMove:
+		if tn.scoped != nil {
+			tn.scoped.pointer(ev)
+			return
+		}
 		if tn.press >= 0 || !tn.selectable || tn.unit == 0 {
 			return
 		}
@@ -290,6 +314,11 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		e.mark(tn.id, dirtyPaint)
 	case PointerRelease, PointerCancel:
+		if sc := tn.scoped; sc != nil {
+			tn.scoped = nil
+			sc.pointer(ev)
+			return
+		}
 		k := tn.press
 		tn.press, tn.unit = -1, 0
 		if ev.Kind == PointerRelease && k >= 0 && tn.linkAt(ev.X, ev.Y) == k {
@@ -346,17 +375,11 @@ func (tn *textNode) key(k KeyEvent) bool {
 	runes := []rune(tn.e.texts[tn.id])
 	n := len(runes)
 	tn.caret, tn.anchor = min(tn.caret, n), min(tn.anchor, n)
-	a, b := tn.sel()
 	switch {
 	case k.Key == KeyC && k.Mods == Cmd:
-		if a == b {
-			return false
-		}
-		if cb := tn.e.host.clipboard(); cb != nil {
-			cb.WriteText(string(runes[a:b]))
-		}
+		return tn.Command("copy", true)
 	case k.Key == KeyA && k.Mods == Cmd:
-		tn.anchor, tn.caret = 0, n
+		return tn.Command("selectAll", true)
 	case (k.Key == KeyLeft || k.Key == KeyRight) && k.Mods == Shift:
 		if k.Key == KeyLeft {
 			tn.caret = max(tn.caret-1, 0)
@@ -370,6 +393,55 @@ func (tn *textNode) key(k KeyEvent) bool {
 	return true
 }
 
+// Command copies the selection, or selects the whole text, as the Edit
+// menu asks, while the text can be selected.
+func (tn *textNode) Command(name string, run bool) bool {
+	if !tn.selectable {
+		return false
+	}
+	runes := []rune(tn.e.texts[tn.id])
+	tn.caret, tn.anchor = min(tn.caret, len(runes)), min(tn.anchor, len(runes))
+	a, b := tn.sel()
+	switch name {
+	case "copy":
+		if a == b {
+			return false
+		}
+		if run {
+			if cb := tn.e.host.clipboard(); cb != nil {
+				cb.WriteText(string(runes[a:b]))
+			}
+		}
+	case "selectAll":
+		if len(runes) == 0 {
+			return false
+		}
+		if run {
+			tn.anchor, tn.caret = 0, len(runes)
+			tn.e.mark(tn.id, dirtyPaint)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// menuAt takes the focus as the context menu opens at p, in the window,
+// and puts the caret there unless p is in the selection.
+func (tn *textNode) menuAt(p Point, keys bool) {
+	e := tn.e
+	e.setFocus(tn.id, false)
+	if keys {
+		return
+	}
+	r := e.absRect(tn.id)
+	i := tn.indexAt(p.X-r.X, p.Y-r.Y)
+	if a, b := tn.sel(); i < a || i > b || a == b {
+		tn.caret, tn.anchor = i, i
+		e.mark(tn.id, dirtyPaint)
+	}
+}
+
 // focus drops the selection as the text loses the focus.
 func (tn *textNode) focus(in bool) {
 	if !in && tn.caret != tn.anchor {
@@ -378,11 +450,30 @@ func (tn *textNode) focus(in bool) {
 	}
 }
 
+// selShown returns the part of the text selected, and whether the
+// selection shows: the text's own while it has the focus, or that of
+// the Selectable container it is in while the container has it.
+func (tn *textNode) selShown() (int, int, bool) {
+	e := tn.e
+	if e.inactive {
+		return 0, 0, false
+	}
+	if tn.selectable {
+		a, b := tn.sel()
+		return a, b, e.focused == tn.id
+	}
+	if tn.scope == 0 || e.focused != tn.scope {
+		return 0, 0, false
+	}
+	n := utf8.RuneCountInString(e.texts[tn.id])
+	return min(tn.sa, n), min(tn.sb, n), true
+}
+
 // paintText paints the selection, the runs' backgrounds, the glyphs in
 // the runs' colors, and their lines.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
-	e := tn.e
-	if a, b := tn.sel(); a != b && e.focused == tn.id {
+	a, b, show := tn.selShown()
+	if show && a != b {
 		for _, r := range l.Selection(a, b) {
 			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, style.Palette.Selection, 0)
 		}
@@ -424,26 +515,51 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 }
 
 // Selectable lets the text be selected with the pointer, by dragging, a
-// double press (a word) or a triple press (a paragraph), and copied with
-// Cmd+C; Cmd+A selects it all. The selection goes as another element
-// takes the focus. It applies to Text, Textf and RichText, within the one
-// element.
+// double press (a word) or a triple press (a paragraph), or with Shift
+// and the arrows, and copied with Cmd+C or the Edit menu's Copy; Cmd+A
+// selects it all. Its context menu has Copy and Select All.
+//
+// On a container, its Text and RichText elements share one selection,
+// from one to the next in the order they were built, and Copy joins
+// their parts with newlines (CopyData copies them otherwise). Texts in
+// controls, as buttons and text inputs, keep the control's
+// interaction; Unselectable keeps a text or a container out, and a
+// Selectable container in it has a selection of its own. The selection
+// shows while the container has the focus.
+//
+// On a Text, Textf or RichText alone, the selection stays within the one
+// element, and goes as another element takes the focus.
 func (el Element) Selectable() Element {
 	id := el.node()
-	if id == 0 || el.c.e.n(id).kind != kindText {
+	if id == 0 {
 		return el
 	}
 	e := el.c.e
+	if e.n(id).kind == kindBox {
+		e.selectableBox(el, id)
+		return el
+	}
+	if e.n(id).kind != kindText {
+		return el
+	}
 	tn := e.textNode(id)
 	tn.selectable = true
 	x := e.x(id)
 	x.onKey = tn.key
 	x.onFocus = tn.focus
+	e.watchActive()
+	e.takeCommands()
 	n := e.n(id)
 	n.flags |= flagClickable
 	// The text cursor, under the app's style.
 	cur := Style{Cursor: style.CursorText}
 	n.base = e.styles.intern(cur.With(*e.styles.get(n.base)))
 	e.setStyle(id, e.styles.intern(cur.With(*e.styles.get(n.style))))
+	el.ContextMenu(func(m *Menu) { m.EditItems() })
+	open := x.onMenu
+	x.onMenu = func(p Point, keys bool) {
+		tn.menuAt(p, keys)
+		open(p, keys)
+	}
 	return el
 }

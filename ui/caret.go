@@ -57,9 +57,9 @@ func (e *engine) caretShown(id nodeID) bool {
 }
 
 // watchActive has the engine follow whether the window has the keyboard
-// (inactive), as text inputs hide their carets and selections without
-// it: their constructors call it, so that apps without them link none of
-// it.
+// (inactive), as text inputs and selectable texts hide their carets and
+// selections without it: their constructors call it, so that apps
+// without them link none of it.
 func (e *engine) watchActive() {
 	if e.activeFn == nil {
 		e.activeFn = e.setActive
@@ -73,6 +73,10 @@ func (e *engine) setActive(on bool) {
 		return
 	}
 	e.mark(e.focused, dirtyPaint)
+	if sc, ok := e.ext[e.focused].widgetOf().(*selScope); ok {
+		// The texts of a Selectable container paint its selection.
+		sc.focus(on)
+	}
 	if on {
 		e.restartBlink(e.focused)
 	} else if b := &e.blink; b.cancel != nil {
