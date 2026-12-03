@@ -486,7 +486,8 @@ func (ed *textEdit) forget(from, to int) {
 // maxW, as many as it takes to reach maxH or the element's MaxHeight,
 // past which it scrolls.
 func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
-	ts := ed.e.textStyleOf(ed.id).ts
+	tst := ed.e.textStyleOf(ed.id)
+	ts := tst.ts
 	// A line as tall as a Text's, which an EditableText shows in its
 	// place.
 	_, _, lh := ed.e.text.Metrics(ts)
@@ -497,7 +498,7 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		// Unwrapped: a line a paragraph, which takes no shaping.
 		return 0, lh * float32(len(ed.paras))
 	}
-	ed.setWidth(caretRoom(maxW))
+	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	limit := maxH
 	st := ed.e.style(ed.id)
 	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
@@ -516,12 +517,21 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 }
 
 // caretRoom returns the width paragraphs wrap at in a box w wide: the
-// last column stays for the caret.
-func caretRoom(w float32) float32 {
-	if w > 1 {
-		return w - 1
+// last cw stays for the caret.
+func caretRoom(w, cw float32) float32 {
+	if w > cw {
+		return w - cw
 	}
 	return w
+}
+
+// caretWidth is the width of a text input's caret in the style: 1 by
+// default (Style.CaretWidth).
+func (ts *textStyle) caretWidth() float32 {
+	if ts.caretW > 0 {
+		return ts.caretW
+	}
+	return 1
 }
 
 // runeOffset returns the byte offset of rune i of s.

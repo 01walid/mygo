@@ -83,7 +83,7 @@ func init() {
 	styleMethods["Italic"] = set(yes("Italic"))
 	styleMethods["NoWrap"] = set(yes("NoWrap"))
 	styleMethods["SingleLine"] = set(func(*migration) field { return field{"MaxLines", &ast.BasicLit{Kind: token.INT, Value: "1"}} })
-	for _, name := range []string{"FixedLineHeight", "DecorationColor", "DecorationThickness", "UnderlineOffset", "TextBackground", "TabSize", "Ellipsis", "CaretColor", "SelectionColor"} {
+	for _, name := range []string{"FixedLineHeight", "DecorationColor", "DecorationThickness", "UnderlineOffset", "TextBackground", "TabSize", "Ellipsis", "CaretColor", "SelectionColor", "PlaceholderColor", "CaretWidth"} {
 		styleMethods[name] = plain(name)
 	}
 	styleMethods["WavyUnderline"] = set(yes("WavyUnderline"))

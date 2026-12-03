@@ -249,8 +249,13 @@ type Style struct {
 	// SelectionColor is the highlight of selected text in place of the
 	// theme's Selection, as text on a colored bubble needs one that shows
 	// on it; CaretColor the color of the caret of text inputs, as CSS's
-	// caret-color.
-	SelectionColor, CaretColor style.Color
+	// caret-color, and PlaceholderColor that of the placeholder an empty
+	// input shows, in place of the theme's TextMuted.
+	SelectionColor, CaretColor, PlaceholderColor style.Color
+	// CaretWidth is how wide the caret of text inputs is, in DIPs, 1
+	// when 0: a terminal-like field's block or a thicker caret on a large
+	// font.
+	CaretWidth float32
 
 	// The styles merged over this one while the element is hovered,
 	// pressed, has the focus, is disabled, checked or invalid (its value
@@ -507,6 +512,8 @@ func (s *Style) mergeText(o *Style) {
 	}
 	setC(&s.SelectionColor, o.SelectionColor)
 	setC(&s.CaretColor, o.CaretColor)
+	setC(&s.PlaceholderColor, o.PlaceholderColor)
+	setF(&s.CaretWidth, o.CaretWidth)
 }
 
 // Styles merges styles, each over those before it.
@@ -904,7 +911,8 @@ func styleDiff(a, b *Style) uint32 {
 		a.DecorationColor != b.DecorationColor || a.DecorationThickness != b.DecorationThickness ||
 		a.UnderlineOffset != b.UnderlineOffset || a.TextBackground != b.TextBackground ||
 		a.TextStroke != b.TextStroke || a.TextShadow != b.TextShadow ||
-		a.SelectionColor != b.SelectionColor || a.CaretColor != b.CaretColor {
+		a.SelectionColor != b.SelectionColor || a.CaretColor != b.CaretColor ||
+		a.PlaceholderColor != b.PlaceholderColor || a.CaretWidth != b.CaretWidth {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
