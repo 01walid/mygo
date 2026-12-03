@@ -111,9 +111,10 @@ func (e *engine) shownBox(id nodeID) Rect {
 // scrollTo scrolls id to (x, y): at once, or as a says.
 func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	xe := e.x(id)
+	ox, oy := e.scrollOffset(xe)
 	if len(a) == 0 || e.reduceMotion || e.instant {
 		e.stopScroll(id)
-		e.scrollBy(id, x-xe.scrollX, y-xe.scrollY)
+		e.scrollStep(id, xe, x-ox, y-oy)
 		return
 	}
 	if e.motion == nil {
@@ -124,11 +125,46 @@ func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	t := m.tracks[propScroll]
 	if t == nil {
 		t = &track{}
-		t.jump([]float64{float64(xe.scrollX), float64(xe.scrollY)}, now)
+		t.jump([]float64{float64(ox), float64(oy)}, now)
 		m.tracks[propScroll] = t
 	}
 	t.to([]float64{float64(x), float64(y)}, a[0], now)
 	e.startMoving(id, m)
+}
+
+// virtualList returns the virtual list (List, GridView) xe is, whose
+// rows scroll by its wheel rather than by the node's offset: nil for
+// other containers, a Placer's included.
+func virtualList(xe *nodeExt) virtualLayout {
+	if xe.virt == nil || xe.onScroll == nil {
+		return nil
+	}
+	if _, ok := xe.virt.(*placer); ok {
+		return nil
+	}
+	return xe.virt
+}
+
+// scrollOffset returns how far xe scrolls its content: a virtual list's
+// rows as far down as its view shows them.
+func (e *engine) scrollOffset(xe *nodeExt) (x, y float32) {
+	if v := virtualList(xe); v != nil {
+		off, _, _ := v.bar()
+		return 0, float32(off)
+	}
+	return xe.scrollX, xe.scrollY
+}
+
+// scrollStep scrolls id by (dx, dy) on the way of a ScrollTo: a virtual
+// list by its wheel, down only.
+func (e *engine) scrollStep(id nodeID, xe *nodeExt, dx, dy float32) {
+	if virtualList(xe) != nil {
+		if g, ok := xe.virt.(interface{ scrollFor(dy float32) }); ok && dy != 0 {
+			g.scrollFor(dy)
+		}
+		return
+	}
+	e.scrollBy(id, dx, dy)
 }
 
 // stopScroll stops a scroll of id on its way, as the wheel takes over.

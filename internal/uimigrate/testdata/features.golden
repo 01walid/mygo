@@ -11,11 +11,13 @@ import (
 )
 
 // TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type app struct {
 	count int
 	draft string
 	on    bool
 	el    ui.Handle
+	feed  ui.ScrollState
 }
 
 var red = style.Hex("#f00")
@@ -85,7 +87,7 @@ func (a *app) view() {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
-		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true)
+		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed)
 		ui.ScrollView().Children(func() {
 			ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})
 		})

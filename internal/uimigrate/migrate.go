@@ -707,7 +707,6 @@ var goneHints = map[string]string{
 	"FileDragOver":      "ui.FileDragOver is gone: use .OnFileDragOver(func(over bool) { … })",
 	"DroppedFiles":      "ui.DroppedFiles is gone: use .OnFileDrop(func(files []string) { … })",
 	"ListState":         "ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]",
-	"ScrollState":       "ui.ScrollState is gone: a ScrollView keeps its position; reach it with ListElement.ScrollBy or Element.Reveal",
 	"RefreshState":      "ui.RefreshState is gone: .PullToRefresh(refreshing *ui.Signal[bool], fn)",
 	"TextLines":         "ui.TextLines is gone",
 	"Modal":             "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
@@ -717,6 +716,11 @@ var goneHints = map[string]string{
 	"Grid":              "grids are not in 1.0 yet (docs/rfc/porting.md)",
 	"Fr":                "grids are not in 1.0 yet (docs/rfc/porting.md)",
 	"GridState":         "grids are not in 1.0 yet (docs/rfc/porting.md)",
+}
+
+// changedHints say how names of the old ui that 1.0 has work now.
+var changedHints = map[string]string{
+	"ScrollState": "a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)",
 }
 
 // methodHints say what replaces methods of the old ui's elements that
@@ -983,6 +987,9 @@ func (m *migration) leftovers() {
 				case "Shortcut":
 					hint = "c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })"
 				}
+				m.todoOnce(x, hint)
+			}
+			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") {
 				m.todoOnce(x, hint)
 			}
 			if m.isUI(x, "") && !uiNames[x.Sel.Name] {

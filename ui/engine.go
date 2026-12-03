@@ -206,9 +206,15 @@ type engine struct {
 	// engine's own, functions run after each frame, and what a press on a
 	// DragWindow handle does. Each is set by the feature's constructor,
 	// so that apps not using it link none of it.
-	events  map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
-	framed  []func()
-	dragWin func(id nodeID, clicks int)
+	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	framed []func()
+	// tracked are the ScrollStates bound to containers of the window,
+	// which trackScroll scrolls once laid out and writes once presented
+	// (scrollstate.go): nil until TrackScroll, so that apps without it
+	// link none of it.
+	tracked     []*ScrollState
+	trackScroll func(presented bool)
+	dragWin     func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is
 	// one stop of Tab (skipsTab), set as the first such group is made, so
 	// that apps without one link none of it.
@@ -552,6 +558,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	if e.trackScroll != nil {
+		e.trackScroll(false)
+	}
 	e.fstats.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
@@ -581,6 +590,9 @@ func (e *engine) frame(now time.Time) {
 	e.fstats.lap(phasePresent)
 	for _, fn := range e.framed {
 		fn()
+	}
+	if e.trackScroll != nil {
+		e.trackScroll(true)
 	}
 	e.recycle()
 	e.rehover()

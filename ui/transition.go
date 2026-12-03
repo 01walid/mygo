@@ -955,7 +955,8 @@ func (e *engine) tick(now time.Time) {
 			}
 			if prop == propScroll {
 				x := e.x(r.id)
-				e.scrollBy(r.id, float32(t.value[0])-x.scrollX, float32(t.value[1])-x.scrollY)
+				ox, oy := e.scrollOffset(x)
+				e.scrollStep(r.id, x, float32(t.value[0])-ox, float32(t.value[1])-oy)
 			}
 			if !t.moving && !t.pending {
 				m.tracks[prop] = nil

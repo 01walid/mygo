@@ -14,6 +14,7 @@ type app struct {
 	draft string
 	on    bool
 	el    ui.Handle
+	feed  ui.ScrollState
 }
 
 var red = ui.Hex("#f00")
@@ -71,7 +72,7 @@ func (a *app) view(c *ui.Context) {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
-		ui.Box(c).Height(100).ScrollbarInsets(64, 0, 0, 0).KeepScrollbars(true)
+		ui.Box(c).Height(100).ScrollbarInsets(64, 0, 0, 0).KeepScrollbars(true).TrackScroll(&a.feed)
 		ui.Scroll(c).Children(func() {
 			ui.Progress(c, 0.5).FillWidth()
 		})
