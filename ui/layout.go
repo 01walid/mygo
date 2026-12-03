@@ -637,7 +637,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			gaps += k.f
 		}
 		total += k.main
-		grow += cs.Grow
+		grow += cs.growIn(row)
 		if !cs.NoShrink {
 			shrinkable += k.main
 		}
@@ -655,8 +655,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 		for i := ln.a; i < ln.b; i++ {
 			k := &e.kidsBuf[i]
 			cs := e.style(k.id)
-			if growing && cs.Grow > 0 {
-				k.main += ln.free * cs.Grow / ln.grow
+			if g := cs.growIn(row); growing && g > 0 {
+				k.main += ln.free * g / ln.grow
 			}
 			align := cs.AlignSelf
 			if align == 0 {

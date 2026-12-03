@@ -877,6 +877,15 @@ func (el Element) Style[V StyleValue](v V) Element {
 	e := el.c.e
 	set := func(s Style) uint32 {
 		m := *e.styles.get(e.n(id).base)
+		if m.Grow != 0 && s.Grow == 0 {
+			// The widget's own Grow gives way to a size the app sets.
+			if s.Width != 0 {
+				m.yieldGrow |= 1
+			}
+			if s.Height != 0 {
+				m.yieldGrow |= 2
+			}
+		}
 		m.merge(&s)
 		return e.styles.intern(m)
 	}

@@ -42,9 +42,14 @@ type Style struct {
 	Wrap bool
 	// Grow takes a share of the room left in the parent's direction, in
 	// proportion to the other children's; NoShrink keeps the element from
-	// shrinking below its size when the room is short.
+	// shrinking below its size when the room is short. A widget's own
+	// Grow, as a list's, gives way to a Width or Height the app sets
+	// along the parent's direction, unless the app sets Grow too.
 	Grow     float32
 	NoShrink bool
+	// yieldGrow says along which axes (1 across, 2 down) the widget's own
+	// Grow gives way to a size the app set.
+	yieldGrow uint8
 	// Align places the children across the direction (Stretch by
 	// default), Justify along it; AlignSelf places the element in its
 	// parent, over the parent's Align.
@@ -598,6 +603,15 @@ const (
 	dirtyWindow
 )
 
+// growIn returns the share of the room left the element takes in a parent
+// laying out in rows (row) or in a column.
+func (s *Style) growIn(row bool) float32 {
+	if row && s.yieldGrow&1 != 0 || !row && s.yieldGrow&2 != 0 {
+		return 0
+	}
+	return s.Grow
+}
+
 // styleDiff returns what the element must do again when its style goes
 // from a to b.
 func styleDiff(a, b *Style) uint32 {
@@ -607,7 +621,7 @@ func styleDiff(a, b *Style) uint32 {
 	var d uint32
 	if a.Direction != b.Direction || a.Width != b.Width || a.Height != b.Height ||
 		a.MinWidth != b.MinWidth || a.MinHeight != b.MinHeight || a.MaxWidth != b.MaxWidth ||
-		a.MaxHeight != b.MaxHeight || a.Padding != b.Padding || a.Gap != b.Gap || a.Grow != b.Grow ||
+		a.MaxHeight != b.MaxHeight || a.Padding != b.Padding || a.Gap != b.Gap || a.Grow != b.Grow || a.yieldGrow != b.yieldGrow ||
 		a.GapX != b.GapX || a.GapY != b.GapY || a.Wrap != b.Wrap || a.AlignContent != b.AlignContent ||
 		a.Columns != b.Columns || a.Rows != b.Rows || a.JustifyItems != b.JustifyItems ||
 		a.JustifySelf != b.JustifySelf || a.ColumnStart != b.ColumnStart || a.RowStart != b.RowStart ||
