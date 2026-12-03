@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -26,8 +27,14 @@ import (
 // which is used on one goroutine at a time: a Recorder's frames are made
 // under a lock that all Recorders take, so that Recorders on several
 // goroutines take turns making them, while their scenes are drawn at
-// once. Signals a view reads are set under it too (Recorder.Do). Do not
-// use a Recorder while windows of package ui show in the process.
+// once. Signals a view reads are set under it too (Recorder.Do). Once
+// the process shows a window of package ui, whose views use the graph on
+// the main thread, Recorders make their frames there, waiting for it, as
+// mygo.RunOnMain does: a frame of a window and one of a Recorder take
+// turns, and the scenes are still drawn on the Recorder's goroutine. Do
+// not wait on the main thread for what a Recorder makes, which waits for
+// the main thread, and do not make frames in a handler, whose writes the
+// frame would not see yet.
 type Recorder struct {
 	e *engine
 	h *recordHost
@@ -56,6 +63,89 @@ type RecorderOptions struct {
 // recording is the lock Recorders make their frames under: the signals'
 // graph is used on one goroutine at a time.
 var recording sync.Mutex
+
+// graphHost is the main thread, where windows of package ui use the
+// signals' graph: post runs a function there soon, false once the app
+// quit, and isMain tells whether the caller runs there.
+type graphHost struct {
+	post   func(func()) bool
+	isMain func() bool
+}
+
+// windowsMain is the main thread, set as the first window of package ui
+// shows (surface.Conn.PostMain), nil before.
+var windowsMain atomic.Pointer[graphHost]
+
+// useMain has Recorders make their frames on the main thread from now on,
+// once the frame a Recorder may be making elsewhere is done. On the main
+// thread.
+func useMain(h *graphHost) {
+	windowsMain.Store(h)
+	recording.Lock()
+	recording.Unlock()
+}
+
+// graphJob is work on the signals' graph a goroutine has the main thread
+// do, and waits for.
+type graphJob struct {
+	fn   func()
+	once sync.Once
+	done chan struct{}
+}
+
+func (j *graphJob) run() {
+	j.once.Do(func() {
+		defer close(j.done)
+		j.fn()
+	})
+}
+
+// handOff takes a goroutine's graphJob to the main thread waiting for
+// that goroutine (waitGraph), which would otherwise wait for it in turn.
+var handOff = make(chan *graphJob)
+
+// onGraph runs fn where the signals' graph is used, under the lock
+// Recorders make their frames under: on the main thread once windows of
+// package ui show, waiting for it from another goroutine.
+func onGraph(fn func()) {
+	locked := func() {
+		recording.Lock()
+		defer recording.Unlock()
+		fn()
+	}
+	h := windowsMain.Load()
+	if h == nil || h.isMain() {
+		locked()
+		return
+	}
+	j := &graphJob{fn: locked, done: make(chan struct{})}
+	if !h.post(j.run) {
+		// The app quit: no window uses the graph any longer.
+		j.run()
+		return
+	}
+	for {
+		select {
+		case <-j.done:
+			return
+		case handOff <- j:
+		}
+	}
+}
+
+// waitGraph waits for done, closed by a goroutine whose work on the
+// graph (a Recorder's frame, as a composition's player decodes ahead) may
+// wait for the main thread, which does it meanwhile.
+func waitGraph(done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case j := <-handOff:
+			j.run()
+		}
+	}
+}
 
 // recordHost is the window of a Recorder: its frames are kept for the
 // caller to draw.
@@ -127,7 +217,7 @@ func NewRecorder(view func(), o RecorderOptions) *Recorder {
 		e.setTheme(DarkTheme())
 	}
 	r := &Recorder{e: e, h: h, start: recordEpoch, now: recordEpoch}
-	r.Do(func() { e.mount(view) })
+	onGraph(func() { reactive.Batch(func() { e.mount(view) }) })
 	return r
 }
 
@@ -146,9 +236,7 @@ func dipsFor(px int, scale float32) float32 {
 // as a handler runs: setting the signals the view reads for the next
 // frame.
 func (r *Recorder) Do(fn func()) {
-	recording.Lock()
-	defer recording.Unlock()
-	reactive.Batch(fn)
+	onGraph(func() { reactive.Batch(fn) })
 }
 
 // Now returns the time of the frame being made, or of the last one: the
@@ -169,8 +257,13 @@ func (r *Recorder) Frame(at time.Duration, fn func()) *scene.Scene {
 	if r.closed {
 		panic("ui: Recorder used after Close")
 	}
-	recording.Lock()
-	defer recording.Unlock()
+	var out *scene.Scene
+	onGraph(func() { out = r.frame(at, fn) })
+	return out
+}
+
+// frame is Frame, where the signals' graph is used.
+func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 	if t := r.start.Add(at); t.After(r.now) {
 		r.now = t
 	}
@@ -246,9 +339,9 @@ func (r *Recorder) Close() {
 	if r.closed {
 		return
 	}
-	recording.Lock()
-	defer recording.Unlock()
 	r.closed = true
-	r.e.close()
-	r.h.last = nil
+	onGraph(func() {
+		r.e.close()
+		r.h.last = nil
+	})
 }

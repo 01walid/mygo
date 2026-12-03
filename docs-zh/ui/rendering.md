@@ -32,7 +32,7 @@ mygo: frame 412 took 17.3 ms: animation 0.2, layout 1.2 (3 measured, 2 arranged,
 ## 无窗口渲染和视频渲染
 
 - `ui.Render(view, width, height, scale)` 挂载一个视图，在 CPU 上渲染一帧，并返回 `*image.RGBA`。
-- `ui.NewRecorder(view, ui.RecorderOptions{...})` 在明确的时间戳上逐帧驱动保留式视图，用于在屏幕外以 GPU 或 CPU 编码视频（`plugins/render` 使用它）。
+- `ui.NewRecorder(view, ui.RecorderOptions{...})` 在明确的时间戳上逐帧驱动保留式视图，用于在屏幕外以 GPU 或 CPU 编码视频（`plugins/render` 使用它）。Recorder 与窗口共享信号图：当 `ui` 包的窗口显示时，在其他 goroutine 上的 Recorder 会在主线程上构建它的帧，与窗口的帧轮流进行，再由调用者在自己所在的地方绘制。
 
 ## 帧节奏
 

@@ -1034,8 +1034,8 @@ routers, not `Local`s (which the new API has not).
 
 Left of them (`glass.Group`, element layers, masks, gradients and
 wide-gamut colors of effects came with "Drawing, element effects and
-masks" above): `render.NewPlayer` and the example's `-preview`, which wait for `ui.Video`; Recorders while windows
-of package ui show in the process (they share the signals' graph);
+masks" above; `render.NewPlayer`, the example's `-preview` and Recorders
+while windows show came with "Images, charts and the rest" below):
 devstate's `Local`s and nested `Route.View`s; an end-to-end test of
 automation through a window.
 

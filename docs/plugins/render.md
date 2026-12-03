@@ -246,6 +246,27 @@ into every container. The
 frames reach it through a pipe; MyGo still draws them. H.264 is libx264's
 CRF 18 unless `Bitrate` is set.
 
+## Previewing
+
+`render.NewPlayer(comp)` returns a `ui.VideoPlayer` of the composition,
+for `ui.Video` to show in a window while the video is made: its frames
+are the video's, drawn on the CPU as they come due, and a seek builds
+the frames before the one it goes to without drawing them. It plays no
+sound. The composition's view shares the signals' graph with the
+window's, so its frames are built on the main thread, between the
+window's, and drawn on the player's goroutine.
+
+```go
+player, err := render.NewPlayer(comp)
+if err != nil {
+	log.Fatal(err)
+}
+ui.Video(player).Style(ui.Style{Width: s.Fill})
+```
+
+`go run ./examples/render -preview` shows it with controls to pause and
+seek.
+
 ## Speed
 
 A dashboard of 24 cards with shadows, gradients and text, at 1920×1080

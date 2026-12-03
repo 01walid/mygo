@@ -344,8 +344,14 @@ func videosOf(e *engine) *[]*VideoPlayer {
 	return vs
 }
 
-// out reports whether nothing of the window e shows.
+// out reports whether nothing of the window e shows, as WindowHidden
+// says once a video made it: as the events that change it told. The
+// surface may report a window out of sight until it is on screen, with
+// no event as it comes into sight, which would have the video wait.
 func (e *engine) out() bool {
+	if s, ok := e.hiddenSig.(*reactive.Signal[bool]); ok {
+		return s.Peek()
+	}
 	h, ok := e.host.(windowStateHost)
 	return ok && h.occluded()
 }
@@ -784,7 +790,7 @@ func (p *VideoPlayer) Close() {
 // where resume says.
 func (p *VideoPlayer) start() {
 	if p.done != nil {
-		<-p.done
+		waitGraph(p.done)
 	}
 	frames, done, stop := make(chan videoFrame, videoAhead), make(chan struct{}), make(chan struct{})
 	p.frames, p.done, p.stop = frames, done, stop
@@ -798,7 +804,10 @@ func (p *VideoPlayer) stopRun() {
 		close(p.stop)
 	}
 	if p.done != nil {
-		<-p.done
+		// A composition's frames, as plugins/render's player decodes
+		// them, are made on the main thread (Recorder): it makes the one
+		// being decoded meanwhile.
+		waitGraph(p.done)
 	}
 	p.frames, p.done, p.stop = nil, nil, nil
 	p.dec.waiting.Store(false)

@@ -1194,3 +1194,61 @@ func TestFrameCost(t *testing.T) {
 		t.Errorf("a still frame painted %d nodes and ran %d bindings", st.Painted-before.Painted, st.Bindings-before.Bindings)
 	}
 }
+
+// TestPlayer shows a composition's frames in a window, as the video has
+// them, and seeks without drawing the frames before.
+func TestPlayer(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	comp := Composition{Width: 40, Height: 40, FPS: 10, Frames: 30, View: func(f Frame) {
+		ui.Box().Style(func() ui.Style {
+			return ui.Style{Width: style.Fill, Height: style.Fill,
+				Background: InterpolateColor(float64(f.Index()), []float64{0, 29}, []style.Color{red, blue})}
+		})
+	}}
+	p, err := NewPlayer(comp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if p.Duration() != 3*time.Second {
+		t.Errorf("a duration of %v", p.Duration())
+	}
+	// Paused before it shows, it decodes nothing ahead: what it shows
+	// comes from the seeks, on the test's goroutine.
+	p.Pause()
+	tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: 40, Height: 40}) }, 40, 40)
+	for _, c := range []struct {
+		at    time.Duration
+		frame int
+	}{{2050 * time.Millisecond, 20}, {500 * time.Millisecond, 5}, {time.Hour, 29}} {
+		p.Seek(c.at)
+		tt.Frame()
+		want := InterpolateColor(float64(c.frame), []float64{0, 29}, []style.Color{red, blue})
+		got := tt.Image().RGBAAt(20, 20)
+		if d := max(absDiff(got.R, want.R), absDiff(got.B, want.B)); d > 2 {
+			t.Errorf("sought to %v: %v, want frame %d's %v", c.at, got, c.frame, want)
+		}
+	}
+}
+
+// TestPlayerSeeksToFrameStarts seeks to the time a frame starts at, as
+// stepping frame by frame does, without ending the video.
+func TestPlayerSeeksToFrameStarts(t *testing.T) {
+	comp := boxes(32, 32, 90)
+	p, err := NewPlayer(comp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	p.Pause()
+	tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: 32, Height: 32}) }, 32, 32)
+	s := newSession(comp)
+	defer s.rec.Close()
+	for _, i := range []int{1, 2, 45, 88} {
+		p.Seek(s.at(i))
+		tt.Frame()
+		if p.Ended() || p.Position() != s.at(i) {
+			t.Errorf("sought to frame %d's start: ended %v at %v", i, p.Ended(), p.Position())
+		}
+	}
+}

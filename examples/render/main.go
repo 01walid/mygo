@@ -7,6 +7,7 @@
 //	go run ./examples/render -o frames/%04d.png # PNGs
 //	go run ./examples/render -renderer cpu      # on the CPU
 //	go run ./examples/render -workers 1         # one frame at a time
+//	go run ./examples/render -preview           # plays it in a window
 //
 // The view is package ui's: text, boxes and real widgets, a switch, a
 // slider and a progress bar, moved by the frame (Interpolate, Spring),
@@ -21,10 +22,12 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/render"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -154,9 +157,14 @@ func main() {
 	renderer := flag.String("renderer", "auto", "auto, gpu or cpu")
 	ffmpeg := flag.Bool("ffmpeg", false, "encode with ffmpeg")
 	workers := flag.Int("workers", 0, "how many frames draw at once, 0 to choose")
+	preview := flag.Bool("preview", false, "play the video in a window")
 	flag.Parse()
 
 	comp := promo(newPluck())
+	if *preview {
+		previewWindow(comp)
+		return
+	}
 	o := render.Options{
 		Renderer: map[string]render.Renderer{"auto": render.Auto, "gpu": render.GPU, "cpu": render.CPU}[*renderer],
 		Codec: map[string]render.Codec{"h264": render.H264, "hevc": render.HEVC, "prores": render.ProRes,
@@ -184,4 +192,56 @@ func main() {
 	}
 	abs, _ := filepath.Abs(*out)
 	fmt.Printf("%s in %v\n", abs, time.Since(start).Round(time.Millisecond))
+}
+
+// previewWindow plays the composition in a window, with controls to pause
+// it and seek.
+func previewWindow(comp render.Composition) {
+	player, err := render.NewPlayer(comp)
+	if err != nil {
+		log.Fatal(err)
+	}
+	player.SetLoop(true)
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title: "Render preview", Width: 1000, Height: 640,
+			Content: ui.View(func() { previewView(player) }),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+	os.Exit(0)
+}
+
+func previewView(p *ui.VideoPlayer) {
+	seek := ui.NewSignal(0.0)
+	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 12}).Children(func() {
+		ui.Video(p).Style(ui.Style{Grow: 1, Width: s.Fill})
+		ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
+			ui.Button(func() string {
+				if p.IsPlaying() {
+					return "Pause"
+				}
+				return "Play"
+			}).Style(ui.Style{Width: s.Px(72)}).OnClick(func() {
+				if p.Playing() {
+					p.Pause()
+				} else {
+					p.Play()
+				}
+			})
+			// The slider follows the video, and seeks it as it is dragged.
+			ui.Effect(func() { seek.Set(p.Position().Seconds()) })
+			ui.Effect(func() {
+				if v := seek.Get(); ui.Untrack(func() bool { return math.Abs(v-p.Position().Seconds()) > 0.3 }) {
+					p.Seek(time.Duration(v * float64(time.Second)))
+				}
+			})
+			// The composition's length, known from the start.
+			ui.Slider(seek, 0, ui.Untrack(func() float64 { return p.Duration().Seconds() })).Label("Position").Style(ui.Style{Grow: 1})
+			ui.Text(func() string { return fmt.Sprintf("frame %d", int(p.Position().Seconds()*fps)) }).
+				Style(ui.Style{Width: s.Px(90), TextColor: muted})
+		})
+	})
 }

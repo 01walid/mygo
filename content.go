@@ -87,6 +87,8 @@ func (w *Window) attachContent(content Content) {
 				}
 			})
 		},
+		PostMain:      postMain,
+		IsMainThread:  isMainThread,
 		PlaceWebViews: w.placeWebViews,
 		PopupMenu: func(m *platform.Menu, x, y float64, chosen func(int)) {
 			pos := &platform.Point{X: int(math.Round(x)), Y: int(math.Round(y))}
