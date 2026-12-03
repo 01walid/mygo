@@ -253,7 +253,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		}
 	}
 	tc := &e.tcache[id]
-	if tc.ok && tc.l != nil && (tc.width == width || tc.l.Params.NoWrap || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
+	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
 	p, ts := e.textParams(id, width)
@@ -343,6 +343,15 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		p.Align = text.Right
 	}
 	return p, ts
+}
+
+// sameUnwrapped reports whether l, which wraps no line, lays out the
+// same at any width: cut nowhere, and its lines at the left of a box
+// wider than them all, so that they do not follow its width, as lines
+// centered, at its end or right to left do.
+func sameUnwrapped(l *text.Layout) bool {
+	p := &l.Params
+	return p.NoWrap && p.MaxLines == 0 && p.Width > l.Width && atLeft(l)
 }
 
 // atLeft reports whether the lines of l start at its left: a layout
