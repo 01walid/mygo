@@ -253,6 +253,11 @@ type engine struct {
 	access   bool
 	asked    bool
 	inFrame  bool
+	// painting says the frame is painting, and paintMarks are the marks
+	// made meanwhile, as by a widget learning the display's scale as it
+	// paints, which go on once it painted: painting clears what it marked.
+	painting   bool
+	paintMarks []paintMark
 	now      time.Time
 	closed   bool
 	stats    Stats

@@ -397,6 +397,9 @@ func (e *engine) mark(id nodeID, bits uint32) {
 		return
 	}
 	n := e.n(id)
+	if e.painting {
+		e.paintMarks = append(e.paintMarks, paintMark{id, n.gen, bits})
+	}
 	n.dirty |= bits
 	// Layout: the ancestors lay out again too, as their size may follow
 	// their children's.

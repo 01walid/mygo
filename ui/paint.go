@@ -16,6 +16,8 @@ const continuousCorners = runtime.GOOS == "darwin"
 // painted where it was, copies what it painted in the last scene; the
 // others paint anew. The renderers then draw only where the scenes differ.
 func (e *engine) paint() {
+	e.painting = true
+	defer e.markPainted()
 	cur, prev := e.cur, e.prev
 	s := e.scale
 	pw, ph := int(math.Ceil(float64(e.width*s))), int(math.Ceil(float64(e.height*s)))
@@ -126,6 +128,26 @@ type Painter struct {
 // unbounded is a clip that leaves nothing out, under a pose, which moves
 // what it paints elsewhere than its box.
 var unbounded = Rect{-inf, -inf, 2 * inf, 2 * inf}
+
+// paintMark is a mark made while painting (engine.paintMarks).
+type paintMark struct {
+	id   nodeID
+	gen  uint32
+	bits uint32
+}
+
+// markPainted ends painting, and marks again what was marked while it
+// painted, for the next frame.
+func (e *engine) markPainted() {
+	e.painting = false
+	marks := e.paintMarks
+	e.paintMarks = e.paintMarks[:0]
+	for _, m := range marks {
+		if int(m.id) < len(e.nodes) && e.n(m.id).gen == m.gen {
+			e.mark(m.id, m.bits)
+		}
+	}
+}
 
 // node paints id, whose flow parent's box is at (ox, oy). prevBase and
 // curBase are where the parent's ops, glyphs and stops start in the last

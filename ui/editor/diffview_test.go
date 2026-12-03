@@ -1973,3 +1973,27 @@ func TestDiffViewDeletionAfterFinalNewline(t *testing.T) {
 		t.Fatalf("the tops of the old lines 1 and 2 and the end are %v, %v and %v", lh, d.LineTop(DiffOld, 2), d.LineTop(DiffNew, 1))
 	}
 }
+
+// A diff viewer first placed at scale 1 lays its lines out again at the
+// display's scale once it paints there, in the next frame, which its
+// paint asks for: not only once something else, as the pointer, asks
+// for one.
+func TestDiffViewFollowsScaleUnasked(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\nB\nc\n")}
+	tt := ui.NewTester(func() {
+		DiffView(d).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
+	}, 400, 200)
+	if lh := d.eds[1].view.lineHeight; lh != 20 {
+		t.Fatalf("at scale 1, lines %v high, want 20", lh)
+	}
+	tt.SetScale(2)
+	if !tt.FrameRequested() {
+		t.Fatal("painting at scale 2 asked for no frame to lay the lines out again")
+	}
+	tt.Frame()
+	for i := range d.eds {
+		if lh := d.eds[i].view.lineHeight; lh != 19.5 {
+			t.Errorf("side %d: at scale 2, lines %v high, want 19.5", i, lh)
+		}
+	}
+}
