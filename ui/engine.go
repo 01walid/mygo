@@ -554,7 +554,7 @@ const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	if len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.access && e.accessDirty {

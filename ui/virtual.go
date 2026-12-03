@@ -150,10 +150,11 @@ type virtual[T any, K comparable] struct {
 	// since. glide makes it glide there (FollowAnimation): lagFrom is how
 	// far above the end the view showed at glideAt, going to 0 over
 	// glideFor, and belowWas how high the content was from the top of
-	// the view down as the last layout left it. atEndSig tells whether the view shows the end, made as
-	// one asks (AtEnd).
+	// the view down as the last layout left it. atEndSig tells whether
+	// the view shows the end, made as one asks (AtEnd), and atEndDue
+	// that it waits to hear of a change once the frame laid out.
 	follow, following, userMoved bool
-	gliding                      bool
+	gliding, atEndDue            bool
 	belowWas                     float64
 	glide                        *Animation
 	lagFrom                      float64
@@ -782,8 +783,16 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.glide != nil {
 		v.belowWas = v.below()
 	}
-	if v.atEndSig != nil {
-		v.atEndSig.Set(v.atEnd)
+	if v.atEndSig != nil && !v.atEndDue && v.atEndSig.Peek() != v.atEnd {
+		// The view hears of it once the frame laid out, and lays out
+		// what it changes in the same frame: not in the middle of laying
+		// out, as the elements around stand half placed.
+		v.atEndDue = true
+		e.beforeLayout = append(e.beforeLayout, func() {
+			v.atEndDue = false
+			v.atEndSig.Set(v.atEnd)
+		})
+		e.wake()
 	}
 	n = e.n(v.id)
 	n.dirty &^= dirtyWindow

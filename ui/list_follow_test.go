@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"math"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,5 +277,49 @@ func TestListStickyHeaders(t *testing.T) {
 	tt.Key(0, KeyUp)
 	if sel.Peek() != "Msg 0" {
 		t.Errorf("Up from the first message chose %q", sel.Peek())
+	}
+}
+
+// What a view shows by whether a list is at its end comes once the list
+// placed its rows, rather than in the middle of placing them, and in the
+// same frame.
+func TestListAtEndShowsInTheSameFrame(t *testing.T) {
+	var l *ListElement[int, int]
+	midway := false
+	tt := NewTester(func() {
+		Column().Style(Style{Height: style.Fill}).Children(func() {
+			l = List(NewSignalFunc(ints(100), nil), self, textRow).RowHeight(20).FollowEnd().Style(Style{Height: style.Px(200)})
+			Show(func() bool {
+				end := l.AtEnd()
+				midway = midway || inLayout()
+				return !end
+			}, func() { Button("Jump") })
+		})
+	}, 300, 300)
+	if tt.HasText("Jump") {
+		t.Fatal("at the end, it shows Jump")
+	}
+	midway = false // as it was made
+	tt.Scroll(Point{100, 100}, 0, -100)
+	if r := tt.e.absRect(tt.find("Jump")); !tt.HasText("Jump") || r.H == 0 {
+		t.Fatalf("scrolled up: Jump shows %v, laid out at %v", tt.HasText("Jump"), r)
+	}
+	if midway {
+		t.Error("the list told it was not at the end as it placed its rows")
+	}
+}
+
+// inLayout reports whether the engine's layout called the caller.
+func inLayout() bool {
+	pcs := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for {
+		f, more := frames.Next()
+		if strings.HasSuffix(f.Function, "ui.(*engine).layout") {
+			return true
+		}
+		if !more {
+			return false
+		}
 	}
 }
