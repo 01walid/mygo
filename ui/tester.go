@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
@@ -52,8 +53,10 @@ type testHost struct {
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
-	// lang is the interface's language (Tester.SetLocale).
+	// lang is the interface's language (Tester.SetLocale), reg the
+	// regional formats (Tester.SetRegion).
 	lang string
+	reg  i18n.Region
 }
 
 func (h *testHost) requestFrame()                              { h.asked = true }

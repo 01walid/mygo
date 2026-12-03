@@ -37,7 +37,16 @@ type accessRel struct {
 	// checkShown says a Field shows check below the control, which then
 	// holds it (ErrorMessage).
 	checkShown bool
+	// active is the child assistive technology has the focus on while the
+	// node has the keyboard's, as a calendar's day under the keys.
+	active Element
 }
+
+// activeHolder is what has assistive technology focus a child of the
+// focused element: its active descendant.
+type activeHolder interface{ activeNode() nodeID }
+
+func (r *accessRel) activeNode() nodeID { return r.active.id }
 
 // What marks an element invalid: Invalid, a Field's Error, and its own
 // check of what is typed into it.

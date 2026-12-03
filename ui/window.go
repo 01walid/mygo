@@ -78,6 +78,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
 		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+		if fn := e.localeChanged; fn != nil {
+			e.handle(fn)
+		}
 	}
 	conn.Capture = h.capture
 	conn.Detach = h.detach

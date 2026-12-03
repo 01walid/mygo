@@ -89,6 +89,11 @@ type engine struct {
 	timers  []*timer
 	// tips shows tooltips, once an element has one (tooltip.go).
 	tips tipper
+	// fmts are the regional formats of the controls showing dates and
+	// times, once one shows (formats.go), which localeChanged tells of a
+	// change of the language or the formats.
+	fmts          *formats
+	localeChanged func()
 	// toasts are the window's toasts, a *toaster once one shows
 	// (toast.go): not of that type, which would bring its code into
 	// every app.

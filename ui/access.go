@@ -63,6 +63,14 @@ const (
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
 	t := &platform.AccessTree{Focus: uint64(e.focused)}
+	if x := e.ext[e.focused]; x != nil {
+		// The child it has assistive technology focus, as a calendar's day.
+		if h, ok := x.rel.(activeHolder); ok {
+			if id := h.activeNode(); id != 0 && e.shown(id) {
+				t.Focus = uint64(id)
+			}
+		}
+	}
 	var walk func(id nodeID, parent int)
 	walk = func(id nodeID, parent int) {
 		n := e.n(id)
