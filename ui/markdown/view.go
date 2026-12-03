@@ -795,28 +795,11 @@ func (st *viewState) linkSpan(sp *ui.Span, dest string) {
 	case strings.HasPrefix(dest, "#"):
 		// To a heading, or the block AnchorBlock finds.
 		sp.OnClick = func() { st.scrollToAnchor(dest) }
-	case linkAllowed(dest):
+	case ui.SafeToOpen(dest):
 		sp.Link = dest
 	default:
 		sp.OnClick = func() {}
 	}
-}
-
-// linkAllowed reports whether a link's destination opens in the browser
-// without OnLink: http, https and mailto addresses.
-func linkAllowed(dest string) bool {
-	if strings.ContainsAny(dest, "\\\x00") {
-		return false
-	}
-	i := strings.IndexByte(dest, ':')
-	if i < 0 {
-		return false
-	}
-	switch strings.ToLower(dest[:i]) {
-	case "http", "https", "mailto":
-		return true
-	}
-	return false
 }
 
 // resolvers says which of Resolve and CodeLink are set, as bits.

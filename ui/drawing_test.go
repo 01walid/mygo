@@ -231,6 +231,29 @@ func TestPathConicGradient(t *testing.T) {
 	}
 }
 
+// A path's outline strokes in a conic gradient: a ring, red at the top
+// and blue at the bottom, empty inside.
+func TestStrokePathConicGradient(t *testing.T) {
+	g := ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}}
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 100, Height: 100, Background: gWhite}).Draw(func(p *Painter, r Rect) {
+			var ring Path
+			ring.Circle(50, 50, 40)
+			p.StrokePathConicGradient(&ring, 8, g)
+		})
+	}, 100, 100)
+	img := tt.Image()
+	if got := rgba(img, 50, 90); !nearRGBA8(got, [4]uint8{0, 0, 255, 255}, 12) {
+		t.Errorf("the ring's bottom %v, want blue", got)
+	}
+	if got := rgba(img, 50, 10); got[0] < 200 || got[2] > 60 {
+		t.Errorf("the ring's top %v, want red", got)
+	}
+	if got := rgba(img, 50, 50); got != [4]uint8{255, 255, 255, 255} {
+		t.Errorf("inside the ring %v, want the white under it", got)
+	}
+}
+
 // Stripes paint over the background, at their angle.
 func TestStripes(t *testing.T) {
 	tt := NewTester(func() {

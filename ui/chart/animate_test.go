@@ -229,3 +229,32 @@ func TestAxesTicksMakesOnlyWhatChanged(t *testing.T) {
 		t.Errorf("without its bottom axis, the area is %v high", area2.H)
 	}
 }
+
+// Peek and PeekTicks read the scale as it is without subscribing, as a
+// Draw function must; Get and Ticks follow it.
+func TestAnimateLinearPeek(t *testing.T) {
+	hi := ui.NewSignal(100.0)
+	var y *AnimatedLinear
+	runs := 0
+	tt := ui.NewTester(func() {
+		y = AnimateLinear(func() Linear { return NewLinear(0, hi.Get()) }, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.Linear})
+		ui.Effect(func() {
+			y.Peek()
+			y.PeekTicks(4)
+			runs++
+		})
+	}, 100, 100)
+	hi.Set(200)
+	tt.Frame()
+	tt.Advance(18 * time.Millisecond)
+	peek, get := y.Peek(), ui.Untrack(y.Get)
+	if peek.Lo != get.Lo || peek.Hi != get.Hi || peek.Hi <= 100 || peek.Hi >= 200 {
+		t.Errorf("on the way, Peek is %v–%v and Get %v–%v", peek.Lo, peek.Hi, get.Lo, get.Hi)
+	}
+	if len(y.PeekTicks(4)) == 0 {
+		t.Error("no ticks")
+	}
+	if runs != 1 {
+		t.Errorf("an effect peeking ran %d times as the scale moved", runs)
+	}
+}

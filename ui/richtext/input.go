@@ -1,8 +1,6 @@
 package richtext
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
@@ -140,30 +138,9 @@ func (ed *editor) release(ev ui.PointerEvent) {
 	}
 	if ed.opts.OnLink != nil {
 		ed.opts.OnLink(link)
-	} else if safeToOpen(link) {
+	} else if ui.SafeToOpen(link) {
 		ed.c.OpenURL(link)
 	}
-}
-
-// safeToOpen reports whether a link to url can open in the system when
-// others wrote it: an http, https or mailto address. Other schemes and
-// paths open files and run programs (on Windows, "calc" and \\host\x.exe
-// run), and javascript: runs script in a browser.
-func safeToOpen(url string) bool {
-	for i := 0; i < len(url); i++ {
-		if c := url[i]; c < ' ' || c == 0x7f || c == '\\' {
-			return false
-		}
-	}
-	scheme, _, ok := strings.Cut(url, ":")
-	if !ok {
-		return false
-	}
-	switch strings.ToLower(scheme) {
-	case "http", "https", "mailto":
-		return true
-	}
-	return false
 }
 
 // rowAt returns the view of the row at p, in the window, its paragraph
