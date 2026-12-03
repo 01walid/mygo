@@ -136,6 +136,6 @@ func TestCard(t *testing.T) {
 
 `MYGO_FRAME_STATS=1` 记录慢于 8 毫秒的帧，以及耗时所在，在手机上也一样：模拟器用 `SIMCTL_CHILD_MYGO_FRAME_STATS=1`，Android 上用 `adb shell am start ... --es mygo.env MYGO_FRAME_STATS=1`。
 
-端到端测试从另一个进程驱动运行中的应用，在模拟器和设备上都一样，使用[自动化插件](../plugins/automation.md#on-phones)：读取屏幕上的元素，对它们操作，发送手指和文本，截取屏幕，并等待画面稳定。
+端到端测试从另一个进程驱动运行中的应用，在模拟器和设备上都一样，使用[自动化插件](../plugins/automation.md#在手机上)：读取屏幕上的元素，对它们操作，发送手指和文本，截取屏幕，并等待画面稳定。
 
 在开发版中用四根手指轻点，可以打开原生 UI 的检查器：它显示在手机底部，包括元素、样式、帧时间和问题，就像在桌面上按 F12 打开的那样。
