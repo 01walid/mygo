@@ -87,6 +87,10 @@ type textEdit struct {
 	placeholder string
 	submit      func()
 	readOnly    bool
+	// maxLen is the most UTF-16 units the user may make the text
+	// (MaxLength), none when <= 0; onPaste sees a paste first (OnPaste).
+	maxLen  int
+	onPaste func(text string) bool
 	// keys takes the keys first, for a widget built on the input, as the
 	// arrows and Enter of its suggestions.
 	keys func(KeyEvent) bool
