@@ -385,6 +385,8 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.prev.Reset(0, 0, scene.Color{})
 		h.requestFrame()
 		return false
+	case platform.SurfaceHidden, platform.SurfaceShown:
+		h.tellOccluded()
 	case platform.SurfaceResize:
 		if r, ok := h.gpu.(invalidator); ok {
 			r.Invalidate()
@@ -577,12 +579,25 @@ func (h *windowHost) makeGPU() {
 	}
 	h.gpu = r
 	h.wide = false // the renderer draws sRGB until told otherwise
+	h.tellOccluded()
 	if p, ok := r.(interface{ SetPost(func(func())) }); ok && h.conn.Post != nil {
 		p.SetPost(h.conn.Post)
 	}
 }
 
-// capture renders the last frame in memory.
+// occludedRenderer is a GPU renderer that gives back the memory of its
+// frames sooner while nothing of the window shows (Metal's, whose
+// drawables are each as large as the window): SetOccluded tells it.
+type occludedRenderer interface{ SetOccluded(bool) }
+
+// tellOccluded tells the GPU renderer whether nothing of the window shows,
+// as the surface sends SurfaceHidden and SurfaceShown, and as it is made.
+func (h *windowHost) tellOccluded() {
+	if r, ok := h.gpu.(occludedRenderer); ok {
+		r.SetOccluded(h.occluded())
+	}
+}
+
 // mount makes the view, the first time.
 func (h *windowHost) mount() {
 	if v := h.view; v != nil && !h.detached {
@@ -591,6 +606,7 @@ func (h *windowHost) mount() {
 	}
 }
 
+// capture renders the last frame in memory.
 func (h *windowHost) capture() (int, int, []byte) {
 	h.mount()
 	if h.last == nil || h.e.dirty() {
