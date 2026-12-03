@@ -77,7 +77,8 @@ func TestListReorderChosenRows(t *testing.T) {
 	tt.Press(e.Center(), 0)
 	tt.MoveTo(Point{a.X, a.Y + 2})
 	// A badge counts them.
-	if !paints(tt, func(op sceneOp) bool { return op.H == 18 && op.W >= 18 && op.W < 30 }) {
+	// 18 high, a pixel more where its edges fall between pixels.
+	if !paints(tt, func(op sceneOp) bool { return op.H >= 18 && op.H <= 19 && op.W >= 18 && op.W < 30 }) {
 		t.Error("no badge counts the rows dragged")
 	}
 	tt.Release(Point{a.X, a.Y + 2})

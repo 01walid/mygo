@@ -480,8 +480,17 @@ func TestListSelectMany(t *testing.T) {
 	clickWith(tt, "Row 5", Cmd)
 	has(2, 5)
 	clickWith(tt, "Row 8", Shift)
-	has(2, 5, 6, 7, 8)
-	clickWith(tt, "Row 2", Cmd)
+	if macKeys {
+		// On macOS in place of the rows it last chose, the click on 5.
+		has(2, 5, 6, 7, 8)
+		clickWith(tt, "Row 2", Cmd)
+	} else {
+		// Elsewhere in place of all others, as Explorer and Nautilus do.
+		has(5, 6, 7, 8)
+		clickWith(tt, "Row 2", Cmd)
+		has(2, 5, 6, 7, 8)
+		clickWith(tt, "Row 2", Cmd)
+	}
 	has(5, 6, 7, 8)
 	tt.Click("Row 3")
 	has(3)

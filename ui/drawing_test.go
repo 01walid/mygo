@@ -469,7 +469,8 @@ func TestBlurAnimatesAlone(t *testing.T) {
 	}
 	sigma.Set(0)
 	tt.Frame()
-	if c := tt.Image().RGBAAt(22, 22); !redPx(c) {
+	// The bottom corner, below the text, whatever its font.
+	if c := tt.Image().RGBAAt(57, 57); !redPx(c) {
 		t.Errorf("without a blur, the corner %v, want red", c)
 	}
 	if blur := lastImageBlur(tt.h.last); blur != 0 {

@@ -394,7 +394,10 @@ func TestBitmapUpdate(t *testing.T) {
 	if d := s.Bindings - before.Bindings + s.Measured - before.Measured; d != 0 {
 		t.Errorf("an update ran %d bindings and measures", d)
 	}
-	if got := tt.Image().RGBAAt(8, 26); got != videoRed {
+	// The middle of the image, under the caption as tall as the system's
+	// text makes it.
+	caption, _ := tt.Find("caption")
+	if got := tt.Image().RGBAAt(8, int(caption.Y+caption.H)+8); got != videoRed {
 		t.Errorf("shows %v", got)
 	}
 }

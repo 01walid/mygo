@@ -108,7 +108,9 @@ func TestSpanLines(t *testing.T) {
 		if len(rows) == 0 || minX < 20 {
 			t.Errorf("%s: red on rows %v from x %d", c.name, rows, minX)
 		}
-		if c.name == "wavy" && len(rows) < 3 {
+		// A wave a pixel thick, as fonts' underlines are at this size on
+		// Linux, rises and falls over two rows.
+		if c.name == "wavy" && len(rows) < 2 {
 			t.Errorf("wavy: red on %d rows, want a wave", len(rows))
 		}
 	}

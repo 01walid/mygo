@@ -65,13 +65,15 @@ func TestParsePath(t *testing.T) {
 
 // A path parsed fills, strokes and trims as one built.
 func TestParsedPathDraws(t *testing.T) {
-	built := (&Path{}).MoveTo(10, 10).LineTo(90, 10).CubeTo(90, 60, 40, 90, 10, 90).Close()
-	parsed := MustParsePath("M10 10H90C90 60 40 90 10 90Z")
-	render := func(p *Path) []byte {
+	built := func() *Path { return (&Path{}).MoveTo(10, 10).LineTo(90, 10).CubeTo(90, 60, 40, 90, 10, 90).Close() }
+	parsed := func() *Path { return MustParsePath("M10 10H90C90 60 40 90 10 90Z") }
+	// The paths made at each paint: Trim trims the path it is called on,
+	// and a frame paints again when the mask atlas makes room.
+	render := func(path func() *Path) []byte {
 		return Render(func() {
 			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(pt *Painter, r Rect) {
-				pt.FillPath(p, style.RGB(0, 0, 255))
-				pt.StrokePath(p.Trim(0, 0.5), 3, style.RGB(255, 0, 0))
+				pt.FillPath(path(), style.RGB(0, 0, 255))
+				pt.StrokePath(path().Trim(0, 0.5), 3, style.RGB(255, 0, 0))
 			})
 		}, 100, 100, 1).Pix
 	}
