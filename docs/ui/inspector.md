@@ -19,8 +19,10 @@ mygo.NewWindow(mygo.WindowOptions{
 ```
 
 The panel takes the right of the window, and the view and its overlays
-are laid out beside it. Drag the panel's left edge to resize it. It
-follows the window's theme, light or dark.
+are laid out beside it. Drag the panel's left edge to resize it; in a
+window narrower than 520 points it takes half. On a phone held upright it
+docks along the bottom instead, the full width of the screen, and leaves
+the view the top 45%. It follows the window's theme, light or dark.
 
 Production builds of `mygo build` leave the inspector out, as their
 developer tools are off: the build tag `mygo_noinspector` removes it

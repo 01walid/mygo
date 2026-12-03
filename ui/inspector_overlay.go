@@ -60,7 +60,7 @@ func (in *inspector) litPrint() string {
 			box(c)
 		}
 	}
-	fmt.Fprint(&b, e.width-e.dock, e.height)
+	fmt.Fprint(&b, e.width-e.dock, e.height-e.dockH)
 	return b.String()
 }
 
@@ -70,7 +70,7 @@ func (in *inspector) paintOverlay(p *Painter, _ Rect) {
 	if !in.open {
 		return
 	}
-	p.Clip(Rect{0, 0, e.width - e.dock, e.height}, 0, func() {
+	p.Clip(Rect{0, 0, e.width - e.dock, e.height - e.dockH}, 0, func() {
 		for id := range in.layoutOn {
 			if in.showsBox(id, e.n(id).gen) {
 				in.paintLayout(p, id)
@@ -131,7 +131,7 @@ func (in *inspector) paintLabel(p *Painter, id nodeID) {
 	w, h := l.Width+12, l.Height+6
 	x := max(min(r.X, e.width-e.dock-w-2), 2)
 	y := r.Y + r.H + 4
-	if y+h > e.height {
+	if y+h > e.height-e.dockH {
 		y = max(r.Y-h-4, 2)
 	}
 	p.Fill(Rect{x, y, w, h}, inspLabelBg, 3)

@@ -31,12 +31,13 @@ rounds:
 		root := e.n(e.root)
 		switch {
 		case layoutDirty(root):
-			w := e.width
+			w, h := e.width, e.height
 			if inspectorBuilt {
-				// Beside the inspector's panel.
+				// Beside the inspector's panel, or above it.
 				w -= e.dock
+				h -= e.dockH
 			}
-			e.arrange(e.root, w, e.height)
+			e.arrange(e.root, w, h)
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.

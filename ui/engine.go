@@ -187,9 +187,11 @@ type engine struct {
 	// are on (inspector.go): nil elsewhere, and in builds without it
 	// (mygo_noinspector), which link none of it. dock is the width its
 	// panel takes at the window's right, which the view is laid out
-	// beside.
-	insp devTools
-	dock float32
+	// beside, dockH the height it takes at the bottom of a phone, which
+	// the view is laid out above.
+	insp  devTools
+	dock  float32
+	dockH float32
 
 	access   bool
 	asked    bool

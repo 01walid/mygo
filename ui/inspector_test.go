@@ -101,6 +101,52 @@ func TestInspectorNarrowWindow(t *testing.T) {
 	}
 }
 
+// TestInspectorOnAPhone docks the panel along the bottom of a phone's
+// narrow window, which leaves the content the top 45% of it, all its
+// width, and beside a wide one as on a desktop.
+func TestInspectorOnAPhone(t *testing.T) {
+	inspectorOnPhone = true
+	defer func() { inspectorOnPhone = false }()
+	clicks := 0
+	tt, in := inspected(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Button("Top").OnClick(func() { clicks++ })
+		})
+	})
+	tt.Resize(390, 800)
+	openInspector(tt, in)
+	root := tt.e.n(tt.e.root)
+	if root.w != 390 || root.h != 360 {
+		t.Errorf("above the inspector, the content is %v × %v", root.w, root.h)
+	}
+	p := tt.e.absRect(in.panelEl.id)
+	if p != (Rect{0, 360, 390, 440}) {
+		t.Errorf("the panel is at %+v", p)
+	}
+	// The content takes the pointer above the panel, and the panel below.
+	tt.Click("Top")
+	if clicks != 1 {
+		t.Error("the content's button took no click")
+	}
+	if r, ok := tt.Find("Elements"); !ok || r.Y < 360 {
+		t.Errorf("the panel's tab is at %+v", r)
+	}
+	tt.Click("Performance")
+	if in.tab.Peek() != inspPerformance {
+		t.Error("a click on the panel did not change its tab")
+	}
+	// A phone held sideways is as wide as a desktop's narrow window.
+	tt.Resize(844, 390)
+	if root := tt.e.n(tt.e.root); root.w != 844-inspectorWidth || root.h != 390 {
+		t.Errorf("in a wide window, the content is %v × %v", root.w, root.h)
+	}
+	handle(in.toggle)
+	tt.Frame()
+	if root := tt.e.n(tt.e.root); root.w != 844 || root.h != 390 {
+		t.Errorf("with the inspector closed, the content is %v × %v", root.w, root.h)
+	}
+}
+
 func TestInspectorFollowsTheContent(t *testing.T) {
 	tt, in := inspected(func() {
 		n := NewSignal(0)

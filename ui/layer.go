@@ -291,7 +291,7 @@ func (e *engine) layoutLayer(l *layer) {
 	n := e.n(l.root)
 	if l.flags&layerFill != 0 {
 		e.place(l.root, 0, 0)
-		e.arrange(l.root, e.layerWidth(l), e.height)
+		e.arrange(l.root, e.layerWidth(l), e.layerHeight(l))
 		return
 	}
 	a, ok := e.anchorRect(l)
@@ -367,6 +367,16 @@ func (e *engine) layerWidth(l *layer) float32 {
 		return e.width - e.dock
 	}
 	return e.width
+}
+
+// layerHeight returns the height l is laid out in: the window's, less the
+// inspector's panel along a phone's bottom (engine.dockH) but for its own
+// layers.
+func (e *engine) layerHeight(l *layer) float32 {
+	if inspectorBuilt && l.flags&layerWindow == 0 {
+		return e.height - e.dockH
+	}
+	return e.height
 }
 
 // anchorRect returns the box l is placed by. When its anchor went, l is

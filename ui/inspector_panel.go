@@ -36,7 +36,12 @@ var (
 func (in *inspector) buildPanel() {
 	in.panelEl = Row().Style(func() Style {
 		s := inspPanelStyle
-		s.Width = style.Px(in.dockW.Get())
+		if h := in.dockH.Get(); h > 0 {
+			// Along the bottom of a phone, the full width of it.
+			s.Width, s.Height = style.Fill, style.Px(h)
+		} else {
+			s.Width = style.Px(in.dockW.Get())
+		}
 		return s
 	}).Label("Inspector").OnKey(func(k KeyEvent) bool {
 		if k.Key == KeyF && k.Mods == Cmd {
@@ -48,6 +53,7 @@ func (in *inspector) buildPanel() {
 	}).Children(func() {
 		in.edge()
 		Column().Style(Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+			Show(func() bool { return in.dockH.Get() > 0 }, func() { Divider() })
 			in.toolbar()
 			Divider()
 			TabPanels(in.tab, func() { in.elementsTab() }, func() { in.perfTab() }, func() { in.issuesTab() })
@@ -73,9 +79,18 @@ func (in *inspector) buildPanel() {
 // edge is the panel's left edge, which a drag resizes it by.
 func (in *inspector) edge() {
 	var from, w0 float32
-	Box().Style(Style{Width: 5, Cursor: style.CursorResizeEW}).Label("Resize the inspector").
+	Box().Style(func() Style {
+		if in.dockH.Get() > 0 {
+			// Along a phone's bottom, the divider above the toolbar.
+			return Style{Width: 0}
+		}
+		return Style{Width: 5, Cursor: style.CursorResizeEW}
+	}).Label("Resize the inspector").
 		Draw(func(p *Painter, r Rect) { p.Fill(Rect{r.X, r.Y, 1, r.H}, style.Palette.Border, 0) }).
 		OnPointer(func(ev PointerEvent) {
+			if in.dockH.Peek() > 0 {
+				return
+			}
 			switch ev.Kind {
 			case PointerPress:
 				from, w0 = ev.Window.X, in.e.dock

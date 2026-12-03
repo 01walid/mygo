@@ -128,9 +128,11 @@ type inspector struct {
 	// not start.
 	warnings []string
 	// width is the panel's width as the user left it, dockW the width it
-	// takes in the window.
+	// takes in the window, dockH the height it takes along the bottom of
+	// a phone instead (inspectorBelow).
 	width float32
 	dockW *Signal[float32]
+	dockH *Signal[float32]
 	tab   *Signal[int]
 
 	// rows are the rows of the tree; sel the row chosen, whose element
@@ -206,6 +208,7 @@ func newInspector(e *engine) *inspector {
 		e:          e,
 		picking:    NewSignal(false),
 		dockW:      NewSignal[float32](0),
+		dockH:      NewSignal[float32](0),
 		tab:        NewSignal(inspElements),
 		rows:       NewSignalFunc[[]inspRow](nil, slices.Equal),
 		sel:        NewSignal(inspKey{}),
@@ -247,7 +250,8 @@ func (in *inspector) show() {
 	})
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
-		root.baseStyle(Style{Align: style.End})
+		// At the right, or along the bottom of a phone.
+		root.baseStyle(Style{Align: style.End, Justify: style.End})
 		in.buildPanel()
 	})
 	in.panel.panel = in.panelEl.id
@@ -284,8 +288,8 @@ func (in *inspector) close() {
 	in.sel.Set(inspKey{})
 	in.rows.Set(nil)
 	in.details = inspDetails{}
-	if e.dock != 0 {
-		e.dock = 0
+	if e.dock != 0 || e.dockH != 0 {
+		e.dock, e.dockH = 0, 0
 		in.relayoutView()
 	}
 }
@@ -323,12 +327,27 @@ func (in *inspector) updateDock() {
 		pw = w / 2
 	}
 	pw = max(pw, 0)
-	if pw != e.dock {
-		e.dock = pw
+	var ph float32
+	if inspectorBelow(w) {
+		// Along the bottom of a phone, which leaves the content 45% of it.
+		pw, ph = 0, max(e.height-max(e.height*0.45, 0), 0)
+	}
+	if pw != e.dock || ph != e.dockH {
+		e.dock, e.dockH = pw, ph
 		in.relayoutView()
 	}
 	in.dockW.Set(pw)
+	in.dockH.Set(ph)
 }
+
+// inspectorOnPhone says the inspector runs on a phone, where it docks
+// along the bottom of a narrow window (inspectorBelow).
+var inspectorOnPhone = runtime.GOOS == "ios" || runtime.GOOS == "android"
+
+// inspectorBelow says whether the panel docks along the window's bottom: on
+// a phone's narrow screen, where neither half of it side by side would be
+// of use.
+func inspectorBelow(w float32) bool { return inspectorOnPhone && w < inspectorNarrow }
 
 // event takes the inspector's keys, and the pointer over the content
 // while picking.
@@ -357,7 +376,8 @@ func (in *inspector) toPanel(ev *platform.SurfaceEvent) bool {
 	e := in.e
 	switch ev.Kind {
 	case platform.PointerMove, platform.PointerDown, platform.PointerUp, platform.PointerScroll:
-		return float32(ev.X) >= e.width-e.dock || e.pressed != 0 && in.mine(e.pressed)
+		return e.dock > 0 && float32(ev.X) >= e.width-e.dock || e.dockH > 0 && float32(ev.Y) >= e.height-e.dockH ||
+			e.pressed != 0 && in.mine(e.pressed)
 	case platform.PointerCancel:
 		return e.pressed != 0 && in.mine(e.pressed)
 	case platform.KeyPressed, platform.TextInput, platform.TextComposition:
@@ -418,7 +438,7 @@ func (in *inspector) pointer(ev *platform.SurfaceEvent) bool {
 		return true
 	}
 	p := Point{float32(ev.X), float32(ev.Y)}
-	if !in.open || !in.picking.Peek() || p.X >= e.width-e.dock {
+	if !in.open || !in.picking.Peek() || p.X >= e.width-e.dock || p.Y >= e.height-e.dockH {
 		return false
 	}
 	switch ev.Kind {
