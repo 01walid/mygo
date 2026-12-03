@@ -12,6 +12,8 @@ const (
 	macKeys          = platform.MacKeys
 	accessSelectable = platform.AccessSelectable
 	accessSelected   = platform.AccessSelected
+
+	accessMultiselectable = platform.AccessMultiselectable
 )
 
 // Set is a set of keys whose readers follow only the keys they ask
@@ -380,6 +382,8 @@ func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
 	if l.ch.set == nil {
 		l.ch.selector = NewSelector[K](sel)
 	}
+	// Assistive technology sees a list choosing its rows.
+	l.c.e.x(l.id).states |= platform.AccessSelectable
 	return l
 }
 
@@ -396,7 +400,7 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 		l.ch.sel = reactive.NewSignal(zero)
 	}
 	x := l.c.e.x(l.id)
-	x.states |= platform.AccessMultiselectable
+	x.states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return l
 }
 

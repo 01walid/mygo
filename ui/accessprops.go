@@ -194,7 +194,8 @@ func presentational(r platform.AccessRole) bool {
 		platform.RoleSlider, platform.RoleProgress, platform.RoleImage,
 		platform.RolePopUpButton, platform.RoleTab, platform.RoleMenuButton, platform.RoleToggleButton,
 		platform.RoleDisclosure, platform.RoleMeter, platform.RoleStepper, platform.RoleColorWell,
-		platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio, platform.RoleSeparator:
+		platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio, platform.RoleSeparator,
+		platform.RoleText:
 		return true
 	}
 	return false

@@ -108,7 +108,8 @@ const (
 func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.AccessStates) {
 	switch r {
 	case RoleListBox:
-		return platform.RoleList, 0
+		// Choosing its options, as ARIA's listbox.
+		return platform.RoleList, platform.AccessSelectable
 	case RoleOption:
 		if checked {
 			return platform.RoleListItem, platform.AccessSelectable | platform.AccessSelected
@@ -134,14 +135,17 @@ func (e *engine) accessTree() *platform.AccessTree {
 		// What the app announced, and the titles of pages as they show.
 		t.Announcements = append(slices.Clone(e.saidNow), e.announcing...)
 	}
-	var walk func(id nodeID, parent int, off bool)
-	walk = func(id nodeID, parent int, off bool) {
+	// off says the node is unavailable (AccessDisabled), gone that it is
+	// disabled, and scrolled that a scroll container holds it.
+	var walk func(id nodeID, parent int, off, gone, scrolled bool)
+	walk = func(id nodeID, parent int, off, gone, scrolled bool) {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
 			return
 		}
 		// What is in a disabled element is too.
-		off = off || n.flags&flagDisabled != 0
+		gone = gone || n.flags&flagDisabled != 0
+		off = off || gone
 		x := e.ext[id]
 		if x != nil {
 			if x.accessHidden {
@@ -206,9 +210,16 @@ func (e *engine) accessTree() *platform.AccessTree {
 					// What the app told of it (access_props.go).
 					x.props.describe(&an)
 				}
-				if x.access != nil {
-					e.handle(func() { x.access(&an) })
-				}
+			}
+			if !gone {
+				an.Actions |= e.accessActions(id, &an, scrolled)
+			}
+			if x != nil && x.access != nil {
+				e.handle(func() { x.access(&an) })
+			}
+			if an.States&platform.AccessMultiselectable != 0 && (an.Role.Tabular() || an.Role == platform.RoleList || an.Role == platform.RoleTree) {
+				// Choosing several of its rows, it chooses them.
+				an.States |= platform.AccessSelectable
 			}
 			if an.Role == RoleNone {
 				// Read as a group where it takes the focus, as ARIA has it.
@@ -228,8 +239,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 		if leaf {
 			return
 		}
+		if x != nil && (x.virt != nil || x.contentH != 0 || x.contentW != 0) {
+			scrolled = true
+		}
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at, off)
+			walk(c, at, off, gone, scrolled)
 		}
 	}
 	// What a modal layer covers is not seen.
@@ -237,12 +251,52 @@ func (e *engine) accessTree() *platform.AccessTree {
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1, false)
+		walk(e.root, -1, false, false, false)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1, false)
+		walk(l.root, -1, false, false, false)
 	}
 	return t
+}
+
+// accessActions returns what assistive technology may do to the node an
+// describes, which the platforms offer it (VoiceOver's press, UIA's
+// patterns, ATK's actions): focus it where it takes the focus, press
+// what takes presses, step sliders and steppers, open and close what
+// opens, set the value of a text it edits, and scroll into view what a
+// scroll container holds. What is unavailable (AccessDisabled, as ARIA's
+// aria-disabled) is focused and scrolled to, but not operated; a
+// disabled element takes none of them, nor what is read-only a new value.
+func (e *engine) accessActions(id nodeID, an *platform.AccessNode, scrolled bool) platform.AccessActions {
+	n := e.n(id)
+	var a platform.AccessActions
+	if scrolled {
+		a |= platform.ActionScrollIntoView
+	}
+	if an.States&platform.AccessFocusable != 0 {
+		a |= platform.ActionFocus
+	}
+	if n.flags&flagClickable != 0 || an.Role == platform.RoleLink && an.States&platform.AccessFocusable != 0 {
+		a |= platform.ActionPress
+	}
+	if an.Role == platform.RoleSlider || an.Role == platform.RoleStepper {
+		a |= platform.ActionIncrement | platform.ActionDecrement
+	}
+	if an.States&platform.AccessExpandable != 0 {
+		a |= platform.ActionExpand
+	}
+	if x := e.ext[id]; x != nil {
+		if _, ok := x.widget.(accessEditor); ok {
+			a |= platform.ActionSetValue
+		}
+	}
+	if an.States&platform.AccessReadOnly != 0 {
+		a &^= platform.ActionSetValue | platform.ActionIncrement | platform.ActionDecrement
+	}
+	if an.States&platform.AccessDisabled != 0 {
+		a &= platform.ActionFocus | platform.ActionScrollIntoView
+	}
+	return a
 }
 
 // says reports whether a node has something to tell assistive

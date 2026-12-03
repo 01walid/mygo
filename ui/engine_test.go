@@ -420,3 +420,37 @@ func TestWidgetGrowYieldsToTheAppsSize(t *testing.T) {
 		t.Errorf("a list given a width is %v: it grows down still", r)
 	}
 }
+
+// TestCloseInFrame closes the engine from a Draw function, as a close
+// button closing its window does where the window closes at once (GTK):
+// the frame stops, and the engine closes as it ends, not under the nodes
+// it paints.
+func TestCloseInFrame(t *testing.T) {
+	var tt *Tester
+	var closes, after int
+	var armed bool
+	tt = NewTester(func() {
+		Column().Children(func() {
+			Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) {
+				if armed {
+					closes++
+					tt.e.close()
+				}
+				p.AnimationFrame()
+			})
+			Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) {
+				after++
+				p.AnimationFrame()
+			})
+		})
+	}, 100, 100)
+	armed = true
+	tt.Frame()
+	if !tt.e.closed || tt.e.nodes != nil {
+		t.Fatalf("closed %v with %d nodes, want closed without nodes", tt.e.closed, len(tt.e.nodes))
+	}
+	tt.Frame()
+	if closes != 1 {
+		t.Errorf("the closing Draw ran %d times, want 1", closes)
+	}
+}

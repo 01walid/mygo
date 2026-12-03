@@ -151,7 +151,7 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 		}
 		id := linkNodeID | uint64(k)<<32 | uint64(tn.id)
 		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: sp.Text, Value: sp.Link,
-			Bounds: rectF(b), States: platform.AccessFocusable}
+			Bounds: rectF(b), States: platform.AccessFocusable, Actions: platform.ActionFocus | platform.ActionPress | platform.ActionScrollIntoView}
 		t.Nodes = append(t.Nodes, an)
 		if e.focused == tn.id && tn.fl == k {
 			t.Focus = id

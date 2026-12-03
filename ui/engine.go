@@ -304,8 +304,12 @@ type engine struct {
 	paintMarks []paintMark
 	now        time.Time
 	closed     bool
-	stats      Stats
-	untrackd   []string
+	// closing says the window closed during a frame, as a close button's
+	// Draw or a layout callback closing it: the frame stops where it is
+	// and the engine closes as it ends, not under the nodes it walks.
+	closing  bool
+	stats    Stats
+	untrackd []string
 
 	// menuRelease is what releasing the pointer's button does after its
 	// press opened a menu drawn in the window, which took the press.
@@ -486,7 +490,7 @@ func (e *engine) mount(view func()) {
 // for the next as it ends if something is left to do (needsFrame), and
 // not for what it did itself.
 func (e *engine) wake() {
-	if e.asked || e.closed || e.host == nil {
+	if e.asked || e.closed || e.closing || e.host == nil {
 		return
 	}
 	e.asked = true
@@ -532,6 +536,10 @@ func (e *engine) frame(now time.Time) {
 	defer func() {
 		// The next frame, if this one left something to do.
 		e.inFrame, e.asked = false, false
+		if e.closing {
+			e.close()
+			return
+		}
 		if !e.closed && e.needsFrame() {
 			e.wake()
 		}
@@ -568,6 +576,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	if e.closing {
+		return
+	}
 	if e.tracks != nil {
 		e.tracks.sync(false)
 	}
@@ -598,6 +609,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.instant = false
 	e.paint()
+	if e.closing {
+		return
+	}
 	e.fstats.lap(phasePaint)
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)

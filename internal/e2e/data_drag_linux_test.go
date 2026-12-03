@@ -50,13 +50,16 @@ func TestNativeGTKDataDrag(t *testing.T) {
 	var frames, providers atomic.Int32
 	var drops []transfer.Drop
 	var over atomic.Bool
-	targetOperations := transfer.Copy | transfer.Move
+	// The operations the destination takes, which it is made again for.
+	targetOperations := ui.NewSignal(transfer.Copy | transfer.Move)
 	source := newWindow(t, mygo.WindowOptions{Title: "GTK source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func() { ui.Box().Style(fill) })})
 	target := newWindow(t, mygo.WindowOptions{Title: "GTK destination", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func() {
-		opts := transfer.DropOptions{Formats: []transfer.Format{custom, transfer.Text, transfer.FileList, transfer.URIList}, Operations: targetOperations}
-		ui.Box().Style(fill).Draw(countFrames(&frames)).
-			OnDataDrop(opts, func(d transfer.Drop) { drops = append(drops, d) }).
-			OnDataDragOver(func(_ transfer.Offer, hover bool) { over.Store(hover) })
+		ui.Dynamic(func() {
+			opts := transfer.DropOptions{Formats: []transfer.Format{custom, transfer.Text, transfer.FileList, transfer.URIList}, Operations: targetOperations.Get()}
+			ui.Box().Style(fill).Draw(countFrames(&frames)).
+				OnDataDrop(opts, func(d transfer.Drop) { drops = append(drops, d) }).
+				OnDataDragOver(func(_ transfer.Offer, hover bool) { over.Store(hover) })
+		})
 	})})
 	t.Cleanup(func() {
 		mygo.RunOnMain(func() { linux.TestPressButton(false); linux.TestCancelDataDrag(source.NativeHandle()) })
@@ -80,7 +83,7 @@ func TestNativeGTKDataDrag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.want == transfer.Move {
 				before := frames.Load()
-				target.Update(func() { targetOperations = transfer.Move })
+				mygo.RunOnMain(func() { targetOperations.Set(transfer.Move) })
 				eventually(t, "move-only destination frame", func() bool { return frames.Load() > before })
 			}
 			gtkPressSource(t, source)

@@ -611,6 +611,12 @@ func (e *engine) close() {
 	if e.closed {
 		return
 	}
+	if e.inFrame {
+		// Closed from the frame's own work: the frame ends first.
+		e.closing = true
+		return
+	}
+	e.closing = false
 	e.closed = true
 	if e.owner != nil {
 		e.owner.Dispose()
