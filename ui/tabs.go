@@ -29,9 +29,12 @@ func choiceLooksOf() *choiceLooks {
 			segment: Style{
 				Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Padding: style.Pad(4, 12), Radius: 4,
 				NoShrink: true, NoWrap: true,
-				Hover:    &Style{Background: style.Palette.SurfaceHover},
-				Pressed:  &Style{Background: style.Palette.SurfacePressed},
-				Checked:  &Style{Background: style.Palette.Background, Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)}},
+				Hover:   &Style{Background: style.Palette.SurfaceHover},
+				Pressed: &Style{Background: style.Palette.SurfacePressed},
+				// The segment chosen stands out of the track: the window's
+				// background in the light, a lighter gray in the dark.
+				Checked: &Style{Background: style.LightDark(style.Palette.Background, style.Palette.SurfacePressed),
+					Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)}},
 				Disabled: &Style{Opacity: style.Frac(0.45)},
 			},
 		}

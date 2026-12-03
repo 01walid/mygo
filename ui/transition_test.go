@@ -460,9 +460,15 @@ func TestPopoverExitsBeforeItsLayerGoes(t *testing.T) {
 	}
 }
 
+// colors is a transition of colors.
+var colors = &Transition{Animation: linear.Animation, Colors: true}
+
 func TestThemeChangeAnimatesColors(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("box").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background, Transition: linear})
+		Box().Label("box").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background, Transition: colors})
+		// A transition of opacity alone takes the new colors at once.
+		Box().Label("faded").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background,
+			Transition: &Transition{Animation: linear.Animation, Opacity: true}})
 	}, 100, 100)
 	id := tt.find("box")
 	light := tt.e.theme.Resolve(tt.e.paintStyle(id).Background)
@@ -470,6 +476,9 @@ func TestThemeChangeAnimatesColors(t *testing.T) {
 	tt.Advance(64 * time.Millisecond)
 	if !tt.Animating() {
 		t.Fatal("the theme changed at once")
+	}
+	if f := tt.find("faded"); tt.e.theme.Resolve(tt.e.paintStyle(f).Background) != tt.e.theme.Resolve(style.Palette.Background) {
+		t.Error("a transition without colors animated the theme's")
 	}
 	mid := tt.e.paintStyle(id).Background
 	dark := tt.e.theme.Resolve(style.Palette.Background)

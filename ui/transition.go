@@ -1080,7 +1080,9 @@ func (e *engine) themeTransition(old *Theme) {
 		}
 		st := e.style(id)
 		tr := transitionOf(st)
-		if tr == nil || !st.hasTokens() {
+		// Only what the transition animates moves: one of opacity and
+		// pose alone, as a popover's, takes the new colors at once.
+		if tr == nil || !tr.Colors && !tr.Shadow || !st.hasTokens() {
 			continue
 		}
 		// What it showed, in the theme it showed it in.
@@ -1089,7 +1091,7 @@ func (e *engine) themeTransition(old *Theme) {
 		from.BorderColor = old.Resolve(from.BorderColor)
 		from.TextColor = old.Resolve(from.TextColor)
 		from.Shadow.Color = old.Resolve(from.Shadow.Color)
-		e.animate(id, &from, st, &Transition{Animation: tr.Animation, Colors: true, Shadow: true})
+		e.animate(id, &from, st, &Transition{Animation: tr.Animation, Colors: tr.Colors, Shadow: tr.Shadow})
 	}
 }
 
