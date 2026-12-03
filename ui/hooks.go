@@ -309,23 +309,18 @@ func ShapeText(s string, st Style, width float32) *text.Layout {
 type ScrollEvent struct {
 	// X and Y are where the pointer is, in the element's box.
 	X, Y float32
-	// DX and DY are how far it scrolls, as the platform tells it: in DIPs
-	// for Precise devices (touchpads), and in lines or notches the
-	// platform's DIPs apart otherwise (40 a line on macOS). Momentum marks
-	// the scrolling a touchpad keeps on with after the fingers left it.
+	// DX and DY are how far it scrolls, in DIPs: a touchpad's moves, which
+	// are Precise, or a wheel's lines or notches, as far apart as the
+	// platform makes them (40 DIPs a line on macOS). Momentum marks the
+	// scrolling a touchpad keeps on with after the fingers left it.
 	DX, DY            float32
 	Precise, Momentum bool
 	Mods              Modifiers
 }
 
 // Distance returns how far the scroll goes in DIPs, as scroll containers
-// move: a line or notch of a device that is not Precise is 40 DIPs.
-func (ev ScrollEvent) Distance() (dx, dy float32) {
-	if ev.Precise {
-		return ev.DX, ev.DY
-	}
-	return ev.DX * 40, ev.DY * 40
-}
+// move: DX and DY.
+func (ev ScrollEvent) Distance() (dx, dy float32) { return ev.DX, ev.DY }
 
 // OnScroll runs fn as the wheel or a touchpad scrolls over the element or
 // what is inside it, before the scroll containers around it: fn reports

@@ -740,10 +740,6 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 // scroll scrolls the innermost scroll container under p that can scroll
 // that way.
 func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
-	if !precise {
-		dx *= 40
-		dy *= 40
-	}
 	// Handlers hear the wheel as it turned; Shift turns it sideways for
 	// the scroll containers, which move only for what handlers leave.
 	hdx, hdy := dx, dy
@@ -774,6 +770,12 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) {
 			}
 			if !sy {
 				dy = 0
+			}
+			if !precise && !e.reduceMotion {
+				// A wheel's notches glide, as browsers scroll them; a
+				// touchpad's small moves already follow the fingers.
+				e.wheelScroll(id, dx, dy)
+				return
 			}
 			e.scrollBy(id, dx, dy)
 			e.rehover()
