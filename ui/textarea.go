@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // textAreaStyle is the look of a TextArea: a text input's, with room for
 // a few lines.
 var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
@@ -35,8 +37,19 @@ func TextAreaBuffer(buf *TextBuffer) *TextAreaElement {
 	if buf == nil {
 		panic("ui: TextAreaBuffer of a nil TextBuffer")
 	}
+	t := TextAreaBufferBase(buf)
+	t.baseStyle(textAreaStyle)
+	return t
+}
+
+// TextAreaBufferBase is TextAreaBase editing buf: a text area without a
+// look, for a long text the app keeps in a TextBuffer.
+func TextAreaBufferBase(buf *TextBuffer) *TextAreaElement {
+	if buf == nil {
+		panic("ui: TextAreaBufferBase of a nil TextBuffer")
+	}
 	c := here()
-	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, nil, buf, true)
 	editMenu(el, ed)
 	return &TextAreaElement{Element: el, ed: ed}

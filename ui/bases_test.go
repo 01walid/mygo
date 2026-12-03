@@ -490,3 +490,60 @@ func TestMenuBaseSubmenu(t *testing.T) {
 	}
 	wantFocus(t, tt, "File")
 }
+
+// TestSelectBaseOpen: the caller's signal opens and closes the options,
+// and the select sets it as they open and close.
+func TestSelectBaseOpen(t *testing.T) {
+	size, open := NewSignal(2), NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+			sel := SelectBaseOpen(size, open)
+			sel.Trigger.Label("Size").Children(func() { Text("Size") })
+			sel.Popup(func(panel Element) {
+				for i, v := range []string{"Small", "Medium", "Large"} {
+					sel.Item(i + 1).Label(v).Children(func() { Text(v) })
+				}
+			})
+		})
+	}, 400, 400)
+	shows := func() bool { _, ok := tt.Find("Large"); return ok }
+	open.Set(true)
+	tt.Frame()
+	if !shows() {
+		t.Fatal("open set: no options")
+	}
+	open.Set(false)
+	tt.Frame()
+	if shows() {
+		t.Fatal("open cleared: the options show")
+	}
+	tt.Click("Size")
+	if !open.Peek() || !shows() {
+		t.Fatalf("a click on the trigger: open %v", open.Peek())
+	}
+	tt.Click("Large")
+	if open.Peek() || size.Peek() != 3 {
+		t.Errorf("chosen: open %v, size %d", open.Peek(), size.Peek())
+	}
+}
+
+// TestTextBufferBases edit their buffers without a text input's look.
+func TestTextBufferBases(t *testing.T) {
+	one, many := NewTextBuffer("a"), NewTextBuffer("b")
+	tt := NewTester(func() {
+		Column().Style(Style{Align: style.Start}).Children(func() {
+			TextInputBufferBase(one).Label("one")
+			TextAreaBufferBase(many).Label("many")
+		})
+	}, 400, 400)
+	for label, buf := range map[string]*TextBuffer{"one": one, "many": many} {
+		tt.Focus(label)
+		tt.Type("x")
+		if got := buf.String(); len(got) != 2 {
+			t.Errorf("%s: buffer %q", label, got)
+		}
+		if st := tt.e.style(tt.find(label)); st.BorderWidth != 0 || st.MinHeight != 0 {
+			t.Errorf("%s has a look: border %v, min height %v", label, st.BorderWidth, st.MinHeight)
+		}
+	}
+}

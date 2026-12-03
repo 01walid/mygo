@@ -96,8 +96,19 @@ func TextInputBuffer(buf *TextBuffer) *TextInputElement {
 	if buf == nil {
 		panic("ui: TextInputBuffer of a nil TextBuffer")
 	}
+	t := TextInputBufferBase(buf)
+	t.baseStyle(inputStyle)
+	return t
+}
+
+// TextInputBufferBase is TextInputBase editing buf: a one-line text field
+// without a look, for a text the app keeps in a TextBuffer.
+func TextInputBufferBase(buf *TextBuffer) *TextInputElement {
+	if buf == nil {
+		panic("ui: TextInputBufferBase of a nil TextBuffer")
+	}
 	c := here()
-	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, nil, buf, false)
 	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}
