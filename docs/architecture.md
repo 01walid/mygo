@@ -4303,8 +4303,8 @@ closed window is retained.
     of sigma half the blur, as CSS has it, padded by three sigmas and
     capped at 64 pixels. Cached with the glyphs, under a key with the
     sigma, and drawn as a mask glyph at the offset, all of a text's
-    before its strokes and glyphs. `NewTextShadow`, which
-    `Element.TextShadow` and a `Span`'s `Shadow` take, links it: a
+    before its strokes and glyphs. `NewTextShadow`, which a `Span`'s
+    `Shadow` takes, links it: a
     `TextShadow` has no fields to set otherwise, so a shadow that paints
     is one that linked it.
   - *Tabs.* `Style.TabSize` sets tab stops every that many spaces of the

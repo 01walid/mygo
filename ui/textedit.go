@@ -1,45 +1,56 @@
 package ui
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
-	"github.com/egoist/mygo/style"
 )
 
-// textEdit is the editing of a TextInput or a TextArea: their text, kept a
-// paragraph at a time, the caret and the selection, what an input method
-// composes, the history of edits, and how keys, the pointer and input
-// methods change them. A TextInput is one paragraph that never wraps and
-// scrolls sideways; a TextArea wraps its paragraphs at its width and
-// scrolls up and down.
+// textEdit is the editing of a TextInput or a TextArea, of a string or of
+// a TextBuffer: their text, in a rope, laid out a paragraph at a time, the
+// caret and the selection, what an input method composes, the history of
+// edits, and how keys, the pointer, the menus and input methods change
+// them. A TextInput is one paragraph that never wraps and scrolls
+// sideways; a TextArea wraps its paragraphs at its width and scrolls up
+// and down.
 //
 // A paragraph keeps its layout until an edit changes its text, or a new
 // width or font its lines: a key typed shapes the paragraph it is typed in
-// alone.
+// alone. A text area lays out the paragraphs in view and the caret's, as a
+// List does its rows: the heights of the others are estimated (rowHeights)
+// until they show, and the view keeps its place by the paragraph at its
+// top (top, topOff) as the heights above it are measured. Paragraphs far
+// from the view give their layouts up (maxLaid), keeping their heights.
 type textEdit struct {
-	e     *engine
-	id    nodeID
+	e  *engine
+	id nodeID
+	// value is the app's text, or buf its buffer: one of them.
 	value *Signal[string]
+	buf   *TextBuffer
 	multi bool
 	// traits are what an on-screen keyboard shows for it (keyboard.go).
 	traits platform.TextTraits
 
-	// text is the value as the editor last wrote or read it, runes its
-	// runes, and paras its paragraphs, laid out in style ts at width
-	// (inf for none).
-	text  string
-	runes []rune
+	// doc is the text. text is the value as the editor last wrote or read
+	// it, and bver the buffer's version doc is of.
+	doc  rope.Text
+	text string
+	bver uint64
+
+	// paras are the paragraphs, a line each (one for a TextInput), laid
+	// out in style ts at width (inf for none); hs their heights, measured
+	// or estimated, from lineH, the height of an empty line; laid counts
+	// those with a layout.
 	paras []editPara
+	hs    rowHeights
 	ts    text.Style
 	width float32
-	// laid tells that every paragraph has its layout at width in ts, and
-	// height is their heights' sum.
-	laid   bool
-	height float32
+	lineH float32
+	laid  int
 
 	// caret and anchor are the ends of the selection, in runes.
 	caret, anchor int
@@ -47,16 +58,22 @@ type textEdit struct {
 	goalX float32
 	goal  bool
 	// composing is the text an input method composes at the caret, with
-	// its caret composeAt runes in.
-	composing string
-	composeAt int
+	// its caret composeAt runes in, and composeSel what it selected of it,
+	// in UTF-16 units.
+	composing  string
+	composeAt  int
+	composeSel TextInputRange
 	// imeBase is the start of the paragraph input methods last read.
 	imeBase int
 
 	// scrollX and scrollY are how far the text is scrolled; viewW and
-	// viewH the size of the box it shows in, as last painted. reveal
-	// scrolls the caret into view as the input paints next.
+	// viewH the size of the box it shows in, as last painted. A text
+	// area's scrollY is kept as the paragraph at the top of the view and
+	// how far into it the view starts. reveal scrolls the caret into view
+	// as the input paints next.
 	scrollX, scrollY float32
+	top              int
+	topOff           float32
 	viewW, viewH     float32
 	reveal           bool
 
@@ -69,10 +86,10 @@ type textEdit struct {
 	hist        textHistory
 	placeholder string
 	submit      func()
+	readOnly    bool
 	// keys takes the keys first, for a widget built on the input, as the
 	// arrows and Enter of its suggestions.
-	keys     func(KeyEvent) bool
-	readOnly bool
+	keys func(KeyEvent) bool
 	// search tells assistive technology that the input is for searching
 	// (SearchField).
 	search bool
@@ -82,24 +99,44 @@ type textEdit struct {
 	// complete is what the input's suggestions complete, for assistive
 	// technology (TextInputElement.AutoComplete).
 	complete platform.AccessAutoComplete
+	// onTextKey sees the keys before the input (OnTextKey); keySeq counts
+	// them, for a TextKey to tell it is still valid.
+	onTextKey func(TextKey) bool
+	keySeq    uint64
+	keying    bool
+	// tx says an input method's composition is a step of the history
+	// still open; cl is the editor as the platform's client.
+	tx bool
+	cl *clientEditor
 }
 
-// editPara is a paragraph of a textEdit's text: its text, its first rune
-// in the whole text and how many runes it has, its layout and where it is.
+// editPara is a paragraph of a textEdit's text: its layout, with ok while
+// it is of the editor's style and width, and comp the composition it
+// shows; its boundaries; its height once measured (0 before).
 type editPara struct {
-	s     string
-	start int
-	n     int
-	l     *text.Layout
-	b     *text.Boundaries
-	y, h  float32
+	l    *text.Layout
+	b    *text.Boundaries
+	comp string
+	h    float32
+	ok   bool
 }
 
-// newTextEdit returns the editor of the element id, editing value.
-func newTextEdit(e *engine, id nodeID, value *Signal[string], multi bool) *textEdit {
-	ed := &textEdit{e: e, id: id, value: value, multi: multi, width: -1}
-	ed.setText(value.Peek())
-	ed.caret = len(ed.runes)
+// maxLaid is how many paragraphs keep their layouts: those further from
+// the view give theirs up as more are laid out, keeping their heights.
+const maxLaid = 512
+
+// newTextEdit returns the editor of the element id, editing value or buf.
+func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, multi bool) *textEdit {
+	ed := &textEdit{e: e, id: id, value: value, buf: buf, multi: multi, width: -1}
+	if buf != nil {
+		snap := buf.Snapshot()
+		ed.load(rope.TextOf(snap.root))
+		ed.bver = snap.version
+	} else {
+		ed.text = value.Peek()
+		ed.load(rope.New(ed.text))
+	}
+	ed.caret = ed.n()
 	ed.anchor = ed.caret
 	x := e.x(id)
 	x.widget = ed
@@ -108,6 +145,27 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], multi bool) *textE
 	x.onKey = ed.key
 	x.onPointer = ed.pointer
 	x.draw = ed.draw
+	e.takeCommands()
+	e.watchActive()
+	if buf != nil {
+		sig := buf.signal()
+		Effect(func() {
+			sig.Get()
+			if v := buf.Version(); v != ed.bver {
+				// The app changed the buffer: the text is its, and the
+				// history of edits goes with the text it was of.
+				snap := buf.Snapshot()
+				ed.composing = ""
+				ed.load(rope.TextOf(snap.root))
+				ed.bver = snap.version
+				ed.hist = textHistory{}
+				n := ed.n()
+				ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+				ed.changed()
+			}
+		})
+		return ed
+	}
 	Effect(func() {
 		s := value.Get()
 		x.value = s
@@ -121,50 +179,189 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], multi bool) *textE
 		ed.setText(s)
 		ed.hist.redo = ed.hist.redo[:0]
 		ed.hist.last = editOther
-		n := len(ed.runes)
+		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
 		ed.changed()
 	})
 	return ed
 }
 
-// setText makes s the editor's text, keeping the layouts of the
-// paragraphs that did not change.
+// load makes doc the text, laid out anew.
+func (ed *textEdit) load(doc rope.Text) {
+	ed.doc = doc
+	clear(ed.paras)
+	n := ed.count()
+	if cap(ed.paras) < n {
+		ed.paras = make([]editPara, n)
+	} else {
+		ed.paras = ed.paras[:n]
+	}
+	ed.laid = 0
+	ed.top, ed.topOff = 0, 0
+	ed.reindex()
+}
+
+// setText makes s the text, from the app: the paragraphs that did not
+// change keep their layouts.
 func (ed *textEdit) setText(s string) {
-	if s == ed.text && ed.paras != nil {
+	old := ed.text
+	ed.text = s
+	if ed.buf != nil {
+		ed.load(rope.New(s))
 		return
 	}
-	ed.text = s
-	ed.runes = []rune(s)
-	var parts []string
+	p := 0
+	for p < len(old) && p < len(s) && old[p] == s[p] {
+		p++
+	}
+	q := 0
+	for q < len(old)-p && q < len(s)-p && old[len(old)-1-q] == s[len(s)-1-q] {
+		q++
+	}
+	// Whole runes.
+	for p > 0 && p < len(s) && !utf8.RuneStart(s[p]) {
+		p--
+	}
+	for q > 0 && len(s)-q < len(s) && !utf8.RuneStart(s[len(s)-q]) {
+		q--
+	}
+	ed.replaceBytes(p, len(old)-q, s[p:len(s)-q])
+}
+
+// count returns how many paragraphs the text has.
+func (ed *textEdit) count() int {
+	if !ed.multi {
+		return 1
+	}
+	return ed.doc.LineCount()
+}
+
+// n returns how many runes the text has.
+func (ed *textEdit) n() int { return rope.Sum(ed.doc.Root()).Runes }
+
+// byteOf returns the byte rune i starts at.
+func (ed *textEdit) byteOf(i int) int { return rope.ByteOfRune(ed.doc.Root(), i) }
+
+// runeOfByte returns the rune starting at byte b.
+func (ed *textEdit) runeOfByte(b int) int { return rope.Prefix(ed.doc.Root(), b).Runes }
+
+// start returns the first rune of paragraph k.
+func (ed *textEdit) start(k int) int {
+	if !ed.multi || k <= 0 {
+		return 0
+	}
+	return ed.runeOfByte(ed.doc.LineStart(k))
+}
+
+// edges returns the first rune of paragraph k and the rune after its
+// last, before its newline.
+func (ed *textEdit) edges(k int) (int, int) {
+	if !ed.multi {
+		return 0, ed.n()
+	}
+	a := ed.start(k)
+	if k+1 < len(ed.paras) {
+		return a, ed.start(k+1) - 1
+	}
+	return a, ed.n()
+}
+
+// paraOf returns the paragraph holding rune i.
+func (ed *textEdit) paraOf(i int) int {
+	if !ed.multi {
+		return 0
+	}
+	return min(ed.doc.LineOf(ed.byteOf(i)), len(ed.paras)-1)
+}
+
+// paraText returns the text of paragraph k.
+func (ed *textEdit) paraText(k int) string {
+	if !ed.multi {
+		return ed.doc.String()
+	}
+	return ed.doc.Line(k)
+}
+
+// slice returns the runes from a to b.
+func (ed *textEdit) slice(a, b int) string {
+	return ed.doc.Slice(ed.byteOf(a), ed.byteOf(b))
+}
+
+// runeBefore returns the rune before rune i.
+func (ed *textEdit) runeBefore(i int) rune {
+	r, _ := ed.doc.RuneBefore(ed.byteOf(i))
+	return r
+}
+
+// whole returns the text as a string.
+func (ed *textEdit) whole() string {
+	if ed.buf == nil {
+		return ed.text
+	}
+	return ed.doc.String()
+}
+
+// replace puts s in place of the runes from a to b.
+func (ed *textEdit) replace(a, b int, s string) {
+	ed.replaceBytes(ed.byteOf(a), ed.byteOf(b), s)
+}
+
+// replaceBytes puts s in place of the bytes from a to b, laying out anew
+// the paragraphs it changes.
+func (ed *textEdit) replaceBytes(a, b int, s string) {
+	k0, k1 := 0, 0
 	if ed.multi {
-		parts = strings.Split(s, "\n")
-	} else {
-		parts = []string{s}
+		k0, k1 = ed.doc.LineOf(a), ed.doc.LineOf(b)
 	}
-	old := ed.paras
-	paras := make([]editPara, len(parts))
-	i := 0
-	for i < len(parts) && i < len(old) && old[i].s == parts[i] {
-		paras[i] = old[i]
-		i++
+	ed.doc = ed.doc.Replace(a, b, s)
+	n := 1
+	if ed.multi {
+		n += strings.Count(s, "\n")
 	}
-	j := 0
-	for j < len(parts)-i && j < len(old)-i && old[len(old)-1-j].s == parts[len(parts)-1-j] {
-		paras[len(parts)-1-j] = old[len(old)-1-j]
-		j++
+	ed.splice(k0, k1+1, n)
+}
+
+// splice puts n paragraphs not laid out in place of paragraphs from to
+// to. Paragraphs replaced one for one keep their heights until they are
+// laid out again, so that the view stays where it is.
+func (ed *textEdit) splice(from, to, n int) {
+	from, to = max(0, min(from, len(ed.paras))), max(0, min(to, len(ed.paras)))
+	old := ed.paras[from:to]
+	for _, pa := range old {
+		if pa.l != nil {
+			ed.laid--
+		}
 	}
-	for k := i; k < len(parts)-j; k++ {
-		paras[k] = editPara{s: parts[k]}
+	same := to-from == n
+	fresh := make([]editPara, n)
+	if same {
+		for k := range fresh {
+			fresh[k].h = old[k].h
+		}
 	}
-	start := 0
-	for k := range paras {
-		paras[k].start = start
-		paras[k].n = utf8.RuneCountInString(paras[k].s)
-		start += paras[k].n + 1
+	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	if !same {
+		ed.reindex()
 	}
-	ed.paras = paras
-	ed.laid = false
+	switch {
+	case ed.top >= to:
+		ed.top += n - (to - from)
+	case ed.top > from:
+		ed.top, ed.topOff = from, 0
+	}
+	ed.top = max(0, min(ed.top, len(ed.paras)-1))
+}
+
+// reindex makes the heights those the paragraphs measured.
+func (ed *textEdit) reindex() {
+	ed.hs.clear()
+	ed.hs.resize(len(ed.paras))
+	ed.hs.def = float64(max(ed.lineH, 1))
+	for k := range ed.paras {
+		if h := ed.paras[k].h; h > 0 {
+			ed.hs.set(k, h)
+		}
+	}
 }
 
 // params returns the parameters of a paragraph's layout.
@@ -178,54 +375,23 @@ func (ed *textEdit) params(s string) text.Params {
 	return p
 }
 
-// layout lays the paragraphs out at width, in the style the element's
-// text has, those that changed alone.
-func (ed *textEdit) layout(width float32) {
+// setWidth lays the paragraphs out at width from now on, in the style the
+// element's text has: a new one of either lays them out anew.
+func (ed *textEdit) setWidth(width float32) {
 	if !ed.multi {
 		width = inf
 	}
 	ts := ed.e.textStyleOf(ed.id).ts
-	if ts != ed.ts || width != ed.width {
-		ed.ts, ed.width, ed.laid = ts, width, false
-	}
-	if ed.laid {
+	if ts == ed.ts && width == ed.width {
 		return
 	}
-	cp := -1
-	if ed.composing != "" {
-		cp = ed.paraOf(ed.caret)
-	}
-	var y float32
+	ed.ts, ed.width = ts, width
+	_, _, lh := ed.e.text.Metrics(ts)
+	ed.lineH = lh
 	for k := range ed.paras {
-		pa := &ed.paras[k]
-		s := pa.s
-		if k == cp {
-			at := runeOffset(s, ed.caret-pa.start)
-			s = s[:at] + ed.composing + s[at:]
-		}
-		if ed.password {
-			// A bullet a rune: the caret's places are the text's.
-			s = strings.Repeat("•", utf8.RuneCountInString(s))
-		}
-		p := ed.params(s)
-		if pa.l == nil || pa.l.Params != p {
-			if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style {
-				// The same text in the same font: only its lines break
-				// again.
-				pa.l = ed.e.text.LayoutFrom(pa.l, p)
-			} else {
-				pa.l = ed.e.text.Layout(p)
-			}
-			ed.e.stats.Shaped++
-		}
-		pa.y, pa.h = y, pa.l.Height
-		if len(pa.l.Lines) == 0 {
-			_, _, pa.h = ed.e.text.Metrics(ts)
-		}
-		y += pa.h
+		ed.paras[k].ok, ed.paras[k].h = false, 0
 	}
-	ed.height = y
-	ed.laid = true
+	ed.reindex()
 }
 
 // relayout lays the paragraphs out at the width they were last laid out
@@ -235,11 +401,84 @@ func (ed *textEdit) relayout() {
 	if w < 0 {
 		w = inf
 	}
-	ed.layout(w)
+	ed.setWidth(w)
+}
+
+// layoutOf returns the layout of paragraph k, made if it has none at the
+// editor's width and style, with what an input method composes at the
+// caret.
+func (ed *textEdit) layoutOf(k int) *text.Layout {
+	pa := &ed.paras[k]
+	comp := ""
+	if ed.composing != "" && k == ed.paraOf(ed.caret) {
+		comp = ed.composing
+	}
+	if pa.l != nil && pa.ok && pa.comp == comp {
+		return pa.l
+	}
+	s := ed.paraText(k)
+	if comp != "" {
+		at := runeOffset(s, ed.caret-ed.start(k))
+		s = s[:at] + comp + s[at:]
+	}
+	if ed.password {
+		// A bullet a rune: the caret's places are the text's.
+		s = strings.Repeat("•", utf8.RuneCountInString(s))
+	}
+	p := ed.params(s)
+	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style {
+		// The same text in the same font: only its lines break again.
+		pa.l = ed.e.text.LayoutFrom(pa.l, p)
+	} else {
+		if pa.l == nil {
+			ed.laid++
+		}
+		pa.l = ed.e.text.Layout(p)
+	}
+	ed.e.stats.Shaped++
+	pa.ok, pa.comp = true, comp
+	h := pa.l.Height
+	if len(pa.l.Lines) == 0 {
+		h = ed.lineH
+	}
+	pa.h = h
+	ed.hs.set(k, h)
+	return pa.l
+}
+
+// paraTop returns how far below the top of the text paragraph k starts.
+func (ed *textEdit) paraTop(k int) float32 { return float32(ed.hs.top(k, 0)) }
+
+// height returns the height of the text, of the paragraphs measured and
+// estimated.
+func (ed *textEdit) height() float32 { return ed.paraTop(len(ed.paras)) }
+
+// paraAt returns the paragraph at y in the text.
+func (ed *textEdit) paraAt(y float32) int {
+	return max(0, min(ed.hs.rowAt(float64(y), 0), len(ed.paras)-1))
+}
+
+// forget lets the layouts of paragraphs away from from to to go, once
+// more than maxLaid are kept.
+func (ed *textEdit) forget(from, to int) {
+	if ed.laid <= maxLaid {
+		return
+	}
+	keep := ed.paraOf(ed.caret)
+	for k := range ed.paras {
+		if k >= from-maxLaid/4 && k <= to+maxLaid/4 || k == keep {
+			continue
+		}
+		if pa := &ed.paras[k]; pa.l != nil {
+			pa.l, pa.b, pa.ok = nil, nil, false
+			ed.laid--
+		}
+	}
 }
 
 // measureContent sizes the text: a line, or the paragraphs wrapped at
-// maxW.
+// maxW, as many as it takes to reach maxH or the element's MaxHeight,
+// past which it scrolls.
 func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	ts := ed.e.textStyleOf(ed.id).ts
 	_, _, lh := ed.e.text.Metrics(ts)
@@ -251,8 +490,22 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		// Unwrapped: a line a paragraph, which takes no shaping.
 		return 0, lh * float32(len(ed.paras))
 	}
-	ed.layout(caretRoom(maxW))
-	return 0, max(ed.height, lh)
+	ed.setWidth(caretRoom(maxW))
+	limit := maxH
+	st := ed.e.style(ed.id)
+	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
+		_, t, _, b := st.edges()
+		limit = min(limit, mh-t-b)
+	}
+	var y float32
+	for k := range ed.paras {
+		if y > limit {
+			break
+		}
+		ed.layoutOf(k)
+		y += ed.paras[k].h
+	}
+	return 0, max(ed.height(), lh)
 }
 
 // caretRoom returns the width paragraphs wrap at in a box w wide: the
@@ -275,17 +528,11 @@ func runeOffset(s string, i int) int {
 	return len(s)
 }
 
-// paraOf returns the paragraph holding rune i.
-func (ed *textEdit) paraOf(i int) int {
-	k := sort.Search(len(ed.paras), func(k int) bool { return ed.paras[k].start > i }) - 1
-	return max(k, 0)
-}
-
 // display returns where rune i of paragraph k is in its layout, which
 // holds the composition.
 func (ed *textEdit) display(k, i int) int {
-	local := i - ed.paras[k].start
-	if ed.composing != "" && k == ed.paraOf(ed.caret) && local > ed.caret-ed.paras[k].start {
+	local := i - ed.start(k)
+	if ed.composing != "" && k == ed.paraOf(ed.caret) && i > ed.caret {
 		local += utf8.RuneCountInString(ed.composing)
 	}
 	return local
@@ -295,36 +542,33 @@ func (ed *textEdit) display(k, i int) int {
 // the top of its line and the line's height.
 func (ed *textEdit) caretXY(i int) (x, y, h float32) {
 	k := ed.paraOf(i)
-	pa := &ed.paras[k]
+	l := ed.layoutOf(k)
 	local := ed.display(k, i)
 	if ed.composing != "" && i == ed.caret {
 		local += ed.composeAt
 	}
-	x, y, h = pa.l.Caret(local)
+	x, y, h = l.Caret(local)
 	if h == 0 {
-		h = pa.h
+		h = ed.paras[k].h
 	}
-	return x, pa.y + y, h
+	return x, ed.paraTop(k) + y, h
 }
 
 // indexAt returns the rune closest to (x, y) in the text.
 func (ed *textEdit) indexAt(x, y float32) int {
-	if len(ed.paras) == 0 {
-		return 0
-	}
-	k := sort.Search(len(ed.paras), func(k int) bool { return ed.paras[k].y > y }) - 1
-	k = max(k, 0)
-	pa := &ed.paras[k]
-	local := pa.l.IndexAt(x, y-pa.y)
+	k := ed.paraAt(y)
+	l := ed.layoutOf(k)
+	a, b := ed.edges(k)
+	local := l.IndexAt(x, y-ed.paraTop(k))
 	if ed.composing != "" && k == ed.paraOf(ed.caret) {
-		at := ed.caret - pa.start
+		at := ed.caret - a
 		if n := utf8.RuneCountInString(ed.composing); local > at+n {
 			local -= n
 		} else if local > at {
 			local = at
 		}
 	}
-	return pa.start + max(0, min(local, pa.n))
+	return a + max(0, min(local, b-a))
 }
 
 // bounds returns the grapheme and word boundaries of paragraph k.
@@ -332,27 +576,27 @@ func (ed *textEdit) bounds(k int) *text.Boundaries {
 	pa := &ed.paras[k]
 	if pa.b == nil {
 		pa.b = &text.Boundaries{}
-		pa.b.Reset([]rune(pa.s))
+		pa.b.Reset([]rune(ed.paraText(k)))
 	}
 	return pa.b
 }
 
 func (ed *textEdit) prevGrapheme(i int) int {
 	k := ed.paraOf(i)
-	pa := &ed.paras[k]
-	if i <= pa.start {
+	a, _ := ed.edges(k)
+	if i <= a {
 		return max(i-1, 0)
 	}
-	return pa.start + ed.bounds(k).PrevGrapheme(i-pa.start)
+	return a + ed.bounds(k).PrevGrapheme(i-a)
 }
 
 func (ed *textEdit) nextGrapheme(i int) int {
 	k := ed.paraOf(i)
-	pa := &ed.paras[k]
-	if i >= pa.start+pa.n {
-		return min(i+1, len(ed.runes))
+	a, b := ed.edges(k)
+	if i >= b {
+		return min(i+1, ed.n())
 	}
-	return pa.start + ed.bounds(k).NextGrapheme(i-pa.start)
+	return a + ed.bounds(k).NextGrapheme(i-a)
 }
 
 func (ed *textEdit) prevWord(i int) int {
@@ -363,12 +607,12 @@ func (ed *textEdit) prevWord(i int) int {
 		return s
 	}
 	k := ed.paraOf(i)
-	if i <= ed.paras[k].start && k > 0 {
+	if a, _ := ed.edges(k); i <= a && k > 0 {
 		k--
-		i = ed.paras[k].start + ed.paras[k].n
+		_, i = ed.edges(k)
 	}
-	pa := &ed.paras[k]
-	return pa.start + ed.bounds(k).PrevWord(i-pa.start)
+	a, _ := ed.edges(k)
+	return a + ed.bounds(k).PrevWord(i-a)
 }
 
 func (ed *textEdit) nextWord(i int) int {
@@ -377,32 +621,36 @@ func (ed *textEdit) nextWord(i int) int {
 		return e
 	}
 	k := ed.paraOf(i)
-	if i >= ed.paras[k].start+ed.paras[k].n && k < len(ed.paras)-1 {
+	if _, b := ed.edges(k); i >= b && k < len(ed.paras)-1 {
 		k++
-		i = ed.paras[k].start
+		i, _ = ed.edges(k)
 	}
-	pa := &ed.paras[k]
-	return pa.start + ed.bounds(k).NextWord(i-pa.start)
+	a, _ := ed.edges(k)
+	return a + ed.bounds(k).NextWord(i-a)
 }
 
 // lineEdges returns the start and end of the line the caret before rune
 // i is on, as it wraps.
 func (ed *textEdit) lineEdges(i int) (int, int) {
 	k := ed.paraOf(i)
-	pa := &ed.paras[k]
-	if pa.l == nil || ed.composing != "" {
-		return pa.start, pa.start + pa.n
+	a, b := ed.edges(k)
+	if ed.composing != "" {
+		return a, b
 	}
-	line := &pa.l.Lines[pa.l.LineAt(i-pa.start)]
+	l := ed.layoutOf(k)
+	if len(l.Lines) == 0 {
+		return a, b
+	}
+	line := &l.Lines[l.LineAt(i-a)]
 	end := line.End
-	if end < pa.n && end > line.Start {
+	if end < b-a && end > line.Start && end <= len(l.Runes) {
 		// Before the space a wrapped line ends with, not after it, which
 		// would put the caret on the next line.
-		if r := []rune(pa.s)[end-1]; r == ' ' || r == '\t' {
+		if r := l.Runes[end-1]; r == ' ' || r == '\t' {
 			end--
 		}
 	}
-	return pa.start + line.Start, pa.start + end
+	return a + line.Start, a + end
 }
 
 // unitAt returns what a press at rune i selects by unit: the place, the
@@ -414,38 +662,20 @@ func (ed *textEdit) unitAt(i, unit int) (int, int) {
 	switch unit {
 	case 2:
 		k := ed.paraOf(i)
-		pa := &ed.paras[k]
-		if pa.n == 0 {
+		a, b := ed.edges(k)
+		if a == b {
 			return i, i
 		}
-		a, b := ed.bounds(k).WordAt(min(i-pa.start, pa.n-1))
-		return pa.start + a, pa.start + b
+		wa, wb := ed.bounds(k).WordAt(min(i-a, b-a-1))
+		return a + wa, a + wb
 	case 3:
-		pa := &ed.paras[ed.paraOf(i)]
-		end := pa.start + pa.n
-		if end < len(ed.runes) {
-			end++ // its newline
+		a, b := ed.edges(ed.paraOf(i))
+		if b < ed.n() {
+			b++ // its newline
 		}
-		return pa.start, end
+		return a, b
 	}
 	return i, i
-}
-
-// accessEdit does what assistive technology asks of the text: select a
-// range of runes, replace it all, or type at the selection.
-func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
-	switch ev.Action {
-	case platform.AccessSelectText:
-		n := len(ed.runes)
-		ed.anchor, ed.caret = max(0, min(ev.From, n)), max(0, min(ev.To, n))
-		ed.composing = ""
-		ed.moved()
-	case platform.AccessSetValue:
-		ed.anchor, ed.caret = 0, len(ed.runes)
-		ed.insert(ev.Text, false, 0, 0)
-	case platform.AccessInsertText:
-		ed.insert(ev.Text, false, 0, 0)
-	}
 }
 
 func (ed *textEdit) sel() (int, int) {
@@ -455,13 +685,13 @@ func (ed *textEdit) sel() (int, int) {
 // changed repaints the input, lays it out again when it is a text area,
 // and tells the input method, once the frame is made.
 func (ed *textEdit) changed() {
-	ed.laid = false
 	ed.reveal = true
 	bits := dirtyPaint | dirtyAccess
 	if ed.multi {
 		bits |= dirtyLayout
 	}
 	ed.e.mark(ed.id, bits)
+	ed.e.restartBlink(ed.id)
 }
 
 // moved repaints the input after the caret moved.
@@ -469,100 +699,7 @@ func (ed *textEdit) moved() {
 	ed.reveal = true
 	ed.hist.last = editOther
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
-}
-
-// editKind is what an edit did, which the history joins runs of.
-type editKind uint8
-
-const (
-	editOther editKind = iota
-	editTyping
-	editDeleting
-)
-
-// textHistory is the edits a text input can take back.
-type textHistory struct {
-	undo, redo []textSnapshot
-	// last is the kind of the last edit, at the caret after it: typing
-	// on from there joins it.
-	last editKind
-	at   int
-}
-
-type textSnapshot struct {
-	text          string
-	caret, anchor int
-}
-
-// maxUndo is how many edits a text input can take back.
-const maxUndo = 200
-
-// edit puts s in place of the runes from a to b, as an edit of kind k.
-func (ed *textEdit) edit(a, b int, s string, k editKind) {
-	if ed.readOnly {
-		return
-	}
-	n := len(ed.runes)
-	a, b = max(0, min(a, n)), max(0, min(b, n))
-	if a > b {
-		a, b = b, a
-	}
-	if a == b && s == "" {
-		return
-	}
-	h := &ed.hist
-	if k == editOther || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
-		h.undo = append(h.undo, textSnapshot{ed.text, ed.caret, ed.anchor})
-		if len(h.undo) > maxUndo {
-			h.undo = h.undo[1:]
-		}
-	}
-	h.redo = h.redo[:0]
-	ab, bb := runeOffset(ed.text, a), runeOffset(ed.text, b)
-	ed.write(ed.text[:ab]+s+ed.text[bb:], a+utf8.RuneCountInString(s))
-	h.last, h.at = k, ed.caret
-}
-
-// replaceAll makes s the whole text, as an edit the user can undo, with
-// the caret at its end: a suggestion chosen, a field cleared.
-func (ed *textEdit) replaceAll(s string) {
-	if ed.composing != "" {
-		ed.composing = ""
-		ed.changed()
-	}
-	if s == ed.text {
-		ed.caret, ed.anchor = len(ed.runes), len(ed.runes)
-		ed.moved()
-		return
-	}
-	ed.edit(0, len(ed.runes), s, editOther)
-}
-
-// write makes s the text, with the caret at caret, and sets the value.
-func (ed *textEdit) write(s string, caret int) {
-	ed.goal = false
-	ed.setText(s)
-	ed.caret, ed.anchor = caret, caret
-	ed.value.Set(s)
-	ed.changed()
-}
-
-// takeBack undoes the last edit, or redoes the last undone.
-func (ed *textEdit) takeBack(redo bool) {
-	from, to := &ed.hist.undo, &ed.hist.redo
-	if redo {
-		from, to = to, from
-	}
-	if len(*from) == 0 || ed.readOnly {
-		return
-	}
-	s := (*from)[len(*from)-1]
-	*from = (*from)[:len(*from)-1]
-	*to = append(*to, textSnapshot{ed.text, ed.caret, ed.anchor})
-	ed.composing = ""
-	ed.write(s.text, s.caret)
-	ed.anchor = s.anchor
-	ed.hist.last = editOther
+	ed.e.restartBlink(ed.id)
 }
 
 // clean returns s as the input takes it: one line in a TextInput, and
@@ -575,368 +712,4 @@ func (ed *textEdit) clean(s string) string {
 		s = strings.ReplaceAll(s, "\n", " ")
 	}
 	return s
-}
-
-// The textEditor methods: what input methods type and compose.
-
-func (ed *textEdit) insert(s string, replace bool, from, to int) {
-	ed.composing = ""
-	replace = replace && !ed.password // it told the input method no text
-	a, b := ed.sel()
-	if replace {
-		a, b = ed.imeBase+from, ed.imeBase+to
-	}
-	k := editOther
-	if !replace && a == b && utf8.RuneCountInString(s) == 1 {
-		k = editTyping
-	}
-	if s == "" && a == b {
-		// A composition taken back: the text is as it was.
-		ed.changed()
-		return
-	}
-	ed.edit(a, b, ed.clean(s), k)
-}
-
-func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
-	if ed.readOnly {
-		return
-	}
-	if replace && !ed.password {
-		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
-	} else if a, b := ed.sel(); a != b {
-		ed.edit(a, b, "", editOther)
-	}
-	ed.composing = ed.clean(s)
-	ed.composeAt = max(0, min(caret, utf8.RuneCountInString(ed.composing)))
-	ed.changed()
-}
-
-func (ed *textEdit) blur() {
-	if ed.composing != "" {
-		ed.composing = ""
-		ed.changed()
-	}
-}
-
-func (ed *textEdit) inputState() platform.TextInputState {
-	r := ed.e.absRect(ed.id)
-	l, t, _, _ := ed.e.style(ed.id).edges()
-	ed.relayout()
-	cx, cy, ch := ed.caretXY(ed.caret)
-	k := ed.paraOf(ed.caret)
-	pa := &ed.paras[k]
-	ed.imeBase = pa.start
-	a, b := ed.sel()
-	st := platform.TextInputState{
-		Active: true,
-		Caret:  rectF(Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch}),
-		Text:   pa.s,
-		Start:  max(0, min(a-pa.start, pa.n)),
-		End:    max(0, min(b-pa.start, pa.n)),
-		Traits: ed.textTraits(),
-	}
-	if ed.password {
-		// Input methods read none of a password, as the system's secure
-		// fields tell them nothing.
-		st.Text, st.Start, st.End = "", 0, 0
-	}
-	return st
-}
-
-// describe tells assistive technology what the editor is beyond its
-// role: a password, whose text it does not read, read only, or
-// completed by suggestions.
-func (ed *textEdit) describe(n *platform.AccessNode) {
-	if ed.password {
-		n.States |= platform.AccessPassword
-		n.Value = ""
-	}
-	if ed.readOnly {
-		n.States |= platform.AccessReadOnly
-	}
-	if ed.multi {
-		n.States |= platform.AccessMultiline
-	}
-	if ed.search {
-		n.States |= platform.AccessSearch
-	}
-	n.Placeholder = ed.placeholder
-	n.AutoComplete = ed.complete
-}
-
-// key handles a key pressed while the input has the focus.
-func (ed *textEdit) key(k KeyEvent) bool {
-	if ed.keys != nil && ed.keys(k) {
-		return true
-	}
-	mac := platform.MacKeys
-	shift := k.Mods&Shift != 0
-	mods := k.Mods &^ Shift
-	word := Ctrl
-	if mac {
-		word = Alt
-	}
-	n := len(ed.runes)
-	a, b := ed.sel()
-	vertical := false
-	move := func(to int) {
-		ed.caret = max(0, min(to, n))
-		if !shift {
-			ed.anchor = ed.caret
-		}
-		ed.goal = ed.goal && vertical
-		ed.moved()
-	}
-	ed.relayout()
-	switch {
-	case k.Key == KeyLeft && mods == 0:
-		if a != b && !shift {
-			move(a)
-		} else {
-			move(ed.prevGrapheme(ed.caret))
-		}
-	case k.Key == KeyRight && mods == 0:
-		if a != b && !shift {
-			move(b)
-		} else {
-			move(ed.nextGrapheme(ed.caret))
-		}
-	case k.Key == KeyLeft && mods == word:
-		move(ed.prevWord(ed.caret))
-	case k.Key == KeyRight && mods == word:
-		move(ed.nextWord(ed.caret))
-	case k.Key == KeyHome && mods == 0, mac && k.Key == KeyLeft && mods == Super:
-		s, _ := ed.lineEdges(ed.caret)
-		move(s)
-	case k.Key == KeyEnd && mods == 0, mac && k.Key == KeyRight && mods == Super:
-		_, e := ed.lineEdges(ed.caret)
-		move(e)
-	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:
-		move(0)
-	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
-		move(n)
-	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown || k.Key == KeyPageUp || k.Key == KeyPageDown):
-		vertical = true
-		move(ed.vertical(k.Key))
-	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
-		if a == b {
-			switch mods {
-			case 0:
-				// A mark after a letter goes alone, as an accent typed
-				// apart, or a vowel of Thai; the rest a grapheme at a time.
-				if a > 0 && text.IsCombiningMark(ed.runes[a-1]) {
-					a--
-				} else {
-					a = ed.prevGrapheme(a)
-				}
-			case word:
-				a = ed.prevWord(a)
-			default:
-				a, _ = ed.lineEdges(a)
-				if a == b {
-					a = max(a-1, 0)
-				}
-			}
-		}
-		ed.edit(a, b, "", editDeleting)
-	case k.Key == KeyDelete && (mods == 0 || mods == word):
-		if a == b {
-			if mods == 0 {
-				b = ed.nextGrapheme(b)
-			} else {
-				b = ed.nextWord(b)
-			}
-		}
-		ed.edit(a, b, "", editDeleting)
-	case k.Key == KeyA && k.Mods == Cmd:
-		ed.anchor, ed.caret = 0, n
-		ed.moved()
-	case (k.Key == KeyC || k.Key == KeyX) && k.Mods == Cmd:
-		if a != b && !ed.password {
-			if cb := ed.e.host.clipboard(); cb != nil {
-				cb.WriteText(string(ed.runes[a:b]))
-			}
-			if k.Key == KeyX {
-				ed.edit(a, b, "", editOther)
-			}
-		}
-	case k.Key == KeyV && k.Mods == Cmd:
-		if cb := ed.e.host.clipboard(); cb != nil {
-			if s := cb.ReadText(); s != "" {
-				ed.edit(a, b, ed.clean(s), editOther)
-			}
-		}
-	case k.Key == KeyZ && mods == Cmd:
-		ed.takeBack(shift)
-	case !mac && k.Key == KeyY && k.Mods == Ctrl:
-		ed.takeBack(true)
-	case k.Key == KeyEnter && (mods == 0 && !ed.multi || mods == Cmd && ed.multi):
-		if ed.submit == nil {
-			return false
-		}
-		ed.submit()
-	case k.Key == KeyEnter && mods == 0 && ed.multi:
-		ed.edit(a, b, "\n", editOther)
-	default:
-		return false
-	}
-	return true
-}
-
-// vertical returns where Up, Down, Page Up or Page Down move the caret
-// to, keeping its x.
-func (ed *textEdit) vertical(key Key) int {
-	x, y, h := ed.caretXY(ed.caret)
-	if !ed.goal {
-		ed.goalX, ed.goal = x, true
-	}
-	page := max(ed.viewH-h, h)
-	var to float32
-	switch key {
-	case KeyUp:
-		to = y - 1
-	case KeyDown:
-		to = y + h + 1
-	case KeyPageUp:
-		to = y - page
-	default:
-		to = y + h + page
-	}
-	if to < 0 {
-		return 0
-	}
-	if to >= ed.height {
-		return len(ed.runes)
-	}
-	return ed.indexAt(ed.goalX, to)
-}
-
-// pointer places the caret, and selects, as the pointer presses and drags
-// on the input: a double press selects words, a triple press paragraphs.
-func (ed *textEdit) pointer(ev PointerEvent) {
-	if ev.Kind != PointerPress && ev.Kind != PointerMove {
-		return
-	}
-	l, t, _, _ := ed.e.style(ed.id).edges()
-	ed.relayout()
-	x, y := ev.X-l+ed.scrollX, ev.Y-t+ed.scrollY
-	if !ed.multi {
-		y = 1
-	}
-	if ed.composing != "" {
-		ed.insert(ed.composing, false, 0, 0)
-		ed.relayout()
-	}
-	i := ed.indexAt(x, y)
-	ed.goal = false
-	if ev.Kind == PointerPress {
-		ed.unit = max(1, min(ev.Clicks, 3))
-		if ev.Mods&Shift != 0 && ed.unit == 1 {
-			ed.caret = i
-			ed.from, ed.to = ed.anchor, ed.anchor
-		} else {
-			ed.from, ed.to = ed.unitAt(i, ed.unit)
-			ed.anchor, ed.caret = ed.from, ed.to
-		}
-		ed.moved()
-		return
-	}
-	a, b := ed.unitAt(i, ed.unit)
-	if a < ed.from {
-		ed.anchor, ed.caret = ed.to, a
-	} else {
-		ed.anchor, ed.caret = ed.from, max(b, ed.to)
-	}
-	ed.moved()
-}
-
-// scrollBy scrolls a text area's text.
-func (ed *textEdit) scrollBy(dx, dy float32) bool {
-	if !ed.multi {
-		return false
-	}
-	y := max(0, min(ed.scrollY+dy, ed.height-ed.viewH))
-	if y == ed.scrollY {
-		return false
-	}
-	ed.scrollY = y
-	ed.e.mark(ed.id, dirtyPaint)
-	return true
-}
-
-// draw paints the text, the selection, the composition and the caret.
-func (ed *textEdit) draw(p *Painter, r Rect) {
-	e := ed.e
-	st := e.style(ed.id)
-	l, t, rr, b := st.edges()
-	x0, y0 := r.X+l, r.Y+t
-	w, h := max(r.W-l-rr, 0), max(r.H-t-b, 0)
-	ed.viewW, ed.viewH = w, h
-	ed.layout(caretRoom(w))
-	focused := e.focused == ed.id
-	cx, cy, ch := ed.caretXY(ed.caret)
-	if ed.multi {
-		if ed.reveal {
-			if cy < ed.scrollY {
-				ed.scrollY = cy
-			} else if cy+ch > ed.scrollY+h {
-				ed.scrollY = cy + ch - h
-			}
-		}
-		ed.scrollY = max(0, min(ed.scrollY, ed.height-h))
-	} else {
-		// The caret stays in view, and the text fills the input as it can.
-		tw := float32(0)
-		if len(ed.paras) > 0 {
-			tw = ed.paras[0].l.Width + 1
-		}
-		ed.scrollX = max(0, min(ed.scrollX, tw-w))
-		if cx-ed.scrollX > w-1 {
-			ed.scrollX = cx - w + 1
-		} else if cx < ed.scrollX {
-			ed.scrollX = cx
-		}
-	}
-	ed.reveal = false
-	bw := st.BorderWidth
-	color := e.textStyleOf(ed.id).color
-	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
-		ox, oy := x0-ed.scrollX, y0-ed.scrollY
-		if ed.text == "" && ed.composing == "" && ed.placeholder != "" {
-			pl := e.text.Layout(ed.params(ed.placeholder))
-			p.Text(pl, ox, oy, style.Palette.TextMuted)
-		}
-		a, b := ed.sel()
-		first := sort.Search(len(ed.paras), func(k int) bool { return ed.paras[k].y+ed.paras[k].h > ed.scrollY })
-		for k := first; k < len(ed.paras); k++ {
-			pa := &ed.paras[k]
-			if pa.y > ed.scrollY+h {
-				break
-			}
-			py := oy + pa.y
-			if focused && a != b && b >= pa.start && a <= pa.start+pa.n {
-				la, lb := max(a-pa.start, 0), min(b-pa.start, pa.n)
-				for _, s := range pa.l.SelectionOn(la, lb, b > pa.start+pa.n) {
-					p.Fill(Rect{ox + s.X, py + s.Y, s.W, s.H}, style.Palette.Selection, 0)
-				}
-			}
-			p.Text(pa.l, ox, py, color)
-			if ed.composing != "" && k == ed.paraOf(ed.caret) {
-				at := ed.caret - pa.start
-				for _, s := range pa.l.Selection(at, at+utf8.RuneCountInString(ed.composing)) {
-					p.Fill(Rect{ox + s.X, py + s.Y + s.H - 1.5, s.W, 1}, color, 0)
-				}
-			}
-		}
-		if focused && !ed.readOnly && (a == b || ed.composing != "") {
-			p.Fill(Rect{ox + cx, oy + cy, 1, max(ch, 1)}, style.Palette.Text, 0)
-		}
-	})
-	if ed.multi && ed.height > h+0.5 && h > 0 {
-		const sw, inset = 6, 2
-		th := max(h*h/ed.height, 24)
-		ty := r.Y + t + (h-th)*ed.scrollY/(ed.height-h)
-		p.Fill(Rect{r.X + r.W - sw - inset, ty, sw, th}, p.Theme().Scrollbar, sw/2)
-	}
 }

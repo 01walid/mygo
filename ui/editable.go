@@ -88,7 +88,7 @@ func EditableText(value *Signal[string]) Element {
 				}
 			})
 			// The name before its extension, as Finder selects.
-			end := len(ed.runes)
+			end := ed.n()
 			if dot := strings.LastIndexByte(ed.text, '.'); dot > 0 {
 				end = len([]rune(ed.text[:dot]))
 			}

@@ -547,6 +547,11 @@ func (t *Tester) Image() *image.RGBA {
 // and has it again as the window does.
 func (t *Tester) SetFocused(on bool) {
 	e := t.e
+	if on {
+		e.event(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+	} else {
+		e.event(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+	}
 	if !on && e.focused != 0 {
 		t.blurred = e.focused
 		e.setFocus(0, false)

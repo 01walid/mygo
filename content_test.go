@@ -578,7 +578,6 @@ func TestContentMenuRoles(t *testing.T) {
 		t.Errorf("page roles reached the window: devtools %v, scripts %q", fw.IsDevToolsOpened(), fw.Scripts())
 	}
 	// The edit roles edit the input.
-	t.Skip("1.0: needs the Edit menu's commands in TextInput and TextArea (SurfaceCommand)")
 	onMain(func() {
 		performRole(RoleSelectAll, w)
 		s.Frame()

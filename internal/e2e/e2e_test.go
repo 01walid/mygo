@@ -3342,7 +3342,49 @@ func deviceScale(w *mygo.Window) float64 {
 // TestContentWindowTextSelection drags across independently laid-out
 // paragraphs and copies their selection through the native Edit menu.
 func TestContentWindowTextSelection(t *testing.T) {
-	t.Skip("1.0: needs a selection shared by the texts of a container (Selectable selects within one text)")
+	var frames atomic.Int32
+	view := func() {
+		ui.Column().Selectable().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20}).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("First paragraph.").Style(ui.Style{Height: 30})
+			ui.Text("Second paragraph.").Style(ui.Style{Height: 30})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Text selection", Width: 400, Height: 200, Content: ui.View(view)})
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleEditMenu}}))
+	defer mygo.App.SetMenu(nil)
+	clipboard := mygo.Clipboard.ReadText()
+	defer mygo.Clipboard.WriteText(clipboard)
+	w.Focus()
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	var copied string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("last copied text: %q", copied)
+		}
+	})
+	for _, reverse := range []bool{false, true} {
+		points := [][2]float64{{20, 28}, {380, 78}}
+		if reverse {
+			slices.Reverse(points)
+		}
+		if !drag(w, points) {
+			t.Skip("drag automation not available on this platform")
+		}
+		mygo.Clipboard.WriteText("before copy")
+		if err := activateMenu(w, "Edit", "Copy"); err != nil {
+			t.Fatal(err)
+		}
+		// The drag's last events may reach the view after the menu's
+		// command: copy again until they did.
+		eventually(t, "both paragraphs copied", func() bool {
+			copied = mygo.Clipboard.ReadText()
+			if copied != "First paragraph.\nSecond paragraph." {
+				activateMenu(w, "Edit", "Copy")
+				return false
+			}
+			return true
+		})
+	}
 }
 
 // TestContentWindowEditMenuEnabled checks that menus enable the items of the
@@ -3395,7 +3437,6 @@ func TestContentWindowEditMenuEnabled(t *testing.T) {
 	expect("Minimize enabled", map[string]bool{"Minimize": true})
 	minimize.SetEnabled(false)
 	expect("Minimize disabled again", map[string]bool{"Minimize": false})
-	t.Skip("1.0: needs the Edit menu's commands in TextInput and TextArea (SurfaceCommand)")
 	if !click(w, 300, 36) {
 		t.Skip("click automation not available on this platform")
 	}
@@ -3929,14 +3970,98 @@ func TestContentWindowComposingReturn(t *testing.T) {
 // Backspace on (deleteBackward:), and the input gets it, empty too, as it
 // does from the input method of the test's Mac.
 func TestContentWindowComposingBackspace(t *testing.T) {
-	t.Skip("1.0: needs OnTextKey (a text input's keys heard before it edits), to count the Backspaces it gets")
+	if runtime.GOOS != "darwin" {
+		// Only AppKit's input methods compose over the text before the
+		// caret without marked text, which pressKeyComposingOver drives.
+		t.Skip("input method automation not available on this platform")
+	}
+	var frames atomic.Int32
+	name := ui.NewSignal("")
+	backspaces := 0
+	view := func() {
+		ui.Column().Draw(countFrames(&frames)).Children(func() {
+			ui.TextInput(name).OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyBackspace {
+					backspaces++
+				}
+				return false
+			}).Focus()
+		})
+	}
+	state := func() (n string, b int) {
+		mygo.RunOnMain(func() { n, b = name.Peek(), backspaces })
+		return
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Composing Backspace", Width: 400, Height: 200, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+
+	// 한, which Backspace takes a jamo of: 하 replaces it.
+	compose(w, "한", 0, true)
+	eventually(t, "the syllable", func() bool { n, _ := state(); return n == "한" })
+	if !pressKeyComposingOver(w, 51, "\x7f", "하", "", 0, 1) {
+		t.Skip("input method automation not available on this platform")
+	}
+	eventually(t, "a jamo taken back", func() bool { n, _ := state(); return n == "하" })
+	if _, b := state(); b != 0 {
+		t.Fatalf("the input got Backspace %d times while the input method took it", b)
+	}
+
+	// Nothing to take back: the input method passes Backspace on.
+	pressKeyComposing(w, 51, "\x7f", "", "deleteBackward:")
+	eventually(t, "Backspace passed on", func() bool { n, b := state(); return n == "" && b == 1 })
+	pressKeyComposing(w, 51, "\x7f", "", "deleteBackward:")
+	eventually(t, "Backspace in the empty input", func() bool { _, b := state(); return b == 2 })
+	pressKey(w, 51, "\x7f")
+	eventually(t, "Backspace through the input method", func() bool { _, b := state(); return b == 3 })
 }
 
 // TestContentWindowTextKeys has a composer's OnTextKey take Return and
 // Tab as the platform delivers them, reading the text typed before them:
 // the text area inserts no newline, and the focus stays.
 func TestContentWindowTextKeys(t *testing.T) {
-	t.Skip("1.0: needs OnTextKey (a text area's keys taken before it edits)")
+	var frames atomic.Int32
+	draft, other := ui.NewSignal(""), ui.NewSignal("")
+	var sent []string
+	tabs := 0
+	view := func() {
+		ui.Column().Draw(countFrames(&frames)).Children(func() {
+			ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
+				switch {
+				case k.Key == ui.KeyEnter && k.Mods == 0:
+					sent = append(sent, k.Text())
+					k.SetText("")
+					return true
+				case k.Key == ui.KeyTab && k.Mods == 0:
+					tabs++
+					return true
+				}
+				return false
+			}).Focus()
+			ui.TextInput(other)
+		})
+	}
+	state := func() (d, o string, s []string, n int) {
+		mygo.RunOnMain(func() { d, o, s, n = draft.Peek(), other.Peek(), slices.Clone(sent), tabs })
+		return
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Text keys", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if !compose(w, "hello", 0, true) {
+		t.Skip("key automation not available on this platform")
+	}
+	if !pressKey(w, 36, "\r") { // Return
+		t.Skip("key automation not available on this platform")
+	}
+	eventually(t, "Return sending the draft", func() bool { _, _, s, _ := state(); return len(s) == 1 })
+	if d, _, s, _ := state(); s[0] != "hello" || d != "" {
+		t.Fatalf("sent %q, the draft %q", s, d)
+	}
+	pressTab(w, false)
+	compose(w, "x", 0, true)
+	eventually(t, "the text typed after Tab", func() bool { d, _, _, _ := state(); return d == "x" })
+	if _, o, _, n := state(); n != 1 || o != "" {
+		t.Fatalf("Tab taken %d times, the other input %q", n, o)
+	}
 }
 
 // TestContentWindow shows native UI: frames, input from the platform,
@@ -4236,7 +4361,43 @@ func TestContentWindowPopoverMenuButton(t *testing.T) {
 // Select All, after which the focus is back in the input, whose typing
 // replaces the text.
 func TestContentWindowDrawnEditMenu(t *testing.T) {
-	t.Skip("1.0: needs text inputs' own context menus (their editing menu)")
+	var frames atomic.Int32
+	value := ui.NewSignal("hello world")
+	var input *ui.TextInputElement
+	view := func() {
+		ui.Current().SetMenuPresentation(ui.PopoverMenus)
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+			input = ui.TextInput(value)
+			input.Style(ui.Style{Width: 200, Height: 32})
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Drawn editing menu", Width: 400, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	focusIs := func(in bool) func() bool {
+		return func() bool { return onMain(input.Focused) == in }
+	}
+	// A click first gives the window the keyboard, with no window manager.
+	if _, ok := popupMenus(); !ok || !click(w, 120, 36) {
+		t.Skip("context menu automation not available on this platform")
+	}
+	eventually(t, "the input's focus", focusIs(true))
+	rightClick(w, 120, 36)
+	if !wait.Poll(focusIs(false)) {
+		menus, _ := popupMenus()
+		t.Fatalf("the menu never took the focus: %d frames, the system's menus %q", frames.Load(), menus)
+	}
+	if menus, _ := popupMenus(); len(menus) != 0 {
+		t.Fatalf("the system shows a menu: %q", menus)
+	}
+	// It opened on no item: End goes to its last, Select All, on every
+	// platform.
+	if !pressKeys("End") {
+		t.Skip("key automation not available on this platform")
+	}
+	pressKeys("Return")
+	eventually(t, "the focus back in the input", focusIs(true))
+	pressKeys("x")
+	eventually(t, "the text replaced", func() bool { return onMain(value.Peek) == "x" })
 }
 
 // TestReorderByDragging drags a row of a list below another with the

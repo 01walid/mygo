@@ -23,6 +23,49 @@ type Span struct {
 	// while the pointer is on it, unless Style says otherwise.
 	Link    string
 	OnClick func()
+
+	// WavyUnderline and DottedUnderline underline the run in a wave, as
+	// spell checkers mark a word, or in dots. DecorationColor and
+	// DecorationThickness are the color and thickness in DIPs of its
+	// underline and strikethrough, and UnderlineOffset puts its underline
+	// that many DIPs below the baseline, or above it when negative, as
+	// CSS's text-decoration-color, text-decoration-thickness and
+	// text-underline-offset: zero leaves them as the text's are.
+	WavyUnderline, DottedUnderline       bool
+	DecorationColor                      style.Color
+	DecorationThickness, UnderlineOffset float32
+	// PaddingX and PaddingY pad the run's Style.Background, which then
+	// hugs its glyphs, as CSS pads an inline box: a key cap, a mention
+	// chip. PaddingX also takes room in the line, moving the run's glyphs
+	// in and the text after them on; PaddingY only paints, over the lines
+	// above and below. Each line's piece of a run that wraps gets both, as
+	// with CSS's box-decoration-break: clone. Style.Radius rounds the
+	// background's corners, which then hugs the glyphs too, a little wider
+	// than them, as code within text shows.
+	PaddingX, PaddingY float32
+	// PaddingStart takes that much more room at the start of each line's
+	// piece of the run, past PaddingX, background or not: its left in
+	// left-to-right text, its right in right-to-left text. Room for an
+	// icon an app draws before it, as a link's site's.
+	PaddingStart float32
+	// BaselineShift raises the run's text, or its objects, that many DIPs
+	// above the baseline, or lowers it when negative, as superscripts and
+	// subscripts with a smaller FontSize: footnote references, exponents,
+	// chemical formulas. The line makes room for it, and its lines go with
+	// it.
+	BaselineShift float32
+	// Shadow is the shadow the run's glyphs cast (NewTextShadow), and
+	// Stroke the stroke of their outlines (NewTextStroke), under them.
+	Shadow TextShadow
+	Stroke TextStroke
+	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
+	// rune of the run, an object replacement character (U+FFFC), an
+	// inline object: a box of that size in DIPs standing on the baseline,
+	// which lines break around and which draws nothing, where
+	// Element.DrawObjects draws. ObjectDescent extends the box that far
+	// below the baseline, as math's subscripts and fractions go: the line
+	// makes room for it.
+	ObjectWidth, ObjectHeight, ObjectDescent float32
 }
 
 // Spans are the runs of a RichText.
@@ -94,18 +137,29 @@ type textNode struct {
 	ends  []int
 	enc   string
 	links bool
-	// hover is the link the pointer is on, press the one it pressed, -1
-	// for none.
-	hover, press int
+	// shadows and strokes say runs cast shadows or stroke their glyphs;
+	// drawObjects draws the inline objects (DrawObjects).
+	shadows, strokes bool
+	drawObjects      func(p *Painter, at int, r Rect)
+	// hover is the link the pointer is on, press the one it pressed, fl
+	// the one with the keyboard's focus, -1 for none.
+	hover, press, fl int
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
 	// as in a text input.
 	selectable    bool
+	unselectable  bool
 	caret, anchor int
 	unit          int
 	from, to      int
 	b             *text.Boundaries
+	// scoped is the container a press selects in.
+	scoped *selScope
+	// scope is the Selectable container whose selection the text showed
+	// a part of last, sa and sb that part (textselect.go).
+	scope  nodeID
+	sa, sb int
 }
 
 // textNode returns the widget of the text node id, made on first use.
@@ -114,7 +168,7 @@ func (e *engine) textNode(id nodeID) *textNode {
 	if tn, ok := x.widget.(*textNode); ok {
 		return tn
 	}
-	tn := &textNode{e: e, id: id, hover: -1, press: -1}
+	tn := &textNode{e: e, id: id, hover: -1, press: -1, fl: -1}
 	x.widget = tn
 	x.onPointer = tn.pointer
 	x.onHover = tn.hovered
@@ -131,7 +185,7 @@ func (tn *textNode) setSpans(s []Span) {
 	tn.ends = tn.ends[:0]
 	var b strings.Builder
 	var runs []text.Span
-	fonts, links := false, false
+	fonts, links, shadows, strokes := false, false, false, false
 	end := 0
 	for _, sp := range s {
 		b.WriteString(sp.Text)
@@ -139,7 +193,11 @@ func (tn *textNode) setSpans(s []Span) {
 		tn.ends = append(tn.ends, end)
 		st := sp.Style
 		run := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-			Italic: st.Italic, LetterSpacing: st.LetterSpacing}
+			Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+			ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
+			BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+		shadows = shadows || sp.Shadow.color.A > 0
+		strokes = strokes || sp.Stroke.width > 0 && sp.Stroke.color.A > 0
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
@@ -147,16 +205,18 @@ func (tn *textNode) setSpans(s []Span) {
 		} else {
 			runs = append(runs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0 ||
+			sp.ObjectWidth != 0 || sp.BaselineShift != 0 || sp.PaddingX > 0 || sp.PaddingStart > 0
 		links = links || sp.Link != "" || sp.OnClick != nil
 	}
 	enc := ""
 	if fonts {
 		enc = text.EncodeSpans(runs)
 	}
-	tn.links = links
+	tn.links, tn.shadows, tn.strokes = links, shadows, strokes
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
+		tn.takeLinks()
 	}
 	str := b.String()
 	if str == e.texts[tn.id] && enc == tn.enc && e.tcache[tn.id].ok {
@@ -167,7 +227,7 @@ func (tn *textNode) setSpans(s []Span) {
 		return
 	}
 	tn.enc = enc
-	tn.hover, tn.press = -1, -1
+	tn.hover, tn.press, tn.fl = -1, -1, -1
 	tn.b = nil
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
@@ -247,6 +307,9 @@ func (tn *textNode) pointerOver(x, y float32) style.Cursor {
 	if k >= 0 {
 		return style.CursorPointer
 	}
+	if tn.selectable || !tn.unselectable && tn.e.selScopeAround(tn.id) != nil {
+		return style.CursorText
+	}
 	return 0
 }
 
@@ -264,6 +327,19 @@ func (tn *textNode) pointer(ev PointerEvent) {
 	switch ev.Kind {
 	case PointerPress:
 		tn.press = tn.linkAt(ev.X, ev.Y)
+		if tn.press >= 0 && e.focused == tn.id {
+			tn.focusLink(tn.press)
+		}
+		tn.scoped = nil
+		if tn.press < 0 && !tn.selectable && !tn.unselectable {
+			// A press beside the links of a text in a Selectable
+			// container selects in the container.
+			if sc := e.selScopeAround(tn.id); sc != nil {
+				tn.scoped = sc
+				sc.pointer(ev)
+				return
+			}
+		}
 		if tn.press >= 0 || !tn.selectable || ev.Button != 0 {
 			return
 		}
@@ -279,6 +355,10 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		e.mark(tn.id, dirtyPaint)
 	case PointerMove:
+		if tn.scoped != nil {
+			tn.scoped.pointer(ev)
+			return
+		}
 		if tn.press >= 0 || !tn.selectable || tn.unit == 0 {
 			return
 		}
@@ -290,6 +370,11 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		e.mark(tn.id, dirtyPaint)
 	case PointerRelease, PointerCancel:
+		if sc := tn.scoped; sc != nil {
+			tn.scoped = nil
+			sc.pointer(ev)
+			return
+		}
 		k := tn.press
 		tn.press, tn.unit = -1, 0
 		if ev.Kind == PointerRelease && k >= 0 && tn.linkAt(ev.X, ev.Y) == k {
@@ -343,20 +428,20 @@ func (tn *textNode) sel() (int, int) { return min(tn.caret, tn.anchor), max(tn.c
 
 // key copies and selects the text while it has the focus.
 func (tn *textNode) key(k KeyEvent) bool {
+	if tn.links && tn.linkKey(k) {
+		return true
+	}
+	if !tn.selectable {
+		return false
+	}
 	runes := []rune(tn.e.texts[tn.id])
 	n := len(runes)
 	tn.caret, tn.anchor = min(tn.caret, n), min(tn.anchor, n)
-	a, b := tn.sel()
 	switch {
 	case k.Key == KeyC && k.Mods == Cmd:
-		if a == b {
-			return false
-		}
-		if cb := tn.e.host.clipboard(); cb != nil {
-			cb.WriteText(string(runes[a:b]))
-		}
+		return tn.Command("copy", true)
 	case k.Key == KeyA && k.Mods == Cmd:
-		tn.anchor, tn.caret = 0, n
+		return tn.Command("selectAll", true)
 	case (k.Key == KeyLeft || k.Key == KeyRight) && k.Mods == Shift:
 		if k.Key == KeyLeft {
 			tn.caret = max(tn.caret-1, 0)
@@ -370,6 +455,55 @@ func (tn *textNode) key(k KeyEvent) bool {
 	return true
 }
 
+// Command copies the selection, or selects the whole text, as the Edit
+// menu asks, while the text can be selected.
+func (tn *textNode) Command(name string, run bool) bool {
+	if !tn.selectable {
+		return false
+	}
+	runes := []rune(tn.e.texts[tn.id])
+	tn.caret, tn.anchor = min(tn.caret, len(runes)), min(tn.anchor, len(runes))
+	a, b := tn.sel()
+	switch name {
+	case "copy":
+		if a == b {
+			return false
+		}
+		if run {
+			if cb := tn.e.host.clipboard(); cb != nil {
+				cb.WriteText(string(runes[a:b]))
+			}
+		}
+	case "selectAll":
+		if len(runes) == 0 {
+			return false
+		}
+		if run {
+			tn.anchor, tn.caret = 0, len(runes)
+			tn.e.mark(tn.id, dirtyPaint)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// menuAt takes the focus as the context menu opens at p, in the window,
+// and puts the caret there unless p is in the selection.
+func (tn *textNode) menuAt(p Point, keys bool) {
+	e := tn.e
+	e.setFocus(tn.id, false)
+	if keys {
+		return
+	}
+	r := e.absRect(tn.id)
+	i := tn.indexAt(p.X-r.X, p.Y-r.Y)
+	if a, b := tn.sel(); i < a || i > b || a == b {
+		tn.caret, tn.anchor = i, i
+		e.mark(tn.id, dirtyPaint)
+	}
+}
+
 // focus drops the selection as the text loses the focus.
 func (tn *textNode) focus(in bool) {
 	if !in && tn.caret != tn.anchor {
@@ -378,11 +512,35 @@ func (tn *textNode) focus(in bool) {
 	}
 }
 
+// selShown returns the part of the text selected, and whether the
+// selection shows: the text's own while it has the focus, or that of
+// the Selectable container it is in while the container has it.
+func (tn *textNode) selShown() (int, int, bool) {
+	e := tn.e
+	if e.inactive {
+		return 0, 0, false
+	}
+	if tn.selectable {
+		a, b := tn.sel()
+		return a, b, e.focused == tn.id
+	}
+	if tn.scope == 0 || e.focused != tn.scope {
+		return 0, 0, false
+	}
+	n := utf8.RuneCountInString(e.texts[tn.id])
+	return min(tn.sa, n), min(tn.sb, n), true
+}
+
 // paintText paints the selection, the runs' backgrounds, the glyphs in
 // the runs' colors, and their lines.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
-	e := tn.e
-	if a, b := tn.sel(); a != b && e.focused == tn.id {
+	// The runs' backgrounds, the selection over them, and the glyphs and
+	// their lines over it.
+	if len(tn.spans) > 0 {
+		tn.paintBackgrounds(p, l, x, y)
+	}
+	a, b, show := tn.selShown()
+	if show && a != b {
 		for _, r := range l.Selection(a, b) {
 			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, style.Palette.Selection, 0)
 		}
@@ -392,15 +550,6 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		p.decorate(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike)
 		return
 	}
-	start := 0
-	for k := range tn.spans {
-		if st := tn.spanStyle(k); st.Background.IsSet() {
-			for _, r := range l.Selection(start, tn.ends[k]) {
-				p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, st.Background, 0)
-			}
-		}
-		start = tn.ends[k]
-	}
 	// The runs' colors, worked out once per paint.
 	colors := make([]style.Color, len(tn.spans))
 	for k := range tn.spans {
@@ -409,41 +558,89 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 			colors[k] = c
 		}
 	}
+	// Shadows under strokes, strokes under the glyphs, of the runs that
+	// have them, as only apps that make them link.
+	if tn.shadows {
+		if fn := shadowPainter.Load(); fn != nil {
+			(*fn)(p, tn, l, x, y, colors)
+		}
+	}
+	if tn.strokes {
+		if fn := strokePainter.Load(); fn != nil {
+			(*fn)(p, tn, l, x, y, colors)
+		}
+	}
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
 		if k := tn.spanAt(cluster); k >= 0 {
 			return colors[k], true
 		}
 		return style.Color{}, false
 	})
-	start = 0
+	start := 0
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
-		p.decorate(l, x, y, start, tn.ends[k], colors[k], ts.underline || st.Underline, ts.strike || st.Strikethrough)
+		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
+		if tn.spans[k].fancyLines() {
+			p.spanLines(tn, l, x, y, k, colors[k], under, strike)
+		} else {
+			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
+		}
 		start = tn.ends[k]
 	}
+	if tn.drawObjects != nil {
+		for _, o := range tn.objects(l, x, y) {
+			tn.drawObjects(p, o.Index, o.Rect)
+		}
+	}
+	tn.paintRing(p, x, y)
 }
 
 // Selectable lets the text be selected with the pointer, by dragging, a
-// double press (a word) or a triple press (a paragraph), and copied with
-// Cmd+C; Cmd+A selects it all. The selection goes as another element
-// takes the focus. It applies to Text, Textf and RichText, within the one
-// element.
+// double press (a word) or a triple press (a paragraph), or with Shift
+// and the arrows, and copied with Cmd+C or the Edit menu's Copy; Cmd+A
+// selects it all. Its context menu has Copy and Select All.
+//
+// On a container, its Text and RichText elements share one selection,
+// from one to the next in the order they were built, and Copy joins
+// their parts with newlines (CopyData copies them otherwise). Texts in
+// controls, as buttons and text inputs, keep the control's
+// interaction; Unselectable keeps a text or a container out, and a
+// Selectable container in it has a selection of its own. The selection
+// shows while the container has the focus.
+//
+// On a Text, Textf or RichText alone, the selection stays within the one
+// element, and goes as another element takes the focus.
 func (el Element) Selectable() Element {
 	id := el.node()
-	if id == 0 || el.c.e.n(id).kind != kindText {
+	if id == 0 {
 		return el
 	}
 	e := el.c.e
+	if e.n(id).kind == kindBox {
+		e.selectableBox(el, id)
+		return el
+	}
+	if e.n(id).kind != kindText {
+		return el
+	}
 	tn := e.textNode(id)
 	tn.selectable = true
 	x := e.x(id)
 	x.onKey = tn.key
 	x.onFocus = tn.focus
+	e.watchActive()
+	e.takeCommands()
 	n := e.n(id)
 	n.flags |= flagClickable
 	// The text cursor, under the app's style.
 	cur := Style{Cursor: style.CursorText}
 	n.base = e.styles.intern(cur.With(*e.styles.get(n.base)))
 	e.setStyle(id, e.styles.intern(cur.With(*e.styles.get(n.style))))
+	el.ContextMenu(func(m *Menu) { m.EditItems() })
+	open := x.onMenu
+	x.onMenu = func(p Point, keys bool) {
+		tn.menuAt(p, keys)
+		open(p, keys)
+	}
 	return el
 }

@@ -358,13 +358,13 @@ func TestTextAreaSelectsAsWholeText(t *testing.T) {
 		for to := from + 1; to <= n; to++ {
 			want := whole.Selection(from, to)
 			var got []Rect
-			for i, pa := range ed.paras {
-				end := pa.start + pa.n
-				if from > end || to < pa.start || to == pa.start && i > 0 && from < pa.start {
+			for i := range ed.paras {
+				start, end := ed.edges(i)
+				if from > end || to < start || to == start && i > 0 && from < start {
 					continue
 				}
-				for _, r := range pa.l.SelectionOn(max(from, pa.start)-pa.start, min(to, end)-pa.start, to > end && i < last) {
-					got = append(got, Rect{r.X, r.Y + pa.y, r.W, r.H})
+				for _, r := range ed.layoutOf(i).SelectionOn(max(from, start)-start, min(to, end)-start, to > end && i < last) {
+					got = append(got, Rect{r.X, r.Y + ed.paraTop(i), r.W, r.H})
 				}
 			}
 			if len(got) != len(want) {
@@ -413,15 +413,15 @@ func TestTextAreaScrolls(t *testing.T) {
 	tt.Key(0, KeyDown)
 	inView("Down")
 	tt.Key(Ctrl, KeyEnd)
-	if ed.caret != len(ed.runes) {
-		t.Errorf("Ctrl+End went to %d, want %d", ed.caret, len(ed.runes))
+	if ed.caret != ed.n() {
+		t.Errorf("Ctrl+End went to %d, want %d", ed.caret, ed.n())
 	}
 	inView("Ctrl+End")
 	tt.Key(0, KeyPageUp)
 	inView("Page Up")
 	// The wheel past the end stops there.
 	tt.Scroll(Point{100, 100}, 0, 1e6)
-	if want := ed.height - ed.viewH; ed.scrollY != want {
+	if want := ed.height() - ed.viewH; ed.scrollY != want {
 		t.Errorf("scrolled to %v, want the end, %v", ed.scrollY, want)
 	}
 }

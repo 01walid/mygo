@@ -187,6 +187,13 @@ type accessEditor interface {
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
+	if ev.ID&linkNodeID != 0 && ev.ID&pageNodeID == 0 {
+		// A link of a RichText.
+		if spanLinkAction != nil {
+			spanLinkAction(e, ev)
+		}
+		return
+	}
 	id := nodeID(ev.ID)
 	if int(id) >= len(e.nodes) || id == 0 || e.n(id).flags&flagRemoved != 0 {
 		return

@@ -30,6 +30,10 @@ import (
 type Menu struct {
 	items    []*MenuItem
 	maxWidth float32
+	// e and owner are the window and the element the menu opened on, for
+	// EditItems.
+	e     *engine
+	owner nodeID
 }
 
 // MenuItem is an item of a Menu. Its methods set it up and return it, for
@@ -60,7 +64,7 @@ func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
 // fills.
 func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 	it := m.add(label, platform.MenuItemSubmenu)
-	it.sub = &Menu{}
+	it.sub = &Menu{e: m.e, owner: m.owner}
 	build(it.sub)
 	return it
 }
@@ -292,7 +296,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		return
 	}
 	e := el.c.e
-	m := &Menu{}
+	m := &Menu{e: e, owner: id}
 	reactive.Untrack(func() struct{} { t.build(m); return struct{}{} })
 	if len(m.items) == 0 {
 		return

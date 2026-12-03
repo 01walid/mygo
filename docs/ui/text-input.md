@@ -55,7 +55,37 @@ in view.
 A `TextArea` wraps lines at its width and grows with its text from its
 `MinHeight` (80 DIPs by default). Give it a `Height` or `MaxHeight` in
 `Style` and it scrolls vertically with a scroll bar, keeping the caret in
-view. Each keystroke shapes only the paragraph it changes.
+view. Each keystroke shapes only the paragraph it changes, and a text
+area given a height lays out only the paragraphs in view and the
+caret's: the heights of the others are estimated until they show, so a
+text of many thousands of paragraphs opens, scrolls and takes keys as
+fast as a short one.
+
+## Long texts: TextBuffer
+
+A `*ui.TextBuffer` holds a text in a persistent tree of chunks: an edit
+copies the chunks it touches, not the whole text, and a `Snapshot` keeps
+a version of it, readable from any goroutine, for nothing.
+`ui.TextAreaBuffer(buf)` and `ui.TextInputBuffer(buf)` edit one as
+`TextArea` and `TextInput` edit a signal, without ever copying it whole:
+
+```go
+doc := ui.NewTextBuffer(contents)
+
+ui.TextAreaBuffer(doc).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+
+// Saving in the background, from the version as it is now.
+snap := doc.Snapshot()
+go func() { f, _ := os.Create(path); snap.WriteTo(f); f.Close() }()
+```
+
+Offsets count runes: `Len`, `Slice`, `Replace`, `LineCount`, and a
+snapshot's `Line`, `LineRange` and `LineAt`. `UTF16Offset`, `RuneOffset`,
+`TextForRange` and `ReplaceUTF16` convert the system's text services'
+UTF-16 offsets. `Set` and `Restore` replace the text, which the views
+take as the app's (their undo history goes); edits views follow are made
+on the main thread, in handlers and effects, or posted there with
+`Context.Post`.
 
 ## Editing
 
@@ -73,10 +103,54 @@ Text inputs follow platform editing conventions:
   Windows and Linux) select all, copy, cut, paste, undo and redo. A
   `TextInput` replaces line breaks in pasted text with spaces.
 - Input methods (IME): composition is displayed underlined at the caret.
+  The system's input methods read the whole text, and where each part of
+  it shows, as in the system's own text fields: reconversion, the
+  candidate window placed under the word, and an on-screen keyboard
+  moving the caret. A composition is one step of the undo history.
+- The Edit menu's Undo, Redo, Cut, Copy, Paste, Delete and Select All act
+  on the field with the focus, and are enabled as they can act. Its
+  context menu has the platform's editing commands; `ContextMenu`
+  replaces it, and `Menu.EditItems` puts them in a menu of the app's own:
+
+```go
+ui.TextArea(notes).ContextMenu(func(m *ui.Menu) {
+	m.Item("Insert Date").OnClick(insertDate)
+	m.Separator()
+	m.EditItems()
+})
+```
+
+The caret blinks on the window's clock while the window has the
+keyboard, and stops, asking for no frames, while it does not.
 
 The editor keeps its caret, selection and undo history itself. Setting the
 signal from the app updates the displayed text, clears any composition and
 redo history, and clamps the caret and selection to the new length.
+`TextSelection` reads the selection, in runes, and `SetTextSelection`
+sets it, as an app completing the word being typed puts the caret after
+it.
+
+## Keys before the field takes them
+
+`OnTextKey(fn)` has `fn` see the keys that type no text (Enter, Tab,
+Escape, Backspace, Delete, the arrows, and those with Cmd or Ctrl) before
+the field takes them; it reports whether it took the key, which then
+does nothing else. `k.Text()` reads the text as the key comes and
+`k.SetText` replaces it. A chat's composer sends with Enter and breaks
+the line with Shift+Enter:
+
+```go
+ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
+	if k.Key != ui.KeyEnter || k.Mods != 0 {
+		return false
+	}
+	send(k.Text())
+	k.SetText("")
+	return true
+})
+```
+
+While an input method composes, its keys are its own.
 
 ## On-screen keyboards
 

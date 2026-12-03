@@ -119,9 +119,9 @@ For single-line glyph-by-glyph placement, see `ui.Shape` and
 
 ## Not yet in 1.0
 
-- Unstyled `TextInputBase` / `TextAreaBase` and standalone `TextBuffer` /
-  `TextInputBuffer` / `TextAreaBuffer` widgets (use `ui/editor` for
-  large indexed documents).
+- Unstyled `TextInputBase` / `TextAreaBase` (`TextInput`, `TextArea`,
+  `TextInputBuffer` and `TextAreaBuffer` are themselves the system's
+  input methods' clients; see [Text input](text-input.md)).
 - `ShapeRichText` / `ShapeRichTextWith` / `TextShape` (justified
   paragraphs, first-line indent, inline objects) and visual caret
   affinity helpers (`TextCaretPosition`, `MoveCaret`, `SelectionRanges`).

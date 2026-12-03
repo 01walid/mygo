@@ -58,9 +58,23 @@ ignore them):
 - `m.MaxWidth(w)` caps the drawn menu's width at `w` DIPs, truncating
   long labels with an ellipsis.
 
+`m.EditItems()` adds the editing commands of the text the menu opens
+on, enabled as they can act: the platform's (Cut, Copy, Paste, Select
+All…) for a text input or area, which has them as its own context menu,
+and Copy and Select All for selectable text. A menu of the app's own on
+a text input puts them back after its items:
+
+```go
+ui.TextInput(query).ContextMenu(func(m *ui.Menu) {
+	m.Item("Search the Web").OnClick(searchWeb)
+	m.Separator()
+	m.EditItems()
+})
+```
+
 The same menu opens below a button with `Element.Menu`: see
-[menu button](menu-button.md). Item icons, custom item `Content`,
-`Menu.EditItems` and `ContextMenuBase` are not yet in MyGo 1.0.
+[menu button](menu-button.md). Item icons, custom item `Content` and
+`ContextMenuBase` are not yet in MyGo 1.0.
 
 ## Drawn in the window
 

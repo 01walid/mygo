@@ -1,0 +1,86 @@
+package ui
+
+import "time"
+
+// blinkInterval is how long a text input's caret shows, and then hides,
+// as it blinks: AppKit's.
+const blinkInterval = 530 * time.Millisecond
+
+// caretBlink is the blinking of the caret of the text input with the
+// focus: on says it shows, cancel stops the timer of its next turn. It
+// blinks on the window's clock (Context.After's, as a Tester advances
+// it), and only while the window has the keyboard: a window in the
+// background, or hidden, asks for no frames to blink it.
+type caretBlink struct {
+	id     nodeID
+	on     bool
+	cancel func()
+}
+
+// restartBlink shows the caret of id, the input with the focus, for a
+// whole blink from now, as after a key typed or a move of the caret.
+func (e *engine) restartBlink(id nodeID) {
+	b := &e.blink
+	if id != e.focused {
+		return
+	}
+	if b.cancel != nil {
+		b.cancel()
+		b.cancel = nil
+	}
+	if b.id != id || !b.on {
+		b.id, b.on = id, true
+		e.mark(id, dirtyPaint)
+	}
+	if !e.inactive {
+		b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+	}
+}
+
+// blinkTurn shows or hides the caret, and waits for the next turn, while
+// its input has the focus in a window that has the keyboard.
+func (e *engine) blinkTurn() {
+	b := &e.blink
+	b.cancel = nil
+	if b.id == 0 || b.id != e.focused || e.inactive || e.n(b.id).flags&flagRemoved != 0 {
+		b.id, b.on = 0, false
+		return
+	}
+	b.on = !b.on
+	e.mark(b.id, dirtyPaint)
+	b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+}
+
+// caretShown reports whether the caret of the input id shows now.
+func (e *engine) caretShown(id nodeID) bool {
+	return e.focused == id && !e.inactive && (e.blink.id != id || e.blink.on)
+}
+
+// watchActive has the engine follow whether the window has the keyboard
+// (inactive), as text inputs and selectable texts hide their carets and
+// selections without it: their constructors call it, so that apps
+// without them link none of it.
+func (e *engine) watchActive() {
+	if e.activeFn == nil {
+		e.activeFn = e.setActive
+	}
+}
+
+// setActive follows the window taking the keyboard, or losing it
+// (inactive is set).
+func (e *engine) setActive(on bool) {
+	if e.focused == 0 {
+		return
+	}
+	e.mark(e.focused, dirtyPaint)
+	if sc, ok := e.ext[e.focused].widgetOf().(*selScope); ok {
+		// The texts of a Selectable container paint its selection.
+		sc.focus(on)
+	}
+	if on {
+		e.restartBlink(e.focused)
+	} else if b := &e.blink; b.cancel != nil {
+		b.cancel()
+		b.cancel = nil
+	}
+}

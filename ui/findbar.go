@@ -84,7 +84,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			})
 			// Opening the bar focuses its field, with what was found before
 			// chosen, ready to type over.
-			in.ed.anchor, in.ed.caret = 0, len(in.ed.runes)
+			in.ed.anchor, in.ed.caret = 0, in.ed.n()
 			in.Focus()
 			Text(func() string {
 				n := count.Get()

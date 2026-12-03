@@ -560,8 +560,8 @@ did not change (9,902,786).
 
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 `Slider`, `ProgressBar`, `TextInput` and `TextArea` (one editor,
-textedit.go, a paragraph at a time), `RichText` with `Spans`,
-`Element.Selectable` (within one text), `Link`, `NumberInput`,
+textedit.go, a paragraph at a time; see "Text and input" below),
+`RichText` with `Spans`, `Element.Selectable`, `Link`, `NumberInput`,
 `DecimalInput`, `ScrollView`, `Divider`, `Spacer`; `Image`, `Icon`,
 `Bitmap`, `SVG`; navigation and
 structure: `Router` (history, params, layouts with `Route.View`, pages
@@ -636,6 +636,54 @@ drag label and count badge of rows a list drags out (`DragLabel`), drag
 to scroll near a container's edges, and lists reordering by dragging;
 what phones' touch still lacks (below). internal/e2e's tests and its
 harness are back (docs/rfc/removed-tests.md lists what they skip).
+
+## Text and input
+
+Ported (ui/textselect.go, richtext_links.go, spanpaint.go, textbuffer.go,
+textedit_client.go, caret.go, menu_edit.go): `Element.Selectable` on a
+container selects across its texts as one (by pointer, double and triple
+press, Shift with the arrows, Home, End and their Cmd and Ctrl kinds,
+Cmd+A and Cmd+C, the Edit menu and a context menu), skipping controls,
+nested scopes and `Unselectable` texts, and drops what a text changed
+other than by growing; `SelectedTexts`, `Selecting` and `CopyData`. A
+`RichText`'s links take Tab and Shift+Tab one by one, open with Enter or
+Space, ring their words, and are links to assistive technology (press
+and focus). The rest of the old `Span`: `WavyUnderline`,
+`DottedUnderline`, `DecorationColor`, `DecorationThickness`,
+`UnderlineOffset`, `PaddingX`, `PaddingY`, `PaddingStart`,
+`BaselineShift`, `Shadow` (`NewTextShadow`), `Stroke`
+(`NewTextStroke`), `ObjectWidth`, `ObjectHeight`, `ObjectDescent` with
+`Element.DrawObjects` and `TextObjects`. `TextBuffer` (persistent
+chunks, snapshots, UTF-16 conversions) with `TextInputBuffer` and
+`TextAreaBuffer`; a text area given a height lays out the paragraphs in
+view and the caret's; the input method client (`TextInputClient`, its
+UTF-16 ranges, bounds and selection setter); the Edit menu's commands
+and the text inputs' context menu (`Menu.EditItems`); the caret
+blinking on the window's clock while the window has the keyboard;
+`OnTextKey`, `TextSelection` and `SetTextSelection`.
+
+Engine additions: the window's key state (`SurfaceFocus` and
+`SurfaceBlur` keep `inactive`, which `watchActive` has widgets hear,
+and `Tester.SetFocused` sends), commands that widgets register
+(`takeCommands`, the Edit menu asking the focused one), `afterFrame`
+checks, `ringOwner` for widgets painting their own focus ring, and
+access node IDs for a text's links (`linkNodeID`). Shadows, strokes and
+links are reached through functions their constructors set
+(`linkTextShadows`, `linkTextStrokes`, `spanLinkAction`).
+
+API changes from the old ui: `SelectedText` names its `Element`, not an
+ID; `SelectedTexts` and `Selecting` are reactive; a `Span`'s background
+hugs its words with `Style.Radius` and the padding; a text input is
+focused with `Focus`, not `AutoFocus`; `OnTextKey`, `TextSelection` and
+`SetTextSelection` are methods of the text elements;
+`TextInputBuffer` and `TextAreaBuffer` take a `*TextBuffer`.
+
+Left: scrolling while a drag selects near a container's edges; text
+shadows, strokes and wavy lines in `Style` (`Span` has them); elements
+inline in a text (a `Span`'s object is drawn by `DrawObjects`); the
+selection shown under a drawn menu opened from it; `TextInputBase` and
+`TextAreaBase`; `ShapeRichText` and `TextLayout`; password fields, dates
+and forms (wave 1 above).
 
 ## Plugins and tools: glass, render, automation, devstate
 
@@ -864,18 +912,13 @@ signals; the TimePicker's 12-hour clock of the user's region.
 
 To port, in waves:
 
-1. **Text and input**: a selection shared by the texts of a container,
-   links within a `RichText` reached by the keyboard and assistive
-   technology, inline objects and the rest of the old `Span` (wavy and
-   dotted lines, padding, shadows, strokes), a text area that lays out
-   only the paragraphs in view, caret blinking, context menus of text,
-   the input method client (`text_input_client.go`).
+1. **Text and input**: ported (the sections above: text and input, form
+   controls, forms, dates, colors and outlines).
    **Overlays, what is left**:
    the headless bases (`PopoverBase`, `DialogBase`,
    `SelectBase[T]`, `ComboboxBase`, `TooltipBase`, `ToastViewportBase`)
    and `AttachTo`'s anchors as public API; menus' item `Content`, `Icon`,
-   `ID`, `Highlighted`, `EditItems` and text inputs' own context menus,
-   choosing by press, drag and release, and the pointer's aim toward a
+   `ID`, `Highlighted`, choosing by press, drag and release, and the pointer's aim toward a
    submenu; enter and exit motion of the built-in overlays by default
    (they animate when the app gives the panel a `Transition`, `Enter`
    and `Exit`, but tooltips' and drawn menus' panels take no style);

@@ -230,8 +230,15 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.textEvent(ev)
 	case platform.TextComposition:
 		e.compositionEvent(ev)
-	case platform.SurfaceBlur:
-		e.setHover(0)
+	case platform.SurfaceBlur, platform.SurfaceFocus:
+		on := ev.Kind == platform.SurfaceFocus
+		if !on {
+			e.setHover(0)
+		}
+		e.inactive = !on
+		if e.activeFn != nil {
+			e.activeFn(on)
+		}
 	case platform.AccessibilityOn:
 		e.access = true
 		e.mark(e.root, dirtyAccess)

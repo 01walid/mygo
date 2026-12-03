@@ -81,6 +81,12 @@ type engine struct {
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
+	// inactive says the window does not have the keyboard; activeFn,
+	// set once a text input is made, follows it changing (caret.go);
+	// blink blinks the focused text input's caret.
+	inactive bool
+	activeFn func(on bool)
+	blink    caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
