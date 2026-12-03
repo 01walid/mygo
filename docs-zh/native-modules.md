@@ -624,24 +624,26 @@ type app struct {
 	win     *mygo.Window
 	player  media.Player
 	timeSub io.Closer
-	now     time.Duration
+	now     *ui.Signal[time.Duration]
 }
 
-func (a *app) view(c *ui.Context) {
+var caption = ui.Style{Position: s.Absolute, Left: s.Px(24), Bottom: s.Px(24)}
+
+func (a *app) view() {
 	// What the view paints after the native view, its children first,
 	// shows over it.
-	ui.NativeView(c, a.player).Fill().Children(func() {
-		ui.Text(c, captionAt(a.now)).Absolute().Left(24).Bottom(24)
+	ui.NativeView(a.player).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Text(func() string { return captionAt(a.now.Get()) }).Style(caption)
 	})
 }
 
-// After making the player:
-a.timeSub = a.player.OnTime(func(t time.Duration) { a.now = t; a.win.Invalidate() })
+// After making the player (OnTime calls back on the main thread):
+a.timeSub = a.player.OnTime(func(t time.Duration) { a.now.Set(t) })
 ```
 
-原生视图像 webview 一样，是原生 UI 中的一个盒子：它没有自己的尺寸，从布局取得尺寸，并被裁剪到元素的 `Radius`。视图之后绘制的内容会显示在它之上，因此字幕、控件、浮层和对话框都绘制在视频上方。MyGo 把 `NSView` 放在原生 UI 的帧之下，设置其尺寸并裁剪：不要自己移动、调整大小或移除它。它接收鼠标，在获得焦点时作为第一响应者接收键盘，并像任何 `NSView` 一样加入窗口的辅助功能树。如果窗口的视图没有构建某个原生视图，它就会隐藏，但保留自己的状态。
+原生视图像 webview 一样，是原生 UI 中的一个盒子：它没有自己的尺寸，从布局取得尺寸，并被裁剪到元素的 `Radius`。视图之后绘制的内容会显示在它之上，因此字幕、控件、浮层和对话框都绘制在视频上方。MyGo 把 `NSView` 放在原生 UI 的帧之下，设置其尺寸并裁剪：不要自己移动、调整大小或移除它。它接收鼠标，在获得焦点时作为第一响应者接收键盘，并像任何 `NSView` 一样加入窗口的辅助功能树。如果某个原生视图的元素不在窗口中，它就会隐藏，但保留自己的状态。
 
-原生视图按 AppKit 的要求在主线程上运行，无需 `//mygo:mainthread`。应在应用启动后，即 `App.WhenReady` 中或之后创建；关闭和释放也在主线程上进行。它的回调同样在主线程上运行；在回调中调用窗口的 `Invalidate` 来显示变化。
+原生视图按 AppKit 的要求在主线程上运行，无需 `//mygo:mainthread`。应在应用启动后，即 `App.WhenReady` 中或之后创建；关闭和释放也在主线程上进行。它的回调同样在主线程上运行；在回调中设置窗口视图显示的信号来显示变化。
 
 ### 窗口和锚点
 
@@ -668,10 +670,10 @@ Swift 收到 `NSWindow`，矩形则是其内容视图坐标系中的 `CGRect`，
 ```
 
 ```go
-btn := ui.Button(c, "Share")
-if btn.Clicked() {
+btn := ui.Button("Share")
+btn.OnClick(func() {
 	a.sharing.Share(a.win, btn.Bounds(), []string{path})
-}
+})
 ```
 
 `native.View` 参数（例如另一个模块的视图）在 Swift 中对应原来的 `NSView`，也可以用它作为锚点。
@@ -729,7 +731,7 @@ func read(buf: NativeBuffer) throws -> Int {
 
 ### 纹理
 
-`*native.Texture` 是 GPU 上的一张图像，实现向其中绘制，原生 UI 显示它，全程不经过 CPU 复制：它是 `ui.ImageSource`，如同 `*ui.Bitmap` 一样。
+`*native.Texture` 是 GPU 上的一张图像，实现向其中绘制，原生 UI 显示它，全程不经过 CPU 复制：它是 `ui.ImageSource`，如同 `*ui.Bitmap` 一样。（在 MyGo 1.0 中它还不是：保留式引擎的 `ui.Image` 在纹理移植完成之前不显示纹理，所以下面的代码在 1.0 下无法构建。）
 
 ```go
 type Frames interface {
@@ -757,8 +759,8 @@ func attach(tex: NativeTexture) -> any Closer {
 tex := native.NewTexture()
 sub := a.frames.Attach(tex)
 
-func (a *app) view(c *ui.Context) {
-	ui.Image(c, tex).Fill().Radius(12)
+func (a *app) view() {
+	ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
 }
 ```
 

@@ -374,7 +374,7 @@ ui.Box().Style(func() ui.Style {
 
 ### Animated colors
 
-`ui.NewAnimatedColor(c, animation)` is a color that goes to the colors
+`ui.NewAnimatedColor(color, animation)` is a color that goes to the colors
 `Set` gives it, as an animated number does, mixed as transitions mix
 colors: with premultiplied alpha, so that a color fading in from
 transparent keeps its hue, and in Oklab with `Animation.Oklab`. It is

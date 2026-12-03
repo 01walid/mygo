@@ -22,13 +22,10 @@ const markdownSample = "## Streaming Markdown\n\n" +
 	"   - [ ] take over the world\n\n" +
 	"> Text can be selected across blocks, and copied as text or, from the context menu, as Markdown.\n\n" +
 	"```go\n" +
-	"// Stream shows a reply as it comes, and View once it is done.\n" +
-	"func message(c *ui.Context, m *Message) {\n" +
-	"\tif m.Done {\n" +
-	"\t\tmarkdown.View(c, m.Text, &app.md)\n" +
-	"\t} else {\n" +
-	"\t\tmarkdown.Stream(c, m.Text, &app.md)\n" +
-	"\t}\n" +
+	"// message shows a reply as it streams in, and settles once it is done:\n" +
+	"// m.Text and m.Done are signals.\n" +
+	"func message(m *Message) {\n" +
+	"\tmarkdown.Stream(m.Text, m.Done, &app.md)\n" +
 	"}\n" +
 	"```\n\n" +
 	"| Renderer | Streaming | Selection |\n" +

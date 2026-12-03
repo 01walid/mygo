@@ -846,19 +846,21 @@ type app struct {
 	win     *mygo.Window
 	player  media.Player
 	timeSub io.Closer
-	now     time.Duration
+	now     *ui.Signal[time.Duration]
 }
 
-func (a *app) view(c *ui.Context) {
+var caption = ui.Style{Position: s.Absolute, Left: s.Px(24), Bottom: s.Px(24)}
+
+func (a *app) view() {
 	// What the view paints after the native view, its children first,
 	// shows over it.
-	ui.NativeView(c, a.player).Fill().Children(func() {
-		ui.Text(c, captionAt(a.now)).Absolute().Left(24).Bottom(24)
+	ui.NativeView(a.player).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Text(func() string { return captionAt(a.now.Get()) }).Style(caption)
 	})
 }
 
-// After making the player:
-a.timeSub = a.player.OnTime(func(t time.Duration) { a.now = t; a.win.Invalidate() })
+// After making the player (OnTime calls back on the main thread):
+a.timeSub = a.player.OnTime(func(t time.Duration) { a.now.Set(t) })
 ```
 
 A native view is a box of native UI like a web view: it has no size of its
@@ -868,13 +870,13 @@ popovers and dialogs draw on top of the video. MyGo places the `NSView`
 under the frame of native UI, sizes and clips it: don't move, resize or
 remove it yourself. It receives the mouse, and the keyboard when it has
 the focus, as the first responder, and joins the window's accessibility
-tree, as any `NSView`. A view the window's view does not build hides and
+tree, as any `NSView`. A view whose element is not in the window hides and
 keeps its state.
 
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or
-later; it is closed and released there too. Its callbacks run on the main thread too; call the
-window's `Invalidate` from them to show what changed.
+later; it is closed and released there too. Its callbacks run on the main thread too; set the
+signals the window's view shows from them to show what changed.
 
 ### Windows and anchors
 
@@ -906,10 +908,10 @@ ready for AppKit's `relativeTo:of:` arguments:
 ```
 
 ```go
-btn := ui.Button(c, "Share")
-if btn.Clicked() {
+btn := ui.Button("Share")
+btn.OnClick(func() {
 	a.sharing.Share(a.win, btn.Bounds(), []string{path})
-}
+})
 ```
 
 A `native.View` parameter, such as a view of another module, arrives as
@@ -994,7 +996,9 @@ stream of buffers allocates none once it runs.
 
 A `*native.Texture` is an image on the GPU that the implementation draws
 into and native UI shows, with no copy through the CPU: it is a
-`ui.ImageSource`, as a `*ui.Bitmap` is.
+`ui.ImageSource`, as a `*ui.Bitmap` is. (In MyGo 1.0 it is not one yet:
+the retained engine's `ui.Image` does not show textures until their port
+is done, so the code below does not build with 1.0.)
 
 ```go
 type Frames interface {
@@ -1025,8 +1029,8 @@ func attach(tex: NativeTexture) -> any Closer {
 tex := native.NewTexture()
 sub := a.frames.Attach(tex)
 
-func (a *app) view(c *ui.Context) {
-	ui.Image(c, tex).Fill().Radius(12)
+func (a *app) view() {
+	ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
 }
 ```
 

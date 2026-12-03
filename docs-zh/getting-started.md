@@ -128,16 +128,23 @@ events.tick.on((time) => console.log(time)); // time: string
 
 ### 从原生 UI 调用
 
-原生 UI 本身就是 Go 代码，可以直接调用你的代码，无需绑定。视图是一个根据应用状态生成界面的函数，MyGo 每帧调用它来构建界面；视图通过查询元素来处理自上一帧以来的交互：
+原生 UI 本身就是 Go 代码，可以直接调用你的代码，无需绑定。视图是一个函数，在窗口打开时生成一次窗口的元素。应用的状态存放在信号（signal）中：处理器修改它们，显示它们的元素随之变化：
 
 ```go
-func (a *app) view(c *ui.Context) {
-	ui.Column(c).Fill().Center().Gap(16).Children(func() {
-		ui.TextInput(c, &a.name).Placeholder("Your name").Width(240)
-		if ui.PrimaryButton(c, "Greet").Clicked() {
-			a.greeting = greet(a.name) // your Go code
-		}
-		ui.Text(c, a.greeting)
+type app struct {
+	name     *ui.Signal[string]
+	greeting *ui.Signal[string]
+}
+
+var page = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+
+func (a *app) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.TextInput(a.name).Placeholder("Your name").Style(ui.Style{Width: 240})
+		ui.PrimaryButton("Greet").OnClick(func() {
+			a.greeting.Set(greet(a.name.Peek())) // your Go code
+		})
+		ui.Text(a.greeting)
 	})
 }
 ```

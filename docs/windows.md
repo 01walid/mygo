@@ -92,8 +92,8 @@ The view of native UI first runs once `NewWindow` returned, so it can use
 the window `NewWindow` returns:
 
 ```go
-app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func(c *ui.Context) {
-	ui.Text(c, app.win.Title()) // never nil
+app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func() {
+	ui.Text(app.win.Title()) // never nil
 })})
 ```
 
@@ -468,13 +468,18 @@ UI, `c.Vibrancy()` reports it, so a view draws its own panel elsewhere.
 (macOS 14), and `c.Vibrancy()` then reports none:
 
 ```go
-func (app *App) about(c *ui.Context) {
-	c.Root().Background(ui.Transparent)
-	box := ui.Column(c).Fill() // over the popover's material
-	if !c.Vibrancy() {
-		box = ui.Column(c).Fill().Background(c.Theme().Surface).Radius(10)
-	}
-	box.Padding(12).Children(func() { ui.Text(c, "MyGo") })
+var panel = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12)}
+
+func (app *App) about() {
+	c := ui.Current()
+	vibrant := c.Vibrancy()
+	c.Root().Style(ui.Style{Background: s.Transparent})
+	ui.Column().Style(func() ui.Style {
+		if vibrant.Get() {
+			return panel // over the popover's material
+		}
+		return panel.With(ui.Style{Background: s.Palette.Surface, Radius: 10})
+	}).Children(func() { ui.Text("MyGo") })
 }
 ```
 
@@ -531,7 +536,7 @@ then on closes as it loses it again. Closing the flyout, as a click on
 the tray icon may, closes the window.
 
 ```go
-if ui.Button(c, "Quit…").Clicked() {
+ui.Button("Quit…").OnClick(func() {
 	mygo.NewWindow(mygo.WindowOptions{
 		Title:          "Quit?",
 		Parent:         panel,
@@ -542,7 +547,7 @@ if ui.Button(c, "Quit…").Clicked() {
 		DisableResize:  true,
 		Content:        ui.View(app.confirmQuit),
 	})
-}
+})
 ```
 
 On macOS the window is no sheet of the flyout, which a sheet would hang
@@ -593,13 +598,13 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 	FitContent: true,
 	MinWidth:   260,
 	MaxHeight:  480,
-	Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-			ui.Text(c, "Nodes")
-			ui.Scroll(c).Grow(1).Children(func() { app.nodes(c) })
-			if app.err != nil {
-				ui.Text(c, app.err.Error())
-			}
+	Content: ui.View(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 8}).Children(func() {
+			ui.Text("Nodes")
+			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(app.nodes)
+			ui.Show(func() bool { return app.err.Get() != "" }, func() {
+				ui.Text(app.err) // a signal the app sets as it fails
+			})
 		})
 	}),
 })
@@ -609,7 +614,7 @@ Each frame measures its root's content as it lays it out, as CSS sizes
 `width: fit-content; height: auto`: its widest line of children
 (max-content), within `MinWidth` and `MaxWidth` and the work area, and
 its height at that width, within `MinHeight` and `MaxHeight`, beyond
-which a `Scroll` in it scrolls: `Fill` and `Grow` take the flyout's size
+which a `ScrollView` in it scrolls: `s.Fill` and `Grow` take the flyout's size
 as it lays out, and measure as their content. Elements placed `Absolute`, as menus and
 toasts, take none of it. A frame that measures another size resizes the
 flyout, placed again against its anchor (flipping where the work area
@@ -996,7 +1001,7 @@ page.OnThemeColorChanged(func(c color.NRGBA, ok bool) {
 	if !ok {
 		c = defaultToolbarColor // the page has none
 	}
-	toolbar.SetBackground(ui.RGB(c.R, c.G, c.B))
+	toolbarColor.Set(s.RGB(c.R, c.G, c.B)) // a signal the toolbar's style reads
 })
 ```
 

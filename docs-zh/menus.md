@@ -116,7 +116,7 @@ servers.ItemByID("osaka").SetIcon(nil)
 //go:embed icons/trash.svg
 var trashSVG []byte
 
-var trash = ui.MustParseSVG(trashSVG) // ui.Icon(c, trash) in the window
+var trash = ui.MustParseSVG(trashSVG) // ui.Icon(trash) in the window
 
 trashIcon, err := mygo.NewMenuIconSVG(trash, true)
 ```

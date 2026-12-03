@@ -5,10 +5,14 @@ as macOS 26 and later draw it, on every platform: a material that what is
 under an element shows through, frosted and bent along its edges.
 
 ```go
-import "github.com/egoist/mygo/plugins/glass"
+import (
+	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-ui.Row(c).Style(ui.Style{Padding: ui.Pad(8, 16), Radius: 22}).Material(glass.Glass{}).Children(func() {
-	ui.Text(c, "On glass")
+ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 22}).Material(glass.Glass{}).Children(func() {
+	ui.Text("On glass")
 })
 ```
 
@@ -16,7 +20,7 @@ A glass whose looks follow signals takes `MaterialFunc`, which paints the
 element again, and lays out nothing, as they change:
 
 ```go
-ui.Box(c).Style(pane).MaterialFunc(func() ui.Material { return glass.Glass{Tint: tint.Get()} })
+ui.Box().Style(pane).MaterialFunc(func() ui.Material { return glass.Glass{Tint: tint.Get()} })
 ```
 
 On macOS 26 and later, `glass.Glass{Native: true}` draws a toolbar over a
@@ -30,10 +34,10 @@ what is under an element without the glass, evenly or, with a mask,
 progressively:
 
 ```go
-top := ui.Style{Position: ui.Absolute, Top: ui.Px(0), Left: ui.Px(0), Right: ui.Px(0)}
-ui.Box(c).Style(top.With(ui.Style{Height: ui.Px(74)})).Material(glass.ScrollEdge{})
-ui.Box(c).Style(top.With(ui.Style{Height: ui.Px(88)})).
-	Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 180}})
+top := ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0)}
+ui.Box().Style(top.With(ui.Style{Height: s.Px(74)})).Material(glass.ScrollEdge{})
+ui.Box().Style(top.With(ui.Style{Height: s.Px(88)})).
+	Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180}})
 ```
 
 An element that takes no input lets the pointer through to what is under

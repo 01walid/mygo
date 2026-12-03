@@ -244,7 +244,7 @@ ui.Box().Style(func() ui.Style {
 
 ### 动画颜色
 
-`ui.NewAnimatedColor(c, animation)` 是一个颜色，像动画数值一样走向 `Set` 给它的颜色，混合方式与过渡混合颜色相同：使用预乘 alpha，使从透明淡入的颜色保持其色相；设置 `Animation.Oklab` 时在 Oklab 中混合。它用于样式无法表达的颜色，例如 `Draw` 用来绘制的颜色；样式的颜色随其 `Transition` 播放动画。`ui.AnimateColorTo(target, animation)` 跟随一个读取信号的函数：
+`ui.NewAnimatedColor(color, animation)` 是一个颜色，像动画数值一样走向 `Set` 给它的颜色，混合方式与过渡混合颜色相同：使用预乘 alpha，使从透明淡入的颜色保持其色相；设置 `Animation.Oklab` 时在 Oklab 中混合。它用于样式无法表达的颜色，例如 `Draw` 用来绘制的颜色；样式的颜色随其 `Transition` 播放动画。`ui.AnimateColorTo(target, animation)` 跟随一个读取信号的函数：
 
 ```go
 ink := ui.NewAnimatedColor(s.Palette.Text, ui.Animation{Duration: 200 * time.Millisecond})
