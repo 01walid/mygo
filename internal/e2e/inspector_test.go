@@ -42,6 +42,9 @@ func TestContentWindowInspector(t *testing.T) {
 		return w > 0 && w < full
 	})
 	beside := width()
+	// Off the panel, whose tree highlights the element of the row under
+	// the pointer over the content, as a test before may have left it.
+	pointerOnContent(w, 10, 10)
 	data, err := w.CapturePage()
 	if err != nil {
 		t.Fatal(err)

@@ -99,7 +99,7 @@ func TestConsumeActivationClickInactiveInput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		view.Set(v)
+		setOnMain(view, v)
 		eventually(t, "the embedded frame built", func() bool { return frames.Load() > 0 })
 		page := v.Page()
 		page.LoadHTML(`<body style="margin:0;height:200vh" onmousemove="window.hovered=true" onwheel="window.wheeled=true" ondragover="event.preventDefault()" ondrop="event.preventDefault(); window.dropped=event.dataTransfer.files.length"><script>requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true }))</script></body>`, "")

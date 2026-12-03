@@ -215,3 +215,7 @@ func hitView(*mygo.Window, float64, float64) string { return "" }
 // Only X servers keep a keyboard's state for the tests after a test: see
 // left_behind_linux_test.go.
 func keyboardState() (state string, restore func()) { return "", func() {} }
+
+// pointerOnContent moves nothing here: tests that open something under
+// the pointer leave it where it is.
+func pointerOnContent(*mygo.Window, float64, float64) {}

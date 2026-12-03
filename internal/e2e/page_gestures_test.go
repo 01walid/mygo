@@ -45,7 +45,7 @@ func TestPageGestures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views.Set([2]*mygo.WebView{plainView, onView})
+	setOnMain(views, [2]*mygo.WebView{plainView, onView})
 
 	// The pages load, so that the web views are made: WebView2 makes its
 	// own after the window.

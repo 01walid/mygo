@@ -461,3 +461,7 @@ func nativeGlassTint(*mygo.Window) (red, green, blue, alpha float64) { return 0,
 func activateApp() {}
 
 func hitView(*mygo.Window, float64, float64) string { return "" }
+
+// pointerOnContent moves nothing here: tests that open something under
+// the pointer leave it where it is.
+func pointerOnContent(*mygo.Window, float64, float64) {}

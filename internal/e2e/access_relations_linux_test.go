@@ -84,13 +84,13 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 	}
 	// Invalid without a message: the state alone, the description as it
 	// was.
-	bad.Set(true)
+	setOnMain(bad, true)
 	eventually(t, "the field invalid without a message", func() bool {
 		n, states, rel, ok := read("Find")
 		return ok && slices.Contains(states, "invalid-entry") && n.Description == "Titles only" && rel["error-message"] == nil
 	})
 	// Then with the element holding it, read first.
-	message.Set(true)
+	setOnMain(message, true)
 	eventually(t, "the field pointing at its error", func() bool {
 		n, _, rel, ok := read("Find")
 		return ok && n.Description == "Type a word\nTitles only" && slices.Equal(rel["error-message"], []string{"Type a word"})
@@ -100,7 +100,7 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 		return ok && slices.Equal(rel["error-for"], []string{"Find"})
 	})
 	// Valid again, the message points at nothing.
-	bad.Set(false)
+	setOnMain(bad, false)
 	eventually(t, "the valid field", func() bool {
 		n, states, rel, ok := read("Find")
 		return ok && !slices.Contains(states, "invalid-entry") && n.Description == "Titles only" && rel["error-message"] == nil

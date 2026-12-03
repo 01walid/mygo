@@ -62,7 +62,7 @@ func throttlingPageIn(t *testing.T, webView bool, throttling mygo.BackgroundThro
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	setOnMain(view, v)
 	v.Page().LoadHTML(throttlingPage, "")
 	waitForPage(t, v.Page(), "window.ready && frames.length > 2")
 	return w, v.Page()

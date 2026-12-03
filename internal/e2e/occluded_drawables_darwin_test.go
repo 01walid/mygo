@@ -59,7 +59,7 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 		width, height, _ := size()
 		return width == 1 && height == 1
 	})
-	blue.Set(true)
+	setOnMain(blue, true)
 
 	w.Restore()
 	eventually(t, "a frame at the window's size, with the change, as it shows", func() bool { return paintedBlue.Load() && full() })

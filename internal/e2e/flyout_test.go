@@ -391,7 +391,7 @@ func TestFlyoutEscape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	setOnMain(view, v)
 	v.Page().LoadHTML(`<p>Text to read.</p><script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready")
 	// The frame painting the web view's element places the web view.

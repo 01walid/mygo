@@ -132,7 +132,7 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 		})
 		shows(t, w, squaresWidth(5))
 		for _, k := range []int{2, 5} {
-			n.Set(k)
+			setOnMain(n, k)
 			shows(t, w, squaresWidth(k))
 		}
 	})
@@ -165,7 +165,7 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 		shows(t, w, squaresWidth(5))
 		for _, k := range []int{2, 5} {
 			idle(t, w)
-			n.Set(k)
+			setOnMain(n, k)
 			shows(t, w, squaresWidth(k))
 		}
 	})

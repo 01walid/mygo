@@ -72,7 +72,7 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	setOnMain(view, v)
 	// The page notes its sizes as it resizes, with what the test was
 	// doing then.
 	v.Page().LoadHTML(`<!doctype html><body style="margin:0;height:100vh;background:#f00"
@@ -205,7 +205,7 @@ func TestContentWindowWebViewFades(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	setOnMain(view, v)
 	v.Page().LoadHTML(`<!doctype html><body style="margin:0;height:100vh;background:#f00">
 	<script>
 	requestAnimationFrame(() => requestAnimationFrame(() => { window.ready = true }))

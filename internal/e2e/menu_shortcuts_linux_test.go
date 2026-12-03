@@ -73,7 +73,7 @@ func TestWebViewEditShortcutLinux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view.Set(v)
+	setOnMain(view, v)
 	v.Page().LoadHTML(`<textarea id=t>MyGo</textarea><script>window.ready = true</script>`, "")
 	waitForPage(t, v.Page(), "window.ready")
 	if !click(w, 20, 8) {
