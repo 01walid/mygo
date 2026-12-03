@@ -285,3 +285,50 @@ func TestRightToLeft(t *testing.T) {
 	}
 	noUntracked(t, tt)
 }
+
+func TestMotionCards(t *testing.T) {
+	g := newGallery("/motion")
+	tt := ui.NewTester(g.view, 980, 1400)
+	// A tile flies into its detail view, and back.
+	if err := tt.Click("Ocean"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Ocean at dusk") {
+		t.Fatal("no detail view")
+	}
+	tt.Click("Close")
+	tt.Advance(time.Second)
+	if tt.HasText("Ocean at dusk") {
+		t.Error("the detail view stays")
+	}
+	// The card turns over: the back takes the click once it faces us.
+	tt.Click("Front")
+	tt.Advance(2 * time.Second)
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	// The card thrown lands at the far end.
+	r, ok := tt.Find("Throw me")
+	if !ok {
+		t.Fatal("no card to throw")
+	}
+	c := r.Center()
+	tt.PressButton(c, 0, 1)
+	for x := float32(10); x <= 180; x += 10 {
+		tt.MoveTo(ui.Point{X: c.X + x, Y: c.Y})
+	}
+	tt.ReleaseButton(ui.Point{X: c.X + 180, Y: c.Y}, 0)
+	tt.Advance(2 * time.Second)
+	// It shows, and takes the pointer, where it rests.
+	tt.MoveTo(ui.Point{X: c.X + 200, Y: c.Y})
+	if got := tt.Cursor(); got != s.CursorGrab {
+		t.Errorf("the cursor where the card rests is %v", got)
+	}
+	tt.MoveTo(c)
+	if got := tt.Cursor(); got == s.CursorGrab {
+		t.Error("the card still shows where it was")
+	}
+	noUntracked(t, tt)
+}
