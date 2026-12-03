@@ -101,6 +101,9 @@ const (
 	flagOverflows
 	// flagDragWindow says the node moves the window (DragWindow).
 	flagDragWindow
+	// flagOver says its toolbar hid the node, as it did not fit, with
+	// flagHidden: the toolbar shows it again, unless the app hid it since.
+	flagOver
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
@@ -113,11 +116,11 @@ type nodeExt struct {
 	// keyboard; onKey takes keys while it has the focus; onHover hears the
 	// pointer enter and leave it; onPointer hears presses, moves and
 	// releases on it.
-	onClick   func()
-	onKey     func(KeyEvent) bool
+	onClick func()
+	onKey   func(KeyEvent) bool
 	// choose runs before onClick as the node is clicked: what choosing it
 	// does as an option of a combobox.
-	choose func()
+	choose    func()
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	// onMove hears the pointer move over it, not pressed.

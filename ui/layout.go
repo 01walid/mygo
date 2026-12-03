@@ -265,6 +265,13 @@ type contentMeasurer interface {
 	measureContent(maxW, maxH float32) (w, h float32)
 }
 
+// contentFitter is a widget that chooses the children of its element
+// that show at the size it is given, before they are laid out in it, as
+// a toolbar hides those that do not fit.
+type contentFitter interface {
+	fit(iw, ih float32)
+}
+
 // measurer returns the widget of id that sizes its content, if it has
 // one.
 func (e *engine) measurer(id nodeID) contentMeasurer {
@@ -376,6 +383,14 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	s := e.style(id)
 	l, t, r, b := s.edges()
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
+	if x := e.ext[id]; x != nil && x.widget != nil {
+		if f, ok := x.widget.(contentFitter); ok {
+			// It chooses the children that show at this size, as a
+			// toolbar those that fit.
+			f.fit(iw, ih)
+			s = e.style(id)
+		}
+	}
 	row := s.Direction == style.Horizontal
 	sx, sy := s.scrolls()
 	mainSize, crossSize := ih, iw

@@ -374,6 +374,10 @@ func (el Element) menuTrigger(build func(m *Menu), drawn, button bool) Element {
 	if x := e.x(id); x.role == 0 || x.role == RoleButton {
 		x.role = RoleMenuButton
 	}
+	if x := e.x(id); x.widget == nil {
+		// What a toolbar's overflow menu opens as a submenu.
+		x.widget = t
+	}
 	expands(el, t.open.Get)
 	// The pointer opens the menu as it goes down, and the item it is
 	// released on is chosen; a click, Enter and assistive technology's

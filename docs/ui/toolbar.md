@@ -4,10 +4,12 @@
 
 `ui.Toolbar` makes a horizontal row of controls, as along the top of a
 window: buttons, [back and forward buttons](history-buttons.md),
-[segmented controls](segmented.md) and [menu buttons](menu-button.md).
-Plain buttons (`ui.Button`, `ui.BackButton`, `ui.ForwardButton`) drop
-their resting background and border until hovered unless you style them
-yourself. `ui.Spacer` pushes the controls after it to the end.
+[toggles and toggle groups](toggle.md), [segmented controls](segmented.md),
+[menu buttons](menu-button.md) and [split buttons](split-button.md).
+Plain buttons (`ui.Button`, `ui.BackButton`, `ui.ForwardButton`, menu
+buttons) and split buttons drop their resting background and border
+until hovered unless you style them yourself. `ui.Spacer` pushes the
+controls after it to the end.
 
 ```go
 bold := ui.NewSignal(false)
@@ -30,8 +32,29 @@ A toolbar is one stop of Tab: Left and Right move focus among its
 enabled controls, Home and End jump to the first and last, and Tab moves
 past the toolbar.
 
-Automatic overflow into a menu when controls do not fit (along with
-`Toggle`, `ToggleGroup` and `SplitButton`) is not yet in MyGo 1.0.
+## Overflow
+
+Controls that do not fit go, from the last, into a menu at the toolbar's
+end, behind a » button named "More" in the app's language, which shows
+only then. Choosing an item clicks its control: a toggle's item is
+checked while it is on, a menu button's opens its menu as a submenu, and
+a split button has two, its action and its menu. A group of controls, as
+a `ToggleGroup`, is set apart by separators. Controls the app hides with
+`Hidden` are in neither the toolbar nor the menu. As the toolbar grows
+they come back; it lays out alone, without running the view again.
+
+```go
+ui.Toolbar(func() {
+	ui.ToggleGroup(func() {
+		ui.Toggle(bold, "Bold")
+		ui.Toggle(italic, "Italic")
+	}).Label("Style")
+	save := ui.SplitButton("Save")
+	save.Button.OnClick(app.save)
+	save.Arrow.Menu(func(m *ui.Menu) { m.Item("Save As…").OnClick(app.saveAs) })
+	ui.Button("Share").OnClick(app.share)
+}).Label("Format").Style(ui.Style{Width: s.Fill})
+```
 
 ## Accessibility
 

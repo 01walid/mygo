@@ -811,9 +811,11 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 		e := el.c.e
 		bindBool(v, func(on bool) {
 			n := e.n(id)
-			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on {
+			if n.flags&flagRemoved != 0 || (n.flags&flagHidden != 0) == on && n.flags&flagOver == 0 {
 				return
 			}
+			// Hidden by the app now, not by its toolbar.
+			n.flags &^= flagOver
 			if on {
 				n.flags |= flagHidden
 			} else {
