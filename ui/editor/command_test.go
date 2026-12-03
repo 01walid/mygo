@@ -1,6 +1,12 @@
 package editor
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/internal/l10n"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
+	"github.com/egoist/mygo/ui"
+)
 
 // The Edit menu's commands reach the focused editor, as the menu bar
 // sends them, and say whether they act for the menu's items.
@@ -44,5 +50,22 @@ func TestCodeEditorEditMenuReadOnly(t *testing.T) {
 		if got := ed.Command(name, false); got != want {
 			t.Errorf("%s enabled %v, want %v", name, got, want)
 		}
+	}
+}
+
+// The editor speaks the window's language, as its labels and its find
+// bar say it, not English always.
+func TestCodeEditorLocale(t *testing.T) {
+	st := &State{Buffer: NewBuffer("x")}
+	shown := ui.NewSignal(false)
+	tt := newTester(func() {
+		ui.Show(shown, func() { View(st) })
+	}, 400, 300)
+	tt.SetLocale("zh-Hans")
+	defer tt.SetLocale("")
+	shown.Set(true)
+	tt.Frame()
+	if got, want := st.ed.texts.CodeEditor(), l10n.In("zh-Hans").CodeEditor(); got != want || got == l10n.In("").CodeEditor() {
+		t.Fatalf("the editor says %q, not %q", got, want)
 	}
 }

@@ -57,7 +57,7 @@ func (s *DiffSeparator) Theme() *Theme { return s.theme }
 // all; or a hunk's header. Shift expands all the lines from any button.
 func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 	c := ui.Current()
-	tx := l10n.In("")
+	tx := l10n.In(c.Locale())
 	ct := s.Theme()
 	const pad = 4
 	sep.Style(ui.Style{Padding: style.Pad(pad)})
@@ -143,7 +143,7 @@ func (a *DiffHunkActions) Keep()   { a.d.Accept(a.Index) }
 // Keep buttons.
 func DefaultHunkActions(bar ui.Element, a *DiffHunkActions) {
 	lh := a.d.eds[1].view.lineHeight
-	tx := l10n.In("")
+	tx := l10n.In(ui.Current().Locale())
 	bar.Style(ui.Style{Direction: style.Horizontal, Gap: 4})
 	for _, act := range []struct {
 		label string
@@ -157,7 +157,7 @@ func DefaultHunkActions(bar ui.Element, a *DiffHunkActions) {
 // DefaultGutterButton builds the viewer's own gutter button into btn: a
 // + on the accent color.
 func DefaultGutterButton(btn ui.Element, r DiffLineRange) {
-	btn.Style(ui.Style{Radius: 4, Background: style.Palette.Accent}).Label(l10n.In("").Line(r.Start + 1))
+	btn.Style(ui.Style{Radius: 4, Background: style.Palette.Accent}).Label(l10n.In(ui.Current().Locale()).Line(r.Start + 1))
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := p.Theme()
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
