@@ -18,6 +18,7 @@ type CodeBlockView struct {
 	Language, Info string
 
 	st *viewState
+	r  *blockRow
 	cs *codeState
 }
 
@@ -165,7 +166,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 // codeBlock makes a code block, through the hooks of the options.
 func (st *viewState) codeBlock(r *blockRow) {
 	b := st.doc.Block(r.i)
-	cb := &CodeBlockView{Language: b.Language(), Info: b.Info(), st: st, cs: r.code}
+	cb := &CodeBlockView{Language: b.Language(), Info: b.Info(), st: st, r: r, cs: r.code}
 	if f := st.o.Code[cb.Language]; f != nil {
 		f(cb)
 		return
@@ -185,7 +186,7 @@ func DefaultCodeBlock(b *CodeBlockView) ui.Element {
 		Radius: th.CodeBlockRadius, Overflow: style.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
 	return box.Children(func() {
 		ui.Row().Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
-			ui.Text(b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted})
+			ui.Text(b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted}).Unselectable()
 			ui.Spacer()
 			b.CopyButton()
 		})
@@ -243,8 +244,9 @@ func (b *CodeBlockView) CopyButton() ui.Element {
 	})
 }
 
-// Body makes the block's code, highlighted, selectable, scrolling sideways
-// unless Options.WrapCode.
+// Body makes the block's code, highlighted, scrolling sideways unless
+// Options.WrapCode: text of the view's selection, which copies it as the
+// block's lines.
 func (b *CodeBlockView) Body() ui.Element {
 	st := b.st
 	th := &st.th
@@ -261,7 +263,7 @@ func (b *CodeBlockView) Body() ui.Element {
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				ui.RichText(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}).Selectable()
+				st.note(ui.RichText(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}), b.r, ch, 0)
 			})
 		})
 	})

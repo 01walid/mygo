@@ -77,6 +77,15 @@ ui.Show(func() bool { return len(doc.SelectedTexts()) > 0 && !doc.Selecting() },
 })
 ```
 
+一个部分的 `Element.ID()` 表明它在哪段文本中，可用作应用为其文本所记信息的键。在 `Selectable` 之前给容器的上下文菜单仍是它的菜单（`m.EditItems()` 往其中加入“拷贝”和“全选”），选择不处理的按键会交给之前 `OnKey` 给它的函数，如文稿的 Copy as Markdown：
+
+```go
+doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
+	m.EditItems()
+	m.Item("Copy as Markdown").OnClick(copyMarkdown)
+}).Selectable()
+```
+
 ## 富文本
 
 `ui.RichText` 在一个段落中混合样式和链接。它接受 `ui.Spans`（`[]ui.Span`），或用来跟随变化的信号、memo 或 `func() []ui.Span`。每个 `ui.Span` 设置 `Text`，可选的 `Style` 合并到元素的文本样式之上（`Font`、`FontSize`、`FontWeight`、`Italic`、`TextColor`、`LetterSpacing`、`Underline`、`Strikethrough`，以及用于高亮的 `Background`），还可以设置 `Link`（在浏览器中打开的 URL）或 `OnClick` 处理器：

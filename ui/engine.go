@@ -776,6 +776,17 @@ func (el Element) node() nodeID {
 // Valid reports whether the element is still in its window.
 func (el Element) Valid() bool { return el.node() != 0 }
 
+// ID returns a number naming the element in its window, another
+// element's never, as the key of what an app notes of it: the parts of
+// a selection (SelectedTexts) are the elements of the texts they are
+// in, which it tells by their IDs.
+func (el Element) ID() uint64 {
+	if el.c == nil {
+		return 0
+	}
+	return uint64(el.id)<<32 | uint64(el.gen)
+}
+
 // Style sets the element's style: a Style, or a function, signal or memo
 // giving one, which the element then follows.
 func (el Element) Style[V StyleValue](v V) Element {

@@ -606,7 +606,15 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 // controls, as buttons and text inputs, keep the control's
 // interaction; Unselectable keeps a text or a container out, and a
 // Selectable container in it has a selection of its own. The selection
-// shows while the container has the focus.
+// shows while the container has the focus. A context menu given to the
+// container before Selectable stays its menu, which m.EditItems gives
+// Copy and Select All, and keys the selection does not take go to the
+// function OnKey gave it before, as a document's Copy as Markdown:
+//
+//	doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
+//		m.EditItems()
+//		m.Item("Copy as Markdown").OnClick(copyMarkdown)
+//	}).Selectable()
 //
 // On a Text, Textf or RichText alone, the selection stays within the one
 // element, and goes as another element takes the focus.

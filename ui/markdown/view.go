@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -91,6 +92,12 @@ type Options struct {
 
 	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
 	Reveal *Reveal
+	// ShareSelection leaves the selection to a Selectable container around
+	// the view, as one across a chat's messages, rather than giving the
+	// view one of its own. Within another view, as a block its CodeBlock,
+	// Code, Math or HTML makes, it shares that view's, whose Copy as
+	// Markdown copies its text as the Markdown of its own source.
+	ShareSelection bool
 
 	images sync.Map // url → *imageEntry
 }
@@ -99,6 +106,7 @@ type Options struct {
 type ViewElement struct {
 	ui.Element
 	revealed *ui.Signal[bool]
+	st       *viewState
 }
 
 // Revealed reports whether the view shows all of its source, done fading
@@ -121,7 +129,11 @@ func (v *ViewElement) Revealed() ui.Reader[bool] { return v.revealed }
 // View shows src, finished Markdown, as it reads: CommonMark and what
 // Options.Extensions add. src may be a string, or a function, signal or
 // memo of one, which the view follows, parsing again only what changed.
-// Its paragraphs can be selected. o may be nil.
+// Its text is selectable, across its blocks, copied as text, as HTML,
+// which keeps its formatting where it is pasted (a rich text editor,
+// mail, a word processor), and as Markdown (transfer.Markdown), or, with
+// the context menu's Copy as Markdown (Shift+Cmd+C, Shift+Ctrl+C on Linux
+// and Windows), as Markdown's text. o may be nil.
 //
 //	markdown.View(app.readme, &app.md)
 func View[V ui.StringValue](src V, o *Options) *ViewElement {
@@ -195,6 +207,37 @@ type viewState struct {
 	ticking bool
 	// pass counts the syncs, which mark the rows they keep.
 	pass int
+	// elems notes, for copying, the block each text of the view shows,
+	// by its element's ID.
+	elems map[uint64]elemNote
+	// nested are the views with ShareSelection made within this one's
+	// blocks, whose text this one's selection holds, for copying it as
+	// Markdown; cur is the row of the block being made, which a nested
+	// view is noted in.
+	nested []*nestedView
+	cur    *blockRow
+}
+
+// nestedView is a view sharing the selection of the view around it,
+// made in the block of row.
+type nestedView struct {
+	st  *viewState
+	row *blockRow
+}
+
+// building is the view whose blocks are being made, for the views within
+// it that share its selection to note themselves in it. Elements are made
+// on the main thread alone, as ui's contexts are.
+var building *viewState
+
+// making runs fn, which makes what block row r shows, noting the view as
+// the one making its blocks, for views within it that share its
+// selection.
+func (st *viewState) making(r *blockRow, fn func()) {
+	prev, cur := building, st.cur
+	building, st.cur = st, r
+	defer func() { building, st.cur = prev, cur }()
+	fn()
 }
 
 func build(c *ui.Context, src func() string, streaming func() bool, o *Options) *ViewElement {
@@ -213,6 +256,36 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	th := &st.th
 	sv := ui.Style{FontSize: th.FontSize, LineHeight: th.LineHeight, TextColor: th.Text, Font: th.Font}
 	root := ui.Column().BaseStyle(sv)
+	if o.ShareSelection {
+		if outer := building; outer != nil && outer.cur != nil {
+			n := &nestedView{st, outer.cur}
+			outer.nested = append(outer.nested, n)
+			ui.OnCleanup(func() {
+				if i := slices.Index(outer.nested, n); i >= 0 {
+					outer.nested = slices.Delete(outer.nested, i, i+1)
+				}
+			})
+		}
+	} else {
+		// One selection across the view's blocks, copied as text, HTML
+		// and Markdown, and as Markdown alone by the context menu's Copy
+		// as Markdown and Shift+Cmd+C.
+		copyMarkdown := func() {
+			c.Clipboard().SetData(markdownData(st.copyMarkdown(root.SelectedTexts())))
+		}
+		root.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods == ui.Cmd|ui.Shift && k.Key == ui.KeyC {
+				copyMarkdown()
+				return true
+			}
+			return false
+		})
+		root.ContextMenu(func(m *ui.Menu) {
+			m.EditItems()
+			m.Item(l10n.In(c.Locale()).CopyAsMarkdown()).OnClick(copyMarkdown)
+		})
+		root.Selectable().CopyData(st.copyData)
+	}
 	root.Children(func() {
 		st.blocks(c, st.root)
 		ui.Show(func() bool { return len(st.footnotes.kids.Get()) > 0 }, func() {
@@ -227,7 +300,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		st.tick.Get()
 		ui.Untrack(func() struct{} { st.update(text, on); return struct{}{} })
 	})
-	return &ViewElement{Element: root, revealed: st.revealed}
+	return &ViewElement{Element: root, revealed: st.revealed, st: st}
 }
 
 var defaultOptions Options
@@ -630,7 +703,7 @@ func (st *viewState) block(c *ui.Context, r *blockRow) {
 		}
 		return s
 	})
-	box.Children(func() { st.content(c, r) })
+	box.Children(func() { st.making(r, func() { st.content(c, r) }) })
 }
 
 // content makes what a block shows.
@@ -662,17 +735,17 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 		st.codeBlock(r)
 	case parser.HTMLBlock:
 		if st.o.HTML != nil {
-			ui.Dynamic(func() { st.o.HTML(r.text.Get()) })
+			ui.Dynamic(func() { st.making(r, func() { st.o.HTML(r.text.Get()) }) })
 			return
 		}
-		ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted}).Selectable()
+		st.note(ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted}), r, nil, 0)
 	case parser.MathBlock:
 		if st.o.Math != nil {
-			ui.Dynamic(func() { st.o.Math(r.text.Get()) })
+			ui.Dynamic(func() { st.making(r, func() { st.o.Math(r.text.Get()) }) })
 			return
 		}
 		ui.Column().Style(ui.Style{Overflow: style.ScrollX, Align: style.Center}).Children(func() {
-			ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted, NoWrap: true}).Selectable()
+			st.note(ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted, NoWrap: true}), r, nil, 0)
 		})
 	case parser.Quote:
 		if r.key.alert != parser.NoAlert {
@@ -694,7 +767,9 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 
 // text makes the text of a paragraph, a heading or a cell, in style s.
 func (st *viewState) text(r *blockRow, s ui.Style) ui.Element {
-	return ui.RichText(r.spans).Style(s).Selectable()
+	el := ui.RichText(r.spans).Style(s)
+	st.note(el, r, nil, -1)
+	return el
 }
 
 // alert makes a GitHub alert: a quote whose bar, icon and title take its
@@ -799,7 +874,7 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 	th := &st.th
 	box := ui.Row().Style(func() ui.Style {
 		return ui.Style{Width: style.Px(list.width.Get()), NoShrink: true}
-	})
+	}).Unselectable()
 	box.Children(func() {
 		ui.Dynamic(func() {
 			task := item.task.Get()
@@ -916,7 +991,7 @@ func (st *viewState) syncFootnotes() {
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
 	ui.Row().Style(ui.Style{Align: style.Start, Padding: style.Pad(th.em(0.25), 0, 0, 0)}).Children(func() {
-		ui.Textf("%d.", r.number).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875), Width: style.Px(th.em(1.6)), NoShrink: true})
+		ui.Textf("%d.", r.number).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875), Width: style.Px(th.em(1.6)), NoShrink: true}).Unselectable()
 		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), TextColor: th.Muted, FontSize: th.em(0.875)}).Children(func() {
 			st.blocks(c, r)
 		})

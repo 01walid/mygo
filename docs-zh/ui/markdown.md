@@ -65,6 +65,12 @@ ui.Show(func() bool { return msg.Done.Get() && md.Revealed().Get() }, func() {
 
 把每条消息显示为[列表](list.md)的一行，用户已经位于底部时，随 token 到达滚动到末尾。完整的流式聊天示例见 [`examples/markdown-chat`](../../examples/markdown-chat)。
 
+## 选择和复制
+
+视图中的文本是一个跨所有块的选区，如在浏览器中那样。复制会把选中的文本放到剪贴板，段落之间有空行，列表项各占一行，表格单元格以制表符分隔；它会以 HTML 格式复制，以便连同格式粘贴到[富文本编辑器](rich-text-editor.md)、邮件或文字处理软件中；也会以 Markdown 格式复制（`transfer.Markdown`）。上下文菜单中的 Copy as Markdown，以及 Shift+Cmd+C（Linux 和 Windows 上为 Shift+Ctrl+C），会复制选区的源文本，补全它截断的强调、代码和链接；没有选区时则复制整个文稿。回复流入时，文本会保持选区。
+
+`ShareSelection` 把选区交给视图周围的 `Selectable` 容器，例如跨越聊天各条消息的一个选区。在另一个视图中共享选区的视图（例如 `Code` 钩子由一段 Markdown 代码块生成的视图）共享那个视图的选区，那个视图的 Copy as Markdown 会把它的文本复制为它自己源文本的 Markdown。
+
 ## 链接、提及和图像
 
 默认情况下，指向 `http`、`https` 和 `mailto` 地址的链接在系统浏览器中打开，其他协议的链接（例如 `javascript:`）不做任何事。`OnLink` 改为处理每一次链接单击：
@@ -163,7 +169,6 @@ opts.Theme = &markdown.Theme{
 
 以下 1.0 之前的功能在 MyGo 1.0 中尚未提供：
 
-- 跨块的文本选择、`ShareSelection`，以及复制为 Markdown 或 HTML（在 1.0 中，每个段落和代码块各自可选择）；
 - `LinkMenu`、`LinkIcon`、`Anchor`，以及 `AnchorBlock` 的标题滚动；
 - `InlineMath` 和自定义 `Block` 渲染钩子；
 - `EnableFrontmatter` 的可折叠界面（`parser.ExtFrontmatter` 会解析前置元数据，并在视图中隐藏该块）；

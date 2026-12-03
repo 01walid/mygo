@@ -225,9 +225,8 @@ func TestStreamNewBlockMakesItsOwn(t *testing.T) {
 	}
 }
 
-// TestSelectionSurvivesStreaming selects a paragraph of a reply as more
-// of it streams in: the paragraphs before the last are kept, and their
-// selection with them.
+// TestSelectionSurvivesStreaming selects text of a reply as more of it
+// streams in: the paragraphs are kept, and the selection across them.
 func TestSelectionSurvivesStreaming(t *testing.T) {
 	text := ui.NewSignal("First paragraph here.\n\nSecond one is being")
 	o := &Options{Reveal: &Reveal{Unit: AtOnce}}
@@ -238,7 +237,7 @@ func TestSelectionSurvivesStreaming(t *testing.T) {
 	text.Update(func(s string) string { return s + " written, word by word." })
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyC)
-	if got := tt.Clipboard(); got != "First paragraph here." {
+	if got := tt.Clipboard(); !strings.HasPrefix(got, "First paragraph here.\n\nSecond one is being") {
 		t.Errorf("copied %q after streaming", got)
 	}
 }
