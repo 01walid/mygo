@@ -197,7 +197,7 @@ func TestTree(t *testing.T) {
 	names := func() string {
 		var out []string
 		for _, s := range tt.Texts() {
-			if s != "▸" && s != "▾" && s != "" {
+			if s != "" {
 				out = append(out, s)
 			}
 		}
@@ -241,9 +241,8 @@ func TestTree(t *testing.T) {
 		t.Errorf("Enter activated %q", activated)
 	}
 	// A click on the arrow opens the item, and leaves the choice.
-	if err := tt.Click("▸"); err != nil {
-		t.Fatal(err)
-	}
+	lib = textBox(tt, "lib")
+	tt.ClickAt(Point{lib.X - 4 - 8, lib.Center().Y})
 	if !open.PeekHas("lib") || sel.Peek() != "README.md" || names() != "lib util.go zip README.md" {
 		t.Errorf("the arrow: open %v, chose %q, shows %q", open.PeekHas("lib"), sel.Peek(), names())
 	}

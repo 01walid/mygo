@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -16,8 +18,8 @@ type treeEntry[T any] struct {
 
 // The look of trees.
 var (
-	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(3, 6)})
-	treeArrowStyle = Style{Width: 14, NoShrink: true, FontSize: 10, TextColor: style.Palette.TextMuted, TextAlign: style.Center}
+	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(4, 8)})
+	treeArrowStyle = Style{Width: 16, Height: 16, NoShrink: true}
 )
 
 // treeIndent is how far each level of a tree is indented by default.
@@ -151,15 +153,41 @@ func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
 		if d := r.item.depth; d > 0 {
 			Box().Style(Style{Width: style.Px(float32(d) * t.indent)})
 		}
-		t.arrowBox(r, Text(func() string {
+		arrow := Box().Style(treeArrowStyle)
+		if r.item.kids {
+			t.drawArrow(r, arrow)
+		}
+		t.arrowBox(r, arrow)
+	})
+}
+
+// drawArrow draws the arrow of row r in el, a chevron pointing toward
+// where the row's content goes, turning down as the item opens, in the
+// text's color on the row chosen while the tree has the focus and muted
+// elsewhere, as AppKit's outline views draw it.
+func (t *treeModel[T, K]) drawArrow(r *vrow[treeEntry[T], K], el Element) {
+	e := t.c.e
+	l := t.l
+	turn := newTween(b2f(t.expanded.Peek().PeekHas(r.key)))
+	ink := style.Palette.TextMuted
+	el.Draw(func(p *Painter, rc Rect) {
+		f := turn.at(p, 150*time.Millisecond)
+		p.StrokePath(disclosurePath(rc, 90*f, e.rtlAt(el.id)), 1.5, ink)
+	})
+	Effect(func() {
+		turn.set(b2f(t.expanded.Get().Has(r.key)))
+		ink = style.Palette.TextMuted
+		if l.ch.chosen(r.key) && (l.focus.Get() || l.selBg.IsSet()) {
 			switch {
-			case !r.item.kids:
-				return ""
-			case t.expanded.Get().Has(r.key):
-				return "▾"
+			case l.selText.IsSet():
+				ink = l.selText
+			case l.selBg.IsSet():
+				ink = style.Palette.Text
+			default:
+				ink = style.Palette.AccentText
 			}
-			return "▸"
-		}).Style(treeArrowStyle))
+		}
+		el.Repaint()
 	})
 }
 
