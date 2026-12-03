@@ -685,6 +685,18 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 		if !s.empty() && s.end() >= a && s.start() <= z {
 			h.int(max(s.start(), a-1) - a)
 			h.int(min(s.end(), z+1) - a)
+			// The selected rows of the lines above and below, which
+			// round the corners they leave uncovered (paintLine).
+			if len(l.rows) > 0 {
+				left, right, ok := ed.selectionNeighbor(line, 0, s, f, false)
+				h.bool(ok)
+				h.f32(left)
+				h.f32(right)
+				left, right, ok = ed.selectionNeighbor(line, len(l.rows)-1, s, f, true)
+				h.bool(ok)
+				h.f32(left)
+				h.f32(right)
+			}
 		}
 	}
 	if ed.markedActive {
