@@ -127,7 +127,15 @@ func init() {
 		return []field{{"Width", m.length(a[0])}, {"Height", m.length(a[1])}}
 	}
 	styleMethods["Radius"] = plain("Radius") // one radius; per corner is not in 1.0
-	styleMethods["BorderWidth"] = plain("BorderWidth")
+	styleMethods["BorderWidth"] = func(m *migration, a []ast.Expr) []field {
+		switch len(a) {
+		case 1:
+			return []field{{"BorderWidth", a[0]}}
+		case 2, 4:
+			return []field{{"Borders", m.styleCall("Pad", a...)}}
+		}
+		return nil
+	}
 	styleMethods["Border"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) != 2 {
 			return nil

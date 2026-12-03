@@ -49,8 +49,8 @@ type BorderStyle uint8
 const (
 	// Solid draws the border as one line, the default.
 	Solid BorderStyle = iota + 1
-	// Dashed draws it in dashes as long as twice its width, with gaps
-	// as long, as CSS's dashed.
+	// Dashed draws each side in dashes about three times as long as the
+	// side is wide, with a dash at both ends.
 	Dashed
 )
 

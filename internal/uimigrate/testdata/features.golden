@@ -71,7 +71,7 @@ func (a *app) view() {
 		}
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range a.count {
-			ui.Text(fmt.Sprint(i)).Style(ui.Style{Margin: style.Pad(4, 4, 4, 8), ZIndex: 2, Position: style.Sticky, Top: style.Px(0)})
+			ui.Text(fmt.Sprint(i)).Style(ui.Style{Margin: style.Pad(4, 4, 4, 8), ZIndex: 2, Position: style.Sticky, Top: style.Px(0), Borders: style.Pad(0, 1), BorderStyle: style.Dashed})
 		}
 		panel := ui.Column()
 		// TODO(mygo 1.0): this handler changes a.on, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

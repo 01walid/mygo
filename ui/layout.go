@@ -166,6 +166,19 @@ func (s *Style) borders() (t, r, b, l float32) {
 	return bw, bw, bw, bw
 }
 
+// borderSides returns the widths of the border's sides, top, right,
+// bottom and left, as a scene.Op's.
+func (s *Style) borderSides() [4]float32 {
+	t, r, b, l := s.borders()
+	return [4]float32{t, r, b, l}
+}
+
+// bordered reports whether the style has a border of some width.
+func (s *Style) bordered() bool {
+	t, r, b, l := s.borders()
+	return t > 0 || r > 0 || b > 0 || l > 0
+}
+
 // clampSize bounds v by the min and max lengths within base.
 func clampSize(v float32, mn, mx style.Length, base float32) float32 {
 	if m, ok := mx.Resolve(base); ok && v > m {

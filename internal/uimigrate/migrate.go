@@ -690,6 +690,13 @@ var renames = map[string]string{
 	"Progress": "ProgressBar",
 }
 
+// styleRenames are the names of ui that moved to package style under
+// another name.
+var styleRenames = map[string]string{
+	"BorderSolid":  "Solid",
+	"BorderDashed": "Dashed",
+}
+
 // goneHints say what replaces names of the old ui that 1.0 does not have.
 var goneHints = map[string]string{
 	"Local":             "ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup",
@@ -836,6 +843,9 @@ func (m *migration) rewriteSelector(sel *ast.SelectorExpr) ast.Expr {
 		if to, ok := renames[name]; ok {
 			sel.Sel = &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}
 			return sel
+		}
+		if to, ok := styleRenames[name]; ok {
+			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}}
 		}
 		if styleNames[name] && !uiNames[name] {
 			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: sel.Sel}
