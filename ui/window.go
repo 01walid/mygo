@@ -400,6 +400,13 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		}
 		return false
 	}
+	if h.last == nil && !e.inFrame && !e.closed {
+		// Input before the first frame, as a click on a window as it
+		// shows: the view is laid out and painted first, for the event
+		// to find what it lands on. The frame shows as the surface asks.
+		h.size()
+		e.frame(time.Now())
+	}
 	took := e.event(ev)
 	return took
 }
