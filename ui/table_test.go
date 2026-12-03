@@ -717,3 +717,41 @@ func TestTableSidewaysBudget(t *testing.T) {
 		}
 	}
 }
+
+// A header being moved is drawn above the headers it goes over, and takes
+// the pointer there, until it is let go.
+func TestTableMovedHeaderAbove(t *testing.T) {
+	cols := []TableColumn{{Title: "Name", Width: 100}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80}}
+	tt, tb := tableOf(cols, []string{"a.txt"}, 500, nil)
+	core := (*tb).t
+	name := head(t, tt, "Name")
+	y := name.Y + name.H/2
+	cell := core.head.cells[0]
+	last := func() nodeID {
+		e := tt.e
+		p := e.n(cell).parent
+		if !e.zOrdered(p) {
+			return e.n(p).last
+		}
+		base := e.zKids(p)
+		defer func() { e.zBuf = e.zBuf[:base] }()
+		return e.zBuf[len(e.zBuf)-1]
+	}
+	// Short of half of Kind, Name goes over it without taking its place.
+	tt.Press(Point{name.X + 20, y}, 0)
+	tt.MoveTo(Point{name.X + 25, y})
+	tt.MoveTo(Point{name.X + 60, y})
+	if got := core.order(); got[0] != 0 {
+		t.Fatalf("Name moved to %v", got)
+	}
+	if last() != cell {
+		t.Error("the header moved is drawn below the others")
+	}
+	if b := tt.e.absRect(cell); b.X+b.W <= head(t, tt, "Kind").X {
+		t.Fatalf("Name's header at %v does not go over Kind", b)
+	}
+	tt.Release(Point{name.X + 60, y})
+	if tt.e.style(cell).ZIndex != 0 {
+		t.Error("let go, the header stays above the others")
+	}
+}

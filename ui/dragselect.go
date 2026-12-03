@@ -16,6 +16,14 @@ type dragSel struct {
 	cancel                   func()
 }
 
+// dragAcross is what a drag choosing a table's cells (CellSelect) does
+// sideways: to chooses the columns to the window's x, and area returns
+// the part of the rows that scrolls sideways, in the window.
+type dragAcross struct {
+	to   func(x float32)
+	area func() (x, w float32)
+}
+
 // dragScrollEdge is how near an edge of a scrolling element the pointer
 // dragging in it scrolls it, faster nearer and past.
 const dragScrollEdge = 32
@@ -167,7 +175,16 @@ func (l *ListElement[T, K]) dragScroll() {
 	}
 	b := l.Bounds()
 	dy := dragScrollSpeed(d.at.Y-b.Y, b.H)
-	if dy == 0 || !l.v.scrollBy(float64(dy)) {
+	moved := dy != 0 && l.v.scrollBy(float64(dy))
+	if a := l.across; a != nil && l.v.side != nil {
+		// Choosing cells, near the sides of the columns that scroll
+		// sideways, or past them, it scrolls them.
+		x, w := a.area()
+		if dx := dragScrollSpeed(d.at.X-x, w); dx != 0 && l.v.side.scrollBy(l.v, dx) {
+			moved = true
+		}
+	}
+	if !moved {
 		return
 	}
 	l.v.noteUser()
@@ -179,6 +196,9 @@ func (l *ListElement[T, K]) dragScroll() {
 		// The frame since placed the rows where it scrolled: those under
 		// the pointer now are chosen.
 		l.dragTo(d.at.Y)
+		if l.across != nil {
+			l.across.to(d.at.X)
+		}
 		l.dragScroll()
 	})
 }

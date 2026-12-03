@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -294,5 +295,56 @@ func TestCellSelectFrozen(t *testing.T) {
 	tt.ClickAt(Point{a.X + 60, a.Center().Y})
 	if c := cells.Peek(); c.Cursor != "A" {
 		t.Errorf("a click over the pinned A chose %+v", c)
+	}
+}
+
+// A drag choosing cells held near a side of the columns that scroll, or
+// past it, scrolls them sideways, a step a frame, choosing the columns
+// coming into view; the frozen ones stay.
+func TestCellSelectDragScrollsSideways(t *testing.T) {
+	cells := NewSignal(ColumnRange{})
+	rows := NewSet[int]()
+	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Frozen: true}}
+	for k := range 20 {
+		cols = append(cols, TableColumn{Title: "C" + strconv.Itoa(k), Width: 100})
+	}
+	var tb *TableElement[int, int]
+	tt := NewTester(func() {
+		tb = Table(ints(5), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
+			SelectMany(rows).CellSelect(cells)
+	}, 500, 300)
+	from := textBox(tt, "r1c2").Center()
+	tt.Press(from, 0)
+	tt.MoveTo(Point{from.X + 6, from.Y})
+	// Past the right edge: the columns scroll on.
+	tt.MoveTo(Point{510, from.Y})
+	for range 30 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	sx := tb.Rows.v.side.sx
+	if sx <= 0 {
+		t.Fatal("a drag past the right edge did not scroll sideways")
+	}
+	c := cells.Peek()
+	if c.Anchor != "C1" || c.Cursor == "C1" || c.Cursor == "C2" {
+		t.Errorf("the drag scrolled to %v and chose %+v", sx, c)
+	}
+	// Near the left edge of the columns that scroll, beside the frozen
+	// one, it scrolls back.
+	tt.MoveTo(Point{45, from.Y})
+	for range 300 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	tt.Release(Point{45, from.Y})
+	if got := tb.Rows.v.side.sx; got != 0 {
+		t.Errorf("a drag near the left edge scrolled back to %v", got)
+	}
+	if c := cells.Peek(); c.Anchor != "C1" || c.Cursor != "C0" {
+		t.Errorf("back at the start, the drag chose %+v", c)
+	}
+	// It stopped with the drag.
+	tt.Advance(time.Second)
+	if tt.Animating() || tt.FrameRequested() {
+		t.Error("the drag's scrolling goes on")
 	}
 }

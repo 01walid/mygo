@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
@@ -399,5 +400,67 @@ func TestNativeGlass(t *testing.T) {
 		if !supported || len(g) != 1 || g[0].Frame != (platform.RectF{X: 10, Y: 20, W: 100, H: 50}) || g[0].CornerRadius != 12 || g[0].Style != 1 || holes != 1 {
 			t.Errorf("with the system's glass: supported %v, placed %+v, %d holes", supported, g, holes)
 		}
+	}
+}
+
+// Files and data dragged in from other apps near an edge of a scroll
+// container, or past it, scroll it a step a frame, faster nearer, as a
+// value dragged in the window does; the drop target under them follows,
+// and leaving or dropping stops it.
+func TestDragInScrollsNearEdges(t *testing.T) {
+	s := NewScrollState()
+	var over []int
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(s).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+			for i := range 50 {
+				Box().Style(Style{Height: 40, NoShrink: true}).
+					OnFileDrop(func([]string) {}).
+					OnFileDragOver(func(on bool) {
+						if on {
+							over = append(over, i)
+						}
+					}).
+					OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.Text}}, func(transfer.Drop) {})
+			}
+		})
+	}, 200, 200)
+	// In the middle, nothing scrolls.
+	tt.DragFiles(Point{100, 100})
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != 0 {
+		t.Fatalf("files in the middle scrolled to %v", s.Y())
+	}
+	// Near the bottom, it scrolls down, and the target follows.
+	tt.DragFiles(Point{100, 195})
+	tt.Advance(100 * time.Millisecond)
+	y := s.Y()
+	if y <= 0 {
+		t.Fatal("files near the bottom did not scroll")
+	}
+	if last := over[len(over)-1]; last <= 4 {
+		t.Errorf("the target under the files is box %d at %v", last, y)
+	}
+	// Leaving stops it.
+	tt.DragFilesOut()
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != y {
+		t.Errorf("files gone, it scrolled on to %v from %v", s.Y(), y)
+	}
+	// Data near the top scrolls up, to the top, and dropping stops it.
+	tt.DragData(Point{100, 2}, transfer.TextData("hello"), transfer.Copy)
+	tt.Advance(2 * time.Second)
+	if s.Y() != 0 {
+		t.Errorf("data near the top scrolled to %v", s.Y())
+	}
+	tt.DragData(Point{100, 198}, transfer.TextData("hello"), transfer.Copy)
+	tt.Advance(50 * time.Millisecond)
+	tt.DropData(Point{100, 198}, transfer.TextData("hello"), transfer.Copy)
+	y = s.Y()
+	tt.Advance(100 * time.Millisecond)
+	if y <= 0 || s.Y() != y {
+		t.Errorf("dropped at %v, it scrolled on to %v", y, s.Y())
+	}
+	if tt.FrameRequested() {
+		t.Error("a frame is asked for once the drop ended the drag")
 	}
 }

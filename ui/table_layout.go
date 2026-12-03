@@ -806,7 +806,8 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 			m.moving, m.from = true, t.lay.clone()
 			e.pressTaken = true
 			if id := t.head.cells[j]; id != 0 {
-				e.setStyle(id, e.styles.intern(e.styles.get(e.n(id).base).With(Style{Background: style.Palette.SurfacePressed})))
+				// Pressed, and drawn above the headers it goes over.
+				e.setStyle(id, e.styles.intern(e.styles.get(e.n(id).base).With(Style{Background: style.Palette.SurfacePressed, ZIndex: 1})))
 			}
 		}
 		sign := float32(1)

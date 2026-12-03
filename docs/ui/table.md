@@ -64,7 +64,8 @@ The user arranges the columns, as in Finder:
   columns before it that share the room left keep their widths, for the
   edge to follow the pointer.
 - **Moving.** Dragging a header moves its column among the others; it
-  takes a neighbour's place once past its middle.
+  takes a neighbour's place once past its middle, and is drawn above the
+  headers it goes over.
 - **Scrolling sideways.** Columns wider than the table scroll sideways
   (the wheel sideways, or with Shift), the header with them.
 - **Fixed columns.** A `Fixed` column stays where it is, as wide as it is.
@@ -205,7 +206,8 @@ chosen.
   (Ctrl-click on Linux and Windows) adds its row or takes it out and keeps
   the columns.
 - **Dragging** over cells chooses those it goes over, and scrolls the table
-  near its top and bottom.
+  near its top and bottom, and sideways near the sides of the columns that
+  scroll.
 - **Keys.** Left and Right move `Cursor`, Shift with them extends the
   columns; the keys that move the rows leave one column unless with Shift;
   Cmd+A chooses every row and every column. Right to left, Left goes to the
