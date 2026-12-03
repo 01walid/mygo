@@ -118,8 +118,10 @@ func (a *app) view() {
 		})
 		ui.Row().Style(scrubRow).Children(func() {
 			// The scrubber shows the playhead, and moving it puts the
-			// playhead there, from where the intro goes on.
+			// playhead there, held while the pointer holds the scrubber,
+			// from where the intro goes on once it lets go.
 			scrub := ui.NewSignal(0.0)
+			held := false
 			ui.Effect(func() { scrub.Set(float64(tl.Progress())) })
 			ui.Effect(func() {
 				v := scrub.Get()
@@ -127,10 +129,21 @@ func (a *app) view() {
 				// within rounding: only a move of the user's seeks.
 				if at := time.Duration(v * float64(tl.Duration())); (at - ui.Untrack(tl.Time)).Abs() > time.Millisecond {
 					tl.Seek(at)
+					if held {
+						tl.Pause()
+					} else {
+						play()
+					}
+				}
+			})
+			ui.Slider(scrub, 0, 1).Label("Playhead").Style(ui.Style{Grow: 1}).OnPress(func(down bool) {
+				held = down
+				if down {
+					tl.Pause()
+				} else {
 					play()
 				}
 			})
-			ui.Slider(scrub, 0, 1).Label("Playhead").Style(ui.Style{Grow: 1})
 			ui.Text(func() string {
 				return fmt.Sprintf("%d / %d ms", tl.Time().Milliseconds(), tl.Duration().Milliseconds())
 			}).Style(timeText)

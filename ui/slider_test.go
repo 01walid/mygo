@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"hash/fnv"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -208,5 +210,31 @@ func TestSpinner(t *testing.T) {
 	tt.Advance(75 * time.Millisecond)
 	if hash() == at {
 		t.Error("with less motion, the spinner stopped")
+	}
+}
+
+// OnPress tells a slider's press begin, before the value under it is set,
+// and end, as a scrubber holds its media still while the pointer holds it.
+func TestSliderOnPress(t *testing.T) {
+	v := NewSignal(0.0)
+	var heard []string
+	tt := NewTester(func() {
+		Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200}).OnPress(func(down bool) {
+			heard = append(heard, fmt.Sprintf("%v at %v", down, v.Peek()))
+		})
+	}, 300, 100)
+	r := box(t, tt, "Volume")
+	y := r.Y + r.H/2
+	tt.Press(Point{along(r, 25), y}, 0)
+	tt.MoveTo(Point{along(r, 50), y})
+	tt.Release(Point{along(r, 50), y})
+	if want := []string{"true at 0", "false at 50"}; !slices.Equal(heard, want) {
+		t.Errorf("heard %q, want %q", heard, want)
+	}
+	// The keys set the value without a press.
+	heard = nil
+	tt.Key(0, KeyRight)
+	if len(heard) != 0 || v.Peek() != 55 {
+		t.Errorf("Right: heard %q, value %v", heard, v.Peek())
 	}
 }

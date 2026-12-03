@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -67,4 +68,46 @@ func TestTimelineIntro(t *testing.T) {
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read once, outside any binding, at %v", u)
 	}
+}
+
+// Scrubbing a playing timeline keeps the playhead where the pointer put
+// it, through the frames that come while the pointer holds still, and the
+// intro goes on from there once it lets go.
+func TestTimelineScrubbingWhilePlaying(t *testing.T) {
+	s := newApp()
+	tt := ui.NewTester(s.view, windowW, windowH)
+	tt.Advance(100 * time.Millisecond)
+	r, ok := tt.Find("Playhead")
+	if !ok {
+		t.Fatal("the scrubber is not labeled Playhead")
+	}
+	y := r.Y + r.H/2
+	tt.Press(ui.Point{X: r.X + r.W*0.2, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W*0.75, Y: y})
+	held := playhead(tt)
+	if held < 500 || held > 800 {
+		t.Fatalf("the scrub put the playhead at %d ms", held)
+	}
+	// Frames keep coming while the pointer holds still: the playhead
+	// must not take the scrubber away from it.
+	tt.Advance(100 * time.Millisecond)
+	if got := playhead(tt); got != held {
+		t.Errorf("held at %d ms, the playhead went on to %d ms", held, got)
+	}
+	tt.Release(ui.Point{X: r.X + r.W*0.75, Y: y})
+	tt.Advance(100 * time.Millisecond)
+	if got := playhead(tt); got <= held {
+		t.Errorf("let go at %d ms, the intro did not go on: %d ms", held, got)
+	}
+}
+
+// playhead returns the time the intro shows, in milliseconds.
+func playhead(tt *ui.Tester) int {
+	for _, s := range tt.Texts() {
+		var at, d int
+		if n, _ := fmt.Sscanf(s, "%d / %d ms", &at, &d); n == 2 {
+			return at
+		}
+	}
+	return -1
 }

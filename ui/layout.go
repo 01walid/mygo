@@ -644,21 +644,17 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 	lines := e.linesBuf[lstart:]
 
 	// Along: grown into the room left. Across: as measured at the size
-	// along, a line as high as its highest child.
+	// along, a line as high as its highest child. One walk of a line's
+	// children does both, each child's growth its own.
 	for li := range lines {
 		ln := &lines[li]
-		if ln.free > 0 && ln.grow > 0 && !scrollMain {
-			for i := ln.a; i < ln.b; i++ {
-				k := &e.kidsBuf[i]
-				if g := e.style(k.id).Grow; g > 0 {
-					k.main += ln.free * g / ln.grow
-				}
-			}
-			ln.free = 0
-		}
+		growing := ln.free > 0 && ln.grow > 0 && !scrollMain
 		for i := ln.a; i < ln.b; i++ {
 			k := &e.kidsBuf[i]
 			cs := e.style(k.id)
+			if growing && cs.Grow > 0 {
+				k.main += ln.free * cs.Grow / ln.grow
+			}
 			align := cs.AlignSelf
 			if align == 0 {
 				align = s.Align
@@ -681,6 +677,9 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			}
 			k.align = align
 			ln.size = max(ln.size, k.cross)
+		}
+		if growing {
+			ln.free = 0
 		}
 	}
 	tallest := lines[0].size
