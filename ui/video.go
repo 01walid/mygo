@@ -97,8 +97,12 @@ type VideoPlayer struct {
 	state media.State
 	// seekUntil is till when a seek's picture may come, which a paused
 	// engine may give with no wake: the player looks for it each frame
-	// till then, as seeks back to back give more than one.
-	seekUntil time.Time
+	// till then, as seeks back to back give more than one, and on till
+	// seekLast while none came since the seek (sought), where decoding is
+	// slow (Media Foundation on Windows on Arm steps and seeks again for
+	// it).
+	seekUntil, seekLast time.Time
+	sought              bool
 
 	dec *videoDecode
 	// first is the first frame, kept for less motion and for playing
@@ -447,6 +451,7 @@ func (p *VideoPlayer) tickEngine() {
 		p.ready = true
 		if changed {
 			p.bmp.showPicture(pic)
+			p.sought = true
 		}
 		if p.state == media.Loading {
 			// The first picture makes the engine ready: it plays on from
@@ -458,7 +463,8 @@ func (p *VideoPlayer) tickEngine() {
 	}
 	// Its interval only once loaded: an engine may learn the video's rate
 	// as it loads.
-	seeking := time.Now().Before(p.seekUntil)
+	now := time.Now()
+	seeking := now.Before(p.seekUntil) || !p.sought && p.err == nil && now.Before(p.seekLast)
 	switch {
 	case p.Playing() && !p.held && p.state != media.Loading:
 		if d := v.Interval(); d > 0 {
@@ -697,7 +703,8 @@ func (p *VideoPlayer) Seek(d time.Duration) {
 	}
 	if p.eng != nil {
 		p.eng.Seek(max(d, 0))
-		p.seekUntil = time.Now().Add(time.Second)
+		now := time.Now()
+		p.seekUntil, p.seekLast, p.sought = now.Add(time.Second), now.Add(10*time.Second), false
 		if p.state == media.Ended {
 			p.state = media.Ready
 		}
