@@ -54,6 +54,7 @@ type Transition struct {
 	Animation Animation
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+	Width, Height                         bool
 
 	ExitDuration time.Duration
 	ExitEase     Easing
@@ -68,9 +69,9 @@ type Transition struct {
 
 - 一个布尔值都没有设置时，五个只影响绘制的属性都播放动画：`Colors`（背景、边框和文字颜色）、`Opacity`、`Radius`、`Shadow` 和 `Pose`。
 - `Position` 在布局把元素移到父元素中的其他位置时让它滑过去（如 `ui.For` 的行重新排序）。随滚动的父元素一起移动不算位置变化。
-- `Size` 为宽度和高度播放动画，在每个中间尺寸上布局元素的内容。
+- `Size` 为宽度和高度播放动画，在每个中间尺寸上布局元素的内容。用 `Width` 或 `Height` 代替它，则只为其中之一播放动画，如同 CSS 的 `transition-property` 只列出其中一个：另一个立即跟随布局，例如拖动容纳面板的分栏视图使其变高时，面板仍以弹簧展开。
 
-`Position` 和 `Size` 只有明确启用才会播放动画，调整窗口大小引起的变化从不播放动画。
+`Position` 和 `Size`（以及 `Width` 或 `Height`）只有明确启用才会播放动画，调整窗口大小引起的变化从不播放动画。
 
 ```go
 var (
@@ -141,7 +142,19 @@ ui.Textf("%d", count).
 
 `c.DisableAnimations()` 让下一帧之前所做的变化立即到达目标，过渡、路由器页面等全部如此：用于不应表现为动效的变化，如恢复窗口的状态。
 
+## 元素是否在移动
+
+`Element.Transitioning()` 返回一个读取器，表示在窗口的上一帧中，元素的过渡或其 `Draggable` 的弹簧是否在移动它、改变它的颜色或姿态。它在让元素开始移动或停下的那一帧之后改变，例如分页器只在页面的弹簧到达后才确定页面：
+
+```go
+moving := page.Transitioning()
+ui.Watch(moving.Get, func(on, _ bool) {
+	if !on {
+		settle()
+	}
+})
+```
+
 ## 1.0 尚未提供
 
-- 单独的 `Width`/`Height` 标志（请使用 `Size`）和 `ContentTransition.Morph`。
-- `Transitioning()`（动画值、关键帧和时间线见[动效](motion.md)）。
+- `ContentTransition.Morph`（动画值、关键帧和时间线见[动效](motion.md)）。

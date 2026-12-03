@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -82,6 +83,41 @@ func init() {
 	styleMethods["Italic"] = set(yes("Italic"))
 	styleMethods["NoWrap"] = set(yes("NoWrap"))
 	styleMethods["SingleLine"] = set(func(*migration) field { return field{"MaxLines", &ast.BasicLit{Kind: token.INT, Value: "1"}} })
+	for _, name := range []string{"FixedLineHeight", "DecorationColor", "DecorationThickness", "UnderlineOffset", "TextBackground", "TabSize", "Ellipsis", "CaretColor", "SelectionColor"} {
+		styleMethods[name] = plain(name)
+	}
+	styleMethods["WavyUnderline"] = set(yes("WavyUnderline"))
+	styleMethods["DottedUnderline"] = set(yes("DottedUnderline"))
+	styleMethods["Balance"] = set(yes("Balance"))
+	styleMethods["Pretty"] = set(yes("Pretty"))
+	// The text's stroke and shadow, made as a Span's are.
+	newOf := func(name, fn string, n int) func(*migration, []ast.Expr) []field {
+		return func(m *migration, a []ast.Expr) []field {
+			if len(a) != n {
+				return nil
+			}
+			return []field{{name, &ast.CallExpr{Fun: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent(fn)}, Args: a}}}
+		}
+	}
+	styleMethods["TextStroke"] = newOf("TextStroke", "NewTextStroke", 2)
+	styleMethods["TextShadow"] = newOf("TextShadow", "NewTextShadow", 4)
+	// FontFeatures("tnum", "liga=0") is one string of them, comma
+	// separated: literals join, other arguments stay as they were.
+	styleMethods["FontFeatures"] = func(m *migration, a []ast.Expr) []field {
+		var tags []string
+		for _, x := range a {
+			lit, ok := x.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return nil
+			}
+			v, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return nil
+			}
+			tags = append(tags, v)
+		}
+		return []field{{"FontFeatures", &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(strings.Join(tags, ","))}}}
+	}
 	styleMethods["Underline"] = set(yes("Underline"))
 	styleMethods["Strikethrough"] = set(yes("Strikethrough"))
 	styleMethods["Size"] = func(m *migration, a []ast.Expr) []field {

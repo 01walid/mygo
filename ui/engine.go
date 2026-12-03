@@ -221,8 +221,10 @@ type engine struct {
 	// matches are the elements with a Match, a *matchTable (match.go);
 	// inViews those telling whether they show, an *inViews (inview.go),
 	// truncs whether their text is cut, a *truncations (truncated.go),
-	// and pacing the drawings asking for a rate, a *pacer (framerate.go).
-	matches, inViews, truncs, pacing any
+	// pacing the drawings asking for a rate, a *pacer (framerate.go), and
+	// inMotion those telling whether they move, a *transitionings
+	// (transitioning.go).
+	matches, inViews, truncs, pacing, inMotion any
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture

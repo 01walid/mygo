@@ -46,6 +46,11 @@ type Transition struct {
 	// What animates.
 	Colors, Opacity, Radius, Shadow, Pose bool
 	Position, Size                        bool
+	// Width and Height, in place of Size, animate the element's width or
+	// its height alone, as CSS's transition-property names one of them:
+	// the other follows the layout at once, as a panel springing open
+	// while the split view holding it is dragged taller.
+	Width, Height bool
 
 	// ExitDuration and ExitEase time the Exit otherwise than the other
 	// changes, as a popup coming in over 150 ms and going over 100, as
@@ -217,13 +222,13 @@ func (t *Transition) props() uint16 {
 	if t.Pose {
 		p |= 1 << propPose
 	}
-	if p == 0 && !t.Position && !t.Size {
+	if p == 0 && !t.Position && !t.Size && !t.Width && !t.Height {
 		p = 1<<propBackground | 1<<propBorder | 1<<propText | 1<<propOpacity | 1<<propRadius | 1<<propShadow | 1<<propPose
 	}
 	if t.Position {
 		p |= 1 << propPosition
 	}
-	if t.Size {
+	if t.Size || t.Width || t.Height {
 		p |= 1 << propSize
 	}
 	// What only an Enter, an Exit or a change of the app's says moves.
@@ -380,17 +385,7 @@ func (e *engine) unpose(id nodeID, p Point) Point {
 // moves: colors premultiplied, from 0 to 1, in the theme.
 func (e *engine) values(prop int, s *Style, buf *[maxChannels]float64, oklab bool) []float64 {
 	color := func(c style.Color, out []float64) {
-		if !c.IsSet() {
-			out[0], out[1], out[2], out[3] = 0, 0, 0, 0
-			return
-		}
-		c = e.theme.Resolve(c)
-		a := float64(c.A) / 255
-		r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
-		if oklab {
-			r, g, b = toOklab(r, g, b)
-		}
-		out[0], out[1], out[2], out[3] = r*a, g*a, b*a, a
+		premultiplied(e.theme.Resolve(c), out, oklab)
 	}
 	switch prop {
 	case propBackground:
@@ -1202,17 +1197,21 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 	}
 	now := e.clock()
 	to := []float64{float64(w), float64(h)}
+	// The sides it animates (Width, Height): the others follow the layout.
+	wide, tall := tr.Size || tr.Width, tr.Size || tr.Height
 	if t == nil {
-		if n.w == w && n.h == h {
+		if (!wide || n.w == w) && (!tall || n.h == h) {
 			return w, h
 		}
 		m = e.motionOf(id)
 		t = &track{}
 		t.jump([]float64{float64(n.w), float64(n.h)}, now)
 		m.tracks[propSize] = t
+		t.pin(!wide, !tall, w, h)
 		t.to(to, tr.Animation, now)
 		e.startMoving(id, m)
 	} else {
+		t.pin(!wide, !tall, w, h)
 		t.to(to, tr.Animation, now)
 		if !t.moving && !t.pending {
 			return w, h
@@ -1224,6 +1223,18 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		return w, h
 	}
 	return m.w, m.h
+}
+
+// pin has a size track's width, or height, be w, or h, at rest: what the
+// layout gives a side its transition does not animate.
+func (t *track) pin(width, height bool, w, h float32) {
+	for i, v := range [2]float32{w, h} {
+		if i == 0 && !width || i == 1 && !height {
+			continue
+		}
+		f := float64(v)
+		t.value[i], t.target[i], t.from[i], t.pendingTo[i], t.velocity[i] = f, f, f, f, 0
+	}
 }
 
 // unposeAt maps p into the box r of id, the way the pose of id moved what
