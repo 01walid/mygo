@@ -1,10 +1,17 @@
 package ui
 
 import (
+	"bytes"
+	"image"
+	"image/png"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"weak"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -30,6 +37,10 @@ import (
 type Menu struct {
 	items    []*MenuItem
 	maxWidth float32
+	// e and on are the window and the element the menu opened on, whose
+	// text EditItems edits.
+	e  *engine
+	on nodeID
 }
 
 // MenuItem is an item of a Menu. Its methods set it up and return it, for
@@ -42,12 +53,89 @@ type MenuItem struct {
 	key                                Key
 	onClick                            func()
 	sub                                *Menu
+	icon                               *platform.MenuIcon
+	iconColor                          style.Color
+	content                            func(MenuItemContent)
+	id                                 string
+	onHighlight                        func(on bool)
+	// command is the editing command the item does (EditItems).
+	command string
 }
 
 func (m *Menu) add(label string, kind platform.MenuItemType) *MenuItem {
 	it := &MenuItem{label: label, kind: kind}
 	m.items = append(m.items, it)
 	return it
+}
+
+// EditItems adds the editing items of the text the menu opened on, as a
+// text field's own menu has them: Cut, Copy, Paste and Select All, after
+// the platform's text fields (Undo and Delete too on Windows, Delete on
+// Linux). Choosing one does its command on the text; an item whose
+// command would do nothing, as Copy with nothing selected, is disabled.
+// The text is the element the menu opened on, or the one with the focus
+// inside it, when it takes the menus' commands: a TextClient that has a
+// Command method (as the rich text editor). It adds nothing to a menu
+// that opened on no such text.
+//
+//	editor.ContextMenu(func(m *ui.Menu) {
+//		m.EditItems()
+//		m.Separator()
+//		m.Item("Insert Date").OnClick(insertDate)
+//	})
+func (m *Menu) EditItems() {
+	e := m.e
+	if e == nil {
+		return
+	}
+	id := m.on
+	if e.commanderOf(id) == nil && e.focused != 0 && e.within(e.focused, id) {
+		id = e.focused
+	}
+	cm := e.commanderOf(id)
+	if cm == nil {
+		return
+	}
+	locale := ""
+	if h, ok := e.host.(localeHost); ok {
+		locale = h.locale()
+	}
+	texts := l10n.In(locale)
+	names := []string{"cut", "copy", "paste", "", "selectAll"}
+	switch {
+	case platform.MacKeys:
+	case runtime.GOOS == "windows":
+		names = []string{"undo", "", "cut", "copy", "paste", "delete", "", "selectAll"}
+	default:
+		names = []string{"cut", "copy", "paste", "delete", "", "selectAll"}
+	}
+	for _, name := range names {
+		var label string
+		switch name {
+		case "":
+			m.Separator()
+			continue
+		case "undo":
+			label = texts.Undo()
+		case "cut":
+			label = texts.Cut()
+		case "copy":
+			label = texts.Copy()
+		case "paste":
+			label = texts.Paste()
+		case "delete":
+			label = texts.Delete()
+		case "selectAll":
+			label = texts.SelectAll()
+		}
+		it := m.Item(label).Disabled(!cm.Command(name, false))
+		it.command = name
+		it.onClick = func() {
+			if c := e.commanderOf(id); c != nil {
+				c.Command(name, true)
+			}
+		}
+	}
 }
 
 // Item adds an item showing label.
@@ -60,7 +148,7 @@ func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
 // fills.
 func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 	it := m.add(label, platform.MenuItemSubmenu)
-	it.sub = &Menu{}
+	it.sub = &Menu{e: m.e, on: m.on}
 	build(it.sub)
 	return it
 }
@@ -137,6 +225,101 @@ func (it *MenuItem) Tooltip(s string) *MenuItem {
 	return it
 }
 
+// MenuIcon is the image of a menu item, as mygo.NewMenuIcon makes it of a
+// PNG image, and mygo.NewMenuIconSVG of an SVG document.
+type MenuIcon interface {
+	PlatformMenuIcon() *platform.MenuIcon
+}
+
+// Icon shows an image before the item's label, one mygo.NewMenuIcon or
+// mygo.NewMenuIconSVG made: make each once, not as the menu builds, and
+// give it to the items that show it. A template image takes the color of
+// the item's text, or its IconColor in the menus drawn in the window; one
+// in its own colors keeps them. nil shows none. The system's menus show
+// it as package mygo's items do (see mygo.NewMenuIcon), and browsers'
+// show none; the menus drawn in the window show it on every platform, 16
+// DIPs wide, the items without one of a menu where some have one lined
+// up with them.
+//
+//	m.Item("Archive").Icon(archiveIcon).OnClick(app.archive)
+func (it *MenuItem) Icon(icon MenuIcon) *MenuItem {
+	it.icon = nil
+	if icon != nil {
+		it.icon = icon.PlatformMenuIcon()
+	}
+	if it.icon != nil && menuIconBitmap == nil {
+		menuIconBitmap = decodeMenuIcon
+	}
+	return it
+}
+
+// IconColor draws the item's template icon (Icon) in c rather than in the
+// color of its text, as a red trash can by Delete. While the item is
+// highlighted, its icon takes the highlight's text color, as its label
+// does. Only the menus drawn in the window show it: the system's tint
+// template icons themselves.
+//
+//	m.Item("Delete").Icon(trashIcon).IconColor(s.Palette.Danger).OnClick(app.delete)
+func (it *MenuItem) IconColor(c style.Color) *MenuItem {
+	it.iconColor = c
+	return it
+}
+
+// ID gives the item an identity of its own: in a menu drawn in the window
+// it keys the item's row (Element.Key), and the highlight stays on the
+// item of that ID as a combobox's options are made anew. Give the items
+// of a menu different IDs; "" is none.
+func (it *MenuItem) ID(id string) *MenuItem {
+	it.id = id
+	return it
+}
+
+// OnHighlight runs fn with true as the item takes the highlight of a menu
+// drawn in the window, the pointer or the keys moving onto it, and with
+// false as it loses it, another item taking it or the menu closing, also
+// as the item is chosen, before its OnClick: the app can show what goes
+// with the item the user is on, as a preview of a theme. The system's
+// menus tell no highlight.
+//
+//	for _, th := range themes {
+//		m.Item(th.Name).
+//			OnHighlight(func(on bool) { app.preview(th, on) }).
+//			OnClick(func() { app.setTheme(th) })
+//	}
+func (it *MenuItem) OnHighlight(fn func(on bool)) *MenuItem {
+	it.onHighlight = fn
+	return it
+}
+
+// Content makes what the item shows in place of its label and subtitle in
+// the menus drawn in the window: fn makes the children of a column
+// between the item's mark and icon and its Trailing text and shortcut,
+// once as the menu opens. Text in it takes the color of the item's label,
+// which changes with the highlight; content tells it too. The item keeps
+// its label: assistive technology reads it as the item's name, the
+// letters typed go to it, and the system's menus show it, without the
+// content.
+//
+//	m.Item("Download").Trailing("40%").Content(func(x ui.MenuItemContent) {
+//		ui.Text("Download")
+//		ui.Progress(app.progress)
+//	})
+//
+// The content is part of the item: a press on it chooses the item.
+func (it *MenuItem) Content(fn func(content MenuItemContent)) *MenuItem {
+	it.content = fn
+	return it
+}
+
+// MenuItemContent is what an item's Content makes its content with.
+type MenuItemContent struct {
+	// Highlighted reads true while the pointer or the keys are on the
+	// item.
+	Highlighted Reader[bool]
+	// Disabled is set when the item cannot be chosen.
+	Disabled bool
+}
+
 // choosable reports whether the keys and the pointer stop at the item.
 func (it *MenuItem) choosable() bool {
 	return it.kind != platform.MenuItemSeparator && !it.disabled
@@ -151,7 +334,7 @@ func (m *Menu) platformMenu(byID *[]*MenuItem) *platform.Menu {
 		p := &platform.MenuItem{
 			ID: len(*byID), Type: it.kind, Label: it.label, Subtitle: it.subtitle,
 			Enabled: !it.disabled, Visible: true, Checked: it.checked, ToolTip: it.tooltip,
-			Accelerator: accelerator(it.mods, it.key),
+			Accelerator: accelerator(it.mods, it.key), Icon: it.icon,
 		}
 		if it.sub != nil {
 			p.Submenu = it.sub.platformMenu(byID)
@@ -247,7 +430,26 @@ func (el Element) menuTrigger(build func(m *Menu), drawn, button bool) Element {
 		x.role = RoleMenuButton
 	}
 	expands(el, t.open.Get)
+	// The pointer opens the menu as it goes down, and the item it is
+	// released on is chosen; a click, Enter and assistive technology's
+	// press toggle it.
 	el.OnClick(func() { t.toggle(false) })
+	x := e.x(id)
+	prev := x.onPointer
+	x.onPointer = func(ev PointerEvent) {
+		if ev.Kind == PointerPress && ev.Button == 0 && e.pressed == id {
+			// The menu takes the press: no click follows its release.
+			e.pressed = 0
+			e.setState(id, statePressed, false)
+			t.toggle(false)
+			if t.dm != nil {
+				e.menuRelease = t.dm.releaseFrom(ev.Window)
+			}
+		}
+		if prev != nil {
+			prev(ev)
+		}
+	}
 	el.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Mods != 0:
@@ -292,7 +494,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		return
 	}
 	e := el.c.e
-	m := &Menu{}
+	m := &Menu{e: e, on: id}
 	reactive.Untrack(func() struct{} { t.build(m); return struct{}{} })
 	if len(m.items) == 0 {
 		return
@@ -322,6 +524,11 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	t.dm = dm
 	t.open.Set(true)
 	dm.show(keys)
+	if !t.button && !keys && e.pressed == 0 {
+		// A context menu the pointer opened: releasing the button on an
+		// item chooses it.
+		e.menuRelease = dm.releaseFrom(p)
+	}
 }
 
 // close closes the drawn menu showing.
@@ -387,7 +594,23 @@ type drawnMenu struct {
 	// closed runs once the menu closed, chose with the item chosen.
 	closed func()
 	chose  func(it *MenuItem)
+	// last is where the pointer was as it last moved over the menu, and
+	// aimed the item it is on while it heads for the submenu open from
+	// another (aiming), which takes the highlight once it rests there
+	// (aimCancel stops that), -1 for none.
+	last      Point
+	aimed     int
+	aimCancel func()
 }
+
+// menuAimGrace is how long the pointer heading for a submenu across the
+// items of the menu holding it keeps the submenu open after its last move
+// toward it, as in macOS's menus and Radix's.
+const menuAimGrace = 300 * time.Millisecond
+
+// menuDragSlop is how far the pointer moves from where it pressed before
+// releasing it on an item chooses the item.
+const menuDragSlop = 4
 
 // show opens the menu, with the first item highlighted for the keyboard.
 func (dm *drawnMenu) show(keys bool) {
@@ -396,6 +619,7 @@ func (dm *drawnMenu) show(keys bool) {
 		dm.hi = NewSignal(-1)
 	}
 	dm.l.dismiss = dm.close
+	dm.aimed = -1
 	c.pushLayer(&dm.l, func(panel Element) {
 		dm.panel = panel
 		dm.build()
@@ -418,7 +642,7 @@ func (dm *drawnMenu) build() {
 	if dm.m.maxWidth > 0 {
 		st.MaxWidth = style.Px(dm.m.maxWidth)
 	}
-	panel.baseStyle(st).OnKey(dm.key)
+	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	if dm.list {
 		panel.Role(RoleList)
 	} else {
@@ -436,8 +660,19 @@ func (dm *drawnMenu) build() {
 func (dm *drawnMenu) setMenu(m *Menu, hi int) {
 	dm.rowsOwner.Dispose()
 	dm.c.e.clearGroup(dm.panel.id)
+	if old := dm.hi.Peek(); hi < 0 && old >= 0 && old < len(dm.m.items) && dm.m.items[old].id != "" {
+		// The highlight stays on the item of its ID.
+		id := dm.m.items[old].id
+		for i, it := range m.items {
+			if it.id == id && it.choosable() {
+				hi = i
+			}
+		}
+	}
+	dm.tell(dm.hi.Peek(), false)
 	dm.m = m
 	dm.hi.Set(hi)
+	dm.tell(hi, true)
 	dm.buildRows()
 	if hi >= 0 {
 		dm.setHi(hi, true)
@@ -453,9 +688,10 @@ func (dm *drawnMenu) buildRows() {
 func (dm *drawnMenu) rowsIn() {
 	c, e := dm.c, dm.c.e
 	sel := NewSelector[int](dm.hi)
-	marks := false
+	marks, icons := false, false
 	for _, it := range dm.m.items {
 		marks = marks || it.kind == platform.MenuItemCheckbox || it.kind == platform.MenuItemRadio
+		icons = icons || it.icon != nil
 	}
 	dm.rows = make([]nodeID, len(dm.m.items))
 	for i, it := range dm.m.items {
@@ -466,6 +702,9 @@ func (dm *drawnMenu) rowsIn() {
 			continue
 		}
 		row := c.add(kindBox).baseStyle(menuRowStyle()).Role(dm.role(it)).Label(it.label)
+		if it.id != "" {
+			row.Key(it.id)
+		}
 		if !dm.keepFocus {
 			row.Focusable()
 		}
@@ -510,7 +749,14 @@ func (dm *drawnMenu) rowsIn() {
 				}
 				Text(mark).Style(Style{Width: 12, NoShrink: true})
 			}
+			if icons {
+				dm.icon(it, sel, i)
+			}
 			Column().Style(Style{Grow: 1}).Children(func() {
+				if it.content != nil {
+					it.content(MenuItemContent{Highlighted: NewMemo(func() bool { return sel.Is(i) }), Disabled: it.disabled})
+					return
+				}
 				lst := Style{}
 				if dm.m.maxWidth > 0 {
 					lst.MaxLines = 1
@@ -531,6 +777,87 @@ func (dm *drawnMenu) rowsIn() {
 			}
 		})
 	}
+}
+
+// icon makes the icon of an item, or the room of one in a menu where
+// others have one.
+func (dm *drawnMenu) icon(it *MenuItem, sel *Selector[int], i int) {
+	box := Box().baseStyle(Style{Width: 16, Height: 16, NoShrink: true})
+	if it.icon == nil || menuIconBitmap == nil {
+		return
+	}
+	e := dm.c.e
+	id := box.id
+	if it.iconColor.IsSet() {
+		box.Style(func() Style {
+			if sel.Is(i) {
+				return Style{}
+			}
+			return Style{TextColor: it.iconColor}
+		})
+	}
+	ic := it.icon
+	box.Draw(func(p *Painter, r Rect) {
+		b := menuIconBitmap(ic)
+		if b == nil {
+			return
+		}
+		var o ImageOptions
+		if ic.Template {
+			o.Tint = e.textStyleOf(id).color
+		}
+		w, h := b.imageSize()
+		p.ImageRegion(b, Rect{0, 0, w, h}, fitIn(r, w, h, Contain), o)
+	})
+}
+
+// menuIconBitmap decodes a menu item's icon for the menus drawn in the
+// window, set by MenuItem.Icon: apps without icons link no PNG decoder.
+var menuIconBitmap func(ic *platform.MenuIcon) *Bitmap
+
+// menuIcons are the icons decoded, by their image, for as long as it
+// lasts.
+var menuIcons struct {
+	sync.Mutex
+	m map[weak.Pointer[platform.MenuIcon]]*Bitmap
+}
+
+// decodeMenuIcon decodes an icon: a template image white with the
+// image's alpha, which ImageRegion tints, and others in their own colors.
+func decodeMenuIcon(ic *platform.MenuIcon) *Bitmap {
+	k := weak.Make(ic)
+	menuIcons.Lock()
+	defer menuIcons.Unlock()
+	if b, ok := menuIcons.m[k]; ok {
+		return b
+	}
+	var b *Bitmap
+	if img, err := png.Decode(bytes.NewReader(ic.PNG)); err == nil {
+		if ic.Template {
+			r := img.Bounds()
+			out := image.NewNRGBA(r)
+			i := 0
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				for x := r.Min.X; x < r.Max.X; x++ {
+					_, _, _, a := img.At(x, y).RGBA()
+					out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = 255, 255, 255, uint8(a>>8)
+					i += 4
+				}
+			}
+			img = out
+		}
+		b = NewBitmap(img)
+	}
+	if menuIcons.m == nil {
+		menuIcons.m = map[weak.Pointer[platform.MenuIcon]]*Bitmap{}
+	}
+	menuIcons.m[k] = b
+	runtime.AddCleanup(ic, func(k weak.Pointer[platform.MenuIcon]) {
+		menuIcons.Lock()
+		delete(menuIcons.m, k)
+		menuIcons.Unlock()
+	}, k)
+	return b
 }
 
 // role returns the role of an item's row.
@@ -581,7 +908,12 @@ func (dm *drawnMenu) step(from, dir int) int {
 // setHi highlights item i; keys says the keyboard moved it, which then
 // takes the focus there and scrolls it into view.
 func (dm *drawnMenu) setHi(i int, keys bool) {
-	dm.hi.Set(i)
+	if old := dm.hi.Peek(); old != i {
+		dm.hi.Set(i)
+		dm.tell(old, false)
+		dm.tell(i, true)
+	}
+	dm.stopAim()
 	if i < 0 || i >= len(dm.rows) || dm.rows[i] == 0 {
 		return
 	}
@@ -594,8 +926,34 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 	}
 }
 
-// pointerAt follows the pointer onto item i.
+// tell runs the OnHighlight of item i, if any.
+func (dm *drawnMenu) tell(i int, on bool) {
+	if i >= 0 && i < len(dm.m.items) {
+		if fn := dm.m.items[i].onHighlight; fn != nil {
+			fn(on)
+		}
+	}
+}
+
+// pointerAt follows the pointer onto item i: unless it heads for the
+// submenu open from another item (aiming), which keeps it open and the
+// highlight where it is until the pointer rests on i for menuAimGrace.
 func (dm *drawnMenu) pointerAt(i int) {
+	if dm.parent != nil {
+		// The pointer reached the submenu it headed for.
+		dm.parent.stopAim()
+	}
+	if dm.sub != nil && dm.subOf != i && dm.aiming() {
+		dm.aim(i)
+		return
+	}
+	dm.followPointer(i)
+}
+
+// followPointer moves the highlight onto item i, under the pointer.
+func (dm *drawnMenu) followPointer(i int) {
+	dm.stopAim()
+	dm.last = dm.c.e.pointer
 	it := dm.m.items[i]
 	if !it.choosable() {
 		return
@@ -606,6 +964,106 @@ func (dm *drawnMenu) pointerAt(i int) {
 	dm.setHi(i, false)
 	if it.sub != nil {
 		dm.openSub(i, false)
+	}
+}
+
+// moved follows the pointer moving over the menu: an item it aimed past
+// takes the highlight as soon as it moves elsewhere than toward the
+// submenu, and later as it goes on toward it.
+func (dm *drawnMenu) moved() {
+	p := dm.c.e.pointer
+	if p == dm.last {
+		return
+	}
+	if i := dm.aimed; i >= 0 {
+		if dm.aiming() {
+			dm.aim(i)
+			return
+		}
+		dm.followPointer(i)
+		return
+	}
+	dm.last = p
+}
+
+// aiming reports whether the pointer, moving from where it last was to
+// where it is, heads for the submenu open: it is in the triangle from
+// where it was to the corners of the submenu's near edge.
+func (dm *drawnMenu) aiming() bool {
+	e := dm.c.e
+	if dm.sub == nil || dm.sub.panel.id == 0 || !dm.sub.l.open {
+		return false
+	}
+	return towardSubmenu(e.absRect(dm.sub.panel.id), dm.last, e.pointer)
+}
+
+// aim keeps the highlight where it is while the pointer heads across item
+// i for the submenu, for menuAimGrace after this move.
+func (dm *drawnMenu) aim(i int) {
+	dm.stopAim()
+	dm.aimed, dm.last = i, dm.c.e.pointer
+	dm.aimCancel = dm.c.e.schedule(menuAimGrace, func() {
+		dm.aimCancel = nil
+		if dm.aimed == i && dm.l.open {
+			dm.followPointer(i)
+		}
+	})
+}
+
+// stopAim forgets the item the pointer aimed past.
+func (dm *drawnMenu) stopAim() {
+	dm.aimed = -1
+	if dm.aimCancel != nil {
+		dm.aimCancel()
+		dm.aimCancel = nil
+	}
+}
+
+// towardSubmenu reports whether the pointer, moving from from to to,
+// heads for the submenu whose panel is r: to lies in the triangle from
+// from to the corners of the panel's edge facing it.
+func towardSubmenu(r Rect, from, to Point) bool {
+	var edge float32
+	switch {
+	case from.X < r.X:
+		edge = r.X // opened to the right
+	case from.X > r.X+r.W:
+		edge = r.X + r.W // opened to the left
+	default:
+		return false // over it, or above or below it
+	}
+	if (to.X-from.X)*(edge-from.X) <= 0 {
+		return false // not toward it
+	}
+	// On the same side of each of the triangle's sides as its third corner.
+	side := func(a, b, p Point) float32 { return (b.X-a.X)*(p.Y-a.Y) - (b.Y-a.Y)*(p.X-a.X) }
+	top, bottom := Point{edge, r.Y}, Point{edge, r.Y + r.H}
+	d1, d2, d3 := side(from, top, to), side(top, bottom, to), side(bottom, from, to)
+	neg := d1 < 0 || d2 < 0 || d3 < 0
+	pos := d1 > 0 || d2 > 0 || d3 > 0
+	return !(neg && pos)
+}
+
+// releaseFrom returns what releasing the pointer's button pressed at from
+// does, as it opened the menu: released on an item after moving, it
+// chooses the item, as the press, drag and release of the system's menus.
+func (dm *drawnMenu) releaseFrom(from Point) func(p Point) {
+	return func(p Point) {
+		if !dm.l.open || abs32(p.X-from.X) < menuDragSlop && abs32(p.Y-from.Y) < menuDragSlop {
+			return
+		}
+		e := dm.c.e
+		h := e.hit(p)
+		for m := dm; m != nil; m = m.sub {
+			for i, r := range m.rows {
+				if r != 0 && h != 0 && e.within(h, r) {
+					if it := m.m.items[i]; it.sub == nil {
+						m.activate(i, false)
+					}
+					return
+				}
+			}
+		}
 	}
 }
 
@@ -624,6 +1082,8 @@ func (dm *drawnMenu) activate(i int, keys bool) {
 		return
 	}
 	root := dm.root()
+	dm.tell(i, false)
+	dm.hi.Set(-1)
 	root.close()
 	if it.onClick != nil {
 		it.onClick()
@@ -664,6 +1124,11 @@ func (dm *drawnMenu) close() {
 	}
 	if dm.sub != nil {
 		dm.sub.close()
+	}
+	dm.stopAim()
+	if hi := dm.hi.Peek(); hi >= 0 {
+		dm.hi.Set(-1)
+		dm.tell(hi, false)
 	}
 	dm.c.e.popLayer(&dm.l)
 	if dm.closed != nil {

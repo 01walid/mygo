@@ -152,10 +152,15 @@ type commander interface {
 	Command(name string, run bool) bool
 }
 
-// command has the focused TextClient take a menu's command.
-func (e *engine) command(name string, run bool) bool {
+// commanderOf returns the TextClient of id when it takes the menus'
+// commands, else nil.
+func (e *engine) commanderOf(id nodeID) commander {
+	x := e.ext[id]
+	if id == 0 || x == nil {
+		return nil
+	}
 	var cm commander
-	switch ed := e.editor().(type) {
+	switch ed := x.widget.(type) {
 	case textClient:
 		cm, _ = ed.tc.(commander)
 	case *clientEditor:
@@ -163,6 +168,12 @@ func (e *engine) command(name string, run bool) bool {
 			cm, _ = ed.c.(commander)
 		}
 	}
+	return cm
+}
+
+// command has the focused TextClient take a menu's command.
+func (e *engine) command(name string, run bool) bool {
+	cm := e.commanderOf(e.focused)
 	if cm == nil {
 		return false
 	}

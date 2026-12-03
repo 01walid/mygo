@@ -378,6 +378,7 @@ func (e *engine) updateCursor() {
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.pointer, e.mods = p, mods
+	e.menuRelease = nil
 	if e.tips != nil {
 		e.tips.pressed()
 	}
@@ -459,6 +460,11 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	}
 	id := e.pressed
 	if id == 0 {
+		if f := e.menuRelease; f != nil {
+			e.menuRelease = nil
+			e.handle(func() { f(p) })
+			e.rehover()
+		}
 		return
 	}
 	e.pressed = 0

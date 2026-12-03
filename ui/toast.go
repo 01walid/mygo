@@ -183,6 +183,13 @@ func (ts *toaster) add(t Toast) {
 	list = append(list, en)
 	ts.list.Set(list)
 	ts.timers()
+	// Screen readers read it out, as ARIA's status role, after what they
+	// are reading.
+	say := t.Title
+	if t.Description != "" {
+		say += ". " + t.Description
+	}
+	ts.c.Announce(say)
 }
 
 // close closes a toast.

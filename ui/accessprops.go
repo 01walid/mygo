@@ -186,11 +186,12 @@ func (e *engine) unread(id nodeID) (hidden, disabled bool) {
 // are presentational to assistive technology, as ARIA's buttons', check
 // boxes' and sliders' are: the element is read alone, named by the texts
 // inside it when it has no Label, so that a button reads as one button,
-// not a button and a text.
+// not a button and a text. A text field's are not, as in ARIA: a code
+// editor's find bar and the elements over its text show.
 func presentational(r platform.AccessRole) bool {
 	switch r {
 	case platform.RoleButton, platform.RoleCheckBox, platform.RoleRadio, platform.RoleSwitch,
-		platform.RoleSlider, platform.RoleProgress, platform.RoleTextField, platform.RoleImage,
+		platform.RoleSlider, platform.RoleProgress, platform.RoleImage,
 		platform.RolePopUpButton, platform.RoleTab, platform.RoleMenuButton, platform.RoleToggleButton,
 		platform.RoleDisclosure, platform.RoleMeter, platform.RoleStepper, platform.RoleColorWell,
 		platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio, platform.RoleSeparator:
@@ -291,4 +292,22 @@ func (e *engine) siblingKeyed(id nodeID, k any) bool {
 		walk(e.n(p).first)
 	}
 	return found
+}
+
+// Announce asks screen readers to read text out once, after what they are
+// reading: news the focus does not bring, as a task done or a file saved.
+// A toast announces its title and description so. It does nothing while
+// no assistive technology reads the window.
+//
+//	ui.Button("Export").OnClick(func() {
+//		app.export()
+//		c.Announce("Exported 12 photos")
+//	})
+func (c *Context) Announce(text string) {
+	if text == "" {
+		return
+	}
+	e := c.e
+	e.announcing = append(e.announcing, text)
+	e.mark(e.root, dirtyAccess)
 }

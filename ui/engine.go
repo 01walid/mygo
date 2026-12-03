@@ -197,6 +197,13 @@ type engine struct {
 	closed   bool
 	stats    Stats
 	untrackd []string
+
+	// menuRelease is what releasing the pointer's button does after its
+	// press opened a menu drawn in the window, which took the press.
+	menuRelease func(p Point)
+	// announcing are the texts for screen readers to read out once, which
+	// the next frame's access tree carries (Context.Announce).
+	announcing []string
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do
@@ -412,6 +419,7 @@ func (e *engine) frame(now time.Time) {
 	if e.access {
 		e.host.updateAccessibility(e.accessTree())
 	}
+	e.announcing = e.announcing[:0]
 	e.updateTextInput()
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameEnd()

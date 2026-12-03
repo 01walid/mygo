@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 )
 
 // flag returns a PNG image of w by h pixels in one color.
@@ -172,5 +173,30 @@ func TestMenuItemSubtitle(t *testing.T) {
 // TestContentMenuIcon brings the icon of an item of a context menu of native
 // UI to the menu the backend shows.
 func TestContentMenuIcon(t *testing.T) {
-	t.Skip("1.0: needs menu items' Icon")
+	ic, err := NewMenuIcon(flag(t, 32, 32, color.NRGBA{R: 255, A: 255}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := func() {
+		ui.Box().Style(ui.Style{Width: 300, Height: 200}).ContextMenu(func(m *ui.Menu) {
+			m.Item("Flag").Icon(ic)
+			m.Item("Plain")
+			m.Item("Nil").Icon((*MenuIcon)(nil))
+		})
+	}
+	_, fw, s := contentWindow(t, view)
+	onMain(func() {
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 50, Y: 50, Button: 1})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50, Button: 1})
+		s.Frame()
+	})
+	onMain(func() {}) // the menu, posted
+	popups := fb.WindowPopups(fw)
+	if len(popups) != 1 {
+		t.Fatalf("%d menus shown, want 1", len(popups))
+	}
+	items := popups[0].Menu.Items
+	if items[0].Icon != ic.p || items[1].Icon != nil || items[2].Icon != nil {
+		t.Errorf("the icons shown are %p, %p and %p, want %p, nil and nil", items[0].Icon, items[1].Icon, items[2].Icon, ic.p)
+	}
 }

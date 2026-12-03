@@ -93,3 +93,25 @@ func TestToastLetsThePointerThrough(t *testing.T) {
 		t.Error("the toasts' layer took a press beside them")
 	}
 }
+
+// TestToastAnnounced: a toast is read out by screen readers, once, and
+// Context.Announce reads out what the app says.
+func TestToastAnnounced(t *testing.T) {
+	var c *Context
+	tt := NewTester(func() {
+		c = Current()
+		Button("Save")
+	}, 400, 300)
+	tt.UseScreenReader()
+	handle(func() { c.AddToast(Toast{Title: "Saved", Description: "3 files"}) })
+	tt.Frame()
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Saved. 3 files"}) {
+		t.Errorf("announced %q", got)
+	}
+	handle(func() { c.Announce("Exported") })
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Exported"}) {
+		t.Errorf("announced %q", got)
+	}
+}

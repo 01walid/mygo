@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // AccessRole is what an element is to assistive technology.
 type AccessRole = platform.AccessRole
@@ -119,6 +123,9 @@ func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.Acc
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
 	t := &platform.AccessTree{Focus: uint64(e.focused)}
+	if len(e.announcing) > 0 {
+		t.Announcements = slices.Clone(e.announcing)
+	}
 	var walk func(id nodeID, parent int, disabled bool)
 	walk = func(id nodeID, parent int, disabled bool) {
 		n := e.n(id)
