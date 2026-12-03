@@ -387,6 +387,9 @@ func (s *splitState) pointer(ev PointerEvent) {
 	if s.vertical {
 		along = ev.Window.Y
 	}
+	if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
+		return
+	}
 	switch ev.Kind {
 	case PointerPress:
 		e.setFocus(s.div, false)

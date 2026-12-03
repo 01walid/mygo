@@ -539,7 +539,9 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		// Sliders step right and left, steppers up and down, as their keys
 		// do while they have the focus.
 		e.setFocus(id, true)
-		up, down := KeyRight, KeyLeft
+		// Right to left, Left raises a slider, as its keys read
+		// (lineKey).
+		up, down := e.lineKey(id, KeyRight), e.lineKey(id, KeyLeft)
 		if x != nil && x.role == platform.RoleStepper {
 			up, down = KeyUp, KeyDown
 		}

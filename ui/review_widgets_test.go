@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -320,5 +321,51 @@ func TestDraggableEndOrderVelocityUnmount(t *testing.T) {
 	tt3.Frame()
 	if dragging.Peek() {
 		t.Error("unmounted mid-drag, Dragging stays true")
+	}
+}
+
+// Sliders: assistive technology's increment raises the value right to
+// left too; Page Up and Down move by a fifth; a button but the primary
+// one sets nothing; SliderBase reads its keys right to left and leaves
+// those with modifiers; a range's knob snaps within the other.
+func TestSliderKeysButtonsAndRTL(t *testing.T) {
+	v := NewSignal(50.0)
+	b := NewSignal(50.0)
+	low, high := NewSignal(0.0), NewSignal(13.0)
+	tt := NewTester(func() {
+		StepSlider(v, 0, 100, 1).Label("Level").Style(Style{Width: 200})
+		SliderBase(b, 0, 100).Label("Base").Style(Style{Width: 200, Height: 20})
+		RangeSlider(low, high, 0, 100, 5).Style(Style{Width: 200})
+	}, 400, 300)
+	tt.SetDirection(RightToLeft)
+	tree := accessOn(tt)
+	level := accessNode(t, tree, RoleSlider, "Level")
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: level.ID, Action: platform.AccessIncrement})
+	if v.Peek() != 51 {
+		t.Errorf("incremented right to left, the value is %v", v.Peek())
+	}
+	tt.Key(0, KeyPageUp)
+	if v.Peek() != 71 {
+		t.Errorf("Page Up made it %v, want 71", v.Peek())
+	}
+	r, _ := tt.Find("Level")
+	tt.PressButton(Point{r.X + 20, r.Y + 10}, 1, 1)
+	tt.ReleaseButton(Point{r.X + 20, r.Y + 10}, 1)
+	if v.Peek() != 71 {
+		t.Errorf("a secondary press set it to %v", v.Peek())
+	}
+	tt.Focus("Base")
+	tt.Key(0, KeyRight)
+	if b.Peek() != 45 {
+		t.Errorf("Right, right to left, made SliderBase %v, want 45", b.Peek())
+	}
+	tt.Key(Cmd, KeyRight)
+	if b.Peek() != 45 {
+		t.Errorf("Cmd-Right moved SliderBase to %v", b.Peek())
+	}
+	tt.Focus("minimum")
+	tt.Key(0, KeyEnd)
+	if low.Peek() > high.Peek() {
+		t.Errorf("the low knob went to %v, past the high one at %v", low.Peek(), high.Peek())
 	}
 }

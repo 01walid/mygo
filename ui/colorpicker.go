@@ -164,7 +164,7 @@ func ColorPicker(color *Signal[style.Color]) Element {
 		sq.Label(func() string { return f.texts().Saturation() })
 		sqID := sq.id
 		sq.OnPointer(func(ev PointerEvent) {
-			if ev.Kind == PointerCancel {
+			if ev.Kind == PointerCancel || ev.Button != 0 {
 				return
 			}
 			n := e.n(sqID)
@@ -303,7 +303,7 @@ func channelSlider(c *Context, name string, top float64, get func() float64, set
 	id := el.id
 	const knob = 12
 	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind == PointerCancel {
+		if ev.Kind == PointerCancel || ev.Button != 0 {
 			return
 		}
 		w := e.n(id).w - knob

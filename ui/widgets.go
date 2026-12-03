@@ -176,8 +176,9 @@ func (k *tween) at(p *Painter, d time.Duration) float32 {
 
 // Slider returns a slider setting value between lo and hi: a press or a
 // drag on it sets the value under the pointer, and the arrows step it by
-// a twentieth of the range while it has the focus, Home and End to lo and
-// hi. Assistive technology sees a slider of that range; name it with
+// a twentieth of the range while it has the focus, Page Up and Page Down
+// by a fifth, Home and End to lo and hi. Assistive technology sees a
+// slider of that range; name it with
 // Label. StepSlider snaps to steps.
 func Slider(value *Signal[float64], lo, hi float64) Element {
 	return slider(cur(), value, lo, hi, 0)
