@@ -141,3 +141,42 @@ func TestThemeResolvesTokensInFields(t *testing.T) {
 		t.Errorf("a cycle resolves to %v", c)
 	}
 }
+
+// A text input's placeholder names it until it changes, read-only tells
+// assistive technology as it changes, and a composition the focus left
+// leaves no step of the history open.
+func TestTextEditPlaceholderReadOnlyBlur(t *testing.T) {
+	text := NewSignal("")
+	ro := NewSignal(false)
+	var in *TextInputElement
+	tt := NewTester(func() {
+		in = TextInput(text).Placeholder("Old").Placeholder("New").ReadOnly(ro)
+		Button("Other")
+	}, 300, 200)
+	info, ok := tt.AccessByRole(RoleTextField, "New")
+	if !ok {
+		t.Fatalf("no field named New: %v", tt.AccessAll())
+	}
+	ro.Set(true)
+	tt.Frame()
+	if info, _ = tt.AccessByRole(RoleTextField, "New"); !info.ReadOnly {
+		t.Error("read-only does not reach assistive technology")
+	}
+	ro.Set(false)
+	tt.Frame()
+	// A composition replacing the text, through the platform's client,
+	// left as the focus goes.
+	text.Set("ab")
+	tt.Focus("New")
+	in.ed.setSelection(0, 2)
+	in.ed.SetMarkedText(nil, "n", TextInputRange{Start: 1, End: 1})
+	tt.Frame()
+	tt.Focus("Other")
+	tt.Focus("New")
+	in.ed.ReplaceText(nil, "x")
+	tt.Frame()
+	tt.Command("undo")
+	if text.Peek() != "" {
+		t.Errorf("undo left %q: what was typed after the composition joined its step", text.Peek())
+	}
+}
