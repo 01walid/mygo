@@ -152,15 +152,20 @@ type commander interface {
 	Command(name string, run bool) bool
 }
 
-// command has the focused TextClient take a menu's command.
+// command has the focused editor take a menu's command: a TextClient, a
+// TextInputClient, a text input's, or a text's that can be selected.
 func (e *engine) command(name string, run bool) bool {
 	var cm commander
-	switch ed := e.editor().(type) {
-	case textClient:
-		cm, _ = ed.tc.(commander)
-	case *clientEditor:
-		if ed.client() != nil {
-			cm, _ = ed.c.(commander)
+	if x := e.ext[e.focused]; e.focused != 0 && x != nil {
+		switch w := x.widget.(type) {
+		case textClient:
+			cm, _ = w.tc.(commander)
+		case *clientEditor:
+			if w.client() != nil {
+				cm, _ = w.c.(commander)
+			}
+		case commander:
+			cm = w
 		}
 	}
 	if cm == nil {

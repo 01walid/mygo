@@ -1,0 +1,571 @@
+package ui
+
+import (
+	"runtime"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/rope"
+	"github.com/egoist/mygo/internal/text"
+)
+
+// editKind is what an edit did, which the history joins runs of.
+type editKind uint8
+
+const (
+	editOther editKind = iota
+	editTyping
+	editDeleting
+	// editComposing is what an input method commits, one step with the
+	// text it replaced while its composition lasts (textEdit.tx).
+	editComposing
+)
+
+// textHistory is the edits a text input can take back.
+type textHistory struct {
+	undo, redo []textSnapshot
+	// last is the kind of the last edit, at the caret after it: typing
+	// on from there joins it.
+	last editKind
+	at   int
+}
+
+// textSnapshot is a text and its selection, as an edit found them: a
+// version of the rope, which shares what later edits did not change.
+type textSnapshot struct {
+	doc           rope.Text
+	text          string
+	caret, anchor int
+}
+
+// maxUndo is how many edits a text input can take back.
+const maxUndo = 200
+
+// edit puts s in place of the runes from a to b, as an edit of kind k.
+func (ed *textEdit) edit(a, b int, s string, k editKind) {
+	if ed.readOnly {
+		return
+	}
+	n := ed.n()
+	a, b = max(0, min(a, n)), max(0, min(b, n))
+	if a > b {
+		a, b = b, a
+	}
+	if a == b && s == "" {
+		return
+	}
+	h := &ed.hist
+	if k == editComposing && ed.tx {
+		// In the composition's step.
+	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
+		ed.pushHistory()
+	}
+	h.redo = h.redo[:0]
+	ed.replace(a, b, s)
+	caret := a + utf8.RuneCountInString(s)
+	ed.caret, ed.anchor = caret, caret
+	ed.goal = false
+	ed.commit()
+	ed.changed()
+	h.last, h.at = k, ed.caret
+}
+
+// pushHistory starts a step of the history at the text as it is.
+func (ed *textEdit) pushHistory() {
+	h := &ed.hist
+	h.undo = append(h.undo, ed.snapshot())
+	if len(h.undo) > maxUndo {
+		h.undo = h.undo[1:]
+	}
+	h.redo = h.redo[:0]
+}
+
+// snapshot returns the text and the selection, for the history.
+func (ed *textEdit) snapshot() textSnapshot {
+	return textSnapshot{doc: ed.doc, text: ed.text, caret: ed.caret, anchor: ed.anchor}
+}
+
+// commit gives the text the editor changed to the app: its value, or its
+// buffer.
+func (ed *textEdit) commit() {
+	if ed.buf != nil {
+		v, ok := ed.buf.commit(ed.bver, ed.doc.Root())
+		ed.bver = v
+		if !ok {
+			// The buffer changed under the editor: its text wins.
+			snap := ed.buf.Snapshot()
+			ed.load(rope.TextOf(snap.root))
+			ed.bver = snap.version
+			n := ed.n()
+			ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+		}
+		return
+	}
+	ed.text = ed.doc.String()
+	ed.value.Set(ed.text)
+}
+
+// restore makes the text and the selection those of s.
+func (ed *textEdit) restore(s textSnapshot) {
+	if ed.buf == nil {
+		ed.setText(s.text)
+	} else {
+		ed.load(s.doc)
+	}
+	ed.doc = s.doc
+	ed.commit()
+	n := ed.n()
+	ed.caret, ed.anchor = min(s.caret, n), min(s.anchor, n)
+	ed.goal = false
+	ed.changed()
+}
+
+// takeBack undoes the last edit, or redoes the last undone.
+func (ed *textEdit) takeBack(redo bool) {
+	from, to := &ed.hist.undo, &ed.hist.redo
+	if redo {
+		from, to = to, from
+	}
+	if len(*from) == 0 || ed.readOnly {
+		return
+	}
+	s := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, ed.snapshot())
+	ed.composing = ""
+	ed.restore(s)
+	ed.hist.last = editOther
+}
+
+// The textEditor methods: what input methods type and compose, as events
+// (a Tester's Type and Compose, and platforms without the client).
+
+func (ed *textEdit) insert(s string, replace bool, from, to int) {
+	ed.composing = ""
+	a, b := ed.sel()
+	if replace {
+		a, b = ed.imeBase+from, ed.imeBase+to
+	}
+	k := editOther
+	if !replace && a == b && utf8.RuneCountInString(s) == 1 {
+		k = editTyping
+	}
+	if s == "" && a == b {
+		// A composition taken back: the text is as it was.
+		ed.changed()
+		return
+	}
+	ed.edit(a, b, ed.clean(s), k)
+}
+
+func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
+	if ed.readOnly {
+		return
+	}
+	if replace {
+		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
+	} else if a, b := ed.sel(); a != b {
+		ed.edit(a, b, "", editOther)
+	}
+	ed.composing = ed.clean(s)
+	ed.composeAt = max(0, min(caret, utf8.RuneCountInString(ed.composing)))
+	at := UTF16Len(string([]rune(ed.composing)[:ed.composeAt]))
+	ed.composeSel = TextInputRange{Start: at, End: at}
+	ed.changed()
+}
+
+func (ed *textEdit) blur() {
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.changed()
+	}
+}
+
+// focusIn shows the caret as the input takes the focus.
+func (ed *textEdit) focusIn() { ed.e.restartBlink(ed.id) }
+
+func (ed *textEdit) inputState() platform.TextInputState {
+	if ed.readOnly {
+		return platform.TextInputState{Active: true, Traits: ed.textTraits(), NoInputMethod: true}
+	}
+	r := ed.e.absRect(ed.id)
+	l, t, _, _ := ed.e.style(ed.id).edges()
+	ed.relayout()
+	cx, cy, ch := ed.caretXY(ed.caret)
+	k := ed.paraOf(ed.caret)
+	pa, pb := ed.edges(k)
+	ed.imeBase = pa
+	a, b := ed.sel()
+	return platform.TextInputState{
+		Active: true,
+		Caret:  rectF(Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch}),
+		Text:   ed.paraText(k),
+		Start:  max(0, min(a-pa, pb-pa)),
+		End:    max(0, min(b-pa, pb-pa)),
+		Client: ed.client(),
+		Traits: ed.textTraits(),
+	}
+}
+
+// accessEdit does what assistive technology asks of the text: select a
+// range of runes, replace it all, or type at the selection.
+func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
+	switch ev.Action {
+	case platform.AccessSelectText:
+		n := ed.n()
+		ed.anchor, ed.caret = max(0, min(ev.From, n)), max(0, min(ev.To, n))
+		ed.composing = ""
+		ed.moved()
+	case platform.AccessSetValue:
+		ed.anchor, ed.caret = 0, ed.n()
+		ed.insert(ev.Text, false, 0, 0)
+	case platform.AccessInsertText:
+		ed.insert(ev.Text, false, 0, 0)
+	}
+}
+
+// TextKey is a key pressed in a text input, as OnTextKey's function sees
+// it, before the input takes it. Text and SetText are valid while the
+// function runs, and panic after.
+type TextKey struct {
+	Key  Key
+	Mods Modifiers
+	ed   *textEdit
+	seq  uint64
+}
+
+// valid returns the editor, and panics unless k's function is running.
+func (k TextKey) valid() *textEdit {
+	if k.ed == nil || !k.ed.keying || k.ed.keySeq != k.seq {
+		panic("ui: a TextKey is valid only while its OnTextKey function runs")
+	}
+	return k.ed
+}
+
+// Text returns the text of the input as the key comes.
+func (k TextKey) Text() string { return k.valid().whole() }
+
+// SetText replaces the text of the input, and its value or buffer, as the
+// app setting them does: a composer clears the draft it sent, Up puts the
+// last message back.
+func (k TextKey) SetText(s string) {
+	ed := k.valid()
+	ed.composing = ""
+	if ed.buf != nil {
+		ed.buf.Set(s)
+		return
+	}
+	ed.value.Set(s)
+}
+
+// typesText reports whether a key types text as it is pressed, which
+// OnTextKey does not see: a character without Cmd or Ctrl.
+func typesText(k KeyEvent) bool {
+	if k.Mods&(Cmd|Ctrl) != 0 {
+		return false
+	}
+	switch k.Key {
+	case KeyEnter, KeyTab, KeyEscape, KeyBackspace, KeyDelete, KeyLeft, KeyRight, KeyUp, KeyDown,
+		KeyHome, KeyEnd, KeyPageUp, KeyPageDown:
+		return false
+	}
+	return true
+}
+
+// key handles a key pressed while the input has the focus: OnTextKey's
+// function sees it first.
+func (ed *textEdit) key(k KeyEvent) bool {
+	if ed.onTextKey != nil && ed.composing == "" && !typesText(k) {
+		ed.keySeq++
+		ed.keying = true
+		took := ed.onTextKey(TextKey{Key: k.Key, Mods: k.Mods, ed: ed, seq: ed.keySeq})
+		ed.keying = false
+		if took {
+			return true
+		}
+	}
+	return ed.editKey(k)
+}
+
+// editKey edits, moves the caret or selects as the key says.
+func (ed *textEdit) editKey(k KeyEvent) bool {
+	mac := platform.MacKeys
+	shift := k.Mods&Shift != 0
+	mods := k.Mods &^ Shift
+	word := Ctrl
+	if mac {
+		word = Alt
+	}
+	n := ed.n()
+	a, b := ed.sel()
+	vertical := false
+	move := func(to int) {
+		ed.caret = max(0, min(to, n))
+		if !shift {
+			ed.anchor = ed.caret
+		}
+		ed.goal = ed.goal && vertical
+		ed.moved()
+	}
+	ed.relayout()
+	switch {
+	case k.Key == KeyLeft && mods == 0:
+		if a != b && !shift {
+			move(a)
+		} else {
+			move(ed.prevGrapheme(ed.caret))
+		}
+	case k.Key == KeyRight && mods == 0:
+		if a != b && !shift {
+			move(b)
+		} else {
+			move(ed.nextGrapheme(ed.caret))
+		}
+	case k.Key == KeyLeft && mods == word:
+		move(ed.prevWord(ed.caret))
+	case k.Key == KeyRight && mods == word:
+		move(ed.nextWord(ed.caret))
+	case k.Key == KeyHome && mods == 0, mac && k.Key == KeyLeft && mods == Super:
+		s, _ := ed.lineEdges(ed.caret)
+		move(s)
+	case k.Key == KeyEnd && mods == 0, mac && k.Key == KeyRight && mods == Super:
+		_, e := ed.lineEdges(ed.caret)
+		move(e)
+	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:
+		move(0)
+	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
+		move(n)
+	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown || k.Key == KeyPageUp || k.Key == KeyPageDown):
+		vertical = true
+		move(ed.vertical(k.Key))
+	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
+		if a == b {
+			switch mods {
+			case 0:
+				// A mark after a letter goes alone, as an accent typed
+				// apart, or a vowel of Thai; the rest a grapheme at a time.
+				if a > 0 && text.IsCombiningMark(ed.runeBefore(a)) {
+					a--
+				} else {
+					a = ed.prevGrapheme(a)
+				}
+			case word:
+				a = ed.prevWord(a)
+			default:
+				a, _ = ed.lineEdges(a)
+				if a == b {
+					a = max(a-1, 0)
+				}
+			}
+		}
+		ed.edit(a, b, "", editDeleting)
+	case k.Key == KeyDelete && (mods == 0 || mods == word):
+		if a == b {
+			if mods == 0 {
+				b = ed.nextGrapheme(b)
+			} else {
+				b = ed.nextWord(b)
+			}
+		}
+		ed.edit(a, b, "", editDeleting)
+	case k.Key == KeyA && k.Mods == Cmd:
+		ed.Command("selectAll", true)
+	case k.Key == KeyC && k.Mods == Cmd:
+		ed.Command("copy", true)
+	case k.Key == KeyX && k.Mods == Cmd:
+		ed.Command("cut", true)
+	case k.Key == KeyV && k.Mods == Cmd:
+		ed.Command("paste", true)
+	case k.Key == KeyZ && mods == Cmd:
+		ed.takeBack(shift)
+	case !mac && k.Key == KeyY && k.Mods == Ctrl:
+		ed.takeBack(true)
+	case k.Key == KeyEnter && (mods == 0 && !ed.multi || mods == Cmd && ed.multi):
+		if ed.submit == nil {
+			return false
+		}
+		ed.submit()
+	case k.Key == KeyEnter && mods == 0 && ed.multi:
+		ed.edit(a, b, "\n", editOther)
+	default:
+		return false
+	}
+	return true
+}
+
+// Command does, or with run false only tells whether it would act, the
+// Edit menu's command name on the text: "undo", "redo", "cut", "copy",
+// "paste", "pasteAndMatchStyle", "delete" and "selectAll".
+func (ed *textEdit) Command(name string, run bool) bool {
+	a, b := ed.sel()
+	n := ed.n()
+	editable := !ed.readOnly
+	switch name {
+	case "copy", "cut", "delete":
+		if a == b || name != "copy" && !editable {
+			return false
+		}
+		if run {
+			if name != "delete" {
+				if cb := ed.e.host.clipboard(); cb != nil {
+					cb.WriteText(ed.slice(a, b))
+				}
+			}
+			if name != "copy" {
+				ed.edit(a, b, "", editOther)
+			}
+		}
+	case "paste", "pasteAndMatchStyle":
+		cb := ed.e.host.clipboard()
+		if !editable || cb == nil {
+			return false
+		}
+		s := cb.ReadText()
+		if s == "" {
+			return false
+		}
+		if run {
+			ed.composing = ""
+			ed.edit(a, b, ed.clean(s), editOther)
+		}
+	case "selectAll":
+		if n == 0 {
+			return false
+		}
+		if run {
+			ed.composing = ""
+			ed.anchor, ed.caret = 0, n
+			ed.moved()
+		}
+	case "undo", "redo":
+		h := ed.hist.undo
+		if name == "redo" {
+			h = ed.hist.redo
+		}
+		if !editable || len(h) == 0 {
+			return false
+		}
+		if run {
+			ed.takeBack(name == "redo")
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// editItems are the items of a text's menu of editing commands: its
+// platform's text fields'.
+func editItems(readOnly, selectable bool) []string {
+	switch {
+	case readOnly || selectable:
+		return []string{"copy", "", "selectAll"}
+	case platform.MacKeys:
+		return []string{"cut", "copy", "paste", "", "selectAll"}
+	case runtime.GOOS == "windows":
+		return []string{"undo", "", "cut", "copy", "paste", "delete", "", "selectAll"}
+	}
+	return []string{"cut", "copy", "paste", "delete", "", "selectAll"}
+}
+
+// vertical returns where Up, Down, Page Up or Page Down move the caret
+// to, keeping its x.
+func (ed *textEdit) vertical(key Key) int {
+	x, y, h := ed.caretXY(ed.caret)
+	if !ed.goal {
+		ed.goalX, ed.goal = x, true
+	}
+	page := max(ed.viewH-h, h)
+	var to float32
+	switch key {
+	case KeyUp:
+		to = y - 1
+	case KeyDown:
+		to = y + h + 1
+	case KeyPageUp:
+		to = y - page
+	default:
+		to = y + h + page
+	}
+	if to < 0 {
+		return 0
+	}
+	if to >= ed.height() {
+		return ed.n()
+	}
+	return ed.indexAt(ed.goalX, to)
+}
+
+// pointer places the caret, and selects, as the pointer presses and drags
+// on the input: a double press selects words, a triple press paragraphs.
+func (ed *textEdit) pointer(ev PointerEvent) {
+	if ev.Kind != PointerPress && ev.Kind != PointerMove || ev.Button != 0 {
+		return
+	}
+	l, t, _, _ := ed.e.style(ed.id).edges()
+	ed.relayout()
+	x, y := ev.X-l+ed.scrollX, ev.Y-t+ed.scrollY
+	if !ed.multi {
+		y = 1
+	}
+	if ed.composing != "" {
+		ed.insert(ed.composing, false, 0, 0)
+		ed.relayout()
+	}
+	i := ed.indexAt(x, y)
+	ed.goal = false
+	if ev.Kind == PointerPress {
+		ed.unit = max(1, min(ev.Clicks, 3))
+		if ev.Mods&Shift != 0 && ed.unit == 1 {
+			ed.caret = i
+			ed.from, ed.to = ed.anchor, ed.anchor
+		} else {
+			ed.from, ed.to = ed.unitAt(i, ed.unit)
+			ed.anchor, ed.caret = ed.from, ed.to
+		}
+		ed.moved()
+		return
+	}
+	a, b := ed.unitAt(i, ed.unit)
+	if a < ed.from {
+		ed.anchor, ed.caret = ed.to, a
+	} else {
+		ed.anchor, ed.caret = ed.from, max(b, ed.to)
+	}
+	ed.moved()
+}
+
+// setSelection selects the runes from start to end, kept within the
+// text.
+func (ed *textEdit) setSelection(start, end int) {
+	ed.commitComposition()
+	ed.tx = false
+	n := ed.n()
+	ed.anchor, ed.caret = max(0, min(start, n)), max(0, min(end, n))
+	ed.goal = false
+	ed.moved()
+}
+
+// menuAt readies the input for its context menu opened at p in the
+// window: it takes the focus, and a press outside the selection moves
+// the caret there.
+func (ed *textEdit) menuAt(p Point, keys bool) {
+	e := ed.e
+	e.setFocus(ed.id, false)
+	if keys {
+		return
+	}
+	r := e.absRect(ed.id)
+	l, t, _, _ := e.style(ed.id).edges()
+	ed.relayout()
+	x, y := p.X-r.X-l+ed.scrollX, p.Y-r.Y-t+ed.scrollY
+	if !ed.multi {
+		y = 1
+	}
+	i := ed.indexAt(x, y)
+	if a, b := ed.sel(); i < a || i > b || a == b {
+		ed.composing = ""
+		ed.caret, ed.anchor = i, i
+		ed.moved()
+	}
+}

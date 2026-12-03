@@ -51,7 +51,13 @@ func (e *engine) updateTextInput() {
 		}
 		return
 	}
-	e.textInput = e.focused
+	if e.textInput != e.focused {
+		// The input took the focus: its caret shows, and blinks.
+		e.textInput = e.focused
+		if f, ok := ed.(interface{ focusIn() }); ok {
+			f.focusIn()
+		}
+	}
 	e.host.setTextInput(ed.inputState())
 }
 
@@ -69,12 +75,43 @@ var inputStyle = Style{
 //
 // Keys move the caret by characters, words (Option on macOS, Control
 // elsewhere) and to the ends; Shift selects; Cmd+A, C, X, V, Z and
-// Shift+Cmd+Z select all, copy, cut, paste, undo and redo.
+// Shift+Cmd+Z select all, copy, cut, paste, undo and redo, as the Edit
+// menu's commands do while it has the focus. Its context menu has the
+// editing commands of the platform's text fields; ContextMenu replaces
+// it, and Menu.EditItems puts them in one's own. Input methods compose
+// in it as in the system's text fields, reading the whole text and
+// where each part of it shows; its caret blinks while the window has the
+// keyboard.
 func TextInput(value *Signal[string]) *TextInputElement {
 	c := here()
 	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
-	ed := newTextEdit(c.e, el.id, value, false)
+	ed := newTextEdit(c.e, el.id, value, nil, false)
+	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}
+}
+
+// TextInputBuffer returns a one-line text field editing buf, as TextInput
+// edits a string: for a text the app keeps in a TextBuffer.
+func TextInputBuffer(buf *TextBuffer) *TextInputElement {
+	if buf == nil {
+		panic("ui: TextInputBuffer of a nil TextBuffer")
+	}
+	c := here()
+	el := c.add(kindBox).baseStyle(inputStyle).Role(RoleTextField)
+	ed := newTextEdit(c.e, el.id, nil, buf, false)
+	editMenu(el, ed)
+	return &TextInputElement{Element: el, ed: ed}
+}
+
+// editMenu gives a text input its context menu of editing commands.
+func editMenu(el Element, ed *textEdit) {
+	el.ContextMenu(func(m *Menu) { m.EditItems() })
+	x := ed.e.x(ed.id)
+	open := x.onMenu
+	x.onMenu = func(p Point, keys bool) {
+		ed.menuAt(p, keys)
+		open(p, keys)
+	}
 }
 
 // TextInputElement is a TextInput.
@@ -92,6 +129,46 @@ func (t *TextInputElement) Placeholder(s string) *TextInputElement {
 // OnSubmit runs fn when Enter is pressed in the input.
 func (t *TextInputElement) OnSubmit(fn func()) *TextInputElement {
 	t.ed.submit = fn
+	return t
+}
+
+// OnTextKey has fn see a key pressed in the input before the input takes
+// it, with the text typed before it in place, as AppKit's
+// doCommandBySelector and a web page's keydown on a text field do: Enter
+// that sends a message, Up that edits the last one, Tab that accepts a
+// completion, Escape that cancels. fn reports whether it took the key;
+// one taken changes nothing but what fn does: a text area inserts no
+// newline, a one-line input does not submit, Tab does not move the
+// focus. One left goes on as it would without fn.
+//
+// fn sees the keys that type no text: those with Cmd or Ctrl, and Enter,
+// Tab, Escape, Backspace, Delete, the arrows and the other keys that move
+// the caret. While an input method composes, its keys are its own. A
+// chat's composer sends with Enter, and breaks the line with Shift+Enter:
+//
+//	ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
+//		if k.Key != ui.KeyEnter || k.Mods != 0 {
+//			return false
+//		}
+//		send(k.Text())
+//		k.SetText("")
+//		return true
+//	})
+func (t *TextInputElement) OnTextKey(fn func(TextKey) bool) *TextInputElement {
+	t.ed.onTextKey = fn
+	return t
+}
+
+// TextSelection returns the selection, as runes of the text from start
+// to end, the caret where they are equal: as the app reads it to complete
+// the word being typed. It reads no signal.
+func (t *TextInputElement) TextSelection() (start, end int) { return t.ed.sel() }
+
+// SetTextSelection selects the runes of the text from start to end, or
+// puts the caret at start when they are equal, and scrolls it into view:
+// the caret after a word the app completed.
+func (t *TextInputElement) SetTextSelection(start, end int) *TextInputElement {
+	t.ed.setSelection(start, end)
 	return t
 }
 

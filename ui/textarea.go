@@ -17,11 +17,30 @@ var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
 // paragraph, and dragging after them goes on by words or paragraphs.
 // Cmd+Enter runs OnSubmit.
 //
-// A key typed lays out again the paragraph it changes alone.
+// A key typed lays out again the paragraph it changes alone. A text area
+// given a height lays out the paragraphs in view and the caret's: the
+// heights of the others are estimated until they show, and those far
+// from the view give their layouts up, so that a text of many paragraphs
+// opens, scrolls and is typed in as fast as a short one.
 func TextArea(value *Signal[string]) *TextAreaElement {
 	c := here()
 	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
-	ed := newTextEdit(c.e, el.id, value, true)
+	ed := newTextEdit(c.e, el.id, value, nil, true)
+	editMenu(el, ed)
+	return &TextAreaElement{Element: el, ed: ed}
+}
+
+// TextAreaBuffer returns a text area editing buf, as TextArea edits a
+// string: for a long text the app keeps in a TextBuffer, which no edit
+// copies whole. Give it a height: it lays out the paragraphs in view.
+func TextAreaBuffer(buf *TextBuffer) *TextAreaElement {
+	if buf == nil {
+		panic("ui: TextAreaBuffer of a nil TextBuffer")
+	}
+	c := here()
+	el := c.add(kindBox).baseStyle(textAreaStyle).Role(RoleTextField)
+	ed := newTextEdit(c.e, el.id, nil, buf, true)
+	editMenu(el, ed)
 	return &TextAreaElement{Element: el, ed: ed}
 }
 
@@ -40,6 +59,23 @@ func (t *TextAreaElement) Placeholder(s string) *TextAreaElement {
 // OnSubmit runs fn when Cmd+Enter is pressed in the text area.
 func (t *TextAreaElement) OnSubmit(fn func()) *TextAreaElement {
 	t.ed.submit = fn
+	return t
+}
+
+// OnTextKey has fn see a key pressed in the text area before it takes it,
+// as TextInputElement.OnTextKey.
+func (t *TextAreaElement) OnTextKey(fn func(TextKey) bool) *TextAreaElement {
+	t.ed.onTextKey = fn
+	return t
+}
+
+// TextSelection returns the selection, as TextInputElement.TextSelection.
+func (t *TextAreaElement) TextSelection() (start, end int) { return t.ed.sel() }
+
+// SetTextSelection selects the runes of the text from start to end, as
+// TextInputElement.SetTextSelection.
+func (t *TextAreaElement) SetTextSelection(start, end int) *TextAreaElement {
+	t.ed.setSelection(start, end)
 	return t
 }
 
