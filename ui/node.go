@@ -571,6 +571,11 @@ func (e *engine) restyle(id nodeID) {
 	}
 	if b.Pose != (style.Pose{}) {
 		n.flags |= flagPosed
+		if a.Pose != b.Pose {
+			// Posed, it may reach out of its ancestors' boxes, as laid
+			// out last: hit testing looks for it there.
+			e.overflowUp(id)
+		}
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
@@ -617,6 +622,15 @@ func (e *engine) repose(id nodeID) {
 		e.mark(id, dirtyRedraw)
 	} else {
 		e.markTree(id, dirtyPaint)
+	}
+}
+
+// overflowUp notes on id's ancestors that something inside them may
+// reach out of their boxes (flagOverflows), as a pose or a transition
+// moves it without laying them out: the next layout of each tells anew.
+func (e *engine) overflowUp(id nodeID) {
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		e.n(p).flags |= flagOverflows
 	}
 }
 

@@ -1067,7 +1067,14 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	}
 	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
 	if !in {
-		return 0
+		// Outside its box, what is inside it may reach p, as hitIn finds
+		// it, unless it clips it.
+		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
+			return 0
+		}
+		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
+			return 0
+		}
 	}
 	cx, cy := x, y
 	if xe := e.ext[id]; xe != nil && !group {
@@ -1083,14 +1090,14 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 			}
 		}
 		e.zBuf = e.zBuf[:base]
-		return id
-	}
-	for c := n.last; c != 0; c = e.n(c).prev {
-		if h := e.hitAny(c, p, cx, cy); h != 0 {
-			return h
+	} else {
+		for c := n.last; c != 0; c = e.n(c).prev {
+			if h := e.hitAny(c, p, cx, cy); h != 0 {
+				return h
+			}
 		}
 	}
-	if group || !e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+	if group || !in || !e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return 0
 	}
 	return id
