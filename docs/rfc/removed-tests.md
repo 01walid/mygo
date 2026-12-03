@@ -26,24 +26,22 @@ popups, sorting, busy, orientation, key shortcuts, autocomplete.
 They compile and vet on darwin, linux and windows; none of them was run
 in a desktop session yet.
 
+Back with text and input (the shared selection, the Edit menu's
+commands, text inputs' context menus, `OnTextKey`, `TextBuffer`):
+TestContentWindowTextSelection, TestContentWindowEditMenuEnabled (all of
+it), TestContentWindowDrawnEditMenu (the input's focus read with
+`Element.Focused` on the main thread, as 1.0 has no
+`Context.FocusTakesText`), TestContentWindowComposingBackspace,
+TestContentWindowTextKeys and TestContentWindowTextBufferInputMethod.
+
 Skipped, with what they need:
 
-- TestContentWindowTextSelection: a selection shared by the texts of a
-  container (`Selectable` selects within one text).
-- TestContentWindowEditMenuEnabled (after the items the app enables) and
-  TestContentWindowDrawnEditMenu: the Edit menu's commands in `TextInput`
-  and `TextArea` (`SurfaceCommand` reaches `TextClient`s alone), and text
-  inputs' own context menus.
 - TestContentWindowAccessibility (after pressing) and
   TestContentWindowObserved (after the resize): assistive technology's
   actions beyond press and focus (setting a value, inserting text,
   incrementing).
 - TestContentWindowIgnoreInput: `Element.IgnoreInput`.
 - TestContentWindowAccessHidden: `Element.AccessHidden`.
-- TestContentWindowComposingBackspace, TestContentWindowTextKeys:
-  `OnTextKey`, keys of a text input heard or taken before it edits.
-  (TestContentWindowComposingReturn is back with a `TextInput`'s
-  `OnSubmit` in place of a text area's `OnTextKey`.)
 - TestContentWindowVibrancy: `Context.Vibrancy`.
 - TestReorderByDragging: lists reordering by dragging.
 - TestDraggableByDragging: `Draggable`.
@@ -51,8 +49,6 @@ Skipped, with what they need:
   is back without native UI drawn active or not (`Context.WindowActive`).
 - TestTextLanguage (the overrides): an element's `Lang`.
 - TestContentWindowInspector: the inspector of native UI.
-- TestContentWindowTextBufferInputMethod: `ui.TextBuffer` and
-  `TextAreaBuffer`.
 - TestContentWindowPerspective: 3D turns of elements (`RotateY`,
   `Perspective`, `BackfaceHidden`).
 - TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
@@ -84,15 +80,14 @@ content.
 Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
 `ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (without the
 region), TestContentFollowsPreferences (less motion alone),
-TestContentMenuRoles (the page roles alone).
+TestContentMenuRoles (its edit roles too, as text inputs take the Edit
+menu's commands).
 
 Skipped, with what they need:
 
 - TestContentInspector: the inspector of native UI.
 - TestContentFollowsPreferences (the rest): `Context.Preferences` (the
   accent, the scale of text, the pointer and hover).
-- TestContentMenuRoles (the edit roles): the Edit menu's commands in
-  `TextInput`.
 - TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).
 - TestContentMenuRightToLeft, TestContentDirection: right to left layout.
 - TestContentLocale (the region): `Context.Region`.
