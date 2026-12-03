@@ -351,7 +351,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		if xe := e.ext[id]; xe != nil && bars > 0 {
 			p.scrollbars(id, box, xe, bars)
 			if xe.virt != nil {
-				p.virtualBar(box, xe.virt, bars)
+				p.virtualBar(box, xe.virt, bars, p.e.rtlAt(id))
 			}
 		}
 	}
@@ -383,7 +383,12 @@ func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
 	if x.contentH > box.H+0.5 {
 		h := max(box.H*box.H/x.contentH, 24)
 		y := box.Y + (box.H-h)*x.scrollY/(x.contentH-box.H)
-		p.Fill(Rect{box.X + box.W - w - inset, y, w, h}, c, w/2)
+		bx := box.X + box.W - w - inset
+		if p.e.rtlAt(id) {
+			// Right to left, the vertical bar is on the left.
+			bx = box.X + inset
+		}
+		p.Fill(Rect{bx, y, w, h}, c, w/2)
 	}
 	if x.contentW > box.W+0.5 {
 		wd := max(box.W*box.W/x.contentW, 24)
@@ -394,7 +399,7 @@ func (p *Painter) scrollbars(id nodeID, box Rect, x *nodeExt, alpha float32) {
 
 // virtualBar paints the thumb of a virtual container, from where it is
 // among its rows.
-func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32) {
+func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32, rtl bool) {
 	off, content, view := v.bar()
 	if content <= view+0.5 || view <= 0 {
 		return
@@ -406,7 +411,11 @@ func (p *Painter) virtualBar(box Rect, v virtualLayout, alpha float32) {
 	if alpha < 1 {
 		c = c.Alpha(alpha)
 	}
-	p.Fill(Rect{box.X + box.W - w - inset, float32(y), w, float32(h)}, c, w/2)
+	bx := box.X + box.W - w - inset
+	if rtl {
+		bx = box.X + inset
+	}
+	p.Fill(Rect{bx, float32(y), w, float32(h)}, c, w/2)
 }
 
 // add appends an op.

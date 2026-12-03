@@ -899,7 +899,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 		if !in {
 			from = -1
 		}
-		to := ch.step(from, k.Key)
+		// Right to left, a grid's next item is to the left.
+		to := ch.step(from, ch.e.lineKey(ch.e.focused, k.Key))
 		if to == -1 {
 			if how == move {
 				return ch.typeAhead(k, cur, in)

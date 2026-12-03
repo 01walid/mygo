@@ -232,7 +232,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 					if open.Peek() {
 						dir = chevronDown
 					}
-					p.Icon(navIcon(dir), r, style.Palette.TextMuted)
+					p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
 				})
 				Effect(func() { open.Get(); hovered.Get(); arrow.Repaint() })
 			}

@@ -306,9 +306,22 @@ func (e *engine) layoutLayer(l *layer) {
 	}
 	gap := l.place.Offset
 	var x, y float32
-	along := func(start, size, length, room float32) float32 {
+	// Right to left, a layer below or above what opens it starts at its
+	// right, as a context menu opens to the left of the pointer.
+	rtl := e.rtlAt(l.anchor)
+	along := func(start, size, length, room float32, mirror bool) float32 {
 		var v float32
-		switch l.place.Align {
+		align := l.place.Align
+		if mirror {
+			switch align {
+			case style.End:
+				align = style.Start
+			case style.Center:
+			default:
+				align = style.End
+			}
+		}
+		switch align {
 		case style.Center:
 			v = start + size/2 - length/2
 		case style.End:
@@ -336,7 +349,7 @@ func (e *engine) layoutLayer(l *layer) {
 		if side == SideTop {
 			y = a.Y - gap - h
 		}
-		x = along(a.X, a.W, w, e.layerWidth(l))
+		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
 	default:
 		right := e.layerWidth(l) - layerMargin - (a.X + a.W + gap)
 		left := a.X - gap - layerMargin
@@ -345,7 +358,7 @@ func (e *engine) layoutLayer(l *layer) {
 		} else if side == SideLeft && w > left && right > left {
 			side = SideRight
 		}
-		y = along(a.Y, a.H, h, e.height)
+		y = along(a.Y, a.H, h, e.height, false)
 		h = min(h, max(e.height-2*layerMargin, 0))
 		x = a.X + a.W + gap
 		if side == SideLeft {

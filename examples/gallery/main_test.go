@@ -265,3 +265,23 @@ func TestDragTasks(t *testing.T) {
 		t.Errorf("the task is at %v, the Done column at %v", r, to)
 	}
 }
+
+// TestRightToLeft lays the gallery out right to left with the toolbar's
+// toggle: the sidebar goes to the right, and comes back.
+func TestRightToLeft(t *testing.T) {
+	g := newGallery("/overview")
+	tt := ui.NewTester(g.view, 980, 720)
+	side := func() float32 { r, _ := tt.Find("Overview"); return r.X }
+	ltr := side()
+	if err := tt.Click("Right to left"); err != nil {
+		t.Fatal(err)
+	}
+	if rtl := side(); rtl < 490 || ltr > 490 {
+		t.Errorf("the sidebar's Overview at %v, then %v right to left", ltr, rtl)
+	}
+	tt.Click("Right to left")
+	if side() != ltr {
+		t.Errorf("back left to right, at %v", side())
+	}
+	noUntracked(t, tt)
+}

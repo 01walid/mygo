@@ -453,6 +453,24 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		k.align = align
 		extentCross = max(extentCross, k.cross)
 	}
+	// Right to left, the children's boxes mirror across the content box,
+	// or across what scrolls of it.
+	rtl := e.rtlAt(id)
+	span := iw
+	if rtl && sx {
+		if row {
+			var along float32
+			for i, k := range kids {
+				if i > 0 {
+					along += s.Gap * k.f
+				}
+				along += k.main
+			}
+			span = max(iw, along)
+		} else {
+			span = max(iw, extentCross)
+		}
+	}
 	// Along: where the first goes, and the room between.
 	var pos, between float32
 	if free > 0 {
@@ -498,6 +516,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		} else {
 			x, y, cw, ch = l+off, t+pos, k.cross, full
 		}
+		if rtl {
+			x = 2*l + span - x - cw
+		}
 		e.place(k.id, x, y)
 		e.arrange(k.id, cw, ch)
 		if k.f < 1 {
@@ -528,7 +549,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			}
 		}
 		x, y := left, top
-		if !hasL && hasR {
+		if !hasL && (hasR || rtl) {
 			x = w - right - cw
 		}
 		if !hasT && hasB {
@@ -539,10 +560,25 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	}
 	if sx || sy {
 		x := e.x(id)
+		was := x.contentW
 		if row {
 			x.contentW, x.contentH = extentMain+l+r, extentCross+t+b
 		} else {
 			x.contentW, x.contentH = extentCross+l+r, extentMain+t+b
+		}
+		switch {
+		case rtl && sx:
+			// Right to left, scrolling sideways starts at the right, and
+			// keeps the right where it is as what it holds grows.
+			x.contentW = max(x.contentW, span+l+r)
+			if was == 0 || !x.scrollRTL {
+				x.scrollX = x.contentW - w
+			} else {
+				x.scrollX += x.contentW - was
+			}
+			x.scrollRTL = true
+		case x.scrollRTL:
+			x.scrollX, x.scrollRTL = 0, false
 		}
 		e.clampScroll(id)
 	}

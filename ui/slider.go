@@ -49,14 +49,19 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	set := func(v float64) { value.Set(snap(max(lo, min(v, hi)), lo, hi, step)) }
 	el.OnPointer(func(ev PointerEvent) {
 		if ev.Kind == PointerPress || ev.Kind == PointerMove {
-			set(valueAt(ev.X, e.n(id).w, lo, hi))
+			x, w := ev.X, e.n(id).w
+			if e.rtlAt(id) {
+				// Right to left, it fills from the right.
+				x = w - x
+			}
+			set(valueAt(x, w, lo, hi))
 		}
 	})
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyLeft, KeyDown:
 			set(value.Peek() - keyStep)
 		case KeyRight, KeyUp:
@@ -75,7 +80,12 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 		y := r.Y + 10
 		p.Fill(Rect{r.X, y - 2, r.W, 4}, style.Palette.Border, 2)
 		x := r.X + knobW/2 + (r.W-knobW)*f
-		p.Fill(Rect{r.X, y - 2, x - r.X, 4}, style.Palette.Accent, 2)
+		fill := Rect{r.X, y - 2, x - r.X, 4}
+		if e.rtlAt(id) {
+			x = r.X + r.W - (x - r.X)
+			fill = Rect{x, y - 2, r.X + r.W - x, 4}
+		}
+		p.Fill(fill, style.Palette.Accent, 2)
 		paintTicks(p, r, ticks, y+8)
 		paintKnob(p, x, y)
 	})

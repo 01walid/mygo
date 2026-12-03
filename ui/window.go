@@ -74,10 +74,14 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		h.preferences()
 		e.systemTheme()
 	}
-	conn.Changed = e.wake
+	conn.Changed = func() {
+		h.direction()
+		e.wake()
+	}
 	conn.LocaleChanged = func() {
 		e.text.SetLanguage(h.locale())
 		e.markAll(dirtyText | dirtyLayout | dirtyPaint)
+		h.direction()
 	}
 	conn.Capture = h.capture
 	conn.Detach = h.detach
@@ -89,6 +93,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	h.uiFont()
 	h.preferences()
 	e.text.SetLanguage(h.locale())
+	h.direction()
 	go text.Shared().Preload()
 	if h.preparesGPU() {
 		prepareGPU(nil)
@@ -162,6 +167,14 @@ type windowHost struct {
 	// view is the view to make, until the window first needs it (mount).
 	view func()
 	bg   scene.Color
+}
+
+// direction lays the window out in the direction of the app's language,
+// or the one MYGO_DIRECTION asks for (package mygo tells).
+func (h *windowHost) direction() {
+	if h.conn.RightToLeft != nil {
+		h.e.setDirection(h.conn.RightToLeft())
+	}
 }
 
 func (h *windowHost) locale() string {

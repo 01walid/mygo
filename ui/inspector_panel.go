@@ -37,7 +37,7 @@ func (in *inspector) buildPanel() {
 		s := inspPanelStyle
 		s.Width = style.Px(in.dockW.Get())
 		return s
-	}).Label("Inspector").Children(func() {
+	}).Label("Inspector").Direction(LeftToRight).Children(func() {
 		in.edge()
 		Column().Style(Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			in.toolbar()
@@ -91,6 +91,15 @@ func (in *inspector) toolbar() {
 			return ""
 		}).Style(Style{TextColor: style.Palette.Warning})
 		Spacer()
+		// Lays the window out right to left, or back, to try it without
+		// translating the app; the panel stays left to right.
+		rtl := NewSignal(in.e.rtl)
+		Button("RTL").Style(inspSmall.With(Style{Checked: &Style{Background: style.Palette.Selection}})).
+			Role(RoleToggleButton).Checked(rtl).Tooltip("Lay the window out right to left").
+			OnClick(func() {
+				in.e.setDirection(!in.e.rtl)
+				rtl.Set(in.e.rtl)
+			})
 		Button("Close").Style(inspSmall).OnClick(in.close)
 	})
 }

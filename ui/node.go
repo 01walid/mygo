@@ -131,6 +131,9 @@ type nodeExt struct {
 	// it scrolls.
 	scrollX, scrollY   float32
 	contentW, contentH float32
+	// scrollRTL says it scrolls sideways from the right, as laid out
+	// right to left last.
+	scrollRTL bool
 	// overX and overY move what it holds past its ends, as a finger pulls
 	// it there and it springs back (touch.go): its own offset, which
 	// clamping to its content leaves alone, and a virtual container's too.
@@ -145,6 +148,9 @@ type nodeExt struct {
 	widget any
 	// key is the key of a row of a For.
 	key any
+	// dir is the direction given to it (Element.Direction): 0 for that
+	// of its parent, 1 left to right, 2 right to left.
+	dir uint8
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
 	// desc describes the node to assistive technology, as its tooltip.

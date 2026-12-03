@@ -756,7 +756,12 @@ func (v *routeView) transition(old, pg *routePage, from, to string) bool {
 		v.stage.baseStyle(page.With(Style{Overflow: style.Clip}))
 		upper := over.With(Style{Background: style.Palette.Background, Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}})
 		lower := page.With(Style{Background: style.Palette.Background})
-		at := func(s Style, x float32) Style { s.Pose.XPercent = x; return s }
+		// Right to left, pages come from the left.
+		side := float32(1)
+		if e.rtlAt(v.stage.id) {
+			side = -1
+		}
+		at := func(s Style, x float32) Style { s.Pose.XPercent = x * side; return s }
 		if dir > 0 {
 			front(pg)
 			move(old, lower, at(lower, -30))
@@ -891,6 +896,11 @@ func (v *routeView) drop(pg *routePage) {
 func (r *Router) keys(c *Context) {
 	back, forward := [2]Key{KeyBack, KeyLeft}, [2]Key{KeyForward, KeyRight}
 	mods := Alt
+	if c.Direction() == RightToLeft {
+		// Alt and the arrow pointing back, as the Back button's: Right
+		// right to left, as in browsers.
+		back[1], forward[1] = KeyRight, KeyLeft
+	}
 	if platform.MacKeys {
 		back[1], forward[1], mods = KeyBracketLeft, KeyBracketRight, Super
 	}

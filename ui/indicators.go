@@ -112,7 +112,7 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 		if k.Mods != 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyUp, KeyRight:
 			set(value.Peek() + step)
 		case KeyDown, KeyLeft:
@@ -310,7 +310,7 @@ func Rating(value *Signal[int], max int) Element {
 		if k.Mods != 0 {
 			return false
 		}
-		switch k.Key {
+		switch e.lineKey(id, k.Key) {
 		case KeyRight, KeyUp:
 			set(value.Peek() + 1)
 		case KeyLeft, KeyDown:

@@ -115,6 +115,10 @@ type engine struct {
 	motion       motionEngine
 	moving       []movingRef
 	reduceMotion bool
+	// rtl lays the window out right to left; dirs counts the elements
+	// given a direction of their own, which an element's then reads.
+	rtl  bool
+	dirs int
 	// instant says the changes until the next frame is laid out go to
 	// their targets at once (Context.DisableAnimations).
 	instant bool

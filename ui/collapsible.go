@@ -72,7 +72,7 @@ func disclosureTrigger(c *Context, open *Signal[bool], acc nodeID, st Style, chi
 				if open.Peek() {
 					dir = chevronDown
 				}
-				p.Icon(navIcon(dir), r, style.Palette.TextMuted)
+				p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
 			})
 			Effect(func() { open.Get(); arrow.Repaint(); e.mark(tr.id, dirtyAccess) })
 		})

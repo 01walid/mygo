@@ -147,10 +147,10 @@ func (e *engine) groupKey(id nodeID, k KeyEvent, choose bool) bool {
 	}
 	n := len(items)
 	var to int
-	switch k.Key {
+	switch key := e.lineKey(id, k.Key); key {
 	case KeyRight, KeyDown, KeyLeft, KeyUp:
 		by := 1
-		if k.Key == KeyLeft || k.Key == KeyUp {
+		if key == KeyLeft || key == KeyUp {
 			by = -1
 		}
 		to = at + by
