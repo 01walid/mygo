@@ -143,11 +143,17 @@ type editor struct {
 	focused       bool
 	reveal        bool
 	// An input method's composition at the caret, its caret composeCaret
-	// runes in; imeBase is the start of the paragraph input methods last
-	// read.
-	compose      string
-	composeCaret int
-	imeBase      int
+	// runes in, and composeSelected what it selects in it, in UTF-16
+	// units; composeShown is it as the line shows it, its newlines spaces.
+	// imeEdit says an input method's edit is under way, from its first
+	// marked text to its commit, which imeStep says made a step of undo
+	// that the rest of it joins: a selection it replaced (ime.go).
+	compose         string
+	composeShown    string
+	composeCaret    int
+	composeSelected ui.TextInputRange
+	imeEdit         bool
+	imeStep         bool
 
 	// The pointer: a drag selecting by runes, words or paragraphs, from
 	// where it started; a link pressed.
@@ -253,7 +259,15 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.anchor, ed.caret = doc.anchor, doc.caret
 	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
-		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows)
+		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
+		HoldRow(ed.heldLine).
+		OnWidth(func(w float32) {
+			// The rows' width, before they are made: a block's element is
+			// made for it.
+			if w > 0 {
+				ed.width = w
+			}
+		})
 	el := ed.list.Element
 	ed.el = el
 	st := baseEditorStyle
@@ -270,7 +284,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	}
 	el.Role(ui.RoleTextField).Label(label).Access(ed.access)
 	if !ed.opts.ReadOnly {
-		el.TextClient(ed)
+		el.TextInputClient(ed)
 	}
 	if ed.opts.NoScrollbar {
 		el.Scrollbars(false)
@@ -290,6 +304,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	} else {
 		el.ContextMenu(ed.menu)
 	}
+	el.OnMenuPress(ed.menuPress)
 	if madeEditor != nil {
 		madeEditor(ed)
 	}
@@ -333,6 +348,22 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		})
 	}
 	return el
+}
+
+// heldLine returns the caret's paragraph and the top of the caret's line
+// in its row, which the list keeps still as paragraphs above it change
+// height while the editor has the focus.
+func (ed *editor) heldLine() (int, float32, bool) {
+	if !ed.focused || ed.text.Len() < ed.caret {
+		return 0, 0, false
+	}
+	i := ed.caretPara()
+	pv := ed.rows[seqAt(ed.text.seq(), i).id]
+	if pv == nil || pv.block || pv.t == nil {
+		return i, 0, true
+	}
+	_, y, _ := ed.caretIn(i, pv)
+	return i, pv.above + y, true
 }
 
 // setLook sets how the text looks, from the editor's options and the
@@ -515,7 +546,7 @@ func (ed *editor) sync() {
 			ed.items.Set(ed.rowKeys())
 		}
 		if ed.compose != "" && ed.caret > ed.text.Len() {
-			ed.compose = ""
+			ed.dropCompose()
 		}
 	}
 	n := ed.text.Len()
@@ -530,7 +561,7 @@ func (ed *editor) sync() {
 		ed.selVersion = d.selVersion
 		ed.affinity = text.Downstream
 		ed.hasDesired = false
-		ed.compose = ""
+		ed.dropCompose()
 		ed.reveal = true
 	}
 	ed.refresh()
@@ -672,6 +703,17 @@ func (ed *editor) caretRect() ui.Rect {
 
 // hit returns the place in the text at p, in the window.
 func (ed *editor) hit(p ui.Point) (int, text.Affinity) {
+	i, d, aff, ok := ed.hitShown(p)
+	if !ok {
+		return 0, text.Downstream
+	}
+	return ed.text.paraStart(i) + ed.undisplay(i, d), aff
+}
+
+// hitShown returns the paragraph at p, in the window, and the place in
+// the runes it shows there, the composition's among them: a block shows
+// one, its attachment.
+func (ed *editor) hitShown(p ui.Point) (int, int, text.Affinity, bool) {
 	var best *paraView
 	var bestB ui.Rect
 	var above, below *paraView
@@ -703,24 +745,23 @@ func (ed *editor) hit(p ui.Point) (int, text.Affinity) {
 		best, bestB = below, belowB
 		y = belowB.Y
 	default:
-		return 0, text.Downstream
+		return 0, 0, text.Downstream, false
 	}
 	i, ok := ed.index(best.id)
 	if !ok {
-		return 0, text.Downstream
+		return 0, 0, text.Downstream, false
 	}
-	ps := ed.text.paraStart(i)
 	if best.block {
 		if p.X < bestB.X+bestB.W/2 {
-			return ps, text.Downstream
+			return i, 0, text.Downstream, true
 		}
-		return ps + seqAt(ed.text.seq(), i).n, text.Downstream
+		return i, seqAt(ed.text.seq(), i).n, text.Downstream, true
 	}
 	if best.t == nil {
 		ed.view(i, bestB.W)
 	}
 	pos := best.t.positionAt(p.X-bestB.X-best.left, y-bestB.Y-best.above)
-	return ps + ed.undisplay(i, pos.Index), pos.Affinity
+	return i, pos.Index, pos.Affinity, true
 }
 
 // setSel selects from anchor to caret, as the user did: the document

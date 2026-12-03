@@ -46,7 +46,7 @@ ui.Box().Style(boxStyle).
 
 ## `TextClient`
 
-只需要简单的段落级输入法组合输入和光标矩形的控件，如 `ui/richtext` 或终端，可以改为附加更简单的 `Element.TextClient(tc ui.TextClient)`：
+只需要简单的段落级输入法组合输入和光标矩形的控件，如终端，可以改为附加更简单的 `Element.TextClient(tc ui.TextClient)`：
 
 ```go
 type TextClient interface {

@@ -91,6 +91,8 @@ opts.OnLink = func(url string) { openLink(url) }
 - `CodeLink` 通过返回 `(dest, true)` 把行内代码片段（例如 `` `src/app.go:12` ``）变成链接。
 - `markdown.Slug(text)` 返回标题文本对应的 GitHub 标题锚点 slug。
 
+指针停在链接上，或键盘焦点来到链接时，链接显示一个工具提示：它的标题，或者在链接文本不是地址本身时显示它的地址（自动链接不显示）。`Preview` 根据链接的目标，用应用自己的提示代替每个链接（包括提及和引用）的提示：返回一个填充提示的函数，与 `ui.TooltipBase` 的相同，或者返回 nil 使用普通提示。它在提示显示时运行，因此显示应用手头已有的内容，例如之前获取的页面标题，其余内容在后台获取。提示的文本也向辅助技术描述该链接。
+
 `LinkMenu` 根据链接的目标为每个链接提供它自己的[上下文菜单](context-menu.md)，例如为聊天回复中链接的文件提供 Copy Path 和 Reveal in Finder。它代替视图外 `Selectable` 容器的菜单，`EditItems` 把文本的 Copy 和 Select All 放回菜单中。指向 `#某个标题` 的链接、脚注引用，以及目标仍在流式传入的链接，保留它们外围的菜单：
 
 ```go
@@ -158,7 +160,7 @@ opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
 }
 ```
 
-图像在 `LoadImage` 于后台 goroutine 上加载它之前显示它的描述；没有 `LoadImage` 时，视图不会从网络或磁盘加载任何东西。`markdown.FileImages(dir)` 加载相对于 `dir` 的 PNG、JPEG、GIF 和 SVG 文件。只包含图像的段落按图像的自然尺寸显示它们，最宽不超过视图的宽度：
+图像在 `LoadImage` 于后台 goroutine 上加载它之前显示它的描述；没有 `LoadImage` 时，视图不会从网络或磁盘加载任何东西。`markdown.FileImages(dir)` 加载相对于 `dir` 的 PNG、JPEG、GIF 和 SVG 文件。只包含图像的段落按图像的自然尺寸显示它们，最宽不超过视图的宽度，缩小时保持它们的形状：
 
 ```go
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
@@ -184,7 +186,7 @@ opts.OnTask = func(line int, checked bool) {
 
 ## 代码
 
-围栏代码用 `ui/syntax` 包的分词器高亮，每次从上一行的状态出发处理一行，并以 32 行为一块排版，因此流式传入的代码只更新最后一块。每个代码块显示它的语言和一个 Copy 按钮（围栏仍未闭合时禁用），并可横向滚动，除非 `Options.WrapCode` 为 true。
+围栏代码用 `ui/syntax` 包的分词器高亮，每次从上一行的状态出发处理一行，并以 32 行为一块排版，因此流式传入的代码只更新最后一块。每个代码块显示它的语言和一个 Copy 按钮（围栏仍未闭合时禁用），并可横向滚动，除非 `Options.WrapCode` 为 true。代码中的制表符每 4 列一停。
 
 `CodeBlock` 为每个代码块替换 `markdown.DefaultCodeBlock`，`Code` 替换特定语言（例如 `"mermaid"`）的代码块。两者都在代码块出现时运行一次；在绑定或 `ui.Dynamic` 中读取 `b.Code()` 和 `b.Open()`，以跟随流式传入的代码块：
 

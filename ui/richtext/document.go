@@ -34,6 +34,10 @@ type Document struct {
 	undo, redo []undoStep
 	lastEdit   time.Time
 	coalesce   bool // typing may join the last step
+	// join makes the next edit join the last step, whenever it was made:
+	// an input method's commit joins the deletion of the selection its
+	// composition replaced.
+	join bool
 	// log is what changed since the versions the editor last saw, for it
 	// to lay out only the paragraphs that changed.
 	log []change
@@ -451,7 +455,9 @@ var clock = time.Now
 func (d *Document) edit(join bool, fn func(e *Edit)) {
 	now := clock()
 	var step *undoStep
-	if join && d.coalesce && now.Sub(d.lastEdit) < time.Second && len(d.undo) > 0 {
+	joinLast := d.join
+	d.join = false
+	if len(d.undo) > 0 && (joinLast || join && d.coalesce && now.Sub(d.lastEdit) < time.Second) {
 		step = &d.undo[len(d.undo)-1]
 	} else {
 		d.undo = append(d.undo, undoStep{before: d.text, after: d.text, selBefore: [2]int{d.anchor, d.caret}, start: -1})

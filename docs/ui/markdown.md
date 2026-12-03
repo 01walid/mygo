@@ -144,6 +144,16 @@ opts.OnLink = func(url string) { openLink(url) }
 - `markdown.Slug(text)` returns GitHub's heading anchor slug for a heading's
   text.
 
+A link shows a tooltip while the pointer rests on it, or as the keyboard's
+focus comes to it: its title, or its address where its text is not the
+address itself (an autolink shows none). `Preview` replaces the tip of every
+link, mentions and references included, with one of the app's, given the
+link's destination: a function filling the tip, as `ui.TooltipBase`'s does,
+or nil for the plain tip. It runs as the tip shows, so it shows what the app
+has at hand, such as a page's title it fetched before, and fetches the rest
+in the background. The tip's text also describes the link to assistive
+technology.
+
 `LinkMenu` gives each link a [context menu](context-menu.md) of its own,
 given its destination, such as Copy Path and Reveal in Finder for a file
 a chat's reply links. It replaces the menu of the `Selectable` container
@@ -239,7 +249,7 @@ Images show their description until `LoadImage` loads them on a background
 goroutine; without `LoadImage`, views load nothing from the network or disk.
 `markdown.FileImages(dir)` loads PNG, JPEG, GIF, and SVG files relative to
 `dir`. A paragraph containing only images displays them at their natural size,
-up to the width of the view:
+up to the width of the view, keeping their shape as they shrink:
 
 ```go
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
@@ -273,7 +283,7 @@ Fenced code is highlighted with the tokenizers of package `ui/syntax`, one
 line at a time from the previous line's state, laid out in 32-line chunks so
 streaming code updates only its last chunk. Each block shows its language and
 a Copy button (disabled while the fence is still open), and scrolls sideways
-unless `Options.WrapCode` is true.
+unless `Options.WrapCode` is true. Tabs in code stop every 4 columns.
 
 `CodeBlock` replaces `markdown.DefaultCodeBlock` for every code block, and
 `Code` replaces blocks of specific languages (such as `"mermaid"`). Both run

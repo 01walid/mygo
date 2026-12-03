@@ -77,7 +77,7 @@ nodes).
 ## `TextClient`
 
 Widgets that only need simple paragraph-level IME composition and a
-caret rectangle — such as `ui/richtext` or a terminal — can attach the
+caret rectangle — such as a terminal — can attach the
 simpler `Element.TextClient(tc ui.TextClient)` instead:
 
 ```go

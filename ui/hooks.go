@@ -55,8 +55,11 @@ func (el Element) Relayout() {
 // not the type, so that apps without Placers do not link them.
 type placesAlone interface{ placesAlone() bool }
 
-// TextClient is what an editor of its own, as ui/richtext's, gives its
-// element (Element.TextClient) for input methods to type into it.
+// TextClient is what an editor of its own, as a terminal's, gives its
+// element (Element.TextClient) for input methods to type into it: the
+// caret's paragraph alone. An editor whose input methods read, select
+// and compose across all of its text, as ui/richtext's, is a
+// TextInputClient.
 type TextClient interface {
 	// InsertText puts s in place of the selection, or, with replace, of
 	// the runes from to to of the text TextInputState last gave.
@@ -399,3 +402,24 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
 // which hear them change while the pointer rests.
 func (c *Context) Modifiers() Modifiers { return c.e.mods }
+
+// OnMenuPress runs fn as a press of the secondary button, or a
+// Control-click on macOS, opens the context menu of the element or of one
+// around it, before the menu is made, with where the press was in the
+// window (as PointerEvent.Window): an editor puts its caret there unless
+// the press is in its selection, so that the menu's commands act where
+// the user clicked. The menu key and Shift+F10 open the menu without it.
+func (el Element) OnMenuPress(fn func(at Point)) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		x := e.x(id)
+		prev := x.menuPress
+		x.menuPress = func() {
+			if prev != nil {
+				prev()
+			}
+			fn(e.pointer)
+		}
+	}
+	return el
+}

@@ -123,7 +123,13 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {
 				s := src.Get()
 				img := ui.Image(func() ui.ImageSource { return s }).Fit(ui.Contain)
-				img.Style(ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}).Label(ref.alt)
+				is := ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}
+				if w, h := imageSize(s); w > 0 && h > 0 {
+					// Narrowed to the view, it keeps its shape: its height
+					// follows its width, as CSS's height: auto.
+					is.Height, is.AspectRatio = style.Auto, w/h
+				}
+				img.Style(is).Label(ref.alt)
 				if ref.title != "" {
 					img.Tooltip(ref.title)
 				}
@@ -139,4 +145,16 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			})
 		})
 	})
+}
+
+// imageSize returns the size of an image's picture, 0 when not known.
+func imageSize(src ui.ImageSource) (w, h float32) {
+	switch s := src.(type) {
+	case *ui.Bitmap:
+		iw, ih := s.Size()
+		return float32(iw), float32(ih)
+	case *ui.SVG:
+		return s.Size()
+	}
+	return 0, 0
 }

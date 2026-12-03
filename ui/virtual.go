@@ -163,6 +163,11 @@ type virtual[T any, K comparable] struct {
 	// keep, when set, returns the rows made and kept whether they are in
 	// view or not (Keep).
 	keep func() []int
+	// hold, when set, names a point of a row the view keeps where it is
+	// as rows above it change height (HoldRow), and held is where the
+	// last layout left it.
+	hold func() (int, float32, bool)
+	held *heldPoint[K]
 	// header reports whether row i heads a section (Header): the header
 	// of the section at the top stays there, stuck, while its rows
 	// scroll under it, until the next header pushes it away.
@@ -617,6 +622,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	} else {
 		v.anchor = max(0, min(v.anchor, v.n-1))
 	}
+	if v.held != nil {
+		v.keepHeld()
+	}
 	if v.follow {
 		v.followEnd()
 	}
@@ -750,6 +758,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	if v.n > 0 {
 		v.anchorKey, v.keyed = v.keyOf(v.at(v.anchor)), true
+	}
+	if v.hold != nil {
+		v.noteHeld(t)
 	}
 	v.content = v.total()
 	v.laid = true
@@ -1409,4 +1420,61 @@ func bindChosen[K comparable](e *engine, id nodeID, k K, chosen func(K) bool, fo
 		}
 		e.mark(id, dirtyAccess)
 	})
+}
+
+// heldPoint is where a layout left the point a list holds (HoldRow): y
+// DIPs below the top of the view, in the row of key, the view's anchor
+// then of anchorKey, off above it.
+type heldPoint[K comparable] struct {
+	key, anchorKey K
+	y, off         float64
+}
+
+// noteHeld notes where the point held is, as laid out, if it is in view.
+func (v *virtual[T, K]) noteHeld(t float32) {
+	v.held = nil
+	i, y, ok := v.hold()
+	if !ok || i < 0 || i >= v.n {
+		return
+	}
+	k := v.keyOf(v.at(i))
+	r := v.rows[k]
+	if r == nil || r.i != i || r.pass != v.pass {
+		return
+	}
+	at := float64(r.at-t) + float64(y)
+	if at < 0 || at >= float64(v.h) {
+		return
+	}
+	v.held = &heldPoint[K]{key: k, anchorKey: v.anchorKey, y: at, off: v.off}
+}
+
+// keepHeld puts the view's anchor where the point held stays where the
+// last layout left it, with the rows above it as they now measure: unless
+// the view scrolled since, the point is another's, or the view is at the
+// top, which stays.
+func (v *virtual[T, K]) keepHeld() {
+	h := v.held
+	if v.n == 0 || v.anchor == 0 && v.off <= 0 || v.off != h.off || v.keyOf(v.at(v.anchor)) != h.anchorKey {
+		return
+	}
+	i, _, ok := v.hold()
+	if !ok || i < 0 || i >= v.n || v.keyOf(v.at(i)) != h.key {
+		return
+	}
+	row := v.row(i)
+	if row == nil {
+		return
+	}
+	v.size(row)
+	_, y, _ := v.hold()
+	gap := float64(v.gap)
+	v.anchor, v.off = i, float64(y)-h.y
+	for v.off < 0 && v.anchor > 0 {
+		v.anchor--
+		if r := v.row(v.anchor); r != nil {
+			v.off += float64(v.size(r)) + gap
+		}
+	}
+	v.off = max(v.off, 0)
 }

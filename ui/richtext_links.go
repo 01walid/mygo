@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -66,6 +67,9 @@ func (tn *textNode) focusLink(k int) {
 	if k != tn.fl {
 		tn.fl = k
 		tn.e.mark(tn.id, dirtyPaint|dirtyAccess)
+		if tn.tips != nil && tn.e.tips != nil {
+			tn.e.tips.update()
+		}
 	}
 }
 
@@ -139,19 +143,14 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 			start = end
 			continue
 		}
-		var b Rect
-		for i, q := range lay.Selection(start, end) {
-			r := Rect{box.X + l + q.X, box.Y + top + q.Y, q.W, q.H}
-			if i == 0 {
-				b = r
-			} else {
-				x0, y0 := min(b.X, r.X), min(b.Y, r.Y)
-				b = Rect{x0, y0, max(b.X+b.W, r.X+r.W) - x0, max(b.Y+b.H, r.Y+r.H) - y0}
-			}
-		}
+		b := linkBox(lay, box, l, top, start, end, false)
 		id := linkNodeID | uint64(k)<<32 | uint64(tn.id)
 		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: sp.Text, Value: sp.Link,
 			Bounds: rectF(b), States: platform.AccessFocusable, Actions: platform.ActionFocus | platform.ActionPress | platform.ActionScrollIntoView}
+		if tn.tips != nil {
+			// What its tip says describes it.
+			an.Description = tn.tips.text(k)
+		}
 		t.Nodes = append(t.Nodes, an)
 		if e.focused == tn.id && tn.fl == k {
 			t.Focus = id
@@ -251,4 +250,24 @@ func (el Element) LinkMenu(build func(m *Menu, k int)) Element {
 		}
 	}
 	return el
+}
+
+// linkBox returns the box of the runes from start to end of lay, in the
+// window, the text's box at box and its layout l, top in it: around all
+// of its lines, or its first line's alone with first.
+func linkBox(lay *text.Layout, box Rect, l, top float32, start, end int, first bool) Rect {
+	var b Rect
+	for i, q := range lay.Selection(start, end) {
+		r := Rect{box.X + l + q.X, box.Y + top + q.Y, q.W, q.H}
+		if i == 0 {
+			b = r
+			if first {
+				break
+			}
+		} else {
+			x0, y0 := min(b.X, r.X), min(b.Y, r.Y)
+			b = Rect{x0, y0, max(b.X+b.W, r.X+r.W) - x0, max(b.Y+b.H, r.Y+r.H) - y0}
+		}
+	}
+	return b
 }

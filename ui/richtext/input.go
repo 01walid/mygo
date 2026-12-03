@@ -61,6 +61,31 @@ func (ed *editor) press(ev ui.PointerEvent) {
 	ed.dragStart = [2]int{ed.anchor, ed.caret}
 }
 
+// menuPress puts the caret where a right-click opening the context menu
+// is, at p in the window, unless it is in the selection, as in a
+// TextArea, so that the menu acts there; the editor takes the focus.
+func (ed *editor) menuPress(p ui.Point) {
+	ed.sync()
+	if !ed.el.Focused() {
+		ed.el.Focus()
+	}
+	// Not on the scroll bar, right of the rows.
+	for _, pv := range ed.rows {
+		if pv.el.Valid() {
+			if b := pv.el.Bounds(); p.X >= b.X+b.W {
+				return
+			}
+			break
+		}
+	}
+	i, aff := ed.hit(p)
+	if a, z := ed.selection(); a == z || i < a || i > z {
+		ed.commitCompose()
+		ed.hasDesired = false
+		ed.moveTo(i, aff, false)
+	}
+}
+
 // drag extends the selection as the pointer moves pressed, and scrolls
 // the text while it is past the editor's top or bottom.
 func (ed *editor) drag(ev ui.PointerEvent) {

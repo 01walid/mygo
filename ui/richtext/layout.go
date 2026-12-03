@@ -543,7 +543,7 @@ func (ed *editor) keyOf(p int, para *richPara, width float32) layKey {
 		k.spans = ed.spansVer
 	}
 	if ed.compose != "" && ed.caretPara() == p {
-		k.compose, k.composeAt = ed.compose, ed.caret-ed.text.paraStart(p)
+		k.compose, k.composeAt = ed.composeShown, ed.caret-ed.text.paraStart(p)
 	}
 	return k
 }

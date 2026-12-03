@@ -133,18 +133,12 @@ editor"); others are made while their paragraph is in view or near it.
 `EditorOptions.SpansVersion` is a function the editor follows, not a
 number. A `Document` is used on the main thread.
 
-Left of it: the input method client beyond the caret's paragraph
-(ranges' bounds, marked ranges, the selection set by on-screen
-keyboards: the engine's bridge takes a paragraph's text and selection);
-a right click outside the selection moving the caret; the caret's line
-kept still while paragraphs above it change height (the list keeps its
-anchor paragraph); a block's element is given the text's width as last
-laid out, 0 before the first layout; the old tests of these (the parts
-of editor_test, block_test and ime_test that read them). Long
-paragraphs, the caret's blink, assistive technology, `Spans`, `Space`,
-`NoScrollbar`, `ScrollBy`, `ContentHeight` and scrolling while a drag
-selects came later (see "The last of markdown and the rich text
-editor").
+Long paragraphs, the caret's blink, assistive technology, `Spans`,
+`Space`, `NoScrollbar`, `ScrollBy`, `ContentHeight` and scrolling while
+a drag selects came later (see "The last of markdown and the rich text
+editor"), and then the input method client of the whole text, a right
+click moving the caret, the caret's line held still and a block's
+first width (see "Input methods of the rich text editor").
 
 ## ui/editor
 
@@ -1126,11 +1120,11 @@ list), `ui/netimage`, `ui/golden`; `examples/markdown-chat`,
 `examples/chart-streaming`. The drawing they needed: paths and
 polylines (above).
 
-Left of them: markdown's links' previews and tooltips (`Preview`),
-code's tab size and images' aspect ratio as they shrink (copying,
-`ShareSelection`, inline objects, link menus, anchors, front matter and
-Reduce Motion for the fade came later: see "The last of markdown and
-the rich text editor"); a chart's grid lines and
+Left of them (copying, `ShareSelection`, inline objects, link menus,
+anchors, front matter and Reduce Motion for the fade came later: see
+"The last of markdown and the rich text editor", and links' tips with
+`Preview`, code's tab size and images' aspect ratio, "Input methods of
+the rich text editor"): a chart's grid lines and
 marks animating between values (with Motion), its axes as a grid, and
 announcing the point chosen; the palette's active descendant and the
 combobox's states for assistive technology; netimage's EXIF
@@ -1870,4 +1864,55 @@ the Themed's copies of themes, which the theme lookup every app reaches
 calls (`drawnScoped` and its map's type). PopoverMenuButtonOptions had
 put an engine field of type `*menuTrigger`, which linked the trigger's
 types into every app (832 bytes): it is an `any`. examples/hello
+9,902,786, unchanged.
+
+## Input methods of the rich text editor
+
+Ported, the last of ui/richtext's and ui/markdown's lists above:
+
+- **ui/richtext's input methods** (ime.go): the editor is a
+  `ui.TextInputClient` of the whole text, as before 1.0, in place of
+  the paragraph bridge (`ui.TextClient`, which a terminal still uses):
+  input methods read any range, in UTF-16 units of the text with the
+  composition, a virtual insertion at the caret; mark and replace
+  ranges across paragraphs; select as an on-screen keyboard's cursor
+  does (`TextInputSelectionSetter`); and place their candidates by the
+  boxes of ranges (`BoundsForRange`, `IndexForPoint`). An input
+  method's edit, from the selection its first marked text replaces to
+  its commit, is one step of undo (`Document.join`). The focus leaving
+  commits the composition, as the engine's bridge does for every field
+  (pre-1.0's editor dropped it).
+- **ui/richtext**: a right click outside the selection moves the caret
+  there before the menu opens (`Element.OnMenuPress`); while the editor
+  has the keyboard, the caret's line stays still as paragraphs or
+  blocks above it change height, as browsers keep the focused editable
+  element in place (`ListElement.HoldRow`; without the keyboard, at the
+  top, or after a scroll of the user's, the list keeps its anchor
+  paragraph as before); a block's element is given the text's width
+  from the list's first layout (`ListElement.OnWidth`).
+- **ui/markdown**: links' tips, their title or their address where
+  their text is not it, and `Options.Preview`, the app's tip of a link
+  (on a new `Element.LinkTooltip` of RichText's links, which also
+  describes the link to assistive technology); code blocks' tabs of 4
+  columns; images keeping their aspect ratio as they shrink.
+- **TextInput, TextArea and their buffers**: composing across the whole
+  text checked in the four of them, and a composition given up (Esc in
+  IMM32's Japanese IME) leaves no step of undo: the step opens with the
+  first change of the composition, not its start (`textEdit.txStep`).
+
+Tests: ime_test (pre-1.0's, on `ui.Tester`, with selections and marked
+ranges across paragraphs), anchor_test, editor_test's right click,
+block_test's first width, ui's list_hold_test, richtext_tips_test and
+textinput_ime_test, markdown's preview_test, codetab_test and the
+images' aspect ratio. Not ported: pre-1.0's tests of a move across the
+top of the view and of chunk-by-chunk scrolling, which read the old
+list's anchor; `TextArea`'s `BoundsForRange` covers the first character
+of a range, as before 1.0.
+
+Engine additions: `Element.OnMenuPress`, `Element.LinkTooltip`,
+`ListElement.HoldRow`, `ListElement.OnWidth`.
+
+Sizes, release builds: counter-native 8,976,002 → 8,976,082 bytes,
+no new function linked: the fields the list's hold, a text's tips and
+a field's undo step add to types every app has. examples/hello
 9,902,786, unchanged.

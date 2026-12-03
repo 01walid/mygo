@@ -153,7 +153,9 @@ omits those for custom framing.
 - `TagStyle func(tag string) ui.Style` — styles runs carrying a `Tag`;
 - `Theme *richtext.Theme` — customizes colors, headings, lists, code, tables,
   and spacing;
-- `Menu func(m *ui.Menu)` — replaces the default context menu;
+- `Menu func(m *ui.Menu)` — replaces the default context menu. A right-click
+  outside the selection first puts the caret where it was clicked, and the
+  editor takes the focus, so the menu's commands act there;
 - `OnCommand func(name string) bool` — intercepts Edit/Format menu commands
   (such as `"paste"`, `"copy"`, `"bold"`); returning true consumes the command;
 - `OnKey func(key ui.Key, mods ui.Modifiers) bool` — intercepts keys before
@@ -261,6 +263,11 @@ paragraphs, and `ParagraphSpacing` adds space between them.
   a margin or gutter beside the editor.
 - `doc.CaretRect()` returns `(ui.Rect, bool)` for the caret's box relative to
   the editor, useful for anchoring a completion popup (`/` or `@`).
+- While the editor has the keyboard, the line of the caret stays where it is
+  as paragraphs above it change height (a block growing, room opening with
+  `Space`, a paragraph inserted by the app): the text above it moves
+  instead, as browsers keep the focused element in place. Scrolled to the
+  top, or without the keyboard, the top of the view stays.
 - `doc.ScrollToParagraph(i, align)` scrolls paragraph `i` to `s.Start`,
   `s.Center`, `s.End`, or `0` (nearest) without moving the caret.
 - `doc.ScrollBy(dy)` scrolls the editor by `dy` DIPs, as far as its text
@@ -305,8 +312,9 @@ Set `Draw func(p *ui.Painter, r ui.Rect)` to paint custom inline chips (as
 
 Set `Element func(width float32) ui.Element` to render an attachment alone in
 a paragraph as an interactive block element (such as a card or chart). The
-element is made while its paragraph is in view; Enter or Tab moves focus into
-it, and Escape returns focus to the text:
+element is made while its paragraph is in view, given the text's width, the
+first layout's too; Enter or Tab moves focus into it, and Escape returns
+focus to the text:
 
 ```go
 card := &richtext.Attachment{
@@ -334,6 +342,19 @@ video := &richtext.Attachment{
 	Element:   func(width float32) ui.Element { return player(width) },
 }
 ```
+
+## Input methods
+
+The editor is the client of the system's input methods over its whole
+text, as NSTextView is: they read any range of it, compose in place of a
+selection that spans paragraphs, mark and replace ranges anywhere (as
+reconversion and phones' autocorrection do), and place their candidate
+windows by the boxes of the ranges they ask for. What is composed shows
+at the caret, underlined, in the typing attributes, without being in the
+text until it is committed; the selection it replaced and the commit are
+one step of undo. On-screen keyboards move the selection, as iOS's space
+bar held down does. The focus leaving commits what is composed, as it
+stands.
 
 ## Copy, paste, and Markdown
 
