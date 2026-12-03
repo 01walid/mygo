@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -89,5 +90,58 @@ func init() {
 	notYet("autocomplete", "Autocomplete")
 	notYet("token-field", "TokenField")
 	notYet("editable-text", "EditableText")
-	notYet("find-bar", "FindBar (the code editor has its own)")
+	textinputFindBar()
+}
+
+const textinputText = "The quick brown fox jumps over the lazy dog. The dog sleeps in the sun; the fox runs on into the woods."
+
+// textinputFindBar finds in a text, its matches highlighted.
+func textinputFindBar() {
+	demo("find-bar", func() {
+		finding, query, match := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
+		// The app finds: the matches of the query, by their byte offsets.
+		matches := ui.NewMemoFunc(func() []int {
+			var at []int
+			if q := strings.ToLower(query.Get()); q != "" {
+				lower := strings.ToLower(textinputText)
+				for i := 0; ; {
+					j := strings.Index(lower[i:], q)
+					if j < 0 {
+						break
+					}
+					at = append(at, i+j)
+					i += j + len(q)
+				}
+			}
+			return at
+		}, nil)
+		ui.Shortcut(ui.Cmd, ui.KeyF, func() { finding.Set(true) })
+		ui.Column().Style(ui.Style{Width: 480, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}).Children(func() {
+			ui.FindBar(finding, query, func() int { return len(matches.Get()) }, match)
+			ui.Column().Style(ui.Style{Padding: s.Pad(12), Gap: 10}).Children(func() {
+				// The text, its matches highlighted, the current one in the
+				// accent color.
+				ui.RichText(func() []ui.Span {
+					var spans []ui.Span
+					at, n := 0, len(query.Get())
+					for i, m := range matches.Get() {
+						spans = append(spans, ui.Span{Text: textinputText[at:m]})
+						sp := ui.Span{Text: textinputText[m : m+n]}
+						switch {
+						case finding.Get() && i == match.Get():
+							sp.Style = ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}
+						case finding.Get():
+							sp.Style = ui.Style{Background: s.Palette.Selection}
+						}
+						spans = append(spans, sp)
+						at = m + n
+					}
+					return append(spans, ui.Span{Text: textinputText[at:]})
+				})
+				ui.Show(func() bool { return !finding.Get() }, func() {
+					ui.Button("Find…").Style(ui.Style{AlignSelf: s.Start}).OnClick(func() { finding.Set(true) })
+				})
+			})
+		})
+	})
 }
