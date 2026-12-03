@@ -167,27 +167,20 @@ func (w *Window) Invalidate() {
 	})
 }
 
-// Update runs fn on the main thread, where the window's Content builds its
-// user interface, then redraws the Content. Goroutines change the state
-// the interface shows through it:
+// Update runs fn on the main thread, where the window's Content and its
+// signals live, then wakes the Content for its next frame. Goroutines
+// change the signals the interface shows through it:
 //
 //	go func() {
 //		items := load()
-//		win.Update(func() { app.items = items })
+//		win.Update(func() { app.items.Set(items) })
 //	}()
 //
-// It returns without waiting for fn. The Content builds again after every
-// call, whether fn changed the state or not. A goroutine that polls data
-// that rarely changes, as a counter or a status, compares it on the main
-// thread with RunOnMain, which redraws nothing, and calls Invalidate when
-// it changed:
-//
-//	mygo.RunOnMain(func() {
-//		if n != app.connections {
-//			app.connections = n
-//			win.Invalidate()
-//		}
-//	})
+// It returns without waiting for fn. A view takes its ui.Context
+// (ui.Current) before it starts a goroutine and posts to it the same way
+// (Context.Post). A Set of the value a signal holds wakes nothing, so a
+// goroutine polling data that rarely changes, as a counter or a status,
+// sets it in every Update and only its changes lay out and paint.
 func (w *Window) Update(fn func()) {
 	postMain(func() {
 		fn()
