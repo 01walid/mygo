@@ -109,8 +109,10 @@ Elements report their interactive states automatically:
   inside it are unavailable, as HTML's `aria-disabled`, while they keep the
   focus and the pointer: a submit button while the form is not valid,
   whose `Tooltip` says why.
-- `AccessSelected(v)` says an option, a tab or a cell is selected without
-  showing it as `Checked`; on an option it replaces `Checked`.
+- `AccessSelected(v)` says an option, a tab, a row or a cell is selected
+  without showing it as `Checked`; on an option it replaces `Checked`. A
+  table or a grid whose rows or cells say it chooses them, as ARIA's grid
+  holds its cells' `aria-selected`.
 - `PositionInSet(pos, size)` gives an element's place among all of its
   set, for a list that makes only the items in view ("12 of 50").
 - `Controls(target)` names the element an element controls, as a
@@ -160,7 +162,8 @@ widget tells of itself:
   "carousel" of slides (`aria-roledescription`).
 - `HasPopup(kind)` is the kind of popup the element opens: `PopupMenu`,
   `PopupListBox`, `PopupTree`, `PopupGrid`, `PopupDialog`, or
-  `PopupNone`.
+  `PopupNone`. Menu buttons (`MenuButton`, `Element.Menu`, `MenuBase`)
+  tell `PopupMenu` themselves.
 - `Orientation(o)` says the element runs `ui.Vertical` or
   `ui.Horizontal` (`aria-orientation`); it only tells it.
 - `KeyShortcuts(mods, key)` names a key that presses or focuses the

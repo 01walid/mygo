@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -194,6 +195,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.Role, st = platformRole(an.Role, selected)
 				an.States = an.States&^(platform.AccessChecked|platform.AccessSelected) | st
 			}
+			if an.Role == platform.RoleMenuButton {
+				// It opens a menu as it is pressed (aria-haspopup="menu"),
+				// unless its widget or the app (HasPopup) says otherwise.
+				an.HasPopup = platform.PopupMenu
+			}
 			if x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(&an)
@@ -242,7 +248,53 @@ func (e *engine) accessTree() *platform.AccessTree {
 	for _, l := range e.layers[start:] {
 		walk(l.root, -1, false)
 	}
+	e.gridChoice(t)
 	return t
+}
+
+// gridChoice makes a table or a grid whose rows or cells say whether they
+// are chosen (AccessSelected) one that chooses them, as ARIA's grid holds
+// its gridcells' aria-selected, and gives the word for a chosen cell
+// while one says so.
+func (e *engine) gridChoice(t *platform.AccessTree) {
+	for i := range t.Nodes {
+		n := &t.Nodes[i]
+		cell := cellRole(n.Role)
+		if !cell && n.Role != platform.RoleRow || n.States&platform.AccessSelectable == 0 {
+			continue
+		}
+		if cell && t.Selected == "" {
+			t.Selected = l10n.In((&Context{e: e}).Locale()).Selected()
+		}
+		for p := n.Parent; p >= 0; p = t.Nodes[p].Parent {
+			if r := t.Nodes[p].Role; r == platform.RoleTable || r == platform.RoleGrid || r == platform.RoleTreeGrid {
+				t.Nodes[p].States |= platform.AccessSelectable
+				break
+			}
+		}
+	}
+}
+
+// cellRole reports whether nodes of role r are cells of a table, headers
+// included.
+func cellRole(r platform.AccessRole) bool {
+	return r == platform.RoleCell || r == platform.RoleColumnHeader || r == platform.RoleRowHeader
+}
+
+// platformChoice says the choice among rows, items, tabs and cells as the
+// platforms read it: AccessChecked where AccessSelected says it.
+func platformChoice(t *platform.AccessTree) {
+	for i := range t.Nodes {
+		n := &t.Nodes[i]
+		if n.States&platform.AccessSelected == 0 {
+			continue
+		}
+		switch n.Role {
+		case platform.RoleTab, platform.RoleTreeItem, platform.RoleRow, platform.RoleListItem,
+			platform.RoleCell, platform.RoleColumnHeader, platform.RoleRowHeader:
+			n.States = n.States&^platform.AccessSelected | platform.AccessChecked
+		}
+	}
 }
 
 // says reports whether a node has something to tell assistive

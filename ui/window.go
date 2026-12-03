@@ -355,6 +355,9 @@ func (h *windowHost) setCursor(c style.Cursor) {
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 
 func (h *windowHost) updateAccessibility(t *platform.AccessTree) {
+	if t != nil {
+		platformChoice(t)
+	}
 	h.conn.Surface.UpdateAccessibility(t)
 }
 
