@@ -19,7 +19,7 @@ var (
 
 func init() {
 	containersScroll()
-	notYet("grid", "Grid layouts (Grid, ColumnTracks, Fr)")
+	containersGrid()
 	containersSplit()
 	containersCollapsible()
 	containersAccordion()
@@ -67,6 +67,60 @@ var (
 	console   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Start, Padding: s.Pad(10, 12), Gap: 6, Background: s.Palette.Surface}
 	fillBoth  = ui.Style{Width: s.Fill, Height: s.Fill}
 )
+
+// containersTiles are the colors of the grid demo's tiles.
+var containersTiles = []string{"#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#ef4444"}
+
+var (
+	gridDemo  = ui.Style{Direction: s.Horizontal, Gap: 32, Align: s.Start}
+	gridLeft  = ui.Style{Width: 260, Gap: 10}
+	gridTile  = ui.Style{Height: 36, Radius: 8, Align: s.Center, Justify: s.Center}
+	tileText  = ui.Style{FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
+	formGrid  = ui.Style{Width: 300, Columns: s.Tracks(s.FitContent(), s.Fr(1)), GapX: 16, GapY: 8, Align: s.Center}
+	formTitle = ui.Style{FontWeight: s.Bold, ColumnSpan: -1}
+)
+
+// containersGrid is a grid of tiles whose columns change, beside a form
+// laid out in a grid of labels and fields.
+func containersGrid() {
+	demo("grid", func() {
+		tiles, columns := ui.NewSignal(6), ui.NewSignal(3)
+		email, bio := ui.NewSignal("ada@example.com"), ui.NewSignal("")
+		ui.Row().Style(gridDemo).Children(func() {
+			ui.Column().Style(gridLeft).Children(func() {
+				ui.Box().Style(func() ui.Style {
+					return ui.Style{Columns: s.Repeat(columns.Get(), s.Fr(1)), Gap: 8}
+				}).Children(func() {
+					ui.For(func() []int {
+						out := make([]int, tiles.Get())
+						for i := range out {
+							out[i] = i
+						}
+						return out
+					}, func(i int) int { return i }, func(i int) {
+						bg := ui.Style{Background: s.Hex(containersTiles[i%len(containersTiles)])}
+						ui.Column().Style(gridTile.With(bg)).Children(func() {
+							ui.Text(fmt.Sprint(i + 1)).Style(tileText)
+						})
+					})
+				})
+				ui.Row().Style(row).Children(func() {
+					ui.Button("Add").Disabled(func() bool { return tiles.Get() >= 8 }).OnClick(func() { tiles.Update(func(n int) int { return n + 1 }) })
+					ui.Button("Remove").Disabled(func() bool { return tiles.Get() <= 1 }).OnClick(func() { tiles.Update(func(n int) int { return n - 1 }) })
+					ui.Button(func() string { return fmt.Sprintf("Columns: %d", columns.Get()) }).
+						OnClick(func() { columns.Update(func(n int) int { return 2 + (n-1)%3 }) })
+				})
+			})
+			ui.Box().Style(formGrid).Children(func() {
+				ui.Text("Profile").Style(formTitle)
+				ui.Text("Email").Style(muted)
+				ui.TextInput(email).Label("Email")
+				ui.Text("Bio").Style(muted)
+				ui.TextArea(bio).Placeholder("A line or two").Label("Bio")
+			})
+		})
+	})
+}
 
 // containersSplit is a sidebar beside an editor above a console.
 func containersSplit() {

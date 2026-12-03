@@ -67,7 +67,29 @@ Borders and padding are included within an element's `Width` and `Height`
   for top, right, bottom and left (`s.Pad(8, 12, 8, 16)`). `s.Pad(0)`
   clears padding explicitly.
 - `Gap` (`float32`) sets the space between children along the container's
-  direction.
+  direction, between the lines of a wrapping container, and between the
+  columns and rows of a [grid](grid.md). `GapX` and `GapY` set the room
+  horizontally and vertically over it: a row's `GapX` is between its
+  children, its `GapY` between its lines.
+
+## Wrapping
+
+`Wrap: true` breaks the children onto more lines where they do not fit
+along the direction, as tags and chips do. Each line is as high as its
+highest child, children grow (`Grow`) into the room left on their own
+line, and `AlignContent` places the lines across the direction: `s.Start`
+(the default), `s.Center`, `s.End`, `s.Stretch` (the lines share the room
+left) or the spaces. A [token field](token-field.md)'s chips wrap so.
+
+```go
+var tags = ui.Style{Direction: s.Horizontal, Wrap: true, GapX: 6, GapY: 4}
+
+ui.Row().Style(tags).Children(func() {
+	ui.For(app.tags, func(t string) string { return t }, func(t string) {
+		ui.Badge(t)
+	})
+})
+```
 
 ## Alignment
 
@@ -133,11 +155,18 @@ To inspect layout boxes, padding and gaps live, open the
 [inspector](inspector.md#showing-layouts) and toggle a container's layout
 overlay. To animate size or position changes, see [Motion](motion.md).
 
+## Grids
+
+`Columns` and `Rows` lay the children out in a grid, as CSS grid does,
+with tracks of DIPs, shares of the room and content: see [Grid](grid.md).
+
+```go
+var cards = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
+```
+
 ## Not yet in 1.0
 
-CSS Grid (`ui.Grid`, `ColumnTracks`, `Fr`, `ColumnSpan`/`RowSpan`),
-`Margin` and auto margins, separate `GapX`/`GapY`, flex wrapping (`Wrap`,
-`WrapReverse`, `AlignContent`), `Reverse` direction, `Baseline`
+`Margin` and auto margins, `WrapReverse`, `Reverse` direction, `Baseline`
 alignment, `AspectRatio`, `Sticky` positioning, `Attach`, `ZIndex`,
 `Dividers`, `Invisible`, `Debug` outlines, and right-to-left logical edges
 are not yet in 1.0.

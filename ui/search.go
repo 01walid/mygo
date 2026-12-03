@@ -293,7 +293,7 @@ func tokenLooksOf() *tokenLooks {
 	return looks(&tokenLooksMade, func() *tokenLooks {
 		return &tokenLooks{
 			field: inputStyle.With(Style{
-				Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(3, 4), Cursor: style.CursorText,
+				Direction: style.Horizontal, Align: style.Center, Gap: 4, Wrap: true, Padding: style.Pad(3, 4), Cursor: style.CursorText,
 			}),
 			chip: Style{
 				Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(1, 4, 1, 8), NoShrink: true,
@@ -322,8 +322,8 @@ func tokenLooksOf() *tokenLooks {
 //
 //	ui.TokenField(app.tags, allTags).Label("Tags")
 //
-// The chips and the input share one line: a long list of tokens scrolls
-// rather than wraps.
+// The chips wrap onto more lines as they fill the field, the input
+// taking the room left on the last line, or a line of its own.
 func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *TokenFieldElement {
 	c := cur()
 	e := c.e

@@ -11,22 +11,24 @@ import (
 )
 
 var (
-	header   = ui.Style{Padding: s.Pad(6, 0), Gap: 1}
-	accented = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 12), Gap: 8, Background: s.Palette.Surface}
-	dashed   = ui.Style{Height: 56, Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border, Align: s.Center, Justify: s.Center}
-	fillBar  = ui.Style{Height: 30, Padding: s.Pad(0, 10), Radius: 6, Justify: s.Center}
-	onFill   = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
-	easeRow  = ui.Style{Direction: s.Horizontal, Height: 18, Align: s.Center}
-	easeName = ui.Style{FontSize: 12, Width: 70, TextColor: s.Palette.TextMuted}
-	easeLane = ui.Style{Grow: 1, Height: 18}
-	ball     = ui.Style{Position: s.Absolute, Width: 18, Height: 18, Radius: 9, Background: s.Palette.Accent}
-	layoutSq = ui.Style{Width: 28, Height: 28, Radius: 6, Background: s.Palette.Surface, Align: s.Center, Justify: s.Center}
-	price    = ui.Style{FontSize: 28, FontWeight: s.Bold}
-	scrolls  = ui.Style{Height: 150, Radius: 6, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.ScrollBoth}
-	cells    = ui.Style{Padding: s.Pad(6), Gap: 4}
-	cellRow  = ui.Style{Direction: s.Horizontal, Gap: 4}
-	cursorEx = ui.Style{Padding: s.Pad(6, 10), Radius: 6, Background: s.Palette.Surface}
-	wrapped  = ui.Style{Direction: s.Horizontal, Gap: 6}
+	header     = ui.Style{Padding: s.Pad(6, 0), Gap: 1}
+	accented   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 12), Gap: 8, Background: s.Palette.Surface}
+	dashed     = ui.Style{Height: 56, Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border, Align: s.Center, Justify: s.Center}
+	fillBar    = ui.Style{Height: 30, Padding: s.Pad(0, 10), Radius: 6, Justify: s.Center}
+	onFill     = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
+	easeRow    = ui.Style{Direction: s.Horizontal, Height: 18, Align: s.Center}
+	easeName   = ui.Style{FontSize: 12, Width: 70, TextColor: s.Palette.TextMuted}
+	easeLane   = ui.Style{Grow: 1, Height: 18}
+	ball       = ui.Style{Position: s.Absolute, Width: 18, Height: 18, Radius: 9, Background: s.Palette.Accent}
+	layoutSq   = ui.Style{Width: 28, Height: 28, Radius: 6, Background: s.Palette.Surface, Align: s.Center, Justify: s.Center}
+	price      = ui.Style{FontSize: 28, FontWeight: s.Bold}
+	scrolls    = ui.Style{Height: 150, Radius: 6, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.ScrollBoth}
+	cells      = ui.Style{Padding: s.Pad(6), Gap: 4}
+	cellRow    = ui.Style{Direction: s.Horizontal, Gap: 4}
+	cursorEx   = ui.Style{Padding: s.Pad(6, 10), Radius: 6, Background: s.Palette.Surface}
+	wrapped    = ui.Style{Direction: s.Horizontal, Gap: 6, Wrap: true}
+	gridCell   = ui.Style{Padding: s.Pad(8, 10), Radius: 6, Background: s.Palette.Surface}
+	gridTracks = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1), s.Fr(1)), Gap: 6}
 )
 
 // gradientBar draws a bar filled with g, with label on it.
@@ -145,7 +147,18 @@ func (g *gallery) styling() {
 			})
 		},
 		func() {
-			card("Grid", func() { notYet("grid layouts (Grid, ColumnTracks, Fr, spans)") })
+			card("Grid", func() {
+				cell := func(label string, st ui.Style) {
+					ui.Box().Style(gridCell.With(st)).Children(func() { ui.Text(label).Style(ui.Style{FontSize: 12}) })
+				}
+				ui.Box().Style(gridTracks).Children(func() {
+					cell("ColumnSpan: -1", ui.Style{ColumnSpan: -1, Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
+					cell("FitContent", ui.Style{RowSpan: 2})
+					cell("Fr(1)", ui.Style{})
+					cell("Fr(1)", ui.Style{})
+					cell("ColumnSpan: 2", ui.Style{ColumnSpan: 2, JustifySelf: s.Center})
+				})
+			})
 		},
 	)
 }

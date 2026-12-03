@@ -207,13 +207,14 @@ var (
 	noWrap   = ui.Style{NoWrap: true, MaxLines: 1}
 	grow     = ui.Style{Grow: 1}
 	row      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
-	wrapRow  = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
+	wrapRow  = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start, Wrap: true}
 	mono     = ui.Style{Font: "monospace"}
 	cardLook = ui.Style{Padding: s.Pad(18), Gap: 12, Radius: 10, Background: s.Palette.Background, BorderWidth: 1,
 		BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}}
 	cardTitle = ui.Style{FontSize: 15, FontWeight: s.Bold}
 	twoUp     = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
-	half      = ui.Style{Grow: 1, MinWidth: s.Px(0)}
+	half      = ui.Style{MinWidth: s.Px(0)}
+	cardGrid  = ui.Style{Columns: s.Repeat(2, s.Fr(1)), Gap: 16, Align: s.Start}
 )
 
 // card is a box of a page, under a title.
@@ -231,15 +232,13 @@ func notYet(what string) {
 	ui.Text("Not yet in MyGo 1.0: " + what + ".").Style(small)
 }
 
-// columns lays cards out two by two, as the old grid of two columns.
+// columns lays cards out two by two, in a grid of two columns.
 func columns(cards ...func()) {
-	for i := 0; i < len(cards); i += 2 {
-		ui.Row().Style(twoUp).Children(func() {
-			for _, fn := range cards[i:min(i+2, len(cards))] {
-				ui.Column().Style(half).Children(fn)
-			}
-		})
-	}
+	ui.Box().Style(cardGrid).Children(func() {
+		for _, fn := range cards {
+			ui.Column().Style(half).Children(fn)
+		}
+	})
 }
 
 func (g *gallery) view() {
