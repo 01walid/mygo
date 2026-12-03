@@ -596,7 +596,7 @@ func (e *engine) restyle(id nodeID) {
 			return
 		}
 	} else if d&dirtyInherit != 0 && n.kind != kindText {
-		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
+		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint|d&dirtyAccess)
 		return
 	}
 	d &^= dirtyInherit

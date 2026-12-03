@@ -101,3 +101,25 @@ func TestFrameAsksAfterWindowMark(t *testing.T) {
 		t.Error("the frame placing the rows asked for another")
 	}
 }
+
+// A container's restyle changing its font and its visibility at once
+// tells assistive technology, as each alone does.
+func TestRestyleFontAndInvisibleTellsAccess(t *testing.T) {
+	hide := NewSignal(false)
+	tt := NewTester(func() {
+		Box().Style(func() Style {
+			if hide.Get() {
+				return Style{FontSize: 20, Invisible: true}
+			}
+			return Style{}
+		}).Children(func() { Text("inside") })
+	}, 200, 100)
+	tt.Frame()
+	if tt.e.accessDirty {
+		t.Fatal("what assistive technology reads stays changed after a frame")
+	}
+	hide.Set(true)
+	if !tt.e.accessDirty {
+		t.Error("hiding a container as its font changed told assistive technology nothing")
+	}
+}
