@@ -51,6 +51,19 @@ ui.Popover(more, menuOpen, func(panel ui.Element) {
 When there is not enough room on the requested side, the popover flips to
 the opposite side and shifts along the anchor to stay inside the window,
 following the anchor as the window lays out or scrolls.
+`EdgeMargin` is how far from the window's edges it stays: 4 DIPs when
+it is 0, none when it is negative, as the insets of CSS anchor
+positioning; a panel that scrolls is no taller than the room it has
+there.
+
+`panel.AttachedPlacement()` tells where a panel attached to an element
+went as the window laid it out: its `Placement`, with the `Side` it
+flipped to, as Floating UI's placement, for an arrow pointing at the
+anchor or motion coming from it. A binding reading it follows it, after
+the frame that laid the panel out; `Draw` reads that frame's. A panel
+that scales or turns (its style's `Pose`) does so around the middle of
+its edge facing the anchor, unless its style sets `OriginX` or
+`OriginY`, so that it grows out of the element it is attached to.
 
 ## Keyboard, focus and dismissal
 
@@ -144,9 +157,12 @@ look, with their behavior and what assistive technology reads:
 - `ui.DialogBase(open, fn)`: a modal backdrop and panel, both for `fn` to
   style.
 - `ui.SelectBase(selected)` and `ui.MenuBase(open)`: a trigger and its
-  popup of options or items (see [select](select.md#headless) and
+  popup of options or items, with submenus (see
+  [select](select.md#headless) and
   [menu button](menu-button.md#headless)); `ui.ContextMenuBase(target,
   open)` opens a menu at the pointer.
+- `ui.ComboboxBase(text)`: a text input and its popup of options, the
+  input keeping the focus (see [combobox](combobox.md#headless)).
 - `ui.TooltipBase(anchor, text, fn)`: a tooltip whose tip `fn` makes.
 - `ui.ToastViewportBase(viewport, toast)`: the toasts of `c.AddToast` in
   a viewport and toasts of your own (see [toast](toast.md#custom-toasts)).
@@ -161,6 +177,5 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 ## Not yet in 1.0
 
-`ComboboxBase`, `AttachEdgeMargin`, `AttachedAnchors`, `AttachedOrigin`,
 `PressedOutside`, `OverlayShortcut`, `Element.Modal`, and scoped
 per-subtree `Themed` overlays are not yet in 1.0.

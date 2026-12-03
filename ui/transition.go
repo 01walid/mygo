@@ -235,6 +235,17 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 	if st.Pose == (style.Pose{}) && dx == 0 && dy == 0 {
 		return scene.Affine{}, false
 	}
+	if n.parent == 0 && id != e.root && (st.Pose.Scale != 0 && st.Pose.Scale != 1 || st.Pose.Rotate != 0) {
+		// The panel of an attached layer grows from its anchor
+		// (AttachedPlacement), unless its style says otherwise.
+		_, okX := st.Pose.OriginX.Value()
+		_, okY := st.Pose.OriginY.Value()
+		if fx, fy, ok := e.attachedOrigin(id, r); ok && !okX && !okY {
+			pose := st.Pose
+			pose.OriginX, pose.OriginY = style.Frac(fx), style.Frac(fy)
+			return poseMatrix(&pose, r, dx, dy)
+		}
+	}
 	return poseMatrix(&st.Pose, r, dx, dy)
 }
 
