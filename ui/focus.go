@@ -239,14 +239,14 @@ type focusMember[T comparable] struct {
 // focusBindingOf returns the binding of sig in the window, made with its
 // watches on first use.
 func focusBindingOf[T comparable](e *engine, sig *Signal[T]) *focusBinding[T] {
-	if b, ok := e.focusBinds[sig].(*focusBinding[T]); ok {
+	if b, ok := e.more().focusBinds[sig].(*focusBinding[T]); ok {
 		return b
 	}
 	b := &focusBinding[T]{e: e, sig: sig}
-	if e.focusBinds == nil {
-		e.focusBinds = map[any]any{}
+	if e.more().focusBinds == nil {
+		e.more().focusBinds = map[any]any{}
 	}
-	e.focusBinds[sig] = b
+	e.more().focusBinds[sig] = b
 	var zero T
 	reactive.NewWatch(sig.Get, func(v, _ T) {
 		if b.setting {
@@ -339,7 +339,7 @@ func (el Element) OnFocusLeave(fn func()) Element {
 	}
 	e := el.c.e
 	e.inputOf(id).onLeave = fn
-	if e.leaving == 0 {
+	if e.more().leaving == 0 {
 		e.focusMoved = append(e.focusMoved, func(from, to nodeID) {
 			if !e.unfocused {
 				// A window without the keyboard told its leaving as it lost it.
@@ -352,8 +352,8 @@ func (el Element) OnFocusLeave(fn func()) Element {
 			}
 		})
 	}
-	e.leaving++
-	reactive.OnCleanup(func() { e.leaving-- })
+	e.more().leaving++
+	reactive.OnCleanup(func() { e.more().leaving-- })
 	return el
 }
 
@@ -365,8 +365,8 @@ func (e *engine) focusLeft(from, to nodeID) {
 	}
 	var left []func()
 	e.overAnchors(from, func(a nodeID) {
-		if x := e.ext[a]; x != nil && x.in != nil && x.in.onLeave != nil && !e.leadsTo(to, a) {
-			left = append(left, x.in.onLeave)
+		if x := e.inputExtOf(a); x != nil && x.onLeave != nil && !e.leadsTo(to, a) {
+			left = append(left, x.onLeave)
 		}
 	})
 	for _, fn := range left {

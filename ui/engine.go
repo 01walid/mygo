@@ -303,21 +303,9 @@ type engine struct {
 	// it pressed (PointerEvent.Pointer, Pressure).
 	ptr      PointerType
 	pressure float32
-	// focusBinds are the bindings of FocusBind, by signal; leaving counts
-	// the elements with OnFocusLeave.
-	focusBinds map[any]any
-	leaving    int
-	// keys are the keys held, a *Signal[[]Key] once the view asks
-	// (KeysDown); pressers are the elements told of presses
-	// (OnPressOutside, OnPressInside), observing counts those observing
-	// input (ObserveInput).
-	keys         any
-	pressers     []nodeID
-	pressWatched bool
-	observing    int
-	// overlayList is the overlays' shortcuts, a *[]*overlayShortcut
-	// (OverlayShortcut).
-	overlayList any
+	// inputs is the state of those features, an *inputState made on
+	// first use (inputmore.go).
+	inputs any
 }
 
 // pointerGesture follows the pointer's presses beyond what elements do

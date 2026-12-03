@@ -239,8 +239,9 @@ type nodeExt struct {
 	noTab bool
 	group Orientation
 	// in is what fewer nodes do with input: hit tests, presses outside,
-	// focus leaving, observing (inputmore.go).
-	in *inputExt
+	// focus leaving, observing, an *inputExt (inputmore.go) behind an
+	// interface, so that apps without them link none of it.
+	in inputTaker
 	// ring is how its focus ring shows (FocusRing, FocusRingOffset,
 	// FocusRingColor); undimmed keeps its opacity while it is disabled
 	// (DimDisabled(false)).

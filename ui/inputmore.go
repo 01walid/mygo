@@ -26,13 +26,57 @@ type inputExt struct {
 	observe           func(InputEvent)
 }
 
+// inputState is what the features of input and focus beyond the
+// engine's own keep of the window (engine.inputs).
+type inputState struct {
+	// focusBinds are the bindings of FocusBind, by signal; leaving counts
+	// the elements with OnFocusLeave.
+	focusBinds map[any]any
+	leaving    int
+	// keys are the keys held once the view asks (KeysDown); pressers are
+	// the elements told of presses (OnPressOutside, OnPressInside),
+	// observing counts those observing input (ObserveInput).
+	keys         *Signal[[]Key]
+	pressers     []nodeID
+	pressWatched bool
+	observing    int
+	// overlayList is the overlays' shortcuts (OverlayShortcut).
+	overlayList *[]*overlayShortcut
+}
+
+// more returns the window's inputState, made on first use.
+func (e *engine) more() *inputState {
+	st, _ := e.inputs.(*inputState)
+	if st == nil {
+		st = &inputState{}
+		e.inputs = st
+	}
+	return st
+}
+
+// inputTaker is an element's inputExt as hit testing reaches it.
+type inputTaker interface {
+	takes(p Point, r Rect) bool
+}
+
 // inputOf returns the inputExt of id, made on first use.
 func (e *engine) inputOf(id nodeID) *inputExt {
 	x := e.x(id)
-	if x.in == nil {
-		x.in = &inputExt{}
+	in, _ := x.in.(*inputExt)
+	if in == nil {
+		in = &inputExt{}
+		x.in = in
 	}
-	return x.in
+	return in
+}
+
+// inputExtOf returns the inputExt of id, nil for none.
+func (e *engine) inputExtOf(id nodeID) *inputExt {
+	if x := e.ext[id]; x != nil {
+		in, _ := x.in.(*inputExt)
+		return in
+	}
+	return nil
 }
 
 // takes reports whether the element takes the pointer at p, in its box r.
@@ -124,32 +168,34 @@ func (el Element) OnPressInside(fn func()) Element {
 // watchPresses has the window tell id of each press, before it goes to
 // what is under the pointer.
 func (e *engine) watchPresses(id nodeID) {
-	if slices.Contains(e.pressers, id) {
+	if slices.Contains(e.more().pressers, id) {
 		return
 	}
-	e.pressers = append(e.pressers, id)
-	reactive.OnCleanup(func() { e.pressers = slices.DeleteFunc(e.pressers, func(o nodeID) bool { return o == id }) })
-	if len(e.pressers) > 1 || e.pressWatched {
+	e.more().pressers = append(e.more().pressers, id)
+	reactive.OnCleanup(func() {
+		e.more().pressers = slices.DeleteFunc(e.more().pressers, func(o nodeID) bool { return o == id })
+	})
+	if len(e.more().pressers) > 1 || e.more().pressWatched {
 		return
 	}
-	e.pressWatched = true
+	e.more().pressWatched = true
 	e.watch(func(ev *platform.SurfaceEvent) {
-		if ev.Kind != platform.PointerDown || len(e.pressers) == 0 {
+		if ev.Kind != platform.PointerDown || len(e.more().pressers) == 0 {
 			return
 		}
 		at := e.deepHit(Point{float32(ev.X), float32(ev.Y)})
 		var run []func()
-		for _, id := range e.pressers {
-			x := e.ext[id]
-			if x == nil || x.in == nil || !e.shown(id) {
+		for _, id := range e.more().pressers {
+			x := e.inputExtOf(id)
+			if x == nil || !e.shown(id) {
 				continue
 			}
 			in := e.leadsTo(at, id) || e.anchoredIn(id, at)
-			if in && x.in.pressIn != nil {
-				run = append(run, x.in.pressIn)
+			if in && x.pressIn != nil {
+				run = append(run, x.pressIn)
 			}
-			if !in && x.in.pressOut != nil {
-				run = append(run, x.in.pressOut)
+			if !in && x.pressOut != nil {
+				run = append(run, x.pressOut)
 			}
 		}
 		for _, fn := range run {
@@ -243,9 +289,9 @@ func (el Element) ObserveInput(fn func(InputEvent)) Element {
 	}
 	e := el.c.e
 	e.inputOf(id).observe = fn
-	e.observing++
-	reactive.OnCleanup(func() { e.observing-- })
-	if e.observing == 1 {
+	e.more().observing++
+	reactive.OnCleanup(func() { e.more().observing-- })
+	if e.more().observing == 1 {
 		e.watch(e.observeEvent)
 	}
 	return el
@@ -254,7 +300,7 @@ func (el Element) ObserveInput(fn func(InputEvent)) Element {
 // observeEvent tells the elements observing input of ev, the outermost
 // first.
 func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
-	if e.observing == 0 {
+	if e.more().observing == 0 {
 		return
 	}
 	in := InputEvent{Key: Key(ev.Key), Physical: Key(ev.PhysicalKey), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods),
@@ -291,7 +337,7 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 			chain = chain[:0] // what is in a disabled element observes nothing
 			continue
 		}
-		if x := e.ext[id]; x != nil && x.in != nil && x.in.observe != nil {
+		if x := e.inputExtOf(id); x != nil && x.observe != nil {
 			chain = append(chain, id)
 		}
 	}
@@ -302,7 +348,7 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 			q := e.unpose(id, p)
 			o.X, o.Y = q.X-r.X, q.Y-r.Y
 		}
-		fn := e.ext[id].in.observe
+		fn := e.inputExtOf(id).observe
 		e.handle(func() { fn(o) })
 	}
 }
@@ -328,10 +374,11 @@ func (c *Context) KeyDown(key Key) bool {
 // them, in the order they were pressed; nil while none is.
 func (c *Context) KeysDown() []Key {
 	e := c.e
-	if e.keys == nil {
-		e.keys = e.heldKeys()
+	st := e.more()
+	if st.keys == nil {
+		st.keys = e.heldKeys()
 	}
-	return e.keys.(*Signal[[]Key]).Get()
+	return st.keys.Get()
 }
 
 // heldKeys follows the keys held down, from now on.
@@ -486,10 +533,10 @@ func (el Element) OverlayShortcut(mods Modifiers, key Key, fn func()) Element {
 	}
 	e := el.c.e
 	s := &overlayShortcut{el, mods, key, fn}
-	list, _ := e.overlayList.(*[]*overlayShortcut)
+	list := e.more().overlayList
 	if list == nil {
 		list = &[]*overlayShortcut{}
-		e.overlayList = list
+		e.more().overlayList = list
 		e.overlayKeys = func(k KeyEvent) bool { return e.overlayKey(*list, k) }
 	}
 	*list = append(*list, s)
