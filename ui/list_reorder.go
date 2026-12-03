@@ -28,6 +28,9 @@ func (l *ListElement[T, K]) Reorder(move func(rows []int, to int)) *ListElement[
 	if !l.Valid() {
 		return l
 	}
+	if l.out != nil {
+		panic("ui: a list cannot both Reorder and DragRows")
+	}
 	l.reorder = move
 	e := l.c.e
 	t := l.dropTarget()
@@ -193,16 +196,29 @@ func (d *rowDrag) step() {
 	d.stop = d.e.schedule(16*time.Millisecond, d.step)
 }
 
-func (d *rowDrag) dragPaint(p *Painter) {
-	if n := len(d.rows); n > 1 {
-		// A badge counts the rows dragged.
-		l := p.ShapeText(strconv.Itoa(n), Style{FontSize: 11, FontWeight: style.Semibold}, 0)
-		const h = 18
-		w := max(l.Width+10, h)
-		r := Rect{d.p.X + 10, d.p.Y - h - 4, w, h}
-		p.Fill(r, style.Palette.Accent, h/2)
-		p.Text(l, r.X+(w-l.Width)/2, r.Y+(h-l.Height)/2, style.Palette.AccentText)
+// scrollsItself says the list scrolls itself as the rows near its edges.
+func (d *rowDrag) scrollsItself(id nodeID) bool { return id == d.list }
+
+// paintDragCount paints a badge counting n things dragged, beside the
+// pointer at at, or on the corner of corner, a label of them.
+func paintDragCount(p *Painter, at Point, n int, corner *Rect) {
+	if n <= 1 {
+		return
 	}
+	l := p.ShapeText(strconv.Itoa(n), Style{FontSize: 11, FontWeight: style.Semibold}, 0)
+	const h = 18
+	w := max(l.Width+10, h)
+	r := Rect{at.X + 10, at.Y - h - 4, w, h}
+	if corner != nil {
+		r.X, r.Y = max(corner.X+corner.W-w/2-2, 0), max(corner.Y-h/2, 0)
+	}
+	p.Fill(r, style.Palette.Accent, h/2)
+	p.Text(l, r.X+(w-l.Width)/2, r.Y+(h-l.Height)/2, style.Palette.AccentText)
+}
+
+func (d *rowDrag) dragPaint(p *Painter) {
+	// A badge counts the rows dragged.
+	paintDragCount(p, d.p, len(d.rows), nil)
 	dr := d.e.madeDrops()
 	if dr == nil || dr.valueOver != d.list {
 		return

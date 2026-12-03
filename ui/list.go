@@ -75,6 +75,10 @@ type ListElement[T any, K comparable] struct {
 	// chosen among several, which chooses it alone as it is released.
 	reorder func(rows []int, to int)
 	held    bool
+	// out drags rows out of the list (DragRows), named by outLabel
+	// (DragLabel).
+	out      func(rows []int) any
+	outLabel func(rows []int) string
 	// drag is a drag choosing rows (DragSelect).
 	drag *dragSel
 	// editors are the EditableTexts of rows, by row; rename cancels
@@ -227,7 +231,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
-		if l.drag != nil && l.reorder == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
+		if l.drag != nil && l.reorder == nil && l.out == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
 			// Rows that drag to reorder take a drag from them: a drag
 			// chooses rows only in a list that does not reorder.
 			l.dragPointer(r.i, ev)
@@ -252,7 +256,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		if l.v.header != nil && l.v.header(r.i) {
 			return
 		}
-		if l.reorder != nil && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
+		if (l.reorder != nil || l.out != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
 			// Dragging the rows chosen keeps them.
 			l.held = true
 			return
@@ -273,8 +277,11 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	if l.ch.sel != nil || l.ch.set != nil {
 		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
 	}
-	if l.reorder != nil {
+	switch {
+	case l.reorder != nil:
 		l.reorderRow(r)
+	case l.out != nil:
+		l.dragOutRow(r)
 	}
 }
 
