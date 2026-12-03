@@ -127,6 +127,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 			g.activate(item)
 		}
 	})
+	e.x(id).menuPress = func() { g.ch.menuPress(j) }
 	if g.ch.sel != nil || g.ch.set != nil {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}
@@ -212,6 +213,13 @@ func (g *GridElement[T, K]) SelectMany(set *Set[K]) *GridElement[T, K] {
 		var zero K
 		g.ch.sel = reactive.NewSignal(zero)
 	}
+	return g
+}
+
+// MenuKeepsSelection leaves the items chosen as they are for a
+// right-click, as a List's MenuKeepsSelection does.
+func (g *GridElement[T, K]) MenuKeepsSelection() *GridElement[T, K] {
+	g.ch.keepOnMenu = true
 	return g
 }
 

@@ -852,6 +852,9 @@ type choice[K comparable] struct {
 	ok    bool
 	// pivot is the item Shift chooses from, span how far it last chose.
 	pivot, span int
+	// keepOnMenu leaves the items chosen as they are for a right-click
+	// (MenuKeepsSelection).
+	keepOnMenu bool
 	// typed is what was typed to choose an item, as of when.
 	typed   string
 	typedAt int64
@@ -983,6 +986,17 @@ func (ch *choice[K]) all() {
 		keys[j] = ch.key(j)
 	}
 	ch.set.Replace(keys...)
+}
+
+// menuPress chooses item i, alone, as a right-click opening a context
+// menu on it does when several may be chosen and it is not among them,
+// for the menu to act on it: Finder's and Explorer's way. Choosing one
+// (Select alone), a right-click chooses nothing.
+func (ch *choice[K]) menuPress(i int) {
+	if ch.set == nil || ch.keepOnMenu || i < 0 || i >= ch.count() || ch.set.PeekHas(ch.key(i)) {
+		return
+	}
+	ch.choose(i)
 }
 
 // click chooses item i as a click with mods does.

@@ -78,6 +78,11 @@ A list is one stop of Tab.
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
   selection while the list has the focus.
+- A right-click opening a row's context menu (`r.Element().ContextMenu`)
+  chooses the row, alone, when several may be chosen and it is not among
+  them, for the menu to act on the rows chosen; `MenuKeepsSelection()`
+  leaves them as they are. Choosing one row (`Select` alone), a right-click
+  chooses nothing.
 
 Files chosen by ID and deleted:
 
@@ -160,8 +165,7 @@ The following list features from pre-1.0 are not yet in MyGo 1.0: animated
 row moves (`MoveAnimation`), horizontal row scrolling
 (`RowWidth`, `ScrollWith`), dragging to reorder (`Reorder`) or drag rows out
 (`DragRows`, `DragLabel`), drag-to-select (`DragSelect`), scroll-end callbacks
-(`EndReached`, `NearEnd`), custom selection colors (`SelectionColor`), and
-right-click selection (`MenuKeepsSelection`).
+(`EndReached`, `NearEnd`), and custom selection colors (`SelectionColor`).
 
 ## Accessibility
 

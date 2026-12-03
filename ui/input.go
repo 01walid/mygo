@@ -15,13 +15,24 @@ const macOS = runtime.GOOS == "darwin"
 // around it with one at p, for the keyboard when keys is set, and reports
 // whether there was one.
 func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
-	for ; id != 0; id = e.n(id).parent {
-		n := e.n(id)
+	for at := id; at != 0; at = e.n(at).parent {
+		n := e.n(at)
 		if n.flags&flagDisabled != 0 {
 			return false
 		}
-		if x := e.ext[id]; x != nil && x.onMenu != nil {
-			e.handle(func() { x.onMenu(p, keys) })
+		if x := e.ext[at]; x != nil && x.onMenu != nil {
+			e.handle(func() {
+				if !keys {
+					// What a right-click chooses, as a row, before the
+					// menu acting on it opens.
+					for c := id; c != 0; c = e.n(c).parent {
+						if x := e.ext[c]; x != nil && x.menuPress != nil {
+							x.menuPress()
+						}
+					}
+				}
+				x.onMenu(p, keys)
+			})
 			return true
 		}
 	}

@@ -156,6 +156,11 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 			l.ch.activate(r.i)
 		}
 	}
+	x.menuPress = func() {
+		if l.v.header == nil || !l.v.header(r.i) {
+			l.ch.menuPress(r.i)
+		}
+	}
 	if l.ch.sel != nil || l.ch.set != nil {
 		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
 	}
@@ -253,6 +258,15 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 	}
 	x := l.c.e.x(l.id)
 	x.states |= platform.AccessMultiselectable
+	return l
+}
+
+// MenuKeepsSelection leaves the rows chosen as they are when a right-click
+// opens a context menu on a row. Without it, a list choosing several rows
+// (SelectMany) chooses the row clicked, alone, unless it is chosen, for
+// the menu to act on the rows chosen.
+func (l *ListElement[T, K]) MenuKeepsSelection() *ListElement[T, K] {
+	l.ch.keepOnMenu = true
 	return l
 }
 

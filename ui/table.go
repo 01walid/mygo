@@ -1,7 +1,11 @@
 package ui
 
 import (
+	"slices"
+	"strconv"
+
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -54,12 +58,16 @@ type TableElement[T any, K comparable] struct {
 	Element
 	// Rows is the list of the table's rows, to scroll it or ask what shows.
 	Rows *ListElement[T, K]
-	// sort is the order Sort gave, which the headers follow.
+	// sort is the order Sort gave, and by SortBy's, which the headers
+	// follow.
 	sort *Signal[*Signal[SortOrder]]
+	by   *Signal[*Signal[[]SortOrder]]
 	// widths are the columns' widths, 0 for those sharing the room left.
 	widths []*Signal[float32]
-	// heads are the nodes of the columns' headers.
-	heads []nodeID
+	// heads are the columns' headers.
+	heads []Element
+	// cellMenu fills the context menu of a cell (CellMenu).
+	cellMenu func(m *Menu, item T, col int)
 }
 
 // Table returns a table of items under a header of columns, a row for
@@ -84,7 +92,10 @@ type TableElement[T any, K comparable] struct {
 func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn, cell func(item T, col int)) *TableElement[T, K] {
 	c := cur()
 	e := c.e
-	t := &TableElement[T, K]{sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b })}
+	t := &TableElement[T, K]{
+		sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b }),
+		by:   NewSignalFunc[*Signal[[]SortOrder]](nil, func(a, b *Signal[[]SortOrder]) bool { return a == b }),
+	}
 	t.Element = Column().baseStyle(tableStyle).Role(RoleTable)
 	x := e.x(t.id)
 	x.setSize = len(columns)
@@ -126,6 +137,10 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 			t.Rows.mountRow(r)
 			for j := range columns {
 				el := c.add(kindBox).baseStyle(cellStyles[j]).Style(styles[j]).Role(RoleCell)
+				if t.cellMenu != nil {
+					item := r.item
+					el.ContextMenu(func(m *Menu) { t.cellMenu(m, item, j) })
+				}
 				el.Children(func() { cell(r.item, j) })
 			}
 		}
@@ -147,19 +162,22 @@ func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, wi
 		justify = style.End
 	}
 	h := c.add(kindBox).baseStyle(tableHeadStyle.With(Style{Justify: justify})).Style(st).Role(RoleColumnHeader).Label(col.Title)
-	t.heads = append(t.heads, h.id)
+	t.heads = append(t.heads, h)
 	h.Children(func() {
 		Text(col.Title)
 		if col.Sortable {
+			// The arrow, after the column's place among those sorting the
+			// rows when there are several.
 			Text(func() string {
-				order := t.sort.Get()
-				if order == nil {
+				place, n, desc := t.sortPlace(id)
+				switch {
+				case place < 0:
 					return ""
-				}
-				switch s := order.Get(); {
-				case s.Column != id:
-					return ""
-				case s.Descending:
+				case n > 1 && desc:
+					return strconv.Itoa(place+1) + " ▼"
+				case n > 1:
+					return strconv.Itoa(place+1) + " ▲"
+				case desc:
 					return "▼"
 				}
 				return "▲"
@@ -176,7 +194,7 @@ func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, wi
 				// widths they have, for the edge to follow the pointer.
 				for k := range j {
 					if t.widths[k].Peek() <= 0 {
-						t.widths[k].Set(e.n(t.heads[k]).w)
+						t.widths[k].Set(e.n(t.heads[k].id).w)
 					}
 				}
 			case PointerMove:
@@ -188,41 +206,162 @@ func (t *TableElement[T, K]) header(c *Context, columns []TableColumn, j int, wi
 		return
 	}
 	h.OnClick(func() {
-		order := t.sort.Peek()
-		if order == nil {
+		if by := t.by.Peek(); by != nil {
+			// Cmd-click as Finder, Shift-click as web grids, adds the
+			// column to those sorting the rows.
+			next := sortClicked(by.Peek(), id, e.mods&(Cmd|Shift) != 0)
+			reactive.Batch(func() {
+				by.Set(next)
+				if order := t.sort.Peek(); order != nil {
+					var first SortOrder
+					if len(next) > 0 {
+						first = next[0]
+					}
+					order.Set(first)
+				}
+			})
 			return
 		}
-		s := order.Peek()
-		if s.Column == id {
-			s.Descending = !s.Descending
-		} else {
-			s = SortOrder{Column: id}
+		if order := t.sort.Peek(); order != nil {
+			order.Set(sortClicked([]SortOrder{order.Peek()}, id, false)[0])
 		}
-		order.Set(s)
 	})
 	Effect(func() {
-		order := t.sort.Get()
-		if order == nil {
-			return
+		dir := SortNone
+		if place, _, desc := t.sortPlace(id); place >= 0 {
+			dir = SortAscending
+			if desc {
+				dir = SortDescending
+			}
 		}
-		s := order.Get()
-		x := e.x(h.id)
-		x.states &^= platform.AccessSortAscending | platform.AccessSortDescending
-		switch {
-		case s.Column != id:
-		case s.Descending:
-			x.states |= platform.AccessSortDescending
-		default:
-			x.states |= platform.AccessSortAscending
-		}
-		e.mark(h.id, dirtyAccess)
+		h.Sort(dir)
 	})
+}
+
+// sortPlace returns the place of the column whose ID is id among those the
+// rows are sorted by, from 0, or -1, how many there are, and whether it
+// sorts them descending, following them.
+func (t *TableElement[T, K]) sortPlace(id string) (place, n int, desc bool) {
+	if by := t.by.Get(); by != nil {
+		orders := by.Get()
+		for i, o := range orders {
+			if o.Column == id {
+				return i, len(orders), o.Descending
+			}
+		}
+		return -1, len(orders), false
+	}
+	if order := t.sort.Get(); order != nil {
+		if o := order.Get(); o.Column == id {
+			return 0, 1, o.Descending
+		}
+	}
+	return -1, 0, false
+}
+
+// sortClicked returns, as a new slice, the columns sorted by after a click
+// on the header of the column whose ID is id, a Cmd- or Shift-click when
+// add: a click sorts by it alone, ascending, or reverses it when it alone
+// or first sorted; add puts it after those sorting, ascending, reverses
+// it, then takes it out.
+func sortClicked(by []SortOrder, id string, add bool) []SortOrder {
+	i := slices.IndexFunc(by, func(o SortOrder) bool { return o.Column == id })
+	if !add {
+		if i == 0 {
+			return []SortOrder{{Column: id, Descending: !by[0].Descending}}
+		}
+		return []SortOrder{{Column: id}}
+	}
+	by = slices.Clone(by)
+	switch {
+	case i < 0:
+		return append(by, SortOrder{Column: id})
+	case !by[i].Descending:
+		by[i].Descending = true
+		return by
+	default:
+		return slices.Delete(by, i, i+1)
+	}
+}
+
+// SortDirection is the order a table's rows are sorted in by a column
+// (Element.Sort), as ARIA's aria-sort says.
+type SortDirection uint8
+
+const (
+	// SortNone is not sorted by the column.
+	SortNone SortDirection = iota
+	// SortAscending and SortDescending sort the rows up or down the
+	// column's values.
+	SortAscending
+	SortDescending
+	// SortOther sorts them in an order of another kind.
+	SortOther
+)
+
+// Sort tells assistive technology the order a table's rows are sorted in
+// by the column whose header the element is (RoleColumnHeader), as ARIA's
+// aria-sort: for a table of your own, whose headers show it. Table's
+// headers tell it from Sort and SortBy.
+func (el Element) Sort(dir SortDirection) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	x := e.x(id)
+	const all = platform.AccessSortAscending | platform.AccessSortDescending | platform.AccessSortOther
+	was := x.states
+	x.states &^= all
+	switch dir {
+	case SortAscending:
+		x.states |= platform.AccessSortAscending
+	case SortDescending:
+		x.states |= platform.AccessSortDescending
+	case SortOther:
+		x.states |= platform.AccessSortOther
+	}
+	if x.states != was {
+		e.mark(id, dirtyAccess)
+	}
+	return el
+}
+
+// HeaderMenu gives the columns' headers a context menu, which fill fills
+// for column col as it opens: to hide columns, or fit them to their
+// content.
+func (t *TableElement[T, K]) HeaderMenu(fill func(m *Menu, col int)) *TableElement[T, K] {
+	for j, h := range t.heads {
+		h.ContextMenu(func(m *Menu) { fill(m, j) })
+	}
+	return t
+}
+
+// CellMenu gives the cells a context menu, which fill fills for the item
+// of the cell's row and its column as it opens. A right-click on a row
+// not chosen chooses it first, in a table choosing several rows, unless
+// MenuKeepsSelection. Give it before the rows show, in the chain that
+// makes the table.
+func (t *TableElement[T, K]) CellMenu(fill func(m *Menu, item T, col int)) *TableElement[T, K] {
+	t.cellMenu = fill
+	return t
 }
 
 // Sort sets the order the rows are sorted in, which a click on a Sortable
 // column's header changes: sort the items as it says.
 func (t *TableElement[T, K]) Sort(order *Signal[SortOrder]) *TableElement[T, K] {
 	t.sort.Set(order)
+	return t
+}
+
+// SortBy sets the columns the rows are sorted by, the first first, which
+// clicks on Sortable columns' headers change: a click sorts by the column
+// alone, or reverses it; a Cmd-click (Finder's way) or a Shift-click (web
+// grids') adds it after the others, reverses it, then takes it out. The
+// headers show the order, numbered when there are several. Sort the
+// items as it says. With Sort too, Sort holds the first.
+func (t *TableElement[T, K]) SortBy(by *Signal[[]SortOrder]) *TableElement[T, K] {
+	t.by.Set(by)
 	return t
 }
 
@@ -236,6 +375,13 @@ func (t *TableElement[T, K]) Select(sel *Signal[K]) *TableElement[T, K] {
 // does.
 func (t *TableElement[T, K]) SelectMany(set *Set[K]) *TableElement[T, K] {
 	t.Rows.SelectMany(set)
+	return t
+}
+
+// MenuKeepsSelection leaves the rows chosen as they are for a
+// right-click, as a List's MenuKeepsSelection does.
+func (t *TableElement[T, K]) MenuKeepsSelection() *TableElement[T, K] {
+	t.Rows.MenuKeepsSelection()
 	return t
 }
 
