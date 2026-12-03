@@ -97,7 +97,7 @@ func init() {
 				ui.Text(f.name).Style(noWrap.With(grow))
 				ui.Text(collectionsSize(f.size)).Style(fileSize)
 			})
-		}).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return f.name }).
+		}).RowStyle(ui.Style{Padding: s.Pad(6, 10)}).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return f.name }).
 			OnActivate(func(f *collectionsFile) { opened.Set(f.name) }).Label("Files").Style(listBoxStyle)
 		ui.Row().Style(bar).Children(func() {
 			status(func() string {
@@ -196,83 +196,108 @@ type collectionsNode struct {
 }
 
 // collectionsProject is the tree of a project's files.
-func collectionsProject() []*collectionsNode {
-	var node func(p string, kids ...string) *collectionsNode
-	node = func(p string, kids ...string) *collectionsNode {
+// collectionsTree makes the nodes of root from children, the paths
+// inside each folder.
+func collectionsTree(root string, children map[string][]string) []*collectionsNode {
+	var node func(p string) *collectionsNode
+	node = func(p string) *collectionsNode {
 		n := &collectionsNode{path: p}
-		for _, k := range kids {
-			switch k {
-			case "ui":
-				n.kids = append(n.kids, node(p+"/ui", "button.go", "list.go", "outline.go", "table.go"))
-			case "docs":
-				n.kids = append(n.kids, node(p+"/docs", "README.md", "architecture.md"))
-			case "examples":
-				n.kids = append(n.kids, node(p+"/examples", "todo", "gallery"))
-			default:
-				n.kids = append(n.kids, node(p+"/"+k))
-			}
+		for _, k := range children[p] {
+			n.kids = append(n.kids, node(k))
 		}
 		return n
 	}
-	return []*collectionsNode{node("mygo", "ui", "docs", "examples", "app.go", "window.go", "go.mod")}
+	return []*collectionsNode{node(root)}
 }
 
 func init() {
+	nodeKey := func(n *collectionsNode) string { return n.path }
+	nodeKids := func(n *collectionsNode) []*collectionsNode { return n.kids }
+	nodeName := func(n *collectionsNode) string { return path.Base(n.path) }
+
 	// Tree: a project's files, a folder opening with a click on its arrow.
-	tree := func(label string) (*ui.Signal[string], ui.Element) {
-		chosen := ui.NewSignal("mygo/ui/button.go")
-		t := ui.Tree(collectionsProject(), func(n *collectionsNode) string { return n.path },
-			func(n *collectionsNode) []*collectionsNode { return n.kids },
-			func(n *collectionsNode, r ui.TreeRow) {
-				ic := iconFile
-				if n.kids != nil {
-					ic = iconFolder
-				}
-				ui.Icon(ic).Style(icon16)
-				ui.Text(path.Base(n.path)).Style(noWrap)
-			}).Select(chosen).Expanded(ui.NewSet("mygo", "mygo/ui")).
-			RowLabel(func(n *collectionsNode) string { return path.Base(n.path) }).Label(label).
-			Style(framed.With(ui.Style{Height: 206}))
-		return chosen, t.Element
-	}
 	demo("tree", func() {
-		chosen, _ := tree("Files")
+		chosen := ui.NewSignal("mygo/ui/button.go")
+		ui.Tree(collectionsTree("mygo", map[string][]string{
+			"mygo":      {"mygo/ui", "mygo/docs", "mygo/app.go", "mygo/window.go", "mygo/go.mod"},
+			"mygo/ui":   {"mygo/ui/button.go", "mygo/ui/list.go", "mygo/ui/table.go"},
+			"mygo/docs": {"mygo/docs/README.md", "mygo/docs/architecture.md"},
+		}), nodeKey, nodeKids, func(n *collectionsNode, r ui.TreeRow) {
+			ui.Text(nodeName(n)).Style(noWrap)
+		}).Select(chosen).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Files").
+			RowStyle(ui.Style{Padding: s.Pad(6, 8)}).Style(framed.With(ui.Style{Height: 206, Padding: s.Pad(6)}))
 		status(func() string { return "Chose " + chosen.Get() })
 	})
-	// Outline: the project's files in a table's columns, the folders
-	// opening with Option-click (Alt-click) all inside them too.
+
+	// Outline: the same tree, deeper, alone or in a table's columns.
+	children := map[string][]string{
+		"mygo":                  {"mygo/ui", "mygo/docs", "mygo/examples", "mygo/app.go", "mygo/window.go", "mygo/go.mod"},
+		"mygo/ui":               {"mygo/ui/button.go", "mygo/ui/list.go", "mygo/ui/outline.go", "mygo/ui/table.go"},
+		"mygo/docs":             {"mygo/docs/README.md", "mygo/docs/architecture.md"},
+		"mygo/examples":         {"mygo/examples/todo", "mygo/examples/gallery"},
+		"mygo/examples/todo":    {"mygo/examples/todo/main.go"},
+		"mygo/examples/gallery": {"mygo/examples/gallery/main.go"},
+	}
+	kind := func(p string) string {
+		switch {
+		case children[p] != nil:
+			return "Folder"
+		case path.Ext(p) == ".go":
+			return "Go source"
+		case path.Ext(p) == ".md":
+			return "Markdown"
+		}
+		return "Document"
+	}
+	size := func(p string) string {
+		if children[p] != nil {
+			return "--"
+		}
+		n := 0
+		for _, r := range p {
+			n = n*31 + int(r)
+		}
+		return collectionsSize(n%60_000 + 800)
+	}
+	name := func(n *collectionsNode) {
+		ic := iconFile
+		if n.kids != nil {
+			ic = iconFolder
+		}
+		ui.Icon(ic).Style(icon16)
+		ui.Text(nodeName(n)).Style(noWrap)
+	}
+	cols := []ui.TableColumn{{Title: "Name"}, {Title: "Kind", Width: 120}, {Title: "Size", Width: 90, Align: s.End}}
 	demo("outline", func() {
-		chosen := ui.NewSignal("mygo/ui/button.go")
-		cols := []ui.TableColumn{{Title: "Name"}, {Title: "Kind", Width: 110}, {Title: "Items", Width: 70, Align: s.End}}
-		ui.OutlineTable(collectionsProject(), func(n *collectionsNode) string { return n.path },
-			func(n *collectionsNode) []*collectionsNode { return n.kids }, cols,
-			func(n *collectionsNode, col int) {
+		view := ui.NewSignal(0)
+		plain, columns := ui.NewSignal("mygo/ui"), ui.NewSignal("mygo/ui")
+		ui.Segmented(view, "Outline", "In columns").Label("View")
+		ui.Show(func() bool { return view.Get() == 0 }, func() {
+			ui.Tree(collectionsTree("mygo", children), nodeKey, nodeKids, func(n *collectionsNode, r ui.TreeRow) { name(n) }).
+				Select(plain).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Outline").
+				Style(framed.With(ui.Style{Height: 206}))
+		}, func() {
+			ui.OutlineTable(collectionsTree("mygo", children), nodeKey, nodeKids, cols, func(n *collectionsNode, col int) {
 				switch col {
 				case 0:
-					ic := iconFile
-					if n.kids != nil {
-						ic = iconFolder
-					}
-					ui.Icon(ic).Style(icon16)
-					ui.Text(path.Base(n.path)).Style(noWrap)
+					name(n)
 				case 1:
-					kind := "File"
-					if n.kids != nil {
-						kind = "Folder"
-					}
-					ui.Text(kind).Style(muted)
+					ui.Text(kind(n.path)).Style(noWrap)
 				case 2:
-					if n.kids != nil {
-						ui.Textf("%d", len(n.kids)).Style(muted)
-					}
+					ui.Text(size(n.path))
 				}
-			}).Select(chosen).Expanded(ui.NewSet("mygo", "mygo/ui")).
-			RowLabel(func(n *collectionsNode) string { return path.Base(n.path) }).Label("Outline").
-			Style(framed.With(ui.Style{Height: 240}))
+			}).Select(columns).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Outline").
+				Style(framed.With(ui.Style{Height: 206}))
+		})
 		status(func() string {
-			return "Chose " + chosen.Get() + ". Right and Left open and close the item chosen, with Option (Shift elsewhere) all inside it"
+			chosen := plain.Get()
+			if view.Get() == 1 {
+				chosen = columns.Get()
+			}
+			return "Chose " + chosen + ". Right and Left open and close the item chosen"
 		})
 	})
+
 }
 
 func init() {
@@ -314,7 +339,7 @@ func init() {
 		}).CellSize(110, 104).Select(item).SelectMany(chosen).ItemLabel(func(p photo) string { return p.name }).
 			OnActivate(func(p photo) { opened.Set(p.name) }).
 			Reorder(func(items []int, to int) { shown.Set(ui.MoveItems(shown.Peek(), items, to)) }).Label("Photos").
-			Style(framed.With(ui.Style{Height: 236, Gap: 4, Padding: s.Pad(4)}))
+			Style(framed.With(ui.Style{Height: 236, Padding: s.Pad(4)}))
 		status(func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o
