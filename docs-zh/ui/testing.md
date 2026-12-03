@@ -1,87 +1,95 @@
 # 测试
 
-`ui.NewTester` 无需窗口即可运行视图，速度与单元测试相当：它在内存中渲染帧，按文本查找元素，并执行单击、键入、滚动和按键。
+`ui.NewTester` 在没有窗口的情况下运行视图，和单元测试一样快：它挂载一次视图，在内存中布局和绘制帧，按文本或 `Label` 查找元素，并执行单击、键入、滚动和按键。
 
 ```go
 func TestCounter(t *testing.T) {
-	app := &counter{}
-	tt := ui.NewTester(app.view, 320, 240)
+	count := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Textf("%d", count)
+			ui.Button("Increment").OnClick(func() {
+				count.Update(func(n int) int { return n + 1 })
+			})
+		})
+	}, 320, 240)
 	if err := tt.Click("Increment"); err != nil {
 		t.Fatal(err)
 	}
-	if app.n != 1 || !tt.HasText("1") {
-		t.Errorf("count %d, texts %q", app.n, tt.Texts())
+	if count.Peek() != 1 || !tt.HasText("1") {
+		t.Errorf("count %d, texts %q", count.Peek(), tt.Texts())
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
 	}
 }
 ```
 
-元素按文本查找，没有文本的则按 `Label` 查找，例如图标按钮：`tt.Click("Close")`、`tt.Find("Volume")`、`tt.Focused("Name")`。
+元素按 `Label` 查找，文本元素则按其文本查找：`tt.Click("Close")`、`tt.Find("Volume")`、`tt.Focused("Name")`。查找先搜索上层（对话框、浮层、菜单），再搜索主视图，并跳过隐藏和正在离场的元素。`Click`、`Hover`、`Focus` 和 `RightClick` 作用于 `Find(s)` 的中心，找不到匹配的元素时返回错误；`ClickAt`、`RightClickAt`、`MoveTo`、`Press` 和 `Release` 在明确的 `ui.Point` 坐标上发送输入。
 
-`Click`、`ClickWith` 和 `RightClick` 会先检查第一个匹配元素，再发送输入。如果元素没有可见区域，或可见区域的中心实际命中其他控件或空白处，就返回错误；不会自动滚动使其可见，也不会另找未被遮挡的位置。列表行等元素如果没有自己的上下文菜单，`RightClick` 会打开点击位置处子内容的菜单，与实际右键单击一致；但内部能独立接收点击或输入的控件仍视为其他控件。`Find` 仍会返回匹配元素裁剪后的边界框，宽度或高度可能为零；`ClickAt` 直接在指定坐标发送输入，不指定目标名称。
+## 测试器能做什么
 
-同一父元素下两个元素被赋予相同的 `Key` 时会共享同一个状态，因此本应给其中一个的单击或焦点会去到另一个：测试器会在赋予第二个 key 的位置 panic，而应用只会记录它。
-
-## 测试器做什么
-
-- **指针。** `tt.Click`、`tt.ClickAt`、`tt.ClickWith(ui.Shift, "Row 3")`、`tt.Press`、`tt.Move` 和 `tt.Release`、用 `tt.PressButton` 和 `tt.ReleaseButton` 操作另一个按钮（例如右键拖动用 `tt.PressButton(1, x, y)`）、`tt.CancelPress`（像系统取消按下那样结束它，不产生单击）、`tt.Scroll`（像触摸板那样立即滚动）和 `tt.Wheel`（鼠标滚轮的一格，会随着时钟前进而滑向目标，见 `tt.Advance`）。`tt.DropFiles` 放下来自其他应用的文件，`tt.DragFiles` 让文件停在某一点上方而不放下，用于检查放置区域的 `FileDragOver`，直到 `tt.DragFilesOut` 把它们拖出窗口。`tt.UsePointer(ui.PointerPen, 0.6)` 让之后的按下和移动来自以该压力按下的笔，或手指（`ui.PointerTouch`）。
-- **键盘。** `tt.Key(ui.Cmd, ui.KeyS)` 按下一个键，`tt.KeyRepeat` 在按住时像自动重复那样再次按下它，`tt.TypeKey` 输入一个键及它产生的文本，`tt.Type` 向具有焦点的元素输入文本。`tt.Compose` 显示输入法的组合状态，`tt.Command` 执行菜单的编辑命令，如 `"copy"`，`tt.TextCaret` 返回输入法将会组合的位置。
-- **菜单。** `tt.RightClick` 打开上下文菜单，`tt.Menu` 列出菜单，`tt.ChooseMenuItem("Move to", "Archive")` 从中选择，`tt.CloseMenu` 关闭它：系统的菜单，或[在窗口中绘制](context-menu.md#在窗口中绘制)的菜单，因此测试在两种菜单下都能通过。
-- **窗口。** `tt.SetSize`、`tt.SetScale`、`tt.SetZoom`（与 `Context.SetZoom` 一样[缩放](windows.md#缩放)内容；`Find`、`ClickAt`、`Move` 和 `TextCaret` 仍使用窗口坐标）、`tt.SetDark`、`tt.SetPreferences` 和 `tt.SetDirection`（[从右到左](right-to-left.md)布局）可修改窗口和桌面设置。`ui.NewTesterWith(view, w, h, ui.TesterOptions{Preferences: p, Dark: true})` 可指定初始桌面设置，让第一帧就遵循这些设置，类似 Media Queries 5 从首次解析样式时就应用用户偏好：这样在减少动效模式下创建的视图不会在最初几帧启动动画；而使用 `NewTester` 时，还没来得及调用 `SetPreferences`，初始帧就已运行至稳定。`tt.SetFocused` 可移除或恢复窗口的键盘焦点；`tt.SetWindowActive` 可让窗口按非活动或活动状态绘制，模拟其他窗口接收用户输入的情况（[非活动窗口](windows.md#活动与非活动窗口)）；`tt.SetWindowHidden` 可完全隐藏或重新显示窗口（[隐藏的窗口](windows.md#隐藏的窗口)）。
-- **它显示的内容。** `tt.Texts`、`tt.HasText`、`tt.Find`（文本所在的盒子）、`tt.Focused`、`tt.Cursor`、`tt.Clipboard`、`tt.OpenedURLs` 和 `tt.Announcements`，即视图请求屏幕阅读器朗读的内容（[实时区域与播报](#实时区域与播报)）；`tt.FailOpenURL` 让它打开的链接失败，如同没有任何应用能打开它们，`tt.FailClipboard` 让它向剪贴板写入文本失败，如同浏览器拒绝该操作（`WriteClipboardThen`）。
-- **辅助技术看到什么。** `tt.Access` 和 `tt.AccessByRole` 读取元素的角色、名称、值和状态，`tt.AccessAll` 则读取所有元素的这些信息（[见下文](#辅助技术看到什么)）。
-- **帧。** `tt.Frame` 绘制一帧，用于视图之外发生变化时，`tt.Image()` 是最后一帧，用于快照；`ui.Render` 在给定缩放下绘制一次视图。输入和 `tt.Frame` 会运行视图请求的帧，直到它不再请求，或运行 20 帧：`tt.FramePending` 说明它是否仍在请求，例如一个动画不停或永远无法稳定的视图。
-- **时间。** 测试器使用独立时钟 `tt.Now()`，只有调用 `tt.Advance(d)` 才会前进 `d`，并按预定时间运行期间到期的帧：动画进行时每次刷新一帧，`c.After` 和 `Painter.After` 请求的帧到期时运行。所有依赖时间的行为都使用该时钟，包括动画、`Context.After`、`Context.Now`、双击判定、连续输入的撤销分组、插入符闪烁、工具提示和短暂提示。这样，无论机器繁忙还是运行很快，测试结果都一致：不要用睡眠等待，而应推进时钟。`Advance` 只运行视图请求的帧；从视图外部修改显示内容后，应先调用 `tt.Frame`。`editor.Buffer` 和 `richtext.Document` 的撤销分组使用系统时钟。时钟从系统时间开始，或者从传给 `NewTesterWith` 的 `ui.TesterOptions{Now: t}` 开始，每次运行都相同，这样读取时间的绘制（`Painter.Now`）每次都画出相同的像素。
+- **指针。** `tt.Click`、`tt.ClickAt(p)`、`tt.ClickCount(p, clicks)`（2 为双击，3 为三击）、`tt.RightClick`、`tt.RightClickAt(p)`、`tt.Hover`、`tt.MoveTo(p)`、`tt.Press(p, mods)` 和 `tt.Release(p)`、`tt.PressButton(p, button, clicks)` 和 `tt.ReleaseButton(p, button)`（按钮 0 为主键，1 为辅键）、用于在指针事件期间按住修饰键的 `tt.HoldModifiers(mods)`、`tt.Drag(from, to)`、`tt.Scroll(p, dx, dy)`（触控板的精确滚动）、`tt.Wheel(p, dx, dy, precise, mods)`（精确的 DIP，或每行 40 DIP 的鼠标滚轮行），以及 `tt.Pinch(p, scale)`。
+- **触摸。** `tt.FingerDown(p)`、`tt.FingerMove(p)`、`tt.FingerUp(p)`、`tt.FingerCancel()`（平移、甩动和越界滚动，与手机上相同）、`tt.FingersMoving()`（甩动或回弹是否仍在进行）、`tt.EditMenu()` 和 `tt.Magnifier()`（手指编辑文本时其上方系统的编辑菜单，以及手指拖动手柄时的放大镜），以及用于多点触摸 `OnTouch` 处理器的 `tt.Touch(id, phase, p)`。
+- **拖放。** `tt.DragFiles(p)`、`tt.DragFilesOut()`、`tt.DropFiles(p, paths...)`、`tt.DragData(p, data, ops)`、`tt.DragDataOut()`、`tt.DropData(p, data, ops)`、`tt.DataDrag()` 和 `tt.FinishDataDrag(result)`。
+- **键盘和文本。** `tt.Key(mods, key)`、`tt.KeyUp(mods, key)`、`tt.KeyPress(mods, key)` 和 `tt.KeyRelease(mods, key)`（设置 `KeyEvent.Physical`）、`tt.Type(s)`（把文本提交到获得焦点的元素）、`tt.Compose(s, caret)`（输入法预编辑组合）、`tt.Command(name)`（“编辑”和“格式”菜单命令，如 `"copy"` 或 `"bold"`）、`tt.Focus(s)`、`tt.Focused(s)`、`tt.TextInputState()`、`tt.Clipboard()`、`tt.SetClipboard(s)`、`tt.ClipboardData()` 和 `tt.SetClipboardData(d)`。
+- **菜单。** `tt.RightClick` 打开上下文菜单；`tt.Menu()` 列出正在显示的系统菜单的标签（分隔线为 `"-"`），`tt.SystemMenu()` 返回该菜单，`tt.ChooseMenuItem("Move to", "Archive")` 激活一个菜单项，`tt.CloseMenu()` 关闭菜单。`tt.SetSystemMenus(false)` 切换为在窗口中绘制的菜单，与浏览器中相同。
+- **窗口。** `tt.Resize(w, h)`、`tt.SetScale(s)`、`tt.SetDark(dark)`、`tt.SetPreferences(pr)`、`tt.SetReduceMotion(on)`、`tt.SetLocale(tag)`、`tt.SetFocused(on)`（窗口获得或失去键盘焦点）、`tt.SetTitleBar(bar)`、`tt.SetVibrancy(on)`、`tt.SetNativeGlass(on)`、`tt.SetInsets(top, right, bottom, left)`、`tt.WindowDrags()`、`tt.TitleBarDoubleClicks()`、`tt.MaximizeButton()` 和 `tt.DragRegionAt(p)`。
+- **显示的内容。** `tt.Texts()`、`tt.HasText(s)`、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
+- **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它保持不动，直到 `tt.Advance(d)` 把它向前推进 `d` 并运行一帧：测试中永远不要 sleep，而是推进时钟。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
 
   ```go
-  tt := ui.NewTester(app.view, 320, 240)
+  tt := ui.NewTester(panelView, 320, 240)
   tt.Click("More")
-  tt.Advance(100 * time.Millisecond) // half way through a 200 ms animation
-  tt.Advance(time.Second)            // and done
-  if tt.FramePending() {
+  tt.Advance(100 * time.Millisecond) // mid-transition
+  tt.Advance(time.Second)            // settled
+  if tt.Animating() || tt.FrameRequested() {
   	t.Error("the panel keeps asking for frames")
   }
   ```
 
-## 实时区域与播报
+## 工作预算和未追踪的读取
 
-`tt.Announcements()` 返回视图通过 `c.Announce` 请求朗读的内容，并清空记录。要测试实时区域的播报，可用 `tt.UseScreenReader()` 启用屏幕阅读器模拟：此后每帧的辅助功能树都会交给它处理。与 ARIA 一样，变化后的 `RoleStatus` 文本和新增的 `RoleLog` 内容会在不打断当前朗读的情况下播报一次，与 `c.Announce` 的文本一起出现在 `tt.Announcements()` 中；`RoleAlert` 则立即播报，记录在 `tt.Alerts()` 中。启用前已显示的内容不会补读，与真实屏幕阅读器开始读取窗口时一致。
+由于 1.0 的视图是保留式的，并由信号驱动，测试可以用计数而不是挂钟时间来断言正确性和帧开销。
+
+`tt.Stats()` 返回一个 `ui.Stats`，其中是测试器的累计计数：`Frames`、`Made`（创建的节点）、`Measured`、`Arranged`、`Shaped`（塑形的文本）、`Painted`、`Reused`（从上一帧复制的子树）、`Moved`（平移后复制的子树）和 `Bindings`（运行的绑定和 effect）。在操作前后各取一次 `tt.Stats()` 快照，检查变化只触及了应触及的部分：
 
 ```go
-tt := ui.NewTester(view, 400, 300)
+before := tt.Stats()
+count.Set(2)
+tt.Frame()
+after := tt.Stats()
+if after.Made != before.Made {
+	t.Errorf("updating text made %d nodes", after.Made-before.Made)
+}
+```
+
+`tt.Untracked()` 返回自测试器创建以来，在视图主体中、任何绑定或 effect 之外读取信号的文件和行号，这些读取只运行一次，永远不会更新。在测试末尾检查 `tt.Untracked()`，可以发现忘记写的闭包或缺少的 `Peek()` 调用。
+
+## 辅助功能
+
+`tt.Access()` 返回根据当前元素树为辅助技术构建的 `*platform.AccessTree`，包含每个节点的角色、名称、值、状态（`Checked`、`Selected`、`Disabled`、`Expanded` 等）和边界。读取它不会运行帧。
+
+`tt.UseScreenReader()` 让窗口像被屏幕阅读器读取那样运行，之后 `tt.Announcements()` 返回自上次调用以来视图播报的文本，来自 `c.Announce`、toast 和实时区域（添加到 `RoleLog` 的内容和 `RoleStatus` 的新文本）；`tt.Alerts()` 返回 `RoleAlert` 立即读出的内容：
+
+```go
 tt.UseScreenReader()
-tt.Click("Save")
-if got := tt.Announcements(); !slices.Equal(got, []string{"Saved 2 files"}) {
-	t.Errorf("read out %q", got)
+tt.Click("Export")
+if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"}) {
+	t.Errorf("announced %q", got)
 }
 ```
 
-## 辅助技术看到什么
+## 窗口和系统
 
-`tt.AccessByRole(role, name)` 返回屏幕阅读器从最后一帧中第一个具有该角色和可访问名称的元素（`""` 表示任意名称）得到的内容，如同 Testing Library 的 `getByRole(role, { name })` 和 Playwright 的查找方式，`tt.Access(name)` 返回第一个具有该名称的元素，无论其角色。它们返回的 `ui.AccessInfo` 包含角色、名称、值、描述和 `RoleDescription`，以及各项状态，如[辅助功能](accessibility.md#状态)列出的：`Checked` 和 `Mixed`（`aria-checked`、`aria-pressed`）、`Selected`（`aria-selected`，被选中的标签页、树项、行或网格单元格，带 `Selected` 或 `AccessSelected`）、`Expanded`、`HasPopup`、`Busy`、`Current`、`AutoComplete`（`aria-autocomplete`）、`Sort`（列标题的 `ui.SortDirection`）、`Disabled`、`Invalid`、`Focused`（焦点所在的元素或选项，包括 `ActiveDescendant`）、`Controls`（它控制的元素的名称，`Access` 能找到它们）、`DescribedBy` 和 `ErrorMessage`（描述它的元素和保存它错误的元素的名称）、`Vertical` 和 `Horizontal`（`aria-orientation`）、`Level`、`PosInSet` 和 `SetSize`（`aria-posinset`、`aria-setsize`，如 `PositionInSet` 给出的）、`Multiselectable`、`RowCount`、`ColumnCount`、`RowIndex` 和 `ColumnIndex`（[网格](accessibility.md#网格)的）、`RowSpan` 和 `ColumnSpan`（其单元格的）、范围的 `Min`、`Max` 和 `Now`，以及它的 `Bounds`（窗口 DIP 中的可见区域，与 `Find` 一样经过裁剪）。这样测试检查的是状态确实到达了辅助技术，而不只是视图设置了它：
-
-```go
-tt := ui.NewTester(app.view, 320, 240)
-reply, ok := tt.AccessByRole(ui.RoleStatus, "Reply")
-if !ok || !reply.Busy {
-	t.Errorf("Reply while streaming: %+v, found %v", reply, ok)
-}
-if docs, _ := tt.AccessByRole(ui.RoleLink, "Docs"); docs.Current != ui.CurrentPage {
-	t.Errorf("Docs is not the current page: %+v", docs)
-}
-```
-
-`tt.AccessAll()` 按屏幕阅读器的读取顺序，返回最后一帧所有元素的上述信息，可用于检查整个视图，例如确保每个控件都有名称：
-
-```go
-for _, a := range tt.AccessAll() {
-	if a.Role == ui.RoleButton && a.Name == "" {
-		t.Errorf("a button at %v has no name", a.Bounds)
-	}
-}
-```
-
-角色是元素被赋予的角色（来自它的控件或 `Role`），或根据它的作用推断出的角色：文本、按钮、组。树按屏幕阅读器会得到的样子构建，无论是否有屏幕阅读器读取窗口，读取它都不会改变任何东西：它不会构建帧。
+`tt.SetWindowActive(false)` 把窗口绘制为位于其他窗口后面的样子，`tt.SetWindowHidden(true)` 隐藏它，`tt.SetRegion(r)` 更改用户的区域格式，`tt.SetPreferences(p)` 更改桌面的设置，每一项都和系统所做的一样，作用于 `c.WindowActive()`、`c.WindowHidden()`、`c.Region()` 和 `c.Preferences()` 的信号。
 
 ## 测试构建后的应用
 
-测试器在 `go test` 中运行视图。要像端到端测试运行器或智能体 一样，从另一个进程测试构建后的应用及其真实窗口，可在测试构建中导入[自动化插件](../plugins/automation.md)：它像测试器的 `Find` 一样，按标签或 `Key` 查找各窗口中的元素，执行操作、发送输入，并根据帧是否仍待处理来等待，类似 `FramePending`。
+测试器在 `go test` 中运行视图。要从另一个进程测试构建后的应用及其真实窗口，如端到端测试运行器或智能体所做的那样，在测试构建中导入[自动化插件](../plugins/automation.md)：它按标签或 `Element.Key` 读取每个窗口的元素，对它们执行操作，并通过其套接字驱动应用。
+
+## 1.0 尚未提供
+
+- `NewTesterWith` / `TesterOptions`（用 `SetDark`、`SetPreferences`、`SetReduceMotion` 等在测试器上配置设置）。
+- `AccessByRole`、`AccessAll`、`AccessInfo` 和 `Alerts`。
+- `SetZoom`、`SetDirection`、`UsePointer`、`FailOpenURL`、`FailClipboard` 和 `WebViewAt`。
