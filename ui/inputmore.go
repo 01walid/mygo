@@ -33,6 +33,9 @@ type inputState struct {
 	// the elements with OnFocusLeave.
 	focusBinds map[any]any
 	leaving    int
+	// leaveWatched and observeWatched say the window's watchers of
+	// OnFocusLeave and ObserveInput are there: made once, they stay.
+	leaveWatched, observeWatched bool
 	// keys are the keys held once the view asks (KeysDown); pressers are
 	// the elements told of presses (OnPressOutside, OnPressInside),
 	// observing counts those observing input (ObserveInput).
@@ -289,9 +292,11 @@ func (el Element) ObserveInput(fn func(InputEvent)) Element {
 	}
 	e := el.c.e
 	e.inputOf(id).observe = fn
-	e.more().observing++
-	reactive.OnCleanup(func() { e.more().observing-- })
-	if e.more().observing == 1 {
+	st := e.more()
+	st.observing++
+	reactive.OnCleanup(func() { st.observing-- })
+	if !st.observeWatched {
+		st.observeWatched = true
 		e.watch(e.observeEvent)
 	}
 	return el
@@ -331,25 +336,33 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 	default:
 		return
 	}
-	var chain []nodeID
+	type observer struct {
+		id  nodeID
+		gen uint32
+		fn  func(InputEvent)
+	}
+	var chain []observer
 	for id := at; id != 0; id = e.n(id).parent {
 		if e.n(id).flags&flagDisabled != 0 {
 			chain = chain[:0] // what is in a disabled element observes nothing
 			continue
 		}
 		if x := e.inputExtOf(id); x != nil && x.observe != nil {
-			chain = append(chain, id)
+			chain = append(chain, observer{id, e.n(id).gen, x.observe})
 		}
 	}
-	for _, id := range slices.Backward(chain) {
+	for _, ob := range slices.Backward(chain) {
+		// One an outer observer took away sees nothing more.
+		if !e.alive(ob.id, ob.gen) {
+			continue
+		}
 		o := in
 		if o.Kind >= InputPointerDown {
-			r := e.absRect(id)
-			q := e.unpose(id, p)
+			r := e.absRect(ob.id)
+			q := e.unpose(ob.id, p)
 			o.X, o.Y = q.X-r.X, q.Y-r.Y
 		}
-		fn := e.inputExtOf(id).observe
-		e.handle(func() { fn(o) })
+		e.handle(func() { ob.fn(o) })
 	}
 }
 

@@ -213,6 +213,12 @@ func (el Element) FocusBind[T comparable](sig *Signal[T], value T) Element {
 	b.members = append(b.members, focusMember[T]{value, el})
 	reactive.OnCleanup(func() {
 		b.members = slices.DeleteFunc(b.members, func(m focusMember[T]) bool { return m.el == el })
+		if len(b.members) == 0 {
+			// The last of its elements went: the signal, which holds the
+			// focus wanted, binds the next ones anew.
+			b.owner.Dispose()
+			delete(e.more().focusBinds, sig)
+		}
 	})
 	if b.pending {
 		b.request()
@@ -220,10 +226,14 @@ func (el Element) FocusBind[T comparable](sig *Signal[T], value T) Element {
 	return el
 }
 
-// focusBinding follows a signal FocusBind binds the focus to.
+// focusBinding follows a signal FocusBind binds the focus to, while
+// elements are bound to it.
 type focusBinding[T comparable] struct {
-	e       *engine
-	sig     *Signal[T]
+	e   *engine
+	sig *Signal[T]
+	// owner owns the watch of the signal: the window's, not that of the
+	// first element bound, which may go before the others.
+	owner   *reactive.Owner
 	members []focusMember[T]
 	// pending says the signal holds a value whose element did not take
 	// the focus yet, as it does not show; setting says the binding sets
@@ -236,19 +246,47 @@ type focusMember[T comparable] struct {
 	el    Element
 }
 
+// focusBinder is a focusBinding of any type, as the window tells them
+// of the focus moving and of frames.
+type focusBinder interface {
+	moved(to nodeID)
+	retry()
+}
+
 // focusBindingOf returns the binding of sig in the window, made with its
-// watches on first use.
+// watch on first use.
 func focusBindingOf[T comparable](e *engine, sig *Signal[T]) *focusBinding[T] {
-	if b, ok := e.more().focusBinds[sig].(*focusBinding[T]); ok {
+	st := e.more()
+	if b, ok := st.focusBinds[sig].(*focusBinding[T]); ok {
 		return b
 	}
 	b := &focusBinding[T]{e: e, sig: sig}
-	if e.more().focusBinds == nil {
-		e.more().focusBinds = map[any]any{}
+	if st.focusBinds == nil {
+		st.focusBinds = map[any]any{}
+		// Once for the window: the bindings there are at the time.
+		e.focusMoved = append(e.focusMoved, func(_, to nodeID) {
+			for _, b := range st.focusBinds {
+				b.(focusBinder).moved(to)
+			}
+		})
+		// One waiting for its element to show tries again after the frames.
+		e.afterFrame(func() {
+			for _, b := range st.focusBinds {
+				b.(focusBinder).retry()
+			}
+		})
 	}
-	e.more().focusBinds[sig] = b
+	st.focusBinds[sig] = b
+	e.owner.Run(func() { b.owner = reactive.NewOwner() })
 	var zero T
-	reactive.NewWatch(sig.Get, func(v, _ T) {
+	b.owner.Run(func() { b.watch(zero) })
+	return b
+}
+
+// watch follows the signal: the element of its value takes the focus.
+func (b *focusBinding[T]) watch(zero T) {
+	e := b.e
+	reactive.NewWatch(b.sig.Get, func(v, _ T) {
 		if b.setting {
 			return
 		}
@@ -261,14 +299,13 @@ func focusBindingOf[T comparable](e *engine, sig *Signal[T]) *focusBinding[T] {
 		}
 		b.request()
 	}, func(a, c T) bool { return a == c })
-	e.focusMoved = append(e.focusMoved, func(_, to nodeID) { b.moved(to) })
-	// One waiting for its element to show tries again after the frames.
-	e.afterFrame(func() {
-		if b.pending {
-			b.request()
-		}
-	})
-	return b
+}
+
+// retry asks again for the focus a request waits with.
+func (b *focusBinding[T]) retry() {
+	if b.pending {
+		b.request()
+	}
 }
 
 // memberOf returns the member whose element is id or holds it.
@@ -339,21 +376,23 @@ func (el Element) OnFocusLeave(fn func()) Element {
 	}
 	e := el.c.e
 	e.inputOf(id).onLeave = fn
-	if e.more().leaving == 0 {
+	st := e.more()
+	if !st.leaveWatched {
+		st.leaveWatched = true
 		e.focusMoved = append(e.focusMoved, func(from, to nodeID) {
-			if !e.unfocused {
+			if !e.unfocused && st.leaving > 0 {
 				// A window without the keyboard told its leaving as it lost it.
 				e.focusLeft(from, to)
 			}
 		})
 		e.watch(func(ev *platform.SurfaceEvent) {
-			if ev.Kind == platform.SurfaceBlur && !e.unfocused {
+			if ev.Kind == platform.SurfaceBlur && !e.unfocused && st.leaving > 0 {
 				e.focusLeft(e.focused, 0)
 			}
 		})
 	}
-	e.more().leaving++
-	reactive.OnCleanup(func() { e.more().leaving-- })
+	st.leaving++
+	reactive.OnCleanup(func() { st.leaving-- })
 	return el
 }
 
