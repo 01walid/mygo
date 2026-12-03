@@ -1088,9 +1088,9 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   iOS's edge swipe, Android's back) pops it, which the host reports
   (`Popped`) and the core takes as a close. A `ui.Router` with
   `SystemStack` shows its history as a window's stack
-  (`platform.StackSurface`, `ui/router_stack.go`): before the frame that
-  shows a new page presents, the core sends the stack (`SetStack`, waited
-  for). iOS gives each page past the first a `RouteController`, moves
+  (`platform.StackSurface`, `ui/router_stack.go`): as the router moves,
+  before the frame that shows the new page presents, the core sends the
+  stack (`SetStack`, waited for), and `StackShown` once it presented. iOS gives each page past the first a `RouteController`, moves
   the window's one surface into the screen shown, leaving a snapshot of
   the page going (`snapshotView`) in the screen it leaves, and flushes
   the transaction before answering, as Metal's frames show without
@@ -1173,7 +1173,7 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   `ui` reports taken when a shortcut claims it (a Router only while it
   can go back); untaken, the app goes to the background. `ui` tells the
   surface whether it takes back (`SetBackAvailable`), for Android's predictive
-  back, which `ui.Router` follows (`ui/touch_back.go`, with iOS's edge swipe).
+  back, which `ui.Router` follows (`ui/router_swipe.go`, with iOS's edge swipe).
   A finger locks to an axis and a container, overscrolls and long-presses
   (`ui/touch.go`); all of it hangs on hooks `enableTouch` sets, for desktops not
   to link it. The hosts take the keyboard with `UITextInput` and an

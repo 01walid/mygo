@@ -47,23 +47,24 @@ Material's toolbar, with its back arrow, and the router slides the pages as
 Android's apps do. Show no bar of your own while `InSystemStack` reports it:
 
 ```go
-func (app *notes) view(c *ui.Context) {
+func (app *notes) view() {
 	app.router.SystemStack = true // on desktops and in browsers, nothing changes
-	ui.Column(c).Fill().Children(func() {
-		if !app.router.InSystemStack(c) {
-			ui.Row(c).Children(func() {
-				ui.BackButton(c, app.router)
-				ui.Text(c, app.router.Title()).Bold()
+	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		if !app.router.InSystemStack() {
+			ui.Row().Children(func() {
+				ui.BackButton(app.router)
+				ui.Text(app.router.Title).Style(ui.Style{FontWeight: s.Bold})
 			})
 		}
-		app.router.View(c, func(r *ui.Route) {
+		app.router.View(func(r *ui.Route) {
 			switch {
 			case r.Match("/"):
 				r.Title("Notes")
-				app.list(c)
+				app.list()
 			case r.Match("/notes/{id}"):
 				r.Title("Note")
-				app.note(c, r.Param("id"))
+				r.HideTabs(true)
+				app.note(r.Param("id"))
 			}
 		})
 	})
@@ -71,14 +72,15 @@ func (app *notes) view(c *ui.Context) {
 ```
 
 The router's View fills the window. A page that wants the whole height
-asks for it with `Route.HideTabs()`, as `WindowOptions.HideTabsWhenPushed`
+asks for it with `Route.HideTabs`, as `WindowOptions.HideTabsWhenPushed`
 does for a pushed window: the bar of tabs hides while the page shows, and
-comes back when the router goes back to a page that does not hide it. As
-with UIKit, the page asks as it goes onto the stack. On iOS the window
+comes back when the router goes back to a page that does not hide it. It
+takes a bool, or a signal, memo or function giving one; as with UIKit, the
+page asks as it goes onto the stack. On iOS the window
 keeps one surface, which goes with the page shown: the screens beneath
 hold a snapshot of their page as it last showed, which a finger going
 back uncovers, and the page shows live again once back.
-`examples/gallery` shows its pages so on phones.
+`examples/tabs` shows its settings' pages so.
 
 On iPad a window can be a window of the system's own, beside the app's others, with
 `"ios": {"multipleWindows": true}` in `mygo.json`:

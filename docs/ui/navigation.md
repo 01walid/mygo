@@ -177,8 +177,54 @@ outside the router (for example, in a sidebar choosing pages), focus
 stays where it is, and screen readers announce the new page's title
 (`r.Title`).
 
-## Not yet in 1.0
+## Phones
 
-Phones' system navigation stack (`SystemStack`, `HideTabs`, swipe back
-and Android's predictive back) is not yet in 1.0: on phones, pages
-transition as on desktops.
+On a phone a finger takes the page back. On iOS, a swipe from the left
+edge of the screen (the right one, right to left) moves the page shown
+off the page before it, which shows beneath: let go past half the way,
+or quickly, it goes back, and otherwise it slides back. Android's
+predictive back moves the page part of the way as the gesture goes, and
+going back slides it on from there. Pages that slide (`ui.PageAuto`,
+where less motion is not asked for) follow the finger; others go back as
+it lifts. The router whose page moves is the one the back key goes back
+in: a router inside a page before the router around it, and nothing
+while something open, as a sheet or a menu, takes the system's back.
+
+With `SystemStack` set, phones show the router's pages as the system's
+own stack of screens, under its navigation bar with each page's title and
+a back button: UIKit moves the pages on iOS, with its own swipe from the
+edge, and Android shows Material's toolbar over the pages, which the
+router slides. Set it before the router's `View`, of the window's first
+router, whose view fills the window, and show no bar of your own while
+`InSystemStack` reports it. On desktops and in browsers it changes
+nothing:
+
+```go
+app.router.SystemStack = true
+ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+	if !app.router.InSystemStack() {
+		ui.Row().Children(func() {
+			ui.BackButton(app.router)
+			ui.Text(app.router.Title)
+		})
+	}
+	app.router.View(func(r *ui.Route) {
+		switch {
+		case r.Match("/"):
+			r.Title("Notes")
+			app.list()
+		case r.Match("/notes/{id}"):
+			r.Title("Note")
+			r.HideTabs(app.fullScreen)
+			app.note(r.Param("id"))
+		}
+	})
+})
+```
+
+`r.HideTabs` hides the bar of tabs while the page shows, as UIKit's
+`hidesBottomBarWhenPushed`, for a page that wants the whole height: it
+takes a bool, or a signal, memo or function giving one, read as the page
+goes onto the stack. The router's first page shows in the window itself,
+which the bar belongs to, and never hides it (see
+[Interfaces on phones](../mobile/interface.md#tabs-and-stacks)).
