@@ -4531,12 +4531,13 @@ func TestReorderByDragging(t *testing.T) {
 // clicks there.
 func TestDraggableByDragging(t *testing.T) {
 	var frames, clicks atomic.Int32
+	var rested atomic.Bool
 	off := ui.NewSignal(ui.Point{})
 	dragging := ui.NewSignal(false)
 	view := func() {
 		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).
 			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 20, Top: 20, Width: 60, Height: 40, Background: style.RGB(255, 0, 0)}).
+			card := ui.Box().Style(ui.Style{Position: style.Absolute, Left: 20, Top: 20, Width: 60, Height: 40, Background: style.RGB(255, 0, 0)}).
 				Draggable(off, ui.DraggableOptions{
 					Axis:     style.Horizontal,
 					Bounds:   &ui.Rect{W: 200},
@@ -4544,6 +4545,13 @@ func TestDraggableByDragging(t *testing.T) {
 					Dragging: dragging,
 				}).
 				OnClick(func() { clicks.Add(1) })
+			// The throw's spring carries the card past 200 before it
+			// comes back: it rests once its motion stops there.
+			ui.Watch(card.Transitioning().Get, func(moving, _ bool) {
+				if !moving && off.Peek() == (ui.Point{X: 200}) && !dragging.Peek() {
+					rested.Store(true)
+				}
+			})
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Draggable", Width: 400, Height: 200, Content: ui.View(view)})
@@ -4553,27 +4561,26 @@ func TestDraggableByDragging(t *testing.T) {
 	}
 	// Thrown, the card goes to the snap point nearest where it would
 	// come to rest.
-	eventually(t, "the card to rest at 200", func() bool {
-		at := onMain(func() ui.Point { return off.Peek() })
-		return at == ui.Point{X: 200} && !onMain(dragging.Peek)
-	})
+	eventually(t, "the card to rest at 200", rested.Load)
 	if n := clicks.Load(); n != 0 {
 		t.Fatalf("the drag clicked %d times", n)
 	}
+	data, err := w.CapturePage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, s := img.Bounds(), deviceScale(w)
 	red := func(x, y float64) bool {
-		data, err := w.CapturePage()
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := png.Decode(bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, s := img.Bounds(), deviceScale(w)
 		c := color.RGBAModel.Convert(img.At(b.Min.X+int(x*s), b.Min.Y+int(y*s))).(color.RGBA)
 		return c.R > 200 && c.G < 60
 	}
-	eventually(t, "the card shown at 220 to 280", func() bool { return red(250, 40) && !red(50, 40) })
+	if !red(250, 40) || red(50, 40) {
+		t.Fatalf("at rest, the card is not at 220 to 280: red at 250 %v, at 50 %v", red(250, 40), red(50, 40))
+	}
 	click(w, 250, 40)
 	eventually(t, "a click where the card rests", func() bool { return clicks.Load() == 1 })
 }
