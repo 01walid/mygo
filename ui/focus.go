@@ -215,9 +215,15 @@ func (el Element) FocusBind[T comparable](sig *Signal[T], value T) Element {
 		b.members = slices.DeleteFunc(b.members, func(m focusMember[T]) bool { return m.el == el })
 		if len(b.members) == 0 {
 			// The last of its elements went: the signal, which holds the
-			// focus wanted, binds the next ones anew.
+			// focus wanted, binds the next ones anew. Unless a request
+			// waits for its element, the value it holds was where the
+			// focus was, which none of them has now: it is the zero value.
 			b.owner.Dispose()
 			delete(e.more().focusBinds, sig)
+			var zero T
+			if !b.pending && sig.Peek() != zero {
+				e.handle(func() { sig.Set(zero) })
+			}
 		}
 	})
 	if b.pending {

@@ -35,15 +35,6 @@ func status[V ui.StringValue](text V) ui.Element {
 	return ui.Text(text).Style(statusStyle)
 }
 
-// notYet is the note of a demo whose widgets are not in MyGo 1.0 yet,
-// naming them.
-func notYet(name, what string) {
-	demo(name, func() {
-		ui.Text("Not yet in MyGo 1.0").Style(ui.Style{FontWeight: s.Semibold})
-		status(what + " come back with a later port of the retained ui.")
-	})
-}
-
 // Common looks of the demos.
 var (
 	row     = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
