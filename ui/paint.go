@@ -20,7 +20,7 @@ func (e *engine) paint() {
 	defer e.markPainted()
 	cur, prev := e.cur, e.prev
 	s := e.scale
-	pw, ph := int(math.Ceil(float64(e.width*s))), int(math.Ceil(float64(e.height*s)))
+	pw, ph := e.pixels()
 	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	reuse := prev.Width == pw && prev.Height == ph && prev.Scale == s && gens == e.textGen && e.theme0 == e.theme
 	// A window whose system does not round its corners (Windows 10,

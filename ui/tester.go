@@ -55,6 +55,7 @@ type testHost struct {
 	// (Tester.Menu); native says the host has the system's menus.
 	menu   *platform.Menu
 	chosen func(int)
+	menuAt Point
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
@@ -101,7 +102,7 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 	if !h.native {
 		return false
 	}
-	h.menu, h.chosen = m, chosen
+	h.menu, h.chosen, h.menuAt = m, chosen, Point{x, y}
 	return true
 }
 
@@ -161,7 +162,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		setup(h)
 	}
 	e := newEngine(h)
-	e.width, e.height = width, height
+	e.setSize(width, height, e.scale)
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
 	h.clock = t.now
 	e.mount(view)
@@ -225,7 +226,8 @@ func (t *Tester) Advance(d time.Duration) {
 
 // Resize changes the window's size.
 func (t *Tester) Resize(width, height float32) {
-	t.e.width, t.e.height = width, height
+	_, _, s := t.e.windowSize()
+	t.e.setSize(width, height, s)
 	t.Frame()
 }
 
@@ -273,7 +275,7 @@ func (t *Tester) Find(s string) (Rect, bool) {
 	if id == 0 {
 		return Rect{}, false
 	}
-	return t.e.absRect(id), true
+	return t.e.windowRect(t.e.absRect(id)), true
 }
 
 // Click clicks the middle of the element labeled or showing s.
@@ -526,7 +528,7 @@ func (t *Tester) Checked(s string) bool {
 }
 
 // Access returns what assistive technology reads of the window.
-func (t *Tester) Access() *platform.AccessTree { return t.e.accessTree() }
+func (t *Tester) Access() *platform.AccessTree { return t.e.windowAccess(t.e.accessTree()) }
 
 // UseScreenReader has the window read by a screen reader from now on, as
 // a window is once assistive technology asks for its tree: the frames
@@ -557,8 +559,17 @@ func (t *Tester) scene() *scene.Scene { return t.h.last }
 
 // SetScale sets how many device pixels a DIP is, as on a Retina screen.
 func (t *Tester) SetScale(s float32) {
-	t.e.scale = s
+	w, h, _ := t.e.windowSize()
+	t.e.setSize(w, h, s)
 	t.e.markAll(dirtyPaint)
+	t.Frame()
+}
+
+// SetZoom zooms the content by z, as the view's Context.SetZoom does. The
+// Tester's coordinates stay the window's: Find, ClickAt, MoveTo, Scroll,
+// Access and TextInputState are in its DIPs, z times the view's.
+func (t *Tester) SetZoom(z float32) {
+	t.e.setZoom(z)
 	t.Frame()
 }
 

@@ -461,7 +461,8 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
 		pm.RightToLeft = rtl
-		if e.host.popupMenu(pm, p.X, p.Y, func(n int) {
+		at := e.windowPoint(p)
+		if e.host.popupMenu(pm, at.X, at.Y, func(n int) {
 			if n >= 1 && n <= len(byID) && byID[n-1].onClick != nil && !byID[n-1].disabled {
 				e.handle(byID[n-1].onClick)
 			}

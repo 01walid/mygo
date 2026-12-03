@@ -239,6 +239,11 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// zoom is the content's zoom and the window's own size (zoom.go), nil
+	// until the view zooms; sizeSig is Context.Size's signal, nil until a
+	// view reads it.
+	zoom    *zoomState
+	sizeSig *reactive.Signal[Size]
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
@@ -510,7 +515,7 @@ func (e *engine) frame(now time.Time) {
 	if e.access {
 		t := e.accessTree()
 		e.liveRegions(t)
-		e.host.updateAccessibility(t)
+		e.host.updateAccessibility(e.windowAccess(t))
 	}
 	e.announcing = e.announcing[:0]
 	e.updateTextInput()

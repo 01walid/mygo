@@ -202,6 +202,9 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
 	defer e.ctx.enter()()
+	if e.zoomed() {
+		e.fromWindow(&ev)
+	}
 	if inspectorBuilt && e.insp != nil {
 		if e.insp.event(&ev) {
 			return false
