@@ -46,7 +46,7 @@ opts.Reveal = &markdown.Reveal{
 }
 ```
 
-`ByWord`（默认值）、`ByCharacter`、`BySentence`、`ByLine` 和 `ByParagraph` 一次显示一个单位，后三种要等单位完整后才显示：句子结束于后跟空格或换行的 `.`、`!`、`?` 或 `…`，或表意文字的句末标点（`。`、`！`、`？`），或行尾。`AtOnce` 不控制节奏，立即显示文本。`Fade` 为负数时关闭淡入。
+`ByWord`（默认值）、`ByCharacter`、`BySentence`、`ByLine` 和 `ByParagraph` 一次显示一个单位，后三种要等单位完整后才显示：句子结束于后跟空格或换行的 `.`、`!`、`?` 或 `…`，或表意文字的句末标点（`。`、`！`、`？`），或行尾。`AtOnce` 不控制节奏，立即显示文本。`Fade` 为负数时关闭淡入，桌面的“减少动效”也会关闭它。
 
 ### 回复显示完毕后
 
@@ -90,6 +90,73 @@ opts.OnLink = func(url string) { openLink(url) }
 - `Resolve` 通过返回 `(dest, true)` 把提及（`@octocat`）和引用（`#123`）变成链接。
 - `CodeLink` 通过返回 `(dest, true)` 把行内代码片段（例如 `` `src/app.go:12` ``）变成链接。
 - `markdown.Slug(text)` 返回标题文本对应的 GitHub 标题锚点 slug。
+
+`LinkMenu` 根据链接的目标为每个链接提供它自己的[上下文菜单](context-menu.md)，例如为聊天回复中链接的文件提供 Copy Path 和 Reveal in Finder。它代替视图外 `Selectable` 容器的菜单，`EditItems` 把文本的 Copy 和 Select All 放回菜单中。指向 `#某个标题` 的链接、脚注引用，以及目标仍在流式传入的链接，保留它们外围的菜单：
+
+```go
+opts.LinkMenu = func(m *ui.Menu, url string) {
+	m.Item("Copy Path").OnClick(func() { copyPath(url) })
+	m.Item("Reveal in Finder").OnClick(func() { reveal(url) })
+	m.Separator()
+	m.EditItems()
+}
+```
+
+### 锚点
+
+没有设置 `OnLink` 时，指向 `#某个标题` 的链接把视图滚动到该 slug 的标题，脚注引用滚动到它的脚注。`Anchor` 让文档打开在某个标题处，就像文档阅读器打开 `guide.md#install`：它是一个函数（例如信号的 `Get`），返回带或不带 `#` 的 slug。文档首次显示时、另一个文档替换它时，以及 `Anchor` 变化时，视图把该标题滚动到外围滚动容器的顶部；仍在流式传入的标题会在出现时滚动到。`ViewElement.ScrollToAnchor` 随时滚动到某个锚点，并报告文档中是否有它：
+
+```go
+anchor := ui.NewSignal("#install")
+opts.Anchor = anchor.Get
+opts.OnLink = func(url string) {
+	if strings.HasPrefix(url, "#") {
+		anchor.Set(url)
+		return
+	}
+	openLink(url)
+}
+
+md := markdown.View(guide, &opts)
+// Later, from a table of contents:
+md.ScrollToAnchor("configuration")
+```
+
+`AnchorBlock` 为 `Anchor`、`ScrollToAnchor` 以及视图自己跟随的链接查找锚点所指的块。给定视图的文档（见[解析器](#解析器)）和去掉 `#` 的锚点，它返回块的索引，或返回 -1 表示查找该 slug 的标题。笔记应用可以像 Obsidian 的 `[[note#^block-id]]` 那样，跳到以 `^block-id` 结尾的段落：
+
+```go
+opts.AnchorBlock = func(d *parser.Document, name string) int {
+	if !strings.HasPrefix(name, "^") {
+		return -1 // a heading's slug
+	}
+	for i := 1; i < d.Len(); i++ {
+		if d.Block(i).Kind == parser.Paragraph && strings.HasSuffix(strings.TrimSpace(d.Lines(i)), " "+name) {
+			return i
+		}
+	}
+	return -1
+}
+```
+
+表格的行或单元格会把整个表格滚动到可见处。文档属于视图：只读取它，不要修改它。
+
+### 链接图标
+
+`LinkIcon` 根据链接的目标和周围文本的字号，在链接文本开头放一个图标：一个 `InlineObject`，即宽 `Width`、基线以上高 `Height`、基线以下深 `Depth` 的盒子，由 `Draw` 绘制。单击图标等同于单击链接，图标与链接的第一个词保持在同一行，复制时不产生任何内容。它返回 false 时链接没有图标，仍在流式传入的链接暂时也没有：
+
+```go
+opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
+	if !strings.HasPrefix(dest, "http") {
+		return markdown.InlineObject{}, false
+	}
+	return markdown.InlineObject{
+		Width: size * 1.2, Height: size * 0.86, Depth: size * 0.14,
+		Draw: func(p *ui.Painter, r ui.Rect) {
+			p.Icon(globe, ui.Rect{X: r.X, Y: r.Y, W: size, H: size}, linkColor)
+		},
+	}, true
+}
+```
 
 图像在 `LoadImage` 于后台 goroutine 上加载它之前显示它的描述；没有 `LoadImage` 时，视图不会从网络或磁盘加载任何东西。`markdown.FileImages(dir)` 加载相对于 `dir` 的 PNG、JPEG、GIF 和 SVG 文件。只包含图像的段落按图像的自然尺寸显示它们，最宽不超过视图的宽度：
 
@@ -140,11 +207,61 @@ opts.CodeBlock = func(b *markdown.CodeBlockView) {
 }
 ```
 
+`SourceLine` 是代码块在视图源文本中开始的行，从 1 开始：它的起始围栏，或缩进代码的第一行。围栏代码块中代码的第 k 行是源文本的第 `SourceLine()+k` 行，因此把代码块显示为其中 Markdown 的视图时，可以把那个视图的任务按它们在源文本中的行交给外层视图的 `OnTask`：
+
+```go
+opts.Code = map[string]func(*markdown.CodeBlockView){
+	"tasks": func(b *markdown.CodeBlockView) {
+		start := b.SourceLine()
+		markdown.View(b.Code, &markdown.Options{OnTask: func(line int, checked bool) {
+			opts.OnTask(start+line, checked)
+		}})
+	},
+}
+```
+
 ## 数学公式和 HTML
 
 位于 `$$…$$`、`\[…\]` 或 `\(…\)` 之间的数学公式以代码字体显示其 TeX（启用 `parser.ExtDollarMath` 时 `$…$` 也是，货币除外）。`Options.Math` 改为渲染独立显示的数学公式块，TeX 变化时在 `ui.Dynamic` 中重新运行。
 
 原始 HTML 块默认显示为文本，这样回复就无法隐藏内容。`Options.HTML` 改为渲染 HTML 块（例如 `<details>` 或 `<think>`）。在行内文本中，格式标签（`<b>`、`<i>`、`<u>`、`<s>`、`<code>`、`<kbd>`、`<mark>`、`<sub>`、`<sup>` 和 `<br>`）会自动生效。
+
+`InlineMath` 根据 TeX 和周围文本的字号，把文本中的数学公式变成段落中的一个 `InlineObject`，随单词一起换行。以文本或 Markdown 复制时，它是自己的源文本，例如 `$x_i$`。它返回 false 时，公式显示为 TeX。每当所在段落变化时都会询问它，流式传入时每一帧都会，因此要保留它生成的结果：
+
+```go
+opts.InlineMath = func(tex string, size float32) (markdown.InlineObject, bool) {
+	f, err := formula(tex, size) // laid out once, kept by TeX and size
+	if err != nil {
+		return markdown.InlineObject{}, false
+	}
+	return markdown.InlineObject{Width: f.W, Height: f.Ascent, Depth: f.Descent, Draw: f.Draw}, true
+}
+```
+
+## 自定义块
+
+视图对每个块先询问 `Block`，传入视图的文档和块的索引；它返回 true 时，由它生成的内容代替该块，它不处理的块照常显示。块变化时（例如流式传入时）会再次询问它，之前生成的内容随之移除：
+
+```go
+opts.Block = func(d *parser.Document, i int) bool {
+	b := d.Block(i)
+	if b.Kind != parser.Quote || !strings.HasPrefix(d.Lines(i), "Note:") {
+		return false
+	}
+	callout(d.Lines(i))
+	return true
+}
+```
+
+## 前置元数据
+
+文档开头的元数据（`---` 行之间的 YAML，或 `+++` 行之间的 TOML）由 `parser.ExtFrontmatter` 扩展读取，`Default` 不包含它：以分隔线开头的回复不是前置元数据。`EnableFrontmatter` 打开该扩展并保留其他扩展（没有设置任何扩展时使用 `Default`），并把元数据显示为一个可折叠的代码块，初始时折叠：
+
+```go
+opts.EnableFrontmatter()
+```
+
+只启用 `parser.ExtFrontmatter` 时，视图读取元数据并隐藏它，应用也不会链接可折叠块。`Block` 可以按应用的需要显示它，使用块的 `Info`（`yaml` 或 `toml`）和 `Lines`（围栏之间的元数据）。单独选中元数据时，它像代码一样按行复制。
 
 ## 样式
 
@@ -165,18 +282,9 @@ opts.Theme = &markdown.Theme{
 
 `Theme` 配置字体和行高（`Font`、`FontSize`、`LineHeight`、`CodeFont`、`CodeLineHeight`）、颜色（`Text`、`Muted`、`Link`、`Strong`、`Code`、`CodeBackground`、`Rule`、`Mark`、`Checkbox`）、字重（`StrongWeight`、`LinkWeight`）、代码字号（`CodeSize`、`InlineCodeSize`）、间距（`BlockSpacing`、`ItemSpacing`、`ListIndent`）、标题（`Headings`）、块引用和 GitHub 提示块（`QuoteBar`、`QuoteText`、`QuoteBarWidth`、`Alerts`）、代码块（`CodeBlockBackground`、`CodeBlockBorder`、`CodeBlockRadius`、`CodeBlockPadding`、`CodeColors` / `markdown.DefaultCodeColors()`）以及表格（`TableBorder`、`TableHeader`、`TableStripe`、`TableCellPadding`、`TableMaxColumn`）。以 em 为单位的长度随 `FontSize` 缩放。
 
-## MyGo 1.0 尚未提供
-
-以下 1.0 之前的功能在 MyGo 1.0 中尚未提供：
-
-- `LinkMenu`、`LinkIcon`、`Anchor`，以及 `AnchorBlock` 的标题滚动；
-- `InlineMath` 和自定义 `Block` 渲染钩子；
-- `EnableFrontmatter` 的可折叠界面（`parser.ExtFrontmatter` 会解析前置元数据，并在视图中隐藏该块）；
-- `CodeBlockView.SourceLine`，以及显现淡入的“减少动效”。
-
 ## 辅助功能
 
-列表和列表项为 `RoleList` 和 `RoleListItem`，表格为 `RoleTable`、`RoleRow`、`RoleColumnHeader` 和 `RoleCell`，任务复选框为带勾选状态的 `RoleCheckBox`（设置了 `OnTask` 时可获得焦点并可交互），图像由其替代文本命名（`RoleImage`），代码块是以其语言命名、带一个复制代码按钮的组。
+列表和列表项为 `RoleList` 和 `RoleListItem`，表格为 `RoleTable`、`RoleRow`、`RoleColumnHeader` 和 `RoleCell`，任务复选框为带勾选状态的 `RoleCheckBox`（设置了 `OnTask` 时可获得焦点并可交互），图像由其替代文本命名（`RoleImage`），代码块是以其语言命名、带一个复制代码按钮的组。前置元数据是名为 Front matter 的组，其标题是一个展开/折叠控件，打开时为展开状态。
 
 ## 解析器
 

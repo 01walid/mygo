@@ -119,6 +119,16 @@ ui.RichText(ui.Spans{
 
 带 `Link` 或 `OnClick` 的文本段默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它们的 `Style` 覆盖了这些设置（包括 `Style.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，与 `ui.Link` 相同，焦点环围绕链接文字所占的每一行，Enter 或 Space 打开它；辅助技术把每个链接读作文本中的链接，并可以聚焦或按下它。
 
+`LinkMenu` 为每个链接提供它自己的[上下文菜单](context-menu.md)，以链接所在文本段的索引构建，在右键单击链接或链接具有焦点时按菜单键打开。构建后为空的链接菜单，以及链接旁边的文本，保留文本外围的菜单，例如其 `Selectable` 容器的菜单：
+
+```go
+ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
+	path := spans[k].Link
+	m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
+	m.Item("Reveal in Finder").OnClick(func() { reveal(path) })
+})
+```
+
 文本段还接受只有一段文本才有的属性：
 
 - `WavyUnderline` 和 `DottedUnderline` 以波浪线（如拼写检查标记单词那样）或点线为它加下划线；`DecorationColor`、`DecorationThickness` 和 `UnderlineOffset` 设置下划线和删除线的颜色、粗细和位置，对应 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。

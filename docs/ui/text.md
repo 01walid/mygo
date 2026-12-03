@@ -200,6 +200,20 @@ underline on hover unless their `Style` overrides them (including
 and Enter or Space opens it; assistive technology reads each link as a
 link inside the text, and can focus or press it.
 
+`LinkMenu` gives each link a [context menu](context-menu.md) of its own,
+built with the index of its span, on a right-click on it or the menu key
+while it has the focus. A link whose menu the build leaves empty, and the
+text beside the links, keep the menu around the text, as its `Selectable`
+container's:
+
+```go
+ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
+	path := spans[k].Link
+	m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
+	m.Item("Reveal in Finder").OnClick(func() { reveal(path) })
+})
+```
+
 A span also takes what only a run of text has:
 
 - `WavyUnderline` and `DottedUnderline` underline it in a wave, as spell
