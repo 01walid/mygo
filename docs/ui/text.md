@@ -240,6 +240,52 @@ ui.RichText(ui.Spans{
 }).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
 ```
 
+## Elements in a sentence
+
+`Inline` puts elements in the lines of a `Text` or a `RichText`: a
+button, a key cap, a badge or a mention flows with the words and wraps
+with them, as CSS's `inline-block`. Each element takes the place of an
+object replacement character of the text (U+FFFC, written `"\uFFFC"`), in
+the order they are made, the groups of `Show` and `For` giving theirs in
+their place; those left follow the text's end:
+
+```go
+badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
+
+ui.Text("Press \uFFFC to save. Drafts: ").Inline(func() {
+	ui.Button("Save").OnClick(save)
+	ui.Textf("%d", drafts).Style(badge) // after the text's end
+})
+
+ui.RichText(ui.Spans{
+	{Text: "Assigned to "},
+	{Text: "\uFFFC"},
+	{Text: " by "},
+	{Text: "\uFFFC"},
+}).Inline(func() {
+	ui.Link(assignee.Name, assignee.URL).Style(badge)
+	ui.Link(author.Name, author.URL).Style(badge)
+})
+```
+
+Each element is as wide as it measures within the text's width, and
+stands on the line's baseline by its own first baseline (its text's, for
+a button or a badge), or by its bottom when it has none; its margins go
+around it, and it inherits the text's text properties as any element
+inside another does. The elements take clicks, hovering and tooltips as
+anywhere, and Tab reaches them after the text's links. One the text's
+lines cut, as `MaxLines` does, is hidden until it fits, and `Truncated`
+tells the cut. Assistive technology reads the text with each element's
+name in its place, and finds the controls among them inside the text's
+node. Selecting and copying the text copies the words each element shows
+in its place.
+
+In a `RichText`, a U+FFFC of a span with an `ObjectWidth` stays the
+app's own object, which `DrawObjects` draws; the elements take the
+others. Elements go inside a text only through `Inline`, which apps
+without it link none of: `Children` on a text panics. Words that wrap
+inside a link or a style of their own are spans, not elements.
+
 ## Fonts and shaping
 
 Text is laid out and drawn by the system's text engine (Core Text on
@@ -280,8 +326,3 @@ For custom drawing inside `Element.Draw`:
   for `Painter.Glyphs` (with `ui.Font` supporting `Family`, `Size`,
   `Weight`, `Italic`, `Features` for OpenType tags such as `"liga=0"`,
   `Lang`, `Thicken`, `Antialiased`, and `Metrics()`).
-
-## Not yet in 1.0
-
-- Inline child elements inside `Text`/`RichText` (a span's inline objects
-  are drawn with `DrawObjects`).

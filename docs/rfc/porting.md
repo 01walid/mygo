@@ -903,9 +903,9 @@ scrolling while a drag selects near a container's edges, and
 `ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
 `*text.Layout` `ShapeText` does (offsets in runes, its caret types named
 `TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
-wrapper counting UTF-16). Left: elements inline in a text (a `Span`'s
-object is drawn by `DrawObjects`); the selection shown under a drawn
-menu opened from it.
+wrapper counting UTF-16). Left: the selection shown under a drawn menu
+opened from it. Elements inline in a text came later ("Elements in a
+text").
 
 ## Motion, gestures, navigation and right to left
 
@@ -1418,6 +1418,51 @@ scroll containers show the new bars (about 6 KB, in place of
 style variable with it. `ScrollState`, snapping, dividers and Debug's
 outlines are linked only by apps that use them. examples/hello
 9,902,786, unchanged.
+
+## Elements in a text
+
+Ported, as `Element.Inline(fn)` (ui/inline.go): the elements made in a
+`Text` or a `RichText` stand in its lines as CSS's inline-blocks, each
+at an object replacement character of the text (U+FFFC) in the order
+made, groups giving theirs in their place, the rest after the text's
+end. The text measures each within its width, lays out the child's box
+as an inline object (`text.Span.ObjectWidth`, the runs the text already
+had split around it), standing on the baseline by the child's first
+baseline (`baselineOf`), and places the child where its object went;
+a child its lines cut (`MaxLines`) is hidden as a toolbar's overflow is
+(`nodeExt.over`), and shown again once it fits. They paint, take the
+pointer, the focus (in tree order, after the text's links) and
+tooltips as any element; assistive technology reads the text with each
+child's name in its place (`readText`), and the controls among them as
+nodes inside the text's, plain texts inside it reading only in it.
+Selecting a text holding elements clamps to its own runes
+(`ownRune`), and copying gives what each child shows in its place
+(`inliner.plain`). `RichText`'s own objects stay the app's
+(`DrawObjects`, `TextObjects`). Tests: ui/inline_test.go (layout and
+baselines, pixels of a badge, clicks, Tab, Space, the access tree,
+cutting and showing again, selection and copying alone and in a
+`Selectable` container, a RichText's own objects beside a child, right
+to left, and the work a hover and a child's change do).
+
+Changed from before 1.0, where a text's `Children` were text elements
+continuing its words, styled over them: elements in a text are boxes
+that do not break, of any kind, and go in with `Inline`; `Children` on
+a text panics, saying so. Words that wrap with a link, a click or a
+style of their own are `Span`s (`Link`, `OnClick`, `Style`, the
+padding and radius of a chip), which migrate-ui does not rewrite.
+
+Fixed on the way: a text of one line laid out at a width narrower than
+it was shaped at kept the wider layout, whose line a centered or
+right-to-left alignment had put away from its left, so it painted
+outside its box, as a centered `Text` in a column aligned at its start,
+or any `Text` in a right-to-left row (`atLeft`,
+`TestTextAlignedNarrowerThanShaped`).
+
+Sizes, release builds with `mygo_noinspector`: counter-native 8,958,658
+→ 8,959,106 bytes (+448: the nil checks of `engine.inline` in shaping,
+arranging and the access tree, `atLeft`, and `Context.add`'s panic for
+`Children` on a text). The layout is reached only through `Inline`,
+which sets `engine.inline`. examples/hello 9,902,786, unchanged.
 
 ## Phones, ui/mobile, ui/video and ui/shader
 
