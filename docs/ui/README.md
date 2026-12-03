@@ -140,7 +140,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Transforms](transforms.md): visual translation, scaling and rotation of
   any element, which the pointer follows.
 - [Custom widgets](custom-widgets.md): widgets of your own, from elements,
-  handlers, base styles and drawing.
+  handlers, base styles and drawing, or from the built-in widgets' bases
+  without a look.
 - [Windows with native UI](windows.md): window options, title bars drawn by
   the view, and vibrancy.
 - [Testing](testing.md): running a view without a window, as fast as a unit

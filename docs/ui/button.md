@@ -89,8 +89,9 @@ var pill = ui.Style{
 ui.Button("Follow").Style(pill).OnClick(follow)
 ```
 
-A button of your own design is a `ui.Box` that takes the focus and a
-click: see [custom widgets](custom-widgets.md).
+A button of your own design is a `ui.ButtonBase()`, a button without a
+look that takes the focus and a click, which you style and fill: see
+[custom widgets](custom-widgets.md#headless-bases).
 
 ## Accessibility
 

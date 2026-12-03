@@ -54,7 +54,16 @@ ui.Dialog(open, func(panel ui.Element) {
 
 If `panel`'s style includes `Enter` or `Exit`
 [transitions](transitions.md), the backdrop fades in and out with it.
-`DialogBase` is not yet in MyGo 1.0.
+`ui.DialogBase(open, fn)` is a dialog without a look: `fn` styles the
+backdrop and the panel, as a sheet sliding from the bottom:
+
+```go
+ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
+	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+	ui.Text("Share")
+})
+```
 
 ## Beyond the window
 

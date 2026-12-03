@@ -25,7 +25,8 @@ ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
 
 To run side effects when the switch changes, read the signal in a
 `ui.Effect`. For a choice that applies when a form is saved, use a
-[check box](checkbox.md).
+[check box](checkbox.md). For a switch of your own design, use
+`ui.SwitchBase(on)` (see [custom widgets](custom-widgets.md#headless-bases)).
 
 ## Accessibility
 

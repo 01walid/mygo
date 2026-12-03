@@ -32,9 +32,18 @@ tabs := ui.Tabs(tab, "General", "Appearance", "Advanced")
 tabs.Choice(2).Disabled(locked)
 ```
 
-For tabs of your own layout, build a row of focusable elements bound to
-a signal and `ui.NewSelector` (see [custom widgets](custom-widgets.md));
-`TabsBase` is not yet in MyGo 1.0.
+For tabs of your own design, `ui.TabsBase(selected)` gives tabs without a
+look: `List` is their row, in which `Tab()` makes each tab, with the keys
+and the roles of `Tabs`; the chosen tab is `Checked` for its style:
+
+```go
+tabs := ui.TabsBase(tab)
+tabs.List.Style(ui.Style{Direction: s.Horizontal, Gap: 2}).Children(func() {
+	for _, name := range []string{"Code", "Issues"} {
+		tabs.Tab().Label(name).Style(tabStyle).Children(func() { ui.Text(name) })
+	}
+})
+```
 
 ## Accessibility
 

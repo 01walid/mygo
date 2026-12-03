@@ -181,6 +181,28 @@ desktop's accessibility preferences, which the window tracks live:
 - `ReduceTransparency`: the user prefers opaque surfaces over translucent
   materials.
 - `HighContrast`: the user prefers higher contrast.
+- `Accent`: the system's accent color, unset where it has none.
+- `TextScale`: how much larger the user wants text, 1 by default (the
+  text size settings of Windows and GNOME).
+- `Pointer` and `AnyPointer`: how accurate the primary pointer and the
+  most accurate one are (`PointerFine`, `PointerCoarse`, `PointerNone`),
+  as CSS's `pointer` and `any-pointer`; `Hover()` and `AnyHover()` tell
+  whether they hover, as a mouse does and a finger does not.
+
+While the app sets no theme of its own, the window's theme follows them:
+the accent, stronger borders under `HighContrast`, and text `TextScale`
+times larger. A theme of your own follows them with
+`Theme.WithPreferences`, and takes an accent of your choice, with its
+hover and pressed shades and the text on it, with `Theme.WithAccent`:
+
+```go
+ui.Effect(func() {
+	c.SetTheme(brand.WithPreferences(c.Preferences()))
+})
+```
+
+A window not taking the keyboard draws the accent in
+`Theme.InactiveAccent` (see [Windows](windows.md#active-hidden-and-region)).
 
 ## Not yet in 1.0
 
@@ -188,7 +210,6 @@ Per-side and dashed borders, inset and multiple shadows, box background
 and border gradients or stripes (`Gradient`, `RadialGradient`,
 `ConicGradient`, `Stripes`), element `Blur`, `ClipInset`, gradient
 `Masks`, `Cache`, `Oklch` / `MixOklab` wide-gamut colors, per-subtree
-`ui.Themed`, theme helpers (`WithAccent`, `WithPreferences`, `Spacing`,
-`Space`, `Rem`, `ScrollbarStyle`, `Inverse`, `InactiveAccent`,
-`FocusRingWidth`, `FocusRingOffset`), and `Preferences.Accent` /
-`TextScale` / `Pointer` / `Hover` are not yet in 1.0.
+`ui.Themed`, and theme helpers (`Spacing`, `Space`, `Rem`,
+`ScrollbarStyle`, `Inverse`, `FocusRingWidth`, `FocusRingOffset`) are not
+yet in 1.0.

@@ -150,6 +150,42 @@ window's content on every platform, see the
 Note that `SetActiveAppearance(true)` uses a private AppKit API that may
 not be permitted in Mac App Store builds.
 
+## Active, hidden and region
+
+`c.WindowActive()` is a `ui.Reader[bool]` signal true while the window is
+the one taking the keyboard. Native UI draws an inactive window as the
+system does: the theme's accent, its hover and pressed shades, and the
+selection turn to `Theme.InactiveAccent`, gray, so a selected row of a
+window behind others shows gray. Read the signal for a look of your own:
+
+```go
+active := c.WindowActive()
+ui.Text("Inbox").Style(func() ui.Style {
+	if active.Get() {
+		return ui.Style{}
+	}
+	return ui.Style{TextColor: s.Palette.TextMuted}
+})
+```
+
+`c.WindowHidden()` is true while the window is out of sight: minimized,
+on another space or desktop, fully covered where the platform tells it,
+or not shown yet. A view can stop work no one sees, as a clock or a feed
+polling:
+
+```go
+hidden := c.WindowHidden()
+ui.Effect(func() {
+	if !hidden.Get() {
+		app.poll()
+	}
+})
+```
+
+`c.Region()` is the region of the user's formats (`i18n.Region`: its
+locale, first day of the week, hour cycle, measurement system), which
+follows the system's settings as they change.
+
 ## Flyouts that fit their content
 
 A flyout created with `FitContent: true` measures its native UI's
@@ -193,6 +229,3 @@ returns false, and cookie calls fail. Other platforms ignore the tag.
 ## Not yet in 1.0
 
 - Content zoom (`Context.SetZoom`, `Context.Zoom`) and `Context.Size`.
-- Active/inactive window appearance signal (`Context.WindowActive`,
-  `Theme.InactiveAccent`).
-- Hidden/occluded window signal (`Context.WindowHidden`).

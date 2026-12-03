@@ -64,9 +64,18 @@ ui.AccordionItem("Advanced", advanced, advancedSettings).Disabled(locked)
 ```
 
 `Accordion` returns its element, whose `Style` merges over its bordered
-box. For an accordion of your own design, build the headers and `ui.Show`
-panels directly (see [custom widgets](custom-widgets.md)); `AccordionBase`
-is not yet in MyGo 1.0.
+box. For an accordion of your own design, `ui.AccordionBase()` gives a
+column (`Root`) whose `Item(open)` makes each section's `Trigger` and
+`Panel` without a look, with the keys moving between triggers:
+
+```go
+acc := ui.AccordionBase()
+acc.Root.Children(func() {
+	sec := acc.Item(general)
+	sec.Trigger.Style(headerStyle).Children(func() { ui.Text("General") })
+	sec.Panel(func(panel ui.Element) { generalSettings() })
+})
+```
 
 ## Accessibility
 

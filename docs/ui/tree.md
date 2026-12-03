@@ -70,9 +70,16 @@ The tree is one stop of Tab. While focused:
 - **Enter** activates the chosen item (`OnActivate`).
 - Typing letters jumps to the matching item when `RowLabel` is set.
 
+## Headless
+
+`ui.TreeBase` takes the same arguments as `Tree` and has its keys, choice
+and roles, without the look, the indentation or the arrow: `row` makes
+the whole row, from the `TreeRow`'s `Depth`, `HasChildren`, `Expanded`
+and `Toggle`.
+
 ## Not yet in MyGo 1.0
 
-`ui.TreeBase` (a headless tree with custom row prefixes), `ui.OutlineTable`
+`ui.OutlineTable`
 (a tree in table columns), recursive Option/Alt-click and Shift+arrow
 expansion, and right-to-left arrow reversal are not yet in MyGo 1.0.
 

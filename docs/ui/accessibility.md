@@ -47,19 +47,27 @@ ui.Box().Style(ui.Style{Width: 36, Height: 20}).
 
 Available roles in `package ui`:
 
-- **Controls:** `RoleButton`, `RoleLink`, `RoleCheckBox`, `RoleSwitch`,
-  `RoleRadio`, `RoleRadioGroup`, `RoleSlider`, `RoleStepper`,
-  `RoleProgress`, `RoleMeter`, `RoleTextField`, `RoleDisclosure`,
-  `RolePopUpButton`, `RoleComboBox`, `RoleMenuButton`.
-- **Structure and navigation:** `RoleGroup`, `RoleText`, `RoleImage`,
-  `RoleScroll`, `RoleSeparator`, `RoleSplitter`, `RoleToolbar`,
-  `RoleNavigation`, `RoleTabList`, `RoleTab`, `RoleTabPanel`,
-  `RoleStatus`.
-- **Collections:** `RoleList`, `RoleListItem`, `RoleTable`, `RoleRow`,
-  `RoleCell`, `RoleColumnHeader`, `RoleTree`, `RoleTreeItem`, `RoleGrid`.
+- **Controls:** `RoleButton`, `RoleToggleButton`, `RoleLink`,
+  `RoleCheckBox`, `RoleSwitch`, `RoleRadio`, `RoleRadioGroup`,
+  `RoleSlider`, `RoleStepper`, `RoleProgress`, `RoleMeter`,
+  `RoleTextField`, `RoleDisclosure`, `RolePopUpButton`, `RoleComboBox`,
+  `RoleMenuButton`, `RoleColorWell`.
+- **Structure and navigation:** `RoleGroup`, `RoleText`, `RoleHeading`,
+  `RoleImage`, `RoleScroll`, `RoleSeparator`, `RoleSplitter`,
+  `RoleToolbar`, `RoleNavigation`, `RoleTabList`, `RoleTab`,
+  `RoleTabPanel`, `RoleStatus`, `RoleLog`, `RoleTimer`, `RoleAlert`,
+  `RoleArticle`.
+- **Landmarks:** `RoleRegion` (named with `Label`), `RoleMain`,
+  `RoleBanner`, `RoleContentInfo`, `RoleComplementary`, `RoleSearch`,
+  `RoleForm`, which screen readers list to move between.
+- **Collections:** `RoleList`, `RoleListItem`, `RoleListBox`,
+  `RoleOption`, `RoleTable`, `RoleRow`, `RoleCell`, `RoleColumnHeader`,
+  `RoleRowHeader`, `RoleTree`, `RoleTreeItem`, `RoleTreeGrid`, `RoleGrid`.
+  A list box's options are selectable, `Checked` (or `AccessSelected`)
+  saying which is selected.
 - **Overlays and menus:** `RoleDialog`, `RoleAlertDialog`, `RolePopup`,
-  `RoleTooltip`, `RoleMenu`, `RoleMenuItem`, `RoleMenuItemCheckBox`,
-  `RoleMenuItemRadio`.
+  `RoleTooltip`, `RoleMenu`, `RoleMenuBar`, `RoleMenuItem`,
+  `RoleMenuItemCheckBox`, `RoleMenuItemRadio`.
 - **Document edits:** `RoleDeletion`, `RoleInsertion`, for content removed
   from or added to a document, as a diff's lines or an old price struck
   out:
@@ -70,6 +78,12 @@ ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
 	ui.Text("$30").Role(ui.RoleInsertion)
 })
 ```
+
+The children of buttons, check boxes, switches, radios, sliders, tabs,
+images, menu items and the like are presentational, as in ARIA: such an
+element reads as one, named by the texts inside it when it has no
+`Label`, so that a button showing an icon and "Save" reads as the button
+"Save", not as a button and a text.
 
 ## States and visibility
 
@@ -85,6 +99,44 @@ Elements report their interactive states automatically:
   input and assistive technology while keeping their state in memory.
 - Modal overlays (`ui.Dialog` and `ui.AlertDialog`) hide everything behind
   them from assistive technology while open.
+- `AccessHidden(v)` leaves an element and those inside it out of the tree
+  while they still show, as HTML's `aria-hidden`: a page sliding out, the
+  cards behind the front one of a stack.
+- `IgnoreInput(v)` lets the pointer and the keyboard pass an element and
+  those inside it, which still show and read: a row's delete button shown
+  only while the row is hovered. With `AccessHidden` too, they are inert.
+- `AccessDisabled(v)` tells assistive technology that an element and those
+  inside it are unavailable, as HTML's `aria-disabled`, while they keep the
+  focus and the pointer: a submit button while the form is not valid,
+  whose `Tooltip` says why.
+- `AccessSelected(v)` says an option, a tab or a cell is selected without
+  showing it as `Checked`; on an option it replaces `Checked`.
+- `PositionInSet(pos, size)` gives an element's place among all of its
+  set, for a list that makes only the items in view ("12 of 50").
+- `Controls(target)` names the element an element controls, as a
+  disclosure button's region; screen readers offer to move there.
+- `Lang(tag)` sets the language of the texts inside an element, a BCP 47
+  tag, in which the text stack draws them, as the Han characters of
+  Japanese apart from Chinese.
+
+```go
+ui.Button("Delete").OnClick(remove).IgnoreInput(func() bool { return !hovered.Get() })
+ui.Column().AccessHidden(leaving).Children(oldPage)
+ui.Text("直").Lang("ja")
+```
+
+## Announcements
+
+`Context.Announce` asks screen readers to read a text out once, after what
+they are reading: news the focus does not bring, as a task done. Toasts
+announce their title and description so.
+
+```go
+ui.Button("Export").OnClick(func() {
+	app.export()
+	c.Announce("Exported 12 photos")
+})
+```
 
 ## Custom descriptions
 
@@ -121,20 +173,18 @@ for _, n := range tree.Nodes {
 ```
 
 `Tester.Find`, `Click`, `Focus` and `Checked` also match elements by their
-text or `Label`.
+text or `Label`. `Tester.UseScreenReader` has the window read as by a
+screen reader, after which `Tester.Announcements` returns what the view
+announced.
 
 ## Not yet in 1.0
 
 These accessibility APIs from pre-1.0 are not yet in 1.0: `LabelledBy`,
 `DescribedBy`, `Description`, `Error`, `Invalid`, `ErrorMessage`,
-`Expanded`, `Value`, `Range`, `Step`, `Level`, `PositionInSet`,
-`ActiveDescendant`, `Busy`, `Current`, `AutoComplete`, `RoleDescription`,
-`Controls`, `HasPopup`, `Sort`, `Orientation`, `KeyShortcuts`,
-`Multiselectable`, `ReadOnly`, `Multiline`, `RowCount`, `ColumnCount`,
-`RowIndex`, `ColumnIndex`, `AccessSelected`, `AccessDisabled`,
-`AccessHidden`, `IgnoreInput`, `Context.Announce`, live-region
-announcements (`RoleLog`, `RoleAlert`, `RoleStatus`), and the additional
-ARIA roles (`RoleNone`, `RoleHeading`, `RoleRegion`, `RoleForm`,
-`RoleSearch`, `RoleArticle`, `RoleTimer`, `RoleMain`, `RoleBanner`,
-`RoleContentInfo`, `RoleComplementary`, `RoleRowHeader`, `RoleTreeGrid`,
-`RoleListBox`, `RoleOption`).
+`Expanded`, `Value`, `Range`, `Step`, `Level`, `ActiveDescendant`,
+`Busy`, `Current`, `AutoComplete`, `RoleDescription`, `HasPopup`,
+`Sort`, `Orientation`, `KeyShortcuts`, `Multiselectable`, `ReadOnly`,
+`Multiline`, `RowCount`, `ColumnCount`, `RowIndex`, `ColumnIndex`,
+live regions that read out what changes in them (`RoleLog`, `RoleAlert`
+and `RoleStatus` are roles alone; announce with `Context.Announce`), and
+`RoleNone`.

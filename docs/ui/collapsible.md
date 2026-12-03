@@ -19,9 +19,14 @@ ui.Collapsible("Advanced", advanced, func() {
 ```
 
 For several sections stacked in a bordered box, use an
-[accordion](accordion.md). For a disclosure of your own layout, pair a
-focusable trigger with `ui.Show` (see [custom widgets](custom-widgets.md));
-`CollapsibleBase` is not yet in MyGo 1.0.
+[accordion](accordion.md). For a disclosure of your own design,
+`ui.CollapsibleBase(open)` gives a `Trigger` and a `Panel` without a look:
+
+```go
+co := ui.CollapsibleBase(open)
+co.Trigger.Label("Details").Style(triggerStyle).Children(func() { ui.Text("Details") })
+co.Panel(func(panel ui.Element) { ui.Text("…") })
+```
 
 ## Accessibility
 

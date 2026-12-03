@@ -133,6 +133,26 @@ technology from the current element tree, with each node's role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.) and
 bounds. Reading it does not run a frame.
 
+`tt.UseScreenReader()` has the window read as by a screen reader, after
+which `tt.Announcements()` returns the texts the view announced since it
+was last called, from `c.Announce` and toasts:
+
+```go
+tt.UseScreenReader()
+tt.Click("Export")
+if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"}) {
+	t.Errorf("announced %q", got)
+}
+```
+
+## The window and the system
+
+`tt.SetWindowActive(false)` draws the window as one behind others,
+`tt.SetWindowHidden(true)` hides it, `tt.SetRegion(r)` changes the
+user's formats, and `tt.SetPreferences(p)` the desktop's settings, each
+as the system would, for the signals of `c.WindowActive()`,
+`c.WindowHidden()`, `c.Region()` and `c.Preferences()`.
+
 ## Testing the built app
 
 A tester runs a view inside `go test`. To test the app as built, with its
@@ -145,7 +165,6 @@ their `Element.Key`, acts on them, and drives the app over its socket.
 
 - `NewTesterWith` / `TesterOptions` (configure settings on the tester
   with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
-- `AccessByRole`, `AccessAll`, `AccessInfo`, and live-region helpers
-  (`UseScreenReader`, `Announcements`, `Alerts`).
-- `SetZoom`, `SetDirection`, `SetWindowActive`, `SetWindowHidden`,
-  `UsePointer`, `FailOpenURL`, `FailClipboard`, and `WebViewAt`.
+- `AccessByRole`, `AccessAll`, `AccessInfo`, and `Alerts`.
+- `SetZoom`, `SetDirection`, `UsePointer`, `FailOpenURL`,
+  `FailClipboard`, and `WebViewAt`.

@@ -26,6 +26,16 @@ popups, sorting, busy, orientation, key shortcuts, autocomplete.
 They compile and vet on darwin, linux and windows; none of them was run
 in a desktop session yet.
 
+Back since, with accessibility, menus and the bases: TestContentWindowAccessibility
+and TestContentWindowObserved (assistive technology's actions),
+TestContentWindowIgnoreInput, TestContentWindowAccessHidden,
+TestContentWindowVibrancy, TestWindowHiddenBuildsAsItHides,
+TestWindowActive (with native UI drawn active or not), TestTextLanguage
+(the overrides, `Lang`), TestAccessDisabled, TestAccessListBox
+(`SelectBase`, `PositionInSet`, `AccessSelected`), TestAutomationCLI (a
+button's children presentational), and TestAccessControlsPopupSortSelected's
+`Controls`.
+
 Skipped, with what they need:
 
 - TestContentWindowTextSelection: a selection shared by the texts of a
@@ -34,22 +44,12 @@ Skipped, with what they need:
   TestContentWindowDrawnEditMenu: the Edit menu's commands in `TextInput`
   and `TextArea` (`SurfaceCommand` reaches `TextClient`s alone), and text
   inputs' own context menus.
-- TestContentWindowAccessibility (after pressing) and
-  TestContentWindowObserved (after the resize): assistive technology's
-  actions beyond press and focus (setting a value, inserting text,
-  incrementing).
-- TestContentWindowIgnoreInput: `Element.IgnoreInput`.
-- TestContentWindowAccessHidden: `Element.AccessHidden`.
 - TestContentWindowComposingBackspace, TestContentWindowTextKeys:
   `OnTextKey`, keys of a text input heard or taken before it edits.
   (TestContentWindowComposingReturn is back with a `TextInput`'s
   `OnSubmit` in place of a text area's `OnTextKey`.)
-- TestContentWindowVibrancy: `Context.Vibrancy`.
 - TestReorderByDragging: lists reordering by dragging.
 - TestDraggableByDragging: `Draggable`.
-- TestWindowHiddenBuildsAsItHides: `Context.WindowHidden`. TestWindowActive
-  is back without native UI drawn active or not (`Context.WindowActive`).
-- TestTextLanguage (the overrides): an element's `Lang`.
 - TestContentWindowInspector: the inspector of native UI.
 - TestContentWindowTextBufferInputMethod: `ui.TextBuffer` and
   `TextAreaBuffer`.
@@ -58,21 +58,15 @@ Skipped, with what they need:
 - TestContentWindowTransitionBlur: `Blur` in an `Enter` style.
 - TestContentWindowWebViewRoundedScaled (the scaled half): web views in a
   scaled panel.
-- TestAccessDisabled (darwin, linux): `AccessDisabled`.
-- TestAccessListBox: `SelectBase` and the list box roles.
 - TestAccessDescribedByErrorMessageSearch,
   TestAccessDescribedByErrorOrientationSearch (after the search field,
   orientation, deletion and insertion): `DescribedBy`, `Invalid`,
   `ErrorMessage`, an element naming others to assistive technology.
 - TestAccessPasswordWrite: password fields.
-- TestAutomationCLI: a button's children presentational to assistive
-  technology; 1.0's buttons show their label as a text inside them too,
-  which numbers the snapshot's refs otherwise.
 
 Left out of tests that are back: Combobox telling what its suggestions
 complete (TestAccessAutoComplete's City), a List shown as a grid
-(TestAccessGrid on Linux), an element naming the region it controls
-(TestAccessControlsPopupSortSelected's Controls), keys of elements outside
+(TestAccessGrid on Linux), keys of elements outside
 collections (TestAutomation and TestAutomationOutOfSight press by ID; a
 `For`'s keys sit on a group the access tree leaves out), and an element's
 own Cmd+C enabling Copy on macOS (TestContentWindowEditMenuEnabled). Rows
@@ -84,17 +78,15 @@ content.
 Back: TestClipboardOwnershipAndWindowClosure, TestNewMenuIconSVG (with
 `ui.SVG.Image` back), TestNowPlayingRaise, TestContentLocale (without the
 region), TestContentFollowsPreferences (less motion alone),
-TestContentMenuRoles (the page roles alone).
+TestContentMenuRoles (the page roles alone); since, with accessibility,
+menus and the bases: TestContentFollowsPreferences (all of it),
+TestContentDuplicateKeyTellsWhere, TestContentLocale (the region),
+TestContentMenuIcon and TestMenuIconSVGInADrawnMenu.
 
 Skipped, with what they need:
 
 - TestContentInspector: the inspector of native UI.
-- TestContentFollowsPreferences (the rest): `Context.Preferences` (the
-  accent, the scale of text, the pointer and hover).
 - TestContentMenuRoles (the edit roles): the Edit menu's commands in
   `TextInput`.
-- TestContentDuplicateKeyTellsWhere: keys of elements (`Context.Key`).
 - TestContentMenuRightToLeft, TestContentDirection: right to left layout.
-- TestContentLocale (the region): `Context.Region`.
-- TestContentMenuIcon, TestMenuIconSVGInADrawnMenu: menu items' `Icon`
-  and `IconColor`.
+

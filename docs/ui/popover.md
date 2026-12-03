@@ -51,7 +51,10 @@ ui.Popover(anchor, open, func(panel ui.Element) {
 }, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 8})
 ```
 
-`PopoverBase` is not yet in MyGo 1.0.
+`ui.PopoverBase` takes the same arguments and gives a panel without a
+look, for a popover of your own design; `ui.AttachTo` places a panel by
+an element without opening or closing it (see
+[overlays](overlays.md#attached-to-an-element)).
 
 For a menu of items, use a [menu button](menu-button.md) or
 [`PopoverMenuButton`](menu-button.md#drawn-in-the-window); for a tip, a

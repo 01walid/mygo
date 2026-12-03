@@ -50,8 +50,9 @@ ui.Column().Style(ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}).
 
 `Disabled` takes a bool, or a signal, memo or function giving one, which
 it follows. `Style` merges over the check box's own row style. For a check
-box of your own design, build on `ui.Box` with `Checked` and `OnClick`:
-see [custom widgets](custom-widgets.md).
+box of your own design, use `ui.CheckboxBase(checked)`, or
+`ui.CheckboxStateBase(state)` for one that can be mixed: see
+[custom widgets](custom-widgets.md#headless-bases).
 
 ## Accessibility
 

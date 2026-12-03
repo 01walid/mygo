@@ -76,8 +76,29 @@ Down and typing move among items; Right and Left open and close submenus;
 Enter and Space choose; Escape, Tab and outside presses close the menu
 and return focus to the button.
 
-`PopoverMenuButtonOptions`, `MenuBase` and `SplitButton` are not yet in
-MyGo 1.0.
+Pressing the button, moving to an item and releasing chooses the item in
+one gesture, as the system's menu buttons do.
+
+### Headless
+
+`ui.MenuBase(open)` is a menu button without a look: its `Trigger` opens
+the menu that `Popup` makes, with `Item`, `CheckItem`, `RadioItem` and
+`Separator`, each styled and filled by the app. The item with the focus is
+the highlighted one, for its `Focused` style:
+
+```go
+m := ui.MenuBase(open)
+m.Trigger.Label("More").Children(func() { ui.Icon(dots) })
+m.Popup(func(panel ui.Element) {
+	panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+	m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
+	m.Separator().Style(ui.Style{Height: 1, Background: s.Palette.Border})
+	m.CheckItem(wrap).Style(itemStyle).Children(func() { ui.Text("Wrap Lines") })
+})
+```
+
+`PopoverMenuButtonOptions`, `SplitButton`, and submenus in `MenuBase`
+are not yet in MyGo 1.0.
 
 ## Testing
 

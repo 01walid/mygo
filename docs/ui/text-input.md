@@ -110,6 +110,10 @@ ui.TextInput(email).
 	Autofill(ui.AutofillEmail)
 ```
 
+`ui.TextInputBase(value)` and `ui.TextAreaBase(value)` edit as
+`TextInput` and `TextArea` do in an element without a look, which you
+style.
+
 ## Accessibility
 
 Assistive technology sees a text field named by its `Label` (or its

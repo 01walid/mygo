@@ -40,9 +40,10 @@ seg := ui.Segmented(mode, "Local", "Cloud", "Offline").Label("Mode")
 seg.Choice(2).Disabled(func() bool { return !offlineReady.Get() })
 ```
 
-For segments with icons or a look of your own, build them from a `ui.Row`
-using `ui.NewSelector` and `Checked`: see
-[custom widgets](custom-widgets.md).
+For segments with icons or a look of your own, `ui.SegmentedBase(selected)`
+gives a `Group` row in which `Segment()` makes each segment without a
+look, with the keys and roles of `Segmented`; the chosen one is `Checked`:
+see [custom widgets](custom-widgets.md#headless-bases).
 
 ## Accessibility
 

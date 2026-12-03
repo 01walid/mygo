@@ -60,10 +60,29 @@ c.CloseToast(id)
 | `Action`, `OnAction` | An optional button that closes the toast and runs `OnAction`. |
 | `OnClose` | Runs when the toast closes (timeout, action, Escape or `CloseToast`). |
 
-`c.CloseToast("")` closes every toast. Custom toast viewports
-(`ToastViewportBase` and `ToastBase`) are not yet in MyGo 1.0.
+`c.CloseToast("")` closes every toast.
+
+## Custom toasts
+
+`ui.ToastViewportBase` shows the toasts of `c.AddToast` with a look of
+your own: `viewport` styles and places the column holding them, and
+`toast` fills each one, from its fields and with its `ActionButton`,
+`CloseButton` and `Dismiss`. Call it in the view, before toasts show:
+
+```go
+ui.ToastViewportBase(func(v ui.Element) {
+	v.Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12, Gap: 8})
+}, func(t ui.ToastParts) {
+	t.Root.Style(ui.Style{Padding: s.Pad(10), Radius: 10, Background: s.Palette.Surface})
+	ui.Text(t.Title)
+	if t.Action != "" {
+		t.ActionButton().Children(func() { ui.Text(t.Action) })
+	}
+})
+```
 
 ## Accessibility
 
 Assistive technology sees each toast as a status (`RoleStatus`) named by
-its title, holding its action button if present.
+its title, holding its action button if present, and screen readers read
+its title and description out as it shows.

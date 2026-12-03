@@ -37,8 +37,10 @@ For exact numbers, use a [number input](number-input.md) or a
 
 A slider defaults to 20 DIPs tall and at least 80 DIPs wide; `Style` merges
 over that look (`Width`, `Grow`), and `Disabled` takes a bool, signal, memo
-or function giving one. For a slider of your own design, build on `ui.Box`
-with `OnPointer`, `OnKey` and `Draw`: see [custom widgets](custom-widgets.md).
+or function giving one. For a slider of your own design,
+`ui.SliderBase(value, lo, hi)` has the pointer, the keys and the
+slider's role, and draws nothing: draw it from `value` (see
+[custom widgets](custom-widgets.md#headless-bases)).
 
 ## Accessibility
 

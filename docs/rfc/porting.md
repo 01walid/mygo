@@ -523,6 +523,51 @@ once NewWindow returned (#1053). Tester: `SetTitleBar`, `WindowDrags`,
 `native-module`'s app (without the motion module's GPU texture, which
 `Image` does not show yet).
 
+Ported since, accessibility, menus and the bases without a look. Engine
+additions: `Element.IgnoreInput` (the pointer and the keys pass a
+subtree), `AccessHidden` and `AccessDisabled` (inherited down the access
+tree), `Lang` (the text stack's language and the tree's), `Controls`,
+`AccessSelected` and `PositionInSet`; the children of leaf roles
+(buttons, check boxes, sliders, tabs, menu items…) presentational and
+naming them, as ARIA; keys given twice under one parent logged with
+where the second was given; `RoleListBox` and `RoleOption` (a list and
+its selectable items to the platforms); `Context.Announce` and toasts
+read out (`AccessTree.Announcements`, `Tester.UseScreenReader`,
+`Tester.Announcements`). `Context.WindowActive`, `WindowHidden` and
+`Region` are signals (`Tester.SetWindowActive`, `SetWindowHidden`,
+`SetRegion`), a window not active drawing its accent in
+`Theme.InactiveAccent`; `Preferences` has `Accent`, `TextScale`,
+`Pointer`, `AnyPointer`, `NoHover` and `NoAnyHover`, which the default
+themes follow (`Theme.WithAccent`, `Theme.WithPreferences`). Menus:
+items' `Icon` (`MenuIcon`, an interface `*mygo.MenuIcon` meets, drawn
+menus decoding it once per icon only when an app sets one), `IconColor`,
+`Content` (`MenuItemContent.Highlighted`, a signal), `ID` (the highlight
+kept as the menu is built anew), `OnHighlight`, `Menu.EditItems` (a
+`TextClient`'s or `TextInputClient`'s `Command`), choosing by press,
+drag and release (`engine.menuRelease`, on the pointer's release after
+the press that opened the menu) and the pointer's aim toward an open
+submenu (a triangle and a grace of 300 ms). The bases: `ButtonBase`,
+`CheckboxBase`, `CheckboxStateBase` (`CheckState`), `SwitchBase`,
+`SliderBase`, `TextInputBase`, `TextAreaBase`, `TabsBase`,
+`SegmentedBase`, `CollapsibleBase`, `AccordionBase`, `TreeBase`,
+`MenuBase`, `ContextMenuBase`, `SelectBase[T]`, `PopoverBase`,
+`DialogBase`, `TooltipBase`, `ToastViewportBase`, and `AttachTo`; the
+built-in widgets are those bases with the theme's look (`Select` is
+`SelectBase`'s popup, a list box whose options take the focus, no longer
+a drawn menu).
+
+API changes from the old: a base of several parts returns them in a
+`…Parts` struct (`MenuParts.Trigger`, `SelectParts.Popup`, `TabsParts.List`)
+in place of the old option structs and render callbacks; menu and select
+items run `OnClick` as they are chosen (the old `Chosen`/`Clicked`
+callbacks), and the highlighted item is the one with the focus, for the
+`Focused` style (the old `Highlighted` state of an item's look);
+`WindowActive`, `WindowHidden` and `Region` return signals in place of
+values read in each frame; `MenuItem.Icon` takes a `MenuIcon` interface,
+so that package ui does not import package mygo; `AttachTo` returns
+nothing and lasts as long as its component, its old anchors
+(`AttachEdgeMargin`, `AttachedAnchors`, `AttachedOrigin`) not yet back.
+
 Left of it: `Draggable` (an element moved by the pointer, with snapping
 and springs), which needs transforms and motion; web views in a transformed
 or scaled panel (the page laid out at its size and shown scaled); the
@@ -767,15 +812,16 @@ To port, in waves:
    descriptions, errors: `DecimalInput` shows its fault by color alone),
    the input method client (`text_input_client.go`).
    **Overlays, what is left**:
-   autocomplete; the headless bases (`PopoverBase`, `DialogBase`,
-   `SelectBase[T]`, `ComboboxBase`, `TooltipBase`, `ToastViewportBase`)
-   and `AttachTo`'s anchors as public API; menus' item `Content`, `Icon`,
-   `ID`, `Highlighted`, `EditItems` and text inputs' own context menus,
-   choosing by press, drag and release, and the pointer's aim toward a
-   submenu; enter and exit motion of the built-in overlays by default
-   (they animate when the app gives the panel a `Transition`, `Enter`
-   and `Exit`, but tooltips' and drawn menus' panels take no style);
-   toasts read out by screen readers.
+   autocomplete; `ComboboxBase` (options highlighted while the field
+   keeps the focus); submenus in `MenuBase`; `AttachTo`'s
+   `AttachEdgeMargin`, `AttachedAnchors` and `AttachedOrigin`; text
+   inputs' own context menus (`EditItems` acts on a client's `Command`,
+   which the built-in inputs do not have yet); enter and exit motion of
+   the built-in overlays by default (they animate when the app gives the
+   panel a `Transition`, `Enter` and `Exit`, but tooltips' and drawn
+   menus' panels take no style); live regions reading out what changes
+   in a `RoleLog`, `RoleAlert` or `RoleStatus` (announce with
+   `Context.Announce`).
 2. **Motion, what is left**: values the view or a `Draw` reads as they
    animate (the old `AnimateTo`, `Spring`, `Jump`, `Velocity`, `Loop`,
    `Keyframes`, `Timeline`), gestures (`Draggable`, `DragEnded`,
@@ -795,9 +841,8 @@ To port, in waves:
    screen readers as it shows, the history buttons' menu of pages, a
    toolbar's overflow menu (it waits for menus), a sidebar's item
    chosen as assistive technology focuses it, collapsibles opening and
-   closing with motion, a stepper repeating while held, the bases
-   without a look (`TabsBase`, `SegmentedBase`, `CollapsibleBase`,
-   `AccordionBase`), and right to left. **Drawing**: gradients of
+   closing with motion, a stepper repeating while held, and right to
+   left. **Drawing**: gradients of
    elements (paths have linear and conic ones; `Painter.FillGradient`
    draws neither stops nor Oklab yet), clip paths, per-corner radii,
    shadows; materials are in (above).

@@ -36,6 +36,27 @@ few options shown at once, a [segmented control](segmented.md).
 `Style` merges over the select's own button style, and `Disabled` takes a
 bool, signal, memo or function giving one.
 
+## Headless
+
+`ui.SelectBase(selected)` is a select without a look, of any comparable
+type: its `Trigger` opens the options that `Popup` makes with
+`Item(value)`, each styled and filled by the app. The option with the
+focus is the highlighted one (`Focused` style), the chosen one `Checked`:
+
+```go
+sel := ui.SelectBase(size)
+sel.Trigger.Label("Size").Style(triggerStyle).Children(func() { ui.Text(size) })
+sel.Popup(func(panel ui.Element) {
+	panel.Style(panelStyle)
+	for _, v := range []string{"S", "M", "L"} {
+		sel.Item(v).Label(v).Style(optionStyle).Children(func() { ui.Text(v) })
+	}
+})
+```
+
+Pressing the select, moving to an option and releasing chooses it, as the
+system's pop-up buttons do.
+
 ## Accessibility
 
 Assistive technology sees a pop-up button (`ui.RolePopUpButton`) whose
