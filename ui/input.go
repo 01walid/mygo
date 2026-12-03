@@ -134,6 +134,9 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	x, y := ox+n.x, oy+n.y
 	if n.kind != kindGroup {
 		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		if st := e.style(id); st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
+			return 0 // what the clip hides takes no clicks
+		}
 	}
 	if n.kind == kindGroup {
 		x, y = ox, oy

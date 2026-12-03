@@ -119,7 +119,59 @@ func fmtShadow(s style.Shadow) string {
 	if s.Color.IsSet() {
 		parts = append(parts, "Color: "+fmtColor(s.Color))
 	}
+	if s.Inset {
+		parts = append(parts, "Inset: true")
+	}
 	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
+}
+
+func fmtShadows(s *style.Shadows) string {
+	parts := make([]string, len(*s))
+	for i, sh := range *s {
+		parts[i] = strings.TrimPrefix(fmtShadow(sh), valuePkg+"Shadow")
+	}
+	return "&" + valuePkg + "Shadows{" + strings.Join(parts, ", ") + "}"
+}
+
+func fmtCorners(c style.Corners) string {
+	r := c.Radii()
+	if r[0] == r[1] && r[1] == r[2] && r[2] == r[3] {
+		return valuePkg + "Round(" + fmtNum(r[0]) + ")"
+	}
+	return valuePkg + "Round(" + fmtNum(r[0]) + ", " + fmtNum(r[1]) + ", " + fmtNum(r[2]) + ", " + fmtNum(r[3]) + ")"
+}
+
+func fmtInset(i style.Inset) string {
+	var parts []string
+	add := func(name string, v float32) {
+		if v != 0 {
+			parts = append(parts, name+": "+fmtNum(v))
+		}
+	}
+	add("Top", i.Top)
+	add("Right", i.Right)
+	add("Bottom", i.Bottom)
+	add("Left", i.Left)
+	if i.Percent {
+		parts = append(parts, "Percent: true")
+	}
+	add("Radius", i.Radius)
+	return valuePkg + "Inset{" + strings.Join(parts, ", ") + "}"
+}
+
+// fmtGradient names the type of a gradient: its value is the app's.
+func fmtGradient(g Gradient) string {
+	switch g.(type) {
+	case *LinearGradient:
+		return "&ui.LinearGradient{…}"
+	case *RadialGradient:
+		return "&ui.RadialGradient{…}"
+	case *ConicGradient:
+		return "&ui.ConicGradient{…}"
+	case *Stripes:
+		return "&ui.Stripes{…}"
+	}
+	return "nil"
 }
 
 func fmtPose(p style.Pose) string {

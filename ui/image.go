@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"bytes"
 	"encoding/binary"
 	"hash/maphash"
 	"image"
@@ -25,24 +24,42 @@ type Bitmap struct {
 	w, h      int
 	pixelated bool
 	// views are the Images showing it, which Update paints again;
-	// videoPix are the pixels a frame of video was converted into.
+	// videoPix are the pixels a frame of video was converted into, and
+	// chroma the chroma of an I420 frame, interleaved as NV12's
+	// (UpdateYUV).
 	views    []Element
 	videoPix []byte
+	chroma   []byte
+	// remake makes the pixels again after ReleasePixels: it decodes again
+	// the data DecodeBitmap decoded, or converts again the image a bitmap
+	// NewBitmap made was made of, once ReleasePixels took it (source). It
+	// is nil for canvases' bitmaps and ones Update changed, which keep
+	// their pixels. A function, so that apps that decode no bitmap do not
+	// link decoding.
+	remake func() (*scene.Image, error)
+	// source returns the image NewBitmap converted while the app keeps
+	// it, and nil once it no longer does: a weak reference, which keeps
+	// nothing, for ReleasePixels to convert it again from. nil for an
+	// image of a type of its own, and other bitmaps.
+	source func() image.Image
 }
 
-// NewBitmap converts img.
+// NewBitmap converts img. The bitmap keeps no reference to img, unless
+// ReleasePixels has it convert img again when it needs the pixels.
 func NewBitmap(img image.Image) *Bitmap {
 	s := scene.NewImage(img)
-	return &Bitmap{img: s, w: s.W, h: s.H}
+	return &Bitmap{img: s, w: s.W, h: s.H, source: weakImage(img)}
 }
 
-// DecodeBitmap decodes a PNG, JPEG or GIF image (its first frame).
+// DecodeBitmap decodes a PNG, JPEG or GIF image (its first frame). A JPEG
+// photo shows upright, as its camera's EXIF orientation says. The bitmap
+// keeps data, without a copy, to decode it again after ReleasePixels.
 func DecodeBitmap(data []byte) (*Bitmap, error) {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	s, err := decodeImage(data)
 	if err != nil {
 		return nil, err
 	}
-	return NewBitmap(img), nil
+	return &Bitmap{img: s, w: s.W, h: s.H, remake: func() (*scene.Image, error) { return decodeImage(data) }}, nil
 }
 
 // Size returns the bitmap's size in pixels, which Image shows as DIPs.

@@ -136,6 +136,8 @@ type nodeExt struct {
 	// the effect it paints through (Element.Effect, effect.go).
 	touch *touchExt
 	fx    any // *effectState, whose type apps without effects lack
+	// mask masks it and what is inside it (Element.Mask, mask.go).
+	mask *maskState
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
 	owner *reactive.Owner
 	// widget is the state of a widget, as a text input's editor.
@@ -454,7 +456,13 @@ func (e *engine) restyle(id nodeID) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
-		e.markTree(id, dirtyPaint)
+		if xe := e.ext[id]; xe != nil && layerDrawn(xe.fx) {
+			// In a layer, which takes its pose and opacity, what is inside
+			// it paints the same (effect.go).
+			e.mark(id, dirtyPaint)
+		} else {
+			e.markTree(id, dirtyPaint)
+		}
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint

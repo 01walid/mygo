@@ -165,6 +165,10 @@ type windowHost struct {
 	// view is the view to make, until the window first needs it (mount).
 	view func()
 	bg   scene.Color
+	// wide tells that the GPU renderer draws the colors of scenes outside
+	// the sRGB gamut (see wideHold), until wideUntil.
+	wide      bool
+	wideUntil time.Time
 }
 
 func (h *windowHost) locale() string {
@@ -327,6 +331,7 @@ func (h *windowHost) present(s *scene.Scene) {
 		h.makeGPU()
 	}
 	defer h.ready()
+	h.useWide(s, time.Now())
 	if h.render(s) {
 		return
 	}
@@ -388,6 +393,46 @@ func (h *windowHost) gpuReady() {
 	h.e.markAll(dirtyPaint)
 }
 
+// wideRenderer is a GPU renderer that can draw the colors of scenes
+// outside the sRGB gamut (Metal's).
+type wideRenderer interface {
+	// SetWide has the frames drawn from now on show those colors, into
+	// drawables of a wide gamut, or their nearest sRGB ones, and reports
+	// whether they do.
+	SetWide(on bool) bool
+}
+
+// A window whose screen shows more than sRGB, as a Mac's Display P3
+// screen, draws the colors of style.Oklch and style.P3 outside the sRGB
+// gamut once a frame has some, on the GPU, whose drawables then hold
+// float16 components, and goes on for wideHold after the last frame with
+// some: a blinking caret or a color in transition does not switch the
+// drawables back and forth. The CPU draws sRGB colors. A window on an
+// sRGB screen draws the nearest sRGB colors, as it would show anyway.
+const wideHold = 2 * time.Second
+
+// useWide has the GPU renderer draw the colors of s outside the sRGB gamut
+// when the window shows them (see wideHold), and reports whether it does.
+func (h *windowHost) useWide(s *scene.Scene, now time.Time) bool {
+	w, ok := h.gpu.(wideRenderer)
+	if !ok {
+		return false
+	}
+	if len(s.Wide) > 0 {
+		h.wideUntil = now.Add(wideHold)
+	}
+	if on := now.Before(h.wideUntil) && h.screenWide(); on != h.wide {
+		h.wide = w.SetWide(on)
+	}
+	return h.wide
+}
+
+// screenWide reports whether the window's screen shows more than sRGB.
+func (h *windowHost) screenWide() bool {
+	w, ok := h.conn.Surface.(platform.WideGamutSurface)
+	return ok && w.WideGamut()
+}
+
 // render draws s with the GPU renderer, and reports whether it did.
 func (h *windowHost) render(s *scene.Scene) bool {
 	if h.gpu == nil {
@@ -420,6 +465,7 @@ func (h *windowHost) makeGPU() {
 		return
 	}
 	h.gpu = r
+	h.wide = false // the renderer draws sRGB until told otherwise
 	if p, ok := r.(interface{ SetPost(func(func())) }); ok && h.conn.Post != nil {
 		p.SetPost(h.conn.Post)
 	}

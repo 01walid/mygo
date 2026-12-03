@@ -39,6 +39,7 @@ func (e *engine) paint() {
 		reuse = false
 	}
 	e.text.BeginFrame()
+	e.paints++
 	for try := 0; ; try++ {
 		cur.Reset(pw, ph, scene.Color{})
 		cur.Scale = s
@@ -107,10 +108,9 @@ type Painter struct {
 	copying bool
 	// at is the element whose Draw function paints.
 	at nodeID
-	// conicPaint is the gradient a path fills with
-	// (FillPathConicGradient), nil for its color.
-	conicPaint  *ConicGradient
-	linearPaint *LinearGradient
+	// pathPaint is the gradient a path fills with (FillPathGradient and
+	// the others), nil for its color.
+	pathPaint Gradient
 	// layerOf is the element with an Effect whose content the painter
 	// paints, into the effect's layer (effect.go).
 	layerOf nodeID
@@ -236,6 +236,20 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 		// lists hold (effect.go).
 		copyEffects(p, base, dGl)
 	}
+	if len(p.prev.Wide) > 0 {
+		// The colors outside the sRGB gamut, which the last scene's list
+		// holds.
+		for i := base; i < len(p.s.Ops); i++ {
+			if op := &p.s.Ops[i]; op.Wide != 0 {
+				op.Wide = p.addWide(p.prev.Wide[op.Wide-1])
+			}
+		}
+		for i := len(p.s.Glyphs) - int(n.glN); i < len(p.s.Glyphs); i++ {
+			if g := &p.s.Glyphs[i]; g.Wide != 0 {
+				g.Wide = p.addWide(p.prev.Wide[g.Wide-1])
+			}
+		}
+	}
 	if dGl == 0 && dSt == 0 {
 		return
 	}
@@ -255,38 +269,65 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 // self paints a box or a text at (x, y), then its children.
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
-	if xe := e.ext[id]; xe != nil && xe.fx != nil && p.layerOf != id && paintEffect(p, id, xe.fx, x, y) {
-		return
-	}
 	n := e.n(id)
 	st := e.paintStyle(id)
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
-	defer func() { p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID }()
-	p.id = id
-	if o, ok := st.Opacity.Value(); ok {
-		p.opacity *= o
-	}
-	if p.opacity <= 0 {
-		return
-	}
-	if m, ok := e.matrixOf(id, box); ok && p.layerOf != id {
-		// (An effect's content renders unposed: the effect is posed.)
-		p.xf = p.xf.Mul(m.Pixels(p.scale))
-		p.clip = unbounded
-	}
-	if sh := st.Shadow; sh.Color.IsSet() && (sh.Blur > 0 || sh.Spread > 0 || sh.X != 0 || sh.Y != 0) {
-		p.Shadow(box, st.Radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
-	}
-	xe := e.ext[id]
-	if xe != nil && xe.material != nil {
-		// The material in place of the background, under the border.
-		xe.material.PaintMaterial(p, box, scene.Uniform(st.Radius))
-		if st.BorderWidth > 0 && st.BorderColor.IsSet() {
-			p.fill(box, st.Radius, style.Transparent, st.BorderWidth, e.theme.Resolve(st.BorderColor))
+	clipped := false
+	defer func() {
+		if clipped {
+			p.popClip()
 		}
-	} else if bg := e.theme.Resolve(st.Background); bg.A > 0 || st.BorderWidth > 0 && st.BorderColor.IsSet() {
-		p.fill(box, st.Radius, bg, st.BorderWidth, e.theme.Resolve(st.BorderColor))
+		p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID
+	}()
+	p.id = id
+	xe := e.ext[id]
+	// In a layer of its own (an Effect, Cache or Blur: effect.go), the
+	// element renders unposed, unclipped and opaque: the layer takes its
+	// pose, clip and opacity.
+	inLayer := p.layerOf == id
+	if !inLayer {
+		if o, ok := st.Opacity.Value(); ok {
+			p.opacity *= o
+		}
+		if p.opacity <= 0 {
+			return
+		}
+		if m, ok := e.matrixOf(id, box); ok {
+			p.xf = p.xf.Mul(m.Pixels(p.scale))
+			p.clip = unbounded
+		}
+		if st.ClipInset.IsSet() || xe != nil && xe.mask != nil {
+			clipped = true
+			if !p.clipSelf(id, box, st, xe) {
+				return // nothing of it shows
+			}
+		}
+		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {
+			return
+		}
+	}
+	radii := st.radii()
+	if st.Shadow.Color.IsSet() && !st.Shadow.Inset {
+		p.boxShadow(box, radii, st.Shadow)
+	}
+	if st.Shadows != nil {
+		for _, sh := range *st.Shadows {
+			if !sh.Inset {
+				p.boxShadow(box, radii, sh)
+			}
+		}
+	}
+	p.background(id, xe, box, radii, st)
+	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
+		p.insetShadow(box, radii, st.BorderWidth, st.Shadow)
+	}
+	if st.Shadows != nil {
+		for _, sh := range *st.Shadows {
+			if sh.Inset {
+				p.insetShadow(box, radii, st.BorderWidth, sh)
+			}
+		}
 	}
 	if xe != nil && xe.draw != nil {
 		p.at = id
@@ -303,7 +344,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	clips := st.Overflow != 0 && st.Overflow != style.Visible
 	ox, oy := x, y
 	if clips {
-		p.pushClip(box, st.Radius)
+		p.pushClipRadii(box, radii)
 	}
 	outer := p.clip
 	if clips {
@@ -425,11 +466,111 @@ func (p *Painter) radii(r float32) [4]float32 {
 }
 
 func (p *Painter) fill(r Rect, radius float32, bg style.Color, bw float32, bc style.Color) {
-	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners, Color: sceneColor(bg)}
+	p.fillRadii(r, p.radii(radius), bg, bw, bc)
+}
+
+// fillRadii is fill with the corners' radii, in pixels.
+func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32, bc style.Color) {
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: radii, Continuous: continuousCorners, Color: sceneColor(bg)}
 	if bw > 0 && bc.A > 0 {
-		b := max(round(bw*p.scale), 1)
+		b := p.borderWidth(bw)
 		op.Border, op.BorderColor = [4]float32{b, b, b, b}, sceneColor(bc)
+	} else {
+		bc = style.Color{}
 	}
+	op.Wide = p.wide(bg, style.Color{}, bc)
+	p.add(op)
+}
+
+// borderWidth is the width of a border bw DIPs wide, in whole pixels.
+func (p *Painter) borderWidth(bw float32) float32 { return max(round(bw*p.scale), 1) }
+
+// pixelRadii returns radii in DIPs in pixels.
+func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
+	s := p.scale
+	return [4]float32{r[0] * s, r[1] * s, r[2] * s, r[3] * s}
+}
+
+// background paints the element's background, a material or a gradient
+// in its place, and its border, of a color or a gradient, with the
+// corners' radii in DIPs.
+func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+	t := p.e.theme
+	pr := p.pixelRadii(radii)
+	bc := t.Resolve(st.BorderColor)
+	border := st.BorderWidth > 0 && (bc.A > 0 || st.BorderGradient != nil)
+	switch {
+	case xe != nil && xe.material != nil:
+		// The material in place of the background, under the border.
+		xe.material.PaintMaterial(p, box, radii)
+		if border {
+			p.border(box, pr, st, bc)
+		}
+		return
+	case st.Gradient != nil:
+		bg := t.Resolve(st.Background)
+		if _, stripes := st.Gradient.(*Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
+			!stripes && !st.Gradient.shows(t) {
+			break
+		}
+		op := scene.Op{Kind: scene.OpFill, Rect: p.snap(box), Radii: pr, Continuous: continuousCorners, Color: sceneColor(bg)}
+		var wc style.Color
+		if border && st.BorderGradient == nil {
+			op.Border, op.BorderColor = scene.Uniform(p.borderWidth(st.BorderWidth)), sceneColor(bc)
+			wc, border = bc, false
+		}
+		c, c2 := st.Gradient.paintOp(p, &op)
+		if _, ok := st.Gradient.(*Stripes); ok {
+			c2 = bg
+		}
+		op.Wide = p.wide(c, c2, wc)
+		p.add(op)
+		if border {
+			p.border(box, pr, st, bc)
+		}
+		return
+	}
+	bg := t.Resolve(st.Background)
+	if st.BorderGradient != nil {
+		if bg.A > 0 {
+			p.fillRadii(box, pr, bg, 0, style.Color{})
+		}
+		if border {
+			p.border(box, pr, st, bc)
+		}
+		return
+	}
+	if bg.A > 0 || border {
+		p.fillRadii(box, pr, bg, st.BorderWidth, bc)
+	}
+}
+
+// border paints the element's border alone, of its color or its
+// BorderGradient, with the corners' radii in pixels.
+func (p *Painter) border(box Rect, radii [4]float32, st *Style, bc style.Color) {
+	if st.BorderGradient == nil {
+		p.fillRadii(box, radii, style.Transparent, st.BorderWidth, bc)
+		return
+	}
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(box), Radii: radii, Continuous: continuousCorners,
+		Border: scene.Uniform(p.borderWidth(st.BorderWidth))}
+	// The gradient paints it, times opaque white; Color, which two
+	// colors' From would be, is the inside's: none.
+	op.BorderPaint, op.BorderColor = true, scene.Color{R: 255, G: 255, B: 255, A: 255}
+	g := st.BorderGradient
+	if lg, ok := g.(*LinearGradient); ok && len(lg.Stops) == 0 {
+		// As stops.
+		start, end := lg.Start, lg.End
+		if start == 0 && end == 0 {
+			end = 1
+		}
+		g = &LinearGradient{Angle: lg.Angle, Oklab: lg.Oklab, Stops: []GradientStop{{lg.From, start}, {lg.To, end}}}
+	}
+	if _, ok := g.(*Stripes); ok {
+		return // stripes fill; a border takes gradients alone
+	}
+	g.paintOp(p, &op)
+	op.Color = scene.Color{}
 	p.add(op)
 }
 
@@ -443,16 +584,68 @@ func (p *Painter) Border(r Rect, c style.Color, width, radius float32) {
 	p.fill(r, radius, style.Transparent, width, p.e.theme.Resolve(c))
 }
 
-// Shadow paints the shadow r casts, as CSS's box-shadow.
+// Shadow paints the shadow r casts, as CSS's box-shadow: offset by x and
+// y, blurred by blur and grown by spread DIPs, and only outside r, so that
+// it does not show through what is drawn there.
 func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
-	c = p.e.theme.Resolve(c)
-	box := Rect{r.X + x - spread, r.Y + y - spread, r.W + 2*spread, r.H + 2*spread}
-	grown := radius
-	if grown > 0 {
-		grown = max(grown+spread, 0)
+	p.boxShadow(r, [4]float32{radius, radius, radius, radius}, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c})
+}
+
+// InsetShadow paints an inner shadow of r, as CSS's box-shadow: inset:
+// offset by x and y, blurred by blur and grown inward by spread DIPs, and
+// only inside r.
+func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
+	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, 0, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c, Inset: true})
+}
+
+// boxShadow paints the shadow sh of box, rounded by radii in DIPs,
+// outside box, as CSS's box-shadow does.
+func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.Shadow) {
+	c := p.e.theme.Resolve(sh.Color)
+	if c.A == 0 || sh.Blur <= 0 && sh.Spread <= 0 && sh.X == 0 && sh.Y == 0 {
+		return
 	}
-	p.add(scene.Op{Kind: scene.OpShadow, Rect: p.snap(box), Radii: p.radii(grown), Continuous: continuousCorners,
-		Color: sceneColor(c), Blur: blur * p.scale, Cast: p.snap(r), CastRadii: p.radii(radius)})
+	r := Rect{box.X + sh.X - sh.Spread, box.Y + sh.Y - sh.Spread, box.W + 2*sh.Spread, box.H + 2*sh.Spread}
+	grown := radii
+	for i := range grown {
+		if grown[i] > 0 {
+			grown[i] = max(grown[i]+sh.Spread, 0)
+		}
+	}
+	p.add(scene.Op{Kind: scene.OpShadow, Rect: p.snap(r), Radii: p.pixelRadii(grown), Continuous: continuousCorners,
+		Color: sceneColor(c), Wide: p.wide(c, style.Color{}, style.Color{}), Blur: max(sh.Blur, 0) * p.scale,
+		Cast: p.snap(box), CastRadii: p.pixelRadii(radii)})
+}
+
+// insetShadow paints the inner shadow sh of box, rounded by radii in
+// DIPs, inside its padding edge, within a border bw DIPs wide, as CSS's
+// box-shadow: inset does.
+func (p *Painter) insetShadow(box Rect, radii [4]float32, bw float32, sh style.Shadow) {
+	c := p.e.theme.Resolve(sh.Color)
+	if c.A == 0 {
+		return
+	}
+	pad := p.snap(box)
+	padRadii := scene.FitRadii(pad, p.pixelRadii(radii))
+	if bw > 0 {
+		pad, padRadii = scene.InnerRadii(pad, padRadii, scene.Uniform(p.borderWidth(bw)))
+	}
+	if pad.Empty() {
+		return
+	}
+	// The hole the shadow leaves: the padding box offset and shrunk by
+	// the spread.
+	s := p.scale
+	spread := sh.Spread * s
+	hole := scene.Rect{X: pad.X + round(sh.X*s) + spread, Y: pad.Y + round(sh.Y*s) + spread, W: max(pad.W-2*spread, 0), H: max(pad.H-2*spread, 0)}
+	holeRadii := padRadii
+	for i := range holeRadii {
+		if holeRadii[i] > 0 {
+			holeRadii[i] = max(holeRadii[i]-spread, 0)
+		}
+	}
+	p.add(scene.Op{Kind: scene.OpShadow, Inset: true, Rect: hole, Radii: holeRadii, Continuous: continuousCorners, Color: sceneColor(c),
+		Wide: p.wide(c, style.Color{}, style.Color{}), Blur: max(sh.Blur, 0) * s, Cast: pad, CastRadii: padRadii})
 }
 
 // Line paints a horizontal or vertical line from (x0, y0) to (x1, y1).
@@ -477,6 +670,11 @@ func abs32(v float32) float32 {
 
 func (p *Painter) pushClip(r Rect, radius float32) {
 	p.add(scene.Op{Kind: scene.OpPushClip, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners})
+}
+
+// pushClipRadii pushes a clip to r with corners of radii in DIPs.
+func (p *Painter) pushClipRadii(r Rect, radii [4]float32) {
+	p.add(scene.Op{Kind: scene.OpPushClip, Rect: p.snap(r), Radii: p.pixelRadii(radii), Continuous: continuousCorners})
 }
 
 func (p *Painter) popClip() { p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpPopClip}) }
@@ -544,7 +742,8 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	start := int32(len(p.s.Glyphs))
 	gc := sceneColor(c.Alpha(p.opacity))
-	base, baseShade := gc, shade
+	gw := p.wide(c.Alpha(p.opacity), style.Color{}, style.Color{})
+	base, baseShade, baseWide := gc, shade, gw
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {
@@ -558,10 +757,11 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 				continue
 			}
 			if colorAt != nil {
-				gc, shade = base, baseShade
+				gc, shade, gw = base, baseShade, baseWide
 				if sc, ok := colorAt(g.Cluster); ok {
 					rc := p.e.theme.Resolve(sc)
 					gc, shade = sceneColor(rc.Alpha(p.opacity)), text.ShadeOf(rc.R, rc.G, rc.B)
+					gw = p.wide(rc.Alpha(p.opacity), style.Color{}, style.Color{})
 				}
 				if gc.A == 0 {
 					continue
@@ -578,7 +778,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
 				X: float32(math.Floor(float64(pen))) + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-				Color: gc, Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
+				Color: gc, Wide: gw, Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 			})
 		}
 	}

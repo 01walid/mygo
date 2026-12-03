@@ -40,12 +40,18 @@ type EffectBackdrop struct {
 }
 
 // EffectColor returns c as a parameter of an effect: straight RGBA from 0
-// to 1, its sRGB value, and wide, its color in a wide gamut (the same: the
-// window draws sRGB).
+// to 1, its sRGB value, and wide, its color in extended sRGB, which a
+// renderer drawing a wide gamut reads in its place: the same, but for a
+// color outside the sRGB gamut (style.Oklch, style.P3).
 func (p *Painter) EffectColor(c style.Color) (srgb, wide [4]float32) {
 	c = p.e.theme.Resolve(c)
 	srgb = [4]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}
-	return srgb, srgb
+	wide = srgb
+	if a, ok := wideRGBA(c); ok {
+		wide = a
+		p.addWide(scene.WideColors{Color: a, Set: scene.WideColor})
+	}
+	return srgb, wide
 }
 
 // EffectBackdrop returns where the backdrop of an effect over r, in DIPs,
@@ -284,15 +290,26 @@ type ElementEffect interface {
 	PaintEffect(p *Painter, box Rect, content *Bitmap, inset Point)
 }
 
-// effectState is an element's effect and the layer of its content.
+// effectState is an element's layer: the content it renders, with its
+// children, into a bitmap, and what it draws of it: an effect
+// (Element.Effect), or the bitmap, blurred (Element.Blur) or as it is
+// (Element.Cache).
 type effectState struct {
 	fx  ElementEffect
 	img *scene.Image
 	bmp *Bitmap
-	// What the content was last rendered for.
+	// cache keeps the layer as long as what it holds paints the same;
+	// blur blurs it by so many DIPs.
+	cache bool
+	blur  float32
+	// What the content was last rendered for: where the element's corner
+	// was within the layer's first pixel, its scale, its look (its style
+	// but for what the layer takes: its pose and opacity), its focus ring
+	// and the theme.
 	x0, y0 float32
 	scale  float32
-	style  uint32
+	look   Style
+	ring   bool
 	theme  *Theme
 	drawn  bool
 }
@@ -311,26 +328,127 @@ func (el Element) Effect(fx ElementEffect) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		if fx == nil {
-			e.x(id).fx = nil
-		} else {
-			enableEffects()
-			paintEffect = func(p *Painter, id nodeID, st any, x, y float32) bool {
-				return p.paintEffectLayer(id, st.(*effectState), x, y)
+			if st, ok := e.x(id).fx.(*effectState); ok {
+				st.fx = nil
+				e.dropLayer(id, st)
 			}
-			e.x(id).fx = &effectState{fx: fx}
+		} else {
+			e.layer(id).fx = fx
 		}
 		e.mark(id, dirtyPaint)
 	}
 	return el
 }
 
-// paintEffect paints id at (x, y) through its effect, and reports whether
-// it did: an element too large for a layer paints as it is.
-func (p *Painter) paintEffectLayer(id nodeID, st *effectState, x, y float32) bool {
+// Cache keeps what the element paints, with its children, in a bitmap of
+// the GPU that frames draw as one image, as Flutter's RepaintBoundary and
+// SwiftUI's drawingGroup do: for a still subtree that costs much to draw,
+// as a card of gradients, masks and large shadows, under or around
+// something that changes. A frame painting the element again, as a pose
+// or an opacity of its own animates, draws the bitmap, not what it holds;
+// the bitmap is drawn again only as what is inside it changes: its style,
+// its children, its size or its place within a pixel, a Repaint of what
+// it holds, the theme. Its own Draw is part of what it holds, which a
+// Repaint of the element does not paint again: a drawing that changes
+// belongs in a child.
+//
+// The bitmap holds the element's box and what its shadows and focus ring
+// paint around it, and what its children paint beyond it unless it clips
+// them (Overflow), in pixels of the window's scale: posed larger, it
+// shows stretched. As in an effect's layer, its text is smoothed in
+// grayscale where no opaque background is under it, web views inside it
+// do not show, and a subtree larger than 8192 pixels across paints as it
+// is. Hit testing, focus and accessibility do not change: only what shows.
+func (el Element) Cache() Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.layer(id).cache = true
+		e.mark(id, dirtyPaint)
+	}
+	return el
+}
+
+// Blur blurs the element, with its children, by sigma DIPs, the standard
+// deviation of a Gaussian, as CSS's filter: blur() does: what it paints
+// spreads that far around, transparent beyond. It renders into a bitmap
+// first, as Cache does, about 3 sigma larger each way, which a change of
+// the blur alone blurs again without painting what it holds: a blur that
+// animates, as a signal a Transition or an Effect moves, costs the blur
+// alone. 0 blurs nothing, and paints the element as it is; an element
+// with an Effect draws through it instead. Hit testing, focus and
+// accessibility do not change: only what shows.
+//
+//	ui.Box().Style(card).Blur(func() float64 { return 8 * hidden.Get() })
+func (el Element) Blur[V FloatValue](sigma V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindFloat(sigma, func(v float64) {
+			if e.n(id).flags&flagRemoved != 0 {
+				return
+			}
+			st := e.layer(id)
+			if b := max(float32(v), 0); b != st.blur {
+				st.blur = b
+				e.mark(id, dirtyPaint)
+			}
+		})
+	}
+	return el
+}
+
+// layer returns the layer of id, made the first time, and links what
+// paints layers.
+func (e *engine) layer(id nodeID) *effectState {
+	x := e.x(id)
+	if st, ok := x.fx.(*effectState); ok {
+		return st
+	}
+	enableEffects()
+	paintEffect = func(p *Painter, id nodeID, st any, x, y float32) bool {
+		return p.paintLayer(id, st.(*effectState), x, y)
+	}
+	st := &effectState{}
+	x.fx = st
+	return st
+}
+
+// dropLayer forgets id's layer once nothing asks for it.
+func (e *engine) dropLayer(id nodeID, st *effectState) {
+	if st.fx == nil && !st.cache && st.blur == 0 {
+		e.x(id).fx = nil
+	}
+}
+
+// paintLayer paints id at (x, y) through its layer, and reports whether
+// it did: an element too large for a layer, or with nothing to draw it
+// through, paints as it is. The painter is posed, clipped and faded as
+// the element is.
+func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer bool) {
 	e := p.e
+	defer func() {
+		if !inLayer && st.drawn {
+			// What is inside painted into the layer, whose scene its
+			// ranges are of: it paints anew in the window's.
+			st.drawn = false
+			e.forgetPaint(id)
+		}
+	}()
+	if st.fx == nil && !st.cache && st.blur <= 0 {
+		return false
+	}
 	n := e.n(id)
-	m := st.fx.EffectMargin()
-	m.X, m.Y = max(m.X, 0), max(m.Y, 0)
+	var m Point
+	if st.fx != nil {
+		m = st.fx.EffectMargin()
+		m.X, m.Y = max(m.X, 0), max(m.Y, 0)
+	} else {
+		r := e.inkMargin(id)
+		m = Point{r, r}
+		if st.blur > 0 {
+			m.X += 3 * st.blur
+			m.Y += 3 * st.blur
+		}
+	}
 	s := p.scale
 	x0 := float32(math.Floor(float64((x - m.X) * s)))
 	y0 := float32(math.Floor(float64((y - m.Y) * s)))
@@ -340,31 +458,113 @@ func (p *Painter) paintEffectLayer(id nodeID, st *effectState, x, y float32) boo
 	if w <= 0 || h <= 0 || w > maxEffectLayer || h > maxEffectLayer {
 		return false
 	}
-	if !st.drawn || st.img.W != w || st.img.H != h || st.x0 != x0 || st.y0 != y0 || st.scale != s ||
-		st.style != n.rstyle || st.theme != e.theme || n.dirty&(dirtyPaint<<16) != 0 {
+	// What the content paints changes with its style, which a state or a
+	// transition may change (but for the pose and the opacity, which the
+	// layer takes), its focus ring, what is inside it, and where and how
+	// large it is in pixels; a Repaint of the element alone paints the
+	// effect, or the layer as it is, again. Moved by whole pixels, the
+	// content is the same.
+	fx, fy := x*s-x0, y*s-y0
+	look := *e.paintStyle(id)
+	look.Pose, look.Opacity = style.Pose{}, style.Fraction{}
+	ring := e.focused == id && e.focusVisible
+	if !st.drawn || st.img.W != w || st.img.H != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
+		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint<<16) != 0 {
 		if st.img == nil || st.img.W != w || st.img.H != h {
 			st.img = scene.NewCanvas(w, h)
-			st.img.Transient = true
 			st.bmp = &Bitmap{img: st.img, w: w, h: h}
 		}
+		// A kept layer keeps its texture while frames that leave it as it
+		// is draw elsewhere; one an effect or a blur draws anew is freed
+		// once frames stop drawing it.
+		st.img.Transient = !st.cache
 		ls := st.img.Scene
 		ls.Reset(w, h, scene.Color{})
 		ls.Scale = s
 		ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
-		sp := &Painter{e: e, s: ls, prev: ls, scale: s, opacity: 1, clip: unbounded, xf: scene.Translation(-x0, -y0), layerOf: id}
-		sp.self(id, x, y, [3]int32{}, [3]int32{}, false)
+		// The content moved to the layer's corner, untransformed, so that
+		// it paints the pixels it paints in the window.
+		sp := &Painter{e: e, s: ls, prev: ls, scale: s, opacity: 1, clip: unbounded, layerOf: id}
+		sp.self(id, x-x0/s, y-y0/s, [3]int32{}, [3]int32{}, false)
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
-		st.x0, st.y0, st.scale, st.style, st.theme, st.drawn = x0, y0, s, n.rstyle, e.theme, true
+		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
+		e.stats.Layers++
 	}
-	box := Rect{x, y, n.w, n.h}
-	saved, savedClip := p.xf, p.clip
-	if m, ok := e.matrixOf(id, box); ok {
-		// The effect over the element as posed.
-		p.xf = p.xf.Mul(m.Pixels(s))
-		p.clip = unbounded
+	if st.fx != nil {
+		st.fx.PaintEffect(p, Rect{x, y, n.w, n.h}, st.bmp, Point{x*s - x0, y*s - y0})
+		return true
 	}
-	st.fx.PaintEffect(p, box, st.bmp, Point{x*s - x0, y*s - y0})
-	p.xf, p.clip = saved, savedClip
+	p.add(scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: x0, Y: y0, W: float32(w), H: float32(h)}, Image: st.img,
+		Src: scene.Rect{W: float32(w), H: float32(h)}, Blur: st.blur * s})
 	return true
+}
+
+// layerDrawn reports whether fx, a node's nodeExt.fx, is a layer its
+// content last painted into.
+func layerDrawn(fx any) bool {
+	st, ok := fx.(*effectState)
+	return ok && st.drawn
+}
+
+// forgetPaint has what is inside id paint anew, rather than copy what it
+// painted last.
+func (e *engine) forgetPaint(id nodeID) {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		e.n(c).painted = false
+		e.forgetPaint(c)
+	}
+}
+
+// inkMargin returns how far beyond id's box what it and those inside it
+// paint reaches, in DIPs: its shadows and a focus ring, and its children
+// beyond it unless it clips them.
+func (e *engine) inkMargin(id nodeID) float32 {
+	const ring = 4 // a focus ring's reach
+	n := e.n(id)
+	m := shadowReach(e.paintStyle(id)) + ring
+	st := e.paintStyle(id)
+	if st.Overflow != 0 && st.Overflow != style.Visible {
+		return m
+	}
+	var walk func(c nodeID, ox, oy float32)
+	walk = func(c nodeID, ox, oy float32) {
+		for ; c != 0; c = e.n(c).next {
+			cn := e.n(c)
+			if cn.flags&flagHidden != 0 {
+				continue
+			}
+			x, y := ox+cn.x, oy+cn.y
+			if cn.kind == kindGroup {
+				x, y = ox, oy
+			} else {
+				r := shadowReach(e.paintStyle(c)) + ring
+				m = max(m, -(x - r), -(y - r), x+cn.w+r-n.w, y+cn.h+r-n.h)
+				if cst := e.paintStyle(c); cst.Overflow != 0 && cst.Overflow != style.Visible {
+					continue
+				}
+			}
+			walk(cn.first, x, y)
+		}
+	}
+	walk(n.first, 0, 0)
+	return m
+}
+
+// shadowReach returns how far beyond its box an element of style st casts
+// shadows.
+func shadowReach(st *Style) float32 {
+	reach := func(sh style.Shadow) float32 {
+		if !sh.Color.IsSet() || sh.Inset {
+			return 0
+		}
+		return abs32(sh.X) + abs32(sh.Y) + max(sh.Blur, 0) + max(sh.Spread, 0)
+	}
+	m := reach(st.Shadow)
+	if st.Shadows != nil {
+		for _, sh := range *st.Shadows {
+			m = max(m, reach(sh))
+		}
+	}
+	return m
 }

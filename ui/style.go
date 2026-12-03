@@ -46,13 +46,28 @@ type Style struct {
 	Overflow style.Overflow
 
 	// Background fills the element; BorderWidth and BorderColor outline
-	// it, inside its edges; Radius rounds its corners.
+	// it, inside its edges; Radius rounds its corners, and Corners each
+	// corner by its own radius (s.Round(12, 12, 0, 0)), over Radius.
 	Background  style.Color
 	BorderWidth float32
 	BorderColor style.Color
 	Radius      float32
-	// Shadow is cast under the element.
-	Shadow style.Shadow
+	Corners     style.Corners
+	// Gradient fills the element in place of Background: a
+	// *LinearGradient, *RadialGradient or *ConicGradient, or *Stripes,
+	// which paint over Background. BorderGradient paints the border in
+	// place of BorderColor. A style holds them by pointer: make them
+	// once, as package variables, as the styles of states are.
+	Gradient       Gradient
+	BorderGradient Gradient
+	// Shadow is cast under the element (or inside it, Inset), and Shadows
+	// after it, each over those before.
+	Shadow  style.Shadow
+	Shadows *style.Shadows
+	// ClipInset clips the element and what is inside it, its shadows
+	// included, to its box inset by so much on each side, as CSS's
+	// clip-path: inset(): what the clip hides takes no clicks.
+	ClipInset style.Inset
 	// Opacity fades the element and what is inside it (Opaque by
 	// default).
 	Opacity style.Fraction
@@ -150,8 +165,23 @@ func (s Style) With(o Style) Style {
 		s.BorderColor = o.BorderColor
 	}
 	setF(&s.Radius, o.Radius)
+	if o.Corners.IsSet() {
+		s.Corners = o.Corners
+	}
+	if o.Gradient != nil {
+		s.Gradient = o.Gradient
+	}
+	if o.BorderGradient != nil {
+		s.BorderGradient = o.BorderGradient
+	}
 	if o.Shadow != (style.Shadow{}) {
 		s.Shadow = o.Shadow
+	}
+	if o.Shadows != nil {
+		s.Shadows = o.Shadows
+	}
+	if o.ClipInset.IsSet() {
+		s.ClipInset = o.ClipInset
 	}
 	if _, ok := o.Opacity.Value(); ok {
 		s.Opacity = o.Opacity
@@ -268,6 +298,15 @@ func (t *styleTable) intern(s Style) uint32 {
 // get returns the style of an id.
 func (t *styleTable) get(id uint32) *Style { return &t.list[id] }
 
+// radii returns the radii of the element's corners, in DIPs, from the
+// top left clockwise: its Corners', or its Radius for each.
+func (s *Style) radii() [4]float32 {
+	if s.Corners.IsSet() {
+		return s.Corners.Radii()
+	}
+	return [4]float32{s.Radius, s.Radius, s.Radius, s.Radius}
+}
+
 // hasStates reports whether the style changes with any of states.
 func (s *Style) hasStates(states uint8) bool {
 	return states&stateHover != 0 && s.Hover != nil ||
@@ -356,7 +395,9 @@ func styleDiff(a, b *Style) uint32 {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
-		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose {
+		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
+		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
+		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset {
 		d |= dirtyPaint
 	}
 	return d

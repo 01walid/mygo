@@ -344,7 +344,7 @@ func (m *motionState) show(st *Style) {
 		case propRadius:
 			s.Radius = max(float32(v[0]), 0)
 		case propShadow:
-			s.Shadow = style.Shadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8])}
+			s.Shadow = style.Shadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8]), Inset: st.Shadow.Inset}
 		case propPose:
 			p := st.Pose
 			p.X, p.Y, p.XPercent, p.YPercent = float32(v[0]), float32(v[1]), float32(v[2]), float32(v[3])
