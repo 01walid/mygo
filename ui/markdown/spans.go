@@ -10,9 +10,12 @@ import (
 )
 
 // para is what a paragraph, a heading or a cell shows: the spans of its
-// text, which a RichText shows, links and all.
+// text, which a RichText shows, links and all, with where each span's
+// text is in the source, for copying.
 type para struct {
 	spans []ui.Span
+	marks []runMark
+	runes int
 	// fading says its spans fade in: they are made anew as they do.
 	fading bool
 	// refs are the inlines of its mentions, references and code, and
@@ -26,6 +29,14 @@ type para struct {
 	// Options.LinkColor, which linkColor says was set, gave them.
 	colored   []coloredLink
 	linkColor bool
+}
+
+// runMark notes that the text of a paragraph from rune comes from the
+// source's bytes [src, end): exact when it is those bytes, else written
+// otherwise there, as an entity or an escape.
+type runMark struct {
+	rune, src, end int
+	exact          bool
 }
 
 // spanStyle is the style inlines set as the builder descends: what
@@ -121,7 +132,7 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle) {
 			for n < len(text) && !utf8.RuneStart(text[n]) {
 				n++
 			}
-			sb.addSpan(text[:n], s, a)
+			sb.addSpan(text[:n], src, src+n, exact, s, a)
 			text, src = text[n:], src+n
 		}
 		return
@@ -130,17 +141,14 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle) {
 	if sb.fade != nil {
 		a = sb.fade(src)
 	}
-	sb.addSpan(text, s, a)
+	sb.addSpan(text, src, end, exact, s, a)
 }
 
 // addAligned adds text that comes from the source's [src, end) written
-// with escapes or entities: the runs that are its bytes fade as they came,
-// the rest as the source where they start.
+// with escapes or entities: as many runs as are its bytes, and the rest,
+// each escape or entity, of its own, so that copying maps its runes to
+// the source's.
 func (sb *spanBuilder) addAligned(text string, src, end int, s spanStyle) {
-	if sb.fade == nil {
-		sb.addSpan(text, s, 1)
-		return
-	}
 	source := sb.d.Source()[src:end]
 	i, j := 0, 0 // in source and in text
 	run := 0     // where the run of the same bytes started, in text
@@ -196,8 +204,9 @@ func entityAt(source string, i int, text string) int {
 	return n
 }
 
-// addSpan adds a span of text in style s, alpha opaque.
-func (sb *spanBuilder) addSpan(text string, s spanStyle, alpha float32) {
+// addSpan adds a span of text, which comes from the source's [src, end)
+// (exact when it is those bytes), in style s, alpha opaque.
+func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, alpha float32) {
 	th := sb.th
 	st := ui.Style{FontWeight: s.weight, Italic: s.italic, Strikethrough: s.strike, Underline: s.underline}
 	if s.size != 0 {
@@ -247,6 +256,8 @@ func (sb *spanBuilder) addSpan(text string, s spanStyle, alpha float32) {
 		sb.link(&sp, sb.cur, sb.curDest)
 	}
 	sb.p.spans = append(sb.p.spans, sp)
+	sb.p.marks = append(sb.p.marks, runMark{rune: sb.p.runes, src: src, end: end, exact: exact})
+	sb.p.runes += utf8.RuneCountInString(text)
 }
 
 // size returns the size of text in style s.
@@ -376,7 +387,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			}
 			sb.add("["+alt+"]", n.Start, n.End, false, cs)
 		case parser.HTML:
-			if !sb.inlineHTML(n.Text) {
+			if !sb.inlineHTML(n) {
 				sb.add(n.Text, n.Start, n.End, true, s)
 			}
 		case parser.Math:
@@ -445,9 +456,10 @@ func itoa(n int) string {
 }
 
 // inlineHTML applies the inline HTML tags of formatting language models
-// write, <b>, <i>, <code>, <br> and the like, and reports whether tag was
-// one: others show as text.
-func (sb *spanBuilder) inlineHTML(tag string) bool {
+// write, <b>, <i>, <code>, <br> and the like, and reports whether n's tag
+// was one: others show as text.
+func (sb *spanBuilder) inlineHTML(n *parser.Inline) bool {
+	tag := n.Text
 	t := strings.ToLower(strings.Trim(tag, "<>/ \t\n"))
 	if i := strings.IndexAny(t, " \t\n"); i >= 0 {
 		t = t[:i]
@@ -455,7 +467,7 @@ func (sb *spanBuilder) inlineHTML(tag string) bool {
 	closing := strings.HasPrefix(tag, "</")
 	switch t {
 	case "br":
-		sb.addSpan("\n", sb.style, 1)
+		sb.addSpan("\n", n.Start, n.End, false, sb.style, 1)
 		return true
 	case "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "kbd", "samp", "mark", "sub", "sup", "small":
 	default:
@@ -515,4 +527,39 @@ func imagesOnly(in []parser.Inline) bool {
 		}
 	}
 	return n > 0
+}
+
+// sourceAt returns the source offset of rune r of the paragraph's text:
+// for the end of a selection (end), that of the text before it, so that
+// what follows, as an emphasis's opening *, stays out.
+func (p *para) sourceAt(src string, r int, end bool) int {
+	if len(p.marks) == 0 {
+		return 0
+	}
+	lo, hi := 0, len(p.marks)
+	for lo < hi {
+		m := (lo + hi) / 2
+		if p.marks[m].rune <= r {
+			lo = m + 1
+		} else {
+			hi = m
+		}
+	}
+	k := max(lo-1, 0)
+	m := p.marks[k]
+	if r <= m.rune {
+		if end && k > 0 {
+			return p.marks[k-1].end
+		}
+		return m.src
+	}
+	if !m.exact {
+		return m.end
+	}
+	off := m.src
+	for n := m.rune; n < r && off < m.end; n++ {
+		_, w := utf8.DecodeRuneInString(src[off:])
+		off += w
+	}
+	return off
 }

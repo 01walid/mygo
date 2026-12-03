@@ -57,6 +57,8 @@ type selScope struct {
 	shown    []SelectedText
 	hooked   bool
 	copyData func(parts []SelectedText) transfer.Data
+	// made says Selectable set the container up.
+	made bool
 	// sig tells SelectedTexts and Selecting the selection changed, once
 	// one of them was read.
 	sig *reactive.Signal[int]
@@ -260,6 +262,17 @@ func (sc *selScope) read() {
 // under it, else in the nearest line that shows.
 func (sc *selScope) textAt(p Point) textPoint {
 	e := sc.e
+	// The text whose box p is in, as to the right of a short line: the
+	// last built, drawn on top.
+	under := nodeID(0)
+	for _, id := range sc.list() {
+		if e.absRect(id).Intersect(e.clipOf(id)).Contains(p) {
+			under = id
+		}
+	}
+	if under != 0 {
+		return sc.hit(under, p)
+	}
 	best, dist := nodeID(0), float32(0)
 	for _, id := range sc.list() {
 		lay, ox, oy := sc.layout(id)
@@ -595,16 +608,24 @@ func (e *engine) selectableBox(el Element, id nodeID) {
 		sc.off = false
 	}
 	x := e.x(id)
-	if x.widget != sc {
-		return // a widget of its own, as a control's
+	if x.widget != sc || sc.made {
+		return // a widget of its own, as a control's, or made already
 	}
+	sc.made = true
 	x.onPointer = sc.pointer
-	x.onKey = sc.key
+	// Keys the selection does not take go to the container's own.
+	if own := x.onKey; own != nil {
+		x.onKey = func(k KeyEvent) bool { return sc.key(k) || own(k) }
+	} else {
+		x.onKey = sc.key
+	}
 	x.onFocus = sc.focus
 	e.n(id).flags |= flagClickable
 	e.watchActive()
 	e.takeCommands()
-	el.ContextMenu(func(m *Menu) { m.EditItems() })
+	if x.onMenu == nil {
+		el.ContextMenu(func(m *Menu) { m.EditItems() })
+	}
 	open := x.onMenu
 	x.onMenu = func(p Point, keys bool) {
 		sc.menuAt(p, keys)
@@ -627,7 +648,7 @@ func (el Element) Unselectable() Element {
 		return el
 	}
 	// A container already Selectable stays so.
-	if sc := e.scopeOf(el, id); e.x(id).widget == sc && e.x(id).onKey == nil {
+	if sc := e.scopeOf(el, id); e.x(id).widget == sc && !sc.made {
 		sc.off = true
 	}
 	return el

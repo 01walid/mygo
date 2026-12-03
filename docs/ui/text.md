@@ -114,6 +114,19 @@ ui.Show(func() bool { return len(doc.SelectedTexts()) > 0 && !doc.Selecting() },
 })
 ```
 
+A part's `Element.ID()` tells which text it is in, as the key of what the
+app noted of its texts. A context menu given to the container before
+`Selectable` stays its menu (`m.EditItems()` adds Copy and Select All to
+it), and keys the selection does not take go to the function `OnKey`
+gave it before, as a document's Copy as Markdown:
+
+```go
+doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
+	m.EditItems()
+	m.Item("Copy as Markdown").OnClick(copyMarkdown)
+}).Selectable()
+```
+
 ## Rich text
 
 `ui.RichText` mixes styles and links within one paragraph. It takes

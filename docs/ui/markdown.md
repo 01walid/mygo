@@ -98,6 +98,25 @@ tokens arrive when the user is already at the bottom. See
 [`examples/markdown-chat`](../../examples/markdown-chat) for a complete
 streaming chat example.
 
+## Selecting and copying
+
+A view's text is one selection across its blocks, as in a browser. Copy
+puts the selected text on the clipboard, with blank lines between
+paragraphs, a list's items on lines of their own and a table's cells
+separated by tabs; as HTML, so that it pastes with its formatting into a
+[rich text editor](rich-text-editor.md), mail or a word processor; and as
+Markdown (`transfer.Markdown`). The context menu's Copy as Markdown, and
+Shift+Cmd+C (Shift+Ctrl+C on Linux and Windows), copy the source of the
+selection, completing the emphasis, code and links it cuts through, or the
+whole document when nothing is selected. Text keeps its selection as a
+reply streams in.
+
+`ShareSelection` leaves the selection to a `Selectable` container around
+the view, as one across a chat's messages. A view sharing the selection
+within another, as one a `Code` hook makes of a block of Markdown, shares
+that view's, whose Copy as Markdown copies its text as the Markdown of its
+own source.
+
 ## Links, mentions, and images
 
 By default, links to `http`, `https`, and `mailto` addresses open in the
@@ -234,8 +253,6 @@ with `FontSize`.
 
 The following features from pre-1.0 are not yet in MyGo 1.0:
 
-- Cross-block text selection, `ShareSelection`, and Copy as Markdown or HTML
-  (in 1.0 each paragraph and code chunk is individually selectable);
 - `LinkMenu`, `LinkIcon`, `Anchor`, and `AnchorBlock` heading scrolling;
 - `InlineMath` and custom `Block` render hooks;
 - `EnableFrontmatter` collapsible UI (`parser.ExtFrontmatter` parses front

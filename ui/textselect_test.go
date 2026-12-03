@@ -394,3 +394,65 @@ func TestSelectableTextMenuAndCommands(t *testing.T) {
 		t.Fatalf("copied %q", tt.Clipboard())
 	}
 }
+
+// TestSelectableContainerPastLineEnd drags to the right of a short line,
+// within its text's box: the selection ends at that text's end, not in a
+// longer line nearer the pointer.
+func TestSelectableContainerPastLineEnd(t *testing.T) {
+	const long, short = "A much longer first paragraph here.", "Short."
+	tt := NewTester(func() {
+		Column().Selectable().Style(Style{Padding: style.Pad(10), Gap: 4}).Children(func() {
+			Text(long)
+			Text(short)
+		})
+	}, 400, 120)
+	end := textAt(t, tt, short, len(short))
+	tt.Drag(textAt(t, tt, long, 2), Point{380, end.Y})
+	if got, want := copied(tt), "much longer first paragraph here.\nShort."; got != want {
+		t.Errorf("copied %q, want %q", got, want)
+	}
+}
+
+// TestSelectableContainerOwnMenuAndKeys gives a container a context menu
+// and keys of its own before Selectable: they stay, beside the
+// selection's Copy, Select All and keys.
+func TestSelectableContainerOwnMenuAndKeys(t *testing.T) {
+	var keys, extra int
+	tt := NewTester(func() {
+		Column().OnKey(func(k KeyEvent) bool {
+			if k.Mods == Cmd|Shift && k.Key == KeyC {
+				keys++
+				return true
+			}
+			return false
+		}).ContextMenu(func(m *Menu) {
+			m.EditItems()
+			m.Item("Extra").OnClick(func() { extra++ })
+		}).Selectable().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+			Text("One two")
+			Text("Three four")
+		})
+	}, 300, 120)
+	selectBetween(t, tt, "One two", 4, "Three four", 5)
+	// The context menu on the selection keeps it.
+	tt.RightClickAt(textAt(t, tt, "Three four", 2))
+	if !slices.Equal(tt.Menu(), []string{"Copy", "-", "Select All", "Extra"}) {
+		t.Fatalf("menu %q", tt.Menu())
+	}
+	tt.SetClipboard("")
+	if err := tt.ChooseMenuItem("Copy"); err != nil || tt.Clipboard() != "two\nThree" {
+		t.Fatalf("the menu's Copy copied %q (%v)", tt.Clipboard(), err)
+	}
+	tt.RightClickAt(textAt(t, tt, "One two", 1))
+	if err := tt.ChooseMenuItem("Extra"); err != nil || extra != 1 {
+		t.Fatalf("Extra chosen %d times (%v)", extra, err)
+	}
+	selectBetween(t, tt, "One two", 4, "Three four", 5)
+	tt.Key(Cmd|Shift, KeyC)
+	if keys != 1 {
+		t.Errorf("the container's own key ran %d times", keys)
+	}
+	if got := copied(tt); got != "two\nThree" {
+		t.Errorf("Cmd+C copied %q", got)
+	}
+}
