@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -109,6 +110,7 @@ func TestMenuIconSVGInADrawnMenu(t *testing.T) {
 	if !ok {
 		t.Fatal("no menu")
 	}
+	tt.Advance(time.Second) // past the menu's fade in
 	// The icon is after the row's padding of 8, 16 wide.
 	r, g, b, _ := tt.Image().At(int(row.X)+8+8, int(row.Y+row.H/2)).RGBA()
 	if r>>8 < 180 || g>>8 > 70 || b>>8 > 70 {
