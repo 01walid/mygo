@@ -109,6 +109,12 @@ type Attachment struct {
 	// An attachment that is not alone in its paragraph is shown as an
 	// image or a drawing is, and its element is not made.
 	Element func(width float32) ui.Element
+	// KeepBuilt makes the element whether the paragraph is in view or
+	// not, and keeps it: an element that keeps state, as a video playing
+	// or a form half filled, keeps it while the text is scrolled away,
+	// and its height, and the text comes back to it as it was. The
+	// editor makes the elements of the paragraphs in view anyway.
+	KeepBuilt bool
 	// Data is the app's.
 	Data any
 }

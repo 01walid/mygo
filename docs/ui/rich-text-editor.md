@@ -160,7 +160,50 @@ omits those for custom framing.
   the editor handles them (such as arrow/Enter/Escape keys for a completion
   popup);
 - `HideMarker func(style richtext.ParagraphStyle) bool` — leaves list markers
-  unpainted while keeping their space and click targets.
+  unpainted while keeping their space and click targets;
+- `Spans func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span`
+  — draws paragraph `p` otherwise: it gets the spans the paragraph is drawn
+  as and returns them split, colored or spaced, their text the same (a
+  block of code highlighted by its language, words a spell checker marks).
+  It is asked as a paragraph is laid out and again as it changes;
+  `SpansVersion func() int`, such as a signal's `Get`, lays every paragraph
+  out again when its value changes;
+- `Space func(p int) float32` — leaves more room above paragraph `p`, or
+  less (down to none) when negative, as a list opens a gap where a dragged
+  item would go. Above a block of code, more room is a margin outside its
+  background. The editor follows the signals it reads;
+- `NoScrollbar` — draws no scroll bar of the editor's own, for an editor
+  as tall as its text in a page that scrolls; a press where the bar would
+  be goes to the text.
+
+```go
+spell := ui.NewSignal(0) // bumped as the spell checker finds more
+richtext.Editor(doc, richtext.EditorOptions{
+	SpansVersion: spell.Get,
+	Spans: func(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+		if st.CodeBlock {
+			return highlight(spans) // split by token, each colored
+		}
+		return markMisspelled(p, spans)
+	},
+	Space: func(p int) float32 {
+		if p == dropAt.Get() {
+			return 32 // room where a dragged item would go
+		}
+		return 0
+	},
+})
+```
+
+The caret blinks, on the window's clock: the editor asks for no frame
+between blinks, and none while its window is in the background. A drag
+selecting past the editor's top or bottom scrolls the text, faster the
+further out the pointer is, and stops at the end of the text.
+
+A paragraph of more than a few thousand runes, such as a log pasted
+whole, is laid out in chunks, each starting a line, so its lines break
+as in one layout: typing in it lays out the chunk being edited, not the
+whole paragraph.
 
 ### Shortcuts
 
@@ -220,6 +263,24 @@ paragraphs, and `ParagraphSpacing` adds space between them.
   the editor, useful for anchoring a completion popup (`/` or `@`).
 - `doc.ScrollToParagraph(i, align)` scrolls paragraph `i` to `s.Start`,
   `s.Center`, `s.End`, or `0` (nearest) without moving the caret.
+- `doc.ScrollBy(dy)` scrolls the editor by `dy` DIPs, as far as its text
+  goes, and reports whether it moved: an app dragging something of its own
+  over the text scrolls it near the edges.
+- `doc.ContentHeight()` returns `(float32, bool)`, the height of the text
+  with the room around it, to size an editor to its text:
+
+```go
+// Size the editor to its text, in a page that scrolls.
+h := ui.NewSignal[float32](0)
+richtext.EditorBase(doc, richtext.EditorOptions{
+	NoScrollbar: true,
+	OnChange: func() {
+		if ch, ok := doc.ContentHeight(); ok {
+			h.Set(ch)
+		}
+	},
+}).Style(func() ui.Style { return ui.Style{Height: s.Px(h.Get())} })
+```
 
 ## Tables
 
@@ -260,6 +321,20 @@ card := &richtext.Attachment{
 doc.InsertAttachment(card)
 ```
 
+`KeepBuilt` makes the element whether its paragraph is in view or not, and
+keeps it: a video playing or a form half filled keeps its state as the
+text scrolls away, and the text around it keeps its place as it changes
+height out of view:
+
+```go
+video := &richtext.Attachment{
+	Name:      "Demo",
+	Height:    180,
+	KeepBuilt: true,
+	Element:   func(width float32) ui.Element { return player(width) },
+}
+```
+
 ## Copy, paste, and Markdown
 
 Copying writes `richtext.Format` (JSON), HTML, and plain text. Pasting reads
@@ -271,13 +346,9 @@ plain text in the current typing attributes.
 strikethrough, and inline formatting; `richtext.ParseMarkdown` reads it back
 using `ui/markdown/parser`.
 
-## Not yet in MyGo 1.0
+## Accessibility
 
-The following pre-1.0 features are not yet in MyGo 1.0:
-
-- `EditorOptions.Spans`, `SpansVersion`, `Space`, and `NoScrollbar`;
-- `Document.ScrollBy` and `Document.ContentHeight`;
-- `Attachment.KeepBuilt`;
-- Caret blinking, drag-to-scroll past edges, chunked layout of single giant
-  paragraphs, and run-level attribute exposure to screen readers (in 1.0,
-  assistive technology sees a labeled `RoleTextField`).
+Assistive technology sees a text field named by `Label`, multiline, with
+its text and selection, and the formats of its runs: fonts, weights,
+italics, underlines, colors, links and headings, which screen readers
+read as they move through the text. A block's element is inside it.

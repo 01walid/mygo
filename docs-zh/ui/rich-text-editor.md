@@ -122,7 +122,33 @@ doc.Edit(func(e *richtext.Edit) {
 - `Menu func(m *ui.Menu)`：替换默认的上下文菜单；
 - `OnCommand func(name string) bool`：拦截“编辑”和“格式”菜单命令（如 `"paste"`、`"copy"`、`"bold"`）；返回 true 表示接管该命令；
 - `OnKey func(key ui.Key, mods ui.Modifiers) bool`：在编辑器处理按键之前拦截它们（如补全弹出框的方向键、Enter 和 Escape）；
-- `HideMarker func(style richtext.ParagraphStyle) bool`：不绘制列表标记，但保留其空间和单击目标。
+- `HideMarker func(style richtext.ParagraphStyle) bool`：不绘制列表标记，但保留其空间和单击目标；
+- `Spans func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span`：以另一种方式绘制段落 `p`：它得到段落绘制所用的文本段，返回拆分、着色或调整字距后的文本段，文本保持不变（如按语言高亮代码块，或标出拼写检查发现的单词）。段落布局时会询问它，段落变化时再次询问；`SpansVersion func() int`（例如信号的 `Get`）的值变化时，所有段落重新布局；
+- `Space func(p int) float32`：在段落 `p` 上方留出更多空间，为负数时减少空间（最少为零），例如列表在拖动项将要放下的位置打开一个空隙。在代码块上方，更多的空间是其背景之外的外边距。编辑器会跟随它读取的信号；
+- `NoScrollbar`：不绘制编辑器自己的滚动条，用于在可滚动页面中与文本等高的编辑器；在滚动条所在位置按下会作用于文本。
+
+```go
+spell := ui.NewSignal(0) // bumped as the spell checker finds more
+richtext.Editor(doc, richtext.EditorOptions{
+	SpansVersion: spell.Get,
+	Spans: func(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+		if st.CodeBlock {
+			return highlight(spans) // split by token, each colored
+		}
+		return markMisspelled(p, spans)
+	},
+	Space: func(p int) float32 {
+		if p == dropAt.Get() {
+			return 32 // room where a dragged item would go
+		}
+		return 0
+	},
+})
+```
+
+光标按窗口的时钟闪烁：两次闪烁之间编辑器不请求帧，窗口处于后台时也不请求。拖动选择越过编辑器的顶部或底部时，文本会滚动，指针离得越远滚得越快，到文本末尾时停止。
+
+超过几千个 rune 的段落（例如整段粘贴的日志）分块布局，每块从一行的开头开始，因此其换行与整体布局相同：在其中输入时只重新布局正在编辑的块，而不是整个段落。
 
 ### 快捷键
 
@@ -170,6 +196,21 @@ richtext.Editor(doc, richtext.EditorOptions{
 - `doc.VisibleParagraphs()` 返回 `[]richtext.ParagraphBox`（`Index`、`Start`、`Top`、`Height`，以 DIP 为单位，相对于编辑器顶部），用于在编辑器旁对齐页边或装订线。
 - `doc.CaretRect()` 返回 `(ui.Rect, bool)`，即光标相对于编辑器的方框，可用于锚定补全弹出框（`/` 或 `@`）。
 - `doc.ScrollToParagraph(i, align)` 把段落 `i` 滚动到 `s.Start`、`s.Center`、`s.End` 或 `0`（最近）的位置，不移动光标。
+- `doc.ScrollBy(dy)` 把编辑器滚动 `dy` 个 DIP，最远到文本的尽头，并报告是否移动了：应用在文本上拖动自己的东西时，在靠近边缘处滚动它。
+- `doc.ContentHeight()` 返回 `(float32, bool)`，即文本连同其周围空间的高度，用于让编辑器与文本等高：
+
+```go
+// Size the editor to its text, in a page that scrolls.
+h := ui.NewSignal[float32](0)
+richtext.EditorBase(doc, richtext.EditorOptions{
+	NoScrollbar: true,
+	OnChange: func() {
+		if ch, ok := doc.ContentHeight(); ok {
+			h.Set(ch)
+		}
+	},
+}).Style(func() ui.Style { return ui.Style{Height: s.Px(h.Get())} })
+```
 
 ## 表格
 
@@ -201,17 +242,23 @@ card := &richtext.Attachment{
 doc.InsertAttachment(card)
 ```
 
+`KeepBuilt` 让元素无论其段落是否在视口中都会创建并保留：正在播放的视频或填了一半的表单在文本滚走时保留其状态，元素在视口外改变高度时，周围的文本保持原位：
+
+```go
+video := &richtext.Attachment{
+	Name:      "Demo",
+	Height:    180,
+	KeepBuilt: true,
+	Element:   func(width float32) ui.Element { return player(width) },
+}
+```
+
 ## 复制、粘贴和 Markdown
 
 复制会写入 `richtext.Format`（JSON）、HTML 和纯文本。粘贴读取可用的最丰富格式：依次为 `richtext.Format`、HTML、RTF、Markdown（`transfer.Markdown`），然后是纯文本。“粘贴并匹配样式”（⇧⌥⌘V）以当前输入属性粘贴纯文本。
 
 `Text.Markdown()` 导出带 GitHub 表格、任务列表、删除线和行内格式的 CommonMark；`richtext.ParseMarkdown` 用 `ui/markdown/parser` 把它读回来。
 
-## MyGo 1.0 尚未提供
+## 辅助功能
 
-1.0 之前的以下功能尚未进入 MyGo 1.0：
-
-- `EditorOptions.Spans`、`SpansVersion`、`Space` 和 `NoScrollbar`；
-- `Document.ScrollBy` 和 `Document.ContentHeight`；
-- `Attachment.KeepBuilt`；
-- 光标闪烁、拖过边缘时滚动、对单个超大段落分块布局，以及向屏幕阅读器暴露文本段级别的属性（在 1.0 中，辅助技术看到一个带标签的 `RoleTextField`）。
+辅助技术看到一个以 `Label` 命名的多行文本字段，带有它的文本和选区，以及各文本段的格式：字体、字重、斜体、下划线、颜色、链接和标题，屏幕阅读器在文本中移动时会读出它们。块的元素位于其中。

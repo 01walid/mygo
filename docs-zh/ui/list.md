@@ -84,6 +84,8 @@ ui.Button(func() string { return fmt.Sprintf("Delete %d", chosen.Len()) }).
 - `list.Reveal(i, y, h)` 以最少的滚动显示第 `i` 行内的 `[y, y+h]` 区间（例如很高的行中的光标）。
 - `list.ScrollBy(dy)` 滚动 `dy` DIP（正值向下），并报告列表是否移动了。
 - `list.Visible()` 返回 `(first, last)`，即上一帧显示的行的半开区间 `[first, last)`。
+- `list.ContentHeight()` 返回所有行连同其间距的高度，以上一次布局的结果为准（尚未显示的行为估计值），用于让列表与其行等高。
+- `list.Keep(rows)` 创建并保留 `rows` 返回的索引所对应的行，无论它们是否在视口中，例如正在播放视频的行在列表滚走时保留其状态。每次布局都会询问它，因此要保存这些索引，而不是每次都搜索所有项。
 
 ## 跟随末尾
 

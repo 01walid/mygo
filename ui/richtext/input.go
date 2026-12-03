@@ -45,6 +45,7 @@ func (ed *editor) press(ev ui.PointerEvent) {
 		ed.pressLink = ed.linkAt(ev.Window, i)
 	}
 	ed.dragging = true
+	ed.dragAt = ev.Window
 	ed.hasDesired = false
 	ed.dragUnit = min(max(ev.Clicks, 1), 3)
 	switch ed.dragUnit {
@@ -60,12 +61,24 @@ func (ed *editor) press(ev ui.PointerEvent) {
 	ed.dragStart = [2]int{ed.anchor, ed.caret}
 }
 
-// drag extends the selection as the pointer moves pressed.
+// drag extends the selection as the pointer moves pressed, and scrolls
+// the text while it is past the editor's top or bottom.
 func (ed *editor) drag(ev ui.PointerEvent) {
 	if !ed.dragging {
 		return
 	}
-	i, aff := ed.hit(ev.Window)
+	ed.dragAt = ev.Window
+	ed.dragTo(ev.Window)
+	dx, dy := ev.Window.X-ed.pressAt.X, ev.Window.Y-ed.pressAt.Y
+	if ed.caret != ed.dragStart[0] || ed.dragUnit != 1 || dx*dx+dy*dy >= 16 {
+		ed.pressLink = ""
+	}
+	ed.dragScroll()
+}
+
+// dragTo extends the selection of a drag to the text at p, in the window.
+func (ed *editor) dragTo(p ui.Point) {
+	i, aff := ed.hit(p)
 	switch ed.dragUnit {
 	case 2:
 		s, e := ed.wordAt(i)
@@ -84,10 +97,6 @@ func (ed *editor) drag(ev ui.PointerEvent) {
 	default:
 		ed.setSel(ed.anchor, i, aff)
 	}
-	dx, dy := ev.Window.X-ed.pressAt.X, ev.Window.Y-ed.pressAt.Y
-	if i != ed.dragStart[0] || ed.dragUnit != 1 || dx*dx+dy*dy >= 16 {
-		ed.pressLink = ""
-	}
 }
 
 // release ends a drag, and opens the link a click began on.
@@ -95,7 +104,7 @@ func (ed *editor) release(ev ui.PointerEvent) {
 	if !ed.dragging {
 		return
 	}
-	ed.dragging = false
+	ed.stopDrag()
 	link := ed.pressLink
 	ed.pressLink = ""
 	if link == "" || ev.Kind == ui.PointerCancel || ed.caret != ed.anchor {

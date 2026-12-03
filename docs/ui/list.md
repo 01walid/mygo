@@ -126,6 +126,13 @@ inspect what is in view:
   the list moved.
 - `list.Visible()` returns `(first, last)`, the half-open range `[first, last)`
   of rows shown in the last frame.
+- `list.ContentHeight()` returns the height of all rows with their gaps, as
+  the last layout found it (rows not yet shown estimated), to size the list
+  to its rows.
+- `list.Keep(rows)` makes and keeps the rows of the indexes `rows` returns
+  whether they are in view or not, as a row playing a video keeps its
+  state while the list scrolls away. It is asked at each layout, so keep
+  the indexes rather than searching the items each time.
 
 ## Following the end
 

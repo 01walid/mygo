@@ -160,6 +160,9 @@ type virtual[T any, K comparable] struct {
 	glideAt                      time.Time
 	glideFor                     time.Duration
 	atEndSig                     *reactive.Signal[bool]
+	// keep, when set, returns the rows made and kept whether they are in
+	// view or not (Keep).
+	keep func() []int
 	// header reports whether row i heads a section (Header): the header
 	// of the section at the top stays there, stuck, while its rows
 	// scroll under it, until the next header pushes it away.
@@ -688,6 +691,21 @@ func (v *virtual[T, K]) layout(full bool) {
 	v.stuck = nil
 	if v.header != nil && v.n > 0 {
 		v.stick(x0, t)
+	}
+	if v.keep != nil {
+		// The rows kept made out of view (Keep), where they would be.
+		for _, i := range v.keep() {
+			if i < 0 || i >= v.n {
+				continue
+			}
+			if r := v.rows[v.keyOf(v.at(i))]; r != nil && r.pass == v.pass {
+				continue
+			}
+			if row := v.row(i); row != nil {
+				rh := v.size(row)
+				v.put(row, x0, t, v.top(i)-v.top(v.anchor)-v.off, rh)
+			}
+		}
 	}
 	// The rows not placed go, but for one holding the focus, kept where it
 	// would be.

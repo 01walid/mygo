@@ -117,7 +117,7 @@ func (ed *editor) paintKeyOf(i int, pv *paraView) paintKey {
 		// selection shows in gray.
 		k.dim = !ed.focused
 	}
-	if ed.focused && !ed.opts.ReadOnly && a == z && ed.caretPara() == i {
+	if ed.focused && !ed.opts.ReadOnly && a == z && ed.caretPara() == i && ed.blinkOn && (ed.active == nil || ed.active.Peek()) {
 		k.caret = ed.caret - ps
 	}
 	return k
@@ -132,9 +132,10 @@ func (ed *editor) paintBlock(p *ui.Painter, pv *paraView, r ui.Rect) {
 	indent := float32(st.Indent) * lk.indent
 	if st.CodeBlock {
 		// One block for the paragraphs of code next to each other, rounded
-		// at its ends.
+		// at its ends, below the app's margin (Space).
 		radius := lk.size * lk.CodeBlockRadius
-		box := ui.Rect{X: r.X + indent, Y: r.Y, W: r.W - indent, H: r.H}
+		m := ctx.margin
+		box := ui.Rect{X: r.X + indent, Y: r.Y + m, W: r.W - indent, H: r.H - m}
 		fill := box
 		if !ctx.codeFirst {
 			fill.Y, fill.H = fill.Y-2*radius, fill.H+2*radius

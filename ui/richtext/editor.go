@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
@@ -63,6 +64,36 @@ type EditorOptions struct {
 	// itself. The marker's room is kept, and a click on a task's box
 	// still checks it.
 	HideMarker func(style ParagraphStyle) bool
+	// Spans is given the spans paragraph p (from 0), of style, is drawn
+	// as, and returns them as they are to be drawn: split, colored or
+	// spaced otherwise, their text the same, as an app colors a block of
+	// code by its language, marks the words a spell checker found, or
+	// spaces the letters. What a span's Style sets (Font, FontSize,
+	// FontWeight, Italic, LetterSpacing, TextColor, Background,
+	// Underline, Strikethrough) goes over the paragraph's look. It is
+	// asked as a paragraph is laid out, again when the paragraph
+	// changes, and for every paragraph when SpansVersion changes.
+	Spans func(p int, style ParagraphStyle, spans []ui.Span) []ui.Span
+	// SpansVersion, when set, is followed, as a signal's Get: when what
+	// it returns changes, as when a spell checker finds more, the
+	// paragraphs are laid out again, asking Spans.
+	SpansVersion func() int
+	// Space is given paragraph p (from 0) and returns the room in DIPs to
+	// leave above it, more than the theme's, as a list opens a place
+	// where an item dragged would go. Less than zero takes room away from
+	// the theme's, down to none, as a rule sits closer to the text around
+	// it than a line would. Above the first paragraph of a block of code,
+	// room is a margin outside the block's background, and less than zero
+	// takes away from its padding. It is asked as the paragraphs in view
+	// are laid out, and the editor follows the signals it reads: as they
+	// change, the paragraphs move.
+	Space func(p int) float32
+	// NoScrollbar draws no scroll bar of the editor's own, and a press
+	// where it would be goes to the text: an app that makes the editor as
+	// tall as its text, and scrolls it with a page around it, shows the
+	// page's bar alone. The editor still scrolls to keep the caret in
+	// view, and with the wheel.
+	NoScrollbar bool
 }
 
 // rowKey is a row of the editor's list: a paragraph, by its id, shown as
@@ -135,6 +166,31 @@ type editor struct {
 	tableAt   map[int]*tableSpan
 	natural   map[uint64]naturalCells
 
+	// padY is the room above and below the text: padding and borders.
+	padY float32
+	// spansVer is SpansVersion's value the layouts were made with.
+	spansVer int
+	// rowsGen counts the rows made, for Space to be asked of new ones.
+	rowsGen *ui.Signal[int]
+
+	// The caret's blink: blinkOn says it shows, blinkCancel stops the
+	// timer of the next turn; active says the window is drawn active.
+	blinkOn     bool
+	blinkCancel func()
+	active      ui.Reader[bool]
+
+	// While a drag selecting holds the pointer past the editor's top or
+	// bottom, the text scrolls: dragAt is where the pointer is, and
+	// scrollCancel stops the timer of the next step.
+	dragAt       ui.Point
+	dragLast     time.Time
+	scrollCancel func()
+
+	// kept are the paragraphs whose attachments are built whether they
+	// show or not (Attachment.KeepBuilt), by index, of keptOf.
+	kept   []int
+	keptOf Text
+
 	// stats counts the paragraphs laid out and painted, for tests.
 	stats struct{ laid, painted int }
 }
@@ -197,7 +253,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.anchor, ed.caret = doc.anchor, doc.caret
 	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
-		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle)
+		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows)
 	el := ed.list.Element
 	ed.el = el
 	st := baseEditorStyle
@@ -205,22 +261,28 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		st = editorStyle
 		th := &ed.look.Theme
 		st.Padding = style.Pad(th.Padding[1], th.Padding[0])
+		ed.padY = 2*th.Padding[1] + 2*st.BorderWidth
 	}
 	el.BaseStyle(st)
 	label := ed.opts.Label
 	if label == "" {
 		label = "Rich text"
 	}
-	el.Role(ui.RoleTextField).Label(label)
+	el.Role(ui.RoleTextField).Label(label).Access(ed.access)
 	if !ed.opts.ReadOnly {
 		el.TextClient(ed)
 	}
+	if ed.opts.NoScrollbar {
+		el.Scrollbars(false)
+	}
+	ed.active = c.WindowActive()
 	el.Focusable().OnKey(ed.key).OnPointer(ed.pointer).OnFocus(func(on bool) {
 		ed.focused = on
 		if !on {
-			ed.dragging = false
+			ed.stopDrag()
 			ed.endCompose()
 		}
+		ed.restartBlink()
 		ed.refresh()
 	})
 	if ed.opts.Menu != nil {
@@ -242,6 +304,34 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		doc.track()
 		ui.Untrack(func() struct{} { ed.sync(); return struct{}{} })
 	})
+	// The caret blinks while the window is drawn active.
+	ui.Watch(ed.active.Get, func(bool, bool) { ed.restartBlink() })
+	ui.OnCleanup(func() {
+		ed.stopBlink()
+		ed.stopDrag()
+	})
+	if ed.opts.SpansVersion != nil {
+		ed.spansVer = ui.Untrack(ed.opts.SpansVersion)
+		ui.Watch(ed.opts.SpansVersion, func(v, _ int) {
+			ed.spansVer = v
+			ed.refresh()
+		})
+	}
+	if ed.opts.Space != nil {
+		// The room asked of the rows made, read in a binding: as what
+		// Space reads changes, the rows lay out again.
+		ed.rowsGen = ui.NewSignal(0)
+		ui.Effect(func() {
+			ed.rowsGen.Get()
+			doc.track()
+			for id := range ed.rows {
+				if i, ok := ed.index(id); ok {
+					ed.opts.Space(i)
+				}
+			}
+			ui.Untrack(func() struct{} { ed.refresh(); return struct{}{} })
+		})
+	}
 	return el
 }
 
@@ -272,6 +362,27 @@ func (ed *editor) setLook() bool {
 	ed.look = lk
 	ed.lookGen++
 	return true
+}
+
+// keptRows returns the paragraphs whose attachments are made whether
+// they show or not (Attachment.KeepBuilt): the text is walked as it
+// changes, and only when it has blocks.
+func (ed *editor) keptRows() []int {
+	t := ed.text
+	if t.blocks == 0 {
+		return nil
+	}
+	if ed.keptOf.Same(t) {
+		return ed.kept
+	}
+	ed.keptOf, ed.kept = t, ed.kept[:0]
+	seqEach(t.seq(), 0, func(i int, p *richPara) bool {
+		if at := blockAttachment(p); at != nil && at.KeepBuilt {
+			ed.kept = append(ed.kept, i)
+		}
+		return true
+	})
+	return ed.kept
 }
 
 // madeEditor is told of each editor made, in tests.
@@ -314,6 +425,9 @@ func (ed *editor) mount(k rowKey, r ui.ListRow) {
 	}
 	pv.el = el
 	ed.rows[k.id] = pv
+	if ed.rowsGen != nil {
+		ed.rowsGen.Update(func(n int) int { return n + 1 })
+	}
 	ui.OnCleanup(func() {
 		if ed.rows[k.id] == pv {
 			delete(ed.rows, k.id)
@@ -379,6 +493,7 @@ func (ed *editor) sync() {
 	d := ed.doc
 	d.lock()
 	defer d.unlock()
+	seenVersion := ed.version
 	if d.version != ed.version {
 		old := ed.text
 		c, _, ok := d.since(ed.version)
@@ -404,7 +519,12 @@ func (ed *editor) sync() {
 		}
 	}
 	n := ed.text.Len()
-	ed.anchor, ed.caret = max(0, min(d.anchor, n)), max(0, min(d.caret, n))
+	anchor, caret := max(0, min(d.anchor, n)), max(0, min(d.caret, n))
+	if anchor != ed.anchor || caret != ed.caret || d.version != seenVersion {
+		// Typing and moves show the caret a whole blink.
+		ed.restartBlink()
+	}
+	ed.anchor, ed.caret = anchor, caret
 	if d.selVersion != ed.selVersion {
 		// The app set the selection.
 		ed.selVersion = d.selVersion
@@ -618,6 +738,7 @@ func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
 	d.unlock()
 	ed.anchor, ed.caret, ed.affinity = anchor, caret, affinity
 	ed.reveal = true
+	ed.restartBlink()
 	ed.refresh()
 }
 
