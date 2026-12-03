@@ -85,7 +85,8 @@ snapshot's `Line`, `LineRange` and `LineAt`. `UTF16Offset`, `RuneOffset`,
 UTF-16 offsets. `Set` and `Restore` replace the text, which the views
 take as the app's (their undo history goes); edits views follow are made
 on the main thread, in handlers and effects, or posted there with
-`Context.Post`.
+`Context.Post`. `Version` counts the edits, and `Edits` returns it too,
+following it in a binding, as a status line showing the text's length.
 
 ## Editing
 

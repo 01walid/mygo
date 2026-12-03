@@ -9,7 +9,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
 // textinputFruits are what the search field searches.
@@ -48,16 +47,14 @@ func init() {
 	// The code editor keeps its text and gives it to the system's input
 	// methods through TextInputClient.
 	demo("text-input-client", func() {
-		st := &editor.State{Buffer: editor.NewBuffer("func main() {\n\tfmt.Println(\"Hello, world\")\n}\n"),
-			Label: "Document", LineNumbers: editor.LineNumbersOff}
-		ui.Box().Style(framed.With(ui.Style{AlignSelf: s.Center, Width: 400, Height: 120})).Children(func() {
-			editor.View(st).Style(fill)
-		})
+		doc := ui.NewTextBuffer("func main() {\n\tfmt.Println(\"Hello, world\")\n}\n")
+		ui.TextAreaBuffer(doc).Label("Document").Style(ui.Style{Font: "monospace", Width: 400, Height: 120})
 		status(func() string {
-			v := st.Version()
-			return fmt.Sprintf("%d lines, %d bytes, version %d", st.Buffer.LineCount(), st.Buffer.Len(), v)
+			v := doc.Edits()
+			return fmt.Sprintf("%d lines, %d characters, version %d", doc.LineCount(), doc.Len(), v)
 		})
 	})
+
 
 	demo("number-input", func() {
 		copies, opacity := ui.NewSignal(2.0), ui.NewSignal(0.5)

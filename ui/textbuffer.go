@@ -79,6 +79,16 @@ func (b *TextBuffer) LineCount() int { return b.Snapshot().LineCount() }
 // Version counts the edits of the buffer.
 func (b *TextBuffer) Version() uint64 { return b.Snapshot().version }
 
+// Edits returns the buffer's version, as Version does, following it in a
+// binding: a status line showing the text's length reads it, on the main
+// thread.
+//
+//	ui.Text(func() string {
+//		doc.Edits()
+//		return fmt.Sprintf("%d lines", doc.LineCount())
+//	})
+func (b *TextBuffer) Edits() uint64 { return b.signal().Get() }
+
 // String returns the text, for an export: views showing the buffer never
 // copy it whole.
 func (b *TextBuffer) String() string { return b.Snapshot().String() }

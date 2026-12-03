@@ -207,6 +207,13 @@ func TestDemosWork(t *testing.T) {
 		t.Errorf("transitions after Back: %q", tt.Texts())
 	}
 
+	tt = demoTester("text-input-client")
+	tt.Focus("Document")
+	tt.Type("x")
+	if !tt.HasText("4 lines, 46 characters, version 1") {
+		t.Errorf("text-input-client: %q", tt.Texts())
+	}
+
 	tt = demoTester("video")
 	tt.Click("Pause")
 	if !tt.HasText("Play") {

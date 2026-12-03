@@ -58,7 +58,7 @@ snap := doc.Snapshot()
 go func() { f, _ := os.Create(path); snap.WriteTo(f); f.Close() }()
 ```
 
-偏移量以 rune 计数：`Len`、`Slice`、`Replace`、`LineCount`，以及快照的 `Line`、`LineRange` 和 `LineAt`。`UTF16Offset`、`RuneOffset`、`TextForRange` 和 `ReplaceUTF16` 转换系统文本服务使用的 UTF-16 偏移量。`Set` 和 `Restore` 替换文本，视图把这当作来自应用的替换（它们的撤销历史会清空）；视图要跟随的编辑须在主线程上进行，即在处理器和 effect 中，或用 `Context.Post` 投递到主线程。
+偏移量以 rune 计数：`Len`、`Slice`、`Replace`、`LineCount`，以及快照的 `Line`、`LineRange` 和 `LineAt`。`UTF16Offset`、`RuneOffset`、`TextForRange` 和 `ReplaceUTF16` 转换系统文本服务使用的 UTF-16 偏移量。`Set` 和 `Restore` 替换文本，视图把这当作来自应用的替换（它们的撤销历史会清空）；视图要跟随的编辑须在主线程上进行，即在处理器和 effect 中，或用 `Context.Post` 投递到主线程。`Version` 计数编辑次数，`Edits` 同样返回它，并在绑定中跟随它，例如显示文本长度的状态行。
 
 ## 编辑
 
