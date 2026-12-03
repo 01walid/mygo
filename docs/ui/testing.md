@@ -133,7 +133,18 @@ at the end of a test catches forgotten closures or missing `Peek()` calls.
 `tt.Access()` returns the `*platform.AccessTree` built for assistive
 technology from the current element tree, with each node's role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.) and
-bounds. Reading it does not run a frame.
+bounds. `tt.AccessByRole(role, name)` finds an element by its role and
+accessible name, as Testing Library's `getByRole` ("" for any name),
+`tt.AccessNamed(name)` by its name alone, and `tt.AccessAll()` lists every
+element in reading order, each a `ui.AccessInfo` with its role, name,
+value, states and properties ([accessibility](accessibility.md#testing)).
+Reading them does not run a frame.
+
+```go
+if a, ok := tt.AccessByRole(ui.RoleButton, "More"); !ok || !a.Expanded {
+	t.Errorf("More: %+v", a)
+}
+```
 
 `tt.UseScreenReader()` has the window read as by a screen reader, after
 which `tt.Announcements()` returns the texts the view announced since it
@@ -169,5 +180,4 @@ their `Element.Key`, acts on them, and drives the app over its socket.
 
 - `NewTesterWith` / `TesterOptions` (configure settings on the tester
   with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
-- `AccessByRole`, `AccessAll`, and `AccessInfo`.
 - `SetZoom`, `UsePointer`, `FailClipboard`, and `WebViewAt`.

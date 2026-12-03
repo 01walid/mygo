@@ -68,7 +68,13 @@ if after.Made != before.Made {
 
 ## 辅助功能
 
-`tt.Access()` 返回根据当前元素树为辅助技术构建的 `*platform.AccessTree`，包含每个节点的角色、名称、值、状态（`Checked`、`Selected`、`Disabled`、`Expanded` 等）和边界。读取它不会运行帧。
+`tt.Access()` 返回根据当前元素树为辅助技术构建的 `*platform.AccessTree`，包含每个节点的角色、名称、值、状态（`Checked`、`Selected`、`Disabled`、`Expanded` 等）和边界。`tt.AccessByRole(role, name)` 按角色和无障碍名称查找元素，与 Testing Library 的 `getByRole` 相同（名称为 "" 时匹配任意名称），`tt.AccessNamed(name)` 只按名称查找，`tt.AccessAll()` 按阅读顺序列出所有元素，每一项都是一个 `ui.AccessInfo`，包含角色、名称、值、状态和属性（[辅助功能](accessibility.md#测试)）。读取它们不会运行帧。
+
+```go
+if a, ok := tt.AccessByRole(ui.RoleButton, "More"); !ok || !a.Expanded {
+	t.Errorf("More: %+v", a)
+}
+```
 
 `tt.UseScreenReader()` 让窗口像被屏幕阅读器读取那样运行，之后 `tt.Announcements()` 返回自上次调用以来视图播报的文本，来自 `c.Announce`、toast 和实时区域（添加到 `RoleLog` 的内容和 `RoleStatus` 的新文本）；`tt.Alerts()` 返回 `RoleAlert` 立即读出的内容：
 
@@ -91,5 +97,4 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 ## 1.0 尚未提供
 
 - `NewTesterWith` / `TesterOptions`（用 `SetDark`、`SetPreferences`、`SetReduceMotion` 等在测试器上配置设置）。
-- `AccessByRole`、`AccessAll` 和 `AccessInfo`。
 - `SetZoom`、`UsePointer`、`FailClipboard` 和 `WebViewAt`。
