@@ -68,6 +68,7 @@ type testHost struct {
 }
 
 func (h *testHost) requestFrame()                          { h.asked = true }
+func (h *testHost) framePath() string                      { return "drawn in memory" }
 func (h *testHost) present(s *scene.Scene)                 { h.last = s }
 func (h *testHost) setCursor(c style.Cursor)               { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }

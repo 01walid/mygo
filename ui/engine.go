@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/gridlayout"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -222,7 +223,9 @@ type engine struct {
 	// truncs whether their text is cut, a *truncations (truncated.go),
 	// and pacing the drawings asking for a rate, a *pacer (framerate.go).
 	matches, inViews, truncs, pacing any
-	gesture                          pointerGesture
+	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
+	fstats  *frameStats
+	gesture pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
@@ -393,6 +396,15 @@ func newEngine(h host) *engine {
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e}
+	// A phone's host sets the environment after the package's variables
+	// took it. Read, not kept: Testers are made on many goroutines at once.
+	threshold, on := frameStatsThreshold, frameStatsOn
+	if !on {
+		threshold, on = frameStatsSetting(os.Getenv("MYGO_FRAME_STATS"))
+	}
+	if on {
+		e.fstats = newFrameStats(threshold)
+	}
 	if newTouch != nil {
 		e.touch = newTouch(e)
 	}
@@ -449,6 +461,7 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	defer e.ctx.enter()()
+	e.fstats.begin(e)
 	e.now = now
 	e.inFrame = true
 	defer func() {
@@ -477,6 +490,7 @@ func (e *engine) frame(now time.Time) {
 	if !e.dirty() && e.prev.Width > 0 {
 		return
 	}
+	e.fstats.lap(phaseAnimate)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameStart()
 	}
@@ -486,6 +500,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.restack = false
 	e.layout()
+	e.fstats.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
 	}
@@ -499,7 +514,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.instant = false
 	e.paint()
+	e.fstats.lap(phasePaint)
 	e.host.present(e.prev)
+	e.fstats.lap(phasePresent)
 	for _, fn := range e.framed {
 		fn()
 	}
@@ -516,6 +533,7 @@ func (e *engine) frame(now time.Time) {
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameEnd()
 	}
+	e.fstats.end(e)
 }
 
 // devTools is what the inspector does in the engine's frames, input and

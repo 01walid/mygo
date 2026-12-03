@@ -19,7 +19,15 @@ MyGo 在 GPU 上绘制：macOS 和 iOS 上用 Metal，Windows 上用 Direct3D 11
 
 在 macOS 上播放动画时，窗口保留三个 drawable，使 120 Hz 显示器不会因等待缓冲区而卡顿（动画期间每像素大约 4 字节，空闲时释放）。
 
-要查看每帧的工作（绘制、复用、移动、塑形的节点数以及运行的绑定数），打开[检查器](inspector.md#性能与问题)的 **Performance** 标签页，或在测试中读取 `Tester.Stats()`。（按帧记录挂钟时间的 `MYGO_FRAME_STATS` 日志尚未接入 1.0 引擎。）
+要查看每帧的工作（绘制、复用、移动、塑形的节点数以及运行的绑定数），打开[检查器](inspector.md#性能与问题)的 **Performance** 标签页，或在测试中读取 `Tester.Stats()`。
+
+设置 `MYGO_FRAME_STATS=1` 可记录每个耗时超过 8 ms 的帧，`MYGO_FRAME_STATS=4` 则以毫秒为单位设置另一个阈值（`all` 记录每一帧）。每一行说明该帧的动画（帧循环、过渡和重新绘制的绘图）、布局、绘制和呈现各花了多久，测量、布局、塑形、绘制、复用和移动了多少节点，是在 GPU 上绘制（附带 GPU 渲染器的批次）还是在 CPU 上绘制，自上一帧以来运行了多少绑定，进程在此期间分配了什么、排版了多少文本，以及垃圾回收器是否运行：
+
+```
+mygo: frame 412 took 17.3 ms: animation 0.2, layout 1.2 (3 measured, 2 arranged, 1 shaped), paint 0.8 (4 painted, 12 reused, 0 moved), present 14.4 (drawn on the GPU: …), other 0.7; 2 bindings ran since the frame before; meanwhile the process made 2312 allocations, 171.0 KB, 1 text layouts; GC: 1 cycles ended
+```
+
+分配和回收器统计的是整个进程，包括其他 goroutine。读取它们会让程序短暂地全部停下，只有在设置了该变量时测量的帧才会这样做；未设置时，帧不做任何测量。相继的帧会等待显示器的下一次刷新，呈现也可能等待它；要看帧最快能多快到来，同时设置 `MYGO_UNCAPPED=1`（[帧节奏](#帧节奏)）。
 
 ## 无窗口渲染和视频渲染
 
@@ -28,7 +36,11 @@ MyGo 在 GPU 上绘制：macOS 和 iOS 上用 Metal，Windows 上用 Direct3D 11
 
 ## 帧节奏
 
-连续的帧，如过渡或 `Painter.AnimationFrame`，按显示器的刷新率控制节奏（例如在 120 Hz 显示器上为 120 fps）。设置 `MYGO_UNCAPPED=1` 可在不等待显示同步的情况下呈现帧，用于测量帧的余量或尽量降低延迟。不限帧率时，只有在有内容播放动画或请求帧时才绘制；空闲窗口仍然什么都不绘制。
+连续的帧，如过渡或 `Painter.AnimationFrame`，按显示器的刷新率控制节奏（例如在 120 Hz 显示器上为 120 fps）。设置 `MYGO_UNCAPPED=1` 可在不等待显示同步的情况下呈现帧，用于测量帧的余量或尽量降低延迟。不限帧率时，只有在有内容播放动画或请求帧时才绘制；空闲窗口仍然什么都不绘制。同时设置 `MYGO_FRAME_STATS` 时，MyGo 会记录每秒到来多少帧，且记录的每一帧都注明 uncapped：
+
+```
+mygo: 2481 frames a second, uncapped: 0.40 ms a frame
+```
 
 | 平台 | 不限帧率（`MYGO_UNCAPPED=1`） |
 |---|---|

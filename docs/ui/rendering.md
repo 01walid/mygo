@@ -39,9 +39,28 @@ while animating, released when idle).
 
 To inspect per-frame work (nodes painted, reused, moved, shaped and
 bindings run), open the [inspector](inspector.md#performance-and-issues)'s
-**Performance** tab or read `Tester.Stats()` in tests. (Per-frame
-wall-clock `MYGO_FRAME_STATS` logging is not yet wired into the 1.0
-engine.)
+**Performance** tab or read `Tester.Stats()` in tests.
+
+Set `MYGO_FRAME_STATS=1` to log each frame that takes longer than 8 ms, or
+`MYGO_FRAME_STATS=4` for another threshold in milliseconds (`all` logs
+every frame). Each line tells how long the frame's animation (frame loops,
+transitions and drawings painted again), layout, painting and presenting
+took, how many nodes it measured, laid out, shaped, painted, reused and
+moved, whether it was drawn on the GPU (with the GPU renderer's batches)
+or on the CPU, how many bindings ran since the frame before, what the
+process allocated and how many texts it laid out meanwhile, and whether
+the garbage collector ran:
+
+```
+mygo: frame 412 took 17.3 ms: animation 0.2, layout 1.2 (3 measured, 2 arranged, 1 shaped), paint 0.8 (4 painted, 12 reused, 0 moved), present 14.4 (drawn on the GPU: …), other 0.7; 2 bindings ran since the frame before; meanwhile the process made 2312 allocations, 171.0 KB, 1 text layouts; GC: 1 cycles ended
+```
+
+Allocations and the collector are the whole process's, other goroutines'
+included. Reading them stops the world for a moment, which only frames
+measured while the variable is set do; unset, frames measure nothing.
+Frames that follow each other wait for the display's next refresh, and
+present may wait for it too; to see how fast frames could come, set
+`MYGO_UNCAPPED=1` as well ([Frame pacing](#frame-pacing)).
 
 ## Headless and video rendering
 
@@ -58,7 +77,12 @@ to the display's refresh rate (for example, 120 fps on a 120 Hz display).
 Set `MYGO_UNCAPPED=1` to present frames without waiting for display sync,
 to measure frame headroom or minimize latency. Uncapped frames draw only
 while something animates or requests frames; idle windows still draw
-nothing.
+nothing. With `MYGO_FRAME_STATS` set too, MyGo logs how many frames came
+each second, and each frame logged says uncapped:
+
+```
+mygo: 2481 frames a second, uncapped: 0.40 ms a frame
+```
 
 | Platform | Uncapped (`MYGO_UNCAPPED=1`) |
 |---|---|

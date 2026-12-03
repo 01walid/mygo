@@ -630,3 +630,16 @@ func (e *engine) close() {
 	e.nodes, e.texts, e.tcache, e.ext = nil, nil, nil, nil
 	e.cur, e.prev = &scene.Scene{}, &scene.Scene{}
 }
+
+// framePath tells how the window drew its last frame, for
+// MYGO_FRAME_STATS: on the GPU, with what its renderer says of the frame,
+// or on the CPU.
+func (h *windowHost) framePath() string {
+	if h.gpu == nil {
+		return "drawn on the CPU"
+	}
+	if f, ok := h.gpu.(interface{ FrameInfo() string }); ok {
+		return "drawn on the GPU: " + f.FrameInfo()
+	}
+	return "drawn on the GPU"
+}
