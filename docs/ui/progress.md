@@ -14,7 +14,7 @@ ui.ProgressBar(func() float64 {
 }).Label("Uploading")
 ```
 
-Values below 0 or `NaN` draw empty; values above 1 draw full. The bar
+`NaN` draws empty; values above 1 draw full. The bar
 stretches across its column and has a minimum width of 40 DIPs; give it a
 `Width` in `Style` inside a row.
 
@@ -29,11 +29,20 @@ ui.ProgressBar(progress).Style(ui.Style{
 }).Label("Syncing")
 ```
 
-An indeterminate progress bar for work of unknown length is not yet in
-1.0. For a level that is not progress, as a disk's use, use a
-[meter](meter.md).
+A negative value shows activity of unknown length, a segment sliding
+across, from the right in a layout right to left:
+
+```go
+ui.ProgressBar(-1.0).Label("Connecting")
+```
+
+It moves only while it shows, and costs only its painting: the window
+paints the bar again at the display's rate without running a binding or
+laying anything out. For a spinning indicator that takes less room, use a
+[spinner](spinner.md); for a level that is not progress, as a disk's use,
+a [meter](meter.md).
 
 ## Accessibility
 
 Assistive technology sees a progress indicator of the value from 0 to 1,
-named by its `Label`.
+or of unknown length, named by its `Label`.

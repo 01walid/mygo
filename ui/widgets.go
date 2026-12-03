@@ -126,7 +126,11 @@ func Slider(value *Signal[float64], lo, hi float64) Element {
 	return slider(cur(), value, lo, hi, 0)
 }
 
-// ProgressBar returns a bar showing value, from 0 to 1.
+// ProgressBar returns a bar showing value, from 0 to 1; a negative value
+// shows activity of unknown length, a segment sliding across, which moves
+// only while the bar shows and costs only its painting: the window paints
+// it again at the display's rate without running a binding or laying
+// anything out.
 func ProgressBar[V FloatValue](value V) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40}).
@@ -135,6 +139,17 @@ func ProgressBar[V FloatValue](value V) Element {
 	id := el.id
 	var v float64
 	el.Draw(func(p *Painter, r Rect) {
+		if v < 0 {
+			p.AnimationFrame()
+			phase := float32(p.Now().UnixMilli()%1400) / 1400
+			w := r.W * 0.3
+			x := r.X - w + (r.W+w)*phase
+			if e.rtlAt(id) {
+				x = r.X + r.W - (r.W+w)*phase
+			}
+			p.Clip(r, r.H/2, func() { p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2) })
+			return
+		}
 		f := float32(max(0, min(v, 1)))
 		if f > 0 {
 			w := max(r.W*f, r.H)
@@ -153,6 +168,9 @@ func ProgressBar[V FloatValue](value V) Element {
 		v = f
 		x := e.x(id)
 		x.min, x.max, x.now = 0, 1, f
+		if f < 0 {
+			x.now = -1 // of unknown length
+		}
 		el.Repaint()
 	})
 	return el
