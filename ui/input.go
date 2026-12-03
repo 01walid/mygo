@@ -623,6 +623,13 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 // pointerUp releases a press, clicking what it pressed if the pointer is
 // still on it.
 func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
+	if p != e.pointer && (e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0) {
+		// A release away from where the pointer last moved, as one the
+		// system sent no moves before, moves the press there first: a
+		// text selected from the press to the release, an element
+		// dragged to it.
+		e.pointerMoved(p, mods)
+	}
 	e.pointer, e.mods = p, mods
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
