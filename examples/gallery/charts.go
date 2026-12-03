@@ -128,9 +128,10 @@ func (g *gallery) salesChart() {
 		})
 	})
 	x := chart.NewBand(chartMonths...).Padding(0.3, 0.1)
-	// The plot is made anew as the scale's ticks change; its bars follow
-	// the sales within a scale, growing to their new values.
-	scale := ui.NewMemoFunc(func() chart.Linear {
+	// The scale moves to new sales' as the bars grow to them: its grid
+	// lines and the axis's labels slide along, and the bars, bound to
+	// the scale it heads for, move with a Transition of the same length.
+	y := chart.AnimateLinear(func() chart.Linear {
 		_, hi := chart.Extent(sales.Get()...)
 		y := chart.NewLinear(0, hi).Nice(4)
 		y.Format = func(v float64) string {
@@ -140,8 +141,7 @@ func (g *gallery) salesChart() {
 			return fmt.Sprintf("$%.0fk", v)
 		}
 		return y
-	}, nil)
-	top := ui.NewMemo(func() float64 { t := scale.Get().Ticks(4); return t[len(t)-1].Value })
+	}, chartMove.Animation)
 	// Every other month is labeled, so that the labels keep apart.
 	var months []chart.Tick
 	for i, tick := range x.Ticks() {
@@ -149,39 +149,47 @@ func (g *gallery) salesChart() {
 			months = append(months, tick)
 		}
 	}
-	ui.Dynamic(func() {
-		top.Get()
-		y := ui.Untrack(scale.Peek)
-		ticks := y.Ticks(4)
-		chart.Plot(chart.Axes{Left: ticks, Bottom: months, Label: axisLabel(), Gap: 6}, func(area ui.Element) {
-			gridLines(area, nil, ticks)
-			for i := range chartMonths {
-				ui.Box().Style(func() ui.Style {
-					fill := s.Palette.Accent
-					if m := month.Get(); m >= 0 && m != i {
-						fill = s.Palette.Accent.Alpha(0.35)
-					}
-					return chart.RectStyle(x.Band(i), y.Span(0, sales.Get()[i])).With(ui.Style{Radius: 3, Background: fill,
-						Cursor: s.CursorPointer, Transition: chartMove})
-				}).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
-					OnClick(func() {
-						if month.Peek() == i {
-							month.Set(-1)
-						} else {
-							month.Set(i)
-						}
-					})
+	axes := chart.Axes{Label: axisLabel(), Gap: 6, Ticks: func(side chart.Side) []chart.Tick {
+		switch side {
+		case chart.Left:
+			return y.Ticks(4)
+		case chart.Bottom:
+			return months
+		}
+		return nil
+	}}
+	chart.Plot(axes, func(area ui.Element) {
+		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			for _, tick := range y.Ticks(4) {
+				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
 			}
-			ui.Dynamic(func() {
-				if i := month.Get(); i >= 0 {
-					v := sales.Get()[i]
-					chart.Anchor(x.At(i), y.At(v), s.Center, s.End, func() {
-						ui.Text(fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: s.Bold, Padding: s.Pad(0, 0, 4, 0)}))
-					})
+		})
+		for i := range chartMonths {
+			ui.Box().Style(func() ui.Style {
+				fill := s.Palette.Accent
+				if m := month.Get(); m >= 0 && m != i {
+					fill = s.Palette.Accent.Alpha(0.35)
 				}
-			})
-		}).Label("Sales by month").Style(plot200)
-	})
+				return chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])).With(ui.Style{Radius: 3, Background: fill,
+					Cursor: s.CursorPointer, Transition: chartMove})
+			}).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
+				OnClick(func() {
+					if month.Peek() == i {
+						month.Set(-1)
+					} else {
+						month.Set(i)
+					}
+				})
+		}
+		ui.Dynamic(func() {
+			if i := month.Get(); i >= 0 {
+				v := sales.Get()[i]
+				chart.Anchor(x.At(i), y.Target().At(v), s.Center, s.End, func() {
+					ui.Text(fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: s.Bold, Padding: s.Pad(0, 0, 4, 0)}))
+				})
+			}
+		})
+	}).Label("Sales by month").Style(plot200)
 }
 
 // liveChart is a line of the last minute of samples, which a goroutine

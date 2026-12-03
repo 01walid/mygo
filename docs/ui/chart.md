@@ -114,8 +114,10 @@ linear and log latencies and lets you adjust the symlog linear region.
 
 `chart.Plot` lays the plot's area out with an axis on each side that
 `chart.Axes` gives ticks to: `Left` and `Right` along the height, `Top` and
-`Bottom` along the width. The labels stay in the layout, so the axes take the
-room they need and the area takes the rest: give the plot a height (or
+`Bottom` along the width. The plot is a [grid](grid.md) of three columns and
+three rows, the area in the middle cell and the axes around it, each as wide
+(or high) as its labels: they stay in the layout, so the axes take the room
+they need and the area takes the rest: give the plot a height (or
 `Height: s.Fill` / `Grow: 1`), and set `Axes.Gap` for room between the labels
 and the area. `Axes.Label` makes each label, centered on its tick; it is plain
 single-line text by default. Keep custom labels on one line with `NoWrap`:
@@ -183,9 +185,52 @@ for i := range months {
 }
 ```
 
-When a scale's domain or ticks change, wrap `chart.Plot` in `ui.Dynamic`
-tracking the scale's top tick so the axes rebuild while bars within the same
-scale animate directly.
+### Scales that move
+
+When new data needs another domain, `chart.AnimateLinear` makes a scale that
+moves from the domain it shows to the new one, frame by frame, as a
+`ui.Animation` says, so that the grid lines, labels and marks placed with it
+slide to their new places rather than jumping. Read it in bindings and `Draw`
+functions as a signal: `Get` is the scale in this frame, `Target` the one it
+heads for, and `Ticks(n)` the target's ticks placed on the scale as it is,
+new ones coming in from where their values were. While the desktop asks for
+less motion, the domain changes at once.
+
+`Axes.Ticks` gives the axes' ticks in a binding, in place of `Left`, `Right`,
+`Top` and `Bottom`: as what it reads changes, the plot makes the axes whose
+ticks changed again, while its area and the marks in it stay. Bars bound to
+the target scale and moved by a `Transition` as long as the scale's animation
+keep pace with the grid lines, and their bindings run once per change, not
+each frame:
+
+```go
+y := chart.AnimateLinear(func() chart.Linear {
+	_, hi := chart.Extent(sales.Get()...)
+	return chart.NewLinear(0, hi).Nice(4)
+}, barMove.Animation)
+
+axes := chart.Axes{Gap: 6, Ticks: func(side chart.Side) []chart.Tick {
+	switch side {
+	case chart.Left:
+		return y.Ticks(4) // slide with the scale
+	case chart.Bottom:
+		return x.Ticks()
+	}
+	return nil
+}}
+chart.Plot(axes, func(area ui.Element) {
+	area.Draw(func(p *ui.Painter, r ui.Rect) {
+		for _, tick := range y.Ticks(4) {
+			p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
+		}
+	})
+	for i := range months {
+		ui.Box().Style(func() ui.Style {
+			return chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])).With(barStyle)
+		})
+	}
+}).Style(ui.Style{Height: 200})
+```
 
 ## Lines and areas
 
@@ -405,5 +450,4 @@ the arrow keys, Home or End come to, as they do not read a focused element's
 name again.
 
 What the package leaves out: zooming and panning, legends (build your own
-rows), collision-avoiding labels, and animated grid lines across scale
-changes.
+rows), and collision-avoiding labels.

@@ -62,7 +62,7 @@ bar := changes.Span(0, -100)        // a signed bar around that baseline
 
 ## 绘图区及其坐标轴
 
-`chart.Plot` 布置绘图区，`chart.Axes` 为哪一侧提供刻度，哪一侧就有坐标轴：`Left` 和 `Right` 沿高度排列，`Top` 和 `Bottom` 沿宽度排列。标签参与布局，因此坐标轴占用所需的空间，剩余空间归绘图区：给图表一个高度（或 `Height: s.Fill` / `Grow: 1`），并设置 `Axes.Gap`，在标签与绘图区之间留出空间。`Axes.Label` 创建每个标签，并让它以对应的刻度为中心；默认是普通的单行文本。自定义的标签请用 `NoWrap` 保持在一行：
+`chart.Plot` 布置绘图区，`chart.Axes` 为哪一侧提供刻度，哪一侧就有坐标轴：`Left` 和 `Right` 沿高度排列，`Top` 和 `Bottom` 沿宽度排列。图表是一个三列三行的[网格](grid.md)，绘图区在中间的单元格，坐标轴在它周围，各自与标签一样宽（或一样高）：标签参与布局，因此坐标轴占用所需的空间，剩余空间归绘图区：给图表一个高度（或 `Height: s.Fill` / `Grow: 1`），并设置 `Axes.Gap`，在标签与绘图区之间留出空间。`Axes.Label` 创建每个标签，并让它以对应的刻度为中心；默认是普通的单行文本。自定义的标签请用 `NoWrap` 保持在一行：
 
 ```go
 label := func(side chart.Side, tick chart.Tick) {
@@ -115,7 +115,40 @@ for i := range months {
 }
 ```
 
-标度的定义域或刻度变化时，把 `chart.Plot` 包在 `ui.Dynamic` 中，并追踪标度最顶端的刻度，这样坐标轴会重建，而同一标度内的柱子则直接以动画过渡。
+### 会移动的标度
+
+新数据需要另一个定义域时，`chart.AnimateLinear` 生成一个标度，它按 `ui.Animation` 的设定，逐帧从当前显示的定义域移到新的定义域，这样用它放置的网格线、标签和标记会滑到新的位置，而不是跳过去。在绑定和 `Draw` 函数中像读取信号一样读取它：`Get` 是这一帧的标度，`Target` 是它要去的标度，`Ticks(n)` 是目标标度的刻度，放在当前标度上，新的刻度从它们的值原本所在的位置进入。桌面要求减少动态效果时，定义域会立即改变。
+
+`Axes.Ticks` 在绑定中给出坐标轴的刻度，取代 `Left`、`Right`、`Top` 和 `Bottom`：它读取的内容变化时，绘图只重新生成刻度变化了的坐标轴，绘图区和其中的标记保持不变。绑定到目标标度、并由与标度动画时长相同的 `Transition` 移动的柱子，会与网格线同步移动，而且它们的绑定每次变化只运行一次，而不是每帧都运行：
+
+```go
+y := chart.AnimateLinear(func() chart.Linear {
+	_, hi := chart.Extent(sales.Get()...)
+	return chart.NewLinear(0, hi).Nice(4)
+}, barMove.Animation)
+
+axes := chart.Axes{Gap: 6, Ticks: func(side chart.Side) []chart.Tick {
+	switch side {
+	case chart.Left:
+		return y.Ticks(4) // slide with the scale
+	case chart.Bottom:
+		return x.Ticks()
+	}
+	return nil
+}}
+chart.Plot(axes, func(area ui.Element) {
+	area.Draw(func(p *ui.Painter, r ui.Rect) {
+		for _, tick := range y.Ticks(4) {
+			p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, p.Theme().Border)
+		}
+	})
+	for i := range months {
+		ui.Box().Style(func() ui.Style {
+			return chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])).With(barStyle)
+		})
+	}
+}).Style(ui.Style{Height: 200})
+```
 
 ## 折线与面积
 
@@ -266,4 +299,4 @@ p.StrokePath(chart.LineInto(&path, r, dx, dy, chart.CurveLinear), 2, color)
 
 用 `Label` 命名图表（或它的绘图区），并为辅助技术需要读取的交互标记命名，例如柱子的月份和值。选中点 `i` 时，`Select` 把绘图区的辅助功能标签设为 `Selection.Describe(i)`，否则设为 `Selection.Label`；方向键、Home 或 End 移到一个点时，屏幕阅读器会读出这个点，因为它们不会再次读出已获得焦点的元素的名称。
 
-这个包没有提供的功能：缩放和平移、图例（请自己用行构建）、避免重叠的标签，以及标度变化时带动画的网格线。
+这个包没有提供的功能：缩放和平移、图例（请自己用行构建），以及避免重叠的标签。
