@@ -286,7 +286,8 @@ type Selection struct {
 // Select makes the plot's area choose one of the points of s: the one
 // nearest the pointer while it is over the area, and none once it leaves.
 // The area takes the keyboard focus, as one stop of Tab, where the left
-// and right arrows, Home and End move the choice, and Escape clears it.
+// and right arrows, Home and End move the choice, and Escape clears it;
+// screen readers read out the point the keys come to (s.Describe).
 // Show the choice with marks that follow s.Index, as a rule, a point and
 // a label by it:
 //
@@ -300,10 +301,19 @@ type Selection struct {
 func Select(area ui.Element, s Selection) ui.Element {
 	index := s.Index
 	n := func() int { return len(s.Xs()) }
+	c := ui.Current()
 	move := func(i int) {
-		if k := n(); k > 0 {
-			index.Set(max(0, min(k-1, i)))
+		k := n()
+		if k == 0 {
+			return
 		}
+		i = max(0, min(k-1, i))
+		if i != index.Peek() && s.Describe != nil {
+			// The keys came to a point: screen readers read it out, as
+			// they do not read a focused element's name again.
+			c.Announce(s.Describe(i))
+		}
+		index.Set(i)
 	}
 	// keys tells that the keys moved the choice since the pointer did: the
 	// pointer chooses again as it moves, not while it rests.

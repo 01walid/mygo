@@ -400,8 +400,10 @@ single query, frequently edited samples, or very many gaps, prefer `MinMax`.
 Name the plot (or its area) with `Label`, and name any interactive marks
 assistive technology should read, such as a bar's month and value. `Select`
 sets the area's accessible label to `Selection.Describe(i)` while point `i` is
-chosen and `Selection.Label` otherwise.
+chosen and `Selection.Label` otherwise, and screen readers read out the point
+the arrow keys, Home or End come to, as they do not read a focused element's
+name again.
 
-What the package leaves out (or is not yet in 1.0): zooming and panning,
-legends (build your own rows), collision-avoiding labels, animated grid lines
-across scale changes, and live-region announcements of selected points.
+What the package leaves out: zooming and panning, legends (build your own
+rows), collision-avoiding labels, and animated grid lines across scale
+changes.

@@ -555,4 +555,15 @@ func TestSelect(t *testing.T) {
 	if selected.Peek() != 2 {
 		t.Errorf("left from none chose %d", selected.Peek())
 	}
+	// Screen readers read out the points the keys come to, not the
+	// pointer's.
+	tt.UseScreenReader()
+	tt.Announcements()
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnd) // already there: nothing new to read
+	tt.MoveTo(ui.Point{X: 20, Y: 50})
+	if got := tt.Announcements(); !slices.Equal(got, []string{"two", "three"}) {
+		t.Errorf("announced %q", got)
+	}
 }
