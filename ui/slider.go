@@ -112,7 +112,6 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 		v := value.Get()
 		x := e.x(id)
 		x.min, x.max, x.now = lo, hi, v
-		x.value = strconv.FormatFloat(v, 'f', -1, 64)
 		el.Repaint()
 		e.mark(id, dirtyAccess)
 	})
@@ -382,7 +381,6 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 					now := v.Get()
 					x := e.x(kid)
 					x.min, x.max, x.now = lo, hi, now
-					x.value = strconv.FormatFloat(now, 'f', -1, 64)
 					e.mark(kid, dirtyAccess)
 					el.Repaint()
 				})
