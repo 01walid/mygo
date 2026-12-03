@@ -440,6 +440,8 @@ type devTools interface {
 	// gridTracks tells where grid id's tracks went, from its content box
 	// at (x0, y0), for its layout overlay.
 	gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result)
+	// made notes where the app makes element id, for the Styles tab.
+	made(id nodeID)
 }
 
 // setTheme changes the theme the window shows.
@@ -604,6 +606,9 @@ func (c *Context) add(k kind) Element {
 	e := c.e
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
+	if inspectorBuilt && e.insp != nil {
+		e.insp.made(id)
+	}
 	return Element{c: c, id: id, gen: e.n(id).gen}
 }
 

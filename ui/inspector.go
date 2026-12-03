@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -114,6 +116,15 @@ type inspector struct {
 	tree           *ListElement[inspRow, inspKey]
 	// tracks are where grids' tracks went, by grid.
 	tracks map[nodeID]*inspTracks
+	// src are where the app made each element, as the return addresses
+	// of the calls on the stack then, by node (made); openable whether
+	// the last location shown is a file here.
+	src      []inspSrc
+	sourceOf func(id nodeID) string
+	openable openableSource
+	// warnings are the inspector's own issues, as an editor that would
+	// not start.
+	warnings []string
 	// width is the panel's width as the user left it, dockW the width it
 	// takes in the window.
 	width float32
@@ -203,6 +214,7 @@ func newInspector(e *engine) *inspector {
 		issues:     NewSignalFunc[[]string](nil, slices.Equal),
 		width:      inspectorWidth,
 	}
+	in.sourceOf = in.source
 	e.insp = in
 	return in
 }
@@ -924,7 +936,63 @@ func (in *inspector) listIssues() []string {
 			out = append(out, d)
 		}
 	}
-	return out
+	return append(out, in.warnings...)
+}
+
+// warn lists msg in the Issues tab, the last ten.
+func (in *inspector) warn(msg string) {
+	if len(in.warnings) == 10 {
+		in.warnings = slices.Delete(in.warnings, 0, 1)
+	}
+	in.warnings = append(in.warnings, msg)
+	in.issues.Set(in.listIssues())
+}
+
+// inspSrcDepth is how many calls made notes of an element's making:
+// enough to reach out of package ui's constructors and helpers.
+const inspSrcDepth = 8
+
+// inspSrc is where the app made a node of a generation: the return
+// addresses of the calls on the stack, which source reads only for the
+// element chosen.
+type inspSrc struct {
+	gen uint32
+	n   uint8
+	pc  [inspSrcDepth]uintptr
+}
+
+// made notes where the app makes node id, cheaply: the stack's return
+// addresses alone, without their functions, files and lines.
+func (in *inspector) made(id nodeID) {
+	if int(id) >= len(in.src) {
+		in.src = slices.Grow(in.src, int(id)+1-len(in.src))[:int(id)+1]
+	}
+	s := &in.src[id]
+	s.gen = in.e.n(id).gen
+	s.n = uint8(runtime.Callers(3, s.pc[:]))
+}
+
+// uiPackage prefixes the names of the functions of package ui.
+const uiPackage = "github.com/egoist/mygo/ui."
+
+// source returns the file and line of the innermost call outside package
+// ui that made node id, or "" when it is not known.
+func (in *inspector) source(id nodeID) string {
+	if int(id) >= len(in.src) || in.src[id].gen != in.e.n(id).gen || in.src[id].n == 0 {
+		return ""
+	}
+	s := &in.src[id]
+	frames := runtime.CallersFrames(s.pc[:s.n])
+	for {
+		f, more := frames.Next()
+		if f.Function != "" && !strings.HasPrefix(f.Function, uiPackage) && !strings.HasPrefix(f.Function, "runtime.") &&
+			!strings.HasPrefix(f.Function, "testing.") && !strings.HasPrefix(f.Function, "github.com/egoist/mygo/internal/reactive.") {
+			return f.File + ":" + strconv.Itoa(f.Line)
+		}
+		if !more {
+			return ""
+		}
+	}
 }
 
 // clip returns s cut to n runes, on one line.

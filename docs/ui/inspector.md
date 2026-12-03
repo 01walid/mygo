@@ -84,6 +84,26 @@ and the fields to remove:
 // Remove Radius (10)
 ```
 
+## Where an element is made
+
+Below its states, the element chosen shows the file and line of the code
+that made it, as `main.go:42`, its whole path in a tooltip: the innermost
+call outside package `ui` as the element was made. Click it to open that
+line in your editor: the command `MYGO_EDITOR` names, else `VISUAL`'s or
+`EDITOR`'s, with the line passed as each editor expects (VS Code and its
+forks, Cursor, Zed, Sublime Text, the JetBrains IDEs, TextMate, Vim's and
+Emacs's windows, Notepad++). A command with `{file}` and `{line}` says
+where they go, for an editor not known: `MYGO_EDITOR='kitty nvim +{line}
+{file}'`. Editors that draw in a terminal, which an app does not have,
+are passed over. Without an editor the file opens in the system's
+application for it. What goes wrong is listed in **Issues**.
+
+Windows with developer tools note where each element is made as it is
+made, about half a microsecond each (the calls on the stack, read only for
+the element chosen); production builds note nothing. A build with
+`-trimpath`, or an app run away from its source, shows the location
+without a link.
+
 ## Forcing states
 
 The chips above the style force states on the element chosen, to style a
@@ -96,10 +116,12 @@ inspector closes.
 ## Showing layouts
 
 Containers laying out two children or more have a `flex` badge in the
-tree, and their style a **Show layout** button. Either keeps their layout
-over the content until clicked again or the inspector closes: their
-padding, the boxes of their children, and the room between them hatched:
-the gaps, and the room the children leave.
+tree (`grid` for a grid), and their style a **Show layout** button. Either
+keeps their layout over the content until clicked again or the inspector
+closes: their padding, the boxes of their children, and the room between
+them hatched: the gaps, and the room the children leave. A grid shows its
+tracks instead, their lines numbered from 1 as `ColumnStart` and
+`RowStart` count them, and its gaps hatched.
 
 ## Performance and issues
 
@@ -121,6 +143,6 @@ and paints it and its ancestors. The inspector's own work is left out.
 
 ## Not yet in 1.0
 
-Recording each element's source `file:line` (`MYGO_EDITOR`), finding
+Finding
 elements in the tree with Cmd+F, live editing of `Shadow`, `Pose` and
 `Transition` fields, and the RTL toggle are not yet in 1.0.

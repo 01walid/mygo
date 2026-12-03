@@ -29,6 +29,7 @@ var (
 	inspChip    = Style{Padding: style.Pad(1, 5), Radius: 4, FontSize: 11, TextColor: style.Palette.TextMuted, Cursor: style.CursorPointer,
 		Hover: &Style{Background: style.Palette.SurfaceHover}, Checked: &Style{Background: style.Palette.Selection, TextColor: style.Palette.Text}}
 	inspValue = Style{TextColor: style.Palette.Accent, Cursor: style.CursorText}
+	inspLink  = Style{TextColor: style.Palette.Accent, Cursor: style.CursorPointer, Hover: &Style{Underline: true}}
 )
 
 // buildPanel makes the panel.
@@ -188,6 +189,8 @@ type inspDetails struct {
 	flow, layout bool
 	props        []string
 	edited       bool
+	// source is where the app made it, file:line, or "".
+	source string
 }
 
 type inspCrumb struct {
@@ -209,7 +212,7 @@ func (in *inspector) describe(id nodeID) inspDetails {
 		return inspDetails{}
 	}
 	n := e.n(id)
-	d := inspDetails{id: id, tag: in.tagOf(id), forced: in.forced(id)}
+	d := inspDetails{id: id, tag: in.tagOf(id), forced: in.forced(id), source: in.sourceOf(id)}
 	for a := n.parent; a != 0; a = e.n(a).parent {
 		if e.n(a).kind != kindGroup {
 			d.path = append(d.path, inspCrumb{a, in.tagOf(a)})
@@ -385,6 +388,16 @@ func (in *inspector) stylesView() {
 		})
 		if d.states != "" {
 			Text("Now " + d.states).Style(inspMuted)
+		}
+		if d.source != "" {
+			// Where the app made it, which opens in the editor.
+			Row().Style(Style{Gap: 6, Align: style.Center}).Children(func() {
+				Text("Made at").Style(inspMuted)
+				src := Text(shortSource(d.source)).Style(inspMuted).Tooltip(d.source)
+				if in.canOpenSource(d.source) {
+					src.Style(inspLink).Role(RoleLink).OnClick(func() { in.openSource(d.source) })
+				}
+			})
 		}
 		in.rule(id, inspOwn, stylePkg+"Style {", d.own)
 		for _, s := range d.subs {
