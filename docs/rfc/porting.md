@@ -1727,7 +1727,8 @@ the ports' unit tests could not:
   reads again; its destination follows a signal.
 - **Rows pressed**: a List's rows and a GridView's items take clicks
   with `OnPointer`, so assistive technology's press did nothing on
-  them; it chooses them as a click does (`nodeExt.accessPress`).
+  them; one that takes clicks only as pointer events is clicked in its
+  middle, as platforms press a control of their own.
 - **Keys after a drawn menu**: the window learned of the focus going to
   a text input only as the next frame ended, so keys typed as a drawn
   menu gave it back reached no input method on GTK; an event moving the

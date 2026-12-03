@@ -154,7 +154,6 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 		el.DragFrom(func() any { return g.itemDrag(j) })
 	}
 	e.x(id).menuPress = func() { g.ch.menuPress(j) }
-	e.x(id).accessPress = func() { g.ch.click(j, 0) }
 	if g.ch.sel != nil || g.ch.set != nil {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}

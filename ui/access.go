@@ -549,8 +549,17 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		e.setFocus(id, true)
 		e.handle(func() { ed.accessEdit(ev) })
 	default:
-		if x != nil && x.onClick == nil && x.accessPress != nil && !e.disabledIn(id, 0) {
-			e.handle(x.accessPress)
+		if x != nil && x.onClick == nil && x.onPointer != nil && !e.disabledIn(id, 0) {
+			// What takes clicks only as pointer events, as a row of a
+			// collection, is clicked in its middle, as platforms press a
+			// control of their own.
+			r := e.absRect(id)
+			ev := PointerEvent{Kind: PointerPress, X: n.w / 2, Y: n.h / 2, Window: Point{r.X + r.W/2, r.Y + r.H/2}, Clicks: 1, Pressure: 0.5}
+			e.handle(func() {
+				x.onPointer(ev)
+				ev.Kind, ev.Pressure = PointerRelease, 0
+				x.onPointer(ev)
+			})
 			return
 		}
 		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
