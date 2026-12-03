@@ -305,7 +305,7 @@ func (e *engine) layersDirty() bool {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}

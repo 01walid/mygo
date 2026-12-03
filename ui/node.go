@@ -300,7 +300,7 @@ func (e *engine) alloc(k kind) nodeID {
 		id = nodeID(len(e.nodes) - 1)
 	}
 	gen := e.nodes[id].gen + 1
-	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText | dirtyAccess}
+	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.stats.Made++
 	return id
 }
@@ -447,6 +447,18 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	if id == 0 {
 		return
 	}
+	if bits&dirtyAccess != 0 {
+		// What assistive technology reads is the window's tree, made
+		// anew whole: the engine notes it, and no node keeps it.
+		bits &^= dirtyAccess
+		e.accessDirty = true
+		if bits == 0 {
+			if e.access {
+				e.wake()
+			}
+			return
+		}
+	}
 	n := e.n(id)
 	if e.painting {
 		e.paintMarks = append(e.paintMarks, paintMark{id, n.gen, bits})
@@ -486,6 +498,7 @@ func (e *engine) mark(id nodeID, bits uint32) {
 // markTree marks id and every node inside it.
 func (e *engine) markTree(id nodeID, bits uint32) {
 	e.mark(id, bits)
+	bits &^= dirtyAccess
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		for c := e.n(id).first; c != 0; c = e.n(c).next {

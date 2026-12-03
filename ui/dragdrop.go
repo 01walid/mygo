@@ -214,7 +214,8 @@ func (d *dragger) move(p Point) bool {
 				e.handle(func() { s.dragMove(p) })
 			}
 			d.autoScroll(p)
-			e.wake()
+			// The copy under the pointer paints over the window anew.
+			e.mark(e.root, dirtyPaint)
 		}
 		return true
 	}
@@ -255,7 +256,7 @@ func (d *dragger) move(p Point) bool {
 			e.handle(func() { s.dragMove(p) })
 		}
 		d.autoScroll(p)
-		e.wake()
+		e.mark(e.root, dirtyPaint)
 		return true
 	}
 	a.native = true

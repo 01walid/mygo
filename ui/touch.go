@@ -260,6 +260,8 @@ type fling struct {
 func (e *engine) enableTouch() {
 	if e.touch == nil {
 		e.touch = newFingers(e)
+		// What fingers show paints, and what they tell, in the next frame.
+		e.mark(e.root, dirtyPaint)
 	}
 }
 

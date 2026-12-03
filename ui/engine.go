@@ -312,9 +312,14 @@ type engine struct {
 	dock  float32
 	dockH float32
 
-	access  bool
-	asked   bool
-	inFrame bool
+	// access says assistive technology reads the window, which each
+	// frame then tells its tree; accessDirty that something it reads
+	// changed (dirtyAccess), which a frame with nothing else to do tells
+	// alone.
+	access      bool
+	accessDirty bool
+	asked       bool
+	inFrame     bool
 	// painting says the frame is painting, and paintMarks are the marks
 	// made meanwhile, as by a widget learning the display's scale as it
 	// paints, which go on once it painted: painting clears what it marked.
@@ -526,27 +531,35 @@ func (e *engine) wake() {
 	e.host.requestFrame()
 }
 
+// workBits are the dirty bits a frame has work for, in a node and in its
+// subtree: layout, placing a virtual container's rows, and paint. A
+// node's dirtyText is the business of laying it out, which dirtyLayout
+// comes with; dirtyAccess is not kept by nodes (engine.accessDirty).
+const workBits = (dirtyLayout | dirtyWindow | dirtyPaint) * (1 | 1<<16)
+
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&bits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+		return true
+	}
+	if e.access && e.accessDirty {
 		return true
 	}
 	if e.loops != nil && e.loops.running() {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&bits != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// dirty reports whether the next frame has anything to do.
+// dirty reports whether the next frame has anything to lay out or paint.
 func (e *engine) dirty() bool {
-	return e.n(e.root).dirty != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
+	return e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
 }
 
 // frame lays out and paints what changed, and presents it.
@@ -590,6 +603,13 @@ func (e *engine) frame(now time.Time) {
 		e.repaintAgain()
 	}
 	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
+		// Nothing to lay out or paint: what assistive technology reads,
+		// if that changed alone, and the input method, which an event
+		// asking for the frame may have changed (a tap's keyboard).
+		if e.accessDirty {
+			e.tellAccess()
+		}
+		e.updateTextInput()
 		return
 	}
 	e.fstats.lap(phaseAnimate)
@@ -649,6 +669,18 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	e.tellAccess()
+	e.updateTextInput()
+	if inspectorBuilt && e.insp != nil {
+		e.insp.frameEnd()
+	}
+	e.fstats.end(e)
+}
+
+// tellAccess tells assistive technology the window's tree, while one
+// reads it, with what the frame announces.
+func (e *engine) tellAccess() {
+	e.accessDirty = false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
 		t := e.accessTree()
@@ -656,11 +688,6 @@ func (e *engine) frame(now time.Time) {
 		e.host.updateAccessibility(e.windowAccess(t))
 	}
 	e.announcing = e.announcing[:0]
-	e.updateTextInput()
-	if inspectorBuilt && e.insp != nil {
-		e.insp.frameEnd()
-	}
-	e.fstats.end(e)
 }
 
 // devTools is what the inspector does in the engine's frames, input and
@@ -1047,7 +1074,9 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 				n.flags &^= flagDisabled
 			}
 			e.setState(id, stateDisabled, on)
-			e.mark(id, dirtyAccess)
+			// What it draws may read it, and what reads the frames, as a
+			// selection holding its text, looks again.
+			e.mark(id, dirtyPaint|dirtyAccess)
 		})
 	}
 	return el

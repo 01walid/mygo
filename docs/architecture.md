@@ -3592,17 +3592,20 @@ closed window is retained.
   (`dirtyInherit`).
 - **Dirty bits and frame lifecycle** (`ui/engine.go`, `ui/node.go`,
   `ui/window.go`). Every `node.dirty` packs its own dirty bits in the low 16
-  bits (`dirtyLayout`, `dirtyText`, `dirtyPaint`, `dirtyAccess`,
-  `dirtyInherit`, `dirtyWindow`) and the union of its subtree's bits in the
-  high 16 bits (`bits << 16`). `engine.mark` walks ancestors setting the high
-  bits (and `dirtyLayout` up the chain, except at a `flagVirtual` container
+  bits (`dirtyLayout`, `dirtyText`, `dirtyPaint`, `dirtyInherit`,
+  `dirtyWindow`) and the union of its subtree's bits in the high 16 bits
+  (`bits << 16`). `dirtyAccess` is the window's, not a node's: marking it
+  sets `engine.accessDirty`, as the accessibility tree is made anew whole,
+  and a frame with nothing else to do tells the tree alone. `engine.mark`
+  walks ancestors setting the high bits (and `dirtyLayout` up the chain, except at a `flagVirtual` container
   where layout invalidation converts into `dirtyWindow` so outer ancestors do
   not re-lay out) and stops at the first non-group ancestor that already has
   them. `engine.wake` requests a frame through `host.requestFrame` only when
   something is dirty; an idle window draws nothing. Each `engine.frame` ticks
   active transitions (`motion.tick`), touch physics (`touch.tick`), and
   `Painter.RepaintNext` drawings (`again`), skips layout and paint if nothing
-  is dirty, then runs incremental `layout`, `paint`, `host.present`,
+  is dirty (`workBits`: layout, rows to place, paint), then runs incremental
+  `layout`, `paint`, `host.present`,
   post-frame hooks (`framed`), `recycle`, `rehover`, accessibility
   (`accessTree`, built only while `e.access` is enabled), and
   `updateTextInput`. At frame end, `needsFrame` wakes the host for the next
