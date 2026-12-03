@@ -823,18 +823,30 @@ func (e *engine) collapseBox(id nodeID, row bool, main float32) {
 	}
 }
 
-// collapsedClip returns the part of id's box that shows, box where the
-// layout put it, and whether it collapses: none of it at rest.
-func (e *engine) collapsedClip(id nodeID, box Rect) (Rect, bool) {
-	n := e.n(id)
-	if n.flags&flagMoving != 0 {
+// visiblePart returns the part of id's box that shows, box where the layout
+// put it, and whether it is not all of it: none of it with its back
+// turned to the viewer (Style.BackfaceHidden), or as it collapses
+// (Style.Collapse) the part that takes room, none of it at rest. Paint and
+// hit testing share it.
+func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
+	st := e.paintStyle(id)
+	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0) {
+		// Its front faces away from the viewer: its normal, turned by
+		// RotateX and RotateY, points away.
+		_, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
+		_, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
+		if cx*cy < -1e-9 {
+			return Rect{box.X, box.Y, 0, 0}, true
+		}
+	}
+	if e.n(id).flags&flagMoving != 0 {
 		m := e.ext[id].motion
 		if m.collapse >= 1 {
 			return box, false
 		}
 		return Rect{box.X, box.Y, min(m.cw, box.W), min(m.ch, box.H)}, true
 	}
-	if e.style(id).Collapse {
+	if st.Collapse {
 		return Rect{box.X, box.Y, 0, 0}, true
 	}
 	return box, false

@@ -273,9 +273,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID := p.opacity, p.xf, p.clip, p.id
-	clipped := false
+	// pushed counts the clips it pushed: its collapsing's, its own.
+	pushed := 0
 	defer func() {
-		if clipped {
+		for ; pushed > 0; pushed-- {
 			p.popClip()
 		}
 		p.opacity, p.xf, p.clip, p.id = saved, savedXF, savedClip, savedID
@@ -293,24 +294,22 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		if p.opacity <= 0 {
 			return
 		}
-		if st.BackfaceHidden && facesAway(&st.Pose) {
-			return
-		}
 		if m, ok := e.matrixOf(id, box); ok {
 			p.xf = p.xf.Mul(m.Pixels(p.scale))
 			p.clip = unbounded
 		}
-		if cr, ok := e.collapsedClip(id, box); ok {
-			// Collapsing: the part of it that takes room shows.
+		if cr, ok := e.visiblePart(id, box); ok {
+			// Its back turned, nothing; collapsing, the part of it that
+			// takes room.
 			if cr.Empty() {
 				return
 			}
 			p.pushClip(cr, 0)
 			p.clip = p.clip.Intersect(cr)
-			defer p.popClip()
+			pushed++
 		}
 		if st.ClipInset.IsSet() || xe != nil && xe.mask != nil {
-			clipped = true
+			pushed++
 			if !p.clipSelf(id, box, st, xe) {
 				return // nothing of it shows
 			}

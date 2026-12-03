@@ -1,6 +1,11 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	"math"
+	"unsafe"
+
+	"github.com/egoist/mygo/style"
+)
 
 // Style is how an element looks and lays out: one value, set with
 // Element.Style, shared between elements and compared as a whole. The
@@ -118,12 +123,12 @@ type Style struct {
 	// grows in and collapses out, moving its siblings, and changing, it
 	// opens and closes a panel, with a Transition.
 	Collapse bool
+	// Cursor is the pointer's shape over the element.
+	Cursor style.Cursor
 	// Blur blurs the element and what is in it by that many DIPs, as an
 	// Enter or Exit crossing through a blur. Its code comes with
 	// transitions': it blurs in apps with a Transition.
 	Blur float32
-	// Cursor is the pointer's shape over the element.
-	Cursor style.Cursor
 
 	// Font is the family of the text ("" inherits, and the theme's at the
 	// top); FontSize its size in DIPs; FontWeight its weight, from 100 to
@@ -132,11 +137,11 @@ type Style struct {
 	FontSize   float32
 	FontWeight style.Weight
 	Italic     bool
+	TextAlign  style.Align
 	TextColor  style.Color
 	// LineHeight is the height of a line as a multiple of FontSize.
 	LineHeight    float32
 	LetterSpacing float32
-	TextAlign     style.Align
 	// MaxLines cuts the text to that many lines, ending it with "…";
 	// NoWrap keeps it on one line per paragraph.
 	MaxLines int
@@ -160,7 +165,19 @@ type Style struct {
 }
 
 // With returns s with the fields o sets put over its own.
+//
+// (Not inlined: copying the large styles in and out at each call site,
+// as styles of package variables are made, costs more than the call.)
+//
+//go:noinline
 func (s Style) With(o Style) Style {
+	s.merge(&o)
+	return s
+}
+
+// merge puts the fields o sets over those of s: With, without copying
+// the styles, which are large, in and out.
+func (s *Style) merge(o *Style) {
 	if o.Direction != 0 {
 		s.Direction = o.Direction
 	}
@@ -319,7 +336,6 @@ func (s Style) With(o Style) Style {
 	if o.Exit != nil {
 		s.Exit = o.Exit
 	}
-	return s
 }
 
 // Styles merges styles, each over those before it.
@@ -350,28 +366,72 @@ const (
 // styleTable keeps one copy of every distinct style of a window, by id.
 // Id 0 is the empty style.
 type styleTable struct {
-	ids  map[Style]uint32
+	// ids finds styles by their hash (Style.hash): it maps a hash to the
+	// last id with it, plus one, and same, by id, to the id before it
+	// with the same hash, plus one, 0 for none. A map keyed by Style
+	// would link the hash Go makes for it, of each of its many fields,
+	// into every app.
+	ids  map[uint64]uint32
+	same []uint32
 	list []Style
 	// resolved maps a style id and states to the id of the style with
 	// its states' styles merged over it.
 	resolved map[uint64]uint32
-	// layoutOf caches whether two styles differ in what lays out, by pair.
 }
 
 func newStyleTable() styleTable {
-	return styleTable{ids: map[Style]uint32{{}: 0}, list: []Style{{}}, resolved: map[uint64]uint32{}}
+	var empty Style
+	return styleTable{ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []Style{empty}, resolved: map[uint64]uint32{}}
 }
 
 // intern returns the id of s.
 func (t *styleTable) intern(s Style) uint32 {
-	if id, ok := t.ids[s]; ok {
-		return id
+	h := s.hash()
+	for i := t.ids[h]; i != 0; i = t.same[i-1] {
+		if t.list[i-1] == s {
+			return i - 1
+		}
 	}
 	id := uint32(len(t.list))
 	t.list = append(t.list, s)
-	t.ids[s] = id
+	t.same = append(t.same, t.ids[h])
+	t.ids[h] = id + 1
 	return id
 }
+
+// hash returns a hash of the fields of s that tell styles apart most
+// often: equal styles hash the same, and the few that differ only in
+// other fields share a hash, which the style table compares them under.
+func (s *Style) hash() uint64 {
+	o, _ := s.Opacity.Value()
+	floats := [...]float32{
+		float32(s.Width), float32(s.Height), float32(s.MinWidth), float32(s.MinHeight),
+		s.Padding.Top, s.Padding.Left, s.Gap, s.Grow, float32(s.Top), float32(s.Left),
+		s.BorderWidth, s.Radius, o, s.Pose.X, s.Pose.Y, s.Pose.Scale, s.Pose.Rotate, s.Pose.RotateY,
+		s.FontSize, s.LineHeight,
+	}
+	colors := [...]style.Color{s.Background, s.BorderColor, s.TextColor, s.Shadow.Color}
+	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit}
+	h := styleHash(14695981039346656037)
+	h.add(uint32(s.Direction) | uint32(s.Align)<<8 | uint32(s.Justify)<<16 | uint32(s.Position)<<24)
+	h.add(uint32(s.AlignSelf) | uint32(s.Overflow)<<8 | uint32(s.Cursor)<<16 | uint32(s.TextAlign)<<24)
+	h.add(uint32(s.FontWeight) | uint32(len(s.Font))<<16)
+	for _, v := range floats {
+		h.add(math.Float32bits(v + 0)) // +0 and -0 alike, as == takes them
+	}
+	for _, c := range colors {
+		h.add(uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24)
+	}
+	for _, p := range styles {
+		h.add(uint32(uintptr(unsafe.Pointer(p))))
+	}
+	return uint64(h)
+}
+
+// styleHash is FNV-1a over 32-bit words.
+type styleHash uint64
+
+func (h *styleHash) add(v uint32) { *h = (*h ^ styleHash(v)) * 1099511628211 }
 
 // get returns the style of an id.
 func (t *styleTable) get(id uint32) *Style { return &t.list[id] }
@@ -408,22 +468,22 @@ func (t *styleTable) resolve(id uint32, states uint8) uint32 {
 	}
 	m := *s
 	if states&stateHover != 0 && s.Hover != nil {
-		m = m.With(*s.Hover)
+		m.merge(s.Hover)
 	}
 	if states&statePressed != 0 && s.Pressed != nil {
-		m = m.With(*s.Pressed)
+		m.merge(s.Pressed)
 	}
 	if states&stateFocused != 0 && s.Focused != nil {
-		m = m.With(*s.Focused)
+		m.merge(s.Focused)
 	}
 	if states&stateDisabled != 0 && s.Disabled != nil {
-		m = m.With(*s.Disabled)
+		m.merge(s.Disabled)
 	}
 	if states&stateChecked != 0 && s.Checked != nil {
-		m = m.With(*s.Checked)
+		m.merge(s.Checked)
 	}
 	if states&stateInvalid != 0 && s.Invalid != nil {
-		m = m.With(*s.Invalid)
+		m.merge(s.Invalid)
 	}
 	m.Hover, m.Pressed, m.Focused, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil
 	r := t.intern(m)
