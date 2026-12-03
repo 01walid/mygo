@@ -19,7 +19,10 @@ alarm := ui.NewSignal(time.Date(2026, 10, 15, 7, 30, 0, 0, time.Local))
 ui.TimeInput(alarm).Label("Alarm")
 ```
 
-A click on the hours or the minutes gives them the focus. In a
+A click on the hours or the minutes gives them the focus. On a touch
+screen, a tap on them shows the on-screen keyboard's digits to type them
+with, and a tap on the half of the day switches it, as UIKit's compact
+date picker has it. In a
 [field](form.md), the field's label names the whole input. With a
 [date input](date-input.md), the two edit one `time.Time`.
 

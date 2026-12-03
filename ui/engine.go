@@ -50,6 +50,9 @@ type engine struct {
 	// Context.WindowActive, WindowHidden and Region, nil until a view
 	// asks (windowstate.go).
 	activeSig, hiddenSig, regionSig any
+	// byFinger says a finger pressed last, not the mouse, and no key was
+	// typed since: what it focuses shows an on-screen keyboard.
+	byFinger bool
 	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
 	insetsSig *reactive.Signal[Insets]
 	// regionChanged reads the user's regional formats again, once a view

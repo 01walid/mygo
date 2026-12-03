@@ -68,7 +68,10 @@ type timeSegment struct {
 // date picker: Up and Down step the one with the focus round the clock,
 // past the times the clocks skip, digits typed set it, going on to the
 // minutes once the hours are typed, the first letter of a half of the day
-// chooses it, and Left and Right move between them. A time set keeps the
+// chooses it, and Left and Right move between them. On a touch screen, a
+// tap on the hours or the minutes shows the on-screen keyboard's digits
+// to type them with, and a tap on the half of the day switches it, as
+// UIKit's compact date picker has it. A time set keeps the
 // date and the location of tm. Assistive technology sees steppers, named
 // after the field's label and "hours", "minutes" and "AM/PM".
 //
@@ -130,8 +133,17 @@ func TimeInput(tm *Signal[time.Time]) Element {
 			}
 			for i, k := range order {
 				seg, st := segs[k], &timeSegment{}
+				var digits *digitsEditor
+				if k != 2 {
+					// A finger types the digits on an on-screen keyboard's.
+					digits = &digitsEditor{e: e}
+					e.x(seg.id).widget = digits
+				}
 				seg.OnFocus(func(in bool) {
 					st.typed = ""
+					if digits != nil {
+						digits.on = in && e.byFinger
+					}
 					within.Update(func(n int) int {
 						if in {
 							return n + 1
@@ -139,7 +151,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 						return max(n-1, 0)
 					})
 				})
-				seg.OnKey(func(ev KeyEvent) bool {
+				key := func(ev KeyEvent) bool {
 					if ev.Mods&^Shift != 0 {
 						return false
 					}
@@ -254,11 +266,66 @@ func TimeInput(tm *Signal[time.Time]) Element {
 						}
 					}
 					return true
-				})
+				}
+				seg.OnKey(key)
+				if digits != nil {
+					digits.key = key
+					// A finger's tap shows the keyboard again, after it was
+					// dismissed while the segment kept the focus.
+					seg.OnClick(func() {
+						digits.on = e.byFinger
+						if e.byFinger {
+							digits.shows++
+						}
+					})
+				} else {
+					// A finger's tap switches the half of the day: a touch
+					// screen has no keys to.
+					seg.OnClick(func() {
+						if e.byFinger {
+							key(KeyEvent{Key: KeyUp})
+						}
+					})
+				}
 			}
 		})
 	})
 	return group
+}
+
+// digitsEditor is a TextInput's hours or minutes as the input method's:
+// a finger focusing it shows an on-screen keyboard's digits, which type
+// as the keys of the digits do, and a tap on the half of the day
+// switches it.
+type digitsEditor struct {
+	e     *engine
+	on    bool
+	shows uint32
+	key   func(KeyEvent) bool
+}
+
+// insert types the digits of s into the segment with the focus, which
+// goes on from the hours to the minutes as they are typed.
+func (d *digitsEditor) insert(s string, replace bool, from, to int) {
+	for _, r := range s {
+		ed, ok := d.e.editor().(*digitsEditor)
+		if !ok {
+			return
+		}
+		if r >= '0' && r <= '9' {
+			ed.key(KeyEvent{Key: Key0 + Key(r-'0')})
+		}
+	}
+}
+
+func (d *digitsEditor) compose(string, int, bool, int, int) {}
+func (d *digitsEditor) blur()                               { d.on = false }
+
+func (d *digitsEditor) inputState() platform.TextInputState {
+	if !d.on {
+		return platform.TextInputState{}
+	}
+	return platform.TextInputState{Active: true, Traits: platform.TextTraits{Keyboard: KeyboardNumber}, NoInputMethod: true, ShowKeyboard: d.shows}
 }
 
 // timeSegmentView makes a TimeInput's segment k: its hours, its minutes
