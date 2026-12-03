@@ -4242,7 +4242,25 @@ func TestContentWindowDrawnEditMenu(t *testing.T) {
 // TestReorderByDragging drags a row of a list below another with the
 // events of a real mouse.
 func TestReorderByDragging(t *testing.T) {
-	t.Skip("1.0: needs lists reordering by dragging (ListState.Reorder)")
+	var frames atomic.Int32
+	items := ui.NewSignalFunc([]string{"a", "b", "c", "d", "e"}, nil)
+	view := func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			ui.List(items, func(s string) string { return s }, func(s string, r ui.ListRow) { ui.Text(s) }).
+				RowHeight(30).Style(ui.Style{Padding: style.Pad(0)}).
+				Reorder(func(rows []int, to int) { items.Set(ui.MoveItems(items.Peek(), rows, to)) })
+		})
+	}
+	w := newWindow(t, mygo.WindowOptions{Title: "Reorder", Width: 300, Height: 300, Content: ui.View(view)})
+	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	// Row b, from 30 to 60, to the bottom of row d, from 90 to 120.
+	if !drag(w, [][2]float64{{50, 45}, {50, 50}, {50, 70}, {50, 100}, {50, 118}}) {
+		t.Skip("pointer automation not available on this platform")
+	}
+	eventually(t, "the new order", func() bool {
+		return strings.Join(onMain(items.Peek), "") == "acdbe"
+	})
 }
 
 // TestDraggableByDragging throws an element with the events of a real

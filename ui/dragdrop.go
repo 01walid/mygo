@@ -190,6 +190,9 @@ func (d *dragger) move(p Point) bool {
 	if a := d.active; a != nil {
 		if !a.native {
 			d.over(p)
+			if s, ok := a.value.(dragShower); ok {
+				e.handle(func() { s.dragMove(p) })
+			}
 			e.wake()
 		}
 		return true
@@ -223,6 +226,9 @@ func (d *dragger) move(p Point) bool {
 	}
 	if s.data == nil {
 		d.over(p)
+		if s, ok := value.(dragShower); ok {
+			e.handle(func() { s.dragMove(p) })
+		}
 		e.wake()
 		return true
 	}
@@ -251,6 +257,17 @@ func (d *dragger) move(p Point) bool {
 		options.Done(transfer.Result{Err: err})
 	}
 	return true
+}
+
+// dragShower is a value dragged within the window that shows more than
+// the copy of its source as it is dragged: rows a list reorders, which
+// show where they would go, and scroll it near its edges.
+type dragShower interface {
+	// dragMove follows the pointer at p, in the window; dragPaint paints
+	// above the window and the copy; dragEnd ends the drag.
+	dragMove(p Point)
+	dragPaint(p *Painter)
+	dragEnd()
 }
 
 // errNoDataDrag is the error of a drag of data where the window drags
@@ -328,6 +345,9 @@ func (d *dragger) release(p Point, canceled bool) bool {
 func (d *dragger) end(a *valueDrag) {
 	e := d.e
 	d.active = nil
+	if s, ok := a.value.(dragShower); ok {
+		e.handle(s.dragEnd)
+	}
 	d.setOver(0, a.value)
 	if dr := e.madeDrops(); dr != nil {
 		dr.clearData()
@@ -371,7 +391,11 @@ func (d *dragger) paint(p *Painter) {
 	saved, savedClip := p.opacity, p.clip
 	p.opacity, p.clip, p.copying = 0.75, Rect{0, 0, e.width, e.height}, true
 	p.node(a.src, at.X-n.x, at.Y-n.y, [3]int32{}, [3]int32{}, false)
-	p.opacity, p.clip, p.copying = saved, savedClip, false
+	p.opacity, p.copying = saved, false
+	if s, ok := a.value.(dragShower); ok {
+		s.dragPaint(p)
+	}
+	p.clip = savedClip
 	e.taint(a.src)
 }
 

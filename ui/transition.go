@@ -114,6 +114,8 @@ type motionEngine interface {
 	// glide moves id, which the layout moved by (-dx, -dy), from where it
 	// showed; sized returns the size it shows as the layout gives it w×h.
 	glide(e *engine, id nodeID, dx, dy float32)
+	// slide is glide as a says, whatever id's transition.
+	slide(e *engine, id nodeID, dx, dy float32, a Animation)
 	sized(e *engine, id nodeID, w, h float32) (float32, float32)
 	// leave takes id out of the view, after its Exit; leaveLayer the
 	// nodes of l, closing, and reports whether some stay as they do.
@@ -139,6 +141,9 @@ func (motionCode) restyled(e *engine, id nodeID, a, b *Style) { e.transition(id,
 func (motionCode) tick(e *engine, now time.Time)              { e.tick(now) }
 func (motionCode) theme(e *engine, old *Theme)                { e.themeTransition(old) }
 func (motionCode) glide(e *engine, id nodeID, dx, dy float32) { e.glide(id, dx, dy) }
+func (motionCode) slide(e *engine, id nodeID, dx, dy float32, a Animation) {
+	e.slide(id, dx, dy, a)
+}
 func (motionCode) sized(e *engine, id nodeID, w, h float32) (float32, float32) {
 	return e.sized(id, w, h)
 }
@@ -1062,9 +1067,17 @@ func (t *Tester) SetReduceMotion(on bool) { t.e.reduceMotion = on }
 // from where it showed to its new place, if its transition animates its
 // Position.
 func (e *engine) glide(id nodeID, dx, dy float32) {
-	st := e.style(id)
-	tr := transitionOf(st)
-	if tr == nil || tr.props()&(1<<propPosition) == 0 || e.n(id).flags&flagExiting != 0 {
+	tr := transitionOf(e.style(id))
+	if tr == nil || tr.props()&(1<<propPosition) == 0 {
+		return
+	}
+	e.slide(id, dx, dy, tr.Animation)
+}
+
+// slide moves id, which the layout moved by (-dx, -dy), from where it
+// showed to its new place, as a says.
+func (e *engine) slide(id nodeID, dx, dy float32, a Animation) {
+	if e.n(id).flags&flagExiting != 0 {
 		return
 	}
 	var t *track
@@ -1092,7 +1105,7 @@ func (e *engine) glide(id nodeID, dx, dy float32) {
 		t.from[0] += float64(dx)
 		t.from[1] += float64(dy)
 	}
-	t.to([]float64{0, 0}, tr.Animation, now)
+	t.to([]float64{0, 0}, a, now)
 	e.startMoving(id, m)
 }
 

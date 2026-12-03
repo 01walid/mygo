@@ -50,7 +50,6 @@ Skipped, with what they need:
   (TestContentWindowComposingReturn is back with a `TextInput`'s
   `OnSubmit` in place of a text area's `OnTextKey`.)
 - TestContentWindowVibrancy: `Context.Vibrancy`.
-- TestReorderByDragging: lists reordering by dragging.
 - TestWindowHiddenBuildsAsItHides: `Context.WindowHidden`. TestWindowActive
   is back without native UI drawn active or not (`Context.WindowActive`).
 - TestTextLanguage (the overrides): an element's `Lang`.

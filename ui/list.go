@@ -68,6 +68,10 @@ type ListElement[T any, K comparable] struct {
 	styles   chosenStyles
 	rowStyle Style
 	activate func(T)
+	// reorder moves rows dragged (Reorder); held is a press on a row
+	// chosen among several, which chooses it alone as it is released.
+	reorder func(rows []int, to int)
+	held    bool
 }
 
 // List returns a vertical list of items, a row for each made with row,
@@ -148,7 +152,26 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
-		if ev.Kind != PointerPress || ev.Button != 0 {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case PointerRelease:
+			if l.held {
+				l.held = false
+				l.ch.click(r.i, 0)
+			}
+			return
+		case PointerCancel:
+			l.held = false
+			return
+		case PointerPress:
+		default:
+			return
+		}
+		if l.reorder != nil && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
+			// Dragging the rows chosen keeps them.
+			l.held = true
 			return
 		}
 		l.ch.click(r.i, ev.Mods)
@@ -158,6 +181,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	}
 	if l.ch.sel != nil || l.ch.set != nil {
 		bindChosen(e, id, r.key, l.ch.chosen, l.focus, &l.styles)
+	}
+	if l.reorder != nil {
+		l.reorderRow(r)
 	}
 }
 
@@ -192,6 +218,23 @@ func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
 func (l *ListElement[T, K]) RowHeight(h float32) *ListElement[T, K] {
 	l.v.fixed = max(h, 0)
 	l.c.e.mark(l.id, dirtyLayout)
+	return l
+}
+
+// MoveAnimation makes the rows in view glide to their places as the
+// items change, as a, rather than jump there: a row whose place changed,
+// as rows came, went or moved above it, shows where it showed, and goes
+// on from there. Scrolling is not animated, and rows coming into view
+// show at their places. Rows go to their places at once where the desktop
+// asks for less motion.
+func (l *ListElement[T, K]) MoveAnimation(a Animation) *ListElement[T, K] {
+	if a.Duration == 0 {
+		a.Spring.physics() // panics now for invalid options
+	}
+	if e := l.c.e; e.motion == nil {
+		e.motion = motionCode{}
+	}
+	l.v.move = &a
 	return l
 }
 
