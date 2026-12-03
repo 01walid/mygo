@@ -5,8 +5,8 @@ Read each at 53e31139c, port it to the 1.0 ui, and put it back.
 Back: package mygo's web view, untrusted, session, drag, flyout and fit
 tests and its content tests of what connects native UI to the window
 (webview_test.go, drag_test.go, content_test.go, …), and ui's own
-(ui/webview_test.go, ui/platform_test.go). TestWebViewRoundedScaled is
-back without the scale, until transforms are ported.
+(ui/webview_test.go, ui/platform_test.go), TestWebViewRoundedScaled
+with its scales (a panel's `Pose`).
 
 ## internal/e2e
 
