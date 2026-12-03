@@ -60,9 +60,7 @@ func (ed *editor) dispatch(ev InputEvent) bool {
 	case InputKeyDown:
 		return ev.Key != ui.KeyUnknown && ed.key(ev)
 	case InputCommand:
-		cmd := map[string]Command{"copy": Copy, "cut": Cut, "paste": Paste, "pasteAndMatchStyle": Paste, "selectAll": SelectAll,
-			"undo": Undo, "redo": Redo, "delete": Backspace}[ev.Text]
-		if cmd != NoCommand {
+		if cmd := editCommands[ev.Text]; cmd != NoCommand {
 			ed.run(cmd)
 			return true
 		}
@@ -88,6 +86,35 @@ func (ed *editor) dispatch(ev InputEvent) bool {
 		return ed.wheel(ev)
 	}
 	return false
+}
+
+// editCommands are the Edit menu's commands the editor takes, by the
+// names the menu bar gives them (platform.SurfaceCommand).
+var editCommands = map[string]Command{"copy": Copy, "cut": Cut, "paste": Paste, "pasteAndMatchStyle": Paste,
+	"selectAll": SelectAll, "undo": Undo, "redo": Redo, "delete": Backspace}
+
+// Command takes the Edit menu's commands while the editor has the focus
+// (ui.Element.TextInputClient): it reports whether the command acts now,
+// for the menu to enable its item, and does it when run is set, as an
+// InputCommand the app's OnInput hears first.
+func (ed *editor) Command(name string, run bool) bool {
+	cmd := editCommands[name]
+	if cmd == NoCommand {
+		return false
+	}
+	if run {
+		return ed.input(InputEvent{Kind: InputCommand, Text: name, Time: ed.c.Now()})
+	}
+	switch cmd {
+	case Cut, Paste:
+		return !ed.o.readOnly
+	case Backspace:
+		return !ed.o.readOnly && slices.ContainsFunc(ed.sels, func(s sel) bool { return !s.empty() })
+	case Undo, Redo:
+		b := ed.buf()
+		return b != nil && !ed.o.readOnly && (cmd == Undo && b.CanUndo() || cmd == Redo && b.CanRedo())
+	}
+	return true // a caret alone copies its line
 }
 
 // key runs the command bound to a key.
