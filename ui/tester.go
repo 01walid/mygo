@@ -58,6 +58,9 @@ type testHost struct {
 	native bool
 	// plat is what the window does of the platform features.
 	plat testPlatform
+	// hz is the display's refresh rate (0 untold), and frameRate what
+	// the window told it last (Painter.AnimationFrameRate).
+	hz, frameRate float32
 	// lang is the interface's language (Tester.SetLocale).
 	lang string
 	// touch is what the window shows as a touch screen's (EditMenu).

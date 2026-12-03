@@ -134,6 +134,7 @@ type nodeExt struct {
 	onMenu    func(at Point, keys bool)
 	menuPress func()
 	draw      func(p *Painter, r Rect)
+	drawOver  func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
 	// it scrolls.
 	scrollX, scrollY   float32

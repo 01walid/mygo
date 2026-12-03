@@ -219,9 +219,10 @@ type engine struct {
 	web, drop, touches, glass, bar, winCtl, maxBtn, material any
 	// matches are the elements with a Match, a *matchTable (match.go);
 	// inViews those telling whether they show, an *inViews (inview.go),
-	// and truncs whether their text is cut, a *truncations (truncated.go).
-	matches, inViews, truncs any
-	gesture                  pointerGesture
+	// truncs whether their text is cut, a *truncations (truncated.go),
+	// and pacing the drawings asking for a rate, a *pacer (framerate.go).
+	matches, inViews, truncs, pacing any
+	gesture                          pointerGesture
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
@@ -1020,6 +1021,16 @@ func (el Element) Focusable() Element {
 func (el Element) Role(r AccessRole) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).role = platform.AccessRole(r)
+	}
+	return el
+}
+
+// DrawOver paints the element with fn after its children, in the
+// element's box, as a frame over a picture or a badge over an icon.
+func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).drawOver = fn
+		el.c.e.mark(id, dirtyPaint)
 	}
 	return el
 }
