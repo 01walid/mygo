@@ -102,6 +102,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(&an)
 				}
+				if x.rel != nil {
+					// What names, describes and invalidates it (form.go).
+					x.rel.describe(&an)
+				}
 				if x.access != nil {
 					e.handle(func() { x.access(&an) })
 				}

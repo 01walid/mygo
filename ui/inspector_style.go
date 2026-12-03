@@ -203,11 +203,12 @@ const (
 	inspFocused
 	inspDisabled
 	inspChecked
+	inspInvalid
 	inspEnter
 	inspExit
 )
 
-var subStyleNames = [...]string{"Style", "Hover", "Pressed", "Focused", "Disabled", "Checked", "Enter", "Exit"}
+var subStyleNames = [...]string{"Style", "Hover", "Pressed", "Focused", "Disabled", "Checked", "Invalid", "Enter", "Exit"}
 
 // subStyle returns the style of s that sub names: s itself, or a state's,
 // nil when s has none.
@@ -223,6 +224,8 @@ func subStyle(s *Style, sub int) **Style {
 		return &s.Disabled
 	case inspChecked:
 		return &s.Checked
+	case inspInvalid:
+		return &s.Invalid
 	case inspEnter:
 		return &s.Enter
 	case inspExit:

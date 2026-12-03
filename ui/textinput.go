@@ -61,6 +61,7 @@ var inputStyle = Style{
 	Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
 	Focused:  &Style{BorderColor: style.Palette.Accent},
 	Disabled: &Style{Opacity: style.Frac(0.45)},
+	Invalid:  &Style{BorderColor: style.Palette.Danger},
 }
 
 // TextInput returns a one-line text field editing value. It keeps the
