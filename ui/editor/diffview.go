@@ -179,6 +179,10 @@ type DiffState struct {
 	width, height float32
 	elems         map[string]*elemNode
 	partsPass     int
+	// pointerPart is the part the pointer is over (Revert and Keep, the gutter's
+	// button), which keeps the change or the line it shows for, as the
+	// pointer left the side for it.
+	pointerPart overPart
 	// viewed is the view OnView was last told of: ScrollY,
 	// ViewportHeight and the height of the whole diff.
 	viewed [3]float64
@@ -830,6 +834,9 @@ func (d *DiffState) deletedLineAt(b *block, y float64) int {
 // activeHunk returns the hunk under the pointer on either side, or else
 // the one holding the new side's newest caret, or -1.
 func (d *DiffState) activeHunk() int {
+	if o := d.pointerPart; o.key != "" && o.line < 0 && o.hunk < len(d.model.hunks) {
+		return o.hunk
+	}
 	for i := range d.eds {
 		ed := &d.eds[i]
 		if !ed.pointerIn || ed.hoverLine < 0 {

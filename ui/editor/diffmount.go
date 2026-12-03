@@ -410,8 +410,35 @@ func (d *DiffState) placeParts() {
 		if n.pass != d.partsPass {
 			n.el.Remove()
 			delete(d.elems, k)
+			if d.pointerPart.key == k {
+				d.pointerPart = overPart{}
+			}
 		}
 	}
+}
+
+// overPart is a part of the viewer the pointer is over, and the change
+// (hunk, line -1) or the line of a side it shows for.
+type overPart struct {
+	key  string
+	hunk int
+	side DiffSide
+	line int
+}
+
+// hold has the part keep what it shows for while the pointer is over it.
+func (d *DiffState) hold(e ui.Element, part overPart) {
+	e.OnHover(func(in bool) {
+		switch {
+		case in:
+			d.pointerPart = part
+		case d.pointerPart.key == part.key:
+			d.pointerPart = overPart{}
+		default:
+			return
+		}
+		d.update()
+	})
 }
 
 // elem returns the element of key, made with fill if it is not.
@@ -631,6 +658,7 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	key := fmt.Sprint("hunk actions ", active, " ", hunk)
 	n := d.elem(key, func(e ui.Element) {
 		e.Style(ui.Style{Direction: style.Horizontal, Cursor: style.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+		d.hold(e, overPart{key: key, hunk: active, line: -1})
 		render(e, &DiffHunkActions{Index: active, Hunk: hunk, d: d})
 	})
 	bw, bh := n.el.MeasureWithin(ed.r.W, v.lineHeight)
@@ -645,19 +673,34 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 		s = &d.sides[0]
 	}
 	v := &ed.view
-	if d.OnGutterButton == nil || s.empty() || !ed.pointerIn || ed.hoverLine < 0 || ed.hoverLine >= v.text.LineCount() || ed.pointer.X >= ed.gutterW+40 {
+	if d.OnGutterButton == nil || s.empty() {
 		return
 	}
-	g := v.heights.geometry(ed.hoverLine)
+	// The line under the pointer, or the one whose button it is over.
+	hl := ed.hoverLine
+	if o := d.pointerPart; o.key != "" && o.line >= 0 {
+		if o.side != side {
+			return
+		}
+		hl = o.line
+	} else if !ed.pointerIn || ed.pointer.X >= ed.gutterW+40 {
+		return
+	}
+	if hl < 0 || hl >= v.text.LineCount() {
+		return
+	}
+	g := v.heights.geometry(hl)
 	if g.hidden {
 		return
 	}
-	line := DiffLineRange{Side: side, Start: ed.hoverLine, End: ed.hoverLine}
+	line := DiffLineRange{Side: side, Start: hl, End: hl}
 	render := d.RenderGutterButton
 	if render == nil {
 		render = DefaultGutterButton
 	}
-	n := d.elem(fmt.Sprint("gutter button ", side, " ", ed.hoverLine), func(e ui.Element) {
+	key := fmt.Sprint("gutter button ", side, " ", hl)
+	n := d.elem(key, func(e ui.Element) {
+		d.hold(e, overPart{key: key, side: side, line: hl})
 		e.Style(ui.Style{Cursor: style.CursorPointer}).OnClick(func() { d.OnGutterButton(line) })
 		render(e, line)
 	})

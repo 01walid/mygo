@@ -1997,3 +1997,62 @@ func TestDiffViewFollowsScaleUnasked(t *testing.T) {
 		}
 	}
 }
+
+// Revert and Keep, and the gutter's button, stay as the pointer moves
+// from the lines onto them, out of the side, and go as it moves off.
+func TestDiffPartsStayUnderThePointer(t *testing.T) {
+	var clicked []DiffLineRange
+	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\n"), New: NewBuffer("a\nB\nc\nd\n"), Editable: true, HunkActions: true,
+		OnGutterButton: func(r DiffLineRange) { clicked = append(clicked, r) }}
+	tt := ui.NewTester(func() {
+		DiffView(d).Style(ui.Style{Width: style.Px(600), Height: style.Px(200)})
+	}, 600, 200)
+	lh := d.eds[1].view.lineHeight
+	tt.MoveTo(ui.Point{X: 400, Y: 1.5 * lh})
+	tt.Frame()
+	r, ok := tt.Find("Revert")
+	if !ok {
+		t.Fatal("no Revert over the change under the pointer")
+	}
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Frame()
+	if _, ok := tt.Find("Revert"); !ok {
+		t.Fatal("Revert went as the pointer moved onto it")
+	}
+	tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
+	tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Frame()
+	if got := d.New.String(); got != "a\nb\nc\nd\n" {
+		t.Fatalf("after Revert, the new text is %q", got)
+	}
+	tt.MoveTo(ui.Point{X: 400, Y: 180})
+	tt.Frame()
+	if _, ok := tt.Find("Revert"); ok {
+		t.Fatal("Revert stayed with no change left")
+	}
+
+	// The gutter's button of the new side's third line.
+	newX := d.split.widths(600)[0] + 1
+	tt.MoveTo(ui.Point{X: newX + 30, Y: 2.5 * lh})
+	tt.Frame()
+	n := d.elems[fmt.Sprint("gutter button ", DiffNew, " ", 2)]
+	if n == nil {
+		t.Fatal("no gutter button on the line under the pointer")
+	}
+	b := n.el.Bounds()
+	tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	tt.Frame()
+	if d.elems[fmt.Sprint("gutter button ", DiffNew, " ", 2)] == nil {
+		t.Fatal("the gutter button went as the pointer moved onto it")
+	}
+	tt.Press(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0)
+	tt.Release(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	if len(clicked) != 1 || clicked[0].Start != 2 || clicked[0].Side != DiffNew {
+		t.Fatalf("the gutter button reported %+v", clicked)
+	}
+	tt.MoveTo(ui.Point{X: 400, Y: 190})
+	tt.Frame()
+	if d.elems[fmt.Sprint("gutter button ", DiffNew, " ", 2)] != nil {
+		t.Fatal("the gutter button stayed as the pointer left it")
+	}
+}
