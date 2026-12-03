@@ -137,7 +137,11 @@ func (in *inspector) treeRow(r inspRow, lr ListRow) {
 		}
 		Text(r.tag).Style(Style{NoWrap: true, MaxLines: 1})
 		if r.badge && !r.key.close {
-			Text("flex").Style(inspChip).Checked(r.layout).Label("Show the layout of " + in.tagOf(id)).
+			kind := "flex"
+			if r.grid {
+				kind = "grid"
+			}
+			Text(kind).Style(inspChip).Checked(r.layout).Label("Show the layout of " + in.tagOf(id)).
 				OnClick(func() { in.toggleLayout(id) })
 		}
 	})

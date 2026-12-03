@@ -144,6 +144,42 @@ func fmtPose(p style.Pose) string {
 	return valuePkg + "Pose{" + strings.Join(parts, ", ") + "}"
 }
 
+func fmtTrack(t style.Track) string {
+	kind, v, mn, mc := t.Spec()
+	var b string
+	switch kind {
+	case style.TrackFixed:
+		b = valuePkg + "Fixed(" + fmtNum(v) + ")"
+	case style.TrackFr:
+		b = valuePkg + "Fr(" + fmtNum(v) + ")"
+	default:
+		b = valuePkg + "FitContent()"
+	}
+	if mn != 0 {
+		b += ".Min(" + fmtNum(mn) + ")"
+	}
+	if mc {
+		b += ".MinContent()"
+	}
+	return b
+}
+
+func fmtTracks(l style.TrackList) string {
+	n := l.Len()
+	same := n > 1
+	for i := 1; i < n && same; i++ {
+		same = l.At(i) == l.At(0)
+	}
+	if same {
+		return valuePkg + "Repeat(" + strconv.Itoa(n) + ", " + fmtTrack(l.At(0)) + ")"
+	}
+	parts := make([]string, n)
+	for i := range n {
+		parts[i] = fmtTrack(l.At(i))
+	}
+	return valuePkg + "Tracks(" + strings.Join(parts, ", ") + ")"
+}
+
 // The names of the values of the enumerations, from their value 1.
 var (
 	directionNames = []string{"Vertical", "Horizontal"}
@@ -553,4 +589,63 @@ func toString(xs []valExpr, raw string) string {
 		return xs[0].str
 	}
 	return strings.TrimSpace(raw)
+}
+
+func toTrack(x valExpr) (style.Track, error) {
+	var t style.Track
+	switch {
+	case !x.call:
+		return t, errValue
+	case strings.EqualFold(x.name, "FitContent") && len(x.args) == 0:
+		t = style.FitContent()
+	case len(x.args) != 1:
+		return t, errValue
+	case strings.EqualFold(x.name, "Fixed"), strings.EqualFold(x.name, "Fr"):
+		v, err := toNum(x.args[0])
+		if err != nil {
+			return t, err
+		}
+		if t = style.Fixed(v); strings.EqualFold(x.name, "Fr") {
+			t = style.Fr(v)
+		}
+	default:
+		return t, errValue
+	}
+	for _, m := range x.methods {
+		switch {
+		case strings.EqualFold(m.name, "Min") && len(m.args) == 1:
+			v, err := toNum(m.args[0])
+			if err != nil {
+				return t, err
+			}
+			t = t.Min(v)
+		case strings.EqualFold(m.name, "MinContent") && len(m.args) == 0:
+			t = t.MinContent()
+		default:
+			return t, errValue
+		}
+	}
+	return t, nil
+}
+
+func toTracks(x valExpr) (style.TrackList, error) {
+	switch {
+	case x.call && strings.EqualFold(x.name, "Repeat") && len(x.args) == 2:
+		n, err := toNum(x.args[0])
+		if err != nil || n < 1 {
+			return style.TrackList{}, errValue
+		}
+		t, err := toTrack(x.args[1])
+		return style.Repeat(int(n), t), err
+	case x.call && strings.EqualFold(x.name, "Tracks") && len(x.args) > 0:
+		ts := make([]style.Track, len(x.args))
+		for i, a := range x.args {
+			var err error
+			if ts[i], err = toTrack(a); err != nil {
+				return style.TrackList{}, err
+			}
+		}
+		return style.Tracks(ts...), nil
+	}
+	return style.TrackList{}, errValue
 }

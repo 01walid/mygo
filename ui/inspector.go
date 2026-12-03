@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/gridlayout"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -76,6 +77,8 @@ type inspRow struct {
 	// the content.
 	kids, open    bool
 	badge, layout bool
+	// grid says it lays out a grid, whose badge says so.
+	grid bool
 }
 
 // inspEdits are what the Styles tab changed of an element's style.
@@ -109,6 +112,8 @@ type inspector struct {
 	panelEl        Element
 	overlayEl      Element
 	tree           *ListElement[inspRow, inspKey]
+	// tracks are where grids' tracks went, by grid.
+	tracks map[nodeID]*inspTracks
 	// width is the panel's width as the user left it, dockW the width it
 	// takes in the window.
 	width float32
@@ -577,7 +582,8 @@ func (in *inspector) walk(rows []inspRow, id nodeID, depth int) []inspRow {
 	attrs := in.attrs(id)
 	r := inspRow{key: inspKey{id: id}, depth: depth, kids: n.first != 0}
 	r.open = r.kids && in.isOpen(id, depth)
-	r.badge = in.flowKids(id) >= 2
+	r.grid = n.kind != kindText && e.style(id).isGrid()
+	r.badge = in.flowKids(id) >= 2 || r.grid && n.first != 0
 	r.layout = in.layoutOn[id]
 	// An element holding a text alone shows it inline, as a button's
 	// label, until it is opened.
@@ -787,6 +793,10 @@ func (in *inspector) toggleLayout(id nodeID) {
 		delete(in.layoutOn, id)
 	} else {
 		in.layoutOn[id] = true
+		if in.e.style(id).isGrid() {
+			// Laid out again, it tells where its tracks go.
+			in.e.mark(id, dirtyLayout)
+		}
 	}
 	in.overlayEl.Repaint()
 	in.refresh()
@@ -1024,4 +1034,33 @@ func roleName(r AccessRole) string {
 		return "Insertion"
 	}
 	return ""
+}
+
+// inspTracks is where a grid's tracks went as it was last laid out, from
+// its box's origin: the lines its layout overlay draws.
+type inspTracks struct {
+	gen        uint32
+	cols, rows [][2]float32 // start and size
+	w, h       float32
+}
+
+// gridTracks keeps where grid id's tracks went, for its overlay.
+func (in *inspector) gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result) {
+	if in.tracks == nil {
+		in.tracks = map[nodeID]*inspTracks{}
+	}
+	t := in.tracks[id]
+	if t == nil {
+		t = &inspTracks{}
+		in.tracks[id] = t
+	}
+	t.gen = in.e.n(id).gen
+	t.cols, t.rows = t.cols[:0], t.rows[:0]
+	for i, at := range r.ColAt {
+		t.cols = append(t.cols, [2]float32{x0 + at, r.Cols[i]})
+	}
+	for i, at := range r.RowAt {
+		t.rows = append(t.rows, [2]float32{y0 + at, r.Rows[i]})
+	}
+	t.w, t.h = r.UsedW, r.UsedH
 }

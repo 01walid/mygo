@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/internal/gridlayout"
 	"runtime"
 	"strings"
 	"time"
@@ -42,6 +43,10 @@ type engine struct {
 	// laid out.
 	pass    uint32
 	kidsBuf []kid
+	// linesBuf is the stack of the lines of the children being laid out
+	// (Wrap), grid what grids lay out with, made by the first.
+	linesBuf []flexLine
+	grid     *gridState
 	// windowing is the virtual container placing its rows, 0 for none.
 	windowing nodeID
 	// placeShown has the Placers that place what shows of their elements
@@ -432,6 +437,9 @@ type devTools interface {
 	styled(id nodeID, s uint32) uint32
 	// forced returns the states the inspector forces on the element.
 	forced(id nodeID) uint8
+	// gridTracks tells where grid id's tracks went, from its content box
+	// at (x0, y0), for its layout overlay.
+	gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result)
 }
 
 // setTheme changes the theme the window shows.

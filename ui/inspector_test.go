@@ -403,6 +403,37 @@ func TestInspectorLayoutOverlay(t *testing.T) {
 	}
 }
 
+// A grid's overlay shows its tracks: the gap between its columns is
+// hatched, and the inspector knows where its tracks went.
+func TestInspectorGridOverlay(t *testing.T) {
+	var grid Element
+	tt, in := inspected(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			grid = Box().Style(Style{Columns: style.Tracks(style.Fixed(40), style.Fr(1)), Gap: 30, Width: 200, Height: 80}).Children(func() {
+				Box().Style(Style{Height: 20})
+				Box().Style(Style{Height: 20})
+			})
+		})
+	})
+	openInspector(tt, in)
+	gap := Point{20 + 40 + 15, 60}
+	before := tt.Image().RGBAAt(int(gap.X), int(gap.Y))
+	if err := tt.Click("Show the layout of Column"); err != nil {
+		t.Fatal(err)
+	}
+	tr := in.tracks[grid.id]
+	if tr == nil || len(tr.cols) != 2 || tr.cols[1][0] != 70 || tr.cols[1][1] != 130 {
+		t.Fatalf("the grid's tracks: %+v", tr)
+	}
+	purple := func(c color.RGBA) int { return int(c.R) + int(c.B) - 2*int(c.G) }
+	if after := tt.Image().RGBAAt(int(gap.X), int(gap.Y)); purple(after) <= purple(before) {
+		t.Errorf("the gap between the columns is not hatched: %v, then %v", before, after)
+	}
+	if !tt.HasText("grid") {
+		t.Error("the grid's badge does not say grid")
+	}
+}
+
 func TestInspectorPerformance(t *testing.T) {
 	tt, in := inspected(func() {
 		n := NewSignal(0)
@@ -528,6 +559,13 @@ func TestInspectorValues(t *testing.T) {
 		{"Cursor", "s.CursorPointer", "s.CursorPointer"},
 		{"TextAlign", "s.Center", "s.Center"},
 		{"MaxLines", "2", "2"},
+		{"Columns", "s.Repeat(3, s.Fr(1))", "s.Repeat(3, s.Fr(1))"},
+		{"Columns", "s.Tracks(s.Fixed(220), s.Fr(1).Min(120), s.FitContent())", "s.Tracks(s.Fixed(220), s.Fr(1).Min(120), s.FitContent())"},
+		{"Rows", "s.Tracks(s.Fr(2).MinContent())", "s.Tracks(s.Fr(2).MinContent())"},
+		{"ColumnSpan", "-1", "-1"},
+		{"Wrap", "true", "true"},
+		{"GapY", "6", "6"},
+		{"JustifyItems", "s.Center", "s.Center"},
 	} {
 		i := fieldIndex(tc.field)
 		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})

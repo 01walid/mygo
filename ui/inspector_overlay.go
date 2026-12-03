@@ -148,6 +148,17 @@ func (in *inspector) paintLayout(p *Painter, id nodeID) {
 	cb := inset(r, bw+st.Padding.Left, bw+st.Padding.Top, bw+st.Padding.Right, bw+st.Padding.Bottom)
 	ring(p, inset(r, bw, bw, bw, bw), cb, inspPadding.Alpha(0.6))
 	p.Border(cb, inspGapLine, 1, 0)
+	if t := in.tracks[id]; t != nil && t.gen == e.n(id).gen && st.isGrid() {
+		in.paintTracks(p, r, t)
+		return
+	}
+	if st.Wrap {
+		// Lines: the children's boxes alone.
+		for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+			p.Border(e.absRect(c), inspGapLine, 1, 0)
+		}
+		return
+	}
 	row := st.Direction == style.Horizontal
 	var prev Rect
 	first := true
@@ -193,4 +204,45 @@ func hatch(p *Painter, r Rect) {
 			p.Line(r.X+d, r.Y, r.X+d-r.H, r.Y+r.H, 1, inspGapLine)
 		}
 	})
+}
+
+// paintTracks paints a grid's tracks, as its layout placed them in its box
+// r: the lines along their edges, numbered from 1 as ColumnStart and
+// RowStart count them, and the gaps between them hatched.
+func (in *inspector) paintTracks(p *Painter, r Rect, t *inspTracks) {
+	if len(t.cols) == 0 || len(t.rows) == 0 {
+		return
+	}
+	top, bottom := r.Y+t.rows[0][0], r.Y+t.rows[len(t.rows)-1][0]+t.rows[len(t.rows)-1][1]
+	left, right := r.X+t.cols[0][0], r.X+t.cols[len(t.cols)-1][0]+t.cols[len(t.cols)-1][1]
+	for i, c := range t.cols {
+		x := r.X + c[0]
+		if i > 0 {
+			prev := t.cols[i-1]
+			hatch(p, Rect{r.X + prev[0] + prev[1], top, x - r.X - prev[0] - prev[1], bottom - top})
+		}
+		p.Line(x, top, x, bottom, 1, inspGapLine)
+		p.Line(x+c[1], top, x+c[1], bottom, 1, inspGapLine)
+		in.lineNumber(p, i+1, x, top-12)
+	}
+	for i, rw := range t.rows {
+		y := r.Y + rw[0]
+		if i > 0 {
+			prev := t.rows[i-1]
+			hatch(p, Rect{left, r.Y + prev[0] + prev[1], right - left, y - r.Y - prev[0] - prev[1]})
+		}
+		p.Line(left, y, right, y, 1, inspGapLine)
+		p.Line(left, y+rw[1], right, y+rw[1], 1, inspGapLine)
+		in.lineNumber(p, i+1, left-12, y)
+	}
+}
+
+// lineNumber paints the number of a grid's line at (x, y).
+func (in *inspector) lineNumber(p *Painter, n int, x, y float32) {
+	l := p.ShapeText(fmt.Sprint(n), Style{FontSize: 9}, inf)
+	if l == nil {
+		return
+	}
+	p.Fill(Rect{x, y, l.Width + 4, l.Height}, inspGapLine, 2)
+	p.Text(l, x+2, y, style.RGB(255, 255, 255))
 }
