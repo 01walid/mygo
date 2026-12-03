@@ -68,6 +68,21 @@ func newBudgetTest(t *testing.T, text string) *budgetTest {
 	return &budgetTest{st: st, tt: tt, tok: &tok}
 }
 
+// settle frames until the editor does nothing more unasked: the
+// highlighter, which tokenizes for a few milliseconds a frame, caught up
+// with the view, however slow the machine, so that what is measured next
+// is the work of what the test does alone.
+func (b *budgetTest) settle() {
+	for range 1000 {
+		tok := *b.tok
+		b.tt.Frame()
+		if *b.tok == tok && !b.tt.FrameRequested() {
+			return
+		}
+	}
+	panic("the editor never settled")
+}
+
 func (b *budgetTest) now() work {
 	s := b.tt.Stats()
 	v := &b.st.ed.view
@@ -102,8 +117,7 @@ func goLines(n int) string {
 func TestBudgetTyping(t *testing.T) {
 	b := newBudgetTest(t, goLines(2000))
 	b.st.GoTo(Pos{Line: 10, Col: 3})
-	b.tt.Frame()
-	b.tt.Frame()
+	b.settle()
 	before := b.now()
 	b.tt.Type("y")
 	d := b.now().minus(before)
@@ -133,8 +147,7 @@ func TestBudgetTyping(t *testing.T) {
 func TestBudgetHighlightIncremental(t *testing.T) {
 	b := newBudgetTest(t, goLines(5000))
 	b.st.GoTo(Pos{Line: 2500, Col: 1})
-	b.tt.Frame()
-	b.tt.Frame()
+	b.settle()
 	before := b.now()
 	b.tt.Type("/")
 	b.tt.Frame()
