@@ -23,6 +23,49 @@ type Span struct {
 	// while the pointer is on it, unless Style says otherwise.
 	Link    string
 	OnClick func()
+
+	// WavyUnderline and DottedUnderline underline the run in a wave, as
+	// spell checkers mark a word, or in dots. DecorationColor and
+	// DecorationThickness are the color and thickness in DIPs of its
+	// underline and strikethrough, and UnderlineOffset puts its underline
+	// that many DIPs below the baseline, or above it when negative, as
+	// CSS's text-decoration-color, text-decoration-thickness and
+	// text-underline-offset: zero leaves them as the text's are.
+	WavyUnderline, DottedUnderline       bool
+	DecorationColor                      style.Color
+	DecorationThickness, UnderlineOffset float32
+	// PaddingX and PaddingY pad the run's Style.Background, which then
+	// hugs its glyphs, as CSS pads an inline box: a key cap, a mention
+	// chip. PaddingX also takes room in the line, moving the run's glyphs
+	// in and the text after them on; PaddingY only paints, over the lines
+	// above and below. Each line's piece of a run that wraps gets both, as
+	// with CSS's box-decoration-break: clone. Style.Radius rounds the
+	// background's corners, which then hugs the glyphs too, a little wider
+	// than them, as code within text shows.
+	PaddingX, PaddingY float32
+	// PaddingStart takes that much more room at the start of each line's
+	// piece of the run, past PaddingX, background or not: its left in
+	// left-to-right text, its right in right-to-left text. Room for an
+	// icon an app draws before it, as a link's site's.
+	PaddingStart float32
+	// BaselineShift raises the run's text, or its objects, that many DIPs
+	// above the baseline, or lowers it when negative, as superscripts and
+	// subscripts with a smaller FontSize: footnote references, exponents,
+	// chemical formulas. The line makes room for it, and its lines go with
+	// it.
+	BaselineShift float32
+	// Shadow is the shadow the run's glyphs cast (NewTextShadow), and
+	// Stroke the stroke of their outlines (NewTextStroke), under them.
+	Shadow TextShadow
+	Stroke TextStroke
+	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
+	// rune of the run, an object replacement character (U+FFFC), an
+	// inline object: a box of that size in DIPs standing on the baseline,
+	// which lines break around and which draws nothing, where
+	// Element.DrawObjects draws. ObjectDescent extends the box that far
+	// below the baseline, as math's subscripts and fractions go: the line
+	// makes room for it.
+	ObjectWidth, ObjectHeight, ObjectDescent float32
 }
 
 // Spans are the runs of a RichText.
@@ -94,6 +137,10 @@ type textNode struct {
 	ends  []int
 	enc   string
 	links bool
+	// shadows and strokes say runs cast shadows or stroke their glyphs;
+	// drawObjects draws the inline objects (DrawObjects).
+	shadows, strokes bool
+	drawObjects      func(p *Painter, at int, r Rect)
 	// hover is the link the pointer is on, press the one it pressed, fl
 	// the one with the keyboard's focus, -1 for none.
 	hover, press, fl int
@@ -138,7 +185,7 @@ func (tn *textNode) setSpans(s []Span) {
 	tn.ends = tn.ends[:0]
 	var b strings.Builder
 	var runs []text.Span
-	fonts, links := false, false
+	fonts, links, shadows, strokes := false, false, false, false
 	end := 0
 	for _, sp := range s {
 		b.WriteString(sp.Text)
@@ -146,7 +193,11 @@ func (tn *textNode) setSpans(s []Span) {
 		tn.ends = append(tn.ends, end)
 		st := sp.Style
 		run := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-			Italic: st.Italic, LetterSpacing: st.LetterSpacing}
+			Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+			ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
+			BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+		shadows = shadows || sp.Shadow.color.A > 0
+		strokes = strokes || sp.Stroke.width > 0 && sp.Stroke.color.A > 0
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
@@ -154,14 +205,15 @@ func (tn *textNode) setSpans(s []Span) {
 		} else {
 			runs = append(runs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0 ||
+			sp.ObjectWidth != 0 || sp.BaselineShift != 0 || sp.PaddingX > 0 || sp.PaddingStart > 0
 		links = links || sp.Link != "" || sp.OnClick != nil
 	}
 	enc := ""
 	if fonts {
 		enc = text.EncodeSpans(runs)
 	}
-	tn.links = links
+	tn.links, tn.shadows, tn.strokes = links, shadows, strokes
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
 		tn.takeLinks()
@@ -482,6 +534,11 @@ func (tn *textNode) selShown() (int, int, bool) {
 // paintText paints the selection, the runs' backgrounds, the glyphs in
 // the runs' colors, and their lines.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
+	// The runs' backgrounds, the selection over them, and the glyphs and
+	// their lines over it.
+	if len(tn.spans) > 0 {
+		tn.paintBackgrounds(p, l, x, y)
+	}
 	a, b, show := tn.selShown()
 	if show && a != b {
 		for _, r := range l.Selection(a, b) {
@@ -493,15 +550,6 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		p.decorate(l, x, y, 0, len(l.Runes), ts.color, ts.underline, ts.strike)
 		return
 	}
-	start := 0
-	for k := range tn.spans {
-		if st := tn.spanStyle(k); st.Background.IsSet() {
-			for _, r := range l.Selection(start, tn.ends[k]) {
-				p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, st.Background, 0)
-			}
-		}
-		start = tn.ends[k]
-	}
 	// The runs' colors, worked out once per paint.
 	colors := make([]style.Color, len(tn.spans))
 	for k := range tn.spans {
@@ -510,17 +558,39 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 			colors[k] = c
 		}
 	}
+	// Shadows under strokes, strokes under the glyphs, of the runs that
+	// have them, as only apps that make them link.
+	if tn.shadows {
+		if fn := shadowPainter.Load(); fn != nil {
+			(*fn)(p, tn, l, x, y, colors)
+		}
+	}
+	if tn.strokes {
+		if fn := strokePainter.Load(); fn != nil {
+			(*fn)(p, tn, l, x, y, colors)
+		}
+	}
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
 		if k := tn.spanAt(cluster); k >= 0 {
 			return colors[k], true
 		}
 		return style.Color{}, false
 	})
-	start = 0
+	start := 0
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
-		p.decorate(l, x, y, start, tn.ends[k], colors[k], ts.underline || st.Underline, ts.strike || st.Strikethrough)
+		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
+		if tn.spans[k].fancyLines() {
+			p.spanLines(tn, l, x, y, k, colors[k], under, strike)
+		} else {
+			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
+		}
 		start = tn.ends[k]
+	}
+	if tn.drawObjects != nil {
+		for _, o := range tn.objects(l, x, y) {
+			tn.drawObjects(p, o.Index, o.Rect)
+		}
 	}
 	tn.paintRing(p, x, y)
 }
