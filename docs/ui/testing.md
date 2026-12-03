@@ -169,6 +169,5 @@ their `Element.Key`, acts on them, and drives the app over its socket.
 
 - `NewTesterWith` / `TesterOptions` (configure settings on the tester
   with `SetDark`, `SetPreferences`, `SetReduceMotion`, etc.).
-- `AccessByRole`, `AccessAll`, `AccessInfo`, and `Alerts`.
-- `SetZoom`, `SetDirection`, `UsePointer`, `FailOpenURL`,
-  `FailClipboard`, and `WebViewAt`.
+- `AccessByRole`, `AccessAll`, and `AccessInfo`.
+- `SetZoom`, `UsePointer`, `FailClipboard`, and `WebViewAt`.

@@ -91,5 +91,5 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 ## 1.0 尚未提供
 
 - `NewTesterWith` / `TesterOptions`（用 `SetDark`、`SetPreferences`、`SetReduceMotion` 等在测试器上配置设置）。
-- `AccessByRole`、`AccessAll`、`AccessInfo` 和 `Alerts`。
-- `SetZoom`、`SetDirection`、`UsePointer`、`FailOpenURL`、`FailClipboard` 和 `WebViewAt`。
+- `AccessByRole`、`AccessAll` 和 `AccessInfo`。
+- `SetZoom`、`UsePointer`、`FailClipboard` 和 `WebViewAt`。
