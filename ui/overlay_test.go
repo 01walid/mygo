@@ -274,6 +274,25 @@ func TestTooltip(t *testing.T) {
 	}
 }
 
+// A tip whose element the pointer left before the delay was over does
+// not show.
+func TestTooltipLeftBeforeDelay(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(40), Align: style.Start}).Children(func() {
+			Button("Drawn menus").Tooltip("Draw every menu in the window")
+		})
+	}, 400, 200)
+	if err := tt.Hover("Drawn menus"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(tooltipDelay / 3)
+	tt.MoveTo(Point{5, 190})
+	tt.Advance(tooltipDelay * 3)
+	if tt.HasText("Draw every menu in the window") {
+		t.Error("the tip showed after the pointer left its button")
+	}
+}
+
 func TestTooltipInnermostAndDisabled(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Tooltip("Outer tip").Children(func() {
