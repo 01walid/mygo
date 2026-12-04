@@ -13,6 +13,14 @@ property animates neither Position nor Size (docs/ui/migration.md).
 The fix of Fly, which most of the Match tests found, is its own PR,
 #2837, named on their lines.
 
+Found after the port (#2838's "Seen elsewhere") and fixed with tests of
+their own: a posed text input's and Selectable text's context menu put
+the caret by the press's distance from the layout box, a posed
+RichText's run menus looked for the run there too, and assistive
+technology and tooltips found its links there
+(TestTransformedTextInputMenuAt, TestTransformedTextMenuAt,
+TestTransformedRichTextLinkBoxes in ui/transform_menu_test.go).
+
 - TestMagicMoveScene (ui/match_bench_test.go): regression fixed → TestMagicMoveScene (ui/match_test.go, in #2837): Fly did not lift elements over the window nor have the other go with them
 - TestFlyFromTransformedElements (ui/match_test.go): regression fixed → TestFlyFromTransformedElements (ui/match_test.go, in #2837): a flying element did not come from the other's pose under the poses around it
 - TestFlyInItsLayer (ui/match_test.go): regression fixed → TestFlyInItsLayer (ui/match_test.go, in #2837): a flying element painted in its ancestors' clips rather than over its layer (overlay or window)
@@ -27,8 +35,8 @@ The fix of Fly, which most of the Match tests found, is its own PR,
 - TestMatchScalesContent (ui/match_test.go): regression fixed → TestMatchScalesContent (ui/match_test.go, in #2837): ScaleContent's corners were not scaled as they show
 - TestMatchTakesThePointerWhereItShows (ui/match_test.go): regression fixed → TestMatchPaintsOverTheWindow (ui/match_test.go, in #2837): a flying element did not take the pointer where it painted, out of its clip
 - TestMatchWithoutFly (ui/match_test.go): regression fixed → TestMatchWithoutFly (ui/match_test.go, in #2837): a Match without Fly took the other's whole look rather than only its box and colors
-- TestMixTransform (ui/match_test.go): not ported: Transform matrices and mixTransform no longer exist in 1.0 (Pose fields interpolate field by field); flying from posed elements is TestFlyFromTransformedElements
-- TestMixTransform3D (ui/match_test.go): not ported: the 4×4 decomposition it tests (mixTransform's 3D case) no longer exists; Pose's 3D fields interpolate field by field
+- TestMixTransform (ui/match_test.go): regression fixed → TestMatchTurnsTheShortWay (ui/match_test.go): an element of a Match turned from the other's Rotate to its own the long way round (170 to -170 through 0); the rest of it (a turn, a scale, a move field by field) is TestMatchMovesTheLook, and flying from posed elements TestFlyFromTransformedElements. Poses changing on one element still turn as numbers, as AnimatePose did, so that 0 to 360 turns once
+- TestMixTransform3D (ui/match_test.go): regression fixed → TestMatchTurnsTheShortWay (ui/match_test.go): RotateY turned the long way round too; the 4×4 decomposition the rest tests no longer exists, Pose's 3D fields interpolating field by field
 - TestMorphInsideMatch (ui/match_test.go): regression fixed → TestMorphInsideMatch (ui/match_test.go, in #2837): a morphing text inside a flying element did not move with it
 - TestMorphMovesAsOne (ui/match_test.go): regression fixed → TestMorphMovesAsOne (ui/match_test.go, in #2837): the morph ended, at ContentTransition's pace, while the text still flew, and the box settled for frames under a pixel
 - TestMorphRemovedOnItsWay (ui/match_test.go): regression fixed → TestMorphRemovedOnItsWay (ui/match_test.go, in #2837): a morphing text removed on its way stopped where it was
@@ -90,9 +98,9 @@ The fix of Fly, which most of the Match tests found, is its own PR,
 - TestTimelineTimeAndProgress (ui/timeline_test.go): renamed → TestTimelineTimeProgressAndSettled (ui/timeline_test.go)
 - TestTimelineWithoutTweensStops (ui/timeline_test.go): regression fixed → TestTimelineWithoutTweensStops (ui/timeline_more_test.go): a timeline with no tweens never came to rest (the same cause as TestTimelinePlaysOnceAtOnce)
 - TestTimelinesOfTwoElements (ui/timeline_test.go): ported → TestTimelinesOfTwoElements (ui/timeline_more_test.go)
-- TestInlineTransformMovesGlyphsAndInteraction (ui/transform_test.go): ported → TestInlineTransformMovesGlyphsAndInteraction (ui/transform_test.go), the posed element in the text's lines a Box around a Text (a Text inside a RichText is a run of its words: "Rich text composed of its elements", docs/rfc/porting.md)
+- TestInlineTransformMovesGlyphsAndInteraction (ui/transform_test.go): ported → TestInlineTransformMovesGlyphsAndInteraction (ui/transform_test.go), the posed element in the text's lines a Box around a Text (a Text inside a RichText is a run of its words: "Rich text composed of its elements", docs/rfc/porting.md); regression fixed → TestRichTextRunPose (ui/transform_test.go): a run of a RichText with a Pose, as the old test posed its inline text, painted its words, background and lines where the layout put them and took clicks there, not where its pose shows them
 - TestNestedTransformsComposeAndReflect (ui/transform_test.go): ported → TestNestedTransformsComposeAndReflect (ui/transform_test.go)
-- TestSingularTransformIsInvisibleAndDoesNotHit (ui/transform_test.go): regression fixed → TestSingularTransformIsInvisibleAndDoesNotHit (ui/transform_test.go): an element its pose collapses (Z at its Perspective or past it; a Pose's Scale of 0 is unset) took clicks at its layout box, and so did what is inside it
+- TestSingularTransformIsInvisibleAndDoesNotHit (ui/transform_test.go): regression fixed → TestSingularTransformIsInvisibleAndDoesNotHit (ui/transform_test.go): an element its pose collapses (Z at its Perspective or past it; a Pose's Scale of 0 is unset) took clicks at its layout box, and so did what is inside it; regression fixed → TestEdgeOnPoseDoesNotHit (ui/transform_test.go): the old test's Scaling(0, 1), a collapse along one axis, is an element turned edge-on in 1.0 (RotateY or RotateX of 90), which took clicks and had an inverse, the cosine of a quarter turn a rounding error from 0
 - TestSkewAndPerspectiveTransforms (ui/transform_test.go): ported → TestSkewAndPerspectiveTransforms (ui/transform_test.go), on poseMatrix and BackfaceHidden (ui.RotationY, Perspective and the other 3D constructors are a Pose's fields: docs/ui/migration.md; their panics on invalid arguments went with them)
 - TestTransformCaretAccessibilityAndAnchor (ui/transform_test.go): regression fixed → TestTransformCaretAccessibilityAndAnchor (ui/transform_test.go): a posed text input told input methods its caret, and assistive technology its bounds, where the layout put it, not where it shows
 - TestTransformRenderingAndHitCoordinates (ui/transform_test.go): ported → TestTransformRenderingAndHitCoordinates (ui/transform_test.go)

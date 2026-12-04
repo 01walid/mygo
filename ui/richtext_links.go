@@ -148,7 +148,7 @@ func (tn *textNode) ownRing() bool { return tn.links }
 // they take, while the keyboard gave it.
 func (tn *textNode) paintRing(p *Painter, x, y float32) {
 	e := tn.e
-	if !tn.links || e.focused != tn.id || !e.focusVisible || tn.fl < 0 || tn.fl >= len(tn.spans) {
+	if !tn.links || e.focused != tn.id || !e.focusVisible || tn.fl < 0 || tn.fl >= len(tn.spans) || tn.skips(tn.fl) {
 		return
 	}
 	l, _, _ := tn.layout()
@@ -178,7 +178,7 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 			start = end
 			continue
 		}
-		b := linkBox(lay, box, l, top, start, end, false)
+		b := tn.shownLinkBox(k, linkBox(lay, box, l, top, start, end, false))
 		id := linkNodeID | uint64(k)<<32 | uint64(tn.id)
 		label, value := sp.Text, ""
 		if x := e.ext[tn.runs[k]]; x != nil {
@@ -224,6 +224,16 @@ func linkAction(e *engine, ev platform.SurfaceEvent) {
 		tn.focusLink(k)
 		e.handle(func() { tn.open(k) })
 	}
+}
+
+// shownLinkBox returns b, the box of run k's words where the layout put
+// them, where the poses of the run and of the text show it.
+func (tn *textNode) shownLinkBox(k int, b Rect) Rect {
+	id := tn.id
+	if k < len(tn.runs) && tn.runs[k] != 0 {
+		id = tn.runs[k] // its own pose, and those around it
+	}
+	return tn.e.posedRect(id, b)
 }
 
 // linkBox returns the box of the runes from start to end of lay, in the

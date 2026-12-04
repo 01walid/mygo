@@ -242,9 +242,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			return 0
 		}
 	}
+	in := n.kind != kindGroup && e.holds(id, Rect{x, y, n.w, n.h}, p)
 	if n.kind == kindGroup {
 		x, y = ox, oy
-	} else if !(Rect{x, y, n.w, n.h}).Contains(p) {
+	} else if !in {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
@@ -283,12 +284,14 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		}
 	}
 	box := Rect{x, y, n.w, n.h}
-	in := n.kind != kindGroup && (box.Contains(p) || e.hitOver)
-	e.hitOver = outer || e.hitOver || in && e.takesAt(id, p, box)
-	if in && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, box) {
+	// In its box, or on its posed words (in), or over a box of what it
+	// holds out of its own (hitOver).
+	over := in || n.kind != kindGroup && e.hitOver
+	e.hitOver = outer || e.hitOver || over && e.takesAt(id, p, box)
+	if over && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, box) {
 		return id
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil {
+	if in && e.ext[id] != nil {
 		if e.ext[id].onScroll != nil && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 			return id
 		}
@@ -299,6 +302,16 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		}
 	}
 	return 0
+}
+
+// holds reports whether p, under id's pose, is in id's box r, or, for
+// a text, on the words of a run whose pose shows them out of it.
+func (e *engine) holds(id nodeID, r Rect, p Point) bool {
+	if r.Contains(p) {
+		return true
+	}
+	n := e.n(id)
+	return n.kind == kindText && n.flags&flagOverflows != 0 && e.inline != nil && e.inline.posedAt(id, p, r)
 }
 
 // targets returns the node at p and its ancestors, innermost first, in
@@ -1506,7 +1519,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 			return 0
 		}
 	}
-	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
+	in := group || e.holds(id, Rect{x, y, n.w, n.h}, p)
 	if !in {
 		// Outside its box, what is inside it may reach p, as hitIn finds
 		// it, unless it clips it.
