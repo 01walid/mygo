@@ -86,6 +86,51 @@ func TestTaskClickReportsLineAndState(t *testing.T) {
 	}
 }
 
+// Tab moves the focus to the check boxes, and Space and Enter toggle
+// them, the app writing each change into the source, which the boxes then
+// show.
+func TestTaskKeysToggle(t *testing.T) {
+	src := ui.NewSignal(lines("\n", "Intro.", "", "- [ ] one", "  - [x] two"))
+	var got []taskCall
+	o := &Options{OnTask: func(line int, checked bool) {
+		got = append(got, taskCall{line, checked})
+		src.Set(toggleTask(src.Peek(), line, checked))
+	}}
+	tt := ui.NewTester(func() { View(src, o) }, 400, 300)
+	checked := func(k int) bool { return checkBoxes(tt)[k].States&platform.AccessChecked != 0 }
+	focus := func(k int) {
+		t.Helper()
+		for range 5 {
+			if boxFocused(tt, checkBoxes(tt)[k]) {
+				return
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		t.Fatalf("Tab never reached box %d: %+v", k, checkBoxes(tt))
+	}
+	focus(0)
+	tt.Key(0, ui.KeySpace)
+	if !checked(0) || !boxFocused(tt, checkBoxes(tt)[0]) {
+		t.Fatalf("after Space, the first box is %+v, want checked and focused", checkBoxes(tt)[0])
+	}
+	tt.Key(0, ui.KeyEnter)
+	if checked(0) {
+		t.Fatalf("after Enter, the first box is %+v, want unchecked", checkBoxes(tt)[0])
+	}
+	focus(1)
+	tt.Key(0, ui.KeyEnter)
+	want := []taskCall{{3, true}, {3, false}, {4, false}}
+	if !slices.Equal(got, want) {
+		t.Errorf("OnTask got %v, want %v", got, want)
+	}
+	if wantSrc := lines("\n", "Intro.", "", "- [ ] one", "  - [ ] two"); src.Peek() != wantSrc {
+		t.Errorf("source %q, want %q", src.Peek(), wantSrc)
+	}
+	if checked(0) || checked(1) {
+		t.Errorf("the boxes show %+v, not the source", checkBoxes(tt))
+	}
+}
+
 // A check box is named by its task's text as it is now: after an edit,
 // after a definition appended below makes its text a link, and of
 // formatted text, its text alone.

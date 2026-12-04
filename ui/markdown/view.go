@@ -438,10 +438,15 @@ func (st *viewState) update(text string, streaming bool) {
 	}
 	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
 	st.doc.SetStreaming(streaming || revealing)
-	if !strings.HasPrefix(text[:shown], st.doc.Source()) {
-		// Another text, not more of it: blocks where blocks were show
-		// other text.
-		st.gen++
+	if old, now := st.doc.Source(), text[:shown]; !strings.HasPrefix(now, old) {
+		// An edit, not more of the text. One as a task checked keeps the
+		// rows of the blocks where they were, and the elements and the
+		// focus in them: they show what the blocks are now. A text with
+		// nothing in common at its start is another document, whose
+		// blocks' rows are new.
+		if now == "" || now[0] != old[0] {
+			st.gen++
+		}
 		if st.o.Anchor != nil {
 			// The anchor, in the new document.
 			st.anchor = ui.Untrack(st.o.Anchor)
@@ -1303,11 +1308,12 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 		return ui.Style{Width: style.Px(list.width.Get()), NoShrink: true}
 	}).Unselectable()
 	box.Children(func() {
-		ui.Dynamic(func() {
-			task := item.task.Get()
+		// A task's check box is made once, as a control keeps the focus
+		// while the source checks and unchecks it.
+		ui.DynamicOn(func() bool { return item.task.Get() != parser.NoTask }, func(task bool) {
 			switch {
-			case task != parser.NoTask:
-				st.checkBox(item, task == parser.Checked)
+			case task:
+				st.checkBox(item)
 			case ordered:
 				ui.Textf("%d%c", item.number, marker).Style(func() ui.Style {
 					return ui.Style{TextColor: th.Muted, Width: style.Px(list.width.Get() - th.em(0.4)), TextAlign: style.End}
@@ -1321,35 +1327,38 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 }
 
 // checkBox makes the check box of a task, which Options.OnTask makes a
-// control.
-func (st *viewState) checkBox(item *blockRow, checked bool) {
+// control: it shows the state the source gives it.
+func (st *viewState) checkBox(item *blockRow) {
 	th := &st.th
 	size := th.em(0.95)
 	lineH := th.FontSize * th.LineHeight
-	s := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: max(3, size/5), NoShrink: true,
-		Padding: style.Pad(max(0, (lineH-size)/2-1), 0, 0, 0)}
+	checked := func() bool { return item.task.Get() == parser.Checked }
 	// The box itself sits below the room that centers it on the line.
 	ui.Column().Style(ui.Style{Padding: style.Pad(max(0, (lineH-size)/2-1), 0, 0, 0), NoShrink: true}).Children(func() {
-		s.Padding = style.Edges{}
-		if checked {
-			s.Background = th.Checkbox
-		} else {
-			s.BorderWidth, s.BorderColor = 1.5, th.Muted
-		}
-		cb := ui.Box().Style(s).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
-		if checked {
-			cb.Draw(func(p *ui.Painter, r ui.Rect) {
-				var path ui.Path
-				path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
-				path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
-				path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
-				p.StrokePath(&path, max(1.5, r.W/9), style.RGB(255, 255, 255))
-			})
-		}
+		cb := ui.Box().Style(func() ui.Style {
+			s := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: max(3, size/5), NoShrink: true}
+			if checked() {
+				s.Background = th.Checkbox
+			} else {
+				s.BorderWidth, s.BorderColor = 1.5, th.Muted
+			}
+			return s
+		}).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
+		cb.Draw(func(p *ui.Painter, r ui.Rect) {
+			if item.task.Peek() != parser.Checked {
+				return
+			}
+			var path ui.Path
+			path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
+			path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
+			path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
+			p.StrokePath(&path, max(1.5, r.W/9), style.RGB(255, 255, 255))
+		})
+		ui.Watch(checked, func(bool, bool) { cb.Repaint() })
 		if onTask := st.o.OnTask; onTask != nil {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
-			cb.Focusable().OnClick(func() { onTask(item.line, !checked) })
+			cb.Focusable().OnClick(func() { onTask(item.line, item.task.Peek() != parser.Checked) })
 		} else {
 			cb.ReadOnly(true)
 		}
