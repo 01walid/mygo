@@ -51,10 +51,17 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	if a > b {
 		a, b = b, a
 	}
+	dropped := false
 	if ed.maxLen > 0 && s != "" {
 		s = ed.fit(a, b, s)
+		dropped = s == ""
 	}
 	if a == b && s == "" {
+		if dropped {
+			// No room for any of it: the text stays, but what was
+			// composed of it, which the caller cleared, shows no more.
+			ed.changed()
+		}
 		return
 	}
 	h := &ed.hist

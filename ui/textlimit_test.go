@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 // TestMaxLength cuts what the user types, pastes and commits to what
 // fits, in UTF-16 units, and replaces a selection with what fits in its
@@ -72,5 +75,32 @@ func TestOnPaste(t *testing.T) {
 	tt.Command("paste")
 	if v.Peek() != "hithere" {
 		t.Errorf("a paste left: %q", v.Peek())
+	}
+}
+
+// TestMaxLengthDropsComposition commits a composition with no room left:
+// nothing of it goes in, and what was composed no longer shows, whether
+// the input method commits it or the user pastes over it.
+func TestMaxLengthDropsComposition(t *testing.T) {
+	v := NewSignal("")
+	tt := NewTester(func() { TextInput(v).MaxLength(3).Label("field") }, 400, 100)
+	tt.Focus("field")
+	tt.Type("abc")
+	full := bytes.Clone(tt.Image().Pix)
+	for _, commit := range []func(){
+		func() { tt.Type("xy") },
+		func() { tt.SetClipboard("z"); tt.Command("paste") },
+	} {
+		tt.Compose("xy", 2)
+		if bytes.Equal(tt.Image().Pix, full) {
+			t.Fatal("the composition does not show")
+		}
+		commit()
+		if v.Peek() != "abc" {
+			t.Errorf("committed with no room: %q", v.Peek())
+		}
+		if !bytes.Equal(tt.Image().Pix, full) {
+			t.Error("what was composed still shows")
+		}
 	}
 }
