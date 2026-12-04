@@ -253,7 +253,9 @@ func (e *engine) setLanguage(tag string) {
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }
 
-// shape returns the layout of a text node at width (inf for none).
+// shape returns the layout of a text node at width (inf for none). A
+// layout on one line at its left, whole, is the same at any width it
+// fits, wider or narrower than the one it was laid out at.
 func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if e.inline != nil {
 		if e.n(id).first != 0 {
@@ -265,7 +267,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		}
 	}
 	tc := &e.tcache[id]
-	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.width >= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
+	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
 	p, ts := e.textParams(id, width)
