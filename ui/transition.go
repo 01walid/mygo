@@ -1131,8 +1131,11 @@ func (e *engine) startExit(id nodeID) bool {
 	exit := *st.Exit
 	if p := e.flowParent(id); p != 0 {
 		if x := e.ext[p]; x != nil && x.childExit != nil {
-			// Where its parent sends the children leaving now.
-			exit = x.childExit()
+			// Where its parent sends the children leaving now, if
+			// anywhere: a zero Style leaves them to their own.
+			if to := x.childExit(); to != (Style{}) {
+				exit = to
+			}
 		}
 	}
 	to := e.styles.intern(st.With(exit))
@@ -1560,6 +1563,7 @@ func (c *Context) Instant() bool { return c.e.instant }
 // their own Exit: those with an Exit, as they go. For where the way out
 // is only known as they go, as a wizard's page going the way of the step
 // that sent it away; children already on their way go on as they went.
+// A zero Style leaves them to their own Exit.
 //
 //	ui.Box().ChildExit(func() ui.Style {
 //		return ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -40 * dir.Get()}}
