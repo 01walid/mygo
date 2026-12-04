@@ -646,8 +646,14 @@ func (e *engine) sweepStyles() {
 		for i := range e.nodes {
 			n := &e.nodes[i]
 			keep(n.base)
+			keep(n.app)
 			keep(n.style)
 			keep(n.rstyle)
+			if n.styled == appLayers {
+				for _, l := range e.ext[i].layers {
+					keep(uint32(l))
+				}
+			}
 		}
 		if inspectorBuilt && e.insp != nil {
 			e.insp.keepStyles(keep)

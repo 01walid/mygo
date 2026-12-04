@@ -1251,7 +1251,10 @@ Import `s "github.com/egoist/mygo/style"` alongside `"github.com/egoist/mygo/ui"
 Define reusable `ui.Style` values at package level and compose them with
 `.With(...)` or `ui.Styles(...)`. Replace `c.Theme().X` inside styles
 with `s.Palette.X` tokens (and `s.LightDark(light, dark)` for custom
-light/dark pairs), which follow theme changes without bindings.
+light/dark pairs), which follow theme changes without bindings. As
+chained methods did, `.Style(…)` calls add up: a component can return
+an element it styled, and its caller's `.Style(ui.Style{Width: 340})`
+merges over that.
 
 ### 5. Drop `c *ui.Context` from component signatures
 

@@ -29,6 +29,14 @@ ui.Column().Style(card).Children(func() {
 var activeCard = card.With(ui.Style{BorderColor: s.Palette.Accent})
 ```
 
+`Element.Style` 也这样合并：每次调用都合并到之前的调用之上，因此组件可以返回一个设好样式的元素，调用者再往上添加：
+
+```go
+card("Sales", body).Style(ui.Style{Width: 340}) // 仍是卡片，宽 340
+```
+
+动态样式（见下文）自成一层：它变化时，仍在之前的调用之上、之后的调用之下。
+
 每个窗口都会驻留不同的 `ui.Style` 值，因此使用同一样式的成千上万个元素共用一份。
 
 ## 动态样式

@@ -875,7 +875,7 @@ ui.Spans(tokens)
 
 ### 4. 把链式样式转换为 `ui.Style` 和 `style` 包
 
-在 `"github.com/egoist/mygo/ui"` 旁边导入 `s "github.com/egoist/mygo/style"`。在包级别定义可复用的 `ui.Style` 值，并用 `.With(...)` 或 `ui.Styles(...)` 组合它们。把样式中的 `c.Theme().X` 换成 `s.Palette.X` 令牌（自定义的浅色/深色颜色对用 `s.LightDark(light, dark)`），它们无需绑定就会跟随主题变化。
+在 `"github.com/egoist/mygo/ui"` 旁边导入 `s "github.com/egoist/mygo/style"`。在包级别定义可复用的 `ui.Style` 值，并用 `.With(...)` 或 `ui.Styles(...)` 组合它们。把样式中的 `c.Theme().X` 换成 `s.Palette.X` 令牌（自定义的浅色/深色颜色对用 `s.LightDark(light, dark)`），它们无需绑定就会跟随主题变化。和链式方法一样，`.Style(…)` 的多次调用会叠加：组件可以返回已设好样式的元素，调用者的 `.Style(ui.Style{Width: 340})` 合并到它之上。
 
 ### 5. 从组件签名中去掉 `c *ui.Context`
 

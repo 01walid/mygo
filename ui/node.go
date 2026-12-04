@@ -41,10 +41,11 @@ type node struct {
 	// dirty holds what the node must do again in its low half, and what
 	// nodes inside it must do again in its high half.
 	dirty uint32
-	// base is the id of the style a widget gives its element, style that
-	// of the app's Style merged over it, rstyle that of style with the
-	// states' styles merged over it, which layout and paint read.
-	base, style, rstyle uint32
+	// base is the id of the style a widget gives its element, app that
+	// of the app's, its Style calls merged, style that of app merged
+	// over base, rstyle that of style with the states' styles merged
+	// over it, which layout and paint read.
+	base, app, style, rstyle uint32
 
 	// The box layout gave the node, relative to its parent's box.
 	x, y, w, h float32
@@ -75,6 +76,9 @@ type node struct {
 	// kept for that frame alone, as an icon the first time it shows,
 	// which the next frame draws over: it paints anew, not copied.
 	fleeting bool
+	// styled tells what the app's style is made of (appStatic and the
+	// others).
+	styled uint8
 }
 
 // Flags of a node.
@@ -117,6 +121,10 @@ const (
 // nodeExt is what some nodes have: handlers, names and the state of
 // widgets.
 type nodeExt struct {
+	// layers are the layers of the app's style, a node's Style calls,
+	// where it has more than one (appLayers).
+	layers []uint64
+
 	// run is what a run of a RichText holds besides its text (kindRun).
 	run *runExt
 

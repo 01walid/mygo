@@ -33,6 +33,17 @@ or `ui.Styles(a, b, c)`:
 var activeCard = card.With(ui.Style{BorderColor: s.Palette.Accent})
 ```
 
+`Element.Style` merges the same way: each call merges over the ones
+before it, so a component can return a styled element and its caller
+can add to it:
+
+```go
+card("Sales", body).Style(ui.Style{Width: 340}) // still a card, 340 wide
+```
+
+A dynamic style (below) is a layer of its own: as it changes, it stays
+over the calls before it and under the ones after it.
+
 Each window interns distinct `ui.Style` values, so thousands of elements
 using the same style share one copy.
 
