@@ -149,7 +149,7 @@ func (e *engine) scrollKeyIn(id nodeID, dx, dy, page float32, end int) bool {
 }
 
 // stopWheel stops the notches of a wheel on their way through id: the
-// keys take over.
+// keys or the app take over.
 func (e *engine) stopWheel(id nodeID) {
 	kept := e.wheels[:0]
 	for _, g := range e.wheels {

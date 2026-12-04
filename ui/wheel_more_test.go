@@ -162,6 +162,34 @@ func TestWheelListScrollTakesOver(t *testing.T) {
 	}
 }
 
+// An element brought into view takes over from the notches on their
+// way.
+func TestWheelRevealTakesOver(t *testing.T) {
+	var sv, first Element
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			for i := range 50 {
+				b := Box().Style(Style{Height: style.Px(40), NoShrink: true})
+				if i == 0 {
+					first = b
+				}
+			}
+		})
+	}, 200, 200)
+	p := Point{100, 100}
+	tt.MoveTo(p)
+	wheelNotch(tt, p, 400)
+	tt.Advance(30 * time.Millisecond)
+	if y, _ := scrollOf(tt, sv); y <= 0 {
+		t.Fatalf("a notch on its way: at %v", y)
+	}
+	first.ScrollIntoView(ScrollIntoViewOptions{})
+	tt.Advance(time.Second)
+	if y, _ := scrollOf(tt, sv); y != 0 {
+		t.Errorf("the first box brought into view on the way: at %v", y)
+	}
+}
+
 // A wheel gliding to the end of the content, turned the other way while
 // the notches are still on their way: the travel left does not absorb
 // the turn, or the wheel seems not to respond until the old notches run
