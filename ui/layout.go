@@ -120,9 +120,10 @@ func (e *engine) flowFrom(c, p nodeID) nodeID {
 	for c != 0 {
 		n := e.n(c)
 		switch {
-		case n.flags&flagHidden != 0 || n.flags&(flagExiting|flagCollapsing) == flagExiting:
+		case n.flags&flagHidden != 0 || n.kind != kindGroup && n.flags&(flagExiting|flagCollapsing) == flagExiting:
 			// Leaving nodes take no room: they stay where they were,
-			// but for the room they collapse from.
+			// but for the room they collapse from. A group leaving, as a
+			// row of a For, holds nodes leaving, which say so.
 			c = e.after(c, p)
 		case n.kind == kindGroup:
 			if n.first != 0 {
