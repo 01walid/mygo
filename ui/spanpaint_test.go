@@ -243,3 +243,42 @@ func TestSelectionShowsOverSpanBackground(t *testing.T) {
 		t.Fatalf("background at %d, selection at %d", bg, sel)
 	}
 }
+
+// selectionPixels counts the pixels of box in the color c.
+func selectionPixels(tt *Tester, c style.Color, box Rect) int {
+	img, n := tt.Image(), 0
+	for y := int(box.Y); y < int(box.Y+box.H); y++ {
+		for x := int(box.X); x < int(box.X+box.W); x++ {
+			if p := img.RGBAAt(x, y); p.R == c.R && p.G == c.G && p.B == c.B {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// A text moved by its Pose from outside the window's layout into view
+// paints its run's background with it, takes the press that selects it
+// where it shows, and paints its selection over the background.
+func TestTransformedSelectionShowsOverSpanBackground(t *testing.T) {
+	highlight, background := style.RGB(255, 200, 0), style.RGB(80, 80, 80)
+	var paragraph Element
+	tt := NewTester(func() {
+		Column().Selectable().Style(Style{Width: 200, Height: 100, SelectionColor: highlight}).Children(func() {
+			paragraph = Spans([]Span{{Text: "test.go", Style: Style{Background: background}}}).
+				Style(Style{Position: style.Absolute, Top: 120, Pose: style.Pose{Y: -110}})
+		})
+	}, 200, 100)
+	box := paragraph.Bounds() // where its Pose shows it
+	if box.Y > 20 {
+		t.Fatalf("the text is at %v, not where its Pose moves it", box)
+	}
+	if selectionPixels(tt, background, box) == 0 {
+		t.Fatal("the background outside the layout's view did not move with the text")
+	}
+	tt.ClickAt(Point{box.X + 2, box.Y + box.H/2})
+	tt.Key(Cmd, KeyA)
+	if selectionPixels(tt, highlight, box) == 0 {
+		t.Fatal("the run's background covers the moved selection")
+	}
+}
