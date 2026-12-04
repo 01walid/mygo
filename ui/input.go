@@ -585,11 +585,19 @@ func (e *engine) updateCursor() {
 	}
 }
 
+// noCount is what a press of no element pressed, as a scroll bar's, for
+// the count of clicks in a row to start over (engine.countAt).
+const noCount = ^nodeID(0)
+
 // pointerDown presses the node under the pointer: focuses it, and tells
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.pointer = p
 	e.setMods(mods)
+	// What the system counts of clicks in a row, as macOS by their time
+	// and place, starts over on another element than the last press's.
+	last := e.countAt
+	e.countAt = noCount
 	e.menuRelease = nil
 	if e.tips != nil {
 		e.tips.pressed()
@@ -655,6 +663,11 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if button == 0 {
 		e.setState(target, statePressed, true)
 	}
+	if clicks <= 1 || target != last && last != 0 {
+		e.countBase = max(clicks-1, 0)
+	}
+	clicks = max(clicks-e.countBase, 0)
+	e.countAt = target
 	if button >= 0 && button < len(e.pressClicks) {
 		e.pressClicks[button] = clicks
 	}
