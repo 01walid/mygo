@@ -59,6 +59,8 @@ type cellState struct {
 	on, cur, focus bool
 	cells          ColumnRange
 	ver            int
+	// inCell is what holds the focus inside the rows (TableElement.inCell).
+	inCell nodeID
 }
 
 // CellSelect makes the table choose a block of cells, as a spreadsheet:
@@ -96,6 +98,22 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 			tb.styleRow(r, s)
 		}
 	}
+	// A cell whose editor takes the focus shows what it holds: the list
+	// keeps its focus (followFocusOwned), so the cells follow what in
+	// them has it.
+	tb.inCell = NewSignal(nodeID(0))
+	if st := e.more(); st.owners != nil {
+		if owned := st.owners[l.id]; owned != nil {
+			st.owners[l.id] = func(on bool) {
+				owned(on)
+				in := e.focused
+				if in == l.id || !e.inside(in, l.id) {
+					in = 0
+				}
+				tb.inCell.Set(in)
+			}
+		}
+	}
 	keys := e.x(l.id).onKey
 	l.OnKey(func(k KeyEvent) bool { return tb.cellKeys(k, keys) })
 	// The Cursor names a column shown that is not a RowHeader column, and
@@ -127,7 +145,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	s.look = &cellLook{border: make([]style.Color, len(t.cols))}
 	k := r.key
 	reactive.Bind(func() cellState {
-		return cellState{on: l.ch.chosen(k), cur: l.ch.sel.Get() == k, focus: l.focus.Get(), cells: tb.cells.Get(), ver: t.verSig.Get()}
+		return cellState{on: l.ch.chosen(k), cur: l.ch.sel.Get() == k, focus: l.focus.Get(), cells: tb.cells.Get(), ver: t.verSig.Get(), inCell: tb.inCell.Get()}
 	}, func(st cellState) {
 		if e.n(r.node).flags&flagRemoved != 0 {
 			return
@@ -150,7 +168,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 		if l.ch.keepOnMenu {
 			return
 		}
-		j := tb.columnAt(e.pointer.X)
+		j := tb.columnAt(e.pointer)
 		if j >= 0 && s.look.st.on && tb.inBlock(j) {
 			return
 		}
@@ -206,6 +224,8 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	col := &t.cols[j]
 	on := st.on && (col.RowHeader && st.cells.All || !col.RowHeader && tb.inBlockOf(st.cells, j))
 	at := st.cur && st.focus && !col.RowHeader && col.id() == st.cells.Cursor
+	// Assistive technology hears it chosen, whatever it shows.
+	chosen := on
 	if e.focused != 0 && e.focused != id && e.inside(e.focused, id) {
 		// A cell holding the focus, as an editor in it, shows what it
 		// holds.
@@ -257,7 +277,7 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	x := e.x(id)
 	was := x.states
 	x.states |= accessSelectable
-	if on {
+	if chosen {
 		x.states |= accessSelected
 	} else {
 		x.states &^= accessSelected
@@ -345,9 +365,10 @@ func (tb *TableElement[T, K]) fixCells(c ColumnRange) ColumnRange {
 	return c
 }
 
-// columnAt returns the column whose cells are at the window's x, the
-// nearest when x is past them, or -1.
-func (tb *TableElement[T, K]) columnAt(x float32) int {
+// columnAt returns the column whose cells are at the window's point p,
+// as the table shows them under the poses around it, the nearest when p
+// is past them, or -1.
+func (tb *TableElement[T, K]) columnAt(p Point) int {
 	t := tb.t
 	e := t.e
 	h := t.head
@@ -356,8 +377,8 @@ func (tb *TableElement[T, K]) columnAt(x float32) int {
 	}
 	g := t.geom(h.rowW)
 	b := e.absRect(h.holder)
-	// Where x is among the columns from the start of their row.
-	lx := x - b.X
+	// Where p is among the columns from the start of their row.
+	lx := e.unpose(h.holder, p).X - b.X
 	if e.rtlAt(h.holder) {
 		lx = b.W - lx
 	}
@@ -391,7 +412,7 @@ func (tb *TableElement[T, K]) cellPointer(r *vrow[T, K], ev PointerEvent) {
 	}
 	switch ev.Kind {
 	case PointerPress:
-		j := tb.columnAt(ev.Window.X)
+		j := tb.columnAt(ev.Window)
 		if j < 0 {
 			return
 		}
@@ -423,7 +444,7 @@ func (tb *TableElement[T, K]) cellDragTo(x float32) {
 	if c.All || from < 0 {
 		return // whole rows, from a row header
 	}
-	to := tb.columnAt(x)
+	to := tb.columnAt(Point{x, t.e.pointer.Y})
 	if to < 0 {
 		return
 	}
@@ -463,7 +484,7 @@ func (tb *TableElement[T, K]) cellKeys(k KeyEvent, keys func(KeyEvent) bool) boo
 	e := t.e
 	l := tb.Rows
 	d := 0
-	if k.Mods&^Shift == 0 {
+	if k.Mods&^Shift == 0 && !tb.outline {
 		switch k.Key {
 		case KeyLeft:
 			d = -1
@@ -529,7 +550,7 @@ func (tb *TableElement[T, K]) revealColumn(j int) {
 	if v.side != nil {
 		left = v.side.left(v.w, e.rtlAt(v.id))
 	}
-	v.revealX(l-left+x, g.w[k])
+	v.revealSide(l-left+x, g.w[k], false)
 }
 
 // chooseEveryCell chooses every row and every column, as a click on the
@@ -556,7 +577,7 @@ func (tb *TableElement[T, K]) chooseEveryCell() {
 // cell styling what it holds.
 func (tb *TableElement[T, K]) CellSelected(k K, col int) bool {
 	l := tb.Rows
-	if !l.ch.chosen(k) {
+	if col < 0 || col >= len(tb.t.cols) || !l.ch.chosen(k) {
 		return false
 	}
 	if tb.cells == nil {

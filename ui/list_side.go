@@ -99,7 +99,11 @@ func (s *sideScroll) follow(e *engine, w float32, rtl bool) {
 // revealX scrolls the rows sideways as little as shows the part of them
 // from x, w wide, in the container's box: past what stays pinned at their
 // start, unless it is what stays there.
-func (v *virtual[T, K]) revealX(x, w float32) {
+func (v *virtual[T, K]) revealX(x, w float32) { v.revealSide(x, w, true) }
+
+// revealSide is revealX, of a part that may be pinned or not: one that
+// scrolls under the pinned part is scrolled out from under it.
+func (v *virtual[T, K]) revealSide(x, w float32, mayPin bool) {
 	s := v.side
 	if s == nil || s.room(v.w) == 0 {
 		return
@@ -108,12 +112,12 @@ func (v *virtual[T, K]) revealX(x, w float32) {
 	from, to := l, l+v.w
 	if s.pinned > 0 {
 		if v.e.rtlAt(v.id) {
-			if x >= to-s.pinned && x+w <= to {
+			if mayPin && x >= to-s.pinned && x+w <= to {
 				return
 			}
 			to -= s.pinned
 		} else {
-			if x >= from && x+w <= from+s.pinned {
+			if mayPin && x >= from && x+w <= from+s.pinned {
 				return
 			}
 			from += s.pinned
@@ -259,6 +263,19 @@ func (l *ListElement[T, K]) NearEnd(n int) *ListElement[T, K] {
 		l.v.end = &endReach{fn: func(int) {}}
 	}
 	l.v.end.near = max(n, 0)
+	return l
+}
+
+// KeepAccent shows the chosen rows in the accent while neither the list
+// nor anything in it has the keyboard focus too. Without it they show
+// there in the theme's SurfacePressed, a gray, with the text's own color,
+// as AppKit's tables do, so that of two lists the one the keys move
+// stands out. Set it for a list whose keys another control takes, as the
+// results under a launcher's search field. A list with a SelectionColor
+// keeps it with or without the focus.
+func (l *ListElement[T, K]) KeepAccent() *ListElement[T, K] {
+	l.keep = true
+	l.focus.Set(true)
 	return l
 }
 
