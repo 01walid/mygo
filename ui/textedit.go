@@ -174,6 +174,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 				ed.hist = textHistory{}
 				n := ed.n()
 				ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+				ed.from, ed.to = min(ed.from, n), min(ed.to, n)
 				ed.appChanged()
 			}
 		})
@@ -194,6 +195,8 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		ed.hist.last = editOther
 		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+		// A drag going on goes on in the new text.
+		ed.from, ed.to = min(ed.from, n), min(ed.to, n)
 		ed.appChanged()
 	})
 	return ed
