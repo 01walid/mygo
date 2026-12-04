@@ -302,3 +302,91 @@ func TestChanges(t *testing.T) {
 		}
 	}
 }
+
+// TestOtherCode migrates ui under another name, leaves code that is not
+// MyGo's ui as it is, and knows the functions of the package's other
+// files: what before 1.0 the migration to value elements checked.
+func TestOtherCode(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+		notes     []string
+	}{
+		{
+			name: "renamed import",
+			src: "package app\n\nimport native \"github.com/egoist/mygo/ui\"\n\nfunc view(c *native.Context, v *bool) {\n" +
+				"\tnative.Column(c).Padding(16).Children(func() {\n\t\te := native.Text(c, \"Hello\")\n\t\tif e.Valid() {\n\t\t\te.Focus()\n\t\t}\n" +
+				"\t\tnative.Button(c, \"Menu\").ContextMenu(func(m *native.Menu) { m.Item(\"Open\") })\n\t})\n}\n",
+			want: []string{
+				"func view(v *bool) {",
+				"native.Column().Style(native.Style{Padding: s.Pad(16)}).Children(func() {",
+				`e := native.Text("Hello")`,
+				"if e.Valid() {",
+				`native.Button("Menu").ContextMenu(func(m *native.Menu) { m.Item("Open") })`,
+			},
+		},
+		{
+			name: "another ui",
+			src:  "package app\n\nimport ui \"example.org/other/ui\"\n\nfunc render(c *ui.Context) *ui.Element { return ui.Column(c).Padding(4) }\n",
+		},
+		{
+			name: "other builders",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype Other interface{ Children(func()) }\n\n" +
+				"func render(c *ui.Context, foreign Other) {\n\tforeign.Children(func() { println(\"foreign\") })\n\tui.Column(c).Children(func() { ui.Text(c, \"UI\") })\n}\n",
+			want: []string{`foreign.Children(func() { println("foreign") })`, `ui.Column().Children(func() { ui.Text("UI") })`},
+		},
+		{
+			name: "keys",
+			src:  "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\nfunc view(c *ui.Context, v *ui.Signal[bool]) {\n\tui.Checkbox(c.Key(\"done\"), v, \"Done\").Disabled(false)\n\tif c != nil {\n\t\tprintln(\"context\")\n\t}\n}\n",
+			want: []string{`ui.Checkbox(v, "Done").Key("done").Disabled(false)`, "c := ui.Current()", "if c != nil {"},
+		},
+		{
+			// Polling is left as it was, with what to do instead.
+			name: "polling",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype app struct{ checked *ui.Signal[bool] }\n\n" +
+				"func (a *app) view(c *ui.Context) {\n\tif ui.Checkbox(c, a.checked, \"Field\").Changed() {\n\t\ta.save()\n\t}\n}\n\nfunc (a *app) save() {}\n",
+			want:  []string{`if ui.Checkbox(a.checked, "Field").Changed() {`, "a.save()"},
+			notes: []string{"Changed() is gone"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := File("app.go", []byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tc.want) == 0 && (got.Changed || string(got.Source) != tc.src || len(got.Notes) != 0) {
+				t.Fatalf("changed:\n%s\n%q", got.Source, got.Notes)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(string(got.Source), want) {
+					t.Errorf("missing %s in:\n%s", want, got.Source)
+				}
+			}
+			notes := strings.Join(got.Notes, "\n")
+			for _, want := range tc.notes {
+				if !strings.Contains(notes, want) {
+					t.Errorf("missing note %q in:\n%s", want, notes)
+				}
+			}
+			again, err := File("app.go", got.Source)
+			if err != nil || again.Changed || strings.Join(again.Notes, "\n") != notes {
+				t.Errorf("a second migration changed it (%v):\n%s\n%q", err, again.Source, again.Notes)
+			}
+		})
+	}
+	// A function of another file that took the context loses it at its
+	// calls in this one.
+	got, err := Files(map[string][]byte{
+		"a.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\nfunc header(c *ui.Context, title string) ui.Element { return ui.Text(c, title).Bold() }\n"),
+		"b.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\nfunc view(c *ui.Context) { header(c, \"x\").Padding(4) }\n"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := string(got["b.go"].Source); !strings.Contains(b, `func view() { header("x").Style(ui.Style{Padding: s.Pad(4)}) }`) {
+		t.Errorf("b.go:\n%s", b)
+	}
+	if a := string(got["a.go"].Source); !strings.Contains(a, "func header(title string) ui.Element {") {
+		t.Errorf("a.go:\n%s", a)
+	}
+}
