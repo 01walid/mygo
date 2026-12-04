@@ -459,6 +459,7 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 		p.opacity = saved
 	}
 	decor(p.textUnder)
+	p.textSelection(id, l, x, y, ts)
 	decor(p.textEffects)
 	sys := e.text
 	s := p.scale

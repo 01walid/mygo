@@ -691,13 +691,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	if len(tn.spans) > 0 {
 		tn.paintBackgrounds(p, l, x, y)
 	}
-	a, b, show := tn.selShown()
-	if show && a != b {
-		sel := ts.selectionColor()
-		for _, r := range l.Selection(a, b) {
-			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
-		}
-	}
+	tn.paintSelection(p, l, x, y, ts)
 	if len(tn.spans) == 0 {
 		t := *ts
 		t.background = style.Color{}
@@ -717,6 +711,19 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	})
 	tn.paintLines(p, l, x, y, ts, colors)
 	tn.paintRing(p, x, y)
+}
+
+// paintSelection paints the selection the text shows, laid out in l
+// from (x, y), in a text of ts.
+func (tn *textNode) paintSelection(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
+	a, b, show := tn.selShown()
+	if !show || a == b {
+		return
+	}
+	sel := ts.selectionColor()
+	for _, r := range l.Selection(a, b) {
+		p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
+	}
 }
 
 // colors returns the colors of the runs, in a text of ts.
