@@ -224,6 +224,7 @@ func (e *engine) commanderOf(id nodeID) commander {
 
 // command has the focused editor take a menu's command: a TextClient, a
 // TextInputClient, a text input's, or a text's that can be selected.
+// Paste and Match Style is Paste to one that does not know it.
 func (e *engine) command(name string, run bool) bool {
 	cm := e.commanderOf(e.focused)
 	if cm == nil {
@@ -234,6 +235,11 @@ func (e *engine) command(name string, run bool) bool {
 		e.handle(func() { took = cm.Command(name, true) })
 	} else {
 		took = cm.Command(name, false)
+	}
+	if !took && name == "pasteAndMatchStyle" {
+		// An editor that knows Paste alone, having no styles to match,
+		// pastes.
+		return e.command("paste", run)
 	}
 	return took
 }

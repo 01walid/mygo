@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -204,4 +205,32 @@ func equalKeyLogs(a, b []keyLog) bool {
 		}
 	}
 	return true
+}
+
+// pasteClient is a TextClient whose commands know Paste alone.
+type pasteClient struct{ got *[]string }
+
+func (pasteClient) InsertText(string, bool, int, int)   {}
+func (pasteClient) Compose(string, int, bool, int, int) {}
+func (pasteClient) EndComposition()                     {}
+func (pasteClient) TextInputState() TextInputState      { return TextInputState{Caret: Rect{W: 1, H: 16}} }
+func (c pasteClient) Command(name string, run bool) bool {
+	if run {
+		*c.got = append(*c.got, name)
+	}
+	return name == "paste"
+}
+
+// TestPasteAndMatchStyleFallsBack checks that an editor whose commands
+// know only Paste gets Paste and Match Style as Paste, as before it was a
+// command of its own.
+func TestPasteAndMatchStyleFallsBack(t *testing.T) {
+	var got []string
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Label("Terminal").TextClient(pasteClient{&got}).AutoFocus()
+	}, 200, 200)
+	tt.Command("pasteAndMatchStyle")
+	if strings.Join(got, ",") != "pasteAndMatchStyle,paste" {
+		t.Fatalf("commands %q", got)
+	}
 }
