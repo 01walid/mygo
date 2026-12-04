@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -125,5 +127,83 @@ func TestWebViewOpacity(t *testing.T) {
 		if op, n := opacity(fading); n != 1 || op != float64(f) {
 			t.Errorf("faded to %v: placed %d web views at %v", f, n, op)
 		}
+	}
+}
+
+// TestWebViewScaledRounded: a rounded web view in a panel scaling to half
+// its size about its center lays its page out at its own size, with the
+// hole's corners, shows it where the pose puts it at each frame of the
+// animation, and takes the pointer only inside its rounded corners and
+// where the button over it does not cover it.
+func TestWebViewScaledRounded(t *testing.T) {
+	page := newTestWebView()
+	scale := NewSignal(float32(1))
+	tt := NewTester(func() {
+		Box().Style(func() Style {
+			return Style{Position: style.Absolute, Left: 40, Top: 40, Width: 320, Height: 200,
+				Pose: style.Pose{Scale: scale.Get()}, Transition: &Transition{Pose: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}}
+		}).Children(func() {
+			WebView(page).Style(Style{Grow: 1, Radius: 24}).Children(func() {
+				ButtonBase().Label("button").Style(Style{Position: style.Absolute, Top: 10, Right: 10, Width: 20, Height: 20})
+			})
+		})
+	}, 400, 280)
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-3 }
+	check := func(s float64) platform.WebViewPlacement {
+		t.Helper()
+		p, ok := webPlaced(tt, page)
+		if !ok {
+			t.Fatalf("scaled %v: the web view does not show", s)
+		}
+		if p.Width != 320 || p.Height != 200 {
+			t.Errorf("scaled %v: the page lays out at %v by %v: want 320 by 200, as unscaled", s, p.Width, p.Height)
+		}
+		if p.Radii != [4]float64{24, 24, 24, 24} {
+			t.Errorf("scaled %v: the page's corners %v: want the hole's, 24", s, p.Radii)
+		}
+		// On whole pixels, as the hole is.
+		want := platform.RectF{X: 200 - 160*s, Y: 140 - 100*s, W: 320 * s, H: 200 * s}
+		if f := p.Frame; math.Abs(f.X-want.X) > 1 || math.Abs(f.Y-want.Y) > 1 || math.Abs(f.W-want.W) > 1 || math.Abs(f.H-want.H) > 1 {
+			t.Errorf("scaled %v: the page shows at %+v: want %+v", s, f, want)
+		}
+		if sx, sy := p.Scale(); !near(sx, p.Frame.W/320) || !near(sy, p.Frame.H/200) {
+			t.Errorf("scaled %v: the placement scales the page by %v, %v", s, sx, sy)
+		}
+		return p
+	}
+	at := func(x, y float64) bool { return webViewAt(tt, Point{float32(x), float32(y)}) == page.n }
+
+	p := check(1)
+	if !at(200, 140) || at(p.Frame.X+3, p.Frame.Y+3) || at(p.Frame.X+p.Frame.W-3, p.Frame.Y+p.Frame.H-3) || !at(p.Frame.X+3, 140) {
+		t.Error("unscaled, the page takes the pointer outside its rounded corners, or not inside them")
+	}
+
+	scale.Set(0.5)
+	tt.Frame()
+	// The page follows the panel at each frame as it scales.
+	last := 320.0
+	for range 3 {
+		tt.Advance(100 * time.Millisecond)
+		p, _ := webPlaced(tt, page)
+		if p.Frame.W >= last-1 {
+			t.Fatalf("scaling: the page shows %v wide, as a frame before", p.Frame.W)
+		}
+		last = p.Frame.W
+		check(p.Frame.W / 320)
+	}
+	for tt.Animating() {
+		tt.Frame()
+	}
+	p = check(0.5)
+	if !at(200, 140) || at(p.Frame.X+2, p.Frame.Y+2) || at(p.Frame.X+p.Frame.W-2, p.Frame.Y+2) || !at(p.Frame.X+2, 140) {
+		t.Error("scaled, the page takes the pointer outside its rounded corners, or not inside them")
+	}
+	// The button: 20 by 20, 10 from the top-right corner, scaled by half
+	// around the panel's center.
+	if at(270, 100) || !at(250, 100) {
+		t.Error("the button over the scaled page does not cover it where it shows")
+	}
+	if tt.WebViewAt(Point{float32(p.Frame.X + 1), float32(p.Frame.Y + 1)}) != nil {
+		t.Error("a corner cut off takes the pointer to the page")
 	}
 }

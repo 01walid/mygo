@@ -921,6 +921,8 @@ func (e *engine) tick(now time.Time) {
 	// they show (DraggableOptions.Shown, OnSettle), with whether they
 	// came to rest.
 	var glides []dragGlide
+	// shown says a track moved what shows, as a pose or a fade.
+	shown := false
 	for _, r := range list {
 		n := e.n(r.id)
 		if n.gen != r.gen || n.flags&(flagRemoved|flagMoving) != flagMoving {
@@ -967,6 +969,7 @@ func (e *engine) tick(now time.Time) {
 			}
 		}
 		m.show(e.style(r.id))
+		shown = true
 		if glide {
 			glides = append(glides, dragGlide{m.drag, m.tracks[propDrag] == nil})
 		}
@@ -995,6 +998,11 @@ func (e *engine) tick(now time.Time) {
 			continue
 		}
 		e.moving = append(e.moving, r)
+	}
+	if shown {
+		// What follows boxes as they show, as web views and InView, looks
+		// again, as at a change of a pose or an opacity.
+		e.moved++
 	}
 	for _, id := range done {
 		e.finishExit(id)
