@@ -93,10 +93,10 @@ done, run `mygo vet`.
 finding has a file and a line:
 
 - **Reads outside a binding.** A signal's `Get` (a memo's, a
-  `Selector`'s `Is`, a `Resource`'s or a router's reads) in a view's or
+  `Selector`'s `Is`, an `Async`'s or a router's reads) in a view's or
   component's body runs once, as the element is made, and never updates:
   pass the signal or a function to the property, read it in `Show`,
-  `For`, `Dynamic`, `Effect` or `Watch`, or `Peek` it when once is
+  `For`, `Dynamic`, `Watch` or `Effect`, or `Peek` it when once is
   meant. The same goes for formatting a `*ui.Signal` with `fmt`. This is
   the static twin of `Tester.Untracked`.
 - **Elements made outside a view.** Making an element in a handler, a
@@ -108,9 +108,12 @@ finding has a file and a line:
 - **`ui.Current()` in a goroutine or `init`.** It panics outside the
   window's thread: take it in the view, before starting the goroutine,
   and `Post` back.
-- **Writes in bindings and goroutines.** Setting a signal while a binding
-  runs loops or glitches; setting it from a goroutine races. Write in
-  handlers, or `Post` the write.
+- **Writes outside handlers.** Setting a signal while a binding runs
+  loops or glitches; in a view's body or an `Effect` it is reported as
+  the app runs (`Tester.OwnedWrites`); from a goroutine it races. Write
+  in handlers or a `Watch`'s apply, give the signal its value as it is
+  made, or `Post` the write. `ui.Refresh` in a body or an effect is
+  reported too.
 - **Signals made in a binding.** `ui.NewSignal` in a property's function
   makes a new signal on every change.
 - **Unstable `For` keys.** A constant key, or the address of the item

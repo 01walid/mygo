@@ -105,8 +105,10 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Views](views.md): components that run once, signals, bindings,
   `Show`, `For` and `Dynamic`, handlers, and changing the state from other
   goroutines.
-- [Data, watching, and error boundaries](data.md): `Resource` for async
-  loading with cancellation, writable memos, `Watch`, and `ErrorBoundary`.
+- [Data, effects, and errors](data.md): `NewAsync` for values fetched off
+  the main thread, `Loading` and `Errored` around what reads them,
+  `IsPending` and `Refresh`, `Watch` and where signals are written,
+  `Flush`, and writable memos.
 - [Layout](layout.md): rows and columns, sizes, spacing, alignment and
   positioning.
 - [Text](text.md): text and its style, rich text, links within sentences,

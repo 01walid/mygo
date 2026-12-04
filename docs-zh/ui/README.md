@@ -66,7 +66,7 @@ func main() {
 ## 指南
 
 - [视图](views.md)：只运行一次的组件、信号、绑定、`Show`、`For` 和 `Dynamic`、处理器，以及从其他 goroutine 修改状态。
-- [数据、监视和错误边界](data.md)：可取消的异步加载 `Resource`、可写的 memo、`Watch`，以及 `ErrorBoundary`。
+- [数据、副作用和错误](data.md)：在主线程之外获取的 `NewAsync`、包住读取者的 `Loading` 和 `Errored`、`IsPending` 和 `Refresh`、`Watch` 以及信号在哪里写入、`Flush`，以及可写的 memo。
 - [布局](layout.md)：行与列、尺寸、间距、对齐和定位。
 - [文本](text.md)：文本及其样式、富文本、句子内的链接和字体。
 - [样式与主题](styling.md)：`ui.Style` 和 `style` 包、背景、边框、阴影、状态，以及跟随桌面的主题。

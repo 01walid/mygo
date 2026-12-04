@@ -93,8 +93,9 @@ guidance.
 packages for the mistakes of the 1.0 model: a signal read in a view's
 body outside any binding, elements made outside a view (in a handler, a
 goroutine, `init` or a package variable), `Draw` reading signals,
-`ui.Current()` in a goroutine, signals written while a binding runs or
-from a goroutine, unstable `For` keys and zeros in `ui.Style` that set
+`ui.Current()` in a goroutine, signals written while a binding runs, in
+a view's body, in an `Effect` or from a goroutine, `ui.Refresh` outside
+a handler, unstable `For` keys and zeros in `ui.Style` that set
 nothing. The directory defaults to the current directory. The [UI
 migration guide](ui/migration.md#checking-with-mygo-vet) explains each
 check and what to do instead.

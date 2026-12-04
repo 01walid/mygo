@@ -141,8 +141,11 @@ shown := ui.NewMemoFunc(func() []string {
 }, slices.Equal)
 ```
 
-`ui.Batch` changes several signals and runs what they woke once, after
-the last change. Handlers already run batched.
+Writes apply together: what an event handler's writes woke runs once, as
+the handler returns, and `ui.Flush()` applies it sooner when the rest of
+the handler needs it. Signals are written in handlers and in a `Watch`'s
+apply, not while a view is made or in an `Effect` (see
+[Data](data.md#effects-and-where-signals-are-written)).
 
 ## Bindings
 
@@ -282,21 +285,25 @@ does not follow what it reads, so it reads with `Get` or `Peek` alike.
 
 Widgets that edit a value take its signal and write the user's edits to
 it: `ui.TextInput(draft)`, `ui.Checkbox(done, "Done")`,
-`ui.Slider(volume, 0, 1)`. To act as the value changes, read the signal in
-a binding or an effect, not in a handler of the widget.
+`ui.Slider(volume, 0, 1)`. To act as the value changes, follow the signal
+with a binding or a `Watch`, not in a handler of the widget.
 
 ## Effects and cleanup
 
-`ui.Effect` runs a function now and again whenever what it read changes,
-for as long as the component that made it lasts. It is for what the
-interface does outside itself, as saving or logging; what an element shows
-is a binding instead:
+`ui.Watch` follows a value and acts when it changes, for as long as the
+component that made it lasts: `compute` reads, tracked, and `apply` acts,
+untracked, with the value and the one before. It is for what the interface
+does outside itself, as saving or logging, and for setting a signal from
+another, which `apply` may do; what an element shows is a binding instead:
 
 ```go
-ui.Effect(func() {
-	saveDraft(draft.Get())
+ui.Watch(draft.Get, func(text, _ string) {
+	saveDraft(text)
 })
 ```
+
+`ui.Effect` reads and acts in one step, following everything it reads, for
+work that reads as it goes. It does not write signals.
 
 `ui.OnCleanup` runs a function when the component, the `Show` branch or
 the `For` row being made goes: the place to stop what it started.

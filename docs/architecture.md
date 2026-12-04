@@ -3529,31 +3529,60 @@ closed window is retained.
   - *Flush queue and owners.* Every memo, effect, binding, watch, and child
     scope belongs to an `Owner` (`NewOwner`, `NewRoot`). Writes mark direct
     subscribers dirty and enqueue them into a bucketed queue indexed by
-    owner depth (`heads`/`tails` at `depth+1` with a `low` cursor). `Batch`
-    defers flushing until the outermost batch or computation completes, then
+    owner depth (`heads`/`tails` at `depth+1` with a `low` cursor).
+    `reactive.Batch` (internal; apps have none, as in Solid 2) and
+    `reactive.Handle`, which runs an event handler untracked and unowned,
+    defer flushing until the outermost batch or computation completes
+    (`ui.Flush` drains sooner), then
     drains buckets shallowest-first so parent scopes run before (and can
     dispose of) their children, and memos recompute in turn and notify
     downstream only if their version changed. Re-runs reuse dependency
     `link`s in order from a free list with zero allocations in steady state,
     and `maxReruns` (10,000) halts infinite effect cycles. `Owner.Dispose`
     tears down owned nodes and runs `OnCleanup` callbacks in LIFO order
-    (compacting dead entries in `Owner.own`). `Owner.OnError` and
-    `Owner.Throw` route panics from memos, effects, bindings, and watches to
-    the nearest enclosing error handler; `ui.ErrorBoundary` (`ui/boundary.go`)
-    wraps that into a fallback UI with a `*ui.PanicError` and `reset`.
-    Reading a signal with an active owner but no observer (e.g., directly in
-    a component body) invokes `reactive.UntrackedRead`, which development
-    builds and `Tester` report with the caller's file and line.
+    (compacting dead entries in `Owner.own`).
+  - *Statuses, after SolidJS 2* (`internal/reactive/async.go`). A node has
+    a `status` beside its flags: an `Async[T]` is `notReady` until its
+    first `Resolve` and `errored` after a `Reject` (its error kept in
+    `rt.errs`, off the node). A tracked read of such a node panics with a
+    zero-size `notReadyPanic` or the `*AsyncError`: a memo recovers it and
+    takes the status (clean, keeping its dependencies, so it recomputes as
+    the source lands), and an effect, binding or watch recovers it in
+    `catch`: not ready, it is `held` (applies nothing, keeps what it
+    showed) and its nearest `Boundary.Wait` is told; an error marks it
+    `failed` and goes to the nearest `Boundary.Fail`, as a panic does.
+    When it next runs through, `settled` tells `Ready` or `Recover`, which
+    is how `ui.Loading` reveals and `ui.Errored` heals by itself;
+    `Node.Retry` (an Errored's reset) asks failed asyncs again
+    (`OnRetry`) and reruns. The read path pays one byte test when nothing
+    is pending. `IsPending(fn)` runs fn under a probe node and follows the
+    `pend` signal of each async read, through memos; `ui.Async[T]`
+    (`ui/async.go`, `NewAsync`, `NewAsyncFunc`) drives one from a `Watch`
+    on its key, running the fetch on a goroutine with a context canceled
+    on a new key or disposal, dropping superseded results by a sequence
+    number, and posting them back. `Owner.SetBoundary` (`ui.Errored`,
+    `ui.Loading`, in `ui/boundary.go`) and `Owner.OnError`/`Owner.Throw`
+    route failures. Writes under an owned scope (a component's body, an
+    effect, a memo or a binding; not a watch's apply or a handler, and
+    `Untrack` does not exempt them) call `reactive.WriteInOwnedScope`
+    unless the signal opted in (`Signal.OwnedWrite`, the `writable`
+    status bit); reading a signal with an active owner but no observer
+    (e.g., directly in a component body) calls `reactive.UntrackedRead`.
+    Development builds' inspector and `Tester` (`Untracked`,
+    `OwnedWrites`) report both with the caller's file and line.
   - *Control flow, resources, and implicit parent stack.* Structural updates
     use `kindGroup` nodes (`ui/flow.go`, invisible layout-transparent groups
     flattened by `firstKid`/`nextKid`, like CSS `display: contents`): `Show`
     (driven by `Watch`), `For` (keyed rows, each with its own `Owner` and
     group, reconciled from the end so unchanged suffixes never move), and
-    `Dynamic` (re-running `Effect` scope). `ui.Resource[T]` (`ui/resource.go`,
-    `NewResource`, `NewResourceFunc`) runs an async `fetch` goroutine driven
-    by a `Watch`, cancels superseded or unmounted fetches via
-    `context.Context`, guards against races with a sequence counter, and posts
-    results back in a `Batch`. While views mount or `Children`, `Show`, `For`,
+    `Dynamic` (a re-running effect: each run after the first builds in an
+    owner and a scaffolding group of its own, kept only once it ran
+    through, so a run that reads an async not ready or panics leaves what
+    showed; meanwhile `engine.replacing` makes the old elements count as
+    leaving for `Transition.AfterExits`). `ui.Loading` and `ui.Errored`
+    make their content in one group and their fallback in the next,
+    hiding the content (`flagHidden`) while the fallback shows. While
+    views mount or `Children`, `Show`, `For`,
     `Dynamic`, layers, and virtual rows build, `Context.in` pushes the active
     `*Context` and target parent onto `current`/`top` (`ui/engine.go`), and
     `Context.enter` pushes it during handlers, effects, watches, timers,

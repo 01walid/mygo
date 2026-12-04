@@ -49,11 +49,11 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 
 `mygo vet [dir]` 先运行 Go vet，再检查原生 UI 中 1.0 模型可能引发的错误（见 [CLI](../cli.md#mygo-vet)）。每条发现都带有文件和行：
 
-- **在绑定之外读取。** 在视图或组件主体中调用信号的 `Get`（记忆值的、`Selector` 的 `Is`、`Resource` 或路由器的读取），只在元素创建时运行一次，此后不再更新：把信号或函数传给属性，在 `Show`、`For`、`Dynamic`、`Effect` 或 `Watch` 中读取它，或者确实只需读取一次时用 `Peek`。用 `fmt` 格式化 `*ui.Signal` 也是一样。这是 `Tester.Untracked` 的静态版本。
+- **在绑定之外读取。** 在视图或组件主体中调用信号的 `Get`（记忆值的、`Selector` 的 `Is`、`Async` 或路由器的读取），只在元素创建时运行一次，此后不再更新：把信号或函数传给属性，在 `Show`、`For`、`Dynamic`、`Watch` 或 `Effect` 中读取它，或者确实只需读取一次时用 `Peek`。用 `fmt` 格式化 `*ui.Signal` 也是一样。这是 `Tester.Untracked` 的静态版本。
 - **在视图之外创建元素。** 在处理器、goroutine、`init` 或包变量中创建元素会 panic；在绑定的函数（属性的、`Effect` 的）中创建，则每次变化都会重新创建。应修改信号，让 `Show`、`For` 或 `Dynamic` 创建它。
 - **`Draw` 读取信号。** `Draw` 不跟踪：用 `Peek`，并从 `Effect` 中调用 `el.Repaint()`。
 - **在 goroutine 或 `init` 中调用 `ui.Current()`。** 在窗口的线程之外调用它会 panic：在视图中、启动 goroutine 之前获取它，再用 `Post` 投递回来。
-- **在绑定和 goroutine 中写入。** 在绑定运行时设置信号会导致循环或闪烁；在 goroutine 中设置则会产生竞争。在处理器中写入，或用 `Post` 投递写入。
+- **在处理器之外写入。** 在绑定运行时设置信号会导致循环或闪烁；在视图主体或 `Effect` 中设置会在应用运行时被报告（`Tester.OwnedWrites`）；在 goroutine 中设置则会产生竞争。在处理器或 `Watch` 的 apply 中写入，在创建信号时就给它值，或用 `Post` 投递写入。在主体或副作用中调用 `ui.Refresh` 同样会被报告。
 - **在绑定中创建信号。** 在属性的函数中调用 `ui.NewSignal`，每次变化都会创建一个新信号。
 - **不稳定的 `For` 键。** 常量键，或函数所得条目的地址，会让每一行都相同，或每次都是新的一行。
 - **`ui.Style` 中的零值。** 设为 0 的字段什么也不设置：省略它，或者对零长度使用 `s.Px(0)`。

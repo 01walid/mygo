@@ -116,7 +116,7 @@ shown := ui.NewMemoFunc(func() []string {
 }, slices.Equal)
 ```
 
-`ui.Batch` 更改多个信号，并在最后一次更改之后才运行一次被唤醒的内容。处理器本来就是批量运行的。
+写入会一起生效：事件处理器的写入唤醒的内容在处理器返回时运行一次；如果处理器后面的代码需要它们已经生效，`ui.Flush()` 会提前应用。信号在处理器和 `Watch` 的 apply 中写入，而不是在创建视图时或 `Effect` 中（见[数据](data.md#副作用以及信号在哪里写入)）。
 
 ## 绑定
 
@@ -225,17 +225,19 @@ ui.Shortcut(ui.Cmd, ui.KeyBackspace, func() { remove(selected.Peek()) })
 
 处理器在帧与帧之间于主线程上运行。它的更改是批量的，被唤醒的内容在下一帧之前运行一次。处理器不跟随它读取的内容，因此用 `Get` 或 `Peek` 读取都一样。
 
-编辑值的控件接受值的信号，并把用户的编辑写入其中：`ui.TextInput(draft)`、`ui.Checkbox(done, "Done")`、`ui.Slider(volume, 0, 1)`。要在值变化时执行操作，在绑定或 effect 中读取信号，而不是在控件的处理器中。
+编辑值的控件接受值的信号，并把用户的编辑写入其中：`ui.TextInput(draft)`、`ui.Checkbox(done, "Done")`、`ui.Slider(volume, 0, 1)`。要在值变化时执行操作，用绑定或 `Watch` 跟随信号，而不是在控件的处理器中。
 
 ## Effect 和清理
 
-`ui.Effect` 立即运行一个函数，并在它读取的内容变化时再次运行，持续到创建它的组件消失为止。它用于界面对外部所做的事，如保存或记录日志；元素显示什么则应该用绑定：
+`ui.Watch` 跟随一个值，并在它变化时执行操作，持续到创建它的组件消失为止：`compute` 以跟踪方式读取，`apply` 以不跟踪的方式行动，接收新值和之前的值。它用于界面对外部所做的事，如保存或记录日志，以及根据一个信号设置另一个信号（`apply` 可以这样做）；元素显示什么则应该用绑定：
 
 ```go
-ui.Effect(func() {
-	saveDraft(draft.Get())
+ui.Watch(draft.Get, func(text, _ string) {
+	saveDraft(text)
 })
 ```
+
+`ui.Effect` 在一步之中读取并行动，跟随它读取的一切，用于边读边做的工作。它不写入信号。
 
 `ui.OnCleanup` 在正在创建的组件、`Show` 分支或 `For` 行消失时运行一个函数：这里适合停止它启动的工作。`ui.Untrack` 在绑定或 effect 中读取信号，但不跟随它们：
 

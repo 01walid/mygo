@@ -1,119 +1,236 @@
-# Data, watching, and error boundaries
+# Data, effects, and errors
+
+<!-- preview data 220 -->
 
 Views read signals on the main thread, where work must stay fast so the
 window stays responsive. When data comes from a network request, a database
-or a file, a **resource** runs the work on a goroutine, cancels it when the
-inputs change or the component goes, and delivers the result back to the
-main thread as signals.
+or a file, an **async value** (`ui.NewAsync`) runs the work on a goroutine,
+cancels it when its inputs change or the component goes, and delivers the
+result back to the main thread, where it is read like a memo.
 
-This page also covers **writable memos** (derived state the user can edit),
-**`ui.Watch`** (running untracked side effects when a derived value
-changes), and **`ui.ErrorBoundary`** (isolating panics in part of a view).
+What reads an async value before it has one waits: it shows nothing of it,
+and **`ui.Loading`** shows a placeholder in its place on the first load.
+When the fetch fails, what reads it fails, and **`ui.Errored`** shows the
+error. Both are boundaries around a part of a view, like Solid 2's
+`<Loading>` and `<Errored>`.
 
-## Resources
+This page also covers **effects** (`ui.Watch` first, `ui.Effect`), where
+signals may be written, **`ui.Flush`**, and **writable memos**.
 
-`ui.NewResource` takes two functions:
+## Async values
+
+`ui.NewAsync` takes two functions:
 
 - `source` runs **tracked on the main thread** to read the inputs the fetch
-  depends on.
-- `fetch` runs **untracked on its own goroutine** with a `context.Context`
-  and the key `source` returned.
+  depends on, and returns them as a key.
+- `fetch` runs **on its own goroutine** with a `context.Context` and the
+  key.
 
-When `source`'s value changes (`==`), or when the component is removed,
-MyGo cancels the previous fetch's context and ignores any stale result it
-might post.
+When `source`'s value changes (`==`), or when the component goes, MyGo
+cancels the fetch in flight and drops any result it still posts. A fetch
+that panics fails with a `*ui.PanicError` holding the stack.
 
 ```go
 func userProfile(userID *ui.Signal[string]) {
-	user := ui.NewResource(userID.Get, func(ctx context.Context, id string) (User, error) {
-		return fetchUser(ctx, id)
-	})
-
-	ui.Column().Style(ui.Style{Gap: 8}).Children(func() {
-		ui.Show(user.Loading, func() {
-			ui.Text("Loading...").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Errored(func(err error, reset func()) {
+		ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+			ui.Text(err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
+			ui.Button("Retry").OnClick(reset)
 		})
-		ui.Show(func() bool { return user.Err() != nil }, func() {
-			ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
-				ui.Text(func() string {
-					if err := user.Err(); err != nil {
-						return err.Error()
-					}
-					return ""
-				}).Style(ui.Style{TextColor: s.Palette.Danger})
-				ui.Button("Retry").OnClick(user.Refetch)
+	}, func() {
+		ui.Loading(func() {
+			ui.Text("Loading…").Style(ui.Style{TextColor: s.Palette.TextMuted})
+		}, func() {
+			user := ui.NewAsync(userID.Get, func(ctx context.Context, id string) (User, error) {
+				return fetchUser(ctx, id)
 			})
-		})
-		ui.Show(user.Ready, func() {
-			ui.Text(func() string { return user.Value().Name }).Style(ui.Style{FontWeight: s.Bold})
+			ui.Text(func() string { return user.Get().Name }).Style(ui.Style{FontWeight: s.Bold})
+			ui.Text("Updating…").Hidden(func() bool { return !ui.IsPending(func() { user.Get() }) })
 		})
 	})
 }
 ```
 
-A `*ui.Resource[T]` exposes four tracked reads and two actions:
+A `*ui.Async[T]` is read like a memo:
 
-- `Value() T` — the latest loaded or mutated value. It keeps the previous
-  value while a reload is in flight, so the UI does not flash empty when
-  refreshing or switching items. Before the first load succeeds (or
-  `Mutate` is called), it returns the zero value of `T`.
-- `Loading() bool` — true while a fetch is in flight.
-- `Ready() bool` — true once a fetch has succeeded or `Mutate` has been
-  called, so a loaded zero value (`0`, `""`, empty slice) can be told apart
-  from data that has not loaded yet.
-- `Err() error` — the error from the last finished fetch, or `nil` while a
-  fetch is in flight or after one succeeds. If `fetch` panics on its
-  goroutine, `NewResource` recovers it and reports a `*ui.PanicError`
-  through `Err`.
-- `Refetch()` — cancels any in-flight fetch and starts a fresh one with the
-  current source value.
-- `Mutate(v T)` — sets `Value` locally without fetching (for optimistic
-  updates), sets `Ready` to true, and clears `Err`.
+- `Get() T` reads the value and subscribes the binding, memo or effect
+  running. Read there **before the first value lands**, it stops what reads
+  it: a memo reading it is not ready either, and a binding, `Watch`,
+  `Effect`, or the condition of `Show`, `For` or `Dynamic` *holds*. It
+  applies nothing, keeps what it showed, and runs again when the value
+  lands. **After a failed fetch**, `Get` fails what reads it as a panic
+  would, memos included, until a fetch succeeds.
+- `Peek() T` reads the value as it stands without subscribing: the zero
+  value before the first, the last one while a fetch failed.
 
-### Non-comparable inputs and one-shot fetches
+Read outside any binding, as in an event handler, `Get` gives what `Peek`
+does.
 
-If the fetch's input is a slice, map or struct that `==` cannot compare,
-use `ui.NewResourceFunc` with an equality function (or `nil` to refetch on
+There is no `Loading()`, `Err()` or `Ready()` to branch on: a view reads the
+value as if it were there, and the boundaries around it show what to show
+while it is not.
+
+### New keys and refreshing
+
+Once a value landed, a fetch for a **new key** keeps serving the value
+before until the next lands (stale-while-revalidate), so the view does not
+flash back to a placeholder when the user picks another item. `ui.IsPending`
+tells that a newer answer is on its way:
+
+```go
+ui.Text("Updating…").Hidden(func() bool {
+	return !ui.IsPending(func() { user.Get() })
+})
+```
+
+`IsPending(fn)` runs `fn`, tracked as the code around it is, and reports
+whether an async value it read, directly or through memos, is fetching for
+a new key. It is false on the first load (that is `Loading`'s) and after a
+`Refresh`.
+
+`ui.Refresh(a)` asks again for the same key: a quiet question, which keeps
+the value and does not make `IsPending` true. It belongs in event handlers,
+as a Reload button's:
+
+```go
+ui.Button("Reload").OnClick(func() { ui.Refresh(user) })
+```
+
+### Non-comparable keys and one-shot fetches
+
+If the key is a slice, map or struct `==` cannot compare, use
+`ui.NewAsyncFunc` with an equality function (or `nil` to fetch again on
 every change to what `source` reads):
 
 ```go
-results := ui.NewResourceFunc(tags.Get, searchByTags, slices.Equal)
+results := ui.NewAsyncFunc(tags.Get, searchByTags, slices.Equal)
 ```
 
-If a fetch takes no inputs and should run once on mount (and whenever
-`Refetch` is called), pass `nil` as `source`:
+A fetch with no inputs passes `nil` as `source`: it runs once as the
+component is made, and on `Refresh`.
 
 ```go
-config := ui.NewResource[struct{}, Config](nil, func(ctx context.Context, _ struct{}) (Config, error) {
+config := ui.NewAsync[struct{}, Config](nil, func(ctx context.Context, _ struct{}) (Config, error) {
 	return loadConfig(ctx)
 })
 ```
 
-### Testing resources
+An async value is made in a view, a `Show` branch, a `For` row or a
+`Dynamic`, as signals are; made outside a window, `NewAsync` panics.
 
-A `Resource` posts results back through `ui.Current().Post`, which
-`Tester.Frame` drains deterministically. Drive a fake `fetch` with channels
-so tests never sleep on wall-clock time:
+## Loading
+
+`ui.Loading(fallback, content)` makes `content`, and shows `fallback` in its
+place until content is ready: until every binding, watch, effect and
+condition made in it that read an async value before its first has its
+value. Content is made once and stays alive behind the fallback, hidden; it
+shows as the last value it waits for lands.
+
+Once content showed, `Loading` never shows the fallback again. A fetch for a
+new key keeps the value before (`IsPending` tells), and a part made later
+that reads an async value not ready keeps what it showed until it is. For a
+placeholder of its own, put a `Loading` around that part.
+
+What reads an async value not ready with no `Loading` around it waits as
+well, showing nothing of it.
+
+## Errors
+
+`ui.Errored(fallback, content)` makes `content`, and shows `fallback` in its
+place while something in it fails:
+
+- making content's elements panicked,
+- a binding, memo, effect or watch made in it panicked, however deep inside
+  (in a `Show` branch, a `For` row, a child component),
+- one of them read an async value whose fetch failed.
+
+`fallback` gets the error (a `*ui.PanicError` for a panic, holding the
+recovered `Value` and `Stack` and unwrapping `Value` when it is an `error`;
+the fetch's own error for an async value) and a `reset` function.
+
+Content stays behind the fallback, hidden and alive, and **shows again by
+itself** when what failed runs again without failing: the async value's key
+changes and its fetch succeeds, or the signal a binding panicked on
+changes. `reset`, for a "Try again" button, retries by hand: what failed
+runs again, and an async value it read fetches again. When making content's
+elements panicked, which nothing runs again by itself, `reset` makes them
+anew. Elements outside the boundary keep running untouched.
+
+Boundaries nest: the innermost takes a failure, and a panic of a fallback
+itself goes to the boundary around. A failure that no boundary takes goes on
+as a panic.
+
+### What `Errored` does not catch
+
+`Errored` takes failures of the reactive graph (making a view, memos,
+effects, watches and bindings), which MyGo runs on its own schedule. It does
+**not** take panics in:
+
+- event handlers (`OnClick`, `OnKey`, `OnPointer`, `OnSubmit`, …),
+- `Draw` and `Measure` functions,
+- what `Context.After` and `Context.Post` run.
+
+Those run when your code asked for them, and can recover themselves.
+
+## Effects, and where signals are written
+
+`ui.Watch(compute, apply)` is the effect to reach for first. It runs in two
+steps:
+
+1. `compute` runs **tracked** and returns a value; it only reads.
+2. `apply(v, prev)` runs **untracked** now (with the zero value as `prev`)
+   and whenever `compute`'s value changes (`==`). It may write signals, as a
+   handler does.
 
 ```go
-started := make(chan chan string, 1)
-tt := ui.NewTester(func() {
-	res := ui.NewResource[struct{}, string](nil, func(ctx context.Context, _ struct{}) (string, error) {
-		reply := make(chan string, 1)
-		started <- reply
-		return <-reply, nil
-	})
-	ui.Show(res.Loading, func() { ui.Text("loading") })
-	ui.Show(res.Ready, func() { ui.Text(res.Value) })
-}, 200, 100)
+ui.Watch(selectedID.Get, func(id, prev string) {
+	// Untracked: reading other signals here does not run the watch again.
+	status.Set("Selected " + id)
+})
+```
 
-reply := <-started
-reply <- "Ada"
-// Wait until the goroutine posts back, then render the frame.
-for !tt.FrameRequested() {
-	runtime.Gosched()
-}
-tt.Frame()
+While `compute` reads an async value not ready, `apply` does not run: it
+runs once the value lands. What `apply` makes (`ui.OnCleanup`, memos,
+effects) belongs to the watch: it goes before `apply` runs again and with
+the component, and stays when `compute` returns an equal value. Both run
+with the window's `ui.Current()`. For values `==` cannot compare, use
+`ui.WatchFunc(compute, apply, equal)`; with a `nil` `equal`, `apply` runs
+every time `compute` does.
+
+`ui.Effect(fn)` reads and acts in one step, every signal it reads
+subscribing it: for work that reads as it goes, as drawing a value to
+something outside the window. It may not write signals; when it reads an
+async value not ready it stops there, part done, and runs again as the
+value lands.
+
+**Signals are written in event handlers and in a `Watch`'s apply.** A write
+in a component's body, an `Effect`, a memo or a binding is a mistake the
+graph reports in development: the inspector lists it (once per place), a
+`ui.Tester`'s `OwnedWrites()` returns where each happened, and `mygo vet`
+finds the ones it can see in the code. `ui.Untrack` does not make such a
+write fine. Instead:
+
+- give the signal its value as it is made (`ui.NewSignal(v)`),
+- derive the value with `ui.NewMemo`,
+- or write it in a handler or a `Watch`'s apply.
+
+A signal that internal machinery keeps in step with state of its own, as a
+widget mirroring its model, may opt in: `ui.NewSignal(v).OwnedWrite()`
+returns the signal, whose writes are then never reported.
+
+### `ui.Flush`
+
+An event handler's writes apply together as it returns: the effects,
+watches and bindings they woke run once. When what follows in the handler
+needs them applied, as focusing an element a write just had a `Show` make,
+call `ui.Flush()`:
+
+```go
+ui.Button("Rename").OnClick(func() {
+	editing.Set(true)
+	ui.Flush() // the Show below makes the field now
+	field.Focus()
+})
 ```
 
 ## Writable memos
@@ -123,88 +240,77 @@ changes. Calling `Set` on a memo gives it a local override until one of its
 sources changes again, when it recomputes from them.
 
 This fits state that is seeded from upstream data but can be edited by the
-user — such as a draft title that resets when you switch documents, or a
+user, such as a draft title that resets when you switch documents, or a
 selection that resets when a new list arrives:
 
 ```go
 docTitle := ui.NewSignal("Untitled")
 draft := ui.NewMemo(func() string { return docTitle.Get() })
 
-// User edits the draft locally:
+// The user edits the draft:
 draft.Set("Quarterly Report")
 
-// Switching documents resets draft back to the new document's title:
+// Switching documents resets draft to the new document's title:
 docTitle.Set("Roadmap")
 ```
 
-## Watching values (`ui.Watch`)
+## Testing async values
 
-`ui.Effect` runs one function tracked: every signal it reads subscribes the
-effect. When an effect should react to *one* derived value and then do work
-that reads other signals without subscribing to them, use `ui.Watch`:
-
-```go
-ui.Watch(selectedID.Get, func(id, prev string) {
-	// Untracked: reading other signals here will not re-run the watch.
-	status.Set("Selected " + id)
-})
-```
-
-`ui.Watch` runs in two phases:
-
-1. `compute` runs **tracked** to produce a value.
-2. `apply(v, prev)` runs **untracked** on mount (with the zero value as
-   `prev`) and whenever `compute`'s value changes (`==`).
-
-Any `ui.OnCleanup`, memos or effects created inside `apply` belong to the
-watch: they are disposed before `apply` runs again and when the enclosing
-component is removed, and kept when `compute` returns an equal value. Both
-`compute` and `apply` run with the window's `ui.Current()` active.
-
-For types `==` cannot compare, use `ui.WatchFunc(compute, apply, equal)`;
-pass `nil` for `equal` to run `apply` every time `compute` runs.
-
-## Error boundaries
-
-`ui.ErrorBoundary` isolates panics in a subtree of a view so a bug in one
-panel or row does not take down the whole window:
+An async value posts its result through `ui.Current().Post`, which
+`Tester.Frame` runs. Drive a fake `fetch` with channels, so tests never wait
+on wall-clock time:
 
 ```go
-ui.ErrorBoundary(func(err error, reset func()) {
-	ui.Column().Style(ui.Style{Gap: 8, Padding: s.Pad(12)}).Children(func() {
-		ui.Text("Something went wrong: " + err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
-		ui.Button("Try again").OnClick(reset)
+replies := make(chan chan string, 1)
+tt := ui.NewTester(func() {
+	ui.Loading(func() { ui.Text("loading") }, func() {
+		name := ui.NewAsync[struct{}, string](nil, func(ctx context.Context, _ struct{}) (string, error) {
+			reply := make(chan string, 1)
+			replies <- reply
+			return <-reply, nil
+		})
+		ui.Text(name.Get)
 	})
-}, func() {
-	detailPane(selected)
-})
+}, 200, 100)
+
+(<-replies) <- "Ada"
+// Wait until the goroutine posted its result, then run the frame.
+for !tt.FrameRequested() {
+	runtime.Gosched()
+}
+tt.Frame()
 ```
 
-When building the body panics, or when any memo, effect, watch or binding
-inside it panics later (no matter how deeply nested inside `Show`, `For` or
-child components):
+## Solid 2 mapping
 
-1. Everything the body made is removed and its memos and effects are
-   disposed.
-2. `fallback` runs in its place with `err` (a `*ui.PanicError` holding the
-   recovered `Value` and `Stack`, unwrapping `Value` if it is an `error`)
-   and a `reset` function.
-3. Calling `reset()` removes the fallback and builds the body again.
-4. Elements outside the boundary keep running untouched.
+MyGo's reactive core follows SolidJS 2's design. What maps where:
 
-Error boundaries nest: the innermost boundary catches a panic, and a panic
-inside a fallback itself propagates to the enclosing boundary. A panic that
-no boundary catches propagates normally.
+| Solid 2 | MyGo |
+| --- | --- |
+| `createSignal` | `ui.NewSignal`, `ui.NewSignalFunc` |
+| `createMemo` (sync) | `ui.NewMemo`, `ui.NewMemoFunc`; `Set` is Solid 2's writable memo |
+| `createMemo` returning a promise | `ui.NewAsync(source, fetch)`: the key and the fetch are two functions, as Go has no promises to track through |
+| `NotReadyError` propagation | reading an `Async` before its first value: memos are not ready, effects and bindings hold |
+| `<Loading>` | `ui.Loading` (first load only, as Solid 2's) |
+| `<Errored>` | `ui.Errored`: heals by itself, `reset` retries |
+| `isPending(fn)` | `ui.IsPending(fn)` |
+| `refresh(x)` | `ui.Refresh(a)` |
+| `createEffect(compute, apply)` | `ui.Watch`, `ui.WatchFunc` |
+| `createTrackedEffect` | `ui.Effect` |
+| `flush()` (batching is the default) | `ui.Flush()`; `ui.Batch` is gone |
+| writes in owned scope reported, `ownedWrite` | reported in development; `Signal.OwnedWrite()` |
+| `onCleanup`, `untrack` | `ui.OnCleanup`, `ui.Untrack` |
 
-### What error boundaries do not catch
+Left out, and why:
 
-Like React and Solid, `ErrorBoundary` catches panics thrown by the reactive
-graph (initial view build, memos, effects, watches and property bindings),
-which MyGo runs on its own schedule. It does **not** catch panics in:
-
-- event handlers (`OnClick`, `OnKey`, `OnPointer`, `OnSubmit`, …),
-- `Draw` and `Measure` callbacks,
-- callbacks passed to `Context.After` and `Context.Post`.
-
-Those run when your code asked for them and can handle their own errors or
-recover directly.
+- **`latest(fn)`**: a read in MyGo is never held back by a pending fetch for
+  a new key; it gives the value it has, which is what `latest` reads in
+  Solid 2.
+- **Actions and optimistic updates** (`action`, `createOptimistic`): an
+  event handler is plain Go that can write a signal before and after its
+  work, posting back with `Context.Post`; there are no transitions to
+  entangle.
+- **`<Reveal>`**: the order in which sibling boundaries reveal; nothing in
+  MyGo needed it yet.
+- **Stores** (`createStore`, projections): `ui.Set` and signals of values
+  cover what views need; Go has no proxies to track field reads through.

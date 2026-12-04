@@ -1,94 +1,156 @@
-# 数据、监视和错误边界
+# 数据、副作用和错误
 
-视图在主线程上读取信号，那里的工作必须保持快速，窗口才能及时响应。数据来自网络请求、数据库或文件时，**资源**（resource）在 goroutine 上运行这项工作，在输入变化或组件移除时取消它，并以信号的形式把结果送回主线程。
+<!-- preview data 220 -->
 
-本页还介绍**可写的记忆值**（memo，用户可以编辑的派生状态）、**`ui.Watch`**（派生值变化时运行不被跟踪的副作用）和 **`ui.ErrorBoundary`**（把 panic 隔离在视图的一部分中）。
+视图在主线程上读取信号，那里的工作必须保持快速，窗口才能及时响应。数据来自网络请求、数据库或文件时，**异步值**（`ui.NewAsync`）在 goroutine 上运行这项工作，在输入变化或组件移除时取消它，并把结果送回主线程，在那里像记忆值（memo）一样读取。
 
-## 资源
+在异步值有值之前读取它的内容会等待：它不显示这个值的任何部分，首次加载时 **`ui.Loading`** 在原处显示占位内容。获取失败时，读取它的内容也随之失败，**`ui.Errored`** 显示这个错误。两者都是包住视图一部分的边界，就像 Solid 2 的 `<Loading>` 和 `<Errored>`。
 
-`ui.NewResource` 接收两个函数：
+本页还介绍**副作用**（首选 `ui.Watch`，以及 `ui.Effect`）、信号应在哪里写入、**`ui.Flush`**，以及**可写的记忆值**。
 
-- `source` **在主线程上以跟踪方式**运行，读取获取数据所依赖的输入。
-- `fetch` **在它自己的 goroutine 上以不跟踪的方式**运行，接收一个 `context.Context` 和 `source` 返回的键。
+## 异步值
 
-`source` 的值变化（`==`）或组件被移除时，MyGo 会取消上一次获取的上下文，并忽略它可能投递的过时结果。
+`ui.NewAsync` 接收两个函数：
+
+- `source` **在主线程上以跟踪方式**运行，读取获取数据所依赖的输入，并把它们作为键返回。
+- `fetch` **在它自己的 goroutine 上**运行，接收一个 `context.Context` 和这个键。
+
+`source` 的值变化（`==`）或组件移除时，MyGo 会取消正在进行的获取，并丢弃它之后仍投递的结果。`fetch` panic 时，以一个保存调用栈的 `*ui.PanicError` 失败。
 
 ```go
 func userProfile(userID *ui.Signal[string]) {
-	user := ui.NewResource(userID.Get, func(ctx context.Context, id string) (User, error) {
-		return fetchUser(ctx, id)
-	})
-
-	ui.Column().Style(ui.Style{Gap: 8}).Children(func() {
-		ui.Show(user.Loading, func() {
-			ui.Text("Loading...").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Errored(func(err error, reset func()) {
+		ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+			ui.Text(err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
+			ui.Button("Retry").OnClick(reset)
 		})
-		ui.Show(func() bool { return user.Err() != nil }, func() {
-			ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
-				ui.Text(func() string {
-					if err := user.Err(); err != nil {
-						return err.Error()
-					}
-					return ""
-				}).Style(ui.Style{TextColor: s.Palette.Danger})
-				ui.Button("Retry").OnClick(user.Refetch)
+	}, func() {
+		ui.Loading(func() {
+			ui.Text("Loading…").Style(ui.Style{TextColor: s.Palette.TextMuted})
+		}, func() {
+			user := ui.NewAsync(userID.Get, func(ctx context.Context, id string) (User, error) {
+				return fetchUser(ctx, id)
 			})
-		})
-		ui.Show(user.Ready, func() {
-			ui.Text(func() string { return user.Value().Name }).Style(ui.Style{FontWeight: s.Bold})
+			ui.Text(func() string { return user.Get().Name }).Style(ui.Style{FontWeight: s.Bold})
+			ui.Text("Updating…").Hidden(func() bool { return !ui.IsPending(func() { user.Get() }) })
 		})
 	})
 }
 ```
 
-`*ui.Resource[T]` 提供四个被跟踪的读取和两个操作：
+`*ui.Async[T]` 像记忆值一样读取：
 
-- `Value() T`：最近一次加载或修改的值。重新加载期间它保留之前的值，因此刷新或切换条目时界面不会闪成空白。第一次加载成功（或调用 `Mutate`）之前，它返回 `T` 的零值。
-- `Loading() bool`：有获取正在进行时为 true。
-- `Ready() bool`：某次获取成功或调用了 `Mutate` 之后为 true，用来区分加载得到的零值（`0`、`""`、空切片）和尚未加载的数据。
-- `Err() error`：上一次完成的获取返回的错误；获取进行中或成功之后为 `nil`。如果 `fetch` 在它的 goroutine 上 panic，`NewResource` 会恢复它，并通过 `Err` 报告一个 `*ui.PanicError`。
-- `Refetch()`：取消正在进行的获取，并用当前的 source 值开始一次新的获取。
-- `Mutate(v T)`：在本地设置 `Value` 而不获取（用于乐观更新），把 `Ready` 设为 true，并清除 `Err`。
+- `Get() T` 读取值，并让正在运行的绑定、记忆值或副作用订阅它。**在第一个值到来之前**在那里读取，它会让读取者停下：读取它的记忆值也未就绪，绑定、`Watch`、`Effect`，或 `Show`、`For`、`Dynamic` 的条件会*保持*：什么也不应用，保留已显示的内容，值到来时再次运行。**获取失败之后**，`Get` 像 panic 一样让读取者失败（包括记忆值），直到某次获取成功。
+- `Peek() T` 读取当前的值而不订阅：第一个值之前是零值，获取失败期间是上一个值。
 
-### 不可比较的输入和一次性获取
+在任何绑定之外读取（例如在事件处理器中），`Get` 给出与 `Peek` 相同的值。
 
-如果获取的输入是 `==` 无法比较的切片、映射或结构体，用 `ui.NewResourceFunc` 并传入一个相等函数（或者传 `nil`，让 `source` 读取的内容每次变化都重新获取）：
+没有可供分支判断的 `Loading()`、`Err()` 或 `Ready()`：视图把值当作已经存在来读取，由外围的边界决定值未到时显示什么。
+
+### 新的键和刷新
+
+有了值之后，为**新键**进行的获取会一直提供之前的值，直到新值到来（stale-while-revalidate），这样用户选择另一项时，视图不会闪回占位内容。`ui.IsPending` 告诉你更新的答案正在路上：
 
 ```go
-results := ui.NewResourceFunc(tags.Get, searchByTags, slices.Equal)
+ui.Text("Updating…").Hidden(func() bool {
+	return !ui.IsPending(func() { user.Get() })
+})
 ```
 
-如果获取不需要输入，只应在挂载时运行一次（以及每次调用 `Refetch` 时），把 `nil` 作为 `source` 传入：
+`IsPending(fn)` 运行 `fn`（与周围代码一样被跟踪），报告它直接或通过记忆值读取的异步值是否正在为新键获取。首次加载时它为 false（那是 `Loading` 的事），`Refresh` 之后也为 false。
+
+`ui.Refresh(a)` 用同一个键再问一次：这是一个安静的问题，保留当前值，也不会让 `IsPending` 变为 true。它属于事件处理器，例如“重新加载”按钮：
 
 ```go
-config := ui.NewResource[struct{}, Config](nil, func(ctx context.Context, _ struct{}) (Config, error) {
+ui.Button("Reload").OnClick(func() { ui.Refresh(user) })
+```
+
+### 不可比较的键和一次性获取
+
+如果键是 `==` 无法比较的切片、映射或结构体，用 `ui.NewAsyncFunc` 并传入一个相等函数（或者传 `nil`，让 `source` 读取的内容每次变化都重新获取）：
+
+```go
+results := ui.NewAsyncFunc(tags.Get, searchByTags, slices.Equal)
+```
+
+不需要输入的获取把 `nil` 作为 `source` 传入：它在组件创建时运行一次，以及每次 `Refresh` 时运行。
+
+```go
+config := ui.NewAsync[struct{}, Config](nil, func(ctx context.Context, _ struct{}) (Config, error) {
 	return loadConfig(ctx)
 })
 ```
 
-### 测试资源
+异步值与信号一样，在视图、`Show` 分支、`For` 行或 `Dynamic` 中创建；在窗口之外创建时，`NewAsync` 会 panic。
 
-`Resource` 通过 `ui.Current().Post` 投递结果，`Tester.Frame` 会确定性地处理它们。用通道驱动一个假的 `fetch`，测试就不必按挂钟时间休眠：
+## Loading
+
+`ui.Loading(fallback, content)` 创建 `content`，在内容就绪之前在原处显示 `fallback`：直到其中每个在异步值的第一个值之前读取了它的绑定、监视、副作用和条件都有了值。内容只创建一次，并在后备内容后面保持存活、隐藏；它等待的最后一个值到来时显示出来。
+
+内容显示过一次之后，`Loading` 不会再显示后备内容。为新键进行的获取保留之前的值（由 `IsPending` 告知）；之后创建的、读取未就绪异步值的部分，在值就绪之前保留它已显示的内容。若要让那部分有自己的占位内容，就在它外面再套一个 `Loading`。
+
+外面没有 `Loading` 时，读取未就绪异步值的内容同样会等待，不显示这个值的任何部分。
+
+## 错误
+
+`ui.Errored(fallback, content)` 创建 `content`，并在其中有内容失败时在原处显示 `fallback`：
+
+- 创建内容的元素时 panic，
+- 其中创建的绑定、记忆值、副作用或监视 panic，无论嵌套多深（`Show` 分支、`For` 行、子组件中），
+- 它们读取了一个获取失败的异步值。
+
+`fallback` 接收这个错误（panic 时是一个 `*ui.PanicError`，保存恢复得到的 `Value` 和 `Stack`；如果 `Value` 是 `error`，可以解包得到它；异步值则是获取返回的错误）和一个 `reset` 函数。
+
+内容在后备内容后面保持隐藏和存活，当失败的部分再次运行且不再失败时**自行重新显示**：异步值的键变化且获取成功，或者绑定 panic 时依赖的信号发生了变化。`reset`（用于“重试”按钮）手动重试：失败的部分再次运行，它读取的异步值重新获取。创建内容的元素时 panic 的情况没有任何东西会自动重新运行，此时 `reset` 会重新创建它们。边界之外的元素照常运行，不受影响。
+
+边界可以嵌套：最内层的边界接住失败，后备内容自身的 panic 会交给外围的边界。没有边界接住的失败照常作为 panic 继续传播。
+
+### `Errored` 不捕获什么
+
+`Errored` 接住响应式图（创建视图、记忆值、副作用、监视和绑定）的失败，这些由 MyGo 按自己的时机运行。它**不**接住以下位置的 panic：
+
+- 事件处理器（`OnClick`、`OnKey`、`OnPointer`、`OnSubmit`……），
+- `Draw` 和 `Measure` 函数，
+- `Context.After` 和 `Context.Post` 运行的函数。
+
+这些在你的代码要求时运行，可以自己恢复。
+
+## 副作用，以及信号在哪里写入
+
+`ui.Watch(compute, apply)` 是首选的副作用。它分两步运行：
+
+1. `compute` **以跟踪方式**运行并返回一个值；它只读取。
+2. `apply(v, prev)` **以不跟踪的方式**立即运行（`prev` 为零值），之后每当 `compute` 的值变化（`==`）时运行。它可以像事件处理器一样写入信号。
 
 ```go
-started := make(chan chan string, 1)
-tt := ui.NewTester(func() {
-	res := ui.NewResource[struct{}, string](nil, func(ctx context.Context, _ struct{}) (string, error) {
-		reply := make(chan string, 1)
-		started <- reply
-		return <-reply, nil
-	})
-	ui.Show(res.Loading, func() { ui.Text("loading") })
-	ui.Show(res.Ready, func() { ui.Text(res.Value) })
-}, 200, 100)
+ui.Watch(selectedID.Get, func(id, prev string) {
+	// Untracked: reading other signals here does not run the watch again.
+	status.Set("Selected " + id)
+})
+```
 
-reply := <-started
-reply <- "Ada"
-// Wait until the goroutine posts back, then render the frame.
-for !tt.FrameRequested() {
-	runtime.Gosched()
-}
-tt.Frame()
+`compute` 读取未就绪的异步值时，`apply` 不运行：值到来后它才运行。`apply` 中创建的内容（`ui.OnCleanup`、记忆值、副作用）属于这次监视：在 `apply` 再次运行之前以及组件移除时销毁，`compute` 返回相等的值时保留。两者运行时窗口的 `ui.Current()` 都处于活动状态。对于 `==` 无法比较的值，用 `ui.WatchFunc(compute, apply, equal)`；`equal` 为 `nil` 时，每次 `compute` 运行都会运行 `apply`。
+
+`ui.Effect(fn)` 在一步之中读取并行动，它读取的每个信号都会让它订阅：用于边读边做的工作，例如把一个值画到窗口之外的某处。它不可以写入信号；读取未就绪的异步值时，它在那里停下（只完成了一部分），值到来时再次运行。
+
+**信号在事件处理器和 `Watch` 的 apply 中写入。** 在组件主体、`Effect`、记忆值或绑定中写入是一个错误，开发时由响应式图报告：检查器会列出它（每个位置一次），`ui.Tester` 的 `OwnedWrites()` 返回每次发生的位置，`mygo vet` 会找出它在代码中能看到的那些。`ui.Untrack` 并不能让这样的写入变得合理。应该：
+
+- 在创建信号时就给它值（`ui.NewSignal(v)`），
+- 用 `ui.NewMemo` 派生这个值，
+- 或者在事件处理器或 `Watch` 的 apply 中写入。
+
+由内部机制与其自身状态保持同步的信号（例如映射自身模型的部件）可以选择加入：`ui.NewSignal(v).OwnedWrite()` 返回这个信号，之后对它的写入不再报告。
+
+### `ui.Flush`
+
+事件处理器的写入在它返回时一起生效：被它们唤醒的副作用、监视和绑定只运行一次。如果处理器中接下来的代码需要它们已经生效，例如聚焦一个刚因写入而由 `Show` 创建的元素，调用 `ui.Flush()`：
+
+```go
+ui.Button("Rename").OnClick(func() {
+	editing.Set(true)
+	ui.Flush() // the Show below makes the field now
+	field.Focus()
+})
 ```
 
 ## 可写的记忆值
@@ -101,63 +163,61 @@ tt.Frame()
 docTitle := ui.NewSignal("Untitled")
 draft := ui.NewMemo(func() string { return docTitle.Get() })
 
-// User edits the draft locally:
+// The user edits the draft:
 draft.Set("Quarterly Report")
 
-// Switching documents resets draft back to the new document's title:
+// Switching documents resets draft to the new document's title:
 docTitle.Set("Roadmap")
 ```
 
-## 监视值（`ui.Watch`）
+## 测试异步值
 
-`ui.Effect` 以跟踪方式运行一个函数：它读取的每个信号都会让该副作用（effect）订阅它。如果副作用只应对*一个*派生值作出反应，然后执行读取其他信号但不订阅它们的工作，用 `ui.Watch`：
-
-```go
-ui.Watch(selectedID.Get, func(id, prev string) {
-	// Untracked: reading other signals here will not re-run the watch.
-	status.Set("Selected " + id)
-})
-```
-
-`ui.Watch` 分两个阶段运行：
-
-1. `compute` **以跟踪方式**运行，产生一个值。
-2. `apply(v, prev)` **以不跟踪的方式**在挂载时运行（`prev` 为零值），之后每当 `compute` 的值变化（`==`）时运行。
-
-在 `apply` 中创建的 `ui.OnCleanup`、记忆值或副作用都属于这次监视：它们在 `apply` 再次运行之前以及外围组件被移除时销毁，`compute` 返回相等的值时则保留。`compute` 和 `apply` 运行时，窗口的 `ui.Current()` 都处于活动状态。
-
-对于 `==` 无法比较的类型，用 `ui.WatchFunc(compute, apply, equal)`；`equal` 传 `nil` 时，每次 `compute` 运行都会运行 `apply`。
-
-## 错误边界
-
-`ui.ErrorBoundary` 把 panic 隔离在视图的一棵子树中，这样某个面板或行中的错误不会拖垮整个窗口：
+异步值通过 `ui.Current().Post` 投递结果，由 `Tester.Frame` 运行。用通道驱动一个假的 `fetch`，测试就不必按挂钟时间等待：
 
 ```go
-ui.ErrorBoundary(func(err error, reset func()) {
-	ui.Column().Style(ui.Style{Gap: 8, Padding: s.Pad(12)}).Children(func() {
-		ui.Text("Something went wrong: " + err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
-		ui.Button("Try again").OnClick(reset)
+replies := make(chan chan string, 1)
+tt := ui.NewTester(func() {
+	ui.Loading(func() { ui.Text("loading") }, func() {
+		name := ui.NewAsync[struct{}, string](nil, func(ctx context.Context, _ struct{}) (string, error) {
+			reply := make(chan string, 1)
+			replies <- reply
+			return <-reply, nil
+		})
+		ui.Text(name.Get)
 	})
-}, func() {
-	detailPane(selected)
-})
+}, 200, 100)
+
+(<-replies) <- "Ada"
+// Wait until the goroutine posted its result, then run the frame.
+for !tt.FrameRequested() {
+	runtime.Gosched()
+}
+tt.Frame()
 ```
 
-构建主体时 panic，或者主体中的任何记忆值、副作用、监视或绑定之后 panic（无论嵌套在 `Show`、`For` 或子组件中多深）时：
+## 与 Solid 2 的对应
 
-1. 主体创建的一切都被移除，其中的记忆值和副作用被销毁。
-2. `fallback` 在原处运行，接收 `err`（一个 `*ui.PanicError`，保存恢复得到的 `Value` 和 `Stack`；如果 `Value` 是 `error`，可以解包得到它）和一个 `reset` 函数。
-3. 调用 `reset()` 会移除后备内容，并重新构建主体。
-4. 边界之外的元素照常运行，不受影响。
+MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 
-错误边界可以嵌套：最内层的边界捕获 panic，后备内容自身的 panic 会传播到外围的边界。没有边界捕获的 panic 照常传播。
+| Solid 2 | MyGo |
+| --- | --- |
+| `createSignal` | `ui.NewSignal`、`ui.NewSignalFunc` |
+| `createMemo`（同步） | `ui.NewMemo`、`ui.NewMemoFunc`；`Set` 即 Solid 2 的可写记忆值 |
+| 返回 promise 的 `createMemo` | `ui.NewAsync(source, fetch)`：键和获取是两个函数，因为 Go 没有可以跟踪的 promise |
+| `NotReadyError` 的传播 | 在第一个值之前读取 `Async`：记忆值未就绪，副作用和绑定保持 |
+| `<Loading>` | `ui.Loading`（与 Solid 2 一样只管首次加载） |
+| `<Errored>` | `ui.Errored`：自行恢复，`reset` 重试 |
+| `isPending(fn)` | `ui.IsPending(fn)` |
+| `refresh(x)` | `ui.Refresh(a)` |
+| `createEffect(compute, apply)` | `ui.Watch`、`ui.WatchFunc` |
+| `createTrackedEffect` | `ui.Effect` |
+| `flush()`（默认批量） | `ui.Flush()`；`ui.Batch` 已移除 |
+| 报告在拥有作用域中的写入、`ownedWrite` | 开发时报告；`Signal.OwnedWrite()` |
+| `onCleanup`、`untrack` | `ui.OnCleanup`、`ui.Untrack` |
 
-### 错误边界不捕获什么
+没有采用的部分及原因：
 
-与 React 和 Solid 一样，`ErrorBoundary` 捕获响应式图（视图的初次构建、记忆值、副作用、监视和属性绑定）抛出的 panic，这些由 MyGo 按自己的时机运行。它**不**捕获以下位置的 panic：
-
-- 事件处理器（`OnClick`、`OnKey`、`OnPointer`、`OnSubmit`……），
-- `Draw` 和 `Measure` 回调，
-- 传给 `Context.After` 和 `Context.Post` 的回调。
-
-这些在你的代码要求时运行，可以自己处理错误，或直接恢复 panic。
+- **`latest(fn)`**：在 MyGo 中，读取从不会被为新键进行的获取挡住；它给出已有的值，这正是 Solid 2 中 `latest` 读到的。
+- **动作和乐观更新**（`action`、`createOptimistic`）：事件处理器是普通的 Go 代码，可以在工作前后写入信号，并通过 `Context.Post` 送回结果；没有需要纠缠在一起的过渡。
+- **`<Reveal>`**：兄弟边界的显示顺序；MyGo 目前还没有需要它的地方。
+- **Store**（`createStore`、投影）：`ui.Set` 和值的信号已覆盖视图所需；Go 没有可以跟踪字段读取的代理。
