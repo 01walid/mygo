@@ -416,6 +416,45 @@ func TestRichTextCaretSleeps(t *testing.T) {
 	}
 }
 
+// The caret's paragraph paints again as the window is drawn inactive
+// and active again, in a theme with no InactiveAccent, whose change of
+// look repaints nothing else: the caret hides, and shows again.
+func TestRichTextCaretFollowsWindowActive(t *testing.T) {
+	doc := NewDocument(Text{})
+	th := *ui.LightTheme()
+	th.InactiveAccent = style.Color{}
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(&th)
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Editor(doc)
+		})
+	}, 500, 400)
+	focusEditor(t, tt)
+	tt.Type("hello")
+	on := bytes.Clone(tt.Image().Pix)
+	tt.Advance(blinkInterval)
+	if bytes.Equal(tt.Image().Pix, on) {
+		t.Fatal("the caret does not blink")
+	}
+	hidden := bytes.Clone(tt.Image().Pix)
+	tt.Advance(blinkInterval)
+	if !bytes.Equal(tt.Image().Pix, on) {
+		t.Fatal("the caret did not show again")
+	}
+	before := tt.Stats()
+	tt.SetWindowActive(false)
+	if n := tt.Stats().Painted - before.Painted; n == 0 {
+		t.Error("no paragraph painted as the window was drawn inactive")
+	}
+	if !bytes.Equal(tt.Image().Pix, hidden) {
+		t.Error("the caret shows in an inactive window")
+	}
+	tt.SetWindowActive(true)
+	if !bytes.Equal(tt.Image().Pix, on) {
+		t.Error("the caret does not show as the window is drawn active again")
+	}
+}
+
 // A drag selecting past the bottom of the editor scrolls it, faster the
 // further out, extending the selection, and stops at the end of the text
 // or as the pointer comes back.
