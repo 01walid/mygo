@@ -526,7 +526,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	// The pointer opens the menu as it goes down, and the item it is
 	// released on is chosen; a click, Enter and assistive technology's
 	// press toggle it.
-	el.OnClick(func() { t.toggle(false) })
+	el.OnClick(func() { t.toggle(true) })
 	x := e.x(id)
 	prev := x.onPointer
 	x.onPointer = func(ev PointerEvent) {
