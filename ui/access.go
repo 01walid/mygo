@@ -194,7 +194,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.Label = e.readText(id)
 				}
 			}
-			if n.flags&flagFocusable != 0 && n.flags&flagDisabled == 0 && !e.inert(id) {
+			if (n.flags&flagFocusable != 0 || e.focusesAsRow(id)) && n.flags&flagDisabled == 0 && !e.inert(id) {
 				an.States |= platform.AccessFocusable
 			}
 			if off {
@@ -618,6 +618,20 @@ type accessFocuser interface {
 // id.
 type rowFocuser interface {
 	focusRow(id nodeID) bool
+	// choosesRows reports whether focusing a row chooses it.
+	choosesRows() bool
+}
+
+// focusesAsRow reports whether node id is a row of a list that assistive
+// technology's focus chooses, which takes it as the keys moving to it
+// do, though the list keeps the keyboard's focus.
+func (e *engine) focusesAsRow(id nodeID) bool {
+	px := e.ext[e.n(id).parent]
+	if px == nil {
+		return false
+	}
+	f, ok := px.virt.(rowFocuser)
+	return ok && f.choosesRows()
 }
 
 // accessAction does what assistive technology, or plugins/automation,

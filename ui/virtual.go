@@ -249,6 +249,9 @@ func (v *virtual[T, K]) activeNode() nodeID {
 	return 0
 }
 
+// choosesRows reports whether focusing a row chooses it (focusRow).
+func (v *virtual[T, K]) choosesRows() bool { return v.choose != nil }
+
 // focusRow chooses the row of node id, as assistive technology focusing
 // it does.
 func (v *virtual[T, K]) focusRow(id nodeID) bool {
