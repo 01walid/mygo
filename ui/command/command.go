@@ -164,7 +164,7 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		in.Label(label).Role(ui.RoleComboBox).Focus()
 		// Its options always show, the matches of what is typed, in a
 		// list box.
-		in.AutoComplete(ui.AutoCompleteList)
+		in.AutoComplete(ui.AutoCompleteList).HasPopup(ui.PopupListBox)
 		in.Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpanded })
 	})
 	// The keys the field leaves move the choice.
