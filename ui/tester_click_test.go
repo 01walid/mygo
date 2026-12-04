@@ -302,3 +302,37 @@ func TestNamedClickOnWebViewIgnoringInput(t *testing.T) {
 		})
 	}
 }
+
+// A paragraph showing only an inline link has the link's words too: Click
+// by them clicks the link, not the row around the paragraph, and reports
+// the link covered by an overlay, clicking nothing.
+func TestTesterClicksInlineLinkWithParagraphLabel(t *testing.T) {
+	linkClicks, rowClicks, overlayClicks := 0, 0, 0
+	covered := NewSignal(false)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
+			Row().Style(Style{Width: 300, Height: 80}).OnClick(func() { rowClicks++ }).Children(func() {
+				RichText(func() {
+					Link("Artist", "").OnClick(func() { linkClicks++ })
+				})
+			})
+			Show(covered.Get, func() {
+				Box().Style(abs(0, 0, 300, 100)).OnClick(func() { overlayClicks++ })
+			})
+		})
+	}, 300, 100)
+	if err := tt.Click("Artist"); err != nil {
+		t.Fatal(err)
+	}
+	if linkClicks != 1 || rowClicks != 0 {
+		t.Fatalf("clicked the link %d times and the row %d times", linkClicks, rowClicks)
+	}
+	covered.Set(true)
+	tt.Frame()
+	if err := tt.Click("Artist"); err == nil {
+		t.Fatal("clicked a covered inline link")
+	}
+	if linkClicks != 1 || rowClicks != 0 || overlayClicks != 0 {
+		t.Fatalf("the rejected click sent input: link %d, row %d, overlay %d", linkClicks, rowClicks, overlayClicks)
+	}
+}
