@@ -554,3 +554,75 @@ func TestEngineVideoMutedHolds(t *testing.T) {
 		t.Error("with sound, for less motion, it does not play")
 	}
 }
+
+// recorderDecoder decodes the frames of a view a Recorder makes, which
+// uses the signals' graph as plugins/render's compositions do: a frame
+// for each color, a tenth of a second each.
+type recorderDecoder struct {
+	colors []color.RGBA
+	next   int
+	r      *Recorder
+	color  *Signal[color.RGBA]
+}
+
+func (d *recorderDecoder) Next() (VideoFrame, error) {
+	if d.next == len(d.colors) {
+		return VideoFrame{}, io.EOF
+	}
+	if d.r == nil {
+		d.color = NewSignal(d.colors[0])
+		d.r = NewRecorder(func() {
+			Box().Style(func() Style {
+				return Style{Width: style.Px(4), Height: style.Px(4), Background: style.RGB(d.color.Get().R, d.color.Get().G, d.color.Get().B)}
+			})
+		}, RecorderOptions{Width: 4, Height: 4})
+	}
+	c := d.colors[d.next]
+	d.next++
+	d.r.Frame(time.Duration(d.next)*100*time.Millisecond, func() { d.color.Set(c) })
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for i := range img.Pix {
+		img.Pix[i] = []byte{c.R, c.G, c.B, c.A}[i%4]
+	}
+	return VideoFrame{Image: img, Duration: 100 * time.Millisecond}, nil
+}
+
+func (d *recorderDecoder) Rewind() error {
+	d.next = 0
+	return nil
+}
+
+func (d *recorderDecoder) Close() error {
+	if d.r != nil {
+		d.r.Close()
+	}
+	return nil
+}
+
+// TestVideoOfRecorderInTester plays a video whose frames a Recorder makes
+// in a Tester, with no window's main thread to run the Recorder's work:
+// the decoder decodes only while the player waits for it, and closes as
+// the player does, never using the signals' graph while the test does
+// (go test -race).
+func TestVideoOfRecorderInTester(t *testing.T) {
+	d := &recorderDecoder{colors: []color.RGBA{videoRed, videoGreen, videoBlue}}
+	p, err := NewVideoPlayer(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.dec.graph {
+		t.Fatal("the decoder's frames use the graph, unseen")
+	}
+	tt, _, shows := videoTester(p, NewSignal(true))
+	for _, want := range []color.RGBA{videoGreen, videoBlue} {
+		tt.Advance(100 * time.Millisecond)
+		if got := shows(); got != want {
+			t.Errorf("shows %v, want %v", got, want)
+		}
+	}
+	p.Close()
+	if d.r != nil && !d.r.closed {
+		t.Error("the decoder is not closed as the player is")
+	}
+	tt.Frame()
+}
