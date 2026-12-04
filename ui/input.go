@@ -347,11 +347,68 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	default:
 		// What a feature the view uses handles (platform.go): files and
 		// data dragged over, web views' keys, fingers.
-		if fn := e.events[ev.Kind]; fn != nil {
-			return fn(ev)
+		if fn := e.events[ev.Kind]; fn != nil && fn(ev) {
+			return true
+		}
+		if ev.Kind == platform.SurfaceCommand || ev.Kind == platform.SurfaceCommandEnabled {
+			return e.commandShortcut(ev.Text, ev.Kind == platform.SurfaceCommand)
 		}
 	}
 	return false
+}
+
+// shortcutFor returns the shortcut taking key with mods now, nil for none.
+func (e *engine) shortcutFor(mods Modifiers, key Key) *shortcut {
+	for i := len(e.shortcuts) - 1; i >= 0; i-- {
+		s := e.shortcuts[i]
+		if s.key == key && s.mods == mods && !e.shortcutHeld(s.at) && s.takes() {
+			return s
+		}
+	}
+	return nil
+}
+
+// commandShortcut has an Edit menu's command that the focus does not take
+// go to the shortcut of its key, if any, on a Mac, reporting whether one
+// does (run false asks, for the menu to enable its item): the Edit menu
+// takes Command+C and the others before the window sees the key, so a
+// list's Cmd+C or a window's Cmd+V would otherwise be a disabled item,
+// whose choice does nothing. An editable text input keeps its commands.
+func (e *engine) commandShortcut(name string, run bool) bool {
+	if !platform.MacKeys {
+		return false
+	}
+	mods, key := Cmd, Key(0)
+	switch name {
+	case "copy":
+		key = KeyC
+	case "cut":
+		key = KeyX
+	case "paste":
+		key = KeyV
+	case "selectAll":
+		key = KeyA
+	case "undo":
+		key = KeyZ
+	case "redo":
+		mods, key = Cmd|Shift, KeyZ
+	default:
+		return false
+	}
+	if f := e.focused; f != 0 && e.n(f).flags&flagTextInput != 0 {
+		x := e.ext[f]
+		if x == nil {
+			return false
+		}
+		if ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {
+			return false
+		}
+	}
+	s := e.shortcutFor(mods, key)
+	if s != nil && run {
+		e.handle(s.fn)
+	}
+	return s != nil
 }
 
 // pointerMoved follows the pointer: hover, and a press's moves.
@@ -853,14 +910,11 @@ func (e *engine) key(k KeyEvent) bool {
 		e.activateKey(k) {
 		return true
 	}
-	for i := len(e.shortcuts) - 1; i >= 0; i-- {
-		s := e.shortcuts[i]
-		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
-			e.repeat = k.Repeat
-			e.handle(s.fn)
-			e.repeat = false
-			return true
-		}
+	if s := e.shortcutFor(k.Mods, k.Key); s != nil {
+		e.repeat = k.Repeat
+		e.handle(s.fn)
+		e.repeat = false
+		return true
 	}
 	switch {
 	case k.Key == KeyTab && k.Mods&^Shift == 0:

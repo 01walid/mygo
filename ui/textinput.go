@@ -274,6 +274,10 @@ func (ed *textEdit) setPlaceholder(s string) {
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
 }
 
+// isReadOnly reports whether the text cannot be changed, which leaves the
+// Edit menu's commands it declines to the shortcuts (commandShortcut).
+func (ed *textEdit) isReadOnly() bool { return ed.readOnly }
+
 // setReadOnly binds whether the text can be changed.
 func (ed *textEdit) setReadOnly[V BoolValue](v V) {
 	bindBool(v, func(on bool) {
