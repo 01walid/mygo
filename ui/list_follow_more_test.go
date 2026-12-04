@@ -353,7 +353,9 @@ func TestListFollowGlideHugStreams(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		Column().Style(Style{Height: style.Fill, Padding: style.Pad(14), Gap: 10}).Children(func() {
-			Text("Chat")
+			// As high on every system, whose fonts' lines differ: the rows
+			// still fit after the last line streams in.
+			Text("Chat").Style(Style{Height: style.Px(16)})
 			Box().Children(func() {
 				l = List(ints(3), self, func(i int, r ListRow) {
 					Box().Style(func() Style {
