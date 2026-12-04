@@ -646,6 +646,7 @@ func (w *window) installMenu(m *platform.Menu) {
 		w.owner = 0
 	}
 	w.menuSpec = m
+	defer w.insetsChanged()
 	if m == nil || len(m.Items) == 0 || w.popover {
 		w.installShortcuts(nil)
 		return
@@ -682,6 +683,7 @@ func (w *window) SetAutoHideMenu(v bool) {
 	w.autoHideMenu = v
 	if w.menubar != 0 {
 		gtkWidgetSetVisible(w.menubar, !w.menuHides())
+		w.insetsChanged()
 	}
 }
 

@@ -358,7 +358,7 @@ func (w *window) applyGeometry() {
 	if w.popover {
 		return
 	}
-	minW, minH := w.minW, w.minH
+	minW, minH, _, _ := w.limits()
 	if minW <= 0 {
 		minW = -1
 	}
@@ -371,6 +371,33 @@ func (w *window) applyGeometry() {
 	w.applyX11Hints(true)
 	if w.realized() && (w.maxW > 0 || w.maxH > 0 || w.aspect > 0) {
 		gtkWidgetQueueResize(w.win)
+	}
+}
+
+// limits returns the window's minimum and maximum sizes, 0 where it has
+// none, which a window sized by its content (UseContentSize) has for its
+// content, below its bars, as GTK 3 had for every window.
+func (w *window) limits() (minW, minH, maxW, maxH int32) {
+	minW, minH, maxW, maxH = w.minW, w.minH, w.maxW, w.maxH
+	if w.opts.UseContentSize {
+		in := w.contentInsets()
+		grow := func(v, by int32) int32 {
+			if v > 0 {
+				return v + by
+			}
+			return v
+		}
+		minW, maxW = grow(minW, in.left+in.right), grow(maxW, in.left+in.right)
+		minH, maxH = grow(minH, in.top+in.bottom), grow(maxH, in.top+in.bottom)
+	}
+	return minW, minH, maxW, maxH
+}
+
+// insetsChanged keeps the limits of a window sized by its content as its
+// bars come and go.
+func (w *window) insetsChanged() {
+	if w.opts.UseContentSize && (w.minW > 0 || w.minH > 0 || w.maxW > 0 || w.maxH > 0) {
+		w.applyGeometry()
 	}
 }
 
@@ -596,13 +623,14 @@ func (w *window) constrain(width, height int32) (int32, int32) {
 	if !w.popover && !gtkWindowGetResizable(w.win) {
 		minW, minH = natW, natH
 	}
-	if w.maxW > 0 {
-		width = min(width, w.maxW)
+	leastW, leastH, maxW, maxH := w.limits()
+	if maxW > 0 {
+		width = min(width, maxW)
 	}
-	if w.maxH > 0 {
-		height = min(height, w.maxH)
+	if maxH > 0 {
+		height = min(height, maxH)
 	}
-	return max(width, w.minW, minW), max(height, w.minH, minH)
+	return max(width, leastW, minW), max(height, leastH, minH)
 }
 
 // Bounds returns the bounds of the window manager's frame, which are the
@@ -678,7 +706,8 @@ func (w *window) SetAspectRatio(ratio float64) {
 // fields are bounds_width, bounds_height, width, height, min_width,
 // min_height, then the shadow (is_valid, left, right, top, bottom).
 func (w *window) computeSize(size ptr) {
-	if w.maxW <= 0 && w.maxH <= 0 && w.aspect <= 0 {
+	minW, minH, maxW, maxH := w.limits()
+	if maxW <= 0 && maxH <= 0 && w.aspect <= 0 {
 		return
 	}
 	if w.state&(stateMaximized|stateFullscreen|stateTiled) != 0 {
@@ -691,11 +720,11 @@ func (w *window) computeSize(size ptr) {
 		shadowH = field[int32](size, 36) + field[int32](size, 40)
 	}
 	width, height := sw-shadowW, sh-shadowH
-	if w.maxW > 0 {
-		width = min(width, w.maxW)
+	if maxW > 0 {
+		width = min(width, maxW)
 	}
-	if w.maxH > 0 {
-		height = min(height, w.maxH)
+	if maxH > 0 {
+		height = min(height, maxH)
 	}
 	if w.aspect > 0 {
 		if float64(width)/float64(max(height, 1)) > w.aspect {
@@ -704,7 +733,7 @@ func (w *window) computeSize(size ptr) {
 			height = int32(float64(width)/w.aspect + 0.5)
 		}
 	}
-	width, height = max(width, w.minW, 1), max(height, w.minH, 1)
+	width, height = max(width, minW, 1), max(height, minH, 1)
 	if width+shadowW != sw || height+shadowH != sh {
 		gdkToplevelSizeSetSize(size, width+shadowW, height+shadowH)
 	}
@@ -1008,7 +1037,8 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 	}
 	o := w.opts
 	position := !o.Center && !w.layer
-	xSetSizeHints(id, w.maxW, w.maxH, w.aspect, position)
+	_, _, maxW, maxH := w.limits()
+	xSetSizeHints(id, maxW, maxH, w.aspect, position)
 	if hintsOnly {
 		return
 	}
@@ -1625,6 +1655,7 @@ func initWindowCallbacks() {
 				gtkWindowSetDefaultSize(w.win, w.width, w.height)
 			}
 		}
+		w.insetsChanged() // the title bar GTK just made
 		w.applyX11Hints(false)
 		if w.shapesInput() {
 			w.applyInputShape()
