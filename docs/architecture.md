@@ -384,9 +384,13 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   feature-detected (`gdkMemoryBuilderNew != nil`).
 - Signals are connected with `g_signal_connect_data`, passing the window
   id as user data; `Backend.window(data)` resolves it and ignores closed
-  windows. Signals whose handlers need Go closures (`connectFunc`,
+  windows. A callback must take the arguments the signal's C signature
+  passes in integer registers, or it reads one of them as its user data:
+  `GtkGestureClick`'s `pressed` (an int, then doubles) is `connectInt`'s.
+  Signals whose handlers need Go closures (`connectFunc`,
   `connectInt`, `gtk4.go`) go through one callback per signature and a
-  registry of functions by key, as do the `GAsyncReadyCallback`s of
+  registry of functions by key, which a `GClosureNotify` forgets as GLib
+  drops the handler with its instance, as do the `GAsyncReadyCallback`s of
   GTK 4's asynchronous calls (`pending`, `cbAsyncReady`): purego's
   callbacks are made once, at startup. GTK 4's events are opaque, read
   with `gdk_event_get_*` and the event's accessors; input reaches windows
@@ -488,22 +492,26 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `GSimpleActionGroup` with an action for each item, inserted in the
   window or the popover; an item is enabled as its action is, shows its
   check as its action's state (a boolean, or `"on"` for a radio), hides
-  with it (`hidden-when` `action-missing`), and separators start
-  sections. Changing an item replaces its `GMenuItem`. Accelerators are
+  with it (`hidden-when` `action-missing`), and separators start sections.
+  Changing an item replaces its `GMenuItem`. The owner keeps its items'
+  actions and submenus until it is dropped (`dropOwner`), as its menu bar
+  is built anew, its popup closes or its window does. Accelerators are
   `GtkShortcut`s of a `GtkShortcutController` of the window, in the
   capture phase, but those of items with a role (Edit › Copy's Ctrl+C) in
-  a window of native UI, which are the content's keys first, in the
-  bubble phase. A menu bar that hides shows, and opens its first menu, at
-  Alt alone or F10 (`menuKey`), as GTK's own F10 does only for a bar that
+  a window of native UI, which are the content's keys first, in the bubble
+  phase. A menu bar that hides shows, and opens its first menu, at Alt
+  alone or F10 (`menuKey`), as GTK's own F10 does only for a bar that
   shows. GTK 4 shows an item's icon only in place of its label: the
   backend shows the image of the buttons of items with both (`showIcons`),
   each time GTK builds them.
-- Dialogs (`dialog.go`) are `GtkFileDialog` and `GtkAlertDialog`, and a
-  `GtkMessageDialog` for what `GtkAlertDialog` cannot show (a checkbox, a
-  destructive button). The clipboard (`clipboard.go`) is the display's
-  `GdkClipboard`, and drag and drop `GtkDropTargetAsync` and `GdkDrag`
-  (`surface_drop.go`); both offer data as `MyGoContentProvider`, a
-  `GdkContentProvider` subclass registered through purego whose
+- Dialogs (`dialog.go`) are `GtkFileDialog`s and, for message boxes,
+  `GtkMessageDialog`s, as `GtkAlertDialog` makes, with a checkbox and
+  destructive buttons: GTK destroys a dialog with its parent without a
+  response, which `GtkAlertDialog` then never answers, so that the box
+  also ends at the dialog's `destroy`. The clipboard (`clipboard.go`) is
+  the display's `GdkClipboard`, and drag and drop `GtkDropTargetAsync` and
+  `GdkDrag` (`surface_drop.go`); both offer data as `MyGoContentProvider`,
+  a `GdkContentProvider` subclass registered through purego whose
   `write_mime_type_async` renders a MIME type only when another app reads
   it, and read the data of others as streams (`gdkcontent.go`). The
   provider's release runs as GDK lets go of it (a weak reference); a

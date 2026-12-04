@@ -36,12 +36,12 @@ type nativeItem struct {
 	owner    int
 	id       int
 	windowID int // menu bar or popup's window; 0 for none
-	action   ptr // GSimpleAction, 0 for a separator or a submenu
+	action   ptr // GSimpleAction (owned, till dropOwner), 0 for a separator or a submenu
 	group    ptr // the owner's GSimpleActionGroup
 	name     string
 	section  ptr // the GMenu holding the item
 	pos      int
-	sub      ptr // the item's submenu
+	sub      ptr // the item's submenu, a GMenu (owned, till dropOwner)
 	check    bool
 	radio    bool
 	visible  bool
@@ -377,6 +377,19 @@ func dropOwner(owner int) {
 			delete(menuActions, k)
 		}
 	}
+	// The items' actions and submenus are theirs until now, to show and
+	// hide them: the group and the models hold references of their own
+	// while GTK shows them.
+	for _, n := range ownerItems[owner] {
+		if n.action != 0 {
+			gObjectUnref(n.action)
+			n.action = 0
+		}
+		if n.sub != 0 {
+			gObjectUnref(n.sub)
+			n.sub = 0
+		}
+	}
 	delete(ownerItems, owner)
 	if g := ownerGroups[owner]; g != 0 {
 		delete(ownerGroups, owner)
@@ -671,7 +684,8 @@ func (w *window) installMenu(m *platform.Menu) {
 	// The edit items are as the content can act on them as the bar opens.
 	press := gtkGestureClickNew()
 	gtkEventControllerSetPropagationPhase(press, 1) // GTK_PHASE_CAPTURE
-	connectFunc(press, "pressed", func(ptr) { w.enableEditItems() })
+	// pressed takes the number of presses and the point, in doubles.
+	connectInt(press, "pressed", func(int32) { w.enableEditItems() })
 	gtkWidgetAddController(w.menubar, press)
 	w.installShortcuts(mb.shortcuts)
 	if showMenuIcons != nil {

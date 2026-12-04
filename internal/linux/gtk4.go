@@ -27,16 +27,21 @@ func widgetSurface(widget ptr) ptr {
 	return gtkNativeGetSurface(n)
 }
 
-// handlers are Go functions connected to signals by connectFunc, by key.
-var handlers = &funcs{m: map[ptr]func(instance ptr){}}
+// handlers are Go functions connected to signals by connectFunc and
+// connectInt, by key: they get the instance and, for connectInt, the int.
+// GLib forgets a function as it drops its handler, when the instance is
+// disposed or the handler disconnected (cbFuncNotify), so that a
+// function keeps nothing it captured reachable longer than its instance.
+var handlers = &funcs{m: map[ptr]func(instance, v ptr){}}
 
+// funcs is a registry of Go functions by the key native code calls them by.
 type funcs struct {
 	mu   sync.Mutex
 	next ptr
-	m    map[ptr]func(instance ptr)
+	m    map[ptr]func(instance, v ptr)
 }
 
-func (f *funcs) add(fn func(instance ptr)) ptr {
+func (f *funcs) add(fn func(instance, v ptr)) ptr {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.next++
@@ -44,7 +49,7 @@ func (f *funcs) add(fn func(instance ptr)) ptr {
 	return f.next
 }
 
-func (f *funcs) get(key ptr) func(instance ptr) {
+func (f *funcs) get(key ptr) func(instance, v ptr) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.m[key]
@@ -57,43 +62,47 @@ func (f *funcs) drop(key ptr) {
 	delete(f.m, key)
 }
 
-var cbFunc, cbIntFunc ptr
-
-// intHandlers are Go functions connected to signals by connectInt.
-var intHandlers = &funcs{m: map[ptr]func(instance ptr){}}
+// cbFunc and cbIntFunc call the functions of handlers; cbFuncNotify, the
+// GClosureNotify of their handlers, forgets them.
+var cbFunc, cbIntFunc, cbFuncNotify ptr
 
 // connectInt connects fn to a signal whose handlers take the instance, an
 // int and the user data, as GtkDialog's response, and returns the key
-// that intHandlers.drop forgets it by.
+// that handlers.drop forgets it by. Arguments in floating-point registers
+// after the int are left alone, so it suits GtkGestureClick's pressed
+// (n_press, then x and y as doubles) too, on amd64 and arm64.
 func connectInt(instance ptr, signal string, fn func(int32)) ptr {
-	key := intHandlers.add(func(v ptr) { fn(int32(uint32(v))) })
-	connect(instance, signal, cbIntFunc, key)
+	key := handlers.add(func(_, v ptr) { fn(int32(uint32(v))) })
+	gSignalConnectData(instance, cs(signal), cbIntFunc, key, cbFuncNotify, 0)
 	return key
 }
 
 // connectFunc connects fn to a signal whose handlers take the instance and
 // the user data alone, as destroy and closed, and returns the key that
 // handlers.drop forgets it by. The handler returns FALSE, for signals
-// that return a gboolean.
+// that return a gboolean. A signal whose handlers take more arguments in
+// integer registers (pointers, ints, enums) needs a callback of its own:
+// cbFunc would read the first of them as its user data.
 func connectFunc(instance ptr, signal string, fn func(instance ptr)) ptr {
-	key := handlers.add(fn)
-	connect(instance, signal, cbFunc, key)
+	key := handlers.add(func(instance, _ ptr) { fn(instance) })
+	gSignalConnectData(instance, cs(signal), cbFunc, key, cbFuncNotify, 0)
 	return key
 }
 
 func initGTK4Callbacks() {
 	cbIntFunc = purego.NewCallback(func(instance, v, data ptr) ptr {
-		if fn := intHandlers.get(data); fn != nil {
-			fn(v)
+		if fn := handlers.get(data); fn != nil {
+			fn(instance, v)
 		}
 		return 0
 	})
 	cbFunc = purego.NewCallback(func(instance, data ptr) ptr {
 		if fn := handlers.get(data); fn != nil {
-			fn(instance)
+			fn(instance, 0)
 		}
 		return 0
 	})
+	cbFuncNotify = purego.NewCallback(func(data, closure ptr) { handlers.drop(data) })
 }
 
 // listModel returns the items of a GListModel, each with the reference

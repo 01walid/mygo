@@ -13,11 +13,12 @@ import (
 )
 
 // File dialogs are GtkFileDialogs, which go through the desktop portal's
-// file chooser where there is one; message boxes GtkAlertDialogs, or a
-// GtkMessageDialog for what an alert has not (a title of its own, a
-// checkbox, destructive buttons). GTK 4 shows them asynchronously: each
-// method runs the main loop until the dialog is done (runModal), as GTK 3's
-// gtk_dialog_run did, and Quit dismisses it.
+// file chooser where there is one; message boxes GtkMessageDialogs, as
+// GtkAlertDialog makes, with what an alert has not (a title of its own, a
+// checkbox, destructive buttons), and which end as their parent goes.
+// GTK 4 shows them asynchronously: each method runs the main loop until
+// the dialog is done (runModal), as GTK 3's gtk_dialog_run did, and Quit
+// dismisses it.
 
 var (
 	dialogsOnce                     sync.Once
@@ -47,13 +48,6 @@ var (
 	gFileGetPath                    func(f ptr) ptr
 	gCancellableNew                 func() ptr
 	gCancellableCancel              func(c ptr)
-	gtkAlertDialogNew               func(format, arg *byte) ptr
-	gtkAlertDialogSetDetail         func(d ptr, detail *byte)
-	gtkAlertDialogSetButtons        func(d ptr, labels **byte)
-	gtkAlertDialogSetCancelButton   func(d ptr, i int32)
-	gtkAlertDialogSetDefaultButton  func(d ptr, i int32)
-	gtkAlertDialogChoose            func(d, parent, cancellable, cb, data ptr)
-	gtkAlertDialogChooseFinish      func(d, res ptr, gerr *ptr) int32
 	gtkMessageDialogNew             func(parent ptr, flags, kind, buttons int32, format, arg *byte) ptr
 	gtkMessageDialogSecondaryText   func(d ptr, format, arg *byte)
 	gtkMessageDialogGetMessageArea  func(d ptr) ptr
@@ -93,13 +87,6 @@ func loadDialogs() {
 		mustBind(g, &gFileGetPath, "g_file_get_path")
 		mustBind(g, &gCancellableNew, "g_cancellable_new")
 		mustBind(g, &gCancellableCancel, "g_cancellable_cancel")
-		mustBind(t, &gtkAlertDialogNew, "gtk_alert_dialog_new")
-		mustBind(t, &gtkAlertDialogSetDetail, "gtk_alert_dialog_set_detail")
-		mustBind(t, &gtkAlertDialogSetButtons, "gtk_alert_dialog_set_buttons")
-		mustBind(t, &gtkAlertDialogSetCancelButton, "gtk_alert_dialog_set_cancel_button")
-		mustBind(t, &gtkAlertDialogSetDefaultButton, "gtk_alert_dialog_set_default_button")
-		mustBind(t, &gtkAlertDialogChoose, "gtk_alert_dialog_choose")
-		mustBind(t, &gtkAlertDialogChooseFinish, "gtk_alert_dialog_choose_finish")
 		mustBind(t, &gtkMessageDialogNew, "gtk_message_dialog_new")
 		mustBind(t, &gtkMessageDialogSecondaryText, "gtk_message_dialog_format_secondary_text")
 		mustBind(t, &gtkMessageDialogGetMessageArea, "gtk_message_dialog_get_message_area")
@@ -281,47 +268,18 @@ func (d dialogs) ShowSaveDialog(parent platform.Window, o *platform.SaveDialogOp
 	cb(path, nil)
 }
 
+// ShowMessageBox shows a GtkMessageDialog, as GtkAlertDialog would, but
+// one the backend owns: a dialog of a window is destroyed with it, without
+// a response, which GtkAlertDialog never answers then, leaving its task
+// and the modal loop waiting for good.
 func (d dialogs) ShowMessageBox(parent platform.Window, o *platform.MessageBoxOptions, cb func(platform.MessageBoxResult, error)) {
 	loadDialogs()
-	if o.CheckboxLabel != "" || len(o.DestructiveIDs) > 0 || o.Title != "" && o.Message != "" {
-		cb(d.messageDialog(parent, o), nil)
-		return
-	}
-	message := o.Message
-	if message == "" {
-		message = o.Title
-	}
-	dlg := gtkAlertDialogNew(cs("%s"), cs(message))
-	defer gObjectUnref(dlg)
-	if o.Detail != "" {
-		gtkAlertDialogSetDetail(dlg, cs(o.Detail))
-	}
-	labels := make([]*byte, len(o.Buttons)+1)
-	for i, l := range o.Buttons {
-		labels[i] = cs(strings.ReplaceAll(l, "_", ""))
-	}
-	if len(o.Buttons) > 0 {
-		gtkAlertDialogSetButtons(dlg, &labels[0])
-	}
-	gtkAlertDialogSetCancelButton(dlg, int32(o.CancelID))
-	gtkAlertDialogSetDefaultButton(dlg, int32(o.DefaultID))
-	res := platform.MessageBoxResult{Response: o.CancelID}
-	d.b.awaitDialog(func(cancellable, data ptr) {
-		gtkAlertDialogChoose(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)
-	}, func(r ptr) {
-		var gerr ptr
-		if i := gtkAlertDialogChooseFinish(dlg, r, &gerr); gerr == 0 && i >= 0 {
-			res.Response = int(i)
-		}
-		if gerr != 0 {
-			gErrorFree(gerr)
-		}
-	})
-	cb(res, nil)
+	cb(d.messageDialog(parent, o), nil)
 }
 
 // messageDialog shows a message box as a GtkMessageDialog, which has a
-// title of its own, a checkbox and destructive buttons.
+// title of its own, a checkbox and destructive buttons, and returns once
+// it is answered, dismissed, or destroyed with its parent.
 func (d dialogs) messageDialog(parent platform.Window, o *platform.MessageBoxOptions) platform.MessageBoxResult {
 	kind := int32(4) // GTK_MESSAGE_OTHER
 	switch o.Type {
@@ -342,7 +300,7 @@ func (d dialogs) messageDialog(parent platform.Window, o *platform.MessageBoxOpt
 	if o.Detail != "" {
 		gtkMessageDialogSecondaryText(dlg, cs("%s"), cs(o.Detail))
 	}
-	if o.Title != "" {
+	if o.Title != "" && o.Message != "" {
 		gtkWindowSetTitle(dlg, cs(o.Title))
 	}
 	for i, label := range o.Buttons {
@@ -351,6 +309,9 @@ func (d dialogs) messageDialog(parent platform.Window, o *platform.MessageBoxOpt
 			gtkWidgetAddCSSClass(btn, cs("destructive-action"))
 		}
 	}
+	if len(o.Buttons) == 0 {
+		gtkDialogAddButton(dlg, cs(platform.CurrentTexts().OK), 0)
+	}
 	gtkDialogSetDefaultResponse(dlg, int32(o.DefaultID))
 	var check ptr
 	if o.CheckboxLabel != "" {
@@ -358,19 +319,26 @@ func (d dialogs) messageDialog(parent platform.Window, o *platform.MessageBoxOpt
 		gtkCheckButtonSetActive(check, o.CheckboxChecked)
 		gtkBoxAppend(gtkMessageDialogGetMessageArea(dlg), check)
 	}
-	response, done := int32(-4), false // GTK_RESPONSE_DELETE_EVENT
-	key := connectInt(dlg, "response", func(r int32) { response, done = r, true })
-	defer intHandlers.drop(key)
+	res := platform.MessageBoxResult{Response: o.CancelID, CheckboxChecked: o.CheckboxChecked}
+	done, destroyed := false, false
+	answered := connectInt(dlg, "response", func(r int32) {
+		if r >= 0 {
+			res.Response = int(r)
+		} // else Escape or the window's close button
+		if check != 0 {
+			res.CheckboxChecked = gtkCheckButtonGetActive(check)
+		}
+		done = true
+	})
+	defer handlers.drop(answered)
+	// GTK destroys the dialog with its parent, without a response: it is
+	// dismissed, and its widgets are gone.
+	gone := connectFunc(dlg, "destroy", func(ptr) { done, destroyed = true, true })
+	defer handlers.drop(gone)
 	gtkWindowPresent(dlg)
-	d.b.runModal(func() bool { return done }, func() { response, done = -4, true })
-	res := platform.MessageBoxResult{Response: int(response)}
-	if response < 0 {
-		// Escape or the window's close button.
-		res.Response = o.CancelID
+	d.b.runModal(func() bool { return done }, func() { done = true })
+	if !destroyed {
+		gtkWindowDestroy(dlg)
 	}
-	if check != 0 {
-		res.CheckboxChecked = gtkCheckButtonGetActive(check)
-	}
-	gtkWindowDestroy(dlg)
 	return res
 }

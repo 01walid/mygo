@@ -629,3 +629,30 @@ var (
 		"subwindow-of", "embeds", "embedded-by", "popup-for", "parent-window-of", "description-for",
 		"described-by", "details", "details-for", "error-message", "error-for"}
 )
+
+// TestFocusStates has the hooks record the elements of native UI whose
+// focused state GTK is told changed, which it tells assistive technology
+// of, and returns a function that returns the labels of those focused
+// among them since its last call, and one that stops recording. ok is
+// false before GTK 4.18, which has no such state. All three run on the
+// main thread.
+func TestFocusStates() (focused func() []string, stop func(), ok bool) {
+	update := gtkAccessibleUpdatePlatformState
+	if update == nil {
+		return nil, nil, false
+	}
+	var labels []string
+	gtkAccessibleUpdatePlatformState = func(obj ptr, state int32) {
+		if an := accessObjects[obj]; an != nil && state == platformFocused && an.n.ID == an.tree.focus {
+			labels = append(labels, an.n.Label)
+		}
+		update(obj, state)
+	}
+	return func() []string {
+			l := labels
+			labels = nil
+			return l
+		}, func() {
+			gtkAccessibleUpdatePlatformState = update
+		}, true
+}
