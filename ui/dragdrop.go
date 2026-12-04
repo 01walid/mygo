@@ -129,6 +129,9 @@ type valueDrag struct {
 	// says the system drags it.
 	off    Point
 	native bool
+	// kept says its source went as it was dragged, which keep keeps out
+	// of the tree until the drag ends, for its copy to follow the pointer.
+	kept bool
 }
 
 // shownValue is a value dragged with what shows of it beyond the copy of
@@ -310,9 +313,39 @@ func (d *dragger) over(p Point) {
 	if dr == nil {
 		return
 	}
-	v := d.active.value
-	id, _ := dr.at(p, func(r *dropRecord) bool { return r.takesValue(v) })
-	d.setOver(id, v)
+	id, _ := d.target(dr, p)
+	d.setOver(id, d.active.value)
+}
+
+// target returns the element taking the value dragged at p, and its
+// record: the innermost under p, or else the one its shower keeps.
+func (d *dragger) target(dr *drops, p Point) (nodeID, *dropRecord) {
+	a := d.active
+	takes := func(r *dropRecord) bool { return r.takesValue(a.value) }
+	id, r := dr.at(p, takes)
+	if k, ok := a.shower.(targetKeeper); ok && id == 0 {
+		if t := k.keeps(p); t != 0 {
+			if r = dr.record(t); r != nil && takes(r) {
+				return t, r
+			}
+		}
+	}
+	return id, r
+}
+
+// targetKeeper is a dragShower whose value goes on to the element keeps
+// returns when nothing under p takes it, 0 for none: rows a list reorders
+// keep it as their target above or below it, or over a bar covering its
+// end.
+type targetKeeper interface{ keeps(p Point) nodeID }
+
+// reover finds the element taking the value dragged within the window
+// under the pointer after a frame moved things, as one made under a
+// pointer standing still.
+func (d *dragger) reover() {
+	if a := d.active; a != nil && !a.native {
+		d.over(d.e.pointer)
+	}
 }
 
 // setOver makes id the element the value v is dragged over.
@@ -350,7 +383,7 @@ func (d *dragger) release(p Point, canceled bool) bool {
 	e := d.e
 	var target *dropRecord
 	if dr := e.madeDrops(); dr != nil && !canceled {
-		_, target = dr.at(p, func(r *dropRecord) bool { return r.takesValue(a.value) })
+		_, target = d.target(dr, p)
 	}
 	s := d.source(a.src)
 	d.end(a)
@@ -382,15 +415,41 @@ func (d *dragger) end(a *valueDrag) {
 	}
 	d.setOver(0, a.value)
 	if dr := e.madeDrops(); dr != nil {
+		// The system's drag over the window, which this one is, ends with
+		// it, and so does its scrolling.
+		dr.stopEdge()
 		dr.clearData()
 	}
 	if s := d.source(a.src); s != nil && s.dragging != nil {
 		e.handle(func() { s.dragging(false) })
 	}
+	if a.kept {
+		e.retire(a.src)
+	}
 	if !e.closed {
 		e.wake()
 		e.mark(e.root, dirtyPaint)
 	}
+}
+
+// keep keeps id, the source of the value dragged within the window, which
+// goes as it is dragged, out of the tree until the drag ends, for its copy
+// to follow the pointer: it reports whether it did. The system's drag of
+// data of a source going is given up.
+func (d *dragger) keep(id nodeID) bool {
+	a := d.active
+	if a == nil || a.src != id || a.gen != d.e.n(id).gen {
+		return false
+	}
+	if a.native {
+		// The system's drag of a source gone is given up.
+		d.escape()
+		return false
+	}
+	d.e.detach(id)
+	d.e.gone(id)
+	a.kept = true
+	return true
 }
 
 // escape gives up the drag going on.
