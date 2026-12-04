@@ -547,3 +547,7 @@ func shownOnScreen(*testing.T, *mygo.Window) {}
 // pointerOnContent moves nothing here: tests that open something under
 // the pointer leave it where it is.
 func pointerOnContent(*mygo.Window, float64, float64) {}
+
+// accessCan reports whether assistive technology can do an action: on
+// macOS, all the tests do.
+func accessCan(string) bool { return true }

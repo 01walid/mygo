@@ -219,3 +219,6 @@ func keyboardState() (state string, restore func()) { return "", func() {} }
 // pointerOnContent moves nothing here: tests that open something under
 // the pointer leave it where it is.
 func pointerOnContent(*mygo.Window, float64, float64) {}
+
+// accessCan reports whether assistive technology can do an action.
+func accessCan(string) bool { return false }

@@ -40,7 +40,7 @@ jobs:
       # TestFormatMatrix plays. Mesa's Vulkan drivers bring lavapipe, which
       # draws native UI with Vulkan on runners without a GPU; spirv-tools
       # validates the SPIR-V that package shaderir/spirv writes.
-      LINUX_PACKAGES: libgtk-4-1 libwebkitgtk-6.0-4 libgtk4-layer-shell0 xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      LINUX_PACKAGES: libgtk-4-1 libwebkitgtk-6.0-4 at-spi2-core libgtk4-layer-shell0 xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
     strategy:
       fail-fast: false
       matrix:

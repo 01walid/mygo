@@ -3647,20 +3647,25 @@ func TestContentWindowAccessibility(t *testing.T) {
 			return ok && got.value == n.value
 		})
 	}
-	if !accessPerform(w, "Save", "press", "") {
-		t.Fatal("cannot press the button")
+	// GTK presses and types through the keyboard alone (accessCan).
+	if accessCan("press") {
+		if !accessPerform(w, "Save", "press", "") {
+			t.Fatal("cannot press the button")
+		}
+		eventually(t, "the press", func() bool { return count.Load() == 1 })
+		accessPerform(w, "Agree", "press", "")
+		eventually(t, "the check box checked", func() bool {
+			n, _ := find(roleCheckBox, "Agree")
+			return n.value == "1"
+		})
 	}
-	eventually(t, "the press", func() bool { return count.Load() == 1 })
-	accessPerform(w, "Agree", "press", "")
-	eventually(t, "the check box checked", func() bool {
-		n, _ := find(roleCheckBox, "Agree")
-		return n.value == "1"
-	})
 	if accessPerform(w, "Settings", "press", "") {
 		t.Error("a text could be pressed")
 	}
-	accessPerform(w, "Name", "value", "Grace")
-	eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
+	if accessCan("value") {
+		accessPerform(w, "Name", "value", "Grace")
+		eventually(t, "the text field's new value", func() bool { return onMain(name.Peek) == "Grace" })
+	}
 	accessPerform(w, "Volume", "increment", "")
 	eventually(t, "the slider incremented", func() bool { return onMain(volume.Peek) > 30 })
 	if accessPerform(w, "Settings", "press", "") {
@@ -3690,13 +3695,17 @@ func TestContentWindowIgnoreInput(t *testing.T) {
 		nodes, _ := accessibility(w)
 		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleButton && n.label == "Delete" })
 	})
-	if !accessPerform(w, "Delete", "press", "") {
-		t.Fatal("cannot press the button ignoring input")
+	pressed := int32(0)
+	if accessCan("press") {
+		if !accessPerform(w, "Delete", "press", "") {
+			t.Fatal("cannot press the button ignoring input")
+		}
+		pressed = 1
+		eventually(t, "the press", func() bool { return deletes.Load() == 1 && rowClicks.Load() == 0 })
 	}
-	eventually(t, "the press", func() bool { return deletes.Load() == 1 && rowClicks.Load() == 0 })
 	if click(w, 50, 20) {
 		eventually(t, "the click on the row", func() bool { return rowClicks.Load() == 1 })
-		if d := deletes.Load(); d != 1 {
+		if d := deletes.Load(); d != pressed {
 			t.Errorf("the click went to the button ignoring input: %d deletes", d)
 		}
 	}
@@ -3871,6 +3880,9 @@ func TestContentWindowListAccessibility(t *testing.T) {
 		}
 		return rows > 5 && rows < 100 // those in view, and a few beyond
 	})
+	if !accessCan("press") {
+		return
+	}
 	if !accessPerform(w, "Item 3", "press", "") {
 		t.Fatal("cannot press row 3")
 	}

@@ -13,14 +13,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestAccessListBox reads, as Orca does through ATK, a list box built by
+// TestAccessListBox reads, as Orca does over AT-SPI, a list box built by
 // hand (RoleListBox, RoleOption) and a SelectBase's popup: list boxes of
 // selectable list items, the option chosen or highlighted selected.
 // Focusing an option of the select highlights it without choosing it,
-// and pressing one chooses it (#1172). Options of a list box built only
-// where it shows say which of all they are (posinset, setsize), and
-// options and tabs showing their choice their own way are selected
-// (AccessSelected, #1181).
+// and pressing one chooses it (#1172), where assistive technology can
+// (accessCan). Options of a list box built only where it shows say which
+// of all they are (posinset, setsize), and options and tabs showing their
+// choice their own way are selected (AccessSelected, #1181).
 func TestAccessListBox(t *testing.T) {
 	var frames atomic.Int32
 	size := ui.NewSignal("b")
@@ -64,21 +64,11 @@ func TestAccessListBox(t *testing.T) {
 		t.Skip("accessibility automation not available on this platform")
 	}
 	// find returns the first node labeled label: an option, not its text.
-	find := func(label string) (n linux.TestAccessNode, ok bool) {
-		mygo.RunOnMain(func() {
-			nodes, _ := linux.TestAccessibility(w.NativeHandle())
-			for _, node := range nodes {
-				if node.Label == label && !ok {
-					n, ok = node, true
-				}
-			}
-		})
-		return n, ok
-	}
+	find := func(label string) (linux.TestAccessNode, bool) { return accessFind(w, label) }
 	option := func(label string, selected bool) func() bool {
 		return func() bool {
 			n, ok := find(label)
-			return ok && n.Role == "list item" && n.Selectable && n.Selected == selected
+			return ok && n.Role == "list item" && n.Is("selectable") && n.Is("selected") == selected
 		}
 	}
 	chosen := func() (s string, o int) {
@@ -92,19 +82,22 @@ func TestAccessListBox(t *testing.T) {
 	})
 	eventually(t, "Result 12 of 50 selected", func() bool {
 		n, ok := find("Result 12")
-		return ok && n.Role == "list item" && n.Selectable && n.Selected && n.Attributes["posinset"] == "12" && n.Attributes["setsize"] == "50"
+		return ok && n.Role == "list item" && n.Is("selectable") && n.Is("selected") && n.Attributes["posinset"] == "12" && n.Attributes["setsize"] == "50"
 	})
-	if n, _ := find("Result 11"); n.Selected || n.Attributes["posinset"] != "11" || n.Attributes["setsize"] != "50" {
+	if n, _ := find("Result 11"); n.Is("selected") || n.Attributes["posinset"] != "11" || n.Attributes["setsize"] != "50" {
 		t.Errorf("Result 11: %+v", n)
 	}
-	if n, _ := find("Board"); n.Role != "page tab" || !n.Selected {
+	if n, _ := find("Board"); n.Role != "page tab" || !n.Is("selected") {
 		t.Errorf("the tab chosen: %+v", n)
 	}
-	if n, _ := find("List"); n.Role != "page tab" || n.Selected {
+	if n, _ := find("List"); n.Role != "page tab" || n.Is("selected") {
 		t.Errorf("the tab not chosen: %+v", n)
 	}
 	eventually(t, "Ada selected", option("Ada", true))
 	eventually(t, "Grace not selected", option("Grace", false))
+	if !accessCan("press") {
+		return
+	}
 	if !accessPerform(w, "Grace", "press", "") {
 		t.Fatal("cannot press Grace")
 	}
