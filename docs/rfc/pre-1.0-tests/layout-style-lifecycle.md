@@ -84,10 +84,10 @@ applies.
 - TestFlexItemFitsCacheLine (ui/layout_bench_test.go): not ported: the size of pre-1.0's flexItem; 1.0 lays out with kid, a different struct
 - TestChildWalkFitsCacheLines (ui/layout_bench_test.go): not ported: offsets of pre-1.0 node fields (n.shrink, n.basis, n.pad…) that 1.0's node does not have; its style is interned apart
 - TestNodeFitsCacheLines (ui/layout_bench_test.go): not ported: the size of pre-1.0's node, allocated in chunks; 1.0 keeps nodes in one slice
-- TestSizeNoSmallerThanPadding (ui/layout_css_test.go): regression fixed → TestSizeNoSmallerThanPadding (ui/layout_flex_test.go) in #FLEX: a box whose Width was less than its padding and border was laid out narrower than them
-- TestShrinkByInnerBaseSize (ui/layout_css_test.go): regression fixed → TestShrinkByInnerBaseSize (ui/layout_flex_test.go) in #FLEX: a row's children shrank in proportion to their whole sizes, not to their sizes less their padding
-- TestBaseSizeNoSmallerThanPadding (ui/layout_css_test.go): regression fixed → TestBaseSizeNoSmallerThanPadding (ui/layout_flex_test.go) in #FLEX: a growing child whose Height was less than its padding grew from its Height, not its padding
-- TestBaseSizeBeforeMinimum (ui/layout_css_test.go): regression fixed → TestBaseSizeBeforeMinimum (ui/layout_flex_test.go) in #FLEX: a child's minimum raised the size it grew from, so children of the same Grow came out unequal
+- TestSizeNoSmallerThanPadding (ui/layout_css_test.go): regression fixed → TestSizeNoSmallerThanPadding (ui/layout_flex_test.go) in #2830: a box whose Width was less than its padding and border was laid out narrower than them
+- TestShrinkByInnerBaseSize (ui/layout_css_test.go): regression fixed → TestShrinkByInnerBaseSize (ui/layout_flex_test.go) in #2830: a row's children shrank in proportion to their whole sizes, not to their sizes less their padding
+- TestBaseSizeNoSmallerThanPadding (ui/layout_css_test.go): regression fixed → TestBaseSizeNoSmallerThanPadding (ui/layout_flex_test.go) in #2830: a growing child whose Height was less than its padding grew from its Height, not its padding
+- TestBaseSizeBeforeMinimum (ui/layout_css_test.go): renamed → TestGrowStartsFromNone (ui/layout_shrink_test.go), #2826: what grows starts from none in a parent of a known size, so its minimum no longer raises the size it grows from (the old test passes on it)
 - TestMinimumOverMaximumFreezes (ui/layout_css_test.go): ported → TestMinimumOverMaximumFreezes (ui/layout_css_test.go)
 - TestWrappingColumnStretchesToLine (ui/layout_css_test.go): ported → TestWrappingColumnStretchesToLine (ui/layout_css_test.go)
 - TestContentWidthOfRowByBasis (ui/layout_css_test.go): ported → TestContentWidthOfRowByBasis (ui/layout_css_test.go), the item that cannot shrink; the one sized by Basis alone is not expressible, as 1.0 has no Basis (migration.md: `Width` or `Height` with `Grow`), and a Width caps the content minimum as CSS's width does
@@ -97,10 +97,10 @@ applies.
 - TestGrowInColumnOfContentHeight (ui/layout_grow_test.go): ported → TestGrowInColumnOfContentHeight (ui/layout_css_test.go)
 - TestHoldKeepsLayout (ui/layout_hold_test.go): not ported: compares pre-1.0's layout with and without its hold of measured flex items (noHold); 1.0 has no hold, its cache is checked against layouts made anew by TestLayoutCacheMatches
 - TestHoldKeepsWhatMeasured (ui/layout_hold_test.go): not ported: counters of pre-1.0's hold (holdSaved, holdUsed), which 1.0 does not have
-- TestLeafHeightIsItsPadding (ui/layout_leaf_height_test.go): regression fixed → TestLeafHeightIsItsPadding (ui/layout_flex_test.go) in #FLEX: an empty box whose Width was less than its padding was not widened to it
+- TestLeafHeightIsItsPadding (ui/layout_leaf_height_test.go): regression fixed → TestLeafHeightIsItsPadding (ui/layout_flex_test.go) in #2830: an empty box whose Width was less than its padding was not widened to it
 - TestLeafIsNotMeasured (ui/layout_leaf_height_test.go): not ported: pre-1.0's list of measures per node (nmeasure); 1.0 keeps two measures in the node
 - TestDefiniteRowHeight (ui/layout_row_height_test.go): ported → TestDefiniteRowHeight (ui/layout_css_test.go), the height; pre-1.0's fast path (definiteRowHeight) has no 1.0 counterpart
-- TestDefiniteRowHeightFallsBack (ui/layout_row_height_test.go): ported → TestDefiniteRowHeightFallsBack (ui/layout_css_test.go), the automatic and baseline cases; its percentage case, a regression, fixed → TestPercentHeightInRowOfContentHeight (ui/layout_flex_test.go) in #FLEX: a percentage height in a row of no set height took a share of the room, not its content's height
+- TestDefiniteRowHeightFallsBack (ui/layout_row_height_test.go): ported → TestDefiniteRowHeightFallsBack (ui/layout_css_test.go), the automatic and baseline cases; its percentage case, a regression, fixed → TestPercentHeightInRowOfContentHeight (ui/layout_flex_test.go) in #2830: a percentage height in a row of no set height took a share of the room, not its content's height
 - TestItemsSurviveTheScratchGrowing (ui/layout_scratch_test.go): ported → TestItemsSurviveTheScratchGrowing (ui/layout_css_test.go)
 - TestSpecialTellsWhatLaysOut (ui/layout_special_test.go): not ported: pre-1.0's node.special flag, which 1.0 does not have (widgets lay out through contentMeasurer and contentFitter)
 - TestSpecialChangesNothing (ui/layout_special_test.go): not ported: the same flag
@@ -128,7 +128,7 @@ applies.
 - TestScrollbarInsets (ui/style_test.go): ported → TestScrollbarInsets (ui/cursor_scroll_test.go)
 - TestTextOptions (ui/style_test.go): ported → TestTextOptions (ui/flex_options_test.go)
 - TestThemeUnits (ui/style_test.go): renamed → TestThemeSpaceAndRem (ui/theme_helpers_test.go)
-- TestSpacingScalesWidgets (ui/theme_test.go): dropped: porting.md: `Theme.Spacing` does not scale the built-in widgets, whose metrics are their own
+- TestSpacingScalesWidgets (ui/theme_test.go): regression fixed → TestSpacingScalesWidgets (ui/spacing_test.go): the theme's Spacing no longer scaled the built-in widgets' paddings, gaps and sizes (porting.md listed it as left)
 - TestParseHex (ui/theme_test.go): ported → TestParseHex (style/hex_test.go)
 - TestInverseColors (ui/theme_test.go): renamed → TestThemeInverse (ui/theme_helpers_test.go)
 - TestInverseFillsTooltipsAndToasts (ui/theme_test.go): ported → TestInverseFillsTooltipsAndToasts (ui/theme_ports_test.go)
