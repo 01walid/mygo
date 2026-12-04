@@ -259,7 +259,8 @@ type AlertButton struct {
 // Destructive being the default, in the accent color, with the focus,
 // which Enter clicks. A click on a button runs its OnClick and closes the
 // alert; Escape closes it choosing no button. A press outside it does
-// nothing.
+// nothing. It keeps inside a narrow window, its buttons wrapping onto
+// more lines and a label too long for it cut short.
 //
 //	ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
 //		ui.AlertButton{Label: "Cancel"},
@@ -273,13 +274,19 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 		}
 	}
 	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, true, func(back, panel Element) {
-		panel.Role(RoleAlertDialog).Label(title).Style(Style{MaxWidth: 420})
+		size := c.Size()
+		panel.Role(RoleAlertDialog).Label(title).Style(func() Style {
+			// Within the room the window leaves inside the backdrop's
+			// padding, its least width too.
+			room := max(size.Get().Width-48, 0)
+			return Style{MinWidth: style.Px(min(280, room)), MaxWidth: style.Px(min(420, room))}
+		})
 		c.e.x(panel.id).desc = message
 		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.Theme().FontSize + 2})
 		if message != "" {
 			Text(message).Style(Style{TextColor: style.Palette.TextMuted})
 		}
-		Row().Style(Style{Gap: 8, Justify: style.End, Padding: style.Pad(8, 0, 0, 0)}).Children(func() {
+		Row().Style(Style{Gap: 8, Wrap: true, Justify: style.End, Padding: style.Pad(8, 0, 0, 0)}).Children(func() {
 			for i, b := range buttons {
 				var el Element
 				if i == def {
@@ -287,6 +294,7 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 				} else {
 					el = Button(b.Label)
 				}
+				el.Style(Style{MaxWidth: style.Fill})
 				if b.Destructive {
 					el.Style(Style{TextColor: style.Palette.Danger})
 				}
