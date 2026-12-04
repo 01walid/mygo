@@ -1501,19 +1501,23 @@ func (t *track) pin(width, height bool, w, h float32) {
 }
 
 // unposeAt maps p into the box r of id, the way the pose of id moved what
-// it paints, for a point already mapped under its ancestors' poses.
-func (e *engine) unposeAt(id nodeID, r Rect, p Point) Point {
+// it paints, for a point already mapped under its ancestors' poses, and
+// reports whether the pose shows anything p could be on: one without an
+// inverse, as one past the viewer, shows nothing.
+func (e *engine) unposeAt(id nodeID, r Rect, p Point) (Point, bool) {
 	if e.n(id).flags&(flagMoving|flagPosed) == 0 {
-		return p
+		return p, true
 	}
 	m, ok := e.matrixOf(id, r)
 	if !ok {
-		return p
+		return p, true
 	}
-	if inv, ok := m.Inverse(); ok {
-		p.X, p.Y = inv.Point(p.X, p.Y)
+	inv, ok := m.Inverse()
+	if !ok {
+		return p, false
 	}
-	return p
+	p.X, p.Y = inv.Point(p.X, p.Y)
+	return p, true
 }
 
 // DisableAnimations has the changes made until the next frame go to
