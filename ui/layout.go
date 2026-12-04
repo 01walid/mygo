@@ -601,6 +601,16 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 				ch = max(ph-top-bottom-mt-mb, 0)
 			}
 		}
+		if m := &cs.Margin; m.IsSet() {
+			// Automatic margins take the room left between the insets
+			// on both sides, as CSS's: both center it.
+			if hasL && hasR {
+				ml += autoShare(m.Left, m.Right, pw-left-right-cw-ml-mr)
+			}
+			if hasT && hasB {
+				mt += autoShare(m.Top, m.Bottom, ph-top-bottom-ch-mt-mb)
+			}
+		}
 		x, y := left+ml, top+mt
 		if !hasL && (hasR || rtl) {
 			x = pw - right - cw - mr
@@ -1236,6 +1246,20 @@ func (k *kid) margins(cs *Style, row, flipMain, flipCross bool) {
 		return v
 	}
 	k.ms, k.me, k.cs, k.ce = side(ms, autoMS), side(me, autoME), side(xs, autoCS), side(xe, autoCE)
+}
+
+// autoShare returns how much of free, the room left beside an element
+// placed between insets on both its sides, its start margin a takes, the
+// other side's being b: all of it when only a is automatic, half when
+// both are, none when a is not or no room is left.
+func autoShare(a, b, free float32) float32 {
+	if free <= 0 || !style.IsAutoMargin(a) {
+		return 0
+	}
+	if style.IsAutoMargin(b) {
+		return free / 2
+	}
+	return free
 }
 
 // noAuto returns a side of a margin, 0 for an automatic one.

@@ -173,7 +173,9 @@ ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Cente
 ```
 
 `Start` and `End` place it from the left and the right, swapped right to
-left, over `Left` and `Right`.
+left, over `Left` and `Right`. Placed from both sides, automatic margins
+(`s.AutoMargin`) take the room left between them: on both sides they
+center it, as CSS's.
 
 On an element in the flow, `Top` and the others move it from where the
 layout put it, without moving its siblings, as CSS's relative positioning
