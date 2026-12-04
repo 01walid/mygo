@@ -91,6 +91,14 @@ func (ed *textEdit) place(w, h, cw float32) {
 			ed.setScroll(cy)
 			ed.layVisible(h)
 		case cy+ch > ed.scrollY+h:
+			// The paragraphs above the caret's that will show are laid
+			// out first, so that their heights, not those estimated, put
+			// it at the bottom of the view.
+			for k, sum := ed.paraOf(ed.caret), float32(0); k >= 0 && sum < h; k-- {
+				ed.layoutOf(k)
+				sum += ed.paras[k].h
+			}
+			_, cy, ch = ed.caretXY(ed.caret)
 			ed.setScroll(cy + ch - h)
 			ed.layVisible(h)
 		}

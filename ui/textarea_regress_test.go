@@ -125,3 +125,28 @@ func TestTextAreaLineEndsAtWrap(t *testing.T) {
 		t.Errorf("Home from a click at the end of the first line went to %d, want %d", ed.caret, first.Start)
 	}
 }
+
+// TestTextAreaRevealsWrapped checks that the caret comes into view when
+// the paragraphs above it are taller than estimated, as long ones
+// wrapping after short ones.
+func TestTextAreaRevealsWrapped(t *testing.T) {
+	s := strings.Repeat("short\n", 2000) + strings.Repeat(strings.Repeat("word ", 80)+"\n", 300) + "end"
+	tt := NewTester(func() {
+		TextArea(NewSignal(s)).Label("area").Style(Style{Grow: 1}).AutoFocus()
+	}, 400, 300)
+	ed := editOf(t, tt, "area")
+	r := box(t, tt, "area")
+	check := func(what string) {
+		t.Helper()
+		x, y, h := ed.caretXY(ed.caret)
+		if top := y - ed.scrollY; top < 0 || top+h > r.H || x < 0 {
+			t.Errorf("%s: the caret at %v, the view from %v, %v high", what, y, ed.scrollY, r.H)
+		}
+	}
+	tt.Key(Ctrl, KeyEnd)
+	check("Ctrl+End")
+	tt.Key(Ctrl, KeyHome)
+	check("Ctrl+Home")
+	tt.Key(Ctrl, KeyEnd)
+	check("Ctrl+End again")
+}
