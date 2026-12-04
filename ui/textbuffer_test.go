@@ -234,18 +234,17 @@ func TestBufferInputBidiReplacementAndExternalChange(t *testing.T) {
 	b := NewTextBuffer("abc אבג def")
 	tt := bufferTester(t, b, true)
 	ed := editOf(t, tt, "field")
-	ed.SetTextSelection(TextInputRange{Start: 5, End: 5})
+	ed.SetTextSelection(TextInputRange{Start: 6, End: 6})
 	tt.Frame()
 	for range 3 {
 		tt.Key(Shift, KeyRight)
 	}
 	tt.Key(Cmd, KeyC)
-	copied := tt.Clipboard()
-	if copied == "" || !strings.Contains(b.String(), copied) {
+	if copied := tt.Clipboard(); copied != "אב " {
 		t.Fatalf("copied %q", copied)
 	}
 	tt.Type("X")
-	if b.String() != strings.Replace("abc אבג def", copied, "X", 1) {
+	if b.String() != "abc Xגdef" {
 		t.Fatal("bidi replacement", b.String())
 	}
 	b.Replace(0, b.Len(), "external😀")
