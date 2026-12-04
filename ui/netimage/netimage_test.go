@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -366,8 +367,17 @@ func fileThere(p string) bool {
 // A view shows the placeholder, and the picture once it comes, on its own.
 func TestImageInView(t *testing.T) {
 	data := picture(t, 8, 8)
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) }))
+	// The picture is sent once the placeholder was seen: a server that
+	// answered at once could make the picture come before the first look.
+	seen := make(chan struct{})
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-seen
+		w.Write(data)
+	}))
 	defer s.Close()
+	var once sync.Once
+	release := func() { once.Do(func() { close(seen) }) }
+	defer release() // before the server closes, which waits for the reply
 	dir := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", dir)
 	t.Setenv("HOME", dir)
@@ -381,6 +391,7 @@ func TestImageInView(t *testing.T) {
 	if px := tt.Image().RGBAAt(20, 20); px.R != 0xd9 {
 		t.Errorf("the placeholder shows %v", px)
 	}
+	release()
 	wait.Until(t, "the picture to come", func() bool {
 		tt.Frame()
 		return src.Peek() != nil
