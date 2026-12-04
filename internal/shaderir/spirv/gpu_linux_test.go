@@ -286,3 +286,70 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		}
 	}
 }
+
+// TestGPUDemoteDerivatives checks the derivatives that pixels take after
+// their neighbours of the quad discarded (Options.Demote): the demoted
+// invocations go on as helpers, whose values the derivatives read. The
+// pixels of a checkerboard discard, before the loop that computes the
+// values or in it, so each pixel left has a helper beside it and one
+// above or below.
+func TestGPUDemoteDerivatives(t *testing.T) {
+	d := gpuDevice(t)
+	if !d.Demote() {
+		t.Skip("the device demotes no invocations")
+	}
+	for _, c := range []struct{ name, src string }{
+		{"before", `package main
+
+var N int
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	if (int(dst.x)+int(dst.y))%2 == 1 {
+		discard()
+	}
+	p := vec2(0)
+	for i := 0; i < N; i++ {
+		p += pos / float(N)
+	}
+	return vec4(dfdx(p.x*p.x), dfdy(p.y*p.y), fwidth(dot(p, p)), 1)
+}
+`},
+		{"in a loop", `package main
+
+var N int
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	p := vec2(0)
+	for i := 0; i < N; i++ {
+		if i == 1 && (int(dst.x)+int(dst.y))%2 == 1 {
+			discard()
+		}
+		p += pos / float(N)
+	}
+	return vec4(dfdx(p.x*p.x), dfdy(p.y*p.y), fwidth(dot(p, p)), 1)
+}
+`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			gpu, _ := draw(t, d, construct{src: c.src, demote: true, uniforms: map[string][]uint32{"N": is(2)}})
+			for y := range gpuH {
+				for x := range gpuW {
+					if (x+y)%2 == 1 {
+						continue
+					}
+					// At the scale of 1, the derivatives of x² and y² are
+					// 2x+1 and 2y+1 at the quad's left column and top row,
+					// coarse or fine.
+					l, top := float64(x&^1)+0.5-rectX, float64(y&^1)+0.5-rectY
+					want := [4]float64{2*l + 1, 2*top + 1, 2*l + 2*top + 2, 1}
+					i := 4 * (y*gpuW + x)
+					for k := range want {
+						if math.Abs(float64(gpu[i+k])-want[k]) > 1e-2 {
+							t.Fatalf("pixel (%d, %d): %v, want %v", x, y, gpu[i:i+4], want)
+						}
+					}
+				}
+			}
+		})
+	}
+}

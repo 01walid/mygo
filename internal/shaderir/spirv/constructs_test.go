@@ -336,6 +336,28 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `},
 	{name: "structs", prog: structProgram, uniforms: map[string][]uint32{"U0": fs(0.5), "U1": fs(2), "U2": fs(1)}},
+	// Untyped shifts, integers in contexts of floats and bools.
+	{name: "shifts", src: `package main
+
+var S int
+var B uint
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	s := S + int(pos.x/8)%12 + int(pos.y/16)*7
+	a := float(1<<s + 1)
+	b := 0.0
+	if 1<<s > 4 {
+		b = 0.5
+	}
+	if 1<<s == 64 || 256>>s != 0 && 1<<s >= 1<<S {
+		b += 0.25
+	}
+	c := float(-(1 << s)) + float(1<<s-1<<S)/2
+	u := B + 1<<s
+	k := float(u%1000) + float(512>>s|1<<(s%3))
+	return vec4(a/4096, b, c/8192, k/1500)
+}
+`, uniforms: map[string][]uint32{"S": is(1), "B": {0xfffffff0}}},
 	{name: "glyph", p4z: 1, src: `package main
 
 func Fragment(dst vec4, pos vec2) vec4 {

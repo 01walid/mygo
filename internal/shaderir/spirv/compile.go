@@ -240,11 +240,12 @@ func (fn *fnc) stmt(st *shaderir.Stmt) {
 	case shaderir.Discard:
 		switch {
 		case c.demote:
-			// The invocation goes on as a helper, for its quad's
-			// derivatives, but out of the function: it writes nothing.
+			// The invocation goes on as a helper, through the rest of the
+			// function, computing the values its quad's derivatives read
+			// after: returning would leave them undefined. What it
+			// returns, and the entry point writes, is ignored.
 			c.demoted = true
 			fn.emit(opDemoteToHelper)
-			fn.returnZero()
 		case c.m.version >= 0x00010600:
 			fn.emit(opTerminateInvoc)
 		default:

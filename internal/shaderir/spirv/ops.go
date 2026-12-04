@@ -65,7 +65,12 @@ func (fn *fnc) binary(e *shaderir.Expr, want shaderir.BasicType) value {
 		}
 		return value{fn.val(op, c.boolType(), a.id, b.id), boolT}
 	case shaderir.LeftShift, shaderir.RightShift:
+		// A shift's operand is an integer whatever the context: an untyped
+		// one, as in float(1<<s) or 1<<s > 4, is an int.
 		kind := fn.operandKind(want, l)
+		if flexible(l) {
+			kind = integerKind(kind)
+		}
 		a := fn.exprAs(l, kind)
 		b := fn.expr(r, shaderir.None)
 		if !a.t.IsInteger() || !b.t.IsInteger() {
@@ -91,6 +96,12 @@ func (fn *fnc) binary(e *shaderir.Expr, want shaderir.BasicType) value {
 			}
 		}
 		return value{fn.val(op, c.typeID(a.t), a.id, cnt), a.t}
+	}
+	// A comparison's operands take nothing of its context, a bool.
+	switch e.Op {
+	case shaderir.LessThanOp, shaderir.LessThanEqualOp, shaderir.GreaterThanOp, shaderir.GreaterThanEqualOp,
+		shaderir.EqualOp, shaderir.VectorEqualOp, shaderir.NotEqualOp, shaderir.VectorNotEqualOp:
+		want = shaderir.None
 	}
 	kind := fn.operandKind(want, l, r)
 	a, b := fn.exprAs(l, kind), fn.exprAs(r, kind)
