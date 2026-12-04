@@ -78,13 +78,19 @@ func (l *ListElement[T, K]) dragPointer(i int, ev PointerEvent) {
 				return
 			}
 			d.on = true
+			if l.held {
+				// The press on a row chosen waited for the release: the
+				// drag goes from it, alone.
+				l.held = false
+				l.ch.choose(d.from)
+			}
 			if !d.extend {
 				// The press chose the row, or toggled it with Cmd: the
 				// drag goes from it, chosen.
 				if d.add && !l.ch.set.PeekHas(l.ch.key(d.from)) {
 					l.ch.set.Add(l.ch.key(d.from))
 				}
-				l.ch.pivot, l.ch.span = d.from, 0
+				l.ch.setPivot(d.from)
 			}
 		}
 		d.at = ev.Window
@@ -107,12 +113,15 @@ func (l *ListElement[T, K]) endDrag() {
 // dragTo chooses the rows from the pivot to the one at the window's y, in
 // place of those the drag chose before.
 func (l *ListElement[T, K]) dragTo(y float32) {
+	// Where the rows are laid out, under the poses of the list and those
+	// around it.
+	y = l.c.e.unpose(l.id, Point{l.drag.at.X, y}).Y
 	to := l.rowAt(y)
 	if to < 0 || l.v.header != nil && l.v.header(to) {
 		return
 	}
 	ch := l.ch
-	n, s, p := ch.count(), ch.set, ch.pivot
+	n, s, p := ch.count(), ch.set, ch.pivotAt()
 	if p < 0 || p >= n {
 		return
 	}
@@ -173,8 +182,16 @@ func (l *ListElement[T, K]) dragScroll() {
 	if !d.on || d.cancel != nil {
 		return
 	}
+	// The edges are those its scroll bars keep clear of (ScrollbarInsets),
+	// as a bar floating over its end.
+	e := l.c.e
 	b := l.Bounds()
-	dy := dragScrollSpeed(d.at.Y-b.Y, b.H)
+	top, h := b.Y, b.H
+	if x := e.ext[l.id]; x != nil && x.bars != nil {
+		in := x.bars.inset.Physical(e.rtlAt(l.id))
+		top, h = top+in.Top, h-in.Top-in.Bottom
+	}
+	dy := dragScrollSpeed(d.at.Y-top, h)
 	moved := dy != 0 && l.v.scrollBy(float64(dy))
 	if a := l.across; a != nil && l.v.side != nil {
 		// Choosing cells, near the sides of the columns that scroll
@@ -188,7 +205,7 @@ func (l *ListElement[T, K]) dragScroll() {
 		return
 	}
 	l.v.noteUser()
-	d.cancel = l.c.e.schedule(16*time.Millisecond, func() {
+	d.cancel = e.schedule(16*time.Millisecond, func() {
 		d.cancel = nil
 		if !l.Valid() || !d.on {
 			return

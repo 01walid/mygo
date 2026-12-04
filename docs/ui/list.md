@@ -74,6 +74,8 @@ A list is one stop of Tab.
   the arrows extends the selection, and Cmd+A chooses all. On Linux and
   Windows, Ctrl with the arrows moves without choosing and Ctrl+Space toggles
   the row there. With `Select` set too, `sel` holds the anchor/lead key.
+  `list.ExtendTo(i)` chooses the rows from the one Shift extends from to
+  row `i`, as a Shift-click on it does, for keys of the app's own.
 - `OnActivate(fn)` runs `fn(item)` on a double click or when Enter is pressed
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
@@ -149,6 +151,10 @@ start one. Where the desktop asks for less motion the end shows at once.
   frame; a binding reading it follows it.
 - `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
   follows again.
+- `list.HoldPlace()` keeps the list where it is in its next layout rather
+  than following the end, as a fold opening in the last message does, for
+  the line clicked to stay under the pointer; it follows again once it
+  shows the end.
 
 ```go
 var list *ui.ListElement[Message, int]
@@ -250,6 +256,11 @@ colors the text of the rows chosen on the accent.
 ui.List(files, File.Key, fileRow).Select(chosen).
 	SelectionColor(s.Palette.SurfacePressed)
 ```
+
+Without the focus, chosen rows show in gray, so that of two lists the one
+the keys move stands out. `KeepAccent()` keeps them in the accent, for a
+list whose keys another control takes, as the results under a launcher's
+search field.
 
 ## Dragging rows out
 

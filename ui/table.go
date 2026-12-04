@@ -122,6 +122,13 @@ type TableElement[T any, K comparable] struct {
 	// look how it shows.
 	cells *Signal[ColumnRange]
 	look  CellsStyle
+	// inCell is the element holding the focus inside the rows, as an
+	// editor in a cell, for the cells to show as they hold it
+	// (CellSelect); 0 for none.
+	inCell *Signal[nodeID]
+	// outline leaves Left and Right to an OutlineTable's rows, which they
+	// expand and collapse.
+	outline bool
 }
 
 // Table returns a table of items under a header of columns, a row for
@@ -488,6 +495,25 @@ func (tb *TableElement[T, K]) Sort(order *Signal[SortOrder]) *TableElement[T, K]
 // items as it says. With Sort too, Sort holds the first.
 func (tb *TableElement[T, K]) SortBy(by *Signal[[]SortOrder]) *TableElement[T, K] {
 	tb.by.Set(by)
+	// Sort holds the first, as the app sets the columns too.
+	type first struct {
+		order SortOrder
+		to    *Signal[SortOrder]
+	}
+	Watch(func() first {
+		var f first
+		if b := tb.by.Get(); b != nil {
+			if v := b.Get(); len(v) > 0 {
+				f.order = v[0]
+			}
+		}
+		f.to = tb.sort.Get()
+		return f
+	}, func(f, _ first) {
+		if f.to != nil && f.to.Peek() != f.order {
+			f.to.Set(f.order)
+		}
+	})
 	return tb
 }
 
@@ -550,6 +576,8 @@ func (tb *TableElement[T, K]) Select(sel *Signal[K]) *TableElement[T, K] {
 // does.
 func (tb *TableElement[T, K]) SelectMany(set *Set[K]) *TableElement[T, K] {
 	tb.Rows.SelectMany(set)
+	// Assistive technology reads the table as choosing several rows.
+	tb.c.e.x(tb.id).states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return tb
 }
 

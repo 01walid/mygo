@@ -152,6 +152,13 @@ type engine struct {
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button).
 	pressButton int
+	// menuGone says a menuPress found its row's item gone since the row
+	// was placed, for the menu not to open (contextMenu).
+	menuGone bool
+	// rowMenu returns, for the menu key, the element with the context menu
+	// of the row chosen in the focused collection, and where the menu
+	// opens: set by the first List made.
+	rowMenu func(e *engine, focused nodeID) (nodeID, Point)
 	// inertRoots are elements in sight that take neither the pointer nor the
 	// keyboard, as a Router's page going away.
 	inertRoots []nodeID
@@ -706,6 +713,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	if d, ok := e.gesture.(*dragger); ok {
+		d.reover()
+	}
 	e.tellAccess()
 	e.updateTextInput()
 	if inspectorBuilt && e.insp != nil {
