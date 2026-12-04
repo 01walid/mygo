@@ -88,3 +88,22 @@ func TestSVGWithDark(t *testing.T) {
 		t.Errorf("WithDark's size %v×%v", w, h)
 	}
 }
+
+// An SVG given anew with WithDark on each change of what an Image
+// follows draws once in each scheme: the copies share their pictures.
+func TestSVGWithDarkDrawsOnce(t *testing.T) {
+	s := MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+<style>:root { --bg: #ffffff } @media (prefers-color-scheme: dark) { :root { --bg: #0d1117 } } rect { fill: var(--bg) }</style>
+<rect width="20" height="20"/></svg>`))
+	n := NewSignal(0)
+	tt := NewTester(func() {
+		Image(func() ImageSource { return s.WithDark(n.Get()%2 == 1) })
+	}, 200, 100)
+	for i := 1; i < 20; i++ {
+		n.Set(i)
+		tt.Frame()
+	}
+	if got := len(tt.e.pictures); got != 2 {
+		t.Errorf("%d pictures drawn, want one in each scheme", got)
+	}
+}

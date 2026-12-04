@@ -697,7 +697,7 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 			return
 		}
-		img := p.e.picture(pictureKey{s: s, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox})
+		img := p.e.picture(s, pictureKey{doc: s.doc, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox})
 		p.image(img, box, dst, float32(w), float32(h), false)
 	}
 }
@@ -721,15 +721,16 @@ func (p *Painter) image(img *scene.Image, box, dst Rect, iw, ih float32, pixelat
 	p.add(op)
 }
 
-// pictureKey identifies the picture of an SVG drawn w×h pixels.
+// pictureKey identifies the picture of an SVG drawn w×h pixels: of its
+// document, which the copies WithDark makes share, in a scheme.
 type pictureKey struct {
-	s             *SVG
+	doc           *svg.Doc
 	w, h          int
 	dark, stretch bool
 }
 
-// picture returns the picture of an SVG at a size, drawing it once.
-func (e *engine) picture(k pictureKey) *scene.Image {
+// picture returns the picture of SVG s at a size, drawing it once.
+func (e *engine) picture(s *SVG, k pictureKey) *scene.Image {
 	if e.pictures == nil {
 		e.pictures = map[pictureKey]*scene.Image{}
 	}
@@ -737,9 +738,9 @@ func (e *engine) picture(k pictureKey) *scene.Image {
 		return img
 	}
 	img := scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))
-	o := k.s.options(color.NRGBA{A: 255}, k.dark, e.text)
+	o := s.options(color.NRGBA{A: 255}, k.dark, e.text)
 	o.Stretch = k.stretch
-	k.s.doc.Draw(&image.RGBA{Pix: img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
+	k.doc.Draw(&image.RGBA{Pix: img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
 	img.Changed()
 	e.pictures[k] = img
 	return img
