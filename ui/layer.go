@@ -491,7 +491,7 @@ func (e *engine) deepHit(p Point) nodeID {
 		if l.flags&layerNoInput != 0 {
 			continue
 		}
-		h := e.hitAny(l.root, p, 0, 0)
+		h := e.hitAny(l.root, p, 0, 0, false)
 		if h != 0 && (h != l.root || l.flags&layerFill == 0) {
 			return h
 		}
@@ -499,7 +499,7 @@ func (e *engine) deepHit(p Point) nodeID {
 			return h
 		}
 	}
-	return e.hitAny(e.root, p, 0, 0)
+	return e.hitAny(e.root, p, 0, 0, false)
 }
 
 // pressOutside dismisses the layers a press at p is outside of, from the

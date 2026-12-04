@@ -468,12 +468,12 @@ func (in *inspector) pickAt(p Point) nodeID {
 		if in.ours(l) || l.flags&layerNoInput != 0 || l.ghost {
 			continue
 		}
-		h := e.hitAny(l.root, p, 0, 0)
+		h := e.hitAny(l.root, p, 0, 0, true)
 		if h != 0 && (h != l.root || l.flags&layerFill == 0) || l.flags&layerModal != 0 {
 			return h
 		}
 	}
-	return e.hitAny(e.root, p, 0, 0)
+	return e.hitAny(e.root, p, 0, 0, true)
 }
 
 // hover outlines id over the content, 0 for none.

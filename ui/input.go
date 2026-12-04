@@ -1062,10 +1062,12 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) bool {
 	return false
 }
 
-// hitAny returns the innermost node at p, whatever it takes.
-func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
+// hitAny returns the innermost node at p that shows there, whatever it
+// takes; inert, those of inert elements too (inertRoots), as the
+// inspector picks them.
+func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || !inert && len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
 		return 0
 	}
 	if x := e.ext[id]; x != nil && x.ignore {
@@ -1080,10 +1082,17 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 			dx, dy := e.stickyShift(id)
 			x, y = x+dx, y+dy
 		}
-		if e.style(id).Invisible {
+		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		st := e.style(id)
+		if st.Invisible {
 			return 0
 		}
-		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		if st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
+			return 0 // what the clip hides shows what is under it
+		}
+		if cr, ok := e.visiblePart(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
+			return 0
+		}
 	}
 	in := group || (Rect{x, y, n.w, n.h}).Contains(p)
 	if !in {
@@ -1104,7 +1113,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 	if e.zUsed && !group && e.zOrdered(id) {
 		base := e.zKids(id)
 		for i := len(e.zBuf) - 1; i >= base; i-- {
-			if h := e.hitAny(e.zBuf[i], p, cx, cy); h != 0 {
+			if h := e.hitAny(e.zBuf[i], p, cx, cy, inert); h != 0 {
 				e.zBuf = e.zBuf[:base]
 				return h
 			}
@@ -1112,7 +1121,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32) nodeID {
 		e.zBuf = e.zBuf[:base]
 	} else {
 		for c := n.last; c != 0; c = e.n(c).prev {
-			if h := e.hitAny(c, p, cx, cy); h != 0 {
+			if h := e.hitAny(c, p, cx, cy, inert); h != 0 {
 				return h
 			}
 		}
