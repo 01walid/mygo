@@ -362,7 +362,8 @@ func (p *Painter) decoLines(l *text.Layout, x, y float32, tn *textNode, k int, d
 				case dc == text.Underline && d.dotted:
 					p.dots(st.X0, st.X1, st.Bottom, st.Bottom-st.Top, c)
 				default:
-					p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: st.X0, Y: st.Top, W: st.X1 - st.X0, H: st.Bottom - st.Top}, Color: sceneColor(c)})
+					p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: st.X0, Y: st.Top, W: st.X1 - st.X0, H: st.Bottom - st.Top}, Color: sceneColor(c),
+						Wide: p.wide(c, style.Color{}, style.Color{})})
 				}
 			}
 		}
@@ -393,7 +394,7 @@ func (p *Painter) wave(x0, x1, y, thick float32, c style.Color) {
 	length := thick * 6
 	y += amp
 	k := 2 * math.Pi / float64(length)
-	sc := sceneColor(c)
+	sc, wide := sceneColor(c), p.wide(c, style.Color{}, style.Color{})
 	for cx := float32(math.Floor(float64(x0))); cx < x1; cx++ {
 		a, b := max(cx, x0), min(cx+1, x1)
 		if b <= a {
@@ -403,7 +404,7 @@ func (p *Painter) wave(x0, x1, y, thick float32, c style.Color) {
 		mid := y - amp*float32(math.Sin(m*k))
 		slope := float64(amp) * k * math.Cos(m*k)
 		half := thick / 2 * float32(math.Sqrt(1+slope*slope))
-		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: a, Y: mid - half, W: b - a, H: 2 * half}, Color: sc})
+		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: a, Y: mid - half, W: b - a, H: 2 * half}, Color: sc, Wide: wide})
 	}
 }
 
@@ -412,7 +413,8 @@ func (p *Painter) wave(x0, x1, y, thick float32, c style.Color) {
 // are thicker.
 func (p *Painter) dots(x0, x1, bottom, thick float32, c style.Color) {
 	size := max(float32(math.Round(float64(thick))), 1)
+	wide := p.wide(c, style.Color{}, style.Color{})
 	for x := x0; x < x1; x += max(3*p.scale, 2*size) {
-		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: x, Y: bottom - size, W: size, H: size}, Color: sceneColor(c)})
+		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: x, Y: bottom - size, W: size, H: size}, Color: sceneColor(c), Wide: wide})
 	}
 }
