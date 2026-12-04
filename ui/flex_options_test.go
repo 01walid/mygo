@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 
 	sty "github.com/egoist/mygo/style"
@@ -125,4 +126,65 @@ func TestFlexOptions(t *testing.T) {
 		}, 200, 200, "start", "end", "half")
 		checkBoxes(t, b, map[string]Rect{"start": {4, 4, 14, 14}, "end": {28, 12, 4, 4}, "half": {18, 10, 2, 2}})
 	})
+}
+
+// Buttons sharing a row by Grow keep their labels on one line, whole,
+// in a row wide enough for the widest of them.
+func TestButtonLabelsAtIntrinsicWidth(t *testing.T) {
+	labels := []string{"1911", "2011", "2111", "2211", "2012", "2011-04-17", "11", "11:30"}
+	for _, family := range []string{"sans-serif", "monospace"} {
+		t.Run(family, func(t *testing.T) {
+			tt := NewTester(func() {
+				Row().Style(Style{Gap: 2}).Children(func() {
+					for _, label := range labels {
+						Button(label).Style(Style{Font: family, FontSize: 12, Grow: 1, Height: 28})
+					}
+				})
+			}, 1000, 100)
+			check := func() {
+				t.Helper()
+				for _, label := range labels {
+					id := tt.find(label)
+					var tid nodeID
+					for c := tt.e.n(id).first; c != 0 && tid == 0; c = tt.e.n(c).next {
+						if tt.e.n(c).kind == kindText {
+							tid = c
+						}
+					}
+					if tid == 0 {
+						t.Fatalf("button %q has no text", label)
+					}
+					l := tt.e.tcache[tid].l
+					if l == nil || len(l.Lines) != 1 || l.Truncated || l.Lines[0].End != len(l.Runes) {
+						t.Errorf("button label %q: %v", label, l)
+					}
+				}
+			}
+			var widest float32
+			for _, label := range labels {
+				widest = max(widest, box(t, tt, label).W)
+			}
+			width := float32(math.Ceil(float64(widest)*float64(len(labels))+2*float64(len(labels)-1))) + 1
+			tt.Resize(width, 100)
+			check()
+			tt.Resize(width+160, 100)
+			check()
+		})
+	}
+}
+
+func TestTextOptions(t *testing.T) {
+	b := flexBoxes(t, func() {
+		Column().Style(Style{Width: 60, Align: sty.Start}).Children(func() {
+			Text("one\ntwo").Label("fixed").Style(Style{FixedLineHeight: 30})
+			Text("a long line of words").Label("nowrap").Style(Style{NoWrap: true})
+			Text("a long line of words").Label("wraps")
+		})
+	}, 300, 300, "fixed", "nowrap", "wraps")
+	if b["fixed"].H != 60 {
+		t.Errorf("two lines 30 high take %v", b["fixed"].H)
+	}
+	if b["nowrap"].W <= 60 || b["nowrap"].H >= b["wraps"].H {
+		t.Errorf("text that does not wrap: %v, text that does: %v", b["nowrap"], b["wraps"])
+	}
 }
