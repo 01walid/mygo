@@ -731,6 +731,11 @@ func (e *engine) focusGone() {
 	}
 }
 
+// announceHearer is a host that hears what the view announces while no
+// assistive technology reads the window, as a Tester's does
+// (Tester.Announcements).
+type announceHearer interface{ heard(said []string) }
+
 // tellAccess tells assistive technology the window's tree, while one
 // reads it, with what the frame announces.
 func (e *engine) tellAccess() {
@@ -740,6 +745,9 @@ func (e *engine) tellAccess() {
 		t := e.accessTree()
 		e.liveRegions(t)
 		e.host.updateAccessibility(e.windowAccess(t))
+	} else if h, ok := e.host.(announceHearer); ok && len(e.saidNow)+len(e.announcing) > 0 {
+		// No screen reader reads them, but a Tester hears them.
+		h.heard(append(append([]string(nil), e.saidNow...), e.announcing...))
 	}
 	e.announcing = e.announcing[:0]
 }

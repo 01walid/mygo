@@ -85,6 +85,7 @@ func (h *testHost) framePath() string                      { return "drawn in me
 func (h *testHost) present(s *scene.Scene)                 { h.last = s }
 func (h *testHost) setCursor(c style.Cursor)               { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }
+func (h *testHost) heard(said []string)                    { h.told = append(h.told, said...) }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) {
 	h.access, h.told = t, append(h.told, t.Announcements...)
 	h.alerts = append(h.alerts, t.Alerts...)
@@ -698,14 +699,18 @@ func (t *Tester) Access() *platform.AccessTree { return t.e.windowAccess(t.e.acc
 
 // UseScreenReader has the window read by a screen reader from now on, as
 // a window is once assistive technology asks for its tree: the frames
-// send it, with what the view announces (Announcements).
+// send it, with what the view announces (Announcements). What the view
+// announced before is read by nobody.
 func (t *Tester) UseScreenReader() {
+	t.h.told = nil
 	t.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 }
 
 // Announcements returns what the view asked screen readers to read out
-// (Context.Announce, a toast, what changed in a log or a status) since
-// UseScreenReader, and forgets it.
+// (Context.Announce, a toast, the title of a page a Router shows), and
+// forgets it. Once UseScreenReader is on it returns what a screen reader
+// reads politely, in order: those, and what changed in a log or a
+// status, each once.
 func (t *Tester) Announcements() []string {
 	told := t.h.told
 	t.h.told = nil
