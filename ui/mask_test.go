@@ -340,3 +340,48 @@ func TestClipPathMaskIsKept(t *testing.T) {
 		t.Error("the mask was made again")
 	}
 }
+
+// A posed element that clips itself (ClipInset, a Mask) and what is in
+// it (Overflow) shows what is in it where its pose moves it: the clips
+// are of the same space.
+func TestPosedClipShowsChildren(t *testing.T) {
+	for name, st := range map[string]Style{
+		"inset":    {ClipInset: style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}},
+		"overflow": {Overflow: style.Clip, ClipInset: style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}},
+		"scroll":   {Overflow: style.Scroll, ClipInset: style.Inset{Radius: 4}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st.Width, st.Height, st.Pose = style.Px(100), style.Px(100), style.Pose{X: 150}
+			img := Render(func() {
+				Column().Style(Style{Background: gWhite, Align: style.Start}).Children(func() {
+					Box().Style(st).Children(func() { sized(100, 100, Style{Background: gRed}) })
+				})
+			}, 300, 120, 1)
+			if c := img.RGBAAt(200, 50); !redPx(c) {
+				t.Errorf("inside the posed element: %v, want its child's red", c)
+			}
+			if c := img.RGBAAt(50, 50); redPx(c) {
+				t.Errorf("where the element was before its pose: %v", c)
+			}
+		})
+	}
+}
+
+// A path a posed element clips to inside its Overflow shows: the clip
+// and the path are in the same space.
+func TestPosedClipPath(t *testing.T) {
+	img := Render(func() {
+		Column().Style(Style{Background: gWhite, Align: style.Start}).Children(func() {
+			Box().Style(Style{Width: style.Px(100), Height: style.Px(100), Overflow: style.Clip, Pose: style.Pose{X: 150}}).Children(func() {
+				sized(100, 100, Style{}).Draw(func(p *Painter, r Rect) {
+					var path Path
+					path.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
+					p.ClipPath(&path, func() { p.Fill(r, gRed, 0) })
+				})
+			})
+		})
+	}, 300, 120, 1)
+	if c := img.RGBAAt(200, 50); !redPx(c) {
+		t.Errorf("inside the posed element: %v, want the red it clips", c)
+	}
+}

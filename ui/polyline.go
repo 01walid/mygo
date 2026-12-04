@@ -82,8 +82,10 @@ var gpuLines = func(e *engine) bool {
 }
 
 // Visible returns what shows of the window inside the scroll containers
-// and clips around the element being painted, in window DIPs: an element
-// taller than the window, as a long chart, paints only what falls in it.
+// and clips around the element being painted, in the DIPs it paints in
+// (the window's, but under a pose, which leaves nothing out of it
+// outside the clips the pose moves along): an element taller than the
+// window, as a long chart, paints only what falls in it.
 // What reads it paints anew rather than replaying what it painted where
 // it moved.
 func (p *Painter) Visible() Rect {

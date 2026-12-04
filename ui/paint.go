@@ -111,8 +111,9 @@ type Painter struct {
 	// paints.
 	imageRadii [4]float32
 	imageGray  bool
-	// clip is what shows of the window, in DIPs, where elements outside
-	// it are left out.
+	// clip is what shows of the window, in the DIPs the painter paints
+	// in, before its pose (xf): elements outside it are left out. Posed,
+	// it starts unbounded, and the clips inside the pose narrow it.
 	clip  Rect
 	reuse bool
 	// culls counts what was left out of the scene for being out of view,

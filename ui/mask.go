@@ -133,24 +133,13 @@ func (p *Painter) clipSelf(id nodeID, box Rect, st *Style, xe *nodeExt) bool {
 		p.add(scene.Op{Kind: scene.OpPushClip})
 		return false
 	}
-	p.clip = p.clip.Intersect(transformedBounds(p, r))
+	p.clip = p.clip.Intersect(r)
 	if xe != nil && xe.mask != nil {
 		xe.mask.pushMask(p, id, r, radius, box)
 	} else {
 		p.pushClip(r, radius)
 	}
 	return !p.clip.Empty()
-}
-
-// transformedBounds returns the bounds of r, in DIPs, under the painter's
-// transform: what the window may show of it.
-func transformedBounds(p *Painter, r Rect) Rect {
-	if !p.xf.Set {
-		return r
-	}
-	b := p.xf.Bounds(p.snap(r))
-	s := p.scale
-	return Rect{b.X / s, b.Y / s, b.W / s, b.H / s}
 }
 
 // insetHides reports whether the ClipInset of st hides p, a point in the
@@ -379,15 +368,11 @@ func (p *Painter) pushPathClip(f *flatPath) {
 	x0, y0 := float64(gx-1), float64(gy-1)
 	x1, y1 := math.Ceil(float64(maxX))+1, math.Ceil(float64(maxY))+1
 	s := float64(p.scale)
-	if v, t := p.clip, p.xf; !t.Set {
-		if v != unbounded {
-			x0, y0 = max(x0, math.Floor(float64(v.X)*s)-1), max(y0, math.Floor(float64(v.Y)*s)-1)
-			x1, y1 = min(x1, math.Ceil(float64(v.X+v.W)*s)+1), min(y1, math.Ceil(float64(v.Y+v.H)*s)+1)
-		}
-	} else if m, ok := t.Inverse(); ok && !t.Perspective() && v != unbounded {
-		b := m.Bounds(scene.Rect{X: v.X * p.scale, Y: v.Y * p.scale, W: v.W * p.scale, H: v.H * p.scale})
-		x0, y0 = max(x0, math.Floor(float64(b.X))-1), max(y0, math.Floor(float64(b.Y))-1)
-		x1, y1 = min(x1, math.Ceil(float64(b.X+b.W))+1), min(y1, math.Ceil(float64(b.Y+b.H))+1)
+	if v := p.clip; v != unbounded {
+		// What shows, in the space the path is in, as the painter's clip
+		// is, posed or not.
+		x0, y0 = max(x0, math.Floor(float64(v.X)*s)-1), max(y0, math.Floor(float64(v.Y)*s)-1)
+		x1, y1 = min(x1, math.Ceil(float64(v.X+v.W)*s)+1), min(y1, math.Ceil(float64(v.Y+v.H)*s)+1)
 	}
 	w, h := int(min(x1-x0, pathClipMax)), int(min(y1-y0, pathClipMax))
 	if w <= 0 || h <= 0 {
@@ -398,7 +383,7 @@ func (p *Painter) pushPathClip(f *flatPath) {
 	ox, oy := float32(x0), float32(y0)
 	img := p.e.clipMask(f, ox, oy, w, h)
 	r := scene.Rect{X: ox, Y: oy, W: float32(w), H: float32(h)}
-	p.clip = p.clip.Intersect(transformedBounds(p, Rect{ox / p.scale, oy / p.scale, float32(w) / p.scale, float32(h) / p.scale}))
+	p.clip = p.clip.Intersect(Rect{ox / p.scale, oy / p.scale, float32(w) / p.scale, float32(h) / p.scale})
 	p.add(scene.Op{Kind: scene.OpPushClip, Rect: r, Image: img, Src: scene.Rect{W: float32(w), H: float32(h)}})
 }
 
