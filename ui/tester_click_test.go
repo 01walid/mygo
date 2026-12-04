@@ -1,0 +1,249 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/style"
+)
+
+// abs places an element at (left, top), w×h, over what is in its parent.
+func abs(left, top, w, h float32) Style {
+	return Style{Position: style.Absolute, Left: style.Px(left), Top: style.Px(top), Width: style.Px(w), Height: style.Px(h)}
+}
+
+// An element the window never shows, as one moved past its edge, takes no
+// click: Click and RightClick report the miss, while one that shows
+// clicks as before (#425).
+func TestClickOffWindowElement(t *testing.T) {
+	entered := ""
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Row().Style(Style{Pose: style.Pose{X: 1400, Y: 100}}).Children(func() {
+				Button("off").OnClick(func() { t.Error("the button off the window was clicked") }).
+					ContextMenu(func(m *Menu) { m.Item("off-menu") })
+			})
+			Button("on").OnClick(func() { entered = "on" })
+		})
+	}, 1200, 800)
+	if err := tt.Click("off"); err == nil {
+		t.Fatal("Click on an element off the window returned nil")
+	}
+	tt.HoldModifiers(Shift)
+	if err := tt.Click("off"); err == nil {
+		t.Fatal("a Shift-click on an element off the window returned nil")
+	}
+	tt.HoldModifiers(0)
+	if err := tt.RightClick("off"); err == nil || len(tt.Menu()) != 0 {
+		t.Fatalf("RightClick on an element off the window: %v, menu %v", err, tt.Menu())
+	}
+	if err := tt.Click("on"); err != nil {
+		t.Fatalf("Click on an element in the window failed: %v", err)
+	}
+	if entered != "on" {
+		t.Fatal("Click on an element in the window did not reach it")
+	}
+}
+
+// A click by name that the element would not take sends no input: what
+// shows of it is clipped away, scrolled away, covered, ignores input, or
+// another control inside it takes the press. A control without a menu of
+// its own stays covered, for a right-click, by one that carries only a
+// menu ("menucover", "menunested"): the right-click would open that one's
+// menu, which is not inside it or not its content's (#1414).
+func TestClickRejectsClippedOrCoveredElement(t *testing.T) {
+	actions := []struct {
+		name string
+		run  func(*Tester, string) error
+	}{
+		{"Click", (*Tester).Click},
+		{"ShiftClick", func(tt *Tester, s string) error {
+			tt.HoldModifiers(Shift)
+			defer tt.HoldModifiers(0)
+			return tt.Click(s)
+		}},
+		{"RightClick", (*Tester).RightClick},
+	}
+	for _, fixture := range []string{"clipped", "scrolled", "covered", "ignored", "inset", "nested", "menucover", "menunested"} {
+		for _, action := range actions {
+			t.Run(fixture+"/"+action.name, func(t *testing.T) {
+				clicks, presses := 0, 0
+				menu := func(name string) func(m *Menu) {
+					return func(m *Menu) { m.Item(name) }
+				}
+				pressed := func(ev InputEvent) {
+					if ev.Kind == InputPointerDown {
+						presses++
+					}
+				}
+				tt := NewTester(func() {
+					Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+						target := func() {
+							Button("target").Style(abs(0, 60, 100, 40)).OnClick(func() { clicks++ }).ContextMenu(menu("target-menu"))
+						}
+						switch fixture {
+						case "clipped":
+							Box().Style(Style{Width: 100, Height: 40, Overflow: style.Clip}).Children(target)
+						case "scrolled":
+							ScrollView().Style(Style{Width: 100, Height: 40}).Children(func() {
+								Box().Style(Style{Width: 100, Height: 60, NoShrink: true})
+								Button("target").Style(Style{Width: 100, Height: 40, NoShrink: true}).OnClick(func() { clicks++ })
+							})
+						case "ignored":
+							Button("target").Style(abs(0, 60, 100, 40)).IgnoreInput(true).OnClick(func() { clicks++ })
+						case "inset":
+							Button("target").Style(abs(0, 60, 100, 40)).Style(Style{ClipInset: style.Inset{Right: 80, Percent: true}}).OnClick(func() { clicks++ })
+						case "nested":
+							Box().Label("target").Style(abs(0, 60, 100, 40)).Children(func() {
+								Button("cover").Style(abs(0, 0, 100, 40)).OnClick(func() { clicks++ }).ContextMenu(menu("cover-menu"))
+							})
+						case "menucover":
+							Button("target").Style(abs(0, 60, 100, 40)).OnClick(func() { clicks++ })
+							Box().Style(abs(0, 60, 100, 40)).ContextMenu(menu("cover-menu"))
+						case "menunested":
+							Button("").Label("target").Style(abs(0, 60, 100, 40)).OnClick(func() { clicks++ }).Children(func() {
+								Box().Style(abs(0, 0, 100, 40)).ContextMenu(menu("cover-menu")).OnPointer(func(ev PointerEvent) {
+									if ev.Kind == PointerPress {
+										presses++
+									}
+								})
+							})
+						default:
+							target()
+						}
+						if fixture == "clipped" || fixture == "covered" || fixture == "ignored" || fixture == "scrolled" {
+							Button("cover").Style(abs(0, 60, 100, 40)).OnClick(func() { clicks++ }).ContextMenu(menu("cover-menu")).ObserveInput(pressed)
+						}
+					})
+				}, 200, 200)
+				focus := tt.e.focused
+				if fixture == "menucover" && action.name != "RightClick" {
+					// What only opens a menu takes no primary press, which
+					// goes through it to the button (hitIn).
+					if err := action.run(tt, "target"); err != nil || clicks != 1 {
+						t.Errorf("a click through what only opens a menu: %v, %d clicks", err, clicks)
+					}
+					return
+				}
+				if err := action.run(tt, "target"); err == nil {
+					t.Error("a click on a target it does not reach returned nil")
+				}
+				if clicks != 0 || presses != 0 || len(tt.Menu()) != 0 {
+					t.Errorf("the rejected click sent input: clicks=%d presses=%d menu=%v", clicks, presses, tt.Menu())
+				}
+				if tt.e.focused != focus {
+					t.Error("the rejected click moved the focus")
+				}
+			})
+		}
+	}
+}
+
+// Click clicks an element partly clipped, zoomed, disabled (which takes
+// no click), one whose own text and an empty box inside take the hit,
+// and a search field by its label.
+func TestClickVisibleElement(t *testing.T) {
+	for _, fixture := range []string{"text", "partial", "zoom", "disabled", "sibling", "field"} {
+		t.Run(fixture, func(t *testing.T) {
+			clicks := 0
+			query := NewSignal("search")
+			tt := NewTester(func() {
+				Column().Style(Style{Align: style.Start}).Children(func() {
+					if fixture == "field" {
+						SearchField(query).Label("target").Style(Style{Width: 200, Height: 40})
+						return
+					}
+					build := func() {
+						b := Button("target").Style(Style{Width: 100, Height: 40, NoShrink: true}).Disabled(fixture == "disabled").
+							OnClick(func() { clicks++ })
+						if fixture == "sibling" {
+							b.Children(func() {
+								Text("target")
+								Box().Style(abs(0, 0, 100, 40))
+							})
+						}
+					}
+					if fixture == "partial" {
+						Box().Style(Style{Width: 60, Height: 30, NoShrink: true, Overflow: style.Clip}).Children(build)
+					} else {
+						build()
+					}
+				})
+			}, 240, 160)
+			if fixture == "zoom" {
+				tt.SetZoom(2)
+			}
+			if err := tt.Click("target"); err != nil {
+				t.Fatal(err)
+			}
+			want := 1
+			if fixture == "disabled" {
+				want = 0
+			}
+			if fixture == "field" {
+				if !tt.Focused("target") {
+					t.Error("the field did not focus its input")
+				}
+			} else if clicks != want {
+				t.Errorf("clicks=%d, want %d", clicks, want)
+			}
+		})
+	}
+}
+
+// A child that only has a context menu leaves primary clicks to its
+// button, but a right-click there opens the child's menu, not the
+// button's: RightClick by the button's name reports it.
+func TestNamedClickUsesTheRequestedButton(t *testing.T) {
+	clicks := 0
+	tt := NewTester(func() {
+		Button("").Label("target").Style(Style{Width: 100, Height: 40}).OnClick(func() { clicks++ }).
+			ContextMenu(func(m *Menu) { m.Item("button-menu") }).
+			Children(func() {
+				Box().Style(abs(0, 0, 100, 40)).ContextMenu(func(m *Menu) { m.Item("child-menu") })
+			})
+	}, 200, 100)
+	if err := tt.Click("target"); err != nil {
+		t.Error(err)
+	}
+	if clicks != 1 {
+		t.Errorf("the primary click did not reach the button: %d", clicks)
+	}
+	if err := tt.RightClick("target"); err == nil {
+		t.Error("a right-click opening another menu returned nil")
+	}
+	if len(tt.Menu()) != 0 {
+		t.Errorf("the rejected right-click opened %v", tt.Menu())
+	}
+}
+
+// An app puts its rows' context menus on the rows' own content, a box as
+// big as the row: the right-click at the row's middle opens the content's
+// menu, as RightClickAt there does, and RightClick by the row's label
+// does too (#1414).
+func TestRightClickRowWithMenuOnItsContent(t *testing.T) {
+	titles := []string{"Write the docs", "Add the feature", "Fix the bug"}
+	sel := NewSet[string]()
+	menuRow := ""
+	tt := NewTester(func() {
+		List(titles, func(s string) string { return s }, func(s string, r ListRow) {
+			Box().Style(Style{Height: 30, Grow: 1}).ContextMenu(func(m *Menu) {
+				menuRow = s
+				m.Item("Delete")
+			}).Children(func() { Text(s) })
+		}).SelectMany(sel).RowLabel(func(s string) string { return s }).Style(Style{Grow: 1})
+	}, 300, 200)
+	if err := tt.Click("Add the feature"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sel.Keys(); len(got) != 1 || !sel.Has("Add the feature") {
+		t.Fatalf("a click on the row chose %v", got)
+	}
+	if err := tt.RightClick("Add the feature"); err != nil {
+		t.Fatal(err)
+	}
+	if menuRow != "Add the feature" || !slices.Equal(tt.Menu(), []string{"Delete"}) {
+		t.Fatalf("a right-click on the row: the menu of %q, %v", menuRow, tt.Menu())
+	}
+	tt.CloseMenu()
+}

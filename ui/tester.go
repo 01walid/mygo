@@ -401,7 +401,7 @@ func (t *Tester) clickTarget(s string) (nodeID, error) {
 	var plain nodeID
 	for _, id := range ids {
 		r := e.shownBox(id)
-		if r.W <= 0 || r.H <= 0 {
+		if !t.reachable(r) {
 			continue
 		}
 		h := e.hit(r.Center())
@@ -421,7 +421,67 @@ func (t *Tester) clickTarget(s string) (nodeID, error) {
 	if plain != 0 {
 		return plain, nil
 	}
-	return 0, fmt.Errorf("ui: no element labeled %q takes a click at its middle: another covers it, or it has no size", s)
+	return 0, fmt.Errorf("ui: no element labeled %q takes a click at its middle: another covers it, it has no size, or it is outside the window", s)
+}
+
+// reachable reports whether the middle of r, a box of the content, is in
+// the window, where the pointer reaches it.
+func (t *Tester) reachable(r Rect) bool {
+	c := r.Center()
+	return r.W > 0 && r.H > 0 && c.X >= 0 && c.Y >= 0 && c.X < t.e.width && c.Y < t.e.height
+}
+
+// rightClickTarget returns the element labeled or showing s a right-click
+// at its middle opens the context menu of: its own, or the one around it
+// (menuOwner), which nothing over it takes, not another inside it. A
+// control without one, as a list's row, opens the menu of the content it
+// holds there (#1414), unless that content takes presses of its own.
+// Where no menu opens, the right-click reaches what Click would.
+func (t *Tester) rightClickTarget(s string) (nodeID, error) {
+	e := t.e
+	ids := t.findAll(s)
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	}
+	for _, id := range ids {
+		r := e.shownBox(id)
+		if !t.reachable(r) {
+			continue
+		}
+		d := e.deepHit(r.Center())
+		e.hitScroller = 0
+		want, got := e.menuOwner(id), e.menuOwner(d)
+		if e.n(id).kind == kindRun && got != 0 && got == e.menuOwner(e.paraOf(e.n(id).parent)) {
+			// A run of a RichText: its paragraph opens the run's menu
+			// where its words are.
+			got = want
+		}
+		switch {
+		case got == 0 && want == 0:
+			if c, err := t.clickTarget(s); err == nil && c == id {
+				return id, nil
+			}
+		case got == want:
+			return id, nil
+		case want == 0 && e.inside(d, id) && e.pressTarget(d) == e.pressTarget(id):
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("ui: no element labeled %q opens its own menu at its middle: another covers it, it has no size, or it is outside the window", s)
+}
+
+// menuOwner returns the innermost of id and the elements around it with
+// a context menu, which a right-click on id opens, 0 for none.
+func (e *engine) menuOwner(id nodeID) nodeID {
+	for ; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagDisabled != 0 {
+			return 0
+		}
+		if x := e.ext[id]; x != nil && x.onMenu != nil {
+			return id
+		}
+	}
+	return 0
 }
 
 // pressTarget returns what a press on id goes to: the innermost of it
@@ -536,14 +596,18 @@ func (t *Tester) Focus(s string) error {
 	return nil
 }
 
-// RightClick clicks the element labeled or showing s with the secondary
-// button, as to open its context menu.
+// RightClick clicks the middle of the element labeled or showing s with
+// the secondary button, as to open its context menu: its own, or, on an
+// element without one, as a list's row, that of the content it holds
+// there. It returns an error, sending nothing, when the click would open
+// another element's menu, as one over it or inside it with a menu of its
+// own, or the element is outside the window.
 func (t *Tester) RightClick(s string) error {
-	r, ok := t.Find(s)
-	if !ok {
-		return fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	id, err := t.rightClickTarget(s)
+	if err != nil {
+		return err
 	}
-	t.RightClickAt(r.Center())
+	t.RightClickAt(t.e.windowRect(t.e.shownBox(id)).Center())
 	return nil
 }
 
