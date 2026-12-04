@@ -479,6 +479,10 @@ func (ed *editor) mount(k rowKey, r ui.ListRow) {
 				pv.blockEl = at.Element(ed.width)
 			}
 		}
+		// A press in the element brings the caret to the block, and the
+		// element takes it as it would.
+		el.OnPressInside(func() { ed.pressBlock(k.id) })
+
 		el.Draw(func(p *ui.Painter, r ui.Rect) { ed.drawBlock(k.id, p, r) })
 		return
 	}
@@ -548,7 +552,20 @@ func (ed *editor) sync() {
 			})
 		}
 		if !same {
+			// The element of a block with the focus going, as one that
+			// deleted its paragraph, the focus goes back to the text.
+			var held uint64
+			for id, pv := range ed.rows {
+				if pv.block && pv.blockEl.Valid() && ui.Untrack(pv.blockEl.FocusWithin) {
+					held = id
+				}
+			}
 			ed.items.Set(ed.rowKeys())
+			if held != 0 {
+				if i, ok := ed.index(held); !ok || blockAttachment(seqAt(ed.text.seq(), i)) == nil {
+					ed.el.Focus()
+				}
+			}
 		}
 		if ed.compose != "" && ed.caret > ed.text.Len() {
 			ed.dropCompose()
@@ -772,6 +789,12 @@ func (ed *editor) hitShown(p ui.Point) (int, int, text.Affinity, bool) {
 // setSel selects from anchor to caret, as the user did: the document
 // takes it, forgetting the typing attributes set at the caret.
 func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
+	ed.selectRange(anchor, caret, affinity, true)
+}
+
+// selectRange selects from anchor to caret as setSel does, scrolling the
+// caret into view when reveal is set.
+func (ed *editor) selectRange(anchor, caret int, affinity text.Affinity, reveal bool) {
 	d := ed.doc
 	n := ed.text.Len()
 	anchor, caret = max(0, min(anchor, n)), max(0, min(caret, n))
@@ -783,7 +806,7 @@ func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
 	}
 	d.unlock()
 	ed.anchor, ed.caret, ed.affinity = anchor, caret, affinity
-	ed.reveal = true
+	ed.reveal = ed.reveal || reveal
 	ed.restartBlink()
 	ed.refresh()
 }
