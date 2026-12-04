@@ -439,11 +439,20 @@ func (e *engine) says(id nodeID) bool {
 	if n.flags&(flagFocusable|flagClickable) != 0 {
 		return true
 	}
-	if x != nil && x.role == RoleImage && x.label == "" && x.props == nil {
+	if x != nil && x.role == RoleImage && x.label == "" && !propsSay(x.props) {
 		// An image or an icon without a name only decorates.
 		return false
 	}
-	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
+	return x != nil && (x.role != 0 || x.label != "" || propsSay(x.props))
+}
+
+// propsSay reports whether p tells assistive technology something: not
+// states that are all off, as a region's Busy once it loaded.
+func propsSay(p propsTeller) bool {
+	if a, ok := p.(*accessProps); ok {
+		return a.on != 0 || a.has != 0
+	}
+	return p != nil
 }
 
 // readText returns what assistive technology reads of text id: its
