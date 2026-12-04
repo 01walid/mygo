@@ -404,6 +404,13 @@ func (t *Tester) clickTarget(s string) (nodeID, error) {
 		if !t.reachable(r) {
 			continue
 		}
+		if taken, own := t.pageTakes(id, r); taken {
+			// A web view takes the press, whatever is over it.
+			if own {
+				return id, nil
+			}
+			continue
+		}
 		if _, under := e.hitUnder(r.Center()); under != 0 {
 			if bar, _, _ := e.barAt(under, r.Center()); bar != 0 {
 				// A scroll bar that shows takes the press.
@@ -452,6 +459,12 @@ func (t *Tester) rightClickTarget(s string) (nodeID, error) {
 	for _, id := range ids {
 		r := e.shownBox(id)
 		if !t.reachable(r) {
+			continue
+		}
+		if taken, own := t.pageTakes(id, r); taken {
+			if own {
+				return id, nil
+			}
 			continue
 		}
 		d := e.deepHit(r.Center())

@@ -268,3 +268,37 @@ func TestRightClickRowWithMenuOnItsContent(t *testing.T) {
 	}
 	tt.CloseMenu()
 }
+
+// The system gives the pointer to a web view, which IgnoreInput does not
+// stop, nor a container around it that ignores input: Click, a
+// Shift-click and RightClick by its name reach it.
+func TestNamedClickOnWebViewIgnoringInput(t *testing.T) {
+	for _, nested := range []bool{false, true} {
+		t.Run(map[bool]string{false: "direct", true: "container"}[nested], func(t *testing.T) {
+			page := newTestWebView()
+			tt := NewTester(func() {
+				Column().Style(Style{Align: style.Start}).Children(func() {
+					if nested {
+						Box().Style(Style{Width: 100, Height: 80}).IgnoreInput(true).Children(func() {
+							WebView(page).Label("page").Style(Style{Width: style.Fill, Height: style.Fill})
+						})
+					} else {
+						WebView(page).Label("page").Style(Style{Width: 100, Height: 80}).IgnoreInput(true)
+					}
+				})
+			}, 200, 100)
+			if tt.WebViewAt(Point{50, 40}) != page {
+				t.Fatal("the web view does not take the pointer")
+			}
+			for _, click := range []func() error{
+				func() error { return tt.Click("page") },
+				func() error { tt.HoldModifiers(Shift); defer tt.HoldModifiers(0); return tt.Click("page") },
+				func() error { return tt.RightClick("page") },
+			} {
+				if err := click(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+}
