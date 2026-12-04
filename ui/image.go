@@ -164,8 +164,14 @@ func (s *SVG) Size() (w, h float32) {
 	return s.w, s.h
 }
 
-// Unsupported lists what the SVG has that MyGo leaves out as it draws it.
-func (s *SVG) Unsupported() []string { return s.doc.Unsupported() }
+// Unsupported lists what the SVG has that MyGo leaves out as it draws it:
+// nothing for a nil SVG.
+func (s *SVG) Unsupported() []string {
+	if s == nil {
+		return nil
+	}
+	return s.doc.Unsupported()
+}
 
 // Image draws the SVG in its own colors to an image of w by h pixels,
 // fitting it in them as its preserveAspectRatio says, with current for
