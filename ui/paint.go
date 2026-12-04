@@ -635,7 +635,11 @@ func (p *Painter) snap(r Rect) scene.Rect {
 	return scene.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func round(v float32) float32 { return float32(math.Round(float64(v))) }
+// round rounds v to the nearest whole number, halves up, so that what
+// moves by whole pixels rounds as it did where it was (Painter.copyMoved):
+// math.Round's halves away from zero put an edge at -10.5 at -11, and at
+// 112, not 111, 122 pixels lower.
+func round(v float32) float32 { return float32(math.Floor(float64(v) + 0.5)) }
 
 func (p *Painter) radii(r float32) [4]float32 {
 	r *= p.scale
