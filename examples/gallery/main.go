@@ -5,9 +5,6 @@
 // overlays, motion, file drops, updates from other goroutines, and
 // languages. Its pages are paths of a router, with a history.
 //
-// Pages whose widgets are not yet in the 1.0 ui say so where they would
-// show them (docs/rfc/porting.md lists them).
-//
 //	go run ./examples/gallery
 package main
 

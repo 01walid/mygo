@@ -275,7 +275,7 @@ func (it *MenuItem) OnHighlight(fn func(on bool)) *MenuItem {
 //
 //	m.Item("Download").Trailing("40%").Content(func(x ui.MenuItemContent) {
 //		ui.Text("Download")
-//		ui.Progress(app.progress)
+//		ui.ProgressBar(app.progress)
 //	})
 //
 // The content is part of the item: a press on it chooses the item.
