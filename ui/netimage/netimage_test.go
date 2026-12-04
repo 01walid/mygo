@@ -401,6 +401,19 @@ func TestImageInView(t *testing.T) {
 	if px := tt.Image().RGBAAt(20, 20); px.R != 200 || px.G != 100 {
 		t.Errorf("the picture shows %v", px)
 	}
+	// From the cache, a view shows it as it is made: writing no signal
+	// there, and reading none untracked.
+	var again ui.Reader[ui.ImageSource]
+	tt2 := ui.NewTester(func() {
+		Image(s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
+		again = Load(s.URL)
+	}, 100, 100)
+	if again.Peek() == nil {
+		t.Error("a picture in the cache is not there as the view is made")
+	}
+	if w, r := tt2.OwnedWrites(), tt2.Untracked(); len(w) > 0 || len(r) > 0 {
+		t.Errorf("a picture from the cache wrote %q and read %q untracked", w, r)
+	}
 }
 
 // A view that goes before its picture came no longer waits for it.

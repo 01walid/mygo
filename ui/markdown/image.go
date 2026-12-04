@@ -70,19 +70,19 @@ func (st *viewState) syncImages(r *blockRow, j int) {
 // image returns a signal of the image at url, nil until it loaded,
 // loading it the first time.
 func (st *viewState) image(c *ui.Context, url string) ui.Reader[ui.ImageSource] {
-	out := ui.NewSignal[ui.ImageSource](nil)
 	o := st.o
 	if o.LoadImage == nil || url == "" {
-		return out
+		return ui.NewSignal[ui.ImageSource](nil)
 	}
 	v, loaded := o.images.LoadOrStore(url, &imageEntry{})
 	e := v.(*imageEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.done {
-		out.Set(e.src)
-		return out
+		// Loaded already: made with it, as the view is made.
+		return ui.NewSignal(e.src)
 	}
+	out := ui.NewSignal[ui.ImageSource](nil)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	e.waiters = append(e.waiters, func(src ui.ImageSource) {
@@ -121,7 +121,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 				src = st.image(c, ref.dest)
 			}
 			ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {
-				s := src.Get()
+				s := src.Peek()
 				img := ui.Image(func() ui.ImageSource { return s }).Fit(ui.Contain)
 				is := ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}
 				if w, h := imageSize(s); w > 0 && h > 0 {

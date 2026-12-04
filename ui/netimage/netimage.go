@@ -119,11 +119,19 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 		maxSide = o[0].MaxSide
 	}
 	k := side(maxSide)
-	out := ui.NewSignal[ui.ImageSource](nil)
+	var out *ui.Signal[ui.ImageSource]
 	w := &waiter{}
 	alive := true
 	retry := func() {} // cancels the next ask
+	// failed asks again once it may be asked again.
 	var ask func()
+	failed := func(err error) {
+		if err != nil {
+			retry()
+			retry = c.After(retryAfter, ask)
+		}
+	}
+	// ask runs as a handler does, after the view is made: it writes.
 	ask = func() {
 		if !alive {
 			return
@@ -131,13 +139,18 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 		src, _, err := shared.request(url, k, w)
 		if src != nil {
 			out.Set(src)
-		} else if err != nil {
-			// Failed: ask again once it may be asked again.
-			retry = c.After(retryAfter, ask)
+		} else {
+			failed(err)
 		}
 	}
 	w.fn = func() { c.Post(ask) }
-	ask()
+	// The first ask, as the view is made, gives the signal its value: a
+	// picture in the cache shows at once.
+	src, _, err := shared.request(url, k, w)
+	out = ui.NewSignal(src)
+	if src == nil {
+		failed(err)
+	}
 	ui.OnCleanup(func() {
 		alive = false
 		retry()
