@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"math"
 	"runtime"
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
 	sty "github.com/egoist/mygo/style"
 )
@@ -115,5 +117,22 @@ func TestRTLWordArrows(t *testing.T) {
 	tt.Key(word, KeyLeft)
 	if ed.caret == 0 {
 		t.Errorf("the word arrow pointing left stayed at the start of a right-to-left paragraph")
+	}
+}
+
+// TestRTLColorPicker keeps the square of a color picker left to right:
+// assistive technology's increment raises the saturation it reads out,
+// as its Right does, not the brightness of its Up.
+func TestRTLColorPicker(t *testing.T) {
+	color := NewSignal(hsva{200, 0.5, 0.5, 1}.color())
+	tt := rtlTester(func() { ColorPicker(color) }, 400, 500)
+	sq := accessNode(t, accessOn(tt), RoleSlider, "Saturation and brightness")
+	was := toHSVA(color.Peek())
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: sq.ID, Action: platform.AccessIncrement})
+	if h := toHSVA(color.Peek()); h.s <= was.s || math.Abs(h.v-was.v) > 0.005 {
+		t.Errorf("right to left, incrementing set saturation %.3f and brightness %.3f, from %.3f and %.3f", h.s, h.v, was.s, was.v)
+	}
+	if now := accessNode(t, accessOn(tt), RoleSlider, "Saturation and brightness").Now; now != sq.Now+1 {
+		t.Errorf("right to left, incrementing read %v then %v", sq.Now, now)
 	}
 }
