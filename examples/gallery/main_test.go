@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -377,4 +378,46 @@ func TestDonutLegendFitsItsCard(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A row picked follows clicks, the arrows and the filter, and Enter
+// opens the one picked among the filtered.
+func TestListDerivedSelection(t *testing.T) {
+	g := newGallery("/list")
+	tt := ui.NewTester(g.view, 980, 720)
+	picked := func() string {
+		t.Helper()
+		var got []string
+		for _, n := range []string{"Row 2", "Row 3", "Row 99"} {
+			if a, ok := tt.AccessNamed(n); ok && a.Selected {
+				got = append(got, n)
+			}
+		}
+		return strings.Join(got, ",")
+	}
+	if err := tt.Click("Row 2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := picked(); got != "Row 2" {
+		t.Fatalf("click picked %q", got)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := picked(); got != "Row 3" {
+		t.Fatalf("Down picked %q", got)
+	}
+	if err := tt.Click("Filter"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("99")
+	if err := tt.Click("Row 99"); err != nil {
+		t.Fatal(err)
+	}
+	if got := picked(); got != "Row 99" {
+		t.Fatalf("filtered row picked %q", got)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := g.router.Path(); got != "/list/99" {
+		t.Fatalf("Enter went to %q", got)
+	}
+	noUntracked(t, tt)
 }
