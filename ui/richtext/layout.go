@@ -82,6 +82,9 @@ type paraContext struct {
 	// quoteAbove and quoteBelow are the depths of quotation around it.
 	codeFirst, codeLast    bool
 	quoteAbove, quoteBelow int
+	// barTop is how far below its top the bars of a quotation it starts
+	// start.
+	barTop float32
 	// marker is its list's marker; columns its table's widths, encoded.
 	marker  string
 	columns string
@@ -348,6 +351,21 @@ func (ed *editor) context(t Text, p int, para *richPara) paraContext {
 	}
 	if next != nil {
 		c.quoteBelow = next.style.quoteDepth()
+	}
+	if st.quoteDepth() > 0 && c.quoteAbove == 0 {
+		// The room above the first paragraph of a quotation is outside
+		// it. A heading that starts one keeps outside only Space's room
+		// and the spacing a body paragraph would take there, the rest of
+		// its room inside, so that the room above the quotation matches
+		// the spacing below it.
+		c.barTop = c.margin + c.above
+		if st.Heading > 0 {
+			var gap float32
+			if lk.ParagraphSpacing > 0 && prev != nil && body(prev.style) {
+				gap = lk.size * lk.ParagraphSpacing
+			}
+			c.barTop = c.margin + min(c.above, gap)
+		}
 	}
 	// The first line's indent of prose: after a body paragraph of the
 	// same quotation and level.

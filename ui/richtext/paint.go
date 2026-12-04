@@ -148,7 +148,7 @@ func (ed *editor) paintBlock(p *ui.Painter, pv *paraView, r ui.Rect) {
 	if depth := st.quoteDepth(); depth > 0 {
 		top, h := r.Y, r.H
 		if ctx.quoteAbove == 0 {
-			top, h = top+pv.above, h-pv.above
+			top, h = top+ctx.barTop, h-ctx.barTop
 		}
 		w := lk.QuoteBarWidth
 		for level := range depth {
