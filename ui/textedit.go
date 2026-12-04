@@ -112,6 +112,9 @@ type textEdit struct {
 	onTextKey func(TextKey) bool
 	keySeq    uint64
 	keying    bool
+	// unclaimed says a key no shortcut took is being handled
+	// (unclaimedKey).
+	unclaimed bool
 	// tx says an input method's composition is a step of the history
 	// still open, which txStep says its first change made: one that
 	// changes nothing makes none. cl is the editor as the platform's

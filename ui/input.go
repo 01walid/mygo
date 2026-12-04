@@ -858,6 +858,11 @@ func (e *engine) key(k KeyEvent) bool {
 			return true
 		}
 	}
+	// A text input pages with the keys it left to shortcuts, none taking
+	// them.
+	if ed, ok := e.editor().(*textEdit); ok && ed.unclaimedKey(k) {
+		return true
+	}
 	switch {
 	case k.Key == KeyTab && k.Mods&^Shift == 0:
 		e.moveFocus(k.Mods&Shift != 0)

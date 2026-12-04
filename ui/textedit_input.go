@@ -394,9 +394,26 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		move(0)
 	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
 		move(n)
-	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown || k.Key == KeyPageUp || k.Key == KeyPageDown):
+	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown):
 		vertical = true
 		move(ed.vertical(k.Key))
+	case k.Key == KeyPageUp || k.Key == KeyPageDown:
+		// Alone they page a text area's text, and with Alt on macOS any
+		// input's, as NSTextView's pageDown:. With another modifier they
+		// go to shortcuts first, as Ctrl+PageDown switching tabs, and
+		// page the text once none took them (unclaimedKey).
+		if !(mods == 0 && ed.multi || mods == Alt && mac || mods != 0 && ed.unclaimed) {
+			return false
+		}
+		switch {
+		case ed.multi:
+			vertical = true
+			move(ed.vertical(k.Key))
+		case k.Key == KeyPageUp:
+			move(0)
+		default:
+			move(n)
+		}
 	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
 		if a == b {
 			switch mods {
@@ -450,6 +467,20 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		return false
 	}
 	return true
+}
+
+// unclaimedKey pages the text with PageUp or PageDown and a modifier
+// that no shortcut took, as before shortcuts came first, and reports
+// whether it did.
+func (ed *textEdit) unclaimedKey(k KeyEvent) bool {
+	if ed.readOnly || k.Key != KeyPageUp && k.Key != KeyPageDown || k.Mods&^Shift == 0 {
+		return false
+	}
+	ed.unclaimed = true
+	defer func() { ed.unclaimed = false }()
+	var took bool
+	ed.e.handle(func() { took = ed.editKey(k) })
+	return took
 }
 
 // Command does, or with run false only tells whether it would act, the
