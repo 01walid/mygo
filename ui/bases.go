@@ -49,7 +49,7 @@ var (
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(checked)
+	el := here().add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).control().Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -75,7 +75,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {
@@ -138,7 +138,7 @@ func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...
 		panic("ui: SliderBase's Step and LargeStep must not be negative")
 	}
 	c := here()
-	el := c.add(kindBox).Focusable().Role(RoleSlider)
+	el := c.add(kindBox).Focusable().Role(RoleSlider).control()
 	e := c.e
 	id := el.id
 	vertical := o.Orientation == Vertical

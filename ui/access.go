@@ -215,8 +215,19 @@ func (e *engine) accessTree() *platform.AccessTree {
 					x.rel.describe(&an)
 				}
 				if x.props != nil {
-					// What the app told of it (access_props.go).
+					// What the app told of it (access_props.go), of a read
+					// only or multiline value only where it has one.
+					before := an.States
 					x.props.describe(&an)
+					const own = platform.AccessReadOnly | platform.AccessMultiline
+					keep := platform.AccessStates(0)
+					if !e.toldReadOnly(t, x, &an) {
+						keep |= platform.AccessReadOnly
+					}
+					if an.Role != platform.RoleTextField || editsText(x) {
+						keep |= platform.AccessMultiline
+					}
+					an.States = an.States&^(own&keep) | before&own&keep
 				}
 			}
 			if !gone {
@@ -380,6 +391,58 @@ func (e *engine) gridChoice(t *platform.AccessTree) {
 			}
 		}
 	}
+}
+
+// toldReadOnly reports whether the element x describes as an, of the
+// tree t made so far, tells assistive technology the read-only state the
+// app gives it (ReadOnly): the roles ARIA's aria-readonly is supported
+// on, with the cells, row headers and column headers of a grid or a tree
+// grid, which a table's do not have. A control of MyGo's own, with its
+// behavior, decides for itself, as a text field with an editor of
+// MyGo's does.
+func (e *engine) toldReadOnly(t *platform.AccessTree, x *nodeExt, an *platform.AccessNode) bool {
+	if an.Role == platform.RoleTextField {
+		return !editsText(x)
+	}
+	if x.control || editsText(x) {
+		return false
+	}
+	switch an.Role {
+	case platform.RoleComboBox, platform.RoleCheckBox, platform.RoleSwitch, platform.RoleSlider, platform.RoleStepper,
+		platform.RoleRadioGroup, platform.RoleGrid, platform.RoleTreeGrid:
+		return true
+	case platform.RoleList:
+		return x.role == RoleListBox
+	}
+	if cellRole(an.Role) {
+		// A cell of a table is only a cell; of a grid, a grid cell.
+		for p := an.Parent; p >= 0; p = t.Nodes[p].Parent {
+			if r := t.Nodes[p].Role; r.Tabular() {
+				return r != platform.RoleTable
+			}
+		}
+	}
+	return false
+}
+
+// editsText reports whether x is a text MyGo's editor edits, which tells
+// whether it is read-only and takes several lines itself; a
+// TextInputClient's is the app's to tell.
+func editsText(x *nodeExt) bool {
+	if _, ok := x.widget.(*clientEditor); ok {
+		return false
+	}
+	_, ok := x.widget.(accessEditor)
+	return ok
+}
+
+// control marks the element a control of MyGo's own, which tells
+// assistive technology whether it is read-only itself (toldReadOnly).
+func (el Element) control() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).control = true
+	}
+	return el
 }
 
 // cellRole reports whether nodes of role r are cells of a table, headers

@@ -265,7 +265,7 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 func RadioGroup(fn func()) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(toggleLooksOf().group).Role(RoleRadioGroup)
+	el := c.add(kindBox).baseStyle(toggleLooksOf().group).Role(RoleRadioGroup).control()
 	id := el.id
 	el.Children(fn)
 	members := e.roveIn(id)
@@ -309,7 +309,7 @@ func CheckboxGroup(label string, fn func()) Element {
 	g := c.add(kindBox).baseStyle(l.group)
 	g.Children(func() {
 		head := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
-			Focusable().Role(RoleCheckBox).Label(label)
+			Focusable().Role(RoleCheckBox).control().Label(label)
 		var box Element
 		head.Children(func() {
 			box = c.add(kindBox).baseStyle(Style{
