@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// depsOf counts the sources n read.
 func depsOf(n *node) int {
 	c := 0
 	for l := n.deps; l != nil; l = l.nextDep {
@@ -14,6 +15,8 @@ func depsOf(n *node) int {
 	return c
 }
 
+// An Async that failed holds its error only while it lasts: as its owner
+// goes, the graph keeps nothing of it.
 func TestAsyncGoneLeavesNoError(t *testing.T) {
 	o := NewOwner()
 	var a *Async[int]
@@ -32,6 +35,9 @@ func TestAsyncGoneLeavesNoError(t *testing.T) {
 	}
 }
 
+// A memo that panics as it is first read still has what read it follow
+// it: as the memo runs through again, the reader runs again, and its
+// boundary hears that it recovered.
 func TestMemoPanicOnFirstReadSubscribes(t *testing.T) {
 	a := NewSignal(1)
 	var b boundary
@@ -57,6 +63,8 @@ func TestMemoPanicOnFirstReadSubscribes(t *testing.T) {
 	}
 }
 
+// A computation that failed and then reads a value not ready waits: its
+// failure is over (Recover), and its loading boundary waits for it.
 func TestFailedThenNotReady(t *testing.T) {
 	a1, a2 := NewAsync[int](), NewAsync[int]()
 	a1.Reject(errors.New("boom"))
@@ -96,6 +104,9 @@ func TestFailedThenNotReady(t *testing.T) {
 	}
 }
 
+// A failure that leaves a loading boundary for an error boundary outside
+// it keeps the loading boundary waiting: nothing of its content shows.
+// One taken by an error boundary inside it is an answer.
 func TestFailOutsideLoadingKeepsItWaiting(t *testing.T) {
 	for _, loadingOutside := range []bool{false, true} {
 		a := NewAsync[int]()
@@ -129,6 +140,9 @@ func TestFailOutsideLoadingKeepsItWaiting(t *testing.T) {
 	}
 }
 
+// Retry asks each failed source again once, however many of the nodes
+// retried read it and through however many memos, and runs each node
+// once: a source asking again is not ready, so they wait.
 func TestRetryDiamondAsksOnce(t *testing.T) {
 	a := NewAsync[int]()
 	asked := 0
@@ -163,6 +177,9 @@ func TestRetryDiamondAsksOnce(t *testing.T) {
 	}
 }
 
+// A run that stops short depends only on what it read up to there: links
+// do not pile up as the order of reads changes, and a write to what it
+// no longer reads computes nothing.
 func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	a := NewAsync[int]()
 	flip := NewSignal(false)
@@ -200,6 +217,8 @@ func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	}
 }
 
+// Retry asks again only what the last run read: not an Async of a branch
+// no longer taken.
 func TestRetryOnlyWhatWasRead(t *testing.T) {
 	a1, a2 := NewAsync[int](), NewAsync[int]()
 	asked := map[string]int{}
@@ -228,6 +247,9 @@ func TestRetryOnlyWhatWasRead(t *testing.T) {
 	}
 }
 
+// IsPending follows the sources of the memos it read: when a memo reads
+// another Async without its value changing, what asked learns of the new
+// one's pending value.
 func TestIsPendingFollowsDependencySwitch(t *testing.T) {
 	a, b := NewAsync[int](), NewAsync[int]()
 	a.Resolve(1)
@@ -250,6 +272,8 @@ func TestIsPendingFollowsDependencySwitch(t *testing.T) {
 	}
 }
 
+// A watch whose compute fails and then runs through with the value apply
+// last ran with keeps what apply made: apply does not run again.
 func TestWatchRecoveryKeepsApply(t *testing.T) {
 	n := NewSignal(1)
 	var b boundary
@@ -272,6 +296,8 @@ func TestWatchRecoveryKeepsApply(t *testing.T) {
 	}
 }
 
+// An apply that panics runs again with the value it last ran through
+// with as prev, as it never ran through with the one that failed.
 func TestWatchApplyPanicRetriesWithPrev(t *testing.T) {
 	n := NewSignal(1)
 	bad := true
@@ -296,6 +322,35 @@ func TestWatchApplyPanicRetriesWithPrev(t *testing.T) {
 	}
 }
 
+// Memo.Set gives a memo whose computation panics its value, the panic
+// stopping there.
+func TestMemoSetAfterPanic(t *testing.T) {
+	m := NewMemo(func() int { panic("boom") })
+	m.Set(5)
+	if v := m.Peek(); v != 5 {
+		t.Errorf("Peek %d, want 5", v)
+	}
+}
+
+// Writes of a Set in an owned scope are reported, those that change
+// nothing too.
+func TestSetWritesReported(t *testing.T) {
+	reports := 0
+	WriteInOwnedScope = func() { reports++ }
+	defer func() { WriteInOwnedScope = nil }()
+	s := NewSet(1)
+	root(t, func() {
+		s.Add(1)
+		s.Add(2)
+		s.Clear()
+		s.Replace()
+	})
+	if reports != 4 {
+		t.Errorf("%d writes reported, want 4", reports)
+	}
+}
+
+// A failure under an error boundary that is going goes with it.
 func TestFailureUnderGoingBoundaryDropped(t *testing.T) {
 	a := NewSignal(0)
 	var b boundary

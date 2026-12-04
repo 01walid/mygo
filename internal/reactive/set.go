@@ -67,6 +67,9 @@ func (s *Set[K]) PeekKeys() []K {
 // Set puts k in the set, or takes it out, and reports whether that
 // changed the set.
 func (s *Set[K]) Set(k K, in bool) bool {
+	if inOwned() {
+		checkWrite(&s.all.n)
+	}
 	if _, was := s.keys[k]; was == in {
 		return false
 	}
@@ -79,7 +82,7 @@ func (s *Set[K]) Set(k K, in bool) bool {
 		if e := s.entries[k]; e != nil {
 			e.Set(in)
 		}
-		s.all.Notify()
+		changed(&s.all.n) // reported above
 	})
 	return true
 }
@@ -99,6 +102,9 @@ func (s *Set[K]) Toggle(k K) {
 // Clear takes every key out of the set and reports whether it held any.
 // It wakes the readers of the keys it held, and of the whole set.
 func (s *Set[K]) Clear() bool {
+	if inOwned() {
+		checkWrite(&s.all.n)
+	}
 	if len(s.keys) == 0 {
 		return false
 	}
@@ -109,7 +115,7 @@ func (s *Set[K]) Clear() bool {
 			}
 		}
 		clear(s.keys)
-		s.all.Notify()
+		changed(&s.all.n) // reported above
 	})
 	return true
 }
@@ -117,15 +123,18 @@ func (s *Set[K]) Clear() bool {
 // Replace makes keys the set's only keys. It wakes the readers of the
 // keys that came or went, and of the whole set if it changed.
 func (s *Set[K]) Replace(keys ...K) {
+	if inOwned() {
+		checkWrite(&s.all.n)
+	}
 	Batch(func() {
 		next := make(map[K]struct{}, len(keys))
 		for _, k := range keys {
 			next[k] = struct{}{}
 		}
-		changed := false
+		diff := false
 		for k := range s.keys {
 			if _, in := next[k]; !in {
-				changed = true
+				diff = true
 				if e := s.entries[k]; e != nil {
 					e.Set(false)
 				}
@@ -133,15 +142,15 @@ func (s *Set[K]) Replace(keys ...K) {
 		}
 		for k := range next {
 			if _, was := s.keys[k]; !was {
-				changed = true
+				diff = true
 				if e := s.entries[k]; e != nil {
 					e.Set(true)
 				}
 			}
 		}
 		s.keys = next
-		if changed {
-			s.all.Notify()
+		if diff {
+			changed(&s.all.n) // reported above
 		}
 	})
 }

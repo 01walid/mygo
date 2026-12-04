@@ -243,6 +243,18 @@ func refreshRead(n *node) {
 	ok = true
 }
 
+// refreshQuiet refreshes memo n, and reports whether its computation ran
+// through: a panic of it stops there.
+func refreshQuiet(n *node) (ok bool) {
+	defer func() {
+		if !ok {
+			recover()
+		}
+	}()
+	refresh(n)
+	return true
+}
+
 // Peek returns the value, computing it if needed, without subscribing.
 func (m *Memo[T]) Peek() T {
 	refresh(&m.n)
@@ -257,7 +269,9 @@ func (m *Memo[T]) Set(v T) {
 	if inOwned() {
 		checkWrite(&m.n)
 	}
-	refresh(&m.n) // made at least once, so that it follows its sources
+	// Made at least once, so that it follows its sources; a computation
+	// that panics follows what it read up to there, and v stands.
+	refreshQuiet(&m.n)
 	had := m.n.status&(notReady|errored) != 0
 	if !had && m.equal != nil && m.equal(m.value, v) {
 		return
