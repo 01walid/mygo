@@ -152,6 +152,9 @@ type engine struct {
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button).
 	pressButton int
+	// pressClicks is the count of clicks of the last press of each
+	// button, which its release carries.
+	pressClicks [3]int
 	// menuGone says a menuPress found its row's item gone since the row
 	// was placed, for the menu not to open (contextMenu).
 	menuGone bool
