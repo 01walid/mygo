@@ -119,8 +119,9 @@ func (e *engine) groupMembers(g nodeID) []nodeID {
 
 // groupEntry returns the element of the focus group g Tab moves the focus
 // to: the one that had it last, the one checked, or the first; in a radio
-// group or a tab list, the one checked first. One Tab does not stop at
-// (TabStop(false)) is never it.
+// group or a tab list, the one checked first; in a toolbar, the one that
+// had it last or the first. One Tab does not stop at (TabStop(false)) is
+// never it.
 func (e *engine) groupEntry(g nodeID) nodeID {
 	members := e.groupMembers(g)
 	members = slices.DeleteFunc(members, func(id nodeID) bool { return e.ext[id] != nil && e.ext[id].noTab })
@@ -139,7 +140,7 @@ func (e *engine) groupEntry(g nodeID) nodeID {
 	if x.stop != 0 && slices.Contains(members, x.stop) && (checked == 0 || !chooses) {
 		return x.stop
 	}
-	if checked != 0 {
+	if checked != 0 && x.role != platform.RoleToolbar {
 		return checked
 	}
 	return members[0]
