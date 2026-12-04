@@ -1393,8 +1393,8 @@ the keys' reveal; margins and baselines of a grid's children
 (`internal/gridlayout` places cells without them): the three ported
 since (below); masks of images
 other than gradients, which pre-1.0 did not have either (`Mask.Image`
-was a gradient); `Theme.Spacing` does not scale the built-in widgets,
-whose metrics are their own.
+was a gradient). `Theme.Spacing` scales the built-in widgets' base
+styles (composeStyle), as before 1.0.
 
 Sizes, release builds with `mygo_noinspector`: counter-native 8,891,026
 → 8,958,658 bytes (+67,632, in steps of the 16 KB pages of Mach-O's

@@ -334,11 +334,29 @@ func (ed *textEdit) key(k KeyEvent) bool {
 	return ed.editKey(k)
 }
 
+// emacsKeys are the Control keys of macOS text fields that act as other
+// keys, after Emacs.
+var emacsKeys = [...]struct{ from, to Key }{
+	{KeyB, KeyLeft}, {KeyF, KeyRight}, {KeyP, KeyUp}, {KeyN, KeyDown}, {KeyH, KeyBackspace}, {KeyD, KeyDelete},
+}
+
 // editKey edits, moves the caret or selects as the key says.
 func (ed *textEdit) editKey(k KeyEvent) bool {
 	mac := platform.MacKeys
 	shift := k.Mods&Shift != 0
 	mods := k.Mods &^ Shift
+	if mac && mods == Ctrl {
+		// macOS's text fields take Emacs's keys (NSStandardKeyBindingResponding).
+		for _, m := range emacsKeys {
+			if k.Key == m.from {
+				k.Key, k.Mods, mods = m.to, k.Mods&Shift, 0
+				break
+			}
+		}
+		if mods == Ctrl && ed.emacsKey(k.Key, shift) {
+			return true
+		}
+	}
 	word := Ctrl
 	if mac {
 		word = Alt
@@ -368,14 +386,27 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		} else {
 			move(ed.nextGrapheme(ed.caret))
 		}
-	case k.Key == KeyLeft && mods == word:
-		move(ed.prevWord(ed.caret))
-	case k.Key == KeyRight && mods == word:
-		move(ed.nextWord(ed.caret))
-	case k.Key == KeyHome && mods == 0, mac && k.Key == KeyLeft && mods == Super:
+	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && mods == Super):
+		// Words and line ends go the way the arrow points, as AppKit's
+		// moveWordLeft: and moveToLeftEndOfLine: do: back in the text of
+		// a left-to-right paragraph, forward in a right-to-left one.
+		forward := (k.Key == KeyRight) != ed.caretParagraphRTL()
+		switch {
+		case mods == word && forward:
+			move(ed.nextWord(ed.caret))
+		case mods == word:
+			move(ed.prevWord(ed.caret))
+		case forward:
+			_, e := ed.lineEdges(ed.caret)
+			move(e)
+		default:
+			s, _ := ed.lineEdges(ed.caret)
+			move(s)
+		}
+	case k.Key == KeyHome && mods == 0:
 		s, _ := ed.lineEdges(ed.caret)
 		move(s)
-	case k.Key == KeyEnd && mods == 0, mac && k.Key == KeyRight && mods == Super:
+	case k.Key == KeyEnd && mods == 0:
 		_, e := ed.lineEdges(ed.caret)
 		move(e)
 	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:
@@ -434,6 +465,36 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		ed.submit()
 	case k.Key == KeyEnter && mods == 0 && ed.multi:
 		ed.edit(a, b, "\n", editOther)
+	default:
+		return false
+	}
+	return true
+}
+
+// emacsKey does Control-A, -E and -K of macOS's text fields, which move
+// to the start and the end of the paragraph and delete to its end, and
+// reports whether key was one of them.
+func (ed *textEdit) emacsKey(key Key, shift bool) bool {
+	start, end := ed.edges(ed.paraOf(ed.caret))
+	move := func(to int) {
+		ed.caret = to
+		if !shift {
+			ed.anchor = to
+		}
+		ed.goal = false
+		ed.moved()
+	}
+	ed.relayout()
+	switch key {
+	case KeyA:
+		move(start)
+	case KeyE:
+		move(end)
+	case KeyK:
+		if end == ed.caret && end < ed.n() {
+			end++ // at the end, joins the next paragraph
+		}
+		ed.edit(ed.caret, end, "", editDeleting)
 	default:
 		return false
 	}

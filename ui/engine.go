@@ -143,6 +143,12 @@ type engine struct {
 	// hovered node went (retire), which the frame's end leaves.
 	hoverChain, hoverNext []movingRef
 	hoverLost             bool
+	// hoverMoved is moved as the hover was last found anew (rehover).
+	hoverMoved uint32
+	// pressChain is the hover's chain as the press going on first moved,
+	// whose elements hover while the pointer is over them (pressHover);
+	// pressBuf keeps its room between presses.
+	pressChain, pressBuf []movingRef
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
@@ -522,6 +528,8 @@ func newEngine(h host) *engine {
 		cur:    &scene.Scene{},
 		prev:   &scene.Scene{},
 		scale:  1,
+		// Text of the usual size until the desktop tells otherwise.
+		prefs: Preferences{TextScale: 1},
 	}
 	e.lit = e.theme
 	// Id 0 is no node.
@@ -702,6 +710,13 @@ func (e *engine) frame(now time.Time) {
 		}
 	}
 	e.instant = false
+	if e.moved != e.hoverMoved {
+		// What moved, as a list scrolling, brought another element under
+		// the pointer: the frame paints it hovering, not the one it left.
+		// What that changes, as a button showing on the row, lays out.
+		e.rehover()
+		e.layout()
+	}
 	e.paint()
 	if e.closing {
 		return
@@ -794,6 +809,7 @@ func (e *engine) setTheme(t *Theme) {
 	e.lit = t
 	if t = e.drawnTheme(t); t != e.theme {
 		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+		spaced := t.Space(1) != e.theme.Space(1)
 		old := e.theme
 		e.theme = t
 		if e.motion != nil {
@@ -802,6 +818,11 @@ func (e *engine) setTheme(t *Theme) {
 		bits := dirtyPaint
 		if text {
 			bits |= dirtyText | dirtyLayout
+		}
+		if spaced {
+			// The widgets' metrics follow the Spacing (composeStyle).
+			e.restyleAll()
+			bits |= dirtyLayout
 		}
 		e.markAll(bits)
 	}
@@ -1124,6 +1145,8 @@ func (el Element) baseStyle(s Style) Element {
 // widget's: for a component outside package ui that makes an element its
 // caller styles, as a chart's plot and its area. It replaces the base
 // style set before it, and stays under what Style sets, before or after.
+// As a widget's, its paddings, gaps and sizes are made for a Spacing of 4
+// and scale with the window's theme's (Theme.Spacing).
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with

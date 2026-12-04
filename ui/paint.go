@@ -12,9 +12,13 @@ import (
 // continuousCorners curves rounded corners as Apple does, on macOS.
 const continuousCorners = runtime.GOOS == "darwin"
 
-// paint builds the frame's scene. A node whose subtree did not change,
-// painted where it was, copies what it painted in the last scene; the
-// others paint anew. The renderers then draw only where the scenes differ.
+// atlasesMoved reports whether the glyph atlases every window shares made
+// room (System.MakeRoom) since the last frame painted: its glyphs refer
+// to where they were then, which may hold others now.
+func (e *engine) atlasesMoved() bool {
+	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+}
+
 // corner returns the radius, in DIPs, that the frames cut their corners
 // to (surface.Conn.ContentCorners): 0 for a frame too small for it.
 func (e *engine) corner() float32 {
@@ -28,6 +32,9 @@ func (e *engine) corner() float32 {
 	return corner
 }
 
+// paint builds the frame's scene. A node whose subtree did not change,
+// painted where it was, copies what it painted in the last scene; the
+// others paint anew. The renderers then draw only where the scenes differ.
 func (e *engine) paint() {
 	e.painting = true
 	defer e.markPainted()

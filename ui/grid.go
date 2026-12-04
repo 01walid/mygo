@@ -23,9 +23,10 @@ type gridState struct {
 	area    []float32
 	tracks  []gridlayout.Track
 	mem     map[nodeID]gridMem
-	// w is the width of the content box of the grid laid out next, which
-	// its children mirror across right to left.
-	w float32
+	// w and h are the size of the content box of the grid laid out next,
+	// which its children mirror across right to left (w), and of which
+	// their insets' percentages are.
+	w, h float32
 }
 
 // gridFrame is a grid being laid out: its tracks from tracks on the
@@ -34,10 +35,10 @@ type gridFrame struct {
 	g            gridlayout.Grid
 	tracks, kids int
 	x0, y0       float32
-	// w is the width of its content box, and rtl says its children are
-	// laid out from its right.
-	w   float32
-	rtl bool
+	// w and h are the size of its content box, and rtl says its children
+	// are laid out from its right.
+	w, h float32
+	rtl  bool
 }
 
 // gridMem is what a child of a grid asked of tracks fitting their
@@ -56,7 +57,7 @@ func (e *engine) layoutGrid(id nodeID, cw, ch float32, commit bool) (float32, fl
 	if e.grid == nil {
 		e.grid = &gridState{e: e}
 	}
-	e.grid.w = cw
+	e.grid.w, e.grid.h = cw, ch
 	return gridlayout.Layout(e.grid, uint32(id), cw, ch, commit)
 }
 
@@ -65,7 +66,7 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 	s := e.style(id)
 	// Right to left, the children mirror across the content box: the first
 	// column is on the right. A grid scrolling sideways does not.
-	f := gridFrame{tracks: len(g.tracks), kids: len(g.kids), w: g.w, rtl: g.w < inf && e.rtlAt(id)}
+	f := gridFrame{tracks: len(g.tracks), kids: len(g.kids), w: g.w, h: g.h, rtl: g.w < inf && e.rtlAt(id)}
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
 		cs := e.style(c)
 		if cs.outOfFlow() {
@@ -234,8 +235,10 @@ func (g *gridState) GridArrange(k int, x, y, w, h float32) {
 	if f.rtl {
 		x = f.w - x - w
 	}
-	mx, my, left, top := gridMargins(g.e.style(c))
-	g.e.place(c, f.x0+x+left, f.y0+y+top)
+	cs := g.e.style(c)
+	mx, my, left, top := gridMargins(cs)
+	dx, dy := cs.relative(f.rtl, f.w, f.h)
+	g.e.place(c, f.x0+x+left+dx, f.y0+y+top+dy)
 	g.e.arrange(c, max(w-mx, 0), max(h-my, 0))
 }
 

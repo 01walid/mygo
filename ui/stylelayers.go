@@ -95,10 +95,20 @@ func (e *engine) setLayer(id nodeID, k int, s Style) uint32 {
 // base.
 func (e *engine) composeStyle(id nodeID) uint32 {
 	n := e.n(id)
-	if n.app == 0 {
+	f := e.theme.Space(1) / 4
+	if n.app == 0 && (f == 1 || id == e.root) {
 		return n.base
 	}
 	m := *e.styles.get(n.base)
+	if f != 1 && id != e.root && !m.natural {
+		// A widget's metrics are made for the default Spacing of 4, and
+		// follow the theme's, as an app's elements sized with Space do;
+		// the root's padding is the window's insets.
+		m.spaced(f)
+	}
+	if n.app == 0 {
+		return e.styles.intern(m)
+	}
 	s := e.styles.get(n.app)
 	if m.Grow != 0 && s.Grow == 0 {
 		// The widget's own Grow gives way to a size the app sets.
@@ -127,4 +137,32 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 	}
 	e.styles.merge(&m, s)
 	return e.styles.intern(m)
+}
+
+// spaced scales the room the style sets in DIPs by f: its padding,
+// margins (but automatic ones), gaps, and its sizes and their bounds.
+func (s *Style) spaced(f float32) {
+	for _, ed := range [2]*style.Edges{&s.Padding, &s.Margin} {
+		for _, v := range [4]*float32{&ed.Top, &ed.Right, &ed.Bottom, &ed.Left} {
+			if !style.IsAutoMargin(*v) {
+				*v *= f
+			}
+		}
+	}
+	s.Gap, s.GapX, s.GapY = s.Gap*f, s.GapX*f, s.GapY*f
+	for _, l := range [6]*style.Length{&s.Width, &s.Height, &s.MinWidth, &s.MinHeight, &s.MaxWidth, &s.MaxHeight} {
+		if *l > 0 { // DIPs, not a percentage, Auto or Px(0)
+			*l *= style.Length(f)
+		}
+	}
+}
+
+// restyleAll composes every element's style again, as the theme's
+// Spacing changes the widgets' metrics.
+func (e *engine) restyleAll() {
+	for i := 1; i < len(e.nodes); i++ {
+		if e.nodes[i].flags&flagRemoved == 0 && e.nodes[i].base != 0 {
+			e.setStyle(nodeID(i), e.composeStyle(nodeID(i)))
+		}
+	}
 }

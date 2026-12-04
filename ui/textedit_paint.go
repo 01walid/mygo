@@ -53,6 +53,12 @@ func (ed *textEdit) place(w, h, cw float32) {
 		} else if cx < ed.scrollX {
 			ed.scrollX = cx
 		}
+		// Text narrower than the box goes where TextAlign puts it: a
+		// negative scroll, which everything that reads it follows. Its
+		// last column stays for the caret.
+		if off := ed.alignOffset(w, tw); off > 0 {
+			ed.scrollX = -off
+		}
 		// Its line is centered in a taller input, as it was before 1.0:
 		// a negative scroll, which everything that reads it follows.
 		ed.scrollY = min(0, (ed.layoutOf(0).Height-h)/2)
@@ -115,7 +121,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
 			pl := e.text.Layout(ed.params(ed.placeholder))
-			p.Text(pl, ox, oy, placeholder)
+			px := ox
+			if !ed.multi {
+				// Aligned by its own width, not the caret's.
+				px = x0 + ed.alignOffset(w, pl.Width)
+			}
+			p.Text(pl, px, oy, placeholder)
 		}
 		a, b := ed.sel()
 		cp := -1

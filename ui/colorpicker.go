@@ -159,8 +159,10 @@ func ColorPicker(color *Signal[style.Color]) Element {
 	}
 	panel := c.add(kindBox).baseStyle(colorLooks().colorPickerStyle).Role(RoleGroup)
 	panel.Children(func() {
-		// The square of saturation and brightness.
-		sq := c.add(kindBox).baseStyle(colorLooks().colorSquareStyle).Focusable().Role(RoleSlider)
+		// The square of saturation and brightness, left to right in any
+		// direction, as its colors are: Right and assistive technology's
+		// increment raise the saturation it reads out.
+		sq := c.add(kindBox).baseStyle(colorLooks().colorSquareStyle).Focusable().Role(RoleSlider).Direction(LeftToRight)
 		sq.Label(func() string { return f.texts().Saturation() })
 		sqID := sq.id
 		sq.OnPointer(func(ev PointerEvent) {

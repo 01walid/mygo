@@ -270,8 +270,12 @@ type windowHost struct {
 	unshown  bool
 	deferred bool
 	presents uint
-	shown    bool
-	detached bool
+	// held tells that a frame the surface asked for waited, as nothing
+	// of the window shows (holds), and inputDue that input came since
+	// the last frame, which draws all the same.
+	held, inputDue bool
+	shown          bool
+	detached       bool
 	// view is the view to make, until the window first needs it (mount).
 	view func()
 	bg   scene.Color
@@ -425,6 +429,11 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		return false
 	case platform.SurfaceHidden, platform.SurfaceShown:
 		h.tellOccluded()
+		if ev.Kind == platform.SurfaceShown && h.held && !h.occluded() {
+			// What changed out of sight draws now.
+			h.held = false
+			h.requestFrame()
+		}
 	case platform.SurfaceResize:
 		if r, ok := h.gpu.(invalidator); ok {
 			r.Invalidate()
@@ -433,6 +442,11 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.wake()
 		return false
 	case platform.SurfaceFrame:
+		if h.holds() {
+			h.held = true
+			return false
+		}
+		h.held, h.inputDue = false, false
 		h.framing = true
 		defer func() { h.framing = false }()
 		h.size()
@@ -450,8 +464,33 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		h.size()
 		e.frame(time.Now())
 	}
+	switch ev.Kind {
+	case platform.SurfaceHidden, platform.SurfaceShown, platform.SurfaceFocus, platform.SurfaceBlur,
+		platform.SurfaceCommandEnabled:
+	default:
+		// Input, and assistive technology turning on, which reads what
+		// the window shows now: the frame after it draws, out of sight
+		// or not.
+		h.inputDue = true
+		if h.held {
+			h.held = false
+			h.requestFrame()
+		}
+	}
 	took := e.event(ev)
 	return took
+}
+
+// holds reports whether the frame the surface asks for waits until some
+// of the window shows: nothing of it does, as browsers draw nothing for
+// windows out of sight and as Apple asks of Mac apps, rather than frames
+// nobody sees. One still draws after input, as keys typed into a key
+// window another app's covers, and as assistive technology turns on;
+// and none waits before the window's first frame reached its surface
+// (occluded). What waits draws as the window shows (SurfaceShown), and
+// a capture or plugins/automation's Settle builds it at once.
+func (h *windowHost) holds() bool {
+	return !h.inputDue && !h.e.inFrame && h.occluded()
 }
 
 // present shows a scene.
@@ -742,6 +781,11 @@ func (h *windowHost) mount() {
 // capture renders the last frame in memory.
 func (h *windowHost) capture() (int, int, []byte) {
 	h.mount()
+	if h.last != nil && h.e.atlasesMoved() {
+		// Another window made room in the glyph atlases since the last
+		// frame painted: its glyphs are elsewhere now (#1920).
+		h.e.markAll(dirtyPaint)
+	}
 	if h.last == nil || h.e.dirty() {
 		h.e.frame(time.Now())
 	}

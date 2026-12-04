@@ -633,6 +633,16 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 				ch = max(ph-top-bottom-mt-mb, 0)
 			}
 		}
+		if m := &cs.Margin; m.IsSet() {
+			// Automatic margins take the room left between the insets
+			// on both sides, as CSS's: both center it.
+			if hasL && hasR {
+				ml += autoShare(m.Left, m.Right, pw-left-right-cw-ml-mr)
+			}
+			if hasT && hasB {
+				mt += autoShare(m.Top, m.Bottom, ph-top-bottom-ch-mt-mb)
+			}
+		}
 		x, y := left+ml, top+mt
 		if !hasL && (hasR || rtl) {
 			x = pw - right - cw - mr
@@ -902,19 +912,26 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 					k.cross, _ = e.measure(k.id, mw, k.main)
 				}
 			}
-			if align == style.Baseline && (!row || flipCross || k.auto&(autoCS|autoCE) != 0) {
-				// Across a column, wrapping in reverse or with automatic
-				// margins across, it is Start.
+			if align == style.Baseline && (row && flipCross || !row && wrap && s.WrapReverse || k.auto&(autoCS|autoCE) != 0) {
+				// Wrapping in reverse or with automatic margins across,
+				// it is Start.
 				align = style.Start
 			}
 			k.align = align
-			if align == style.Baseline {
-				// Laid out to find its baseline, below its margin's top.
-				w, h := k.main, k.cross
-				if !row {
-					w, h = h, w
+			if align == style.Baseline && !row {
+				// Across a column, the left edges are the baselines, as
+				// in Chrome, even right to left, where the cross axis
+				// starts at the right.
+				k.base = k.cs
+				if flipCross {
+					k.base += k.cross
 				}
-				e.arrange(k.id, w, h)
+				ascent = max(ascent, k.base)
+				descent = max(descent, k.cross+k.cs+k.ce-k.base)
+				baselines = true
+			} else if align == style.Baseline {
+				// Laid out to find its baseline, below its margin's top.
+				e.arrange(k.id, k.main, k.cross)
 				// Arranging it may grow kidsBuf, and move it.
 				k = &e.kidsBuf[i]
 				b, ok := e.baselineOf(k.id)
@@ -1072,7 +1089,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if flipY {
 				y = 2*t + spanY - y - ch
 			}
-			e.place(k.id, x, y)
+			dx, dy := cs.relative(rtl, iw, ih)
+			e.place(k.id, x+dx, y+dy)
 			e.arrange(k.id, cw, ch)
 			k = &e.kidsBuf[i] // arranging it may have moved kidsBuf
 			if k.f < 1 {
@@ -1310,12 +1328,51 @@ func (k *kid) margins(cs *Style, row, flipMain, flipCross bool) {
 	k.ms, k.me, k.cs, k.ce = side(ms, autoMS), side(me, autoME), side(xs, autoCS), side(xe, autoCE)
 }
 
+// autoShare returns how much of free, the room left beside an element
+// placed between insets on both its sides, its start margin a takes, the
+// other side's being b: all of it when only a is automatic, half when
+// both are, none when a is not or no room is left.
+func autoShare(a, b, free float32) float32 {
+	if free <= 0 || !style.IsAutoMargin(a) {
+		return 0
+	}
+	if style.IsAutoMargin(b) {
+		return free / 2
+	}
+	return free
+}
+
 // noAuto returns a side of a margin, 0 for an automatic one.
 func noAuto(v float32) float32 {
 	if style.IsAutoMargin(v) {
 		return 0
 	}
 	return v
+}
+
+// relative returns how far the insets of s move its element, in its
+// parent's flow, from where the layout puts it, its siblings staying
+// where they are, as CSS's relative positioning: Left over Right (Right
+// over Left right to left), Top over Bottom, their percentages of the
+// parent's content box iw×ih.
+func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
+	if s.Left == 0 && s.Right == 0 && s.Top == 0 && s.Bottom == 0 || s.Position > style.Relative {
+		return 0, 0
+	}
+	left, hasL := s.Left.Resolve(iw)
+	right, hasR := s.Right.Resolve(iw)
+	switch {
+	case hasR && (rtl || !hasL):
+		dx = -right
+	case hasL:
+		dx = left
+	}
+	if top, ok := s.Top.Resolve(ih); ok {
+		dy = top
+	} else if bottom, ok := s.Bottom.Resolve(ih); ok {
+		dy = -bottom
+	}
+	return dx, dy
 }
 
 // outOfFlow reports whether the style takes its element out of its
@@ -1354,7 +1411,7 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		if !row {
 			break
 		}
-		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline {
+		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline || e.ext[c] != nil && e.ext[c].baseline {
 			first = c
 			break
 		}

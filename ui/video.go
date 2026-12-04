@@ -1102,8 +1102,8 @@ func videoDuration(d time.Duration) time.Duration {
 
 // Update shows img in place of the bitmap's picture, in every Image
 // showing it, which paint it again in the next frame: no binding runs and
-// nothing lays out, unless its size changed, which the Images' own sizes
-// do not follow. An *image.RGBA of rows 4×width bytes long from the
+// nothing lays out, unless its size changed, which the Images take but
+// where their styles size them. An *image.RGBA of rows 4×width bytes long from the
 // origin, as image.NewRGBA makes, is taken as it is, without a copy:
 // don't change its pixels until the next Update. Call it on the main
 // thread.
@@ -1114,9 +1114,13 @@ func (b *Bitmap) Update(img image.Image) {
 		b.img.Pix = s.Pix
 		b.img.Changed()
 	} else {
+		resized := b.w != s.W || b.h != s.H
 		b.img = s
 		b.w, b.h = s.W, s.H
 		b.levels = nil
+		if resized {
+			b.resized()
+		}
 	}
 	b.repaint()
 }
@@ -1129,8 +1133,12 @@ func (b *Bitmap) showPicture(pic media.Picture) {
 	b.keepPixels()
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
+		resized := b.w != pic.W || b.h != pic.H
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)
 		b.img, b.w, b.h, b.levels = img, pic.W, pic.H, nil
+		if resized {
+			b.resized()
+		}
 	}
 	img.Surface = pic.Surface
 	if img.Pix != nil {
@@ -1150,6 +1158,21 @@ func (b *Bitmap) showPicture(pic media.Picture) {
 }
 
 // repaint paints the Images showing the bitmap again.
+// resized has the Images showing the bitmap take its new size, but where
+// their styles size them.
+func (b *Bitmap) resized() {
+	for _, el := range b.views {
+		if !el.Valid() {
+			continue
+		}
+		if x := el.c.e.ext[el.id]; x != nil {
+			if st, ok := x.widget.(*imageState); ok && st.sized && st.src == ImageSource(b) {
+				st.resize(b)
+			}
+		}
+	}
+}
+
 func (b *Bitmap) repaint() {
 	b.views = slices.DeleteFunc(b.views, func(el Element) bool { return !el.Valid() })
 	for _, el := range b.views {

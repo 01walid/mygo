@@ -116,7 +116,9 @@ ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Cente
 })
 ```
 
-`Start` 和 `End` 从左边和右边放置它，从右到左时互换，优先于 `Left` 和 `Right`。
+`Start` 和 `End` 从左边和右边放置它，从右到左时互换，优先于 `Left` 和 `Right`。从两边放置时，自动外边距（`s.AutoMargin`）占据两边之间剩下的空间：两边都是自动外边距时，它居中，如同 CSS。
+
+在流中的元素上，`Top` 等属性把它从布局放置的位置移开，而不移动它的兄弟元素，如同 CSS 的相对定位：比如把徽标抬到文字上方一点。
 
 `Attach` 同样让元素脱离流，把它的一个点放到父元素内边距盒子的一个点上，再由 `Top`、`Right`、`Bottom` 和 `Left` 从那里移动它：`s.Attach(at, self)`，锚点如 `s.AnchorTopRight` 和 `s.AnchorCenter`，或者随方向变化的 `s.AnchorTopEnd` 和 `s.AnchorStart`。
 

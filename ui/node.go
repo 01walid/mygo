@@ -292,6 +292,9 @@ type nodeExt struct {
 	theme *Theme
 	// zmode says its children painted in z order last (zorder.go).
 	zmode bool
+	// baseline says the node's baseline is its parent's, whatever its
+	// parent aligns by: a check box's label, beside its box.
+	baseline bool
 }
 
 // propsTeller is what an element tells assistive technology of what the
@@ -659,12 +662,20 @@ func (e *engine) restyle(id nodeID) {
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
+	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {
+		// Invisible, it takes the focus no more, as Hidden.
+		e.setFocus(0, false)
+	}
 	if a.Cursor != b.Cursor && n.state&stateHover != 0 {
 		// The pointer shows the cursor it set, or no more: as a drag
 		// grabs, under the pointer that does not move.
 		e.updateCursor()
 	}
 	d := styleDiff(a, b)
+	if a.ZIndex != b.ZIndex {
+		// What paints over the web views changed: they look again.
+		e.moved++
+	}
 	if a.Opacity != b.Opacity || a.Pose != b.Pose {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.

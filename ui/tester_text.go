@@ -132,11 +132,16 @@ func (t *Tester) SetDark(dark bool) {
 		if e.themes[0] != nil {
 			light, darkT = e.themes[0], e.themes[1]
 		}
+		th := light
 		if dark {
-			e.setTheme(darkT)
-		} else {
-			e.setTheme(light)
+			th = darkT
 		}
+		if e.themes[0] == nil {
+			// The default themes follow the desktop's settings
+			// (SetPreferences), as a window's do.
+			th = e.followed(th)
+		}
+		e.setTheme(th)
 	}
 	t.Frame()
 }

@@ -76,8 +76,8 @@ func (e *engine) takesPointer(id nodeID) bool {
 }
 
 // paintsBefore reports whether a paints before b: the view before the
-// layers, which paint in their order, and a node before what is inside it
-// and the nodes after it.
+// layers, which paint in their order, a node before what is inside it,
+// and siblings by their z-index, then in their order.
 func (e *engine) paintsBefore(a, b nodeID) bool {
 	if a == b {
 		return false
@@ -106,6 +106,20 @@ func (e *engine) paintsBefore(a, b nodeID) bool {
 		return false
 	}
 	ca, cb := pa[i-1], pb[j-1]
+	if e.zUsed {
+		// Groups paint their children among their parent's: the
+		// siblings ordered are the first elements down the paths.
+		za, zb := ca, cb
+		for k := i - 1; e.n(za).kind == kindGroup && k > 0; k-- {
+			za = pa[k-1]
+		}
+		for k := j - 1; e.n(zb).kind == kindGroup && k > 0; k-- {
+			zb = pb[k-1]
+		}
+		if ka, kb := e.zKey(za), e.zKey(zb); ka != kb {
+			return ka < kb
+		}
+	}
 	for c := e.n(ca).next; c != 0; c = e.n(c).next {
 		if c == cb {
 			return true
@@ -158,10 +172,43 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		walk(k, inner)
 	}
 	root := id
-	for a := id; a != 0; a = e.n(a).parent {
-		root = a
-		for s := e.n(a).next; s != 0; s = e.n(s).next {
-			walk(s, e.clipOf(s))
+	if !e.zUsed {
+		for a := id; a != 0; a = e.n(a).parent {
+			root = a
+			for s := e.n(a).next; s != 0; s = e.n(s).next {
+				walk(s, e.clipOf(s))
+			}
+		}
+	} else {
+		// Siblings paint by their z-index, groups flattened, then in
+		// their order: those raised over a, and those as high after it.
+		for a := id; ; {
+			root = a
+			p := e.n(a).parent
+			for p != 0 && e.n(p).kind == kindGroup {
+				p = e.n(p).parent
+			}
+			if p == 0 {
+				break
+			}
+			k, passed := e.zKey(a), false
+			var flat func(g nodeID)
+			flat = func(g nodeID) {
+				for s := e.n(g).first; s != 0; s = e.n(s).next {
+					switch n := e.n(s); {
+					case s == a:
+						passed = true
+					case n.kind == kindGroup:
+						if n.flags&(flagHidden|flagRemoved) == 0 {
+							flat(s)
+						}
+					case e.zKey(s) > k || passed && e.zKey(s) == k:
+						walk(s, e.clipOf(s))
+					}
+				}
+			}
+			flat(p)
+			a = p
 		}
 	}
 	window := Rect{0, 0, e.width, e.height}
