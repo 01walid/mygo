@@ -33,6 +33,10 @@ func Ink(el ui.Element) ui.Element {
 		shown   bool
 	}
 	s := ui.NewSignal(ripple{})
+	// grow cancels the timer that grows the ripple, as another press
+	// starts one or the element goes.
+	grow := func() {}
+	ui.OnCleanup(func() { grow() })
 	el.Children(func() {
 		ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Overflow: style.Clip}).Children(func() {
 			ui.Box().Style(func() ui.Style {
@@ -61,7 +65,9 @@ func Ink(el ui.Element) ui.Element {
 			far := float32(math.Hypot(float64(max(ev.X, b.W-ev.X)), float64(max(ev.Y, b.H-ev.Y))))
 			// From a dot where the finger is, then out to the corners.
 			s.Set(ripple{x: ev.X, y: ev.Y, r: far, shown: true})
-			c.After(time.Millisecond, func() {
+			grow()
+			grow = c.After(time.Millisecond, func() {
+				grow = func() {}
 				if r := s.Peek(); r.shown {
 					r.grown = true
 					s.Set(r)
