@@ -33,7 +33,7 @@ func TestHiddenTakesNoRoom(t *testing.T) {
 				sized("", 20, 20).Hidden(hide)
 				sized("i", 20, 20)
 			})
-			Box().Style(Style{Columns: style.Repeat(2, style.Fr(1)), Gap: 10}).Children(func() {
+			Box().Style(Style{Columns: style.Repeat(2, style.FitContent()), Gap: 10}).Children(func() {
 				sized("j", 20, 20)
 				sized("", 20, 20).Hidden(hide)
 				sized("l", 20, 20)
@@ -55,7 +55,7 @@ func TestHiddenTakesNoRoom(t *testing.T) {
 		if g, i := b("g"), b("i"); i.X != g.X+80 || i.Y != g.Y {
 			t.Errorf("space between two, not three: g %v, i %v", g, i)
 		}
-		if j, l := b("j"), b("l"); l.Y != j.Y || l.X <= j.X {
+		if j, l := b("j"), b("l"); l.X != j.X+30 || l.Y != j.Y {
 			t.Errorf("grid: l at %v, j at %v: the hidden item took a cell", l, j)
 		}
 		if _, ok := tt.Find("inside"); ok {
