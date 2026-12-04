@@ -24,7 +24,7 @@ func TestAccessActions(t *testing.T) {
 			Button("Close").Disabled(true).OnClick(func() {})
 			Slider(level, 0, 1).Label("Level")
 			TextInput(text).Label("Name")
-			TextInput(fixed).Label("Fixed").ReadOnly(true)
+			TextInput(fixed).ReadOnly(true).Label("Fixed")
 			Box().Style(Style{Height: 600})
 		})
 	}, 300, 200)

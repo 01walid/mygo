@@ -166,6 +166,31 @@ type webElem struct {
 	// it; opacity how opaque the hole painted it.
 	native  platform.WebView
 	opacity float32
+	// faded says an element around it, or it, faded out whole in the
+	// frame that painted it last, which painted no hole.
+	faded bool
+}
+
+// fader hears of an element faded out whole, which paints nothing of
+// what is inside it: the window's web views (webViews), once it has
+// any.
+type fader interface{ fadedOut(id nodeID) }
+
+// fadedOut has the web views in id, faded out whole, placed where they
+// are at an opacity of none, for the host to fade their pages away by.
+func (w *webViews) fadedOut(id nodeID) {
+	e := w.e
+	for _, we := range w.elems {
+		if we.faded || !e.alive(we.id, we.gen) {
+			continue
+		}
+		for a := we.id; a != 0; a = e.n(a).parent {
+			if a == id {
+				we.faded, we.opacity, w.dirty = true, 0, true
+				break
+			}
+		}
+	}
 }
 
 // webs returns the window's web views, making their hooks the first time.
@@ -247,23 +272,44 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 	if b.W <= 0 || b.H <= 0 {
 		return
 	}
-	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners, Opacity: p.opacity})
+	// At the painter's opacity, which add gives it.
+	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners})
+	we.faded = false
 	if p.copying {
 		// A copy, as the one a drag paints under the pointer, tells
 		// nothing of the page, which stays where the element is.
 		return
 	}
-	// Where the window's background was painted under it, the hole's
-	// partial erase blends the page with it; where none was, as in a
-	// transparent window, the page itself fades.
+	// Where a background was painted under it, opaque or through, the
+	// hole's partial erase blends the page with it; where none was, as in
+	// a transparent window, the page itself fades.
 	fade := p.opacity
-	if e.theme.Resolve(e.style(e.root).Background).A == 255 {
+	if fade < 1 && w.paintedUnder(we.id) {
 		fade = 1
 	}
 	if fade != we.opacity {
 		we.opacity = fade
 		w.dirty = true
 	}
+}
+
+// paintedUnder reports whether the window, or an element around id,
+// painted a background, opaque or through, under all of id's content box.
+func (w *webViews) paintedUnder(id nodeID) bool {
+	e := w.e
+	if e.theme.Resolve(e.style(e.root).Background).A > 0 {
+		return true
+	}
+	r := e.contentBox(id)
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if e.n(a).kind == kindGroup || e.theme.Resolve(e.style(a).Background).A == 0 {
+			continue
+		}
+		if b := e.absRect(a); r.X >= b.X && r.Y >= b.Y && r.X+r.W <= b.X+b.W && r.Y+r.H <= b.Y+b.H {
+			return true
+		}
+	}
+	return false
 }
 
 // holeRadii returns the radii of the corners of the hole in id's content
@@ -320,7 +366,7 @@ func (w *webViews) place() {
 	var list []platform.WebViewPlacement
 	var shown []*webElem
 	for _, we := range elems {
-		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted {
+		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted && !we.faded {
 			continue
 		}
 		n := w.native(we)

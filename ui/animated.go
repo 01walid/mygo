@@ -184,7 +184,8 @@ func (x *Animated) Animate(target float32, a Animation) {
 	e := x.e
 	now := e.time()
 	x.seq = nil
-	if e.reduceMotion && !a.NonMotion {
+	if e.reduceMotion && !a.NonMotion || e.instant {
+		// Less motion, or no animations (DisableAnimations): at once.
 		x.settle(target, now)
 		return
 	}
@@ -254,7 +255,7 @@ func (x *Animated) Play(frames []Keyframe, options ...KeyframeOptions) {
 	}
 	now := x.e.time()
 	s := &sequence{frames: slices.Clone(frames), options: o, start: now.Add(o.Delay), from: x.val.Peek()}
-	if x.e.reduceMotion && !o.NonMotion {
+	if x.e.reduceMotion && !o.NonMotion || x.e.instant {
 		x.settle(s.final(), now)
 		return
 	}
@@ -284,10 +285,10 @@ func (x *Animated) moving(on bool) {
 // step moves the value to the frame's time, and reports whether it moves
 // on.
 func (x *Animated) step(f Frame) bool {
-	reduce := x.e.reduceMotion
+	reduce, instant := x.e.reduceMotion, x.e.instant
 	if s := x.seq; s != nil {
 		v, done := s.sample(f.Now)
-		if reduce && !s.options.NonMotion {
+		if reduce && !s.options.NonMotion || instant {
 			v, done = s.final(), true
 		}
 		if done {
@@ -299,7 +300,7 @@ func (x *Animated) step(f Frame) bool {
 	}
 	tr := &x.tr
 	tr.advance(f.Now)
-	if reduce && !x.cur.NonMotion {
+	if reduce && !x.cur.NonMotion || instant {
 		x.settle(float32(tr.goal()[0]), f.Now)
 		return false
 	}

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -121,5 +122,79 @@ func TestRestyleFontAndInvisibleTellsAccess(t *testing.T) {
 	hide.Set(true)
 	if !tt.e.accessDirty {
 		t.Error("hiding a container as its font changed told assistive technology nothing")
+	}
+}
+
+// TestSettledWindowSleeps: after each of the things a user does to a
+// window (pointing at a button with a tooltip, clicking, toggling a
+// switch, typing, leaving and coming back, drawn inactive, the theme
+// changed, resized), once its transitions, the tooltip's delay and the
+// caret's blinking are over, the window asks for no frame and sets no
+// timer for an hour: an idle app sleeps.
+func TestSettledWindowSleeps(t *testing.T) {
+	n, on, name := NewSignal(0), NewSignal(false), NewSignal("")
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: 16}).Children(func() {
+			Textf("%d", n).Style(Style{FontSize: 56, FontWeight: style.Bold})
+			Row().Style(Style{Gap: 8}).Children(func() {
+				Button("−").Label("Decrement").Style(Style{Width: style.Px(44)}).OnClick(func() { n.Update(func(v int) int { return v - 1 }) })
+				PrimaryButton("+").Label("Increment").Style(Style{Width: style.Px(44)}).Tooltip("Count up").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+			})
+			Switch(on, "On")
+			TextInput(name).Label("Name").Style(Style{Width: style.Px(160)})
+		})
+	}, 360, 300)
+	steps := []struct {
+		what string
+		do   func()
+	}{
+		{"opened", func() {}},
+		{"pointed at a button with a tooltip", func() {
+			r, _ := tt.Find("Increment")
+			tt.MoveTo(Point{r.X + r.W/2, r.Y + r.H/2})
+		}},
+		{"clicked", func() { tt.Click("Increment") }},
+		{"toggled a switch", func() { tt.Focus("On"); tt.Key(0, KeySpace) }},
+		{"typed into a text input", func() {
+			tt.Click("Name")
+			tt.Type("hi")
+		}},
+		{"left with the caret in a text input", func() { tt.SetFocused(false) }},
+		{"focused again", func() { tt.SetFocused(true) }},
+		{"drawn inactive", func() { tt.SetWindowActive(false) }},
+		{"drawn active again", func() { tt.SetWindowActive(true) }},
+		{"switched to dark", func() { tt.SetDark(true) }},
+		{"resized", func() { tt.Resize(400, 320) }},
+	}
+	for _, step := range steps {
+		step.do()
+		// Transitions, the tooltip's delay and the caret's blinking end
+		// within a minute. (A second first, as the tip that shows then
+		// starts its transition at the frame its timer runs in.)
+		tt.Advance(time.Second)
+		tt.Advance(time.Minute)
+		// Each frame asked for, or timer due within the hour, wakes the
+		// app.
+		wakeups := 0
+		for end := tt.now.Add(time.Hour); wakeups < 100; wakeups++ {
+			if tt.FrameRequested() || tt.Animating() {
+				tt.Frame()
+				continue
+			}
+			d, ok := tt.NextTimer()
+			if !ok || tt.now.Add(d).After(end) {
+				break
+			}
+			tt.Advance(d)
+		}
+		if wakeups != 0 {
+			t.Errorf("%s, then settled: %d wakeups in an hour", step.what, wakeups)
+		}
+		if step.what == "pointed at a button with a tooltip" && !tt.HasText("Count up") {
+			t.Error("the tooltip did not show")
+		}
+	}
+	if n.Peek() != 1 || !on.Peek() || name.Peek() != "hi" {
+		t.Errorf("the steps counted %d, switched %v, typed %q", n.Peek(), on.Peek(), name.Peek())
 	}
 }

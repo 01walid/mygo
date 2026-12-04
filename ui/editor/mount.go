@@ -501,11 +501,7 @@ func (ed *editor) followOptions() {
 		ed.view.setTheme(ed.theme)
 		ed.lookGen++
 	}
-	ed.barStyle = ed.o.scrollbar
-	if ed.barStyle.TrackWidth == 0 {
-		ed.barStyle.TrackWidth = scrollbarWidth
-	}
-	ed.barStyle = ed.barStyle.Resolve(ed.uiTheme)
+	ed.barStyle = barStyle(ed.o.scrollbar, ed.uiTheme)
 	if ed.o.hideScrollbars {
 		// Bars taken away while a thumb is dragged let it go.
 		ed.scrollbar = scrollbarDrag{}

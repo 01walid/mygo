@@ -125,3 +125,22 @@ func TestOnPasteMovesSelection(t *testing.T) {
 		t.Errorf("pasted %q, want over the selection OnPaste made", v.Peek())
 	}
 }
+
+// A value the app set past the limit stays: typing adds nothing to it,
+// and Backspace still takes from it.
+func TestMaxLengthLeavesValueSetByApp(t *testing.T) {
+	v := NewSignal("abc")
+	tt := NewTester(func() { TextInput(v).MaxLength(3).Label("field").AutoFocus() }, 300, 120)
+	tt.Frame()
+	tt.e.handle(func() { v.Set("abcdef") })
+	tt.Frame()
+	tt.Key(0, KeyEnd)
+	tt.Type("X")
+	if v.Peek() != "abcdef" {
+		t.Fatalf("a value the app set became %q", v.Peek())
+	}
+	tt.Key(0, KeyBackspace)
+	if v.Peek() != "abcde" {
+		t.Fatalf("Backspace in a value past the limit gave %q", v.Peek())
+	}
+}

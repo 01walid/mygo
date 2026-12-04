@@ -616,7 +616,7 @@ func pageStyle() Style {
 // shows, making its elements in the page's own column.
 func (r *Router) View(fn func(r *Route)) Element {
 	c := cur()
-	linkNavigate = routeLink
+	linkNavigate, pageHolds = routeLink, routePageHolds
 	box := Column().baseStyle(pageStyle())
 	if browserHistory != nil {
 		browserHistory.claim(r, c.e)
@@ -850,6 +850,8 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		front(pg)
 		move(old, over, fade(over))
 		move(pg, fade(page), page)
+		// Kept, its elements come from the other's as those made do.
+		e.rematch(pg.frame.id)
 	case dir == 0:
 		// Across, the page fades in in place of the other, which goes at
 		// once: the two would blur into each other.
@@ -1049,6 +1051,22 @@ func (r *Router) keys(c *Context) {
 // set as a router first shows, so that apps without one do without it.
 var linkNavigate func(e *engine, id nodeID, url string) bool
 
+// routePageHolds is pageHolds: the shortcuts of a page hidden, kept to go
+// back to, or going away wait, as its elements take neither the pointer
+// nor the focus.
+func routePageHolds(e *engine, at nodeID) bool {
+	for id := at; id != 0; id = e.n(id).parent {
+		x := e.ext[id]
+		if x == nil {
+			continue
+		}
+		if _, ok := x.widget.(*routePage); ok && (e.n(id).flags&flagHidden != 0 || slices.Contains(e.inertRoots, id)) {
+			return true
+		}
+	}
+	return false
+}
+
 // routeLink is linkNavigate.
 func routeLink(e *engine, id nodeID, target string) bool {
 	if !isPath(target) {
@@ -1081,7 +1099,7 @@ func historyButton(c *Context, r *Router, d int) Element {
 	if d > 0 {
 		label, can, dir = "Forward", r.CanGoForward, chevronRight
 	}
-	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
+	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label).Tooltip(label)
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
 	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })

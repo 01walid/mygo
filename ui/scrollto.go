@@ -25,8 +25,9 @@ func (el Element) ScrollTo(x, y float32, a ...Animation) {
 // ScrollIntoViewOptions say how ScrollIntoView scrolls.
 type ScrollIntoViewOptions struct {
 	// Align is where the element lands in the containers around it:
-	// Start at their top, Center in their middle, End at their bottom,
-	// and, when zero, as little as shows it whole.
+	// Start at their top (sideways, their start: the right, right to
+	// left), Center in their middle, End at their bottom (their end), and,
+	// when zero, as little as shows it whole.
 	Align style.Align
 	// Animation, if set, scrolls smoothly, as ScrollTo does.
 	Animation *Animation
@@ -43,6 +44,9 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	if id == 0 {
 		return
 	}
+	if o.Animation != nil {
+		checkAnimation(*o.Animation) // panics now for invalid options
+	}
 	e := el.c.e
 	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 {
 		// Where it goes is not known yet: once the frame laid it out.
@@ -55,9 +59,32 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		return
 	}
 	r := e.shownBox(id)
+	var a []Animation
+	if o.Animation != nil {
+		a = append(a, *o.Animation)
+	}
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
-		if x == nil || x.contentH == 0 && x.contentW == 0 {
+		if x == nil {
+			continue
+		}
+		if v := virtualList(x); v != nil {
+			// A list or a grid of rows it makes: it scrolls by its rows,
+			// lined up and gliding as o says, and the containers around
+			// it show it.
+			box := e.absRect(p)
+			if s, ok := x.virt.(sideRevealer); ok {
+				s.revealX(r.X-box.X, r.W)
+			}
+			if dy := intoView(r.Y, r.H, box.Y, box.H, o.Align); dy != 0 {
+				off, total, view := v.bar()
+				ty := min(max(float32(off)+dy, 0), max(float32(total-view), 0))
+				e.scrollTo(p, 0, ty, a)
+				r.Y -= ty - float32(off)
+			}
+			continue
+		}
+		if x.contentH == 0 && x.contentW == 0 {
 			continue
 		}
 		if x.virt != nil {
@@ -69,17 +96,23 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			return
 		}
 		box := e.absRect(p)
-		dx, dy := intoView(r.X, r.W, box.X, box.W, o.Align), intoView(r.Y, r.H, box.Y, box.H, o.Align)
+		ax := o.Align
+		if e.rtlAt(p) {
+			// Sideways, the start is at the right.
+			switch ax {
+			case style.Start:
+				ax = style.End
+			case style.End:
+				ax = style.Start
+			}
+		}
+		dx, dy := intoView(r.X, r.W, box.X, box.W, ax), intoView(r.Y, r.H, box.Y, box.H, o.Align)
 		snaps := e.snap != nil && x.snap != nil
 		if dx == 0 && dy == 0 && !snaps {
 			continue
 		}
 		tx := min(max(x.scrollX+dx, 0), max(x.contentW-e.n(p).w, 0))
 		ty := min(max(x.scrollY+dy, 0), max(x.contentH-e.n(p).h, 0))
-		var a []Animation
-		if o.Animation != nil {
-			a = append(a, *o.Animation)
-		}
 		if snaps {
 			// A container that snaps lines up the place of what comes
 			// into view.
@@ -122,8 +155,12 @@ func intoView(r, n, at, size float32, a style.Align) float32 {
 
 // shownBox returns the box id shows in, in window DIPs: where the layout
 // put it, as the poses of it and its ancestors move it.
-func (e *engine) shownBox(id nodeID) Rect {
-	r := e.absRect(id)
+func (e *engine) shownBox(id nodeID) Rect { return e.posedRect(id, e.absRect(id)) }
+
+// posedRect returns r, a rectangle of the window where the layout put
+// what id paints, where the poses of id and its ancestors show it: the
+// box bounding it. A caret or a range of a posed text shows there.
+func (e *engine) posedRect(id nodeID, r Rect) Rect {
 	for a := id; a != 0; a = e.n(a).parent {
 		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
 			continue
@@ -131,6 +168,9 @@ func (e *engine) shownBox(id nodeID) Rect {
 		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
 			b := m.Bounds(rectScene(r))
 			r = Rect{b.X, b.Y, b.W, b.H}
+		}
+		if e.n(a).lifted {
+			break // flying, out of the poses around it
 		}
 	}
 	return r
@@ -140,8 +180,10 @@ func (e *engine) shownBox(id nodeID) Rect {
 func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	xe := e.x(id)
 	ox, oy := e.scrollOffset(xe)
+	// The app takes over from the notches of a wheel on their way, and
+	// from snapping.
+	e.stopWheel(id)
 	if e.snap != nil {
-		// The app takes over from snapping.
 		e.snap.halt(id)
 	}
 	if len(a) == 0 || e.reduceMotion || e.instant {

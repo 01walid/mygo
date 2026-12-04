@@ -234,18 +234,17 @@ func TestBufferInputBidiReplacementAndExternalChange(t *testing.T) {
 	b := NewTextBuffer("abc אבג def")
 	tt := bufferTester(t, b, true)
 	ed := editOf(t, tt, "field")
-	ed.SetTextSelection(TextInputRange{Start: 5, End: 5})
+	ed.SetTextSelection(TextInputRange{Start: 6, End: 6})
 	tt.Frame()
 	for range 3 {
 		tt.Key(Shift, KeyRight)
 	}
 	tt.Key(Cmd, KeyC)
-	copied := tt.Clipboard()
-	if copied == "" || !strings.Contains(b.String(), copied) {
+	if copied := tt.Clipboard(); copied != "אב " {
 		t.Fatalf("copied %q", copied)
 	}
 	tt.Type("X")
-	if b.String() != strings.Replace("abc אבג def", copied, "X", 1) {
+	if b.String() != "abc Xגdef" {
 		t.Fatal("bidi replacement", b.String())
 	}
 	b.Replace(0, b.Len(), "external😀")
@@ -276,5 +275,27 @@ func TestBufferInputExternalEditKeepsSnapshots(t *testing.T) {
 	tt.Frame()
 	if editOf(t, tt, "field").doc.String() != "hello world" {
 		t.Fatal("the view did not follow a restore")
+	}
+}
+
+// An input made again of a string in place of one of a buffer edits the
+// string alone.
+func TestBufferInputBindingSwapAndStringCompatibility(t *testing.T) {
+	b := NewTextBuffer("buffer")
+	s := NewSignal("string")
+	indexed := NewSignal(true)
+	tt := NewTester(func() {
+		Show(indexed, func() {
+			TextInputBuffer(b).AutoFocus()
+		}, func() {
+			TextInput(s).AutoFocus()
+		})
+	}, 300, 100)
+	indexed.Set(false)
+	tt.Frame()
+	tt.Key(0, KeyEnd)
+	tt.Type("!")
+	if s.Peek() != "string!" || b.String() != "buffer" {
+		t.Fatalf("typed into the string %q and the buffer %q", s.Peek(), b.String())
 	}
 }

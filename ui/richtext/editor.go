@@ -142,6 +142,9 @@ type editor struct {
 	hasDesired    bool
 	focused       bool
 	reveal        bool
+	// revealHeld keeps the caret where the list holds it rather than
+	// revealing it, after an edit that set the selection.
+	revealHeld bool
 	// An input method's composition at the caret, its caret composeCaret
 	// runes in, and composeSelected what it selects in it, in UTF-16
 	// units; composeShown is it as the line shows it, its newlines spaces.
@@ -479,6 +482,10 @@ func (ed *editor) mount(k rowKey, r ui.ListRow) {
 				pv.blockEl = at.Element(ed.width)
 			}
 		}
+		// A press in the element brings the caret to the block, and the
+		// element takes it as it would.
+		el.OnPressInside(func() { ed.pressBlock(k.id) })
+
 		el.Draw(func(p *ui.Painter, r ui.Rect) { ed.drawBlock(k.id, p, r) })
 		return
 	}
@@ -548,7 +555,20 @@ func (ed *editor) sync() {
 			})
 		}
 		if !same {
+			// The element of a block with the focus going, as one that
+			// deleted its paragraph, the focus goes back to the text.
+			var held uint64
+			for id, pv := range ed.rows {
+				if pv.block && pv.blockEl.Valid() && ui.Untrack(pv.blockEl.FocusWithin) {
+					held = id
+				}
+			}
 			ed.items.Set(ed.rowKeys())
+			if held != 0 {
+				if i, ok := ed.index(held); !ok || blockAttachment(seqAt(ed.text.seq(), i)) == nil {
+					ed.el.Focus()
+				}
+			}
 		}
 		if ed.compose != "" && ed.caret > ed.text.Len() {
 			ed.dropCompose()
@@ -568,8 +588,28 @@ func (ed *editor) sync() {
 		ed.hasDesired = false
 		ed.dropCompose()
 		ed.reveal = true
+		// With an edit, as undo's, the list holds the caret's line as the
+		// text changes around it.
+		ed.revealHeld = d.version != seenVersion
 	}
 	ed.refresh()
+}
+
+// caretHeld reports whether the list holds the caret's line, in
+// paragraph i, where the last frame showed it: the editor has the
+// keyboard, and the line showed in view.
+func (ed *editor) caretHeld(i int) bool {
+	if !ed.focused {
+		return false
+	}
+	pv := ed.rows[seqAt(ed.text.seq(), i).id]
+	if pv == nil || !pv.el.Valid() || pv.t == nil || pv.block {
+		return false
+	}
+	b, eb := pv.el.Bounds(), ed.el.Bounds()
+	_, y, h := ed.caretIn(i, pv)
+	top := b.Y + pv.above + y
+	return top >= eb.Y && top+h <= eb.Y+eb.H
 }
 
 // isBlock reports whether the row of paragraph id shows an element.
@@ -610,7 +650,13 @@ func (ed *editor) refresh() {
 		ed.reveal = false
 		i := ed.caretPara()
 		pv := ed.view(i, ed.width)
-		if pv.block {
+		held := ed.revealHeld && ed.caretHeld(i)
+		ed.revealHeld = false
+		if held {
+			// The list keeps the caret's line where it is (HoldRow), as
+			// an undo putting it back where it was: revealing it would
+			// let go of it.
+		} else if pv.block {
 			ed.list.Reveal(i, 0, max(pv.h, 1))
 		} else {
 			_, cy, ch := ed.caretIn(i, pv)
@@ -772,6 +818,12 @@ func (ed *editor) hitShown(p ui.Point) (int, int, text.Affinity, bool) {
 // setSel selects from anchor to caret, as the user did: the document
 // takes it, forgetting the typing attributes set at the caret.
 func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
+	ed.selectRange(anchor, caret, affinity, true)
+}
+
+// selectRange selects from anchor to caret as setSel does, scrolling the
+// caret into view when reveal is set.
+func (ed *editor) selectRange(anchor, caret int, affinity text.Affinity, reveal bool) {
 	d := ed.doc
 	n := ed.text.Len()
 	anchor, caret = max(0, min(anchor, n)), max(0, min(caret, n))
@@ -783,7 +835,7 @@ func (ed *editor) setSel(anchor, caret int, affinity text.Affinity) {
 	}
 	d.unlock()
 	ed.anchor, ed.caret, ed.affinity = anchor, caret, affinity
-	ed.reveal = true
+	ed.reveal = ed.reveal || reveal
 	ed.restartBlink()
 	ed.refresh()
 }
@@ -862,8 +914,31 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 // style.Center in the middle, and 0 as little as shows it. It leaves the
 // caret where it is.
 func (d *Document) ScrollToParagraph(i int, align style.Align) {
-	if ed := d.shown; ed != nil {
-		ed.sync()
-		ed.list.ScrollTo(max(0, min(i, ed.text.ParagraphCount()-1)), align)
+	ed := d.shown
+	if ed == nil {
+		return
+	}
+	ed.sync()
+	i = max(0, min(i, ed.text.ParagraphCount()-1))
+	H := ed.el.Bounds().H - ed.padY
+	if ed.width <= 0 || H <= 0 {
+		ed.list.ScrollTo(i, align)
+		return
+	}
+	// Its lines, not the room around them, line up with the view: the
+	// part of its row they take, or one as high as the view placed
+	// around them.
+	pv := ed.view(i, ed.width)
+	lines := max(pv.h-pv.above-pv.below, 0)
+	switch align {
+	case style.Start:
+		ed.list.Reveal(i, pv.above, H)
+	case style.Center:
+		ed.list.Reveal(i, pv.above+lines/2-H/2, H)
+	case style.End:
+		ed.list.Reveal(i, pv.above+lines-H, H)
+	default:
+		// What is taller than the view shows from its start.
+		ed.list.Reveal(i, pv.above, max(min(lines, H), 1))
 	}
 }

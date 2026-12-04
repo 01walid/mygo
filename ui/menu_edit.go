@@ -62,8 +62,15 @@ func (m *Menu) textCommander() (cm commander, readOnly, selectable bool) {
 	}
 	owner := m.owner
 	if e.n(owner).kind == kindRun {
-		// A run of a RichText: its paragraph's.
+		// A run of a RichText: its paragraph's, or, in a Selectable
+		// container, the container's selection, as a link's menu copies
+		// the selection the right click on it keeps.
 		owner = e.paraOf(e.n(owner).parent)
+		if owner != 0 && !e.textNode(owner).selectable && !e.textNode(owner).unselectable {
+			if sc := e.selScopeAround(owner); sc != nil {
+				return sc, false, true
+			}
+		}
 	}
 	if c := of(owner); c != nil {
 		return c, readOnly, selectable

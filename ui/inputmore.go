@@ -278,6 +278,9 @@ type InputEvent struct {
 	// hard it presses, as PointerEvent's.
 	Pointer  PointerType
 	Pressure float32
+	// Canceled says that an InputPointerUp ends a press whose release
+	// will not come: the system took it, or the window lost the keyboard.
+	Canceled bool
 }
 
 // ObserveInput has fn see the input that comes to the element or to an
@@ -340,10 +343,19 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		in.Kind, at = InputCompose, e.focused
 	case platform.SurfaceCommand:
 		in.Kind, at = InputCommand, e.focused
+	case platform.PointerCancel, platform.SurfaceBlur:
+		// The press held ends (engine.endPress), as a release that is
+		// Canceled, of the button pressed, where the pointer is.
+		if e.pressed == 0 {
+			return
+		}
+		in.Kind, in.Canceled, at = InputPointerUp, true, e.pressed
+		in.Button, in.Clicks, in.Mods = e.pressButton, 1, e.mods
+		p = e.pointer
 	case platform.PointerDown, platform.PointerUp:
 		in.Kind = InputPointerDown
 		if ev.Kind == platform.PointerUp {
-			in.Kind = InputPointerUp
+			in.Kind, in.Canceled = InputPointerUp, ev.Canceled
 		}
 		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown)
 		at = e.pressed
@@ -411,30 +423,56 @@ func (c *Context) KeysDown() []Key {
 	return st.keys.Get()
 }
 
-// heldKeys follows the keys held down, from now on.
+// heldKeys follows the keys held down, from now on: as shortcuts take
+// them, by their position for a chord of a key the layout types no US
+// key for, as S on a Cyrillic layout, and let go of by their position.
 func (e *engine) heldKeys() *Signal[[]Key] {
 	held := NewSignalFunc[[]Key](nil, slices.Equal)
-	keyOf := func(ev *platform.SurfaceEvent) Key {
-		if k := Key(ev.Key); k != KeyUnknown {
-			return k
+	// down are the keys held, each with its position, KeyUnknown where
+	// the platform tells none.
+	type down struct{ key, physical Key }
+	var keys []down
+	index := func(key, physical Key) int {
+		for i, h := range keys {
+			if h.physical != KeyUnknown && physical != KeyUnknown {
+				if h.physical == physical {
+					return i
+				}
+			} else if h.key == key {
+				return i
+			}
 		}
-		return Key(ev.PhysicalKey)
+		return -1
+	}
+	changed := func() {
+		var ks []Key
+		for _, h := range keys {
+			if !slices.Contains(ks, h.key) {
+				ks = append(ks, h.key)
+			}
+		}
+		e.handle(func() { held.Set(ks) })
 	}
 	e.watch(func(ev *platform.SurfaceEvent) {
-		keys := held.Peek()
+		key, physical := Key(ev.Key), Key(ev.PhysicalKey)
 		switch ev.Kind {
 		case platform.KeyPressed:
-			if k := keyOf(ev); k != KeyUnknown && !slices.Contains(keys, k) {
-				e.handle(func() { held.Set(append(slices.Clone(keys), k)) })
+			if platform.KeyByPosition(ev.Key, ev.PhysicalKey, ev.Mods) {
+				key = physical
+			}
+			if key != KeyUnknown && index(key, physical) < 0 {
+				keys = append(keys, down{key, physical})
+				changed()
 			}
 		case platform.KeyReleased:
-			k := keyOf(ev)
-			if i := slices.Index(keys, k); i >= 0 {
-				e.handle(func() { held.Set(slices.Delete(slices.Clone(keys), i, i+1)) })
+			if i := index(key, physical); i >= 0 {
+				keys = slices.Delete(keys, i, i+1)
+				changed()
 			}
 		case platform.SurfaceBlur:
 			if len(keys) > 0 {
-				e.handle(func() { held.Set(nil) })
+				keys = keys[:0]
+				changed()
 			}
 		}
 	})
@@ -634,6 +672,11 @@ func (el Element) Modal() Element {
 	}
 	l := e.layers[i]
 	if l.flags&layerModal != 0 {
+		return el
+	}
+	l.modal, l.modalGen = id, e.n(id).gen
+	if e.modalHidden(l) {
+		// Hidden, it is modal once it shows (syncModal).
 		return el
 	}
 	l.flags |= layerModal

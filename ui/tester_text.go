@@ -16,7 +16,9 @@ func (t *Tester) ClickCount(p Point, clicks int) {
 }
 
 // Compose shows s as what an input method composes in the element with
-// the focus, its caret caret runes in; Type commits it. Nothing is
+// the focus, its caret caret runes in; Type commits it, an empty s gives
+// it up. Keys pressed meanwhile without Ctrl or Super go to the input
+// method, as each platform's filter of input methods has them. Nothing is
 // composed while the element turned input methods off, as on the
 // desktop.
 func (t *Tester) Compose(s string, caret int) {
@@ -132,11 +134,16 @@ func (t *Tester) SetDark(dark bool) {
 		if e.themes[0] != nil {
 			light, darkT = e.themes[0], e.themes[1]
 		}
+		th := light
 		if dark {
-			e.setTheme(darkT)
-		} else {
-			e.setTheme(light)
+			th = darkT
 		}
+		if e.themes[0] == nil {
+			// The default themes follow the desktop's settings
+			// (SetPreferences), as a window's do.
+			th = e.followed(th)
+		}
+		e.setTheme(th)
 	}
 	t.Frame()
 }

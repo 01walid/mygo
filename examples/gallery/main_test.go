@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -330,6 +331,93 @@ func TestMotionCards(t *testing.T) {
 	tt.MoveTo(c)
 	if got := tt.Cursor(); got == s.CursorGrab {
 		t.Error("the card still shows where it was")
+	}
+	noUntracked(t, tt)
+}
+
+// The Card's padding at its start, 12 after a border of 1, is at its
+// right right to left.
+func TestCardPaddingFollowsDirection(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		g := newGallery("/overlays")
+		g.rtl.Set(rtl)
+		tt := ui.NewTester(g.view, 980, 720)
+		card, ok := tt.Find("Card")
+		text, ok2 := tt.Find("Right-click me")
+		if !ok || !ok2 {
+			t.Fatalf("rtl %v: card %v, text %v, texts %q", rtl, ok, ok2, tt.Texts())
+		}
+		start := text.X - card.X
+		if rtl {
+			start = card.X + card.W - (text.X + text.W)
+		}
+		if start != 13 {
+			t.Errorf("rtl %v: text starts %v from the card's edge, want 13", rtl, start)
+		}
+		noUntracked(t, tt)
+	}
+}
+
+// The donut's legend stays inside its card's padding at the widths the
+// charts' cards take.
+func TestDonutLegendFitsItsCard(t *testing.T) {
+	for _, width := range []float32{320, 350, 372} {
+		g := newGallery("/charts")
+		tt := ui.NewTester(func() {
+			ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Start}).Children(func() {
+				card("Users by platform", func() { g.donutChart() }).Style(ui.Style{Width: s.Px(width)})
+			})
+		}, 600, 600)
+		for _, share := range []string{"46%", "31%", "14%", "9%"} {
+			r, ok := tt.Find(share)
+			if !ok {
+				t.Fatalf("width %v: missing %q, texts %q", width, share, tt.Texts())
+			}
+			if right := r.X + r.W; right > width-18 {
+				t.Errorf("width %v: %q ends at %v, past the card's padding at %v", width, share, right, width-18)
+			}
+		}
+	}
+}
+
+// A row picked follows clicks, the arrows and the filter, and Enter
+// opens the one picked among the filtered.
+func TestListDerivedSelection(t *testing.T) {
+	g := newGallery("/list")
+	tt := ui.NewTester(g.view, 980, 720)
+	picked := func() string {
+		t.Helper()
+		var got []string
+		for _, n := range []string{"Row 2", "Row 3", "Row 99"} {
+			if a, ok := tt.AccessNamed(n); ok && a.Selected {
+				got = append(got, n)
+			}
+		}
+		return strings.Join(got, ",")
+	}
+	if err := tt.Click("Row 2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := picked(); got != "Row 2" {
+		t.Fatalf("click picked %q", got)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := picked(); got != "Row 3" {
+		t.Fatalf("Down picked %q", got)
+	}
+	if err := tt.Click("Filter"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("99")
+	if err := tt.Click("Row 99"); err != nil {
+		t.Fatal(err)
+	}
+	if got := picked(); got != "Row 99" {
+		t.Fatalf("filtered row picked %q", got)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := g.router.Path(); got != "/list/99" {
+		t.Fatalf("Enter went to %q", got)
 	}
 	noUntracked(t, tt)
 }

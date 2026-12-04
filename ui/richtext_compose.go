@@ -15,11 +15,13 @@ import "strings"
 // that apps without one link none of it.
 
 // runExt is what a run holds besides its text: its spans, for a Spans,
-// and whether the app hid it (Element.Hidden).
+// whether it is a RichText inside another (nest), whose runs go in that
+// paragraph, and whether the app hid it (Element.Hidden).
 type runExt struct {
 	// list is a Spans' runs.
 	list  []Span
 	spans bool
+	nest  bool
 	off   bool
 	// menu opens its context menu (Element.ContextMenu) at p, or for the
 	// keys, and reports whether it has items: a func, so that the type
@@ -35,12 +37,17 @@ func (x *nodeExt) runOf() *runExt {
 }
 
 // paraOf returns the RichText that elements made into p go in, through
-// the groups (Show, For, Dynamic) between, 0 for none.
+// the groups (Show, For, Dynamic) and the RichTexts inside it between, 0
+// for none.
 func (e *engine) paraOf(p nodeID) nodeID {
 	for ; p != 0; p = e.n(p).parent {
 		switch n := e.n(p); n.kind {
 		case kindGroup:
 			continue
+		case kindRun:
+			if x := e.ext[p]; x != nil && x.run != nil && x.run.nest {
+				continue
+			}
 		case kindText:
 			if x := e.ext[p]; x != nil {
 				if tn, ok := x.widget.(*textNode); ok && tn.composed {
@@ -79,15 +86,17 @@ func (tn *textNode) compose() {
 	tn.slots = tn.slots[:0]
 	at := 0
 	tips, menus := false, false
-	var walk func(p nodeID)
-	walk = func(p nodeID) {
+	// walk takes the runs and the elements inside p, the style of the
+	// RichTexts they are in (under) under theirs.
+	var walk func(p nodeID, under *Style)
+	walk = func(p nodeID, under *Style) {
 		for c := e.n(p).first; c != 0; c = e.n(c).next {
 			n := e.n(c)
 			switch {
 			case n.flags&flagRemoved != 0, n.kind == kindRun && n.flags&flagExiting != 0:
 			case n.kind == kindGroup:
 				if n.flags&flagHidden == 0 || e.overHidden(c) {
-					walk(c)
+					walk(c, under)
 				}
 			case n.kind == kindRun:
 				x := e.ext[c]
@@ -95,6 +104,13 @@ func (tn *textNode) compose() {
 					continue
 				}
 				st := *e.styles.get(n.style)
+				if under != nil {
+					st = under.With(st)
+				}
+				if x != nil && x.run != nil && x.run.nest {
+					walk(c, &st)
+					continue
+				}
 				if x != nil && x.run != nil && x.run.spans {
 					for _, sp := range x.run.list {
 						sp.Style = st.With(sp.Style)
@@ -118,7 +134,7 @@ func (tn *textNode) compose() {
 			}
 		}
 	}
-	walk(tn.id)
+	walk(tn.id, nil)
 	id := tn.id
 	if x := e.ext[id]; x != nil && x.content != nil {
 		// A content transition from what it shows (ContentTransition).

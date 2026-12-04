@@ -23,10 +23,27 @@ func (e *engine) textEvent(ev platform.SurfaceEvent) {
 	}
 }
 
-func (e *engine) compositionEvent(ev platform.SurfaceEvent) {
-	if ed := e.editor(); ed != nil {
-		e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+// compositionEvent shows what an input method composes in the focused
+// editor, and reports whether it took it: the input method gives up one
+// left (macOS), rather than compose the next key with it.
+func (e *engine) compositionEvent(ev platform.SurfaceEvent) bool {
+	ed := e.editor()
+	if ed == nil || e.unfocused && ev.Text != "" {
+		// No composition starts in a window without the keyboard,
+		// where text still comes, as the Character Viewer's.
+		return false
 	}
+	if c, ok := ed.(textClient); ok && ev.Text != "" {
+		if r, ok := c.tc.(compositionRefuser); ok {
+			var refused bool
+			e.handle(func() { refused = r.RefusesComposition() })
+			if refused {
+				return false
+			}
+		}
+	}
+	e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+	return true
 }
 
 func (e *engine) editor() textEditor {
@@ -41,10 +58,11 @@ func (e *engine) editor() textEditor {
 	return ed
 }
 
-// updateTextInput tells the input method where the focused editor is.
+// updateTextInput tells the input method where the focused editor is:
+// nowhere while the window does not have the keyboard.
 func (e *engine) updateTextInput() {
 	ed := e.editor()
-	if ed == nil {
+	if ed == nil || e.unfocused {
 		if e.textInput != 0 {
 			e.textInput = 0
 			e.host.setTextInput(platform.TextInputState{})
@@ -183,6 +201,23 @@ func (t *TextInputElement) SetTextSelection(start, end int) *TextInputElement {
 	return t
 }
 
+// ReplaceText puts s in place of the runes of the text from start to
+// end, as an edit of the app's, a step of undo of its own: Undo brings
+// back the text the user had, and Redo s again. A command that writes a
+// message replaces all of it, from 0 to math.MaxInt; a completion, the
+// word before the caret; an OnPaste that reads an image, the selection
+// with a link to it. The offsets are kept within the text, as
+// SetTextSelection's. Setting the value instead takes the new text into
+// the last step, which suits a reformat of what the user typed, not a
+// text that replaces it. As a paste does, it puts the caret after s, and
+// a one-line input takes line breaks as spaces; MaxLength does not cut
+// it, as it does not cut a value the app sets. It does nothing when the
+// runes are s already.
+func (t *TextInputElement) ReplaceText(start, end int, s string) *TextInputElement {
+	t.ed.replaceText(start, end, s)
+	return t
+}
+
 // ReadOnly keeps the text from being changed while on is true: it can
 // still be selected and copied. It takes a bool, or a function, signal or
 // memo giving one.
@@ -273,6 +308,10 @@ func (ed *textEdit) setPlaceholder(s string) {
 	ed.placeholder = s
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
 }
+
+// isReadOnly reports whether the text cannot be changed, which leaves the
+// Edit menu's commands it declines to the shortcuts (commandShortcut).
+func (ed *textEdit) isReadOnly() bool { return ed.readOnly }
 
 // setReadOnly binds whether the text can be changed.
 func (ed *textEdit) setReadOnly[V BoolValue](v V) {

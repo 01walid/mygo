@@ -333,7 +333,7 @@ func (g *gallery) scatterChart() {
 }
 
 var (
-	donutRow   = ui.Style{Direction: s.Horizontal, Gap: 28, Align: s.Center}
+	donutRow   = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 28, GapY: 16, Align: s.Center}
 	donutMid   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
 	donutValue = ui.Style{FontSize: 24, FontWeight: s.Bold}
 	donutKeys  = ui.Style{Gap: 8}

@@ -164,7 +164,9 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
   a bitmap of the GPU that frames draw as one image, as Flutter's
   `RepaintBoundary`: for a still subtree that costs much to paint, near
   something that changes. Its pose and opacity move the bitmap; it renders
-  again only as what is inside it changes.
+  again only as what is inside it changes, or as its pose scales it, at
+  the size it shows at (in steps while an animation scales it), so that
+  it stays sharp.
 - `Element.Blur(sigma)` blurs the element and its children by `sigma`
   DIPs, as CSS's `filter: blur()`, from a bitmap of them as `Cache` keeps:
   a blur a signal or a transition moves blurs that bitmap again, without
@@ -313,7 +315,10 @@ c.SetTheme(&t)
 - `Theme.Space(n)` returns `n` units of the theme's `Spacing` (4 DIPs by
   default), and `Theme.Rem(n)` `n` times its `FontSize`, as CSS's `rem`,
   to size an app's own elements in step: a theme with a larger
-  `Spacing` spaces them out. The built-in widgets keep their own metrics.
+  `Spacing` spaces them out. The built-in widgets follow the window's
+  theme's `Spacing` too: their paddings, gaps and sizes, made for 4,
+  scale with it (3 compact, 5 roomy), as do the base styles of your own
+  components (`Element.BaseStyle`). What `Style` sets stays as it is.
 
 ```go
 t := ui.Current().Theme()

@@ -549,15 +549,15 @@ func TestSizeTransitionMovesSiblings(t *testing.T) {
 	for _, o := range []bool{false, true} {
 		open.Set(o)
 		tt.Frame()
-		for range 4 {
+		for i := range 4 {
 			p, c := panel.Bounds(), content.Bounds()
 			if c.X != p.W || c.W != 400-p.W {
 				t.Fatalf("open %v: the panel %v wide, what is beside it at %v, %v wide", o, p.W, c.X, c.W)
 			}
+			if w := p.W; i == 2 && (w == 0 || w == 170) {
+				t.Fatalf("open %v: the panel is %v wide on the way", o, w)
+			}
 			tt.Advance(32 * time.Millisecond)
-		}
-		if w := panel.Bounds().W; w == 0 || w == 170 {
-			t.Fatalf("open %v: the panel is %v wide on the way", o, w)
 		}
 		for tt.Animating() {
 			tt.Frame()

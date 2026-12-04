@@ -45,9 +45,17 @@ func (e *engine) scrollKey(k KeyEvent) bool {
 	if !ok {
 		return false
 	}
-	if e.focused != 0 && (e.n(e.focused).flags&flagTextInput != 0 || e.editor() != nil) {
-		// What edits text moves its caret with them, or takes Space as
-		// text.
+	if typesText(k) {
+		if e.focusTakesText() {
+			// Space types a space where the focus takes text, rather
+			// than paging, as in a web page's field: the text comes
+			// after the key.
+			return false
+		}
+	} else if ed, ok := e.editor().(textKeys); ok && ed.ownsKeys() {
+		// A text input moves its caret with the others. An app's
+		// editor (TextClient, TextInputClient) takes those it wants with
+		// OnKey, and the rest scroll as elsewhere.
 		return false
 	}
 	start := e.focused
@@ -61,6 +69,35 @@ func (e *engine) scrollKey(k KeyEvent) bool {
 	}
 	return false
 }
+
+// focusTakesText reports whether the focus takes text typed: an editor
+// that is not read only.
+func (e *engine) focusTakesText() bool {
+	ed := e.editor()
+	if ed == nil || e.n(e.focused).flags&flagDisabled != 0 {
+		return false
+	}
+	if w, ok := ed.(textKeys); ok {
+		return w.takesText()
+	}
+	return true
+}
+
+// textKeys is an editor that tells the keys it takes. Methods rather
+// than its type, so that an app without text inputs links none.
+type textKeys interface {
+	// ownsKeys reports whether it takes all the keys that scroll,
+	// moving its caret with them, as a text input does.
+	ownsKeys() bool
+	// takesText reports whether it takes text typed: not read only.
+	takesText() bool
+}
+
+func (ed *textEdit) ownsKeys() bool  { return true }
+func (ed *textEdit) takesText() bool { return !ed.readOnly }
+
+func (c *clientEditor) ownsKeys() bool  { return false }
+func (c *clientEditor) takesText() bool { return c.client() != nil }
 
 // scrollerAround reports whether id or an element around it scrolls.
 func (e *engine) scrollerAround(id nodeID) bool {
@@ -149,7 +186,7 @@ func (e *engine) scrollKeyIn(id nodeID, dx, dy, page float32, end int) bool {
 }
 
 // stopWheel stops the notches of a wheel on their way through id: the
-// keys take over.
+// keys or the app take over.
 func (e *engine) stopWheel(id nodeID) {
 	kept := e.wheels[:0]
 	for _, g := range e.wheels {

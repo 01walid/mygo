@@ -12,6 +12,9 @@ import (
 type tipper interface {
 	update()
 	pressed()
+	opened(id nodeID)
+	layerOpened(l *layer)
+	keyed(id nodeID)
 }
 
 // tooltipDelay is how long the pointer rests on an element before its tip
@@ -189,8 +192,11 @@ type tipState struct {
 	style Style
 }
 
-func (t *tipState) delay() (time.Duration, time.Duration) {
-	d := t.e.theme.TooltipDelay
+// delay returns how long the pointer rests on id before its tip shows,
+// and for how long after a tip went the next shows at once: the
+// TooltipDelay of id's theme, a Themed's around it too.
+func (t *tipState) delay(id nodeID) (time.Duration, time.Duration) {
+	d := t.e.themeOf(id).TooltipDelay
 	switch {
 	case d < 0:
 		return 0, 0
@@ -241,8 +247,15 @@ func (t *tipState) update() {
 	if focus != t.focus {
 		t.focus, t.focusSince = focus, now
 	}
-	if t.dismissed != 0 && t.dismissed != hover && t.dismissed != focus {
+	if t.dismissed != 0 && t.dismissed != hover && t.dismissed != focus && !t.opens(t.dismissed) {
 		t.dismissed = 0
+	}
+	// An element whose menu or popover shows hides its tip, until the
+	// pointer and the focus leave it once that closed.
+	for _, id := range [2]nodeID{hover, focus} {
+		if id != 0 && t.opens(id) {
+			t.dismissed = id
+		}
 	}
 	if hover == t.dismissed {
 		hover = 0
@@ -264,12 +277,13 @@ func (t *tipState) update() {
 	if want == t.shown && link == t.link && t.waiting == 0 || want != 0 && want == t.waiting && link == t.waitLink {
 		return
 	}
-	delay, warmFor := t.delay()
-	warm := t.shown != 0 || !t.hidden.IsZero() && now.Sub(t.hidden) <= warmFor
+	shown := t.shown
 	t.hide()
 	if want == 0 {
 		return
 	}
+	delay, warmFor := t.delay(want)
+	warm := shown != 0 || !t.hidden.IsZero() && now.Sub(t.hidden) <= warmFor
 	if now0 || warm || delay == 0 {
 		t.show(want, link)
 		return
@@ -289,11 +303,64 @@ func (t *tipState) update() {
 	})
 }
 
+// opens reports whether a layer opened by id shows: its menu, popover
+// or popup, placed by it or opened from it.
+func (t *tipState) opens(id nodeID) bool {
+	for _, l := range t.e.layers {
+		if l != &t.l && !l.ghost && (l.anchor == id || l.byFrom && l.from == id) {
+			return true
+		}
+	}
+	return false
+}
+
+// opened hides the tip of id, whose menu or popover opens, until the
+// pointer and the focus leave it once that closed.
+func (t *tipState) opened(id nodeID) {
+	if id != t.hover && id != t.focus {
+		// Opened by the app, the pointer and the focus elsewhere.
+		return
+	}
+	t.dismissed = id
+	if t.shown == id || t.waiting == id {
+		t.hide()
+	}
+}
+
+// layerOpened hides the tip of the element l is placed by or opened
+// from, as its menu, popover or popup opens.
+func (t *tipState) layerOpened(l *layer) {
+	switch {
+	case l == &t.l:
+	case l.anchor != 0:
+		t.opened(l.anchor)
+	case l.byFrom && l.from != 0:
+		t.opened(l.from)
+	}
+}
+
 func (t *tipState) pressed() {
+	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.onMenu == nil {
+		// One read as unavailable keeps its tip, which says why its press
+		// does nothing; one opening a menu does not.
+		return
+	}
 	if t.hover != 0 {
 		t.dismissed = t.hover
 	}
 	t.hide()
+}
+
+// keyed hides the tip of id, which the keys clicked, as a press does,
+// until the pointer and the focus leave it.
+func (t *tipState) keyed(id nodeID) {
+	if id != t.focus && id != t.hover {
+		return
+	}
+	t.dismissed = id
+	if t.shown == id || t.waiting == id {
+		t.hide()
+	}
 }
 
 // show shows the tip of id, or of its link run link.

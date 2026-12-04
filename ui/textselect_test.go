@@ -540,3 +540,44 @@ func TestSelectableTextDragScrolls(t *testing.T) {
 		t.Error("let go, it goes on scrolling")
 	}
 }
+
+// What CopyData copies follows the texts selected as they grow, by Cmd+C,
+// the copy command and the context menu.
+func TestSelectableCopyDataAsTheTextsGrow(t *testing.T) {
+	a, b := NewSignal("Alpha beta"), NewSignal("Gamma")
+	var parts []SelectedText
+	tt := NewTester(func() {
+		Column().Selectable().Style(Style{Padding: style.Pad(12), Gap: 8}).CopyData(func(p []SelectedText) transfer.Data {
+			parts = p
+			s := ""
+			for _, x := range p {
+				s += string([]rune(x.Text)[x.Start:x.End]) + "|"
+			}
+			return transfer.TextData(s)
+		}).Children(func() {
+			Text(a)
+			Text(b)
+		})
+	}, 300, 150)
+	selectBetween(t, tt, a.Peek(), 6, b.Peek(), 3)
+	b.Set("Gamma delta")
+	tt.Frame()
+	if got := copied(tt); got != "beta|Gam|" {
+		t.Errorf("the last grew: copied %q (%+v)", got, parts)
+	}
+	a.Set("Alpha beta and more")
+	tt.Frame()
+	tt.SetClipboard("")
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "beta and more|Gam|" {
+		t.Errorf("the first grew: copied %q", got)
+	}
+	tt.RightClickAt(textAt(t, tt, b.Peek(), 1))
+	tt.SetClipboard("")
+	if err := tt.ChooseMenuItem("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != "beta and more|Gam|" {
+		t.Errorf("the menu copied %q", got)
+	}
+}

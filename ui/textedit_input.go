@@ -2,6 +2,8 @@ package ui
 
 import (
 	"runtime"
+	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -24,18 +26,21 @@ const (
 // textHistory is the edits a text input can take back.
 type textHistory struct {
 	undo, redo []textSnapshot
-	// last is the kind of the last edit, at the caret after it: typing
-	// on from there joins it.
+	// last is the kind of the last edit, at the caret after it, and when
+	// it was made: typing on from there within a second joins it.
 	last editKind
 	at   int
+	when time.Time
 }
 
 // textSnapshot is a text and its selection, as an edit found them: a
-// version of the rope, which shares what later edits did not change.
+// version of the rope, which shares what later edits did not change. It
+// keeps no string of the whole text, which a step would copy each.
 type textSnapshot struct {
 	doc           rope.Text
-	text          string
 	caret, anchor int
+	// vis is the selection as the arrows left it, its ranges its own.
+	vis *visualSel
 }
 
 // maxUndo is how many edits a text input can take back.
@@ -64,6 +69,14 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 		}
 		return
 	}
+	ed.historyStep(k)
+	ed.replace(a, b, s)
+	ed.edited(a+utf8.RuneCountInString(s), k)
+}
+
+// historyStep starts a step of the history for an edit of kind k, unless
+// it goes on the last: typing on where the last typing left the caret.
+func (ed *textEdit) historyStep(k editKind) {
 	h := &ed.hist
 	if k == editComposing && ed.tx {
 		// In the composition's step, which its first change makes.
@@ -71,17 +84,22 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 			ed.pushHistory()
 			ed.txStep = true
 		}
-	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
+	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor ||
+		ed.e.clock().Sub(h.when) >= time.Second {
+		// A pause of a second ends a step of typing.
 		ed.pushHistory()
 	}
-	h.redo = h.redo[:0]
-	ed.replace(a, b, s)
-	caret := a + utf8.RuneCountInString(s)
+	h.dropRedo()
+}
+
+// edited puts the caret at caret after an edit of kind k, and gives the
+// app the text.
+func (ed *textEdit) edited(caret int, k editKind) {
 	ed.caret, ed.anchor = caret, caret
 	ed.goal = false
 	ed.commit()
 	ed.changed()
-	h.last, h.at = k, ed.caret
+	ed.hist.last, ed.hist.at, ed.hist.when = k, ed.caret, ed.e.clock()
 }
 
 // replaceAll makes s the whole text, as an edit the user can undo, with
@@ -105,14 +123,27 @@ func (ed *textEdit) pushHistory() {
 	h := &ed.hist
 	h.undo = append(h.undo, ed.snapshot())
 	if len(h.undo) > maxUndo {
+		h.undo[0] = textSnapshot{}
 		h.undo = h.undo[1:]
 	}
+	h.dropRedo()
+}
+
+// dropRedo forgets what could be redone, and lets go of its texts.
+func (h *textHistory) dropRedo() {
+	clear(h.redo)
 	h.redo = h.redo[:0]
 }
 
 // snapshot returns the text and the selection, for the history.
 func (ed *textEdit) snapshot() textSnapshot {
-	return textSnapshot{doc: ed.doc, text: ed.text, caret: ed.caret, anchor: ed.anchor}
+	s := textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
+	if v := ed.visual(); v != nil {
+		c := *v
+		c.ranges = slices.Clone(v.ranges)
+		s.vis = &c
+	}
+	return s
 }
 
 // commit gives the text the editor changed to the app: its value, or its
@@ -138,7 +169,7 @@ func (ed *textEdit) commit() {
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
 	if ed.buf == nil {
-		ed.setText(s.text)
+		ed.setText(s.doc.String())
 	} else {
 		ed.load(s.doc)
 	}
@@ -146,6 +177,12 @@ func (ed *textEdit) restore(s textSnapshot) {
 	ed.commit()
 	n := ed.n()
 	ed.caret, ed.anchor = min(s.caret, n), min(s.anchor, n)
+	if v := s.vis; v != nil && ed.caret == v.caret && ed.anchor == v.anchor {
+		// The selection the arrows made, over the text as it was.
+		ed.vis = *v
+		ed.vis.ranges = slices.Clone(v.ranges)
+		ed.vis.root = ed.doc.Root()
+	}
 	ed.goal = false
 	ed.changed()
 }
@@ -160,6 +197,7 @@ func (ed *textEdit) takeBack(redo bool) {
 		return
 	}
 	s := (*from)[len(*from)-1]
+	(*from)[len(*from)-1] = textSnapshot{}
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, ed.snapshot())
 	ed.composing = ""
@@ -171,34 +209,55 @@ func (ed *textEdit) takeBack(redo bool) {
 // (a Tester's Type and Compose, and platforms without the client).
 
 func (ed *textEdit) insert(s string, replace bool, from, to int) {
+	rs := ed.ranges()
 	ed.composing = ""
 	replace = replace && !ed.password // it told the input method no text
 	a, b := ed.sel()
 	if replace {
-		a, b = ed.imeBase+from, ed.imeBase+to
+		a, b, rs = ed.imeBase+from, ed.imeBase+to, nil
 	}
 	k := editOther
-	if !replace && a == b && utf8.RuneCountInString(s) == 1 {
+	switch {
+	case ed.tx:
+		// What was composed, committed: one step of the history with
+		// the selection the composition replaced, as through the client.
+		k = editComposing
+	case !replace && a == b && utf8.RuneCountInString(s) == 1:
 		k = editTyping
 	}
 	if s == "" && a == b {
 		// A composition taken back: the text is as it was.
+		ed.tx = false
 		ed.changed()
 		return
 	}
-	ed.edit(a, b, ed.clean(s), k)
+	if len(rs) > 1 {
+		ed.editSelection(ed.clean(s), k)
+	} else {
+		ed.edit(a, b, ed.clean(s), k)
+	}
+	ed.tx = false
 }
 
 func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	if ed.readOnly {
 		return
 	}
+	if !ed.tx {
+		// The composition is one step of the history, with what it
+		// replaces, as through the client (SetMarkedText).
+		ed.tx, ed.txStep = true, false
+	}
 	if replace && !ed.password {
-		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
+		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editComposing)
 	} else if a, b := ed.sel(); a != b {
-		ed.edit(a, b, "", editOther)
+		ed.editSelection("", editComposing)
 	}
 	ed.composing = ed.clean(s)
+	if ed.composing == "" && !ed.txStep {
+		// Given up having changed nothing: no step.
+		ed.tx = false
+	}
 	ed.composeAt = max(0, min(caret, utf8.RuneCountInString(ed.composing)))
 	at := UTF16Len(string([]rune(ed.composing)[:ed.composeAt]))
 	ed.composeSel = TextInputRange{Start: at, End: at}
@@ -232,7 +291,7 @@ func (ed *textEdit) inputState() platform.TextInputState {
 	a, b := ed.sel()
 	st := platform.TextInputState{
 		Active: true,
-		Caret:  rectF(Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch}),
+		Caret:  rectF(ed.e.posedRect(ed.id, Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch})),
 		Text:   ed.paraText(k),
 		Start:  max(0, min(a-pa, pb-pa)),
 		End:    max(0, min(b-pa, pb-pa)),
@@ -330,11 +389,29 @@ func (ed *textEdit) key(k KeyEvent) bool {
 	return ed.editKey(k)
 }
 
+// emacsKeys are the Control keys of macOS text fields that act as other
+// keys, after Emacs.
+var emacsKeys = [...]struct{ from, to Key }{
+	{KeyB, KeyLeft}, {KeyF, KeyRight}, {KeyP, KeyUp}, {KeyN, KeyDown}, {KeyH, KeyBackspace}, {KeyD, KeyDelete},
+}
+
 // editKey edits, moves the caret or selects as the key says.
 func (ed *textEdit) editKey(k KeyEvent) bool {
 	mac := platform.MacKeys
 	shift := k.Mods&Shift != 0
 	mods := k.Mods &^ Shift
+	if mac && mods == Ctrl {
+		// macOS's text fields take Emacs's keys (NSStandardKeyBindingResponding).
+		for _, m := range emacsKeys {
+			if k.Key == m.from {
+				k.Key, k.Mods, mods = m.to, k.Mods&Shift, 0
+				break
+			}
+		}
+		if mods == Ctrl && ed.emacsKey(k.Key, shift) {
+			return true
+		}
+	}
 	word := Ctrl
 	if mac {
 		word = Alt
@@ -343,6 +420,7 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	a, b := ed.sel()
 	vertical := false
 	move := func(to int) {
+		ed.vis = visualSel{}
 		ed.caret = max(0, min(to, n))
 		if !shift {
 			ed.anchor = ed.caret
@@ -352,35 +430,66 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	}
 	ed.relayout()
 	switch {
-	case k.Key == KeyLeft && mods == 0:
-		if a != b && !shift {
-			move(a)
-		} else {
-			move(ed.prevGrapheme(ed.caret))
+	case (k.Key == KeyLeft || k.Key == KeyRight) && mods == 0:
+		// As the text shows, through words of both directions: a
+		// selection ends at its edge on that side, and Shift selects
+		// what shows between the anchor and the caret.
+		dir := 1
+		if k.Key == KeyLeft {
+			dir = -1
 		}
-	case k.Key == KeyRight && mods == 0:
 		if a != b && !shift {
-			move(b)
+			ed.movePosition(ed.collapseVisual(dir), false)
 		} else {
-			move(ed.nextGrapheme(ed.caret))
+			ed.movePosition(ed.visualNext(dir), shift)
 		}
-	case k.Key == KeyLeft && mods == word:
-		move(ed.prevWord(ed.caret))
-	case k.Key == KeyRight && mods == word:
-		move(ed.nextWord(ed.caret))
-	case k.Key == KeyHome && mods == 0, mac && k.Key == KeyLeft && mods == Super:
+	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && mods == Super):
+		// Words and line ends go the way the arrow points, as AppKit's
+		// moveWordLeft: and moveToLeftEndOfLine: do: back in the text of
+		// a left-to-right paragraph, forward in a right-to-left one.
+		forward := (k.Key == KeyRight) != ed.caretParagraphRTL()
+		switch {
+		case mods == word && forward:
+			move(ed.nextWord(ed.caret))
+		case mods == word:
+			move(ed.prevWord(ed.caret))
+		case forward:
+			_, e := ed.lineEdges(ed.caret)
+			move(e)
+		default:
+			s, _ := ed.lineEdges(ed.caret)
+			move(s)
+		}
+	case k.Key == KeyHome && mods == 0:
 		s, _ := ed.lineEdges(ed.caret)
 		move(s)
-	case k.Key == KeyEnd && mods == 0, mac && k.Key == KeyRight && mods == Super:
+	case k.Key == KeyEnd && mods == 0:
 		_, e := ed.lineEdges(ed.caret)
 		move(e)
 	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:
 		move(0)
 	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
 		move(n)
-	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown || k.Key == KeyPageUp || k.Key == KeyPageDown):
+	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown):
 		vertical = true
 		move(ed.vertical(k.Key))
+	case k.Key == KeyPageUp || k.Key == KeyPageDown:
+		// Alone they page a text area's text, and with Alt on macOS any
+		// input's, as NSTextView's pageDown:. With another modifier they
+		// go to shortcuts first, as Ctrl+PageDown switching tabs, and
+		// page the text once none took them (unclaimedKey).
+		if !(mods == 0 && ed.multi || mods == Alt && mac || mods != 0 && ed.unclaimed) {
+			return false
+		}
+		switch {
+		case ed.multi:
+			vertical = true
+			move(ed.vertical(k.Key))
+		case k.Key == KeyPageUp:
+			move(0)
+		default:
+			move(n)
+		}
 	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
 		if a == b {
 			switch mods {
@@ -400,8 +509,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 					a = max(a-1, 0)
 				}
 			}
+			ed.edit(a, b, "", editDeleting)
+		} else {
+			ed.editSelection("", editDeleting)
 		}
-		ed.edit(a, b, "", editDeleting)
 	case k.Key == KeyDelete && (mods == 0 || mods == word):
 		if a == b {
 			if mods == 0 {
@@ -409,8 +520,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 			} else {
 				b = ed.nextWord(b)
 			}
+			ed.edit(a, b, "", editDeleting)
+		} else {
+			ed.editSelection("", editDeleting)
 		}
-		ed.edit(a, b, "", editDeleting)
 	case k.Key == KeyA && k.Mods == Cmd:
 		ed.Command("selectAll", true)
 	case k.Key == KeyC && k.Mods == Cmd:
@@ -429,11 +542,55 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		}
 		ed.submit()
 	case k.Key == KeyEnter && mods == 0 && ed.multi:
-		ed.edit(a, b, "\n", editOther)
+		ed.editSelection("\n", editOther)
 	default:
 		return false
 	}
 	return true
+}
+
+// emacsKey does Control-A, -E and -K of macOS's text fields, which move
+// to the start and the end of the paragraph and delete to its end, and
+// reports whether key was one of them.
+func (ed *textEdit) emacsKey(key Key, shift bool) bool {
+	start, end := ed.edges(ed.paraOf(ed.caret))
+	move := func(to int) {
+		ed.caret = to
+		if !shift {
+			ed.anchor = to
+		}
+		ed.goal = false
+		ed.moved()
+	}
+	ed.relayout()
+	switch key {
+	case KeyA:
+		move(start)
+	case KeyE:
+		move(end)
+	case KeyK:
+		if end == ed.caret && end < ed.n() {
+			end++ // at the end, joins the next paragraph
+		}
+		ed.edit(ed.caret, end, "", editDeleting)
+	default:
+		return false
+	}
+	return true
+}
+
+// unclaimedKey pages the text with PageUp or PageDown and a modifier
+// that no shortcut took, as before shortcuts came first, and reports
+// whether it did.
+func (ed *textEdit) unclaimedKey(k KeyEvent) bool {
+	if ed.readOnly || k.Key != KeyPageUp && k.Key != KeyPageDown || k.Mods&^Shift == 0 {
+		return false
+	}
+	ed.unclaimed = true
+	defer func() { ed.unclaimed = false }()
+	var took bool
+	ed.e.handle(func() { took = ed.editKey(k) })
+	return took
 }
 
 // Command does, or with run false only tells whether it would act, the
@@ -451,11 +608,11 @@ func (ed *textEdit) Command(name string, run bool) bool {
 		if run {
 			if name != "delete" {
 				if cb := ed.e.host.clipboard(); cb != nil {
-					cb.WriteText(ed.slice(a, b))
+					cb.WriteText(ed.selected())
 				}
 			}
 			if name != "copy" {
-				ed.edit(a, b, "", editOther)
+				ed.editSelection("", editOther)
 			}
 		}
 	case "paste", "pasteAndMatchStyle":
@@ -470,8 +627,7 @@ func (ed *textEdit) Command(name string, run bool) bool {
 		if run && (ed.onPaste == nil || !ed.onPaste(s)) && s != "" {
 			ed.composing = ""
 			// Over the selection as it is now: OnPaste may have moved it.
-			a, b := ed.sel()
-			ed.edit(a, b, ed.clean(s), editOther)
+			ed.editSelection(ed.clean(s), editOther)
 		}
 	case "selectAll":
 		if n == 0 {
@@ -559,6 +715,7 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 	}
 	i := ed.indexAt(x, y)
 	ed.goal = false
+	ed.vis = visualSel{}
 	if ev.Kind == PointerPress {
 		ed.unit = max(1, min(ev.Clicks, 3))
 		if ev.Mods&Shift != 0 && ed.unit == 1 {
@@ -578,15 +735,43 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 		ed.anchor, ed.caret = ed.from, max(b, ed.to)
 	}
 	ed.moved()
+	// Past an edge, the text scrolls along, frame after frame.
+	ed.dragAt = Point{ev.X, ev.Y}
+	ed.dragStep()
 }
 
 // setSelection selects the runes from start to end, kept within the
 // text.
+// replaceText puts s in place of the runes from start to end as the
+// app's edit, a step of undo of its own (ReplaceText).
+func (ed *textEdit) replaceText(start, end int, s string) {
+	n := ed.n()
+	start, end = max(0, min(start, n)), max(0, min(end, n))
+	start, end = min(start, end), max(start, end)
+	// As the input takes it: a text it holds already is no edit.
+	s = ed.clean(s)
+	if ed.composing == "" && ed.slice(start, end) == s {
+		return
+	}
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.composeAt, ed.composeSel = 0, TextInputRange{}
+	}
+	ed.tx, ed.txStep = false, false
+	// The app's text: MaxLength does not cut it, as it does not cut a
+	// value the app sets, and a read-only input takes it too.
+	maxLen, ro := ed.maxLen, ed.readOnly
+	ed.maxLen, ed.readOnly = 0, false
+	ed.edit(start, end, s, editOther)
+	ed.maxLen, ed.readOnly = maxLen, ro
+}
+
 func (ed *textEdit) setSelection(start, end int) {
 	ed.commitComposition()
 	ed.tx = false
 	n := ed.n()
 	ed.anchor, ed.caret = max(0, min(start, n)), max(0, min(end, n))
+	ed.vis = visualSel{}
 	ed.goal = false
 	ed.moved()
 }

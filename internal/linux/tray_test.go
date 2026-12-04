@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -148,6 +149,36 @@ func TestTrayDeduplicatesImage(t *testing.T) {
 	tr.appearanceChanged(true)
 	if &tr.pixmaps[0] == first {
 		t.Error("a template was not re-tinted for a dark desktop")
+	}
+}
+
+// TestTrayDeduplicatesSetters checks that setting the title or the
+// tooltip the icon has already tells the panel nothing, while a change
+// tells it, as each signal costs every panel a call back for the item's
+// properties.
+func TestTrayDeduplicatesSetters(t *testing.T) {
+	oldEmit, oldString, oldTuple := gDBusConnectionEmitSignal, gVariantNewString, gVariantNewTuple
+	t.Cleanup(func() { gDBusConnectionEmitSignal, gVariantNewString, gVariantNewTuple = oldEmit, oldString, oldTuple })
+	var signals []string
+	gDBusConnectionEmitSignal = func(_ ptr, _, _, _, signal *byte, _ ptr, _ *ptr) bool {
+		signals = append(signals, goStr(ptr(unsafe.Pointer(signal))))
+		return true
+	}
+	gVariantNewString = func(*byte) ptr { return 1 }
+	gVariantNewTuple = func(unsafe.Pointer, uintptr) ptr { return 1 }
+	tr := &tray{conn: 1}
+	tr.SetTitle("1.2 MB/s")
+	tr.SetTitle("1.2 MB/s")
+	tr.SetToolTip("Connected")
+	tr.SetToolTip("Connected")
+	if want := []string{"XAyatanaNewLabel", "NewTitle", "NewToolTip"}; !slices.Equal(signals, want) {
+		t.Fatalf("signals %q, want %q", signals, want)
+	}
+	signals = nil
+	tr.SetTitle("")
+	tr.SetToolTip("Away")
+	if want := []string{"XAyatanaNewLabel", "NewTitle", "NewToolTip"}; !slices.Equal(signals, want) {
+		t.Errorf("changes told %q, want %q", signals, want)
 	}
 }
 

@@ -52,7 +52,10 @@ func (p *Painter) StrokePolyline(points [][2]float32, width float32, c style.Col
 		return
 	}
 	hw := w / 2
-	op := scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: -hw, Y: -hw, H: w}, Radii: scene.Uniform(hw), Color: sceneColor(c), Opacity: p.opacity}
+	op := scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: -hw, Y: -hw, H: w}, Radii: scene.Uniform(hw), Color: sceneColor(c),
+		Wide: p.wide(c, style.Color{}, style.Color{}), Opacity: p.opacity}
+	// Every segment takes the painter's pose (Painter.add), as the ops
+	// share the style above.
 	for i := range f.polys() {
 		pts := f.poly(i)
 		for j := 1; j < len(pts); j++ {
@@ -69,16 +72,20 @@ func (p *Painter) StrokePolyline(points [][2]float32, width float32, c style.Col
 			}
 			op.Rect.W = length + w
 			op.Transform = m
+			if p.xf.Set {
+				op.Transform = p.xf.Mul(m)
+			}
 			p.s.Ops = append(p.s.Ops, op)
 		}
 	}
 }
 
-// gpuLines reports whether the window draws its frames on the GPU, which
-// draws the segments of StrokePolyline: tests replace it.
+// gpuLines reports whether the window draws its frames on a GPU, which
+// draws the segments of StrokePolyline (not a renderer drawing in
+// software, which draws masks faster): tests replace it.
 var gpuLines = func(e *engine) bool {
 	h, ok := e.host.(*windowHost)
-	return ok && h.gpu != nil
+	return ok && h.gpu != nil && !software(h.gpu)
 }
 
 // Visible returns what shows of the window inside the scroll containers

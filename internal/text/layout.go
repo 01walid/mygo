@@ -157,6 +157,14 @@ type Params struct {
 	// Spans styles runs of the text apart from Style, as EncodeSpans
 	// writes them.
 	Spans string
+	// After is the text that follows Text, as the rest of a paragraph a
+	// piece of it is laid out of: Text's lines wrap as before it, and
+	// its last line ends as wrapped there, as where Pango ends a line
+	// broken within a word with a hyphen, but After shows nothing and
+	// is not in the layout. Spans may style it, their ends counting on
+	// from Text's. Where its last line would take runes of After, or
+	// with Balance, Pretty or MaxLines, Text is laid out without it.
+	After string
 }
 
 // Span styles the runes of a text before End, after those of the spans
@@ -1136,6 +1144,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		// keep alive.
 		p.Text = strings.Clone(p.Text)
 		p.Spans = strings.Clone(p.Spans)
+		p.After = strings.Clone(p.After)
 		p.Ellipsis = strings.Clone(p.Ellipsis)
 		p.Style.Family = strings.Clone(p.Style.Family)
 		p.Style.Features = strings.Clone(p.Style.Features)
@@ -1286,7 +1295,7 @@ func (s *System) overLayoutBudget(n int) bool {
 
 func layoutBytes(c *cached) int {
 	l, p := &c.layout, c.layout.Params
-	n := int(unsafe.Sizeof(*c)+unsafe.Sizeof(p)) + len(p.Text) + len(p.Spans) + len(p.Ellipsis) + len(p.Style.Family) + len(p.Style.Features) + len(p.Style.Lang)
+	n := int(unsafe.Sizeof(*c)+unsafe.Sizeof(p)) + len(p.Text) + len(p.Spans) + len(p.After) + len(p.Ellipsis) + len(p.Style.Family) + len(p.Style.Features) + len(p.Style.Lang)
 	n += cap(l.Runes) * int(unsafe.Sizeof(rune(0)))
 	if cap(l.Lines) > 1 {
 		n += cap(l.Lines) * int(unsafe.Sizeof(Line{}))
@@ -1443,6 +1452,9 @@ func (s *System) layout(p Params) *cached {
 	}
 	l.Lines = c.line[:0]
 	y := float32(0)
+	// goesOn is set when the text's last line ends as wrapped before
+	// p.After.
+	goesOn := false
 	for start := 0; start <= len(runes); {
 		end := start
 		for end < len(runes) && runes[end] != '\n' {
@@ -1453,7 +1465,11 @@ func (s *System) layout(p Params) *cached {
 			maxLines = p.MaxLines - len(l.Lines)
 		}
 		var truncated bool
-		l.Lines, truncated = s.paragraph(l.Lines, p, spans, runes, start, end, maxLines, end < len(runes), m, &y)
+		var after []rune
+		if end == len(runes) && p.After != "" && p.MaxLines <= 0 && !p.Balance && !p.Pretty {
+			after = []rune(p.After)
+		}
+		l.Lines, truncated, goesOn = s.paragraph(l.Lines, p, spans, runes, start, end, maxLines, end < len(runes), after, m, &y)
 		if truncated {
 			l.Truncated = true
 			break
@@ -1497,7 +1513,7 @@ func (s *System) layout(p Params) *cached {
 		var dx float32
 		// The last line of a paragraph, and a line an ellipsis ends, keep
 		// the alignment.
-		last := line.End == len(runes) || runes[line.End] == '\n' || l.Truncated && i == len(l.Lines)-1
+		last := line.End == len(runes) && !goesOn || line.End < len(runes) && runes[line.End] == '\n' || l.Truncated && i == len(l.Lines)-1
 		if justify && !last {
 			if left, ok := s.justify(line, runes, hi-lo); ok {
 				// Its words fill the room, whatever its whitespace's end.
@@ -1557,14 +1573,17 @@ func (s *System) tabStop(style Style) float32 {
 // paragraph lays out runes[start:end], a paragraph without newlines, in at
 // most maxLines lines (0 is unlimited) from *y down, appends them to out,
 // and moves *y past it. It reports whether it cut the text, which
-// continues after the paragraph when continues is set.
-func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, start, end, maxLines int, continues bool, m lineMetrics, y *float32) ([]Line, bool) {
+// continues after the paragraph when continues is set. after, when not
+// empty, follows the paragraph's text (Params.After); it reports whether
+// the lines ended as wrapped before it.
+func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, start, end, maxLines int, continues bool, after []rune, m lineMetrics, y *float32) (_ []Line, truncated, wrapped bool) {
 	text := runes[start:end]
 	// A carriage return before the newline is part of it.
 	if n := len(text); n > 0 && text[n-1] == '\r' {
 		text = text[:n-1]
 	}
 	rtl := isRTL(text, p.RTL)
+	all := spans
 	spans = spansIn(spans, start, start+len(text))
 	var hy *hyphens
 	if slices.Contains(text, softHyphen) {
@@ -1575,11 +1594,32 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	if start == 0 {
 		indent = max(p.Indent, 0)
 	}
-	if len(text) > 0 {
-		width := max(p.Width, 0)
-		if p.NoWrap {
-			width = 0
+	// hyText is the text hy places the hyphens of soft hyphens in: with
+	// after, whose lines break before it.
+	hyText := text
+	width := max(p.Width, 0)
+	if p.NoWrap {
+		width = 0
+	}
+	if len(text) > 0 && len(after) > 0 && width > 0 {
+		// The lines of the text with after, up to after, if the last
+		// ends where after starts.
+		full := slices.Concat(text, after)
+		fullSpans := spansIn(all, start, start+len(full))
+		var fhy *hyphens
+		if slices.Contains(full, softHyphen) {
+			fhy = &hyphens{e: s.engine(), style: p.Style, spans: fullSpans}
 		}
+		lines := s.breakLines(full, p.Style, fullSpans, width, indent, rtl, p.NoBreakWords, fhy)
+		k := 0
+		for k < len(lines) && lines[k].start < len(text) {
+			k++
+		}
+		if k > 0 && lines[k-1].end == len(text) {
+			shaped, hy, hyText, wrapped = lines[:k], fhy, full, true
+		}
+	}
+	if len(text) > 0 && !wrapped {
 		shaped = s.breakLines(text, p.Style, spans, width, indent, rtl, p.NoBreakWords, hy)
 		if p.Balance && width > 0 && len(shaped) > 1 && !(maxLines > 0 && len(shaped) > maxLines) {
 			shaped = s.balance(text, p, spans, width, indent, rtl, hy, shaped)
@@ -1594,10 +1634,9 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	// the break moves the pen to a line of its own, which an editor shows
 	// with the caret on it. Engines that already end the paragraph with an
 	// empty line report one that starts at the text's end.
-	if len(text) > 0 && text[len(text)-1] == '\u2028' && shaped[len(shaped)-1].start < len(text) {
+	if len(text) > 0 && text[len(text)-1] == '\u2028' && shaped[len(shaped)-1].start < len(text) && !wrapped {
 		shaped = append(shaped, shapedLine{start: len(text), end: len(text)})
 	}
-	truncated := false
 	if maxLines > 0 {
 		overflows := len(shaped) > maxLines || len(shaped) == maxLines && continues
 		if !overflows && len(shaped) == maxLines && p.Width > 0 && !p.NoWrap {
@@ -1627,7 +1666,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	if hy != nil {
 		for k := range shaped {
 			broken := !truncated || k < len(shaped)-1
-			shaped[k] = hy.place(shaped[k], text, broken && softBreak(shaped[k], text) >= 0, rtl)
+			shaped[k] = hy.place(shaped[k], hyText, broken && softBreak(shaped[k], hyText) >= 0, rtl)
 		}
 	}
 	// The glyphs of the lines share one allocation.
@@ -1658,7 +1697,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	if !truncated {
 		lines[len(lines)-1].End = end
 	}
-	return out, truncated
+	return out, truncated, wrapped
 }
 
 // balanceStep is how close to the narrowest width keeping a paragraph's

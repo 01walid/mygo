@@ -70,8 +70,9 @@ var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: t
 // the text. Its Hover style shows while the pointer is on it, and its
 // Tooltip and its ContextMenu are its own, by its words.
 //
-// Spans puts runs from data in it, as a highlighter's tokens. Any other
-// element, as a Button, a badge or an image, stands in the lines as one
+// Spans puts runs from data in it, as a highlighter's tokens, and a
+// RichText inside it continues its paragraph with the runs inside that,
+// its Style under theirs, as HTML's span does. Any other element, as a Button, a badge or an image, stands in the lines as one
 // box, as CSS's inline-block, wrapping with the words: as wide as it
 // measures within the text's width, standing on the baseline by its own
 // first baseline, or by its bottom when it has none, its margins around
@@ -82,6 +83,12 @@ func RichText(content func()) Element {
 	c := here()
 	el := c.add(kindText)
 	e, id := c.e, el.id
+	if e.n(id).kind == kindRun {
+		// Inside another: a run of runs.
+		e.x(id).runOf().nest = true
+		c.in(id, 0, content)
+		return el
+	}
 	if e.inline == nil {
 		e.inline = inlineCode{e}
 	}
@@ -192,6 +199,9 @@ type textNode struct {
 	// a part of last, sa and sb that part (textselect.go).
 	scope  nodeID
 	sa, sb int
+	// selecting tells Selecting a press on the text alone began or ended
+	// selecting, once it is read.
+	selecting *reactive.Signal[int]
 }
 
 // textNode returns the widget of the text node id, made on first use.
@@ -287,9 +297,12 @@ func (tn *textNode) apply(s []Span, runs []nodeID) bool {
 	tn.enc = enc
 	tn.hover, tn.press, tn.fl = -1, -1, -1
 	tn.b = nil
+	if str != e.texts[tn.id] {
+		// The same words in other fonts keep their selection.
+		tn.caret, tn.anchor = 0, 0
+	}
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
-	tn.caret, tn.anchor = 0, 0
 	return true
 }
 
@@ -343,7 +356,32 @@ func (tn *textNode) spanStyle(k int) Style {
 	if k == tn.hover && st.Hover != nil {
 		st = st.With(*st.Hover)
 	}
+	if a, ok := runFade(&st); ok {
+		st.TextColor = fadeColor(st.TextColor, a)
+		st.Background = fadeColor(st.Background, a)
+		st.DecorationColor = fadeColor(st.DecorationColor, a)
+		st.TextShadow.color = fadeColor(st.TextShadow.color, a)
+		st.TextStroke.color = fadeColor(st.TextStroke.color, a)
+	}
 	return st
+}
+
+// runFade returns how opaque a run's Opacity, or Invisible, leaves its
+// words, which keep their place, as CSS's opacity and visibility: hidden
+// do to an inline element; false for a run that sets neither.
+func runFade(st *Style) (float32, bool) {
+	if st.Invisible {
+		return 0, true
+	}
+	return st.Opacity.Value()
+}
+
+// fadeColor returns c, if set, at a of its alpha.
+func fadeColor(c style.Color, a float32) style.Color {
+	if !c.IsSet() {
+		return c
+	}
+	return c.Alpha(a)
 }
 
 // layout returns the text's layout, as it painted last.
@@ -440,6 +478,7 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			tn.from, tn.to = tn.unitAt(i, tn.unit)
 			tn.anchor, tn.caret = tn.from, tn.to
 		}
+		tn.selectingChanged()
 		e.mark(tn.id, dirtyPaint)
 	case PointerMove:
 		if tn.scoped != nil {
@@ -460,11 +499,31 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			sc.pointer(ev)
 			return
 		}
-		k := tn.press
+		k, unit := tn.press, tn.unit
 		tn.press, tn.unit = -1, 0
+		if unit != 0 && k < 0 {
+			tn.selectingChanged()
+		}
 		if ev.Kind == PointerRelease && k >= 0 && tn.isLink(k) && tn.linkAt(ev.X, ev.Y) == k {
 			tn.open(k)
 		}
+	}
+}
+
+// isSelecting reports whether the pointer pressed on the text alone is
+// selecting, and tracks it.
+func (tn *textNode) isSelecting() bool {
+	if tn.selecting == nil {
+		tn.selecting = reactive.NewSignal(0)
+	}
+	tn.selecting.Get()
+	return tn.unit != 0 && tn.press < 0 && tn.scoped == nil
+}
+
+// selectingChanged tells Selecting the pointer began or ended selecting.
+func (tn *textNode) selectingChanged() {
+	if tn.selecting != nil {
+		tn.selecting.Set(tn.selecting.Peek() + 1)
 	}
 }
 
@@ -601,8 +660,12 @@ func (tn *textNode) menuAt(p Point, keys bool) {
 	}
 }
 
-// focus drops the selection as the text loses the focus.
+// focus drops the selection as the text loses the focus, but for a
+// layer above it, as the menu of its Copy.
 func (tn *textNode) focus(in bool) {
+	if e := tn.e; !in && e.focused != 0 && e.layerIndex(e.focused) > e.layerIndex(tn.id) {
+		return
+	}
 	if !in && tn.caret != tn.anchor {
 		tn.caret, tn.anchor = 0, 0
 		tn.e.mark(tn.id, dirtyPaint)
@@ -614,14 +677,11 @@ func (tn *textNode) focus(in bool) {
 // the Selectable container it is in while the container has it.
 func (tn *textNode) selShown() (int, int, bool) {
 	e := tn.e
-	if e.unfocused {
-		return 0, 0, false
-	}
 	if tn.selectable {
 		a, b := tn.sel()
-		return a, b, e.focused == tn.id
+		return a, b, e.showsSelection(tn.id)
 	}
-	if tn.scope == 0 || e.focused != tn.scope {
+	if tn.scope == 0 || !e.showsSelection(tn.scope) {
 		return 0, 0, false
 	}
 	n := utf8.RuneCountInString(e.texts[tn.id])
@@ -639,13 +699,7 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	if len(tn.spans) > 0 {
 		tn.paintBackgrounds(p, l, x, y)
 	}
-	a, b, show := tn.selShown()
-	if show && a != b {
-		sel := ts.selectionColor()
-		for _, r := range l.Selection(a, b) {
-			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
-		}
-	}
+	tn.paintSelection(p, l, x, y, ts)
 	if len(tn.spans) == 0 {
 		t := *ts
 		t.background = style.Color{}
@@ -667,6 +721,19 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	tn.paintRing(p, x, y)
 }
 
+// paintSelection paints the selection the text shows, laid out in l
+// from (x, y), in a text of ts.
+func (tn *textNode) paintSelection(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
+	a, b, show := tn.selShown()
+	if !show || a == b {
+		return
+	}
+	sel := ts.selectionColor()
+	for _, r := range l.Selection(a, b) {
+		p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
+	}
+}
+
 // colors returns the colors of the runs, in a text of ts.
 func (tn *textNode) colors(ts *textStyle) []style.Color {
 	colors := make([]style.Color, len(tn.spans))
@@ -674,6 +741,9 @@ func (tn *textNode) colors(ts *textStyle) []style.Color {
 		colors[k] = ts.color
 		if c := tn.spanStyle(k).TextColor; c.IsSet() {
 			colors[k] = c
+		} else if a, ok := runFade(&tn.spans[k].Style); ok {
+			// The text's color, faded with the run.
+			colors[k] = ts.color.Alpha(a)
 		}
 	}
 	return colors

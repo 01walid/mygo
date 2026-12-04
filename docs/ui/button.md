@@ -5,7 +5,9 @@
 `ui.Button` makes a push button showing a label, and `ui.PrimaryButton`
 one in the accent color, for the main action of a window or a dialog.
 `OnClick` runs on a click, or on Enter or Space while the button has the
-keyboard focus:
+keyboard focus: Enter clicks as it goes down, and Space holds the button
+down (its `Pressed` style) and clicks as it goes up, unless the focus
+left the button meanwhile:
 
 ```go
 editing := ui.NewSignal(true)

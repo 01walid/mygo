@@ -322,7 +322,13 @@ func (in *inspector) describe(id nodeID) inspDetails {
 		}
 		for a := n.parent; a != 0; a = e.n(a).parent {
 			if v, ok := f.get(e.style(a)); ok {
-				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a)})
+				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a), from: a})
+				break
+			}
+			// Turned off on the element setting it, it stays listed, to
+			// turn on again.
+			if v, ok := in.turnedOff(a, i); ok {
+				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a), from: a, off: true})
 				break
 			}
 		}
@@ -349,6 +355,13 @@ func (in *inspector) describe(id nodeID) inspDetails {
 	}
 	if n.flags&flagHidden != 0 {
 		d.props = append(d.props, "hidden")
+	}
+	// What assistive technology reads of it.
+	switch hidden, off := e.unread(id); {
+	case hidden:
+		d.props = append(d.props, "hidden from assistive technology")
+	case off:
+		d.props = append(d.props, "unavailable to assistive technology")
 	}
 	if n.flags&flagMoving != 0 {
 		d.props = append(d.props, "moving (a transition)")
@@ -382,7 +395,27 @@ func (in *inspector) decls(orig, cur *Style, sub int, edits []inspEdit, bad []bo
 		}
 		out = append(out, d)
 	}
+	for _, x := range edits {
+		if x.sub == sub && x.field < 0 {
+			out = append(out, inspDecl{field: -1, name: x.name, value: x.value, edited: true, bad: true})
+		}
+	}
 	return out
+}
+
+// turnedOff returns the value of the field of id's own style the Styles
+// tab turned off, and whether it did.
+func (in *inspector) turnedOff(id nodeID, field int) (string, bool) {
+	ed := in.edits[id]
+	if ed == nil || ed.gen != in.e.n(id).gen {
+		return "", false
+	}
+	for _, x := range ed.list {
+		if x.sub == inspOwn && x.field == field && x.off {
+			return styleFields[field].get(in.e.styles.get(ed.orig))
+		}
+	}
+	return "", false
 }
 
 // stylesView makes the Styles of the element chosen.
@@ -452,8 +485,15 @@ func (in *inspector) stylesView() {
 				Text("Inherited").Style(inspMuted)
 				for _, x := range d.inherited {
 					Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12)}).Children(func() {
-						Text(x.name + ":")
-						Text(x.value).Style(inspMuted)
+						// Turned off or on on the element setting it.
+						box, verb := "☑", "Turn off "
+						if x.off {
+							box, verb = "☐", "Turn on "
+						}
+						Text(box).Style(Style{TextColor: style.Palette.TextMuted, Cursor: style.CursorDefault}).Label(verb + x.name).
+							OnClick(func() { in.edit(x.from, inspOwn, x.field, x.value, !x.off); in.refresh() })
+						Text(x.name + ":").Style(Style{Strikethrough: x.off})
+						Text(x.value).Style(inspMuted.With(Style{Strikethrough: x.off}))
 						Text("from " + x.inherited).Style(inspMuted)
 					})
 				}
@@ -492,6 +532,15 @@ func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 				OnClick(func() { in.startEdit(sub, -1, "") })
 		})
 		for _, x := range decls {
+			if x.field < 0 {
+				// A field Style has not.
+				Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12), Align: style.Center}).Children(func() {
+					Text(x.name + ":").Style(Style{NoWrap: true, NoShrink: true, Strikethrough: true, TextColor: style.Palette.Danger})
+					Text(x.value).Style(Style{TextColor: style.Palette.Danger, Strikethrough: true})
+					Text("⚠ not a field of " + stylePkg + "Style").Style(Style{TextColor: style.Palette.Danger})
+				})
+				continue
+			}
 			f := &styleFields[x.field]
 			Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12), Align: style.Center}).Children(func() {
 				if f.set != nil {
@@ -597,14 +646,54 @@ func (in *inspector) commitEdit() {
 		return
 	}
 	if id := in.selected(); id != 0 && ed.field < 0 {
-		// A field added: "Name: value".
-		name, value, _ := strings.Cut(in.editValue.Peek(), ":")
-		if i := fieldIndex(strings.TrimSpace(name)); i >= 0 && strings.TrimSpace(value) != "" {
-			in.edit(id, ed.sub, i, strings.TrimSpace(value), false)
+		// Fields added, as a literal's are written: "Name: value", comma
+		// separated. One Style has not shows, marked.
+		for _, part := range splitFields(in.editValue.Peek()) {
+			name, value, _ := strings.Cut(part, ":")
+			name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+			if name == "" {
+				continue
+			}
+			if i := fieldIndex(name); i >= 0 {
+				if value != "" {
+					in.edit(id, ed.sub, i, value, false)
+				}
+			} else {
+				in.addUnknown(id, ed.sub, name, value)
+			}
 		}
 	}
 	in.editing.Set(inspEditing{})
 	in.refresh()
+}
+
+// splitFields splits what was typed into the fields of a literal: at its
+// commas and semicolons outside brackets and strings.
+func splitFields(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case c == '(' || c == '{' || c == '[':
+			depth++
+		case c == ')' || c == '}' || c == ']':
+			depth--
+		case (c == ',' || c == ';') && depth == 0:
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
 }
 
 // cancelEdit goes back to the value as the typing began.
@@ -619,28 +708,42 @@ func (in *inspector) cancelEdit() {
 	in.refresh()
 }
 
-// stepNumber adds step to the first number of s.
+// stepNumber adds step to the first number of s: not a digit of a
+// string, as a color's hex, nor of a name, as P3.
 func stepNumber(s string, step float64) (string, bool) {
-	i := strings.IndexAny(s, "-.0123456789")
-	for i >= 0 && s[i] == '.' && (i+1 >= len(s) || s[i+1] < '0' || s[i+1] > '9') {
-		j := strings.IndexAny(s[i+1:], "-.0123456789")
-		if j < 0 {
-			return s, false
+	digit := func(i int) bool { return i < len(s) && '0' <= s[i] && s[i] <= '9' }
+	i := 0
+	for i < len(s) {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\'' || c == '`':
+			// A string, to its end.
+			j := strings.IndexByte(s[i+1:], c)
+			if j < 0 {
+				return s, false
+			}
+			i += j + 2
+			continue
+		case c == '_' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z':
+			// A name, digits and all.
+			for i < len(s) && (s[i] == '_' || 'a' <= s[i] && s[i] <= 'z' || 'A' <= s[i] && s[i] <= 'Z' || digit(i)) {
+				i++
+			}
+			continue
+		case digit(i), c == '.' && digit(i+1), c == '-' && (digit(i+1) || i+2 < len(s) && s[i+1] == '.' && digit(i+2)):
+			j := i + 1
+			for j < len(s) && (s[j] == '.' || digit(j)) {
+				j++
+			}
+			v, err := strconv.ParseFloat(s[i:j], 64)
+			if err != nil {
+				return s, false
+			}
+			return s[:i] + fmtNum(float32(v+step)) + s[j:], true
 		}
-		i += 1 + j
+		i++
 	}
-	if i < 0 {
-		return s, false
-	}
-	j := i + 1
-	for j < len(s) && (s[j] == '.' || '0' <= s[j] && s[j] <= '9') {
-		j++
-	}
-	v, err := strconv.ParseFloat(s[i:j], 64)
-	if err != nil {
-		return s, false
-	}
-	return s[:i] + fmtNum(float32(v+step)) + s[j:], true
+	return s, false
 }
 
 // perfTab shows the work of the view's last frames.

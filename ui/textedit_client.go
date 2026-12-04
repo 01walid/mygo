@@ -136,15 +136,14 @@ func (ed *textEdit) ReplaceText(r *TextInputRange, s string) {
 		// The input method ended the composition before its commit
 		// delivered the text, as GTK's fcitx module does: the
 		// composition's step of the history takes it.
-		a, b := ed.sel()
-		ed.edit(a, b, s, editComposing)
+		ed.editSelection(s, editComposing)
 	case r == nil:
 		a, b := ed.sel()
 		k := editOther
 		if a == b && utf8.RuneCountInString(s) == 1 {
 			k = editTyping
 		}
-		ed.edit(a, b, s, k)
+		ed.editSelection(s, k)
 	default:
 		wanted := platform.NormalizeTextRange(*r)
 		tx := ed.tx
@@ -187,7 +186,9 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 			// makes: given up, it leaves none.
 			ed.tx, ed.txStep = true, false
 		}
-		if a != z {
+		if a != z && r == nil {
+			ed.editSelection("", editComposing)
+		} else if a != z {
 			ed.edit(a, z, "", editComposing)
 		} else {
 			ed.caret, ed.anchor = a, a

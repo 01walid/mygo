@@ -12,7 +12,7 @@ var (
 	overlaysRow = ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center}
 	menuEntry   = ui.Style{Padding: s.Pad(6, 12), Radius: 5, Width: 180, Cursor: s.CursorPointer,
 		Hover: &ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}}
-	cardBox = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center, Padding: s.Pad(2, 2, 2, 12), Radius: 6,
+	cardBox = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center, Padding: s.Pad(2, 2, 2, 12).Logical(), Radius: 6,
 		BorderWidth: 1, BorderColor: s.Palette.Border}
 	more = ui.Style{Padding: s.Pad(4), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
 )

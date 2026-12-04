@@ -120,9 +120,10 @@ func (e *engine) flowFrom(c, p nodeID) nodeID {
 	for c != 0 {
 		n := e.n(c)
 		switch {
-		case n.flags&flagHidden != 0 || n.flags&(flagExiting|flagCollapsing) == flagExiting:
+		case n.flags&flagHidden != 0 || n.kind != kindGroup && n.flags&(flagExiting|flagCollapsing) == flagExiting:
 			// Leaving nodes take no room: they stay where they were,
-			// but for the room they collapse from.
+			// but for the room they collapse from. A group leaving, as a
+			// row of a For, holds nodes leaving, which say so.
 			c = e.after(c, p)
 		case n.kind == kindGroup:
 			if n.first != 0 {
@@ -154,6 +155,16 @@ func (e *engine) after(c, p nodeID) nodeID {
 func (s *Style) edges() (l, t, r, b float32) {
 	bt, br, bb, bl := s.borders()
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
+}
+
+// padAlong returns the room padding and border take along a row's
+// direction or a column's.
+func (s *Style) padAlong(row bool) float32 {
+	l, t, r, b := s.edges()
+	if row {
+		return l + r
+	}
+	return t + b
 }
 
 // borders returns the widths of the border's sides: its Borders', or
@@ -273,7 +284,7 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		} else if m := e.measurer(id); m != nil {
 			cw, ch = m.measureContent(iw, ih)
 		} else {
-			cw, ch = e.content(id, s, iw, ih)
+			cw, ch = e.content(id, s, iw, ih, hasH)
 		}
 	}
 	if !hasW {
@@ -295,8 +306,10 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	if sy && maxH < inf && !hasH {
 		h = min(h, maxH)
 	}
-	w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
-	h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
+	// No smaller than its padding and border, whatever its size says, as
+	// in CSS.
+	w = max(clampSize(w, s.MinWidth, s.MaxWidth, maxW), l+r)
+	h = max(clampSize(h, s.MinHeight, s.MaxHeight, maxH), t+b)
 	n = e.n(id)
 	if n.mpass == e.pass || !layoutDirty(n) {
 		// The last measure stays good beside this one.
@@ -332,8 +345,9 @@ func (e *engine) measurer(id nodeID) contentMeasurer {
 }
 
 // content returns the size of the children of id laid out in its content
-// box of iw×ih.
-func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32) {
+// box of iw×ih: a height that is not definite (its Height not set) is
+// only room, which the children's percentage heights are not of.
+func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (float32, float32) {
 	if e.n(id).flags&flagVirtual != 0 {
 		// What a virtual container holds is as high as its rows, known or
 		// estimated: it does not measure them.
@@ -373,7 +387,13 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		if cs.outOfFlow() {
 			continue
 		}
-		cw, ch := e.measure(c, iw, ih)
+		kh := ih
+		if !definite && cs.percentHeight() {
+			// Its height is a percentage of one not known yet: it is
+			// as high as its content, as in CSS.
+			kh = inf
+		}
+		cw, ch := e.measure(c, iw, kh)
 		if w, h, ok := stretchedRatio(s, cs, iw, ih); ok {
 			cw, ch = w, h
 		}
@@ -440,7 +460,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			if !cs.NoShrink {
 				k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
 				if k.main != k.basis {
-					_, k.cross = e.measure(k.id, k.main, ih)
+					kh := ih
+					if !definite && cs.percentHeight() {
+						kh = inf
+					}
+					_, k.cross = e.measure(k.id, k.main, kh)
 				}
 			}
 			if i > 0 {
@@ -454,6 +478,15 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		return main, cross
 	}
 	return cross, main
+}
+
+// percentHeight reports whether the style's height, or its minimum or
+// maximum, is a percentage of its container's.
+func (s *Style) percentHeight() bool {
+	_, h := s.Height.Percent()
+	_, mn := s.MinHeight.Percent()
+	_, mx := s.MaxHeight.Percent()
+	return h || mn || mx
 }
 
 // isGrid reports whether the style lays its children out in a grid.
@@ -530,7 +563,8 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	s := e.style(id)
 	l, t, r, b := s.edges()
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
-	if x := e.ext[id]; x != nil && x.widget != nil {
+	x := e.ext[id]
+	if x != nil && x.widget != nil {
 		if f, ok := x.widget.(contentFitter); ok {
 			// It chooses the children that show at this size, as a
 			// toolbar those that fit.
@@ -560,6 +594,11 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		extentW, extentH = ec, em
 		if row {
 			extentW, extentH = em, ec
+		}
+	}
+	if x != nil && x.widget != nil {
+		if a, ok := x.widget.(childAligner); ok {
+			a.alignChildren()
 		}
 	}
 	// Out of the flow: placed from the edges inside the border, as CSS
@@ -599,6 +638,16 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		if hasT && hasB {
 			if _, fixed := cs.Height.Resolve(ph); !fixed {
 				ch = max(ph-top-bottom-mt-mb, 0)
+			}
+		}
+		if m := &cs.Margin; m.IsSet() {
+			// Automatic margins take the room left between the insets
+			// on both sides, as CSS's: both center it.
+			if hasL && hasR {
+				ml += autoShare(m.Left, m.Right, pw-left-right-cw-ml-mr)
+			}
+			if hasT && hasB {
+				mt += autoShare(m.Top, m.Bottom, ph-top-bottom-ch-mt-mb)
 			}
 		}
 		x, y := left+ml, top+mt
@@ -783,7 +832,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if row {
 				k.natural = max(k.main, 1)
 			}
-			k.main = 0
+			// None but its padding and border, as in CSS.
+			k.main = cs.padAlong(row)
 		}
 		k.margins(cs, row, flipMain, flipCross)
 		if f := e.collapsed(c); f < 1 {
@@ -869,19 +919,26 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 					k.cross, _ = e.measure(k.id, mw, k.main)
 				}
 			}
-			if align == style.Baseline && (!row || flipCross || k.auto&(autoCS|autoCE) != 0) {
-				// Across a column, wrapping in reverse or with automatic
-				// margins across, it is Start.
+			if align == style.Baseline && (row && flipCross || !row && wrap && s.WrapReverse || k.auto&(autoCS|autoCE) != 0) {
+				// Wrapping in reverse or with automatic margins across,
+				// it is Start.
 				align = style.Start
 			}
 			k.align = align
-			if align == style.Baseline {
-				// Laid out to find its baseline, below its margin's top.
-				w, h := k.main, k.cross
-				if !row {
-					w, h = h, w
+			if align == style.Baseline && !row {
+				// Across a column, the left edges are the baselines, as
+				// in Chrome, even right to left, where the cross axis
+				// starts at the right.
+				k.base = k.cs
+				if flipCross {
+					k.base += k.cross
 				}
-				e.arrange(k.id, w, h)
+				ascent = max(ascent, k.base)
+				descent = max(descent, k.cross+k.cs+k.ce-k.base)
+				baselines = true
+			} else if align == style.Baseline {
+				// Laid out to find its baseline, below its margin's top.
+				e.arrange(k.id, k.main, k.cross)
 				// Arranging it may grow kidsBuf, and move it.
 				k = &e.kidsBuf[i]
 				b, ok := e.baselineOf(k.id)
@@ -1039,7 +1096,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if flipY {
 				y = 2*t + spanY - y - ch
 			}
-			e.place(k.id, x, y)
+			dx, dy := cs.relative(rtl, iw, ih)
+			e.place(k.id, x+dx, y+dy)
 			e.arrange(k.id, cw, ch)
 			k = &e.kidsBuf[i] // arranging it may have moved kidsBuf
 			if k.f < 1 {
@@ -1089,29 +1147,37 @@ func sizedAlong(s *Style, row bool, main float32) bool {
 }
 
 // shrinkKids shrinks kids by over along the direction, in proportion to
-// their sizes, but those that keep theirs (NoShrink): the children of a
-// row no narrower than minWidth, as CSS's flexible lengths, one reaching
-// it staying there as the others shrink by the rest. A column's shrink
-// to nothing, as what scrolls in them does. pw is the row's width.
+// their sizes less their padding and border (CSS flexbox §9.7), but those
+// that keep theirs (NoShrink): the children of a row no narrower than
+// minWidth, as CSS's flexible lengths, one reaching it staying there as
+// the others shrink by the rest. A column's shrink to their padding, as
+// what scrolls in them does. No child goes below its padding and border.
+// pw is the row's width.
 func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
+	// Two numbers a child: the narrowest it goes (-1 when it keeps its
+	// size), then the room of its own it shrinks in proportion to.
 	fl := e.floors[:0]
 	for i := range kids {
 		k := &kids[i]
-		f := float32(-1) // kept as it is
-		if !e.style(k.id).NoShrink && !k.sizing {
+		cs := e.style(k.id)
+		f, own := float32(-1), float32(0)
+		if !cs.NoShrink && !k.sizing {
+			pad := cs.padAlong(row)
 			f = 0
 			if row {
 				f = min(e.minWidth(k.id, pw), k.basis)
 			}
+			f = max(f, min(pad, k.basis))
+			own = max(k.basis-pad, 0)
 		}
-		fl = append(fl, f)
+		fl = append(fl, f, own)
 	}
 	e.floors = fl
 	for over > 0.001 {
 		var sum float32
 		for i := range kids {
-			if fl[i] >= 0 {
-				sum += kids[i].basis
+			if fl[2*i] >= 0 {
+				sum += fl[2*i+1]
 			}
 		}
 		if sum <= 0 {
@@ -1120,16 +1186,16 @@ func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
 		clamped := false
 		for i := range kids {
 			k := &kids[i]
-			if fl[i] >= 0 && k.basis-over*k.basis/sum < fl[i] {
+			if f := fl[2*i]; f >= 0 && k.basis-over*fl[2*i+1]/sum < f {
 				clamped = true
-				over -= k.basis - fl[i]
-				k.main, fl[i] = fl[i], -1
+				over -= k.basis - f
+				k.main, fl[2*i] = f, -1
 			}
 		}
 		if !clamped {
 			for i := range kids {
-				if k := &kids[i]; fl[i] >= 0 {
-					k.main = max(k.basis-over*k.basis/sum, 0)
+				if k := &kids[i]; fl[2*i] >= 0 {
+					k.main = max(k.basis-over*fl[2*i+1]/sum, 0)
 				}
 			}
 			return
@@ -1269,12 +1335,51 @@ func (k *kid) margins(cs *Style, row, flipMain, flipCross bool) {
 	k.ms, k.me, k.cs, k.ce = side(ms, autoMS), side(me, autoME), side(xs, autoCS), side(xe, autoCE)
 }
 
+// autoShare returns how much of free, the room left beside an element
+// placed between insets on both its sides, its start margin a takes, the
+// other side's being b: all of it when only a is automatic, half when
+// both are, none when a is not or no room is left.
+func autoShare(a, b, free float32) float32 {
+	if free <= 0 || !style.IsAutoMargin(a) {
+		return 0
+	}
+	if style.IsAutoMargin(b) {
+		return free / 2
+	}
+	return free
+}
+
 // noAuto returns a side of a margin, 0 for an automatic one.
 func noAuto(v float32) float32 {
 	if style.IsAutoMargin(v) {
 		return 0
 	}
 	return v
+}
+
+// relative returns how far the insets of s move its element, in its
+// parent's flow, from where the layout puts it, its siblings staying
+// where they are, as CSS's relative positioning: Left over Right (Right
+// over Left right to left), Top over Bottom, their percentages of the
+// parent's content box iw×ih.
+func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
+	if s.Left == 0 && s.Right == 0 && s.Top == 0 && s.Bottom == 0 || s.Position > style.Relative {
+		return 0, 0
+	}
+	left, hasL := s.Left.Resolve(iw)
+	right, hasR := s.Right.Resolve(iw)
+	switch {
+	case hasR && (rtl || !hasL):
+		dx = -right
+	case hasL:
+		dx = left
+	}
+	if top, ok := s.Top.Resolve(ih); ok {
+		dy = top
+	} else if bottom, ok := s.Bottom.Resolve(ih); ok {
+		dy = -bottom
+	}
+	return dx, dy
 }
 
 // outOfFlow reports whether the style takes its element out of its
@@ -1297,6 +1402,11 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		}
 		return t + tl.Lines[0].Baseline, true
 	}
+	if x := e.ext[id]; x != nil {
+		if b, ok := x.widget.(baseliner); ok {
+			return b.firstBaseline()
+		}
+	}
 	if e.measurer(id) != nil {
 		return 0, false
 	}
@@ -1313,7 +1423,7 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		if !row {
 			break
 		}
-		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline {
+		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline || e.ext[c] != nil && e.ext[c].baseline {
 			first = c
 			break
 		}
@@ -1327,6 +1437,18 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		b = fn.h
 	}
 	return fn.y + b, true
+}
+
+// baseliner is what draws its own text, as a text input does, and has
+// the baseline of its first line, below its top.
+type baseliner interface {
+	firstBaseline() (float32, bool)
+}
+
+// childAligner moves its element's children once they are laid out,
+// as a Form's row lines a label up with its control's first line.
+type childAligner interface {
+	alignChildren()
 }
 
 // sizing returns the size along its parent's direction that c shows as

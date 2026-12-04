@@ -296,9 +296,13 @@ func (t *tableCore) cellStyle(j int) Style {
 	return tableCellStyle.With(Style{Justify: justify})
 }
 
-// rowCellStyle returns the style of the rows' cells of column j.
+// rowCellStyle returns the style of the rows' cells of column j: on one
+// line in rows of a height given, wrapping in rows as high as their
+// cells.
 func (t *tableCore) rowCellStyle(j int) Style {
-	return t.cellStyle(j).With(Style{Padding: style.Pad(t.padY, 10)})
+	s := t.cellStyle(j).With(Style{Padding: style.Pad(t.padY, 10)})
+	s.NoWrap = t.padY == 0
+	return s
 }
 
 // cellMade notes cell id, made for column j in strip s.
@@ -704,7 +708,9 @@ func (w tableWrap) Place(float32, float32) {
 // the columns part.
 func (t *tableCore) edge(c *Context, j int) {
 	e := t.e
-	el := c.add(kindBox).baseStyle(tableEdgeLTR)
+	// Dragged by the pointer alone, it is nothing to assistive
+	// technology, which reads the header around it as a whole.
+	el := c.add(kindBox).baseStyle(tableEdgeLTR).AccessHidden(true)
 	t.head.edges[j] = el.id
 	el.Draw(func(p *Painter, r Rect) {
 		x := r.X + r.W - 1

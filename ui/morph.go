@@ -110,6 +110,8 @@ func (e *engine) textColor(id nodeID, ts *textStyle, t *Theme) func(cluster int)
 		if k := tn.spanAt(cluster); k >= 0 {
 			if c := tn.spanStyle(k).TextColor; c.IsSet() {
 				return t.Resolve(c)
+			} else if a, ok := runFade(&tn.spans[k].Style); ok {
+				return base.Alpha(a)
 			}
 		}
 		return base
@@ -457,11 +459,20 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 		p.opacity = saved
 	}
 	decor(p.textUnder)
-	decor(p.textEffects)
+	p.textSelection(id, l, x, y, ts)
+	if tn != nil {
+		// The runs' shadows and strokes, where they are and were.
+		decor(p.textEffects)
+	}
 	sys := e.text
 	s := p.scale
-	start := int32(len(p.s.Glyphs))
-	pr.each(le, te, k, e.textColor(id, ts, e.theme), func(g text.Glyph, _ []rune, rx, ry, gx, gy, size float32, c style.Color, shade text.Shade, alpha float32) {
+	// effect draws the shadows, then the strokes, of a text's glyphs, each
+	// moving with its glyph, in effectColor, size and off apart (draw); nil,
+	// the glyphs.
+	var effect glyphImage
+	var effectColor style.Color
+	var effectSize, offX, offY float32
+	show := func(g text.Glyph, _ []rune, rx, ry, gx, gy, size float32, c style.Color, shade text.Shade, alpha float32) {
 		if alpha <= 0.001 || size <= 0 {
 			return
 		}
@@ -479,7 +490,12 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 			at = float32(math.Floor(float64(pen)))
 			o = at
 		}
-		gi := sys.Glyph(g.Font, g.ID, s*q, at, shade, false, q == 1)
+		var gi text.GlyphImage
+		if effect != nil {
+			gi, c = effect(sys, g.Font, g.ID, s*q, at, shade, false, q == 1, effectSize*s*q), e.theme.Resolve(effectColor)
+		} else {
+			gi = sys.Glyph(g.Font, g.ID, s*q, at, shade, false, q == 1)
+		}
 		if !gi.OK {
 			return
 		}
@@ -491,15 +507,34 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 		}
 		// Its origin goes to its pen, as far from it as text at rest has
 		// it, and it scales around it.
-		ox, oy := (bx+gx)*s+origin-pen, (by+gy)*s+baseline-base
+		ox, oy := (bx+gx+offX)*s+origin-pen, (by+gy+offY)*s+baseline-base
 		if q != 1 || size != 1 || abs32(ox-o) > 1e-3 || abs32(oy-baseline) > 1e-3 {
 			sg.Transform = scene.Translation(ox, oy).Mul(scene.Scaling(size/q, size/q)).Mul(scene.Translation(-o, -baseline))
 		}
 		p.s.Glyphs = append(p.s.Glyphs, sg)
-	})
-	if end := int32(len(p.s.Glyphs)); end > start {
-		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf})
 	}
+	colors := e.textColor(id, ts, e.theme)
+	draw := func() {
+		start := int32(len(p.s.Glyphs))
+		pr.each(le, te, k, colors, show)
+		if end := int32(len(p.s.Glyphs)); end > start {
+			p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf})
+		}
+	}
+	if tn == nil {
+		// A text's shadows under its strokes, under its glyphs, as
+		// only apps that make them link.
+		if fn := shadowImage.Load(); fn != nil && ts.shadow.color.A > 0 {
+			effect, effectColor, effectSize, offX, offY = *fn, ts.shadow.color, ts.shadow.blur/2, ts.shadow.x, ts.shadow.y
+			draw()
+		}
+		if fn := strokeImage.Load(); fn != nil && ts.stroke.width > 0 && ts.stroke.color.A > 0 {
+			effect, effectColor, effectSize, offX, offY = *fn, ts.stroke.color, ts.stroke.width, 0, 0
+			draw()
+		}
+		effect, offX, offY = nil, 0, 0
+	}
+	draw()
 	decor(p.textOver)
 }
 

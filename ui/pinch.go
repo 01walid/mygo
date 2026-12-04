@@ -30,6 +30,11 @@ func (el Element) OnPinch(fn func(Pinch)) Element {
 
 // pinch hands a pinch to the innermost element hearing pinches.
 func (e *engine) pinch(ev platform.SurfaceEvent) bool {
+	if (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
+		// One that zooms and turns by nothing, as a touchpad tells a
+		// magnification of 0.
+		return false
+	}
 	p := evPoint(ev)
 	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
 		xe := e.ext[id]

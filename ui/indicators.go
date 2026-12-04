@@ -100,7 +100,7 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(indicatorLooksOf().stepperStyle).Focusable().Role(RoleStepper)
+	el := c.add(kindBox).baseStyle(indicatorLooksOf().stepperStyle).Focusable().Role(RoleStepper).control().Step(step)
 	id := el.id
 	set := func(v float64) {
 		v = math.Max(lo, math.Min(hi, v))
@@ -271,7 +271,12 @@ func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
 			f = float32(max(0, min((v-lo)/(hi-lo), 1)))
 		}
 		if f > 0 {
-			p.Fill(Rect{r.X, r.Y, r.W * f, r.H}, levels.color(v), min(r.H/2, e.style(id).Radius))
+			// From its start: the right right to left.
+			x := r.X
+			if e.rtlAt(id) {
+				x = r.X + r.W*(1-f)
+			}
+			p.Fill(Rect{x, r.Y, r.W * f, r.H}, levels.color(v), min(r.H/2, e.style(id).Radius))
 		}
 	})
 	bindFloat(value, func(f float64) {
@@ -296,7 +301,7 @@ func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
 func Rating(value *Signal[int], max int) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(indicatorLooksOf().ratingStyle).Focusable().Role(RoleSlider)
+	el := c.add(kindBox).baseStyle(indicatorLooksOf().ratingStyle).Focusable().Role(RoleSlider).control().Step(1)
 	id := el.id
 	hover := NewSignal(-1)
 	set := func(v int) {

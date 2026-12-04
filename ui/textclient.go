@@ -174,7 +174,7 @@ func (a *clientEditor) inputState() platform.TextInputState {
 	sel := a.c.Selection()
 	if b, _, ok := a.c.BoundsForRange(TextInputRange{Start: sel.Caret(), End: sel.Caret()}); ok {
 		r := a.e.absRect(a.id)
-		st.Caret = rectF(Rect{r.X + b.X, r.Y + b.Y, max(b.W, 1), b.H})
+		st.Caret = rectF(a.e.posedRect(a.id, Rect{r.X + b.X, r.Y + b.Y, max(b.W, 1), b.H}))
 	}
 	return st
 }
@@ -253,7 +253,8 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 	return a.index(x, y)
 }
 
-// bounds is BoundsForRange in the content's DIPs.
+// bounds is BoundsForRange in the content's DIPs, where the poses of the
+// element and its ancestors show the range.
 func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
 	if c := a.client(); c != nil {
 		var b Rect
@@ -261,14 +262,20 @@ func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.Te
 		var ok bool
 		a.e.handle(func() { b, got, ok = c.BoundsForRange(r) })
 		box := a.e.absRect(a.id)
-		return rectF(Rect{box.X + b.X, box.Y + b.Y, b.W, b.H}), got, ok
+		return rectF(a.e.posedRect(a.id, Rect{box.X + b.X, box.Y + b.Y, b.W, b.H})), got, ok
 	}
 	return platform.RectF{}, platform.TextRange{}, false
 }
 
-// index is IndexForPoint in the content's DIPs.
+// index is IndexForPoint in the content's DIPs, under the poses of the
+// element and its ancestors: none where a pose collapses it.
 func (a *clientEditor) index(x, y float64) (int, bool) {
 	if c := a.client(); c != nil {
+		p, shows := a.e.unposed(a.id, Point{float32(x), float32(y)})
+		if !shows {
+			return 0, false
+		}
+		x, y = float64(p.X), float64(p.Y)
 		box := a.e.absRect(a.id)
 		var i int
 		var ok bool
@@ -287,4 +294,29 @@ func (a *clientEditor) SetTextSelection(r platform.TextRange) {
 			a.changed()
 		}
 	}
+}
+
+// accessEdit does what assistive technology asks of the client's text,
+// as of a text input's: replace it all (AccessSetValue), type over the
+// selection (AccessInsertText), or select a range of it
+// (AccessSelectText) where the client moves its selection.
+func (a *clientEditor) accessEdit(ev platform.SurfaceEvent) {
+	c := a.client()
+	if c == nil {
+		return
+	}
+	switch ev.Action {
+	case platform.AccessSetValue:
+		_, all := c.TextForRange(TextInputRange{End: int(^uint(0) >> 1)})
+		c.ReplaceText(&all, ev.Text)
+	case platform.AccessInsertText:
+		c.ReplaceText(nil, ev.Text)
+	case platform.AccessSelectText:
+		set, ok := c.(TextInputSelectionSetter)
+		if !ok {
+			return
+		}
+		set.SetTextSelection(TextInputRange{Start: max(0, ev.From), End: max(0, ev.To)})
+	}
+	a.changed()
 }

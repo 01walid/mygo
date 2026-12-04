@@ -305,6 +305,18 @@ type viewState struct {
 	// EnableFrontmatter is otherwise hidden: the block after it has room
 	// above it only then.
 	fmShown *ui.Signal[bool]
+	// texts are the paragraphs, headings and cells the last update
+	// showed, and synced counts the updates, for an effect to follow
+	// what LinkColor, Resolve and CodeLink answer for them
+	// (followResolvers).
+	texts  []textRow
+	synced *ui.Signal[int]
+}
+
+// textRow is the row of a paragraph, a heading or a cell, and its block.
+type textRow struct {
+	r *blockRow
+	j int
 }
 
 // nestedView is a view sharing the selection of the view around it,
@@ -389,6 +401,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 			ui.For(st.footnotes.kids, rowKey, func(r *blockRow) { st.footnote(c, r) })
 		})
 	})
+	st.followResolvers()
 	// The text, whether it streams, and the reveal's ticks: each
 	// changes what shows, which update sets, writing the rows' signals.
 	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get()} }, func(in, _ viewInput) {
@@ -425,10 +438,15 @@ func (st *viewState) update(text string, streaming bool) {
 	}
 	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
 	st.doc.SetStreaming(streaming || revealing)
-	if !strings.HasPrefix(text[:shown], st.doc.Source()) {
-		// Another text, not more of it: blocks where blocks were show
-		// other text.
-		st.gen++
+	if old, now := st.doc.Source(), text[:shown]; !strings.HasPrefix(now, old) {
+		// An edit, not more of the text. One as a task checked keeps the
+		// rows of the blocks where they were, and the elements and the
+		// focus in them: they show what the blocks are now. A text with
+		// nothing in common at its start is another document, whose
+		// blocks' rows are new.
+		if now == "" || now[0] != old[0] {
+			st.gen++
+		}
 		if st.o.Anchor != nil {
 			// The anchor, in the new document.
 			st.anchor = ui.Untrack(st.o.Anchor)
@@ -438,8 +456,12 @@ func (st *viewState) update(text string, streaming bool) {
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
+	st.texts = st.texts[:0]
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
+	if st.synced != nil {
+		st.synced.Set(st.pass)
+	}
 	if st.anchor != "" {
 		st.scrollToAnchor(st.anchor)
 	}
@@ -722,6 +744,9 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	d := st.doc
 	b := d.Block(j)
 	d.Inlines(j) // their revision
+	if st.synced != nil {
+		st.texts = append(st.texts, textRow{r, j})
+	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
 	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
 		return
@@ -915,6 +940,29 @@ func (o *Options) resolveInline(in parser.Inline) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// followResolvers makes the view follow what LinkColor, Resolve and CodeLink
+// answer for the text it shows, as signals they read change: a paragraph
+// whose links they color or make otherwise is made anew, as one whose
+// source changed.
+func (st *viewState) followResolvers() {
+	if st.o.LinkColor == nil && st.o.resolvers() == 0 {
+		return
+	}
+	st.synced = ui.NewSignal(st.pass)
+	ui.Effect(func() {
+		st.synced.Get()
+		for _, t := range st.texts {
+			if t.r.built && !st.sameResolved(t.j, &t.r.para) {
+				ui.Untrack(func() struct{} {
+					st.tick.Update(func(n int) int { return n + 1 })
+					return struct{}{}
+				})
+				return
+			}
+		}
+	})
 }
 
 // linkColor returns the color LinkColor gives a link to dest, or none.
@@ -1260,11 +1308,12 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 		return ui.Style{Width: style.Px(list.width.Get()), NoShrink: true}
 	}).Unselectable()
 	box.Children(func() {
-		ui.Dynamic(func() {
-			task := item.task.Get()
+		// A task's check box is made once, as a control keeps the focus
+		// while the source checks and unchecks it.
+		ui.DynamicOn(func() bool { return item.task.Get() != parser.NoTask }, func(task bool) {
 			switch {
-			case task != parser.NoTask:
-				st.checkBox(item, task == parser.Checked)
+			case task:
+				st.checkBox(item)
 			case ordered:
 				ui.Textf("%d%c", item.number, marker).Style(func() ui.Style {
 					return ui.Style{TextColor: th.Muted, Width: style.Px(list.width.Get() - th.em(0.4)), TextAlign: style.End}
@@ -1278,35 +1327,40 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 }
 
 // checkBox makes the check box of a task, which Options.OnTask makes a
-// control.
-func (st *viewState) checkBox(item *blockRow, checked bool) {
+// control: it shows the state the source gives it.
+func (st *viewState) checkBox(item *blockRow) {
 	th := &st.th
 	size := th.em(0.95)
 	lineH := th.FontSize * th.LineHeight
-	s := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: max(3, size/5), NoShrink: true,
-		Padding: style.Pad(max(0, (lineH-size)/2-1), 0, 0, 0)}
+	checked := func() bool { return item.task.Get() == parser.Checked }
 	// The box itself sits below the room that centers it on the line.
 	ui.Column().Style(ui.Style{Padding: style.Pad(max(0, (lineH-size)/2-1), 0, 0, 0), NoShrink: true}).Children(func() {
-		s.Padding = style.Edges{}
-		if checked {
-			s.Background = th.Checkbox
-		} else {
-			s.BorderWidth, s.BorderColor = 1.5, th.Muted
-		}
-		cb := ui.Box().Style(s).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
-		if checked {
-			cb.Draw(func(p *ui.Painter, r ui.Rect) {
-				var path ui.Path
-				path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
-				path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
-				path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
-				p.StrokePath(&path, max(1.5, r.W/9), style.RGB(255, 255, 255))
-			})
-		}
+		cb := ui.Box().Style(func() ui.Style {
+			s := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: max(3, size/5), NoShrink: true}
+			if checked() {
+				s.Background = th.Checkbox
+			} else {
+				s.BorderWidth, s.BorderColor = 1.5, th.Muted
+			}
+			return s
+		}).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
+		cb.Draw(func(p *ui.Painter, r ui.Rect) {
+			if item.task.Peek() != parser.Checked {
+				return
+			}
+			var path ui.Path
+			path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
+			path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
+			path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
+			p.StrokePath(&path, max(1.5, r.W/9), style.RGB(255, 255, 255))
+		})
+		ui.Watch(checked, func(bool, bool) { cb.Repaint() })
 		if onTask := st.o.OnTask; onTask != nil {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
-			cb.Focusable().OnClick(func() { onTask(item.line, !checked) })
+			cb.Focusable().OnClick(func() { onTask(item.line, item.task.Peek() != parser.Checked) })
+		} else {
+			cb.ReadOnly(true)
 		}
 	})
 }

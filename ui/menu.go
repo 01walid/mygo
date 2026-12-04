@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
@@ -34,8 +35,11 @@ import (
 //		m.Item("Delete…").Danger().Disabled(app.locked.Peek()).OnClick(app.confirmDelete)
 //	})
 type Menu struct {
-	items    []*MenuItem
+	items []*MenuItem
+	// maxWidth is the widest the menu is drawn (MaxWidth), set when
+	// maxSet, 0 for no limit.
 	maxWidth float32
+	maxSet   bool
 	// style is the app's look of the panel drawn, over the theme's
 	// (Style); styled says it has one.
 	style  Style
@@ -91,10 +95,11 @@ func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 }
 
 // MaxWidth keeps the menu, as drawn in the window, at most w DIPs wide:
-// labels too long for it end with an ellipsis. The system's menus take no
+// labels too long for it end with an ellipsis. Its submenus take it,
+// unless they set their own (0 for none). The system's menus take no
 // width from it.
 func (m *Menu) MaxWidth(w float32) *Menu {
-	m.maxWidth = w
+	m.maxWidth, m.maxSet = w, true
 	return m
 }
 
@@ -185,14 +190,19 @@ func (it *MenuItem) Trailing(s string) *MenuItem {
 }
 
 // Danger shows the item in the theme's Danger color, as one that deletes
-// or discards, in the menus drawn in the window.
+// or discards, in the menus drawn in the window: highlighted, in the
+// Danger color where that is legible on the highlight, else in the
+// highlight's text color.
 func (it *MenuItem) Danger() *MenuItem {
 	it.danger = true
 	return it
 }
 
-// Tooltip describes the item, as the pointer rests on it in the system's
-// menus that show tips, and to assistive technology.
+// Tooltip shows s as the pointer or the keys rest on the item, as
+// Element.Tooltip does, to say what it does, or why a disabled item
+// cannot be chosen: the menus drawn in the window show it on every
+// platform, the system's on macOS and Linux; assistive technology reads
+// it as part of the item's description.
 func (it *MenuItem) Tooltip(s string) *MenuItem {
 	it.tooltip = s
 	return it
@@ -298,6 +308,13 @@ func (it *MenuItem) choosable() bool {
 	return it.kind != platform.MenuItemSeparator && !it.disabled
 }
 
+// reached reports whether the keys and the pointer move onto the item in
+// a drawn menu: one that cannot be chosen only where
+// menusReachUnavailable.
+func (it *MenuItem) reached() bool {
+	return it.choosable() || it.kind != platform.MenuItemSeparator && menusReachUnavailable
+}
+
 // platformMenu returns the menu as the system's menus take it, its items
 // numbered in byID.
 func (m *Menu) platformMenu(byID *[]*MenuItem) *platform.Menu {
@@ -330,8 +347,15 @@ const (
 )
 
 // SetMenuPresentation sets how the window shows the menus of ContextMenu
-// and Element.Menu.
-func (c *Context) SetMenuPresentation(p MenuPresentation) { c.e.drawnMenus = p == PopoverMenus }
+// and Element.Menu. A menu drawn for them closes as the system's come
+// back.
+func (c *Context) SetMenuPresentation(p MenuPresentation) {
+	e := c.e
+	e.drawnMenus = p == PopoverMenus
+	if t, _ := e.menuOpen.(*menuTrigger); t != nil && !t.drawn && !e.drawnMenus {
+		t.close()
+	}
+}
 
 // ContextMenu gives the element a context menu, which build fills as it
 // opens. It opens where the element is clicked with the secondary button,
@@ -526,7 +550,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	// The pointer opens the menu as it goes down, and the item it is
 	// released on is chosen; a click, Enter and assistive technology's
 	// press toggle it.
-	el.OnClick(func() { t.toggle(false) })
+	el.OnClick(func() { t.toggle(true) })
 	x := e.x(id)
 	prev := x.onPointer
 	x.onPointer = func(ev PointerEvent) {
@@ -605,7 +629,17 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			p.X = r.X + r.W
 		}
 	}
-	if !t.drawn && !e.drawnMenus {
+	drawn := t.drawn || e.drawnMenus
+	if drawn && !t.drawn && inspectorBuilt {
+		if i := e.layerIndex(id); i >= 0 && e.layers[i].flags&layerWindow != 0 {
+			// The inspector's fields keep the system's menus.
+			drawn = false
+		}
+	}
+	if !drawn {
+		if e.tips != nil {
+			e.tips.opened(id)
+		}
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
 		pm.RightToLeft = rtl
@@ -630,7 +664,10 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		}
 		t.open.Set(false)
 	}}
-	dm.l = layer{flags: layerOutside | layerSwallow | layerEscape}
+	// A press outside closes it and goes on to what it is on: a
+	// right-click elsewhere opens the menu there, a press on a button
+	// presses it.
+	dm.l = layer{flags: layerOutside | layerEscape}
 	if t.button {
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
 		if o := t.opts; o != nil {
@@ -646,8 +683,9 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			}
 		}
 	} else {
+		// At the point, going with the element it opened on.
 		dm.l.at = Rect{p.X, p.Y, 0, 0}
-		dm.l.from, dm.l.fromGen = id, e.n(id).gen
+		dm.l.from, dm.l.fromGen, dm.l.byFrom = id, e.n(id).gen, true
 	}
 	t.dm = dm
 	t.open.Set(true)
@@ -657,6 +695,21 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		// item chooses it.
 		e.menuRelease = dm.releaseFrom(p)
 	}
+}
+
+// showsSelection reports whether the selection of id shows: while it has
+// the focus in a window with the keyboard, and while a menu drawn in the
+// window, opened as it had the focus, takes the keys, as a system's menu
+// leaves the focus where it is.
+func (e *engine) showsSelection(id nodeID) bool {
+	if e.unfocused || id == 0 {
+		return false
+	}
+	if e.focused == id {
+		return true
+	}
+	t, _ := e.menuOpen.(*menuTrigger)
+	return t != nil && t.dm != nil && t.dm.l.ret == id && e.alive(id, t.dm.l.retGen)
 }
 
 // close closes the drawn menu showing.
@@ -676,10 +729,12 @@ func menuStyle() Style {
 	}
 }
 
+// menuRowStyle is the look of a menu's item. One that cannot be chosen
+// is in TextMuted (rowsIn), not faded as a disabled element, which would
+// leave it near 2:1 on the panel.
 func menuRowStyle() Style {
 	return Style{
 		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), MinHeight: 24, Radius: 5,
-		Disabled: &Style{Opacity: style.Frac(0.45)},
 	}
 }
 
@@ -687,11 +742,10 @@ func menuHiStyle() Style {
 	return Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}
 }
 
-// mutedStyle is the look of secondary text, and menuMuted of a menu
-// item's shortcut and marks, in the color of its label, highlighted or
-// not.
+// mutedStyle is the look of secondary text, as a menu item's subtitle,
+// trailing text and shortcut, which take the highlight's text color on
+// it.
 func mutedStyle() Style { return Style{TextColor: style.Palette.TextMuted} }
-func menuMuted() Style  { return Style{Opacity: style.Frac(0.6)} }
 
 // typePause is how long after a letter typed in a menu the next one adds
 // to it, rather than starting anew.
@@ -712,8 +766,12 @@ type drawnMenu struct {
 	// the item subOf.
 	parent, sub *drawnMenu
 	subOf       int
-	typed       string
-	typedAt     time.Time
+	// subAt is the item whose submenu shows, -1 for none, which its row
+	// reads expanded by; name is a submenu's, its item's label.
+	subAt   *Signal[int]
+	name    string
+	typed   string
+	typedAt time.Time
 	// rowsOwner owns what the rows bind, made anew with them (setMenu).
 	rowsOwner *reactive.Owner
 	// closed runs once the menu closed, chose with the item chosen.
@@ -741,7 +799,7 @@ const menuDragSlop = 4
 func (dm *drawnMenu) show(keys bool) {
 	c := dm.c
 	if dm.hi == nil {
-		dm.hi = NewSignal(-1)
+		dm.hi, dm.subAt = NewSignal(-1), NewSignal(-1)
 	}
 	dm.l.dismiss = dm.close
 	dm.aimed = -1
@@ -764,16 +822,35 @@ func (dm *drawnMenu) show(keys bool) {
 func (dm *drawnMenu) build() {
 	panel := dm.panel
 	st := menuStyle().With(overlayMotion())
-	if dm.m.maxWidth > 0 {
-		st.MaxWidth = style.Px(dm.m.maxWidth)
+	if w := dm.maxWidth(); w > 0 {
+		st.MaxWidth = style.Px(w)
 	}
 	if dm.m.styled {
 		st = st.With(dm.m.style)
 	}
 	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()
+	if name := dm.name; name != "" {
+		// A submenu is named by its item.
+		panel.Access(func(n *platform.AccessNode) {
+			if n.Label == "" {
+				n.Label = name
+			}
+		})
+	}
 	reactive.OnCleanup(func() { dm.rowsOwner.Dispose() })
 	dm.buildRows()
+}
+
+// maxWidth is the widest the menu is drawn: its MaxWidth, or that of the
+// menu it opened from.
+func (dm *drawnMenu) maxWidth() float32 {
+	for d := dm; d != nil; d = d.parent {
+		if d.m.maxSet {
+			return d.m.maxWidth
+		}
+	}
+	return 0
 }
 
 // setMenu shows the items of m in place of those showing, with item hi
@@ -830,28 +907,74 @@ func (dm *drawnMenu) rowsIn() {
 		if it.id != "" {
 			row.Key(it.id)
 		}
-		row.Focusable()
+		row.Focusable().FocusRing(false)
 		dm.rows[i] = row.id
 		x := e.x(row.id)
-		if it.tooltip != "" || it.subtitle != "" {
-			x.desc = strings.TrimSpace(it.subtitle + " " + it.tooltip)
+		// Assistive technology reads the subtitle, the trailing text and
+		// the tooltip, a line each, as the item's description.
+		var lines []string
+		for _, s := range []string{it.subtitle, it.trailing, it.tooltip} {
+			if s != "" {
+				lines = append(lines, s)
+			}
+		}
+		desc := strings.Join(lines, "\n")
+		if it.tooltip != "" {
+			// The tip shows as the pointer or the keys rest on the item,
+			// one that cannot be chosen too, to say why.
+			row.Tooltip(it.tooltip)
+			if desc != it.tooltip {
+				row.Access(func(n *platform.AccessNode) { n.Description = desc })
+			}
+		} else {
+			x.desc = desc
 		}
 		if it.checked {
 			row.Checked(true)
 		}
 		if it.disabled {
-			row.Disabled(true)
+			// Unavailable, not Disabled: it stays under the pointer for
+			// its tip.
+			row.AccessDisabled(true)
+		}
+		// What assistive technology reads of the system's menus: the
+		// shortcut, and an item opening a submenu, expanded while it
+		// shows.
+		row.KeyShortcuts(it.mods, it.key)
+		if it.sub != nil {
+			x.states |= platform.AccessExpandable
+			expands(row, func() bool { return dm.subAt.Get() == i })
 		}
 		var own Style
-		if it.danger {
+		switch {
+		case it.disabled:
+			// TextMuted is the look of an item that cannot run.
+			own.TextColor = style.Palette.TextMuted
+		case it.danger:
 			own.TextColor = style.Palette.Danger
 		}
 		row.Style(func() Style {
+			if sel.Is(i) && it.disabled {
+				// Reached by the keys where menusReachUnavailable.
+				return Style{Background: style.Palette.SurfaceHover, TextColor: style.Palette.TextMuted}
+			}
 			if sel.Is(i) {
-				return menuHiStyle()
+				st := menuHiStyle()
+				// Red where it is legible on the highlight, else the
+				// highlight's text color, as red on the default blue is not.
+				if t := c.Theme(); it.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
+					st.TextColor = style.Palette.Danger
+				}
+				return st
 			}
 			return own
 		})
+		muted := func() Style {
+			if sel.Is(i) && !it.disabled {
+				return Style{TextColor: style.Palette.AccentText}
+			}
+			return mutedStyle()
+		}
 		row.OnHover(func(in bool) {
 			if in {
 				dm.pointerAt(i)
@@ -878,22 +1001,23 @@ func (dm *drawnMenu) rowsIn() {
 					return
 				}
 				lst := Style{}
-				if dm.m.maxWidth > 0 {
+				if dm.maxWidth() > 0 {
 					lst.MaxLines = 1
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {
-					Text(it.subtitle).Style(menuMuted().With(Style{FontSize: dm.c.Theme().FontSize - 2}))
+					size := dm.c.Theme().FontSize - 1
+					Text(it.subtitle).Style(func() Style { return muted().With(lst).With(Style{FontSize: size}) })
 				}
 			})
 			if it.trailing != "" {
-				Text(it.trailing).Style(menuMuted())
+				Text(it.trailing).Style(muted)
 			}
 			if s := shortcutText(it.mods, it.key); s != "" {
-				Text(s).Style(menuMuted())
+				Text(s).Style(muted)
 			}
 			if it.sub != nil {
-				Text("›").Style(menuMuted())
+				Text("›").Style(muted)
 			}
 		})
 	}
@@ -908,7 +1032,13 @@ func (dm *drawnMenu) icon(it *MenuItem, sel *Selector[int], i int) {
 	}
 	e := dm.c.e
 	id := box.id
-	if it.iconColor.IsSet() {
+	switch {
+	case it.disabled && !it.icon.Template:
+		// A template takes the muted text color of a disabled item, and
+		// an image in its own colors fades.
+		box.Style(Style{Opacity: style.Frac(0.4)})
+	case it.disabled:
+	case it.iconColor.IsSet():
 		box.Style(func() Style {
 			if sel.Is(i) {
 				return Style{}
@@ -1016,7 +1146,7 @@ func (dm *drawnMenu) step(from, dir int) int {
 		default:
 			i = (i + dir + n) % n
 		}
-		if dm.m.items[i].choosable() {
+		if dm.m.items[i].reached() {
 			return i
 		}
 	}
@@ -1031,12 +1161,18 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 		dm.tell(old, false)
 		dm.tell(i, true)
 	}
+	if keys && dm.sub != nil && dm.subOf != i {
+		// The keys leaving the item of the submenu open close it.
+		dm.sub.close()
+	}
 	dm.stopAim()
 	if i < 0 || i >= len(dm.rows) || dm.rows[i] == 0 {
 		return
 	}
 	e := dm.c.e
-	e.setFocus(dm.rows[i], false)
+	// The keys show the focus, as its tip shows for them; the highlight
+	// is its ring.
+	e.setFocus(dm.rows[i], keys)
 	if keys {
 		e.reveal(dm.rows[i])
 	}
@@ -1071,14 +1207,17 @@ func (dm *drawnMenu) followPointer(i int) {
 	dm.stopAim()
 	dm.last = dm.c.e.pointer
 	it := dm.m.items[i]
-	if !it.choosable() {
-		return
-	}
 	if dm.sub != nil && dm.subOf != i {
 		dm.sub.close()
 	}
+	if !it.reached() {
+		// One the keys skip highlights nothing; its tip still shows.
+		dm.setHi(-1, false)
+		dm.c.e.setFocus(dm.panel.id, false)
+		return
+	}
 	dm.setHi(i, false)
-	if it.sub != nil {
+	if it.sub != nil && it.choosable() {
 		dm.openSub(i, false)
 	}
 }
@@ -1220,7 +1359,7 @@ func (dm *drawnMenu) openSub(i int, keys bool) {
 	if dm.sub != nil {
 		dm.sub.close()
 	}
-	sub := &drawnMenu{c: dm.c, m: dm.m.items[i].sub, parent: dm}
+	sub := &drawnMenu{c: dm.c, m: dm.m.items[i].sub, parent: dm, name: dm.m.items[i].label}
 	// At the end of the line: on the left, right to left, as the arrows
 	// that open and close it follow.
 	side := SideRight
@@ -1230,9 +1369,11 @@ func (dm *drawnMenu) openSub(i int, keys bool) {
 	sub.l = layer{flags: layerOutside | layerEscape, anchor: dm.rows[i],
 		place: Placement{Side: side, Offset: 2}}
 	dm.sub, dm.subOf = sub, i
+	dm.subAt.Set(i)
 	sub.closed = func() {
 		if dm.sub == sub {
 			dm.sub = nil
+			dm.subAt.Set(-1)
 		}
 	}
 	sub.show(keys)
@@ -1262,6 +1403,12 @@ func (dm *drawnMenu) close() {
 func (dm *drawnMenu) key(k KeyEvent) bool {
 	hi := dm.hi.Peek()
 	mods := k.Mods &^ Shift
+	if e := dm.c.e; e.focused != 0 && e.n(e.focused).flags&flagTextInput != 0 &&
+		k.Key != KeyDown && k.Key != KeyUp && k.Key != KeyEscape && k.Key != KeyTab {
+		// A field in an item's content takes the keys, Enter included:
+		// Up and Down go back to the items, Escape and Tab close the menu.
+		return false
+	}
 	switch {
 	case mods != 0:
 		return false
@@ -1320,7 +1467,7 @@ func (dm *drawnMenu) typeAhead(r rune) {
 	for k := range n {
 		i := (max(from, 0) + k) % n
 		it := dm.m.items[i]
-		if it.choosable() && strings.HasPrefix(strings.ToLower(it.label), s) {
+		if it.reached() && strings.HasPrefix(strings.ToLower(it.label), s) {
 			dm.setHi(i, true)
 			return
 		}
@@ -1360,7 +1507,8 @@ func accelerator(mods Modifiers, key Key) string {
 }
 
 // shortcutText writes a key with modifiers as a menu drawn in the window
-// shows it: "⇧⌘K" on a Mac, "Ctrl+Shift+K" elsewhere.
+// shows it: with the symbols of macOS there and in a browser on a Mac, as
+// "⇧⌘K", and as "Ctrl+Shift+K" elsewhere.
 func shortcutText(mods Modifiers, key Key) string {
 	name := keyName(key)
 	if name == "" {
@@ -1370,7 +1518,20 @@ func shortcutText(mods Modifiers, key Key) string {
 		name = strings.ToUpper(name)
 	}
 	var b strings.Builder
-	if platform.MacKeys {
+	if platform.MacKeys || platform.MacBrowser {
+		if platform.MacBrowser {
+			// A browser on a Mac sends Command as Control and Control as
+			// Super: write the keys pressed.
+			ctrl, super := mods&Ctrl != 0, mods&Super != 0
+			mods &^= Ctrl | Super
+			if ctrl {
+				mods |= Super
+			}
+			if super {
+				mods |= Ctrl
+			}
+		}
+		// In the order of macOS's menus, Super being Command.
 		for _, m := range []struct {
 			mod  Modifiers
 			name string
@@ -1379,13 +1540,20 @@ func shortcutText(mods Modifiers, key Key) string {
 				b.WriteString(m.name)
 			}
 		}
+		if sym, ok := macKeySymbols[key]; ok {
+			name = sym
+		}
 		b.WriteString(name)
 		return b.String()
+	}
+	super := "Super"
+	if runtime.GOOS == "windows" {
+		super = "Win"
 	}
 	for _, m := range []struct {
 		mod  Modifiers
 		name string
-	}{{Ctrl, "Ctrl"}, {Super, "Win"}, {Alt, "Alt"}, {Shift, "Shift"}} {
+	}{{Super, super}, {Ctrl, "Ctrl"}, {Alt, "Alt"}, {Shift, "Shift"}} {
 		if mods&m.mod != 0 {
 			b.WriteString(m.name)
 			b.WriteByte('+')
@@ -1393,6 +1561,12 @@ func shortcutText(mods Modifiers, key Key) string {
 	}
 	b.WriteString(name)
 	return b.String()
+}
+
+// macKeySymbols are the symbols macOS's menus write keys with.
+var macKeySymbols = map[Key]string{
+	KeyEnter: "↩", KeyEscape: "⎋", KeyBackspace: "⌫", KeyDelete: "⌦", KeyTab: "⇥",
+	KeyLeft: "←", KeyRight: "→", KeyUp: "↑", KeyDown: "↓",
 }
 
 // keyName returns the name of a key in an accelerator.
@@ -1447,3 +1621,39 @@ func keyName(k Key) string {
 	}
 	return ""
 }
+
+// legibleOn reports whether text in color fg is legible on bg: its
+// contrast with bg is at least WCAG's 4.5:1, or that of the color text on
+// bg takes, when that is less.
+func legibleOn(fg, bg, text style.Color) bool {
+	return contrastRatio(fg, bg) >= min(4.5, contrastRatio(text, bg))
+}
+
+// contrastRatio returns WCAG's contrast ratio of two opaque colors, from
+// 1 to 21.
+func contrastRatio(a, b style.Color) float64 {
+	l1, l2 := relativeLuminance(a), relativeLuminance(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+// relativeLuminance returns WCAG's relative luminance of c, from 0 to 1.
+func relativeLuminance(c style.Color) float64 {
+	ch := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
+}
+
+// menusReachUnavailable tells whether the keys and the pointer move onto a
+// drawn menu's item that cannot be chosen, as Windows' menus do; macOS's
+// and Linux's skip it, as Qt's styles for each do
+// (SH_Menu_AllowActiveAndDisabled). Its tooltip shows under the pointer
+// either way.
+var menusReachUnavailable = runtime.GOOS == "windows"

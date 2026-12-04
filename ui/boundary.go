@@ -109,8 +109,56 @@ func (e *engine) syncLayers() {
 			}
 		}
 		if !changed {
-			return
+			break
 		}
+	}
+	for _, l := range e.layers {
+		if l.modal != 0 && l.open && !l.ghost && !l.muted {
+			e.syncModal(l)
+		}
+	}
+}
+
+// modalHidden reports whether the element Modal made l modal by is
+// hidden, itself or what it is in within the layer.
+func (e *engine) modalHidden(l *layer) bool {
+	if !e.alive(l.modal, l.modalGen) {
+		return false
+	}
+	for id := l.modal; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagHidden != 0 {
+			return true
+		}
+		if id == l.root {
+			break
+		}
+	}
+	return false
+}
+
+// syncModal makes l modal while the element Modal made it modal by
+// shows, and not while it hides: a hidden dialog keeps neither the focus
+// nor the rest of the window to itself, and takes the focus as it shows,
+// as one opening does.
+func (e *engine) syncModal(l *layer) {
+	hidden := e.modalHidden(l)
+	if hidden == (l.flags&layerModal == 0) {
+		return
+	}
+	e.restack = true
+	e.mark(e.root, dirtyAccess)
+	e.wake()
+	if hidden {
+		l.flags &^= layerModal
+		return
+	}
+	l.flags |= layerModal
+	if !e.within(e.focused, l.root) {
+		to := e.firstFocusable(l.modal)
+		if to == 0 {
+			to = l.modal
+		}
+		e.setFocus(to, e.focusVisible)
 	}
 }
 

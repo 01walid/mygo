@@ -121,24 +121,39 @@ func (p *Painter) FocusRing(r Rect, radius float32) {
 	p.ringAround(p.id, r, [4]float32{radius, radius, radius, radius})
 }
 
+// ringWidth returns how wide focus rings are, in DIPs.
+func (e *engine) ringWidth() float32 {
+	if w := e.theme.FocusRingWidth; w > 0 {
+		return w
+	}
+	return 2
+}
+
+// ringOutset returns how far the outer edge of id's focus ring is
+// outside the edge it rings, in DIPs: negative for a ring inside it.
+func (e *engine) ringOutset(id nodeID) float32 {
+	off := e.theme.FocusRingOffset
+	if x := e.ext[id]; x != nil && x.ring != nil && x.ring.offsetSet {
+		off = x.ring.offset
+	}
+	return off + e.ringWidth()
+}
+
+// ringReach returns how far id's focus ring reaches past its box, in
+// DIPs, which bringing it into view leaves room for.
+func (e *engine) ringReach(id nodeID) float32 {
+	return max(e.ringOutset(id), 0)
+}
+
 // ringAround draws the focus ring of id around r, a part of it or its
 // box, with the radii of its corners in DIPs.
 func (p *Painter) ringAround(id nodeID, r Rect, radii [4]float32) {
 	t := p.e.theme
-	off, c := t.FocusRingOffset, t.Focus
-	if x := p.e.ext[id]; x != nil && x.ring != nil {
-		if x.ring.offsetSet {
-			off = x.ring.offset
-		}
-		if x.ring.color.IsSet() {
-			c = x.ring.color
-		}
+	c := t.Focus
+	if x := p.e.ext[id]; x != nil && x.ring != nil && x.ring.color.IsSet() {
+		c = x.ring.color
 	}
-	w := t.FocusRingWidth
-	if w <= 0 {
-		w = 2
-	}
-	d := off + w
+	w, d := p.e.ringWidth(), p.e.ringOutset(id)
 	o := Rect{r.X - d, r.Y - d, r.W + 2*d, r.H + 2*d}
 	if o.W <= 0 || o.H <= 0 {
 		return

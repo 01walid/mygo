@@ -769,7 +769,7 @@ and read with `Get` in a binding, which follows it frame by frame.
 | `el.BackfaceHidden()` | `ui.Style{BackfaceHidden: true}` |
 | `ui.Pose{Fade: f}` | `ui.Style{Opacity: s.Frac(1 - f)}`: `s.Pose` has no `Fade` |
 | `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Style{Transition: &ui.Transition{Animation: …, Colors: true, Position: true, …}}` (see [Silent changes](#same-call-new-behavior) for what it animates by default) |
-| `ui.Motion{…}` (`Enter`, `Exit`) | `Style.Enter` and `Style.Exit`, `*ui.Style` values; `ChildExit` takes a style |
+| `ui.Motion{…}` (`Enter`, `Exit`) | `Style.Enter` and `Style.Exit`, `*ui.Style` values; `ChildExit` takes a style; `Motion.Flip` is `Transition.Flip` |
 | `ContentTransition{Numeric: true, Down: true}` | `ContentTransition{Numeric: true}` rolls up or down as the number grows or shrinks; `Animation` is a value, not a pointer |
 | `CollapsibleParts.Progress()` | gone |
 | `el.Transitioning()` returning a `bool` | a `Reader[bool]` |

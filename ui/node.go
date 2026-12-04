@@ -79,6 +79,10 @@ type node struct {
 	// styled tells what the app's style is made of (appStatic and the
 	// others).
 	styled uint8
+	// lifted says the node flies with a Match (match.go): it paints over
+	// the rest of its layer, out of the clips and poses around it, and
+	// takes the pointer there, not where its parent paints.
+	lifted bool
 }
 
 // Flags of a node.
@@ -187,6 +191,9 @@ type nodeExt struct {
 	// fading is the layer it paints into, faded with what is inside it
 	// (group.go), while that overlaps.
 	fading *effectState
+	// scales are the scales its text and its layer rasterized at, once
+	// a transform scaled them (rasterscale.go).
+	scales *scaleWatches
 	// mask masks it and what is inside it (Element.Mask, mask.go).
 	mask masker // *maskState
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
@@ -263,6 +270,10 @@ type nodeExt struct {
 	// assistive technology reads (AccessHidden), accessDisabled tells it
 	// they are unavailable (AccessDisabled).
 	ignore, accessHidden, accessDisabled bool
+	// control marks a control of MyGo's own, a slider or a check box with
+	// its behavior, which tells assistive technology whether it is read
+	// only itself: ReadOnly given to it says nothing (toldReadOnly).
+	control bool
 	// lang is the language of the texts inside it (Lang).
 	lang string
 	// controls are the elements it controls, for assistive technology
@@ -292,6 +303,9 @@ type nodeExt struct {
 	theme *Theme
 	// zmode says its children painted in z order last (zorder.go).
 	zmode bool
+	// baseline says the node's baseline is its parent's, whatever its
+	// parent aligns by: a check box's label, beside its box.
+	baseline bool
 }
 
 // propsTeller is what an element tells assistive technology of what the
@@ -487,6 +501,9 @@ func (e *engine) retire(id nodeID) {
 	if e.pressed == id {
 		e.pressed = 0
 	}
+	if e.spaceHeld == id {
+		e.spaceHeld = 0
+	}
 	if e.under == id {
 		e.under = 0
 	}
@@ -659,12 +676,20 @@ func (e *engine) restyle(id nodeID) {
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
 		n.flags &^= flagPosed
 	}
+	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {
+		// Invisible, it takes the focus no more, as Hidden.
+		e.setFocus(0, false)
+	}
 	if a.Cursor != b.Cursor && n.state&stateHover != 0 {
 		// The pointer shows the cursor it set, or no more: as a drag
 		// grabs, under the pointer that does not move.
 		e.updateCursor()
 	}
 	d := styleDiff(a, b)
+	if a.ZIndex != b.ZIndex {
+		// What paints over the web views changed: they look again.
+		e.moved++
+	}
 	if a.Opacity != b.Opacity || a.Pose != b.Pose {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"runtime"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
@@ -86,6 +88,10 @@ type TextInputState struct {
 	Multiline  bool
 }
 
+// compositionRefuser is a TextClient that may refuse what an input
+// method composes (Element.TextClient).
+type compositionRefuser interface{ RefusesComposition() bool }
+
 // textClient makes a TextClient the element's text editor.
 type textClient struct{ tc TextClient }
 
@@ -125,7 +131,11 @@ func (c textClient) inputState() platform.TextInputState {
 // before OnKey hears them: it reports whether the command acts now, for
 // the menu to enable its item, and does it when run is set. One with a
 // method KeyReleased(KeyEvent) bool hears the keys let go of while it has
-// the focus, as a terminal reports them to programs that ask.
+// the focus, as a terminal reports them to programs that ask. One with a
+// method RefusesComposition() bool is asked before an input method
+// composes in it, and when it refuses, as a terminal the dead key of a
+// key it sent as Alt, Compose is not called and the input method gives
+// the composition up (macOS) rather than compose the next key with it.
 func (el Element) TextClient(tc TextClient) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -223,11 +233,14 @@ func (e *engine) commanderOf(id nodeID) commander {
 }
 
 // command has the focused editor take a menu's command: a TextClient, a
-// TextInputClient, a text input's, or a text's that can be selected.
+// TextInputClient, a text input's, or a text's that can be selected. One
+// it does not take goes to the shortcuts of its key (commandKey), but
+// from a text input the user can type in, which keeps them.
+// Paste and Match Style is Paste to one that does not know it.
 func (e *engine) command(name string, run bool) bool {
 	cm := e.commanderOf(e.focused)
 	if cm == nil {
-		return false
+		return e.commandKey(name, run, false)
 	}
 	took := false
 	if run {
@@ -235,7 +248,51 @@ func (e *engine) command(name string, run bool) bool {
 	} else {
 		took = cm.Command(name, false)
 	}
+	if !took && name == "pasteAndMatchStyle" {
+		// An editor that knows Paste alone, having no styles to match,
+		// pastes.
+		return e.command("paste", run)
+	}
+	if !took {
+		if ed, ok := cm.(*textEdit); !ok || ed.readOnly {
+			return e.commandKey(name, run, true)
+		}
+	}
 	return took
+}
+
+// commandKeys are the keys of the Edit menu's commands.
+var commandKeys = map[string]KeyEvent{
+	"copy": {Mods: Cmd, Key: KeyC}, "cut": {Mods: Cmd, Key: KeyX}, "paste": {Mods: Cmd, Key: KeyV},
+	"selectAll": {Mods: Cmd, Key: KeyA}, "undo": {Mods: Cmd, Key: KeyZ}, "redo": {Mods: Cmd | Shift, Key: KeyZ},
+}
+
+// commandKey has an Edit menu's command that the focus does not take go
+// to the shortcuts of its key, as before 1.0, and reports whether one
+// takes it; with run unset, whether one would, for the menu to enable
+// its item. On macOS the Edit menu takes Cmd+C, Cmd+V and the others
+// before the window sees the key, so that a window's Cmd+C copying the
+// rows of a list, or its Cmd+Z, would otherwise run only from a text
+// input; elsewhere the key comes first, and the menu only after. Of an
+// editor that declined the command (shortcuts), only the shortcuts hear
+// the key: the editor's own keys already said no.
+func (e *engine) commandKey(name string, run, shortcuts bool) bool {
+	k, ok := commandKeys[name]
+	if runtime.GOOS != "darwin" || !ok {
+		return false
+	}
+	if run && !shortcuts {
+		return e.key(k)
+	}
+	for i := len(e.shortcuts) - 1; i >= 0; i-- {
+		if s := e.shortcuts[i]; s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
+			if run {
+				e.handle(s.fn)
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // Focused reports whether the element has the keyboard focus. It tracks
@@ -458,7 +515,8 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // Modifiers returns the modifier keys held, as of the last input event:
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
 // which hear them change while the pointer rests. A binding, memo or
-// effect reading them runs again when they change.
+// effect reading them runs again when they change. The window lets go of
+// them as it loses the keyboard.
 func (c *Context) Modifiers() Modifiers {
 	readChanges(&c.e.modsSig)
 	return c.e.mods

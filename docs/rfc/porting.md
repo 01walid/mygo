@@ -164,8 +164,8 @@ and unified layouts, words changed, collapsed unchanged lines,
 annotations, review comments and line selection, hunk actions, patches
 and git's diffs parsed and written, a minimap's hook (`OnView`), and
 editors and diffs as high as their lines in a scroll view
-(`FitContent`). Its tests are ported to `Tester` but one (the scroll
-bar's width from the window's theme, which the 1.0 `Theme` has not).
+(`FitContent`). Its tests are ported to `Tester`, the scroll bar's
+width from the window's theme too.
 
 How it is built: the editor is an element placing its children itself
 (`Placer`): the row of each line in view, made as it comes into view
@@ -212,8 +212,7 @@ after it shows take `Refresh`; `Language` is `syntax.Language`, its
 popup's keys go through the panel's `OnKey`; the find bar is a group
 labeled Find.
 
-Left of it: the scroll bar's width from the window's theme;
-internal/e2e's code editor tests (with their harness). The docs'
+Left of it: internal/e2e's code editor tests (with their harness). The docs'
 code and diff demos and examples/text-buffer came back on it (see
 "The examples, the benchmarks' app and the docs' demos").
 
@@ -675,8 +674,14 @@ measured no smaller, so it keeps them inline.
 `Exit`), and its layer took its pose and opacity only later (see "Fixes
 from the Linux GUI tests").
 
-Left: a cached subtree drawn at its pose's scale;
-WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
+A cached subtree and a group's layer render at the scale their pose
+shows them at, and text under a pose or `Painter.Transform` that scales
+it rasterizes at that scale, in steps (`scaleBucket`) while it animates,
+as before 1.0 (rasterscale.go, rasterscale_test.go). An element in a
+layer whose pose or opacity alone animates paints the layer as it is,
+not what it holds, in each frame (`engine.tick`).
+
+Left: WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
 an app imports their decoders, as docs/ui/image.md says); the paths' spill into CPU layers past the
 atlas (paths draw in tiles of it); wide colors drawn only inside a
 layer switch no window to a wide gamut. Effect layers in steps of 64
@@ -892,7 +897,7 @@ scrolling while a drag selects near a container's edges, and
 `ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
 `*text.Layout` `ShapeText` does (offsets in runes, its caret types named
 `TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
-wrapper counting UTF-16). Left: the selection shown under a drawn menu
+wrapper counting UTF-16), and the selection shown under a drawn menu
 opened from it. Elements inline in a text came later ("Elements in a
 text").
 
@@ -1393,8 +1398,8 @@ the keys' reveal; margins and baselines of a grid's children
 (`internal/gridlayout` places cells without them): the three ported
 since (below); masks of images
 other than gradients, which pre-1.0 did not have either (`Mask.Image`
-was a gradient); `Theme.Spacing` does not scale the built-in widgets,
-whose metrics are their own.
+was a gradient). `Theme.Spacing` scales the built-in widgets' base
+styles (composeStyle), as before 1.0.
 
 Sizes, release builds with `mygo_noinspector`: counter-native 8,891,026
 → 8,958,658 bytes (+67,632, in steps of the 16 KB pages of Mach-O's
@@ -1683,8 +1688,8 @@ To port, in waves:
    bases).
 2. **Motion, what is left**: a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**: ported
-   (phones' system stack and swipe back, below). **Drawing**, what is left: a cached
-   subtree drawn at its pose's scale and transitions of `Blur` (see "Drawing, element effects and masks").
+   (phones' system stack and swipe back, below). **Drawing**, what is left:
+   transitions of `Blur` (see "Drawing, element effects and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
    still need regenerating after the English docs rewrite).

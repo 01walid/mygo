@@ -106,8 +106,10 @@ type Style struct {
 	// inside its border (CSS's padding box), of which their percentages
 	// are; Sticky leaves it in the flow and holds it that far in from the
 	// edges of the scroll containers around it while its parent shows.
-	// Start and End are the left and the right, the right and the left
-	// right to left, over Left and Right.
+	// Otherwise they move the element from where its parent's flow puts
+	// it, its siblings staying, as CSS's relative positioning. Start and
+	// End are the left and the right, the right and the left right to
+	// left, over Left and Right.
 	Position                 style.Position
 	Top, Right, Bottom, Left style.Length
 	Start, End               style.Length
@@ -157,7 +159,10 @@ type Style struct {
 	Gradient       Gradient
 	BorderGradient Gradient
 	// Shadow is cast under the element (or inside it, Inset), and Shadows
-	// after it, each over those before.
+	// after it, each over those before. A style that sets Shadows sets
+	// all the shadows: merged over another (With), it takes off the
+	// other's Shadow too, so that Shadows: &s.Shadows{} has none, as
+	// CSS's box-shadow: none.
 	Shadow  style.Shadow
 	Shadows *style.Shadows
 	// ClipInset clips the element and what is inside it, its shadows
@@ -267,7 +272,8 @@ type Style struct {
 	SelectionColor, CaretColor, PlaceholderColor style.Color
 	// CaretWidth is how wide the caret of text inputs is, in DIPs, 1
 	// when 0: a terminal-like field's block or a thicker caret on a large
-	// font.
+	// font. It is painted on whole device pixels, one at least; a
+	// negative width hides the caret, as a field drawing its own does.
 	CaretWidth float32
 
 	// The styles merged over this one while the element is hovered,
@@ -433,7 +439,7 @@ func (s *Style) mergeOwn(o *Style) {
 		s.Shadow = o.Shadow
 	}
 	if o.Shadows != nil {
-		s.Shadows = o.Shadows
+		s.Shadow, s.Shadows = o.Shadow, o.Shadows
 	}
 	if o.ClipInset.IsSet() {
 		s.ClipInset = o.ClipInset

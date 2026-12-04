@@ -32,10 +32,13 @@ func buttonBase(c *Context) Element {
 
 // The bases of what holds a label beside an icon, a check mark or a
 // chevron are rows, as they were before 1.0, and a button's centers what
-// it holds: a Style the app gives merges over these.
+// it holds; the controls among them keep their size where the room is
+// short, as a button, a check box or a tab (keptRow): a Style the app
+// gives merges over these.
 var (
 	rowBase     = Style{Direction: style.Horizontal, Align: style.Center}
-	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center}
+	keptRow     = Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true}
+	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center, NoShrink: true}
 )
 
 // CheckboxBase returns a check box without a look: an element that takes
@@ -49,7 +52,7 @@ var (
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(checked)
+	el := here().add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -75,7 +78,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {
@@ -138,7 +141,7 @@ func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...
 		panic("ui: SliderBase's Step and LargeStep must not be negative")
 	}
 	c := here()
-	el := c.add(kindBox).Focusable().Role(RoleSlider)
+	el := c.add(kindBox).Focusable().Role(RoleSlider).control()
 	e := c.e
 	id := el.id
 	vertical := o.Orientation == Vertical
@@ -166,13 +169,16 @@ func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...
 			// The primary button's alone, as the system's sliders.
 			return
 		}
+		// Across its content box, inside its padding and border, which
+		// hold half the knob at the ends.
 		n := e.n(id)
+		l, t, r, b := e.style(id).edges()
 		var f float32
 		if vertical {
 			// From the bottom up.
-			f = 1 - ev.Y/max(n.h, 1)
+			f = 1 - (ev.Y-t)/max(n.h-t-b, 1)
 		} else {
-			f = ev.X / max(n.w, 1)
+			f = (ev.X - l) / max(n.w-l-r, 1)
 			if e.rtlAt(id) {
 				// Right to left, it runs from the right.
 				f = 1 - f
@@ -186,12 +192,12 @@ func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...
 		}
 		step := o.Step
 		if step <= 0 {
-			step = (to - from) / 20
+			step = (to - from) / 100
 		}
 		large := o.LargeStep
 		if large <= 0 {
-			// A fifth of the range, in steps.
-			large = (to - from) / 5
+			// A tenth of the range, in steps.
+			large = max(step, (to-from)/10)
 			if o.Step > 0 {
 				large = max(o.Step, math.Round(large/o.Step)*o.Step)
 			}
@@ -239,9 +245,9 @@ type SliderOptions struct {
 	// Step, unless 0, makes its values lo and the multiples of Step from
 	// it, up to hi, as StepSlider's: a press or a drag snaps to them, and
 	// the arrows move by one. When 0, it takes any value, and the arrows
-	// move it by a twentieth of the range.
+	// move it by a hundredth of the range.
 	Step float64
-	// LargeStep is how far Page Up and Page Down move it: a fifth of the
+	// LargeStep is how far Page Up and Page Down move it: a tenth of the
 	// range, in steps, when 0.
 	LargeStep float64
 }

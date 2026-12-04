@@ -217,13 +217,15 @@ func TestAccessKeyShortcuts(t *testing.T) {
 	want := map[string]string{
 		"Search": "Ctrl+K",
 		"Redo":   "Ctrl+Shift+Z Ctrl+Y",
-		"Help":   "Win+Alt+F1",
+		"Help":   "Super+Alt+F1",
 		"Close":  "Escape",
 		"Share":  "",
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		want["Search"], want["Redo"], want["Help"] = "⌘K", "⇧⌘Z ⌘Y", "⌥⌘F1"
+		want["Search"], want["Redo"], want["Help"], want["Close"] = "⌘K", "⇧⌘Z ⌘Y", "⌥⌘F1", "⎋"
+	case "windows":
+		want["Help"] = "Win+Alt+F1"
 	}
 	for name, keys := range want {
 		if a := accessOf(t, tt, RoleButton, name); a.KeyShortcuts != keys {

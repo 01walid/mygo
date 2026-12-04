@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // AccessRole is what an element is to assistive technology.
@@ -145,10 +146,26 @@ func (e *engine) accessTree() *platform.AccessTree {
 	// disabled, scrolled that a scroll container holds it, and inText
 	// that it is inside a text, in its lines (inline.go): the text reads
 	// its words, which it then does not again.
-	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool)
-	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool) {
+	// shown notes what of box shows inside clip, for node i, and says
+	// whether none of it shows though it has room, as a row a list made
+	// past its edges (AccessOffscreen).
+	shown := func(i int, box, clip Rect) bool {
+		v := box.Intersect(clip)
+		if v.Empty() {
+			v = Rect{box.X, box.Y, 0, 0}
+		}
+		if e.accessShown != nil {
+			*e.accessShown = append((*e.accessShown)[:i], e.windowRect(v))
+		}
+		return v.Empty() && !box.Empty()
+	}
+	// clip is what the window shows of the content around the node: the
+	// boxes, inside their borders, of the ancestors that clip.
+	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect)
+	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
+		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
+			// Nor is what is going, as a page a Router leaves.
 			return
 		}
 		// What is in a disabled element is too.
@@ -164,13 +181,19 @@ func (e *engine) accessTree() *platform.AccessTree {
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
-			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
+			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))}
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
+				if x.role == platform.RoleTab || x.role == platform.RoleTreeItem {
+					// A tab or an item of a tree told it is selected
+					// (AccessSelected) is, but is not chosen among others,
+					// as a row, a cell or an option is.
+					an.States &^= platform.AccessSelectable
+				}
 				for _, c := range x.controls {
 					if cid := c.node(); cid != 0 {
 						an.Controls = append(an.Controls, uint64(cid))
@@ -187,7 +210,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.Label = e.readText(id)
 				}
 			}
-			if n.flags&flagFocusable != 0 && n.flags&flagDisabled == 0 && !e.inert(id) {
+			if (n.flags&flagFocusable != 0 || e.focusesAsRow(id)) && n.flags&flagDisabled == 0 && !e.inert(id) {
 				an.States |= platform.AccessFocusable
 			}
 			if off {
@@ -220,15 +243,41 @@ func (e *engine) accessTree() *platform.AccessTree {
 					x.rel.describe(&an)
 				}
 				if x.props != nil {
-					// What the app told of it (access_props.go).
+					// What the app told of it (access_props.go), of a read
+					// only or multiline value only where it has one.
+					before := an.States
 					x.props.describe(&an)
+					const own = platform.AccessReadOnly | platform.AccessMultiline
+					keep := platform.AccessStates(0)
+					if !e.toldReadOnly(t, x, &an) {
+						keep |= platform.AccessReadOnly
+					}
+					if an.Role != platform.RoleTextField || editsText(x) {
+						keep |= platform.AccessMultiline
+					}
+					an.States = an.States&^(own&keep) | before&own&keep
 				}
+			}
+			if cellRole(an.Role) {
+				// A cell covering several columns or rows of its table, as
+				// its grid lays it out (aria-colspan, aria-rowspan).
+				an.ColSpan, an.RowSpan = e.cellSpan(id)
 			}
 			if !gone {
 				an.Actions |= e.accessActions(id, &an, scrolled)
 			}
 			if x != nil && x.access != nil {
 				e.handle(func() { x.access(&an) })
+			}
+			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
+				// A rule taller than wide runs up and down, unless told,
+				// by Orientation or Access.
+				an.States |= platform.AccessVertical
+			}
+			// What shows of it, of the box the app may have made its own
+			// (Access), as a split's divider as wide as its handle.
+			if b := an.Bounds; shown(len(t.Nodes), Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
+				an.States |= platform.AccessOffscreen
 			}
 			if an.States&platform.AccessMultiselectable != 0 && (an.Role.Tabular() || an.Role == platform.RoleList || an.Role == platform.RoleTree) {
 				// Choosing several of its rows, it chooses them.
@@ -248,11 +297,26 @@ func (e *engine) accessTree() *platform.AccessTree {
 				// them, as a toast's button or a header's sort button.
 				an.Label = e.innerText(id)
 			}
+			if (an.Role == platform.RoleRegion || an.Role == platform.RoleForm) && an.Label == "" {
+				// Only a region or a form with a name is a landmark.
+				an.Role = platform.RoleGroup
+			}
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
+		if st := e.style(id); n.kind != kindGroup && st.Overflow != 0 && st.Overflow != style.Visible {
+			clip = clip.Intersect(e.innerBox(id))
+		}
 		if x != nil && x.accessIn != nil {
+			// The nodes it adds show inside it.
+			from := len(t.Nodes)
 			x.accessIn(t, at)
+			for i := from; i < len(t.Nodes); i++ {
+				b := t.Nodes[i].Bounds
+				if shown(i, Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
+					t.Nodes[i].States |= platform.AccessOffscreen
+				}
+			}
 		}
 		if leaf {
 			return
@@ -262,22 +326,31 @@ func (e *engine) accessTree() *platform.AccessTree {
 		}
 		inText = inText || n.kind == kindText
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at, off, gone, scrolled, inText)
+			walk(c, at, off, gone, scrolled, inText, clip)
 		}
 	}
+	window := Rect{0, 0, e.width, e.height}
 	// What a modal layer covers is not seen.
 	start := 0
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1, false, false, false, false)
+		walk(e.root, -1, false, false, false, false, window)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1, false, false, false, false)
+		walk(l.root, -1, false, false, false, false, window)
 	}
 	e.gridChoice(t)
 	setPositions(t)
 	return t
+}
+
+// innerBox returns id's box in the window inside its border, where it
+// clips what it holds, as CSS clips to the padding box.
+func (e *engine) innerBox(id nodeID) Rect {
+	r := e.shownBox(id)
+	t, rr, b, l := e.style(id).borders()
+	return Rect{r.X + l, r.Y + t, max(r.W-l-rr, 0), max(r.H-t-b, 0)}
 }
 
 // setPositions gives the options of a list box, the items of a menu and
@@ -387,6 +460,88 @@ func (e *engine) gridChoice(t *platform.AccessTree) {
 	}
 }
 
+// toldReadOnly reports whether the element x describes as an, of the
+// tree t made so far, tells assistive technology the read-only state the
+// app gives it (ReadOnly): the roles ARIA's aria-readonly is supported
+// on, with the cells, row headers and column headers of a grid or a tree
+// grid, which a table's do not have. A control of MyGo's own, with its
+// behavior, decides for itself, as a text field with an editor of
+// MyGo's does.
+func (e *engine) toldReadOnly(t *platform.AccessTree, x *nodeExt, an *platform.AccessNode) bool {
+	if an.Role == platform.RoleTextField {
+		return !editsText(x)
+	}
+	if x.control || editsText(x) {
+		return false
+	}
+	switch an.Role {
+	case platform.RoleComboBox, platform.RoleCheckBox, platform.RoleSwitch, platform.RoleSlider, platform.RoleStepper,
+		platform.RoleRadioGroup, platform.RoleGrid, platform.RoleTreeGrid:
+		return true
+	case platform.RoleList:
+		return x.role == RoleListBox
+	}
+	if cellRole(an.Role) {
+		// A cell of a table is only a cell; of a grid, a grid cell.
+		for p := an.Parent; p >= 0; p = t.Nodes[p].Parent {
+			if r := t.Nodes[p].Role; r.Tabular() {
+				return r != platform.RoleTable
+			}
+		}
+	}
+	return false
+}
+
+// editsText reports whether x is a text MyGo's editor edits, which tells
+// whether it is read-only and takes several lines itself; a
+// TextInputClient's is the app's to tell.
+func editsText(x *nodeExt) bool {
+	if _, ok := x.widget.(*clientEditor); ok {
+		return false
+	}
+	_, ok := x.widget.(accessEditor)
+	return ok
+}
+
+// control marks the element a control of MyGo's own, which tells
+// assistive technology whether it is read-only itself (toldReadOnly).
+func (el Element) control() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).control = true
+	}
+	return el
+}
+
+// cellSpan returns how many columns and rows element id spans, as its
+// Style's ColumnSpan and RowSpan set them, 0 for one: a span to the last
+// line counts those its parent's grid sets, and is 0 outside one.
+func (e *engine) cellSpan(id nodeID) (cols, rows int) {
+	cs := e.style(id)
+	if cs.ColumnSpan == 0 && cs.RowSpan == 0 {
+		return 0, 0
+	}
+	var nc, nr int
+	p := e.n(id).parent
+	for p != 0 && e.n(p).kind == kindGroup {
+		p = e.n(p).parent
+	}
+	if p != 0 {
+		ps := e.style(p)
+		nc, nr = ps.Columns.Len(), ps.Rows.Len()
+	}
+	span := func(n, start int16, lines int) int {
+		v := int(n)
+		if v < 0 {
+			v = lines - max(int(start)-1, 0) // as layout places it
+		}
+		if v <= 1 {
+			return 0
+		}
+		return v
+	}
+	return span(cs.ColumnSpan, cs.ColumnStart, nc), span(cs.RowSpan, cs.RowStart, nr)
+}
+
 // cellRole reports whether nodes of role r are cells of a table, headers
 // included.
 func cellRole(r platform.AccessRole) bool {
@@ -439,7 +594,20 @@ func (e *engine) says(id nodeID) bool {
 	if n.flags&(flagFocusable|flagClickable) != 0 {
 		return true
 	}
-	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
+	if x != nil && x.role == RoleImage && x.label == "" && !propsSay(x.props) {
+		// An image or an icon without a name only decorates.
+		return false
+	}
+	return x != nil && (x.role != 0 || x.label != "" || propsSay(x.props))
+}
+
+// propsSay reports whether p tells assistive technology something: not
+// states that are all off, as a region's Busy once it loaded.
+func propsSay(p propsTeller) bool {
+	if a, ok := p.(*accessProps); ok {
+		return a.on != 0 || a.has != 0
+	}
+	return p != nil
 }
 
 // readText returns what assistive technology reads of text id: its
@@ -505,6 +673,20 @@ type accessFocuser interface {
 // id.
 type rowFocuser interface {
 	focusRow(id nodeID) bool
+	// choosesRows reports whether focusing a row chooses it.
+	choosesRows() bool
+}
+
+// focusesAsRow reports whether node id is a row of a list that assistive
+// technology's focus chooses, which takes it as the keys moving to it
+// do, though the list keeps the keyboard's focus.
+func (e *engine) focusesAsRow(id nodeID) bool {
+	px := e.ext[e.n(id).parent]
+	if px == nil {
+		return false
+	}
+	f, ok := px.virt.(rowFocuser)
+	return ok && f.choosesRows()
 }
 
 // accessAction does what assistive technology, or plugins/automation,

@@ -263,7 +263,7 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.Children(func() {
 		// The header is named by its title, which needs no node of its own
 		// beside it.
-		Text(col.Title).Style(tableTitleStyle)
+		Text(col.Title).Style(tableTitleStyle).AccessHidden(true)
 		if col.sortable() {
 			tb.sortArrow(c, id)
 		}
@@ -623,8 +623,9 @@ func (tb *TableElement[T, K]) OnActivate(fn func(item T)) *TableElement[T, K] {
 }
 
 // RowHeight gives every row the height h, 32 by default; 0 measures them,
-// each as high as its tallest cell and at least 32. Cells of rows of a
-// height given hold their content in their middle, without the padding
+// each as high as its tallest cell and at least 32, the text of their
+// cells wrapping to the column's width. Cells of rows of a height given
+// hold their content on one line in their middle, without the padding
 // above and below that would keep short rows from shrinking.
 func (tb *TableElement[T, K]) RowHeight(h float32) *TableElement[T, K] {
 	tb.Rows.RowHeight(h)
@@ -648,6 +649,41 @@ func (tb *TableElement[T, K]) Style[V StyleValue](v V) *TableElement[T, K] {
 // does.
 func (tb *TableElement[T, K]) Label[V StringValue](v V) *TableElement[T, K] {
 	tb.Element.Label(v)
+	return tb
+}
+
+// Scrollbars shows or hides the scroll bars of the table's rows, which
+// scroll, as Element.Scrollbars does a container's.
+func (tb *TableElement[T, K]) Scrollbars(visible bool) *TableElement[T, K] {
+	tb.Rows.Scrollbars(visible)
+	return tb
+}
+
+// ScrollbarAxes shows or hides the horizontal and vertical scroll bars of
+// the table's rows on their own, as Element.ScrollbarAxes does.
+func (tb *TableElement[T, K]) ScrollbarAxes(horizontal, vertical bool) *TableElement[T, K] {
+	tb.Rows.ScrollbarAxes(horizontal, vertical)
+	return tb
+}
+
+// KeepScrollbars keeps the scroll bars of the table's rows showing, as
+// Element.KeepScrollbars does.
+func (tb *TableElement[T, K]) KeepScrollbars(keep bool) *TableElement[T, K] {
+	tb.Rows.KeepScrollbars(keep)
+	return tb
+}
+
+// ScrollbarStyle styles the scroll bars of the table's rows, as
+// Element.ScrollbarStyle does.
+func (tb *TableElement[T, K]) ScrollbarStyle(st ScrollbarStyle) *TableElement[T, K] {
+	tb.Rows.ScrollbarStyle(st)
+	return tb
+}
+
+// ScrollbarInsets moves the scroll bars of the table's rows in from their
+// edges, as Element.ScrollbarInsets does.
+func (tb *TableElement[T, K]) ScrollbarInsets(in style.Edges) *TableElement[T, K] {
+	tb.Rows.ScrollbarInsets(in)
 	return tb
 }
 

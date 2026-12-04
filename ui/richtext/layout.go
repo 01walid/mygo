@@ -82,6 +82,9 @@ type paraContext struct {
 	// quoteAbove and quoteBelow are the depths of quotation around it.
 	codeFirst, codeLast    bool
 	quoteAbove, quoteBelow int
+	// barTop is how far below its top the bars of a quotation it starts
+	// start.
+	barTop float32
 	// marker is its list's marker; columns its table's widths, encoded.
 	marker  string
 	columns string
@@ -348,6 +351,21 @@ func (ed *editor) context(t Text, p int, para *richPara) paraContext {
 	}
 	if next != nil {
 		c.quoteBelow = next.style.quoteDepth()
+	}
+	if st.quoteDepth() > 0 && c.quoteAbove == 0 {
+		// The room above the first paragraph of a quotation is outside
+		// it. A heading that starts one keeps outside only Space's room
+		// and the spacing a body paragraph would take there, the rest of
+		// its room inside, so that the room above the quotation matches
+		// the spacing below it.
+		c.barTop = c.margin + c.above
+		if st.Heading > 0 {
+			var gap float32
+			if lk.ParagraphSpacing > 0 && prev != nil && body(prev.style) {
+				gap = lk.size * lk.ParagraphSpacing
+			}
+			c.barTop = c.margin + min(c.above, gap)
+		}
 	}
 	// The first line's indent of prose: after a body paragraph of the
 	// same quotation and level.
@@ -633,7 +651,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 		if len(spans) > 0 {
 			params.Spans = text.EncodeSpans(spans)
 		}
-		if end > chunkRunes {
+		if end > chunkRunes && !directional(params.Text) {
 			// A paragraph this long is laid out in chunks.
 			pv.t = ed.layChunks(pv.t, params, spans)
 		} else {
@@ -681,6 +699,9 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 		in[k] = ui.Span{Text: s[at:e], Style: ui.Style{Font: sp.Family, FontSize: sp.Size, FontWeight: style.Weight(sp.Weight),
 			Italic: sp.Italic, LetterSpacing: sp.LetterSpacing, TextColor: rl.color, Background: rl.bg,
 			Underline: rl.under, Strikethrough: rl.strike}}
+		if sp.PaddingX > 0 || sp.PaddingStart > 0 {
+			in[k].Style.Padding = style.Pad(0, sp.PaddingX, 0, sp.PaddingX+sp.PaddingStart)
+		}
 		at, r0 = e, runs[k].end
 	}
 	out := ed.opts.Spans(p, st, in)
@@ -708,6 +729,13 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 			os := &o.Style
 			sp.Family, sp.Size, sp.Weight, sp.Italic = os.Font, os.FontSize, int(os.FontWeight), os.Italic
 			sp.LetterSpacing, sp.SpacingSet = os.LetterSpacing, os.LetterSpacing != 0
+			// Room left and right of the run take room in its lines, the
+			// larger at its start, as in a RichText's runs.
+			sp.PaddingX, sp.PaddingStart = 0, 0
+			if os.Padding.IsSet() {
+				l, r := max(os.Padding.Left, 0), max(os.Padding.Right, 0)
+				sp.PaddingX, sp.PaddingStart = min(l, r), max(l, r)-min(l, r)
+			}
 			rl.color, rl.bg, rl.under, rl.strike = os.TextColor, os.Background, os.Underline, os.Strikethrough
 			sp.End, rl.end = seg, seg
 			ns, nr = append(ns, sp), append(nr, rl)
