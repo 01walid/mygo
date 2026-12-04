@@ -165,3 +165,63 @@ func TestCanvasKeepsGlyphs(t *testing.T) {
 		})
 	}
 }
+
+// canvasArcs makes each arc canvasArc strokes a little wider than the one
+// before, so that no two share a mask.
+var canvasArcs int
+
+// canvasArc strokes an arc from (x0, y) to (x1, y) through (cx, cy).
+func canvasArc(p *Painter, x0, x1, y, cx, cy, width float32, c style.Color) {
+	canvasArcs++
+	var path Path
+	p.StrokePath(path.MoveTo(x0, y).QuadTo(cx, 2*cy-y, x1, y), width+float32(canvasArcs)/65536, c)
+}
+
+// TestCanvasKeepsMasks checks that a canvas drawn once shows its shapes
+// when a renderer first draws it some frames later. A mask drawn for the
+// first time lasts for its frame alone (System.Mask), and the masks of the
+// frames since took its place: the canvas's scene would draw those.
+func TestCanvasKeepsMasks(t *testing.T) {
+	cv := NewCanvas(200, 100)
+	drawn, n := false, 0
+	var drawer Element
+	tt := NewTester(func() {
+		drawer = Box().Style(Style{Width: s(200), Height: s(100), Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+			if !drawn {
+				drawn = true
+				cv.Draw(p, func(cp *Painter) { canvasArc(cp, 30, 90, 50, 60, 35, 20, style.RGB(200, 0, 0)) })
+			}
+			p.Image(cv.Bitmap(), r, FillBox)
+			if n > 0 {
+				// A larger arc, another each frame, beside the canvas's.
+				canvasArc(p, 110, 190, 80, 150, 30, 30, style.RGB(0, 0, 200))
+			}
+		})
+	}, 200, 100)
+	for n = 1; n < 4; n++ {
+		uses := tt.e.text.TransientUses()
+		drawer.Repaint()
+		tt.Frame()
+		if tt.e.text.TransientUses() == uses {
+			t.Fatalf("frame %d: its arc was not drawn as a mask of its frame alone", n)
+		}
+	}
+	// The renderer has not the canvas's pixels: it draws it from its
+	// scene.
+	cv.img.Pix, cv.img.PixVersion = nil, 0
+	img := tt.Image()
+	white := color.RGBA{255, 255, 255, 255}
+	for _, c := range []struct {
+		x, y int
+		want color.RGBA
+	}{
+		{60, 35, color.RGBA{200, 0, 0, 255}}, // the middle of the canvas's arc
+		{34, 46, color.RGBA{200, 0, 0, 255}}, // near its end
+		{60, 54, white},                      // under it, within its mask
+		{24, 30, white},
+	} {
+		if got := img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("drawn some frames later, pixel %d,%d = %v, want %v", c.x, c.y, got, c.want)
+		}
+	}
+}

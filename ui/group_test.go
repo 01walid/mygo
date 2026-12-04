@@ -266,3 +266,124 @@ func TestLayerKeepsTransformedChildren(t *testing.T) {
 		}
 	}
 }
+
+// TestOpacityGroupCache checks that a kept layer (Cache) fades as one too:
+// its opacity goes on the bitmap, not into it.
+func TestOpacityGroupCache(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
+			Box().Style(Style{Width: 60, Height: 40, Opacity: style.Frac(0.5)}).Cache().Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
+				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+			})
+		})
+	}, 100, 80)
+	for range 2 {
+		img := tt.Image()
+		nearPixel(t, img, 25, 20, [3]int{255, 127, 127})
+		nearPixel(t, img, 5, 20, [3]int{255, 127, 127})
+		tt.Frame()
+	}
+}
+
+// TestOpacityGroupDraws checks a group whose Draw function paints over
+// the element's background: it paints into the layer, and shows as one
+// with the background, frame after frame as it asks for them.
+func TestOpacityGroupDraws(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
+			Box().Style(Style{Width: 60, Height: 40, Background: red, Opacity: style.Frac(0.5)}).Children(func() {
+				Box().Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
+					p.Fill(r, red, 0)
+					p.AnimationFrame()
+				})
+			})
+		})
+	}, 100, 80)
+	for range 3 {
+		tt.Frame()
+		if !layered(tt) {
+			t.Fatal("a drawing over its background painted flat")
+		}
+		nearPixel(t, tt.Image(), 20, 20, [3]int{255, 127, 127})
+		nearPixel(t, tt.Image(), 50, 20, [3]int{255, 127, 127})
+	}
+}
+
+// TestOpacityGroupTurned checks a turned group: its layer is drawn turned,
+// at its opacity as one.
+func TestOpacityGroupTurned(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 200, Height: 200, Background: white}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Left: 50, Top: 50, Width: 100, Height: 100,
+				Pose: style.Pose{Rotate: 45}, Opacity: style.Frac(0.5)}).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 100, Height: 100, Background: red})
+				Box().Style(Style{Position: style.Absolute, Left: 25, Top: 25, Width: 50, Height: 50, Background: red})
+			})
+		})
+	}, 200, 200)
+	img := tt.Image()
+	nearPixel(t, img, 100, 100, [3]int{255, 127, 127})
+	nearPixel(t, img, 100, 60, [3]int{255, 127, 127})
+	nearPixel(t, img, 5, 5, [3]int{255, 255, 255})
+}
+
+// TestOpacityGroupFadedOut checks that a group painting into its layer
+// shows nothing once faded out, as an Exit ends: drawn at an opacity of
+// 0, which an op takes for 1, the copy of a popup closing, or a page
+// fading away, came back whole at the end.
+func TestOpacityGroupFadedOut(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	opacity := NewSignal[float32](0.5)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
+			Box().Style(func() Style { return Style{Width: 60, Height: 40, Opacity: style.Frac(opacity.Get())} }).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
+				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+			})
+		})
+	}, 100, 80)
+	tt.Frame()
+	if !layered(tt) {
+		t.Fatal("overlapping boxes painted flat")
+	}
+	opacity.Set(0)
+	tt.Frame()
+	nearPixel(t, tt.Image(), 25, 20, [3]int{255, 255, 255})
+	nearPixel(t, tt.Image(), 5, 20, [3]int{255, 255, 255})
+}
+
+// TestOverlapping checks the bounds that tell a group to paint flat.
+func TestOverlapping(t *testing.T) {
+	s := &scene.Scene{}
+	all := scene.Rect{W: 100, H: 100}
+	fill := func(x float32) scene.Op { return scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: x, W: 10, H: 10}} }
+	if over, flat := overlapping(s, []scene.Op{fill(0), fill(10), fill(20)}, all); over || flat {
+		t.Error("boxes side by side overlap")
+	}
+	if over, _ := overlapping(s, []scene.Op{fill(0), {Kind: scene.OpPushClip, Rect: scene.Rect{W: 100, H: 100}}, fill(5), {Kind: scene.OpPopClip}}, all); !over {
+		t.Error("boxes overlapping do not")
+	}
+	if _, flat := overlapping(s, []scene.Op{fill(0), {Kind: scene.OpHole, Rect: scene.Rect{X: 50, W: 10, H: 10}}}, all); !flat {
+		t.Error("a web view's hole goes into a layer")
+	}
+	many := make([]scene.Op, groupOps+1)
+	for i := range many {
+		many[i] = fill(float32(i) * 10)
+	}
+	if over, _ := overlapping(s, many, scene.Rect{W: 1e4, H: 10}); !over {
+		t.Errorf("more than %d ops are not taken as overlapping", groupOps)
+	}
+	// Out of the clips, as painting skips what is out of them, what
+	// overlaps counts for nothing.
+	clip := scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{W: 8, H: 10}}
+	if over, _ := overlapping(s, []scene.Op{clip, fill(0), fill(9), {Kind: scene.OpPopClip}}, all); over {
+		t.Error("boxes overlapping out of their clip overlap")
+	}
+	if over, _ := overlapping(s, []scene.Op{fill(0), fill(5)}, scene.Rect{W: 4, H: 10}); over {
+		t.Error("boxes overlapping out of the clip overlap")
+	}
+}
