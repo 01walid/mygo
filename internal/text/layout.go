@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unsafe"
 
@@ -508,7 +509,7 @@ type System struct {
 	// transientUses counts the times Mask returned one of them (TransientUses).
 	transient     map[uint64]GlyphImage
 	recent        map[uint64]uint64
-	transientUses uint64
+	transientUses atomic.Uint64
 	// MaskAtlas holds coverage masks, ColorAtlas color glyphs.
 	MaskAtlas, ColorAtlas *scene.Atlas
 	// full tells which atlases (mask, color) left out something the frame

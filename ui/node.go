@@ -71,6 +71,10 @@ type node struct {
 	opA, opN, glA, glN, stA, stN int32
 	px, py                       float32
 	painted                      bool
+	// fleeting says that it painted, itself or inside it, masks the atlas
+	// kept for that frame alone, as an icon the first time it shows,
+	// which the next frame draws over: it paints anew, not copied.
+	fleeting bool
 }
 
 // Flags of a node.
