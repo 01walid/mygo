@@ -681,6 +681,9 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 		in[k] = ui.Span{Text: s[at:e], Style: ui.Style{Font: sp.Family, FontSize: sp.Size, FontWeight: style.Weight(sp.Weight),
 			Italic: sp.Italic, LetterSpacing: sp.LetterSpacing, TextColor: rl.color, Background: rl.bg,
 			Underline: rl.under, Strikethrough: rl.strike}}
+		if sp.PaddingX > 0 || sp.PaddingStart > 0 {
+			in[k].Style.Padding = style.Pad(0, sp.PaddingX, 0, sp.PaddingX+sp.PaddingStart)
+		}
 		at, r0 = e, runs[k].end
 	}
 	out := ed.opts.Spans(p, st, in)
@@ -708,6 +711,13 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 			os := &o.Style
 			sp.Family, sp.Size, sp.Weight, sp.Italic = os.Font, os.FontSize, int(os.FontWeight), os.Italic
 			sp.LetterSpacing, sp.SpacingSet = os.LetterSpacing, os.LetterSpacing != 0
+			// Room left and right of the run take room in its lines, the
+			// larger at its start, as in a RichText's runs.
+			sp.PaddingX, sp.PaddingStart = 0, 0
+			if os.Padding.IsSet() {
+				l, r := max(os.Padding.Left, 0), max(os.Padding.Right, 0)
+				sp.PaddingX, sp.PaddingStart = min(l, r), max(l, r)-min(l, r)
+			}
 			rl.color, rl.bg, rl.under, rl.strike = os.TextColor, os.Background, os.Underline, os.Strikethrough
 			sp.End, rl.end = seg, seg
 			ns, nr = append(ns, sp), append(nr, rl)
