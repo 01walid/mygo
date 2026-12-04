@@ -431,6 +431,24 @@ func TestScrollIntoViewSmoothList(t *testing.T) {
 	}
 }
 
+// Options out of their range panic as ScrollIntoView is asked.
+func TestScrollIntoViewOptionsPanic(t *testing.T) {
+	for name, o := range map[string]ScrollIntoViewOptions{
+		"animation": {Animation: &Animation{Duration: -1}},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			var el Element
+			NewTester(func() { Box().Ref(&el) }, 100, 100)
+			el.ScrollIntoView(o)
+		}()
+	}
+}
+
 // Tab to a button in a container below the window scrolls both
 // containers to show it.
 func TestTabScrollsTheFocusIntoView(t *testing.T) {

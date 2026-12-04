@@ -44,6 +44,9 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	if id == 0 {
 		return
 	}
+	if o.Animation != nil {
+		checkAnimation(*o.Animation) // panics now for invalid options
+	}
 	e := el.c.e
 	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 {
 		// Where it goes is not known yet: once the frame laid it out.
