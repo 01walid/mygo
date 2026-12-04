@@ -20,6 +20,10 @@ const (
 	// and paints nothing of its own, its children taking its place in its
 	// parent, as CSS's display: contents.
 	kindGroup
+	// kindRun is a Text, Textf, Link or Spans inside a RichText: a run of
+	// its paragraph's words, which the paragraph lays out and paints
+	// (richtext_compose.go). It is hidden, taking no room of its own.
+	kindRun
 )
 
 // node is the hot record of an element, what layout, paint and hit
@@ -109,6 +113,9 @@ const (
 // nodeExt is what some nodes have: handlers, names and the state of
 // widgets.
 type nodeExt struct {
+	// run is what a run of a RichText holds besides its text (kindRun).
+	run *runExt
+
 	label string
 	role  platform.AccessRole
 	value string
@@ -331,6 +338,9 @@ func (e *engine) x(id nodeID) *nodeExt {
 // insert links id into parent before before (0 for at the end).
 func (e *engine) insert(parent, id, before nodeID) {
 	e.link(parent, id, before)
+	if e.inline != nil {
+		e.inline.moved(parent)
+	}
 	// Up: the parent lays out again, and paints, and every ancestor paints.
 	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, e.n(id).dirty)
@@ -365,6 +375,9 @@ func (e *engine) link(parent, id, before nodeID) {
 // unlink takes id out of its parent.
 func (e *engine) unlink(id nodeID) {
 	if parent := e.detach(id); parent != 0 {
+		if e.inline != nil {
+			e.inline.moved(parent)
+		}
 		e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	}
 }
@@ -559,6 +572,10 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 // change needs.
 func (e *engine) restyle(id nodeID) {
 	n := e.n(id)
+	if n.kind == kindRun {
+		// Its paragraph paints its words.
+		e.inline.runChanged(id)
+	}
 	if n.flags&flagExiting != 0 {
 		// Leaving: it goes to its Exit whatever its states.
 		return
@@ -722,6 +739,10 @@ func (e *engine) shown(id nodeID) bool {
 // absRect returns the box of id in window DIPs, scrolls applied.
 func (e *engine) absRect(id nodeID) Rect {
 	n := e.n(id)
+	if n.kind == kindRun && e.inline != nil {
+		// Around its words, in its paragraph.
+		return e.inline.runRect(id)
+	}
 	x, y := n.x, n.y
 	for p := n.parent; p != 0; p = e.n(p).parent {
 		pn := e.n(p)

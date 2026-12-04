@@ -59,6 +59,9 @@ func (e *engine) setText(id nodeID, s string) {
 	e.texts[id] = s
 	e.tcache[id].ok = false
 	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+	if n.kind == kindRun {
+		e.inline.runChanged(id)
+	}
 }
 
 // spanSource is the widget of a text whose runs have fonts of their own:

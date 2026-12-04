@@ -209,7 +209,7 @@ func (t *tipState) tipped(id nodeID, focus bool) (bool, int) {
 	if x == nil {
 		return false, -1
 	}
-	if tn, ok := x.widget.(*textNode); ok && tn.tips != nil {
+	if tn, ok := x.widget.(*textNode); ok && tn.tips {
 		if k := tn.tipLink(focus); k >= 0 {
 			return true, k
 		}

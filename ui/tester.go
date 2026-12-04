@@ -293,10 +293,10 @@ func (t *Tester) find(s string) nodeID {
 	var walk func(nodeID) bool
 	walk = func(id nodeID) bool {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 && !e.runShown(id) {
 			return false
 		}
-		if x := e.ext[id]; x != nil && x.label == s || n.kind == kindText && e.texts[id] == s {
+		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s {
 			found = id
 			return true
 		}
@@ -460,6 +460,15 @@ func (t *Tester) RightClickAt(p Point) {
 // around it that takes the focus, has the keyboard focus.
 func (t *Tester) Focused(s string) bool {
 	id := t.find(s)
+	if id != 0 && t.e.n(id).kind == kindRun {
+		// A link of a RichText: its paragraph has the focus, on it.
+		p := t.e.paraOf(t.e.n(id).parent)
+		if p == 0 || p != t.e.focused {
+			return false
+		}
+		tn := t.e.textNode(p)
+		return tn.fl >= 0 && tn.fl < len(tn.runs) && tn.runs[tn.fl] == id
+	}
 	for id != 0 && id != t.e.focused && t.e.n(id).flags&(flagFocusable|flagTextInput) == 0 {
 		id = t.e.n(id).parent
 	}

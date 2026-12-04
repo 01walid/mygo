@@ -17,9 +17,9 @@ type TextShadow struct {
 }
 
 // NewTextShadow returns the shadow of the shapes of glyphs, offset by x
-// and y DIPs and blurred by blur, in c, for a Span's Shadow:
+// and y DIPs and blurred by blur, in c, for a Style's TextShadow:
 //
-//	ui.Span{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)}
+//	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
 //
 // Texts cast the shadows that are made, so that apps that make none do
 // not link their painting.
@@ -38,23 +38,17 @@ type TextStroke struct {
 
 // NewTextStroke returns the stroke of the outlines of glyphs width DIPs
 // wide in c, under their fill, as CSS's -webkit-text-stroke with
-// paint-order: stroke fill, for a Span's Stroke: half of it shows around
-// each glyph, a halo that keeps a label readable over what is behind it.
+// paint-order: stroke fill, for a Style's TextStroke: half of it shows
+// around each glyph, a halo that keeps a label readable over what is
+// behind it.
 //
-//	ui.Span{Text: "Sale", Stroke: ui.NewTextStroke(2, s.Palette.Background)}
+//	ui.Text("Sale").Style(ui.Style{TextStroke: ui.NewTextStroke(2, s.Palette.Background)})
 //
 // Texts stroke only with the strokes that are made, so that apps that
 // make none do not link their painting.
 func NewTextStroke(width float32, c style.Color) TextStroke {
 	linkTextStrokes()
 	return TextStroke{width: max(width, 0), color: c}
-}
-
-// TextObject is an inline object of a text (Span.ObjectWidth): its rune
-// in the text, and its box in the element.
-type TextObject struct {
-	Index int
-	Rect  Rect
 }
 
 // glyphPainter paints a text's glyphs otherwise than as they fill:
@@ -76,13 +70,13 @@ func (g *glyphLook) at(cluster int) (style.Color, TextShadow, TextStroke) {
 	fill, sh, st := g.ts.color, g.ts.shadow, g.ts.stroke
 	if g.tn != nil {
 		if k := g.tn.spanAt(cluster); k >= 0 {
-			sp := &g.tn.spans[k]
+			ss := &g.tn.spans[k].Style
 			fill = g.colors[k]
-			if sp.Shadow != (TextShadow{}) {
-				sh = sp.Shadow
+			if ss.TextShadow != (TextShadow{}) {
+				sh = ss.TextShadow
 			}
-			if sp.Stroke != (TextStroke{}) {
-				st = sp.Stroke
+			if ss.TextStroke != (TextStroke{}) {
+				st = ss.TextStroke
 			}
 		}
 	}
@@ -257,8 +251,13 @@ func (tn *textNode) glyphRuns(line *text.Line, fn func(k, i, j int, x0, x1 float
 // hugs reports whether run k's background hugs its glyphs, padded and
 // rounded, rather than filling its lines.
 func (tn *textNode) hugs(k int, st *Style) bool {
-	sp := &tn.spans[k]
-	return st.Radius > 0 || sp.PaddingX > 0 || sp.PaddingY > 0 || sp.PaddingStart > 0
+	return st.Radius > 0 || st.padded()
+}
+
+// padded reports whether the style pads a run of text (Padding).
+func (st *Style) padded() bool {
+	p := &st.Padding
+	return p.IsSet() && (p.Top > 0 || p.Right > 0 || p.Bottom > 0 || p.Left > 0)
 }
 
 // paintBackgrounds fills behind the runs that have a background: their
@@ -293,41 +292,42 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 			if !st.Background.IsSet() || !tn.hugs(k, &st) {
 				return
 			}
-			sp := &tn.spans[k]
 			size := line.Glyphs[i].Size
 			// Without padding, a little wider than the glyphs.
-			px := min(size*0.22, st.Radius)
-			if sp.PaddingX > 0 || sp.PaddingY > 0 || sp.PaddingStart > 0 {
-				px = max(sp.PaddingX, 0) // the room the layout left
+			px, start := min(size*0.22, st.Radius), float32(0)
+			var pt, pb float32
+			if st.padded() {
+				px, start = st.inlinePadding() // the room the layout left
+				pt, pb = max(st.Padding.Top, 0), max(st.Padding.Bottom, 0)
 			}
 			pl, pr := px, px
 			if line.Glyphs[i].RTL {
-				pr += max(sp.PaddingStart, 0)
+				pr += start
 			} else {
-				pl += max(sp.PaddingStart, 0)
+				pl += start
 			}
-			py := max(sp.PaddingY, 0)
-			base := line.Baseline - sp.BaselineShift
-			p.Fill(Rect{x + x0 - pl, y + base - size*0.98 - py, x1 - x0 + pl + pr, size*1.32 + 2*py}, st.Background, st.Radius)
+			base := line.Baseline - st.BaselineShift
+			p.Fill(Rect{x + x0 - pl, y + base - size*0.98 - pt, x1 - x0 + pl + pr, size*1.32 + pt + pb}, st.Background, st.Radius)
 		})
 	}
 }
 
-// lines returns how run k draws its lines in a text drawing them so.
-func (sp *Span) lines(d lineDeco) lineDeco {
-	if sp.WavyUnderline || sp.DottedUnderline {
-		d.wavy, d.dotted = sp.WavyUnderline, sp.DottedUnderline
+// lines returns how a run of style st draws its lines in a text drawing
+// them so.
+func (st *Style) lines(d lineDeco) lineDeco {
+	if st.WavyUnderline || st.DottedUnderline {
+		d.wavy, d.dotted = st.WavyUnderline, st.DottedUnderline
 	}
-	if sp.DecorationColor.IsSet() {
-		d.color = sp.DecorationColor
+	if st.DecorationColor.IsSet() {
+		d.color = st.DecorationColor
 	}
-	if sp.DecorationThickness > 0 {
-		d.thick = sp.DecorationThickness
+	if st.DecorationThickness > 0 {
+		d.thick = st.DecorationThickness
 	}
-	if sp.UnderlineOffset != 0 {
-		d.offset = sp.UnderlineOffset
+	if st.UnderlineOffset != 0 {
+		d.offset = st.UnderlineOffset
 	}
-	d.shift = sp.BaselineShift
+	d.shift = st.BaselineShift
 	return d
 }
 
@@ -415,57 +415,4 @@ func (p *Painter) dots(x0, x1, bottom, thick float32, c style.Color) {
 	for x := x0; x < x1; x += max(3*p.scale, 2*size) {
 		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: x, Y: bottom - size, W: size, H: size}, Color: sceneColor(c)})
 	}
-}
-
-// objects returns the inline objects of l, laid out from (x, y).
-func (tn *textNode) objects(l *text.Layout, x, y float32) []TextObject {
-	var out []TextObject
-	for li := range l.Lines {
-		line := &l.Lines[li]
-		for _, g := range line.Glyphs {
-			if !g.Object {
-				continue
-			}
-			// The objects of its spans; those of the elements inside it
-			// are theirs (inline.go).
-			k := tn.spanAt(g.Cluster)
-			if k < 0 || tn.spans[k].ObjectWidth <= 0 {
-				continue
-			}
-			h, d := tn.spans[k].ObjectHeight, tn.spans[k].ObjectDescent
-			out = append(out, TextObject{Index: g.Cluster, Rect: Rect{x + g.X, y + g.Y - h, g.Advance, h + d}})
-		}
-	}
-	return out
-}
-
-// DrawObjects paints the inline objects of a RichText (Span.ObjectWidth)
-// with fn, after its glyphs: fn gets each object's rune in the text and
-// its box, in the window, as a formula draws itself in a sentence:
-//
-//	ui.RichText(ui.Spans{
-//		{Text: "The area is "},
-//		{Text: "￼", ObjectWidth: w, ObjectHeight: h, ObjectDescent: d},
-//		{Text: "."},
-//	}).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { formula.Draw(p, r) })
-func (el Element) DrawObjects(fn func(p *Painter, at int, r Rect)) Element {
-	if id := el.node(); id != 0 && el.c.e.n(id).kind == kindText {
-		tn := el.c.e.textNode(id)
-		tn.drawObjects = fn
-		el.c.e.mark(id, dirtyPaint)
-	}
-	return el
-}
-
-// TextObjects returns the inline objects of a RichText (Span.ObjectWidth)
-// as it last laid out: each one's rune in the text and its box in the
-// element, as an app places what shows there or finds what was pressed.
-func (el Element) TextObjects() []TextObject {
-	id := el.node()
-	if id == 0 || el.c.e.n(id).kind != kindText {
-		return nil
-	}
-	tn := el.c.e.textNode(id)
-	lay, l, t := tn.layout()
-	return tn.objects(lay, l, t)
 }

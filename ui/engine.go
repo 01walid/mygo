@@ -935,13 +935,22 @@ func (c *Context) add(k kind) Element {
 		panic(madeOutside())
 	}
 	e := c.e
-	if e.inline == nil && e.n(c.parent).kind == kindText {
-		// Elements go in a text's lines through Inline, which links
-		// their layout (inline.go).
-		panic("ui: elements go inside a Text or RichText with Element.Inline, not Children")
+	para := nodeID(0)
+	if e.inline != nil {
+		para = e.paraOf(c.parent)
+	}
+	if para == 0 && e.n(c.parent).kind == kindText {
+		panic("ui: elements go inside a RichText, not a Text: ui.RichText(func() { ... })")
+	}
+	if para != 0 && k == kindText {
+		// A run of the paragraph's words.
+		k = kindRun
 	}
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
+	if k == kindRun {
+		e.n(id).flags |= flagHidden
+	}
 	if inspectorBuilt && e.insp != nil {
 		e.insp.made(id)
 	}
@@ -1093,8 +1102,8 @@ func (el Element) baseStyle(s Style) Element {
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one. Those inside a Text or a
-// RichText go in its lines, with Inline.
+// the elements it makes going into this one. A Text has none; those of a
+// RichText go in its lines.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)
@@ -1154,6 +1163,14 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 				return
 			}
 			n := e.n(id)
+			if n.kind == kindRun {
+				// A run leaves its paragraph's words.
+				if r := e.x(id).runOf(); r.off != on {
+					r.off = on
+					e.inline.runChanged(id)
+				}
+				return
+			}
 			over := e.overHidden(id)
 			if (n.flags&flagHidden != 0) == on && !over {
 				return

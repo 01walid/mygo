@@ -10,94 +10,113 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// Span is a run of a RichText's text in a look of its own.
+// Span is a run of text in a look of its own: of a Spans in a RichText,
+// or of a layout an app shapes and paints itself (ShapeRichText).
 type Span struct {
 	Text string
 	// Style is the run's look over the text's: its text properties (Font,
 	// FontSize, FontWeight, Italic, TextColor, LetterSpacing, Underline,
-	// Strikethrough), and Background, which highlights it. Its Hover
-	// applies, but for the font, while the pointer is on a link.
+	// Strikethrough, WavyUnderline, DottedUnderline, DecorationColor,
+	// DecorationThickness, UnderlineOffset, TextStroke, TextShadow,
+	// BaselineShift), and Background, which highlights it. Padding pads
+	// the background, which then hugs its glyphs, and Radius rounds it,
+	// as CSS's inline boxes (see RichText).
 	Style Style
-	// Link makes the run a link opening the URL in the browser when
-	// clicked, OnClick one running fn: in the theme's accent, underlined
-	// while the pointer is on it, unless Style says otherwise.
-	Link    string
-	OnClick func()
-
-	// WavyUnderline and DottedUnderline underline the run in a wave, as
-	// spell checkers mark a word, or in dots. DecorationColor and
-	// DecorationThickness are the color and thickness in DIPs of its
-	// underline and strikethrough, and UnderlineOffset puts its underline
-	// that many DIPs below the baseline, or above it when negative, as
-	// CSS's text-decoration-color, text-decoration-thickness and
-	// text-underline-offset: zero leaves them as the text's are.
-	WavyUnderline, DottedUnderline       bool
-	DecorationColor                      style.Color
-	DecorationThickness, UnderlineOffset float32
-	// PaddingX and PaddingY pad the run's Style.Background, which then
-	// hugs its glyphs, as CSS pads an inline box: a key cap, a mention
-	// chip. PaddingX also takes room in the line, moving the run's glyphs
-	// in and the text after them on; PaddingY only paints, over the lines
-	// above and below. Each line's piece of a run that wraps gets both, as
-	// with CSS's box-decoration-break: clone. Style.Radius rounds the
-	// background's corners, which then hugs the glyphs too, a little wider
-	// than them, as code within text shows.
-	PaddingX, PaddingY float32
-	// PaddingStart takes that much more room at the start of each line's
-	// piece of the run, past PaddingX, background or not: its left in
-	// left-to-right text, its right in right-to-left text. Room for an
-	// icon an app draws before it, as a link's site's.
-	PaddingStart float32
-	// BaselineShift raises the run's text, or its objects, that many DIPs
-	// above the baseline, or lowers it when negative, as superscripts and
-	// subscripts with a smaller FontSize: footnote references, exponents,
-	// chemical formulas. The line makes room for it, and its lines go with
-	// it.
-	BaselineShift float32
-	// Shadow is the shadow the run's glyphs cast (NewTextShadow), and
-	// Stroke the stroke of their outlines (NewTextStroke), under them.
-	Shadow TextShadow
-	Stroke TextStroke
 	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
 	// rune of the run, an object replacement character (U+FFFC), an
-	// inline object: a box of that size in DIPs standing on the baseline,
-	// which lines break around and which draws nothing, where
-	// Element.DrawObjects draws. ObjectDescent extends the box that far
-	// below the baseline, as math's subscripts and fractions go: the line
-	// makes room for it.
+	// inline object of a layout shaped by ShapeRichText: a box of that
+	// size in DIPs standing on the baseline, which lines break around and
+	// where the app paints, as a rich text editor paints an image.
+	// ObjectDescent extends the box that far below the baseline: the
+	// line makes room for it. In a RichText, an element is an inline
+	// object.
 	ObjectWidth, ObjectHeight, ObjectDescent float32
 }
 
-// Spans are the runs of a RichText.
-type Spans []Span
-
-// SpansValue is what RichText takes: spans, or a function, signal, memo
-// or Async giving them.
+// SpansValue is what Spans takes: runs, or a function, signal, memo or
+// Async giving them.
 type SpansValue interface {
-	~[]Span | func() []Span | *Signal[[]Span] | *Memo[[]Span] | *Async[[]Span]
+	[]Span | func() []Span | *Signal[[]Span] | *Memo[[]Span] | *Async[[]Span]
 }
 
 // linkSpan is the look of a run that is a link.
 var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: true}}
 
-// RichText returns a text made of runs in looks of their own, which wrap
-// together as one paragraph, or several at newlines:
+// RichText returns a paragraph made of the elements content makes, as
+// HTML's inline elements make one: their words wrap together as one
+// paragraph, or several at newlines.
 //
-//	ui.RichText(ui.Spans{
-//		{Text: "Read "},
-//		{Text: "the guide", Link: "https://example.com/guide"},
-//		{Text: " to start, ", Style: ui.Style{FontWeight: s.Bold}},
-//		{Text: "today", Style: ui.Style{Italic: true, TextColor: s.Palette.Danger}},
+//	ui.RichText(func() {
+//		ui.Text("Read ")
+//		ui.Link("the guide", "https://example.com/guide")
+//		ui.Text(" to start, ").Style(ui.Style{FontWeight: s.Bold})
+//		ui.Textf("%d drafts", drafts).Style(ui.Style{TextColor: s.Palette.Danger})
 //	})
 //
-// A function, signal or memo of spans makes the text follow them. The
-// element's Style is the text's, which the spans' styles go over.
-func RichText[V SpansValue](spans V) Element {
+// A Text, Textf or Link inside it is a run of its words: its Style goes
+// over the paragraph's, and it follows its signals by itself, as
+// anywhere. The paragraph's Style is the text's. A run's Padding pads its
+// Background, which then hugs its glyphs, as a key cap or a mention chip:
+// the left and the right take room in the line, the top and the bottom
+// only paint, over the lines around; its Radius rounds the background.
+// Its BaselineShift raises it, as a superscript.
+//
+// A run with OnClick, as a Link, is a link: Tab and Shift+Tab stop at it,
+// the focus ring goes around its words on each line they take, and Enter
+// or Space activate it; assistive technology reads it as a link inside
+// the text. Its Hover style shows while the pointer is on it, and its
+// Tooltip and its ContextMenu are its own, by its words.
+//
+// Spans puts runs from data in it, as a highlighter's tokens. Any other
+// element, as a Button, a badge or an image, stands in the lines as one
+// box, as CSS's inline-block, wrapping with the words: as wide as it
+// measures within the text's width, standing on the baseline by its own
+// first baseline, or by its bottom when it has none, its margins around
+// it. Elements the text's lines cut, as MaxLines does, are hidden until
+// they fit. Show, For and Dynamic inside it add and take away runs and
+// elements in their place.
+func RichText(content func()) Element {
 	c := here()
 	el := c.add(kindText)
 	e, id := c.e, el.id
+	if e.inline == nil {
+		e.inline = inlineCode{e}
+	}
 	tn := e.textNode(id)
-	set := func(s, _ []Span) { tn.setSpans(s) }
+	tn.composed = true
+	c.in(id, 0, content)
+	tn.compose()
+	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+	return el
+}
+
+// Spans returns runs of text in looks of their own, given as data: in a
+// RichText, they continue its paragraph, each Span's Style over the
+// element's; alone, they are a paragraph of their own. A function,
+// signal, memo or Async of runs makes them follow it.
+//
+//	ui.RichText(func() {
+//		ui.Text("Run ")
+//		ui.Spans(highlight(code)).Style(ui.Style{Font: "monospace"})
+//	})
+func Spans[V SpansValue](spans V) Element {
+	c := here()
+	el := c.add(kindText)
+	e, id := c.e, el.id
+	var set func(s []Span)
+	if e.n(id).kind == kindRun {
+		r := e.x(id).runOf()
+		r.spans = true
+		set = func(s []Span) {
+			if e.n(id).flags&flagRemoved == 0 {
+				r.list = s
+				e.inline.runChanged(id)
+			}
+		}
+	} else {
+		tn := e.textNode(id)
+		set = tn.setSpans
+	}
 	var get func() []Span
 	switch x := any(spans).(type) {
 	case func() []Span:
@@ -109,23 +128,18 @@ func RichText[V SpansValue](spans V) Element {
 	default:
 		var ok bool
 		if get, ok = asyncRead(x).(func() []Span); !ok {
-			tn.setSpans(spansOf(spans))
+			set(spansOf(spans))
 			return el
 		}
 	}
-	reactive.NewWatch(get, set, nil)
+	reactive.NewWatch(get, func(s, _ []Span) { set(s) }, nil)
 	return el
 }
 
-// spansOf returns a Spans or a []Span as a []Span.
+// spansOf returns the runs of a value that is a []Span.
 func spansOf[V SpansValue](v V) []Span {
-	switch x := any(v).(type) {
-	case []Span:
-		return x
-	case Spans:
-		return x
-	}
-	return nil
+	x, _ := any(v).([]Span)
+	return x
 }
 
 // textNode is the widget of a text with runs of their own (RichText), or
@@ -140,15 +154,22 @@ type textNode struct {
 	ends  []int
 	enc   string
 	links bool
-	// shadows and strokes say runs cast shadows or stroke their glyphs;
-	// drawObjects draws the inline objects (DrawObjects).
+	// shadows and strokes say runs cast shadows or stroke their glyphs.
 	shadows, strokes bool
-	drawObjects      func(p *Painter, at int, r Rect)
-	// hover is the link the pointer is on, press the one it pressed, fl
-	// the one with the keyboard's focus, -1 for none.
+	// composed says the text is a RichText, made of the elements inside
+	// it: runs are the run element of each span (0 for an element's
+	// object), and slots the runes the elements inside it take, in order
+	// (richtext_compose.go). menus says it opens its runs' context menus.
+	composed bool
+	stale    bool
+	runs     []nodeID
+	slots    []int
+	menus    bool
+	// hover is the run the pointer is on, press the one it pressed, fl
+	// the link with the keyboard's focus, -1 for none.
 	hover, press, fl int
-	// tips make the tooltips of the links (LinkTooltip).
-	tips *linkTips
+	// tips says runs have tooltips (richtext_tips.go).
+	tips bool
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
@@ -199,47 +220,66 @@ func (tn *textNode) setSpans(s []Span) {
 			x.content.changeText(e, tn.id, str)
 		}
 	}
-	tn.spans = s
+	if tn.apply(s, nil) {
+		e.mark(tn.id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+	} else {
+		// The same text in the same fonts, as spans fading in: it paints
+		// in its new colors, keeping its shape, its selection and the
+		// run the pointer is on.
+		e.mark(tn.id, dirtyPaint)
+	}
+}
+
+// apply makes s the runs of the text, runs the element of each, and
+// reports whether its text or its fonts changed, which drops its shape,
+// its selection and the run the pointer is on. It marks nothing.
+func (tn *textNode) apply(s []Span, runs []nodeID) bool {
+	e := tn.e
+	tn.spans, tn.runs = s, runs
 	tn.ends = tn.ends[:0]
 	var b strings.Builder
-	var runs []text.Span
-	fonts, links, shadows, strokes := false, false, false, false
+	var rs []text.Span
+	fonts, shadows, strokes := false, false, false
 	end := 0
-	for _, sp := range s {
+	for i := range s {
+		sp := &s[i]
 		b.WriteString(sp.Text)
 		end += utf8.RuneCountInString(sp.Text)
 		tn.ends = append(tn.ends, end)
-		st := sp.Style
+		st := &sp.Style
 		run := sp.run(end)
-		shadows = shadows || sp.Shadow.color.A > 0
-		strokes = strokes || sp.Stroke.width > 0 && sp.Stroke.color.A > 0
-		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
+		shadows = shadows || st.TextShadow.color.A > 0
+		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
+		if k := len(rs) - 1; k >= 0 && sameFont(rs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
-			runs[k].End = end
+			rs[k].End = end
 		} else {
-			runs = append(runs, run)
+			rs = append(rs, run)
 		}
 		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0 ||
-			sp.ObjectWidth != 0 || sp.BaselineShift != 0 || sp.PaddingX > 0 || sp.PaddingStart > 0
-		links = links || sp.Link != "" || sp.OnClick != nil
+			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0
 	}
 	enc := ""
 	if fonts {
-		enc = text.EncodeSpans(runs)
+		enc = text.EncodeSpans(rs)
 	}
-	tn.links, tn.shadows, tn.strokes = links, shadows, strokes
+	tn.shadows, tn.strokes = shadows, strokes
+	links := false
+	for k := range runs {
+		if tn.isLink(k) {
+			links = true
+			break
+		}
+	}
+	tn.links = links
 	if links {
 		e.n(tn.id).flags |= flagClickable | flagHovers
 		tn.takeLinks()
 	}
 	str := b.String()
 	if str == e.texts[tn.id] && enc == tn.enc && e.tcache[tn.id].ok {
-		// The same text in the same fonts, as spans fading in: it paints
-		// in its new colors, keeping its shape, its selection and the
-		// link the pointer is on.
-		e.mark(tn.id, dirtyPaint)
-		return
+		return false
 	}
 	tn.enc = enc
 	tn.hover, tn.press, tn.fl = -1, -1, -1
@@ -247,19 +287,32 @@ func (tn *textNode) setSpans(s []Span) {
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
 	tn.caret, tn.anchor = 0, 0
-	e.mark(tn.id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+	return true
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }
 
 // run returns the run of the text's layout the span ends at end, in
-// runes: its font, its objects and its shift.
+// runes: its font, its objects, its shift and its padding.
 func (sp *Span) run(end int) text.Span {
 	st := &sp.Style
-	return text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
+	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
 		Italic: st.Italic, LetterSpacing: st.LetterSpacing,
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
-		BaselineShift: sp.BaselineShift, PaddingX: max(sp.PaddingX, 0), PaddingStart: max(sp.PaddingStart, 0)}
+		BaselineShift: st.BaselineShift}
+	r.PaddingX, r.PaddingStart = st.inlinePadding()
+	return r
+}
+
+// inlinePadding returns how the left and right of the style's Padding pad
+// a run of text: as much at both ends of each line's piece of it, and
+// more at its start, where the larger of the two is.
+func (st *Style) inlinePadding() (x, start float32) {
+	if !st.Padding.IsSet() {
+		return 0, 0
+	}
+	l, r := max(st.Padding.Left, 0), max(st.Padding.Right, 0)
+	return min(l, r), max(l, r) - min(l, r)
 }
 
 // sameFont reports whether two runs are in the same font.
@@ -280,9 +333,8 @@ func (tn *textNode) spanAt(i int) int {
 // spanStyle returns the look of run k: a link's, and its Hover's while
 // the pointer is on it.
 func (tn *textNode) spanStyle(k int) Style {
-	sp := &tn.spans[k]
-	st := sp.Style
-	if sp.Link != "" || sp.OnClick != nil {
+	st := tn.spans[k].Style
+	if tn.isLink(k) {
 		st = linkSpan.With(st)
 	}
 	if k == tn.hover && st.Hover != nil {
@@ -299,17 +351,18 @@ func (tn *textNode) layout() (*text.Layout, float32, float32) {
 	return e.shape(tn.id, max(n.w-l-r, 0)), l, t
 }
 
-// linkAt returns the link at (x, y) in the element, -1 for none.
+// linkAt returns the run at (x, y) in the element that the pointer
+// interacts with (active), -1 for none.
 func (tn *textNode) linkAt(x, y float32) int {
-	if !tn.links {
+	if len(tn.runs) == 0 {
 		return -1
 	}
 	lay, l, t := tn.layout()
 	x, y = x-l, y-t
 	start := 0
-	for k, sp := range tn.spans {
+	for k := range tn.spans {
 		end := tn.ends[k]
-		if sp.Link != "" || sp.OnClick != nil {
+		if tn.active(k) {
 			for _, r := range lay.Selection(start, end) {
 				if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 					return k
@@ -328,11 +381,11 @@ func (tn *textNode) pointerOver(x, y float32) style.Cursor {
 	if k != tn.hover {
 		tn.hover = k
 		tn.e.mark(tn.id, dirtyPaint)
-		if tn.tips != nil && tn.e.tips != nil {
+		if tn.tips && tn.e.tips != nil {
 			tn.e.tips.update()
 		}
 	}
-	if k >= 0 {
+	if k >= 0 && tn.isLink(k) {
 		return style.CursorPointer
 	}
 	if tn.selectable || !tn.unselectable && tn.e.selScopeAround(tn.id) != nil {
@@ -355,6 +408,9 @@ func (tn *textNode) pointer(ev PointerEvent) {
 	switch ev.Kind {
 	case PointerPress:
 		tn.press = tn.linkAt(ev.X, ev.Y)
+		if tn.press >= 0 && !tn.isLink(tn.press) {
+			tn.press = -1 // a run with a tooltip alone selects as text
+		}
 		if tn.press >= 0 && e.focused == tn.id {
 			tn.focusLink(tn.press)
 		}
@@ -403,13 +459,8 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		k := tn.press
 		tn.press, tn.unit = -1, 0
-		if ev.Kind == PointerRelease && k >= 0 && tn.linkAt(ev.X, ev.Y) == k {
-			sp := tn.spans[k]
-			if sp.OnClick != nil {
-				sp.OnClick()
-			} else {
-				e.openURL(sp.Link)
-			}
+		if ev.Kind == PointerRelease && k >= 0 && tn.isLink(k) && tn.linkAt(ev.X, ev.Y) == k {
+			tn.open(k)
 		}
 	}
 }
@@ -610,11 +661,6 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 		return style.Color{}, false
 	})
 	tn.paintLines(p, l, x, y, ts, colors)
-	if tn.drawObjects != nil {
-		for _, o := range tn.objects(l, x, y) {
-			tn.drawObjects(p, o.Index, o.Rect)
-		}
-	}
 	tn.paintRing(p, x, y)
 }
 
@@ -637,7 +683,7 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
 		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
-		if d := tn.spans[k].lines(ts.lines); d.fancy() {
+		if d := st.lines(ts.lines); d.fancy() {
 			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
 		} else {
 			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
