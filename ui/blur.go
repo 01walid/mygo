@@ -15,6 +15,11 @@ func (p *Painter) paintBlur(id nodeID, x, y float32) bool {
 	}
 	st.blur = e.paintStyle(id).Blur
 	if !p.paintLayer(id, st, x, y) {
+		if st.blur <= 0 {
+			// Blurred no more: paintLayer had what painted into it paint
+			// anew, and the layer goes.
+			m.blur = nil
+		}
 		return false
 	}
 	if e.n(id).flags&flagMoving != 0 {

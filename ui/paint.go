@@ -383,8 +383,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.dropGroup(id, xe)
 		}
 		// Blurred (Style.Blur), it renders into a layer, which takes its
-		// pose, clip and opacity, as an Effect's does.
-		if st.Blur > 0 && e.motion != nil && e.motion.blur(p, id, x, y) {
+		// pose, clip and opacity, as an Effect's does. Blurred no more,
+		// the layer goes, and what painted into it paints anew.
+		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && e.motion != nil && e.motion.blur(p, id, x, y) {
 			return
 		}
 		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {
