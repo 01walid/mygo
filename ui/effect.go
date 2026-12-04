@@ -319,6 +319,9 @@ type effectState struct {
 	ring   bool
 	theme  *Theme
 	drawn  bool
+	// atlases are the generations of the glyph atlases its glyphs are
+	// in: atlases that made room since moved them, or left them out.
+	atlases [2]uint64
 }
 
 // maxEffectLayer bounds the side of an effect's layer, in pixels.
@@ -493,14 +496,16 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	// What the content paints changes with its style, which a state or a
 	// transition may change (but for the pose and the opacity, which the
 	// layer takes), its focus ring, what is inside it, and where and how
-	// large it is in pixels; a Repaint of the element alone paints the
-	// effect, or the layer as it is, again. Moved by whole pixels, the
-	// content is the same.
+	// large it is in pixels, and the glyph atlases, which a frame that
+	// filled them paints again after they made room; a Repaint of the
+	// element alone paints the effect, or the layer as it is, again.
+	// Moved by whole pixels, the content is the same.
 	fx, fy := x*s-x0, y*s-y0
 	look := *e.paintStyle(id)
 	look.Pose, look.Opacity, look.Blur = style.Pose{}, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
-	if !st.drawn || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
+	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+	if !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
 		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
 		switch img := st.img; {
 		case img == nil:
@@ -543,6 +548,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
 		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
+		st.atlases = atlases
 		e.stats.Layers++
 	}
 	if st.fx != nil {
