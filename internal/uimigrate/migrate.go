@@ -689,6 +689,8 @@ var renames = map[string]string{
 	"Scroll":   "ScrollView",
 	"Grid":     "Box", // a grid by Style's Columns
 	"Progress": "ProgressBar",
+	// The error boundary of 1.0's first drafts.
+	"ErrorBoundary": "Errored",
 }
 
 // styleRenames are the names of ui that moved to package style under
@@ -716,6 +718,10 @@ var goneHints = map[string]string{
 	"ElementTransition": "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
 	"TransitionNone":    "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
 	"GridState":         "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with Style's Columns",
+	"Batch":             "ui.Batch is gone: an event handler's writes apply together as it returns; call ui.Flush() where what follows needs them applied",
+	"NewResource":       "ui.NewResource is gone: use ui.NewAsync(source, fetch), read with Get inside ui.Loading and ui.Errored; ui.IsPending and ui.Refresh replace Loading() and Refetch() (docs/ui/data.md)",
+	"NewResourceFunc":   "ui.NewResourceFunc is gone: use ui.NewAsyncFunc(source, fetch, equal), read with Get inside ui.Loading and ui.Errored (docs/ui/data.md)",
+	"Resource":          "ui.Resource is gone: a *ui.Async[T] (ui.NewAsync) is read with Get; Loading and Errored show its first load and its errors (docs/ui/data.md)",
 }
 
 // changedHints say how names of the old ui that 1.0 has work now.

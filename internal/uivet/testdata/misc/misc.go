@@ -36,7 +36,8 @@ func view() {
 			count.Set(2) // want `writes a signal while ui.Dynamic runs`
 		}
 	})
-	ui.Effect(func() { seen.Set(count.Get()) })
+	ui.Effect(func() { seen.Set(count.Get()) }) // want `seen.Set\(count.Get\(\)\) writes a signal in an Effect`
+	ui.Watch(count.Get, func(n, _ int) { seen.Set(n) })
 	ui.Button("+").OnClick(func() { count.Set(count.Peek() + 1) })
 	ui.Textf("%d", doubled)
 	ui.Text(func() string {

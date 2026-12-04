@@ -82,6 +82,9 @@ func (a *app) view(c *ui.Context) {
 		ui.Text(c, "inner").Italic()
 	})
 	_ = ui.Local(c, "x", func() io.Closer { return nil })
+	ui.Batch(func() { a.on = true })
+	ui.ErrorBoundary(func(err error, reset func()) {}, func() {})
+	var _ *ui.Resource[string]
 }
 
 // drag keeps the offset in a field: 1.0 takes a signal.

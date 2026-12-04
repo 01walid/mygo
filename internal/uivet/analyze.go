@@ -72,7 +72,7 @@ const (
 	// and otherwise runs where it is called.
 	roleUntracked
 	// roleInline runs where it is written: a function literal called at
-	// once, deferred, or given to ui.Batch.
+	// once, deferred, or given to ui.IsPending.
 	roleInline
 	// roleUntrackedView is a function called inside ui.Untrack while a
 	// view, Show, For or Dynamic is made: it may make elements, and its
@@ -123,8 +123,11 @@ type analysis struct {
 	roles    map[ast.Node]result
 	objRoles map[types.Object]result
 	makes    map[*ast.FuncDecl]int8
-	out      []Diagnostic
-	seen     map[token.Pos]bool
+	// owned are the variables and fields holding a signal opted in to
+	// writes where the graph would report them (Signal.OwnedWrite).
+	owned map[types.Object]bool
+	out   []Diagnostic
+	seen  map[token.Pos]bool
 }
 
 // Analyze checks one type-checked package.
@@ -140,6 +143,7 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 		roles:    map[ast.Node]result{},
 		objRoles: map[types.Object]result{},
 		makes:    map[*ast.FuncDecl]int8{},
+		owned:    map[types.Object]bool{},
 		seen:     map[token.Pos]bool{},
 	}
 	for _, f := range files {
@@ -153,9 +157,30 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 				a.parents[n] = stack[len(stack)-1]
 			}
 			stack = append(stack, n)
-			if d, ok := n.(*ast.FuncDecl); ok {
-				if obj, ok := info.Defs[d.Name].(*types.Func); ok {
-					a.decls[obj] = d
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if obj, ok := info.Defs[n.Name].(*types.Func); ok {
+					a.decls[obj] = n
+				}
+			case *ast.AssignStmt:
+				if len(n.Lhs) == len(n.Rhs) {
+					for i, rhs := range n.Rhs {
+						if a.ownedWrite(rhs) {
+							a.noteOwned(n.Lhs[i])
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				if len(n.Names) == len(n.Values) {
+					for i, v := range n.Values {
+						if a.ownedWrite(v) {
+							a.noteOwned(n.Names[i])
+						}
+					}
+				}
+			case *ast.KeyValueExpr:
+				if a.ownedWrite(n.Value) {
+					a.noteOwned(n.Key)
 				}
 			}
 			return true
@@ -183,6 +208,57 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 		return x.Offset < y.Offset
 	})
 	return a.out
+}
+
+// ownedWrite reports whether e is a call of a signal's OwnedWrite.
+func (a *analysis) ownedWrite(e ast.Expr) bool {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "OwnedWrite" {
+		return false
+	}
+	fn, _ := a.info.Uses[sel.Sel].(*types.Func)
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == reactivePath
+}
+
+// noteOwned notes the variable or field e names as holding a signal
+// opted in to writes (OwnedWrite).
+func (a *analysis) noteOwned(e ast.Expr) {
+	var id *ast.Ident
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		id = x
+	case *ast.SelectorExpr:
+		id = x.Sel
+	default:
+		return
+	}
+	if obj := a.info.Defs[id]; obj != nil {
+		a.owned[obj] = true
+	} else if obj := a.info.Uses[id]; obj != nil {
+		a.owned[obj] = true
+	}
+}
+
+// ownedReceiver reports whether the call's receiver is a signal opted in
+// to writes (OwnedWrite).
+func (a *analysis) ownedReceiver(call *ast.CallExpr) bool {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	switch x := ast.Unparen(sel.X).(type) {
+	case *ast.Ident:
+		return a.owned[a.info.Uses[x]]
+	case *ast.SelectorExpr:
+		return a.owned[a.info.Uses[x.Sel]]
+	case *ast.CallExpr:
+		return a.ownedWrite(x)
+	}
+	return false
 }
 
 func (a *analysis) report(pos token.Pos, format string, args ...any) {
@@ -562,7 +638,7 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 			return roleTracked
 		}
 		return roleUnknown
-	case recv == "" && (name == "NewResource" || name == "NewResourceFunc"):
+	case recv == "" && (name == "NewAsync" || name == "NewAsyncFunc"):
 		switch param.Name() {
 		case "source":
 			return roleTracked
@@ -572,8 +648,10 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 		return roleUnknown
 	case recv == "" && name == "Dynamic":
 		return roleDynamic
-	case recv == "" && name == "Batch":
-		return roleInline
+	case recv == "" && name == "IsPending":
+		return roleInline // runs tracked as the code around it
+	case recv == "" && (name == "Loading" || name == "Errored"):
+		return roleBuild // fallback and content
 	case recv == "" && name == "Untrack":
 		return roleUntracked
 	case recv == "" && (name == "Spring" || name == "AnimateTo" || name == "AnimateColorTo"):
@@ -653,7 +731,7 @@ func (a *analysis) makesElements(d *ast.FuncDecl) bool {
 var makers = map[string]bool{
 	"Show": true, "For": true, "Dynamic": true, "Shortcut": true, "Overlay": true, "Dialog": true,
 	"DialogBase": true, "Popover": true, "PopoverBase": true, "AttachTo": true, "TooltipBase": true,
-	"ToastViewportBase": true, "FindBar": true, "ErrorBoundary": true, "AlertDialog": true,
+	"ToastViewportBase": true, "FindBar": true, "Errored": true, "Loading": true, "AlertDialog": true,
 }
 
 // isConstructor reports whether fn makes elements into the current
@@ -723,8 +801,8 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 			case "IsPlaying", "Ended", "Ready", "Buffering", "Size", "Err", "Duration", "Position":
 				return true, false
 			}
-		case "Resource":
-			return name == "Value" || name == "Loading" || name == "Ready" || name == "Err", name == "Mutate"
+		case "Async":
+			return name == "Get" || name == "Any", false
 		case "Router":
 			return name == "CanGoBack" || name == "CanGoForward" || name == "Path" || name == "Location" || name == "Query" || name == "Title", false
 		}
@@ -785,7 +863,11 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 		if write {
 			switch r := a.context(call, false); r {
 			case roleTracked, roleDynamic:
-				a.report(call.Pos(), "%s writes a signal while %s runs: a binding only reads; change signals in handlers or effects, or derive the value with NewMemo", a.src(call), r)
+				a.report(call.Pos(), "%s writes a signal while %s runs: a binding only reads; change signals in handlers or a Watch's apply, or derive the value with NewMemo", a.src(call), r)
+			case roleBuild, roleEffect:
+				if !a.ownedReceiver(call) {
+					a.report(call.Pos(), "%s writes a signal in %s, where writes are reported: give the signal its value as it is made, derive it with NewMemo, or write it in a handler or a Watch's apply", a.src(call), r)
+				}
 			case roleGoroutine:
 				a.report(call.Pos(), "%s writes a signal in a goroutine: signals belong to the main thread; take c := ui.Current() before the goroutine starts and change it in c.Post", a.src(call))
 			}
@@ -812,6 +894,11 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 				a.report(call.Pos(), "ui.Current called in a goroutine panics: take c := ui.Current() before the goroutine starts, and post what it does with c.Post")
 			case roleInit:
 				a.report(call.Pos(), "ui.Current called outside a window panics: call it while a view is made or while the window's handlers and effects run")
+			}
+		case "Refresh":
+			switch r := a.context(call, false); r {
+			case roleBuild, roleTracked, roleDynamic, roleEffect:
+				a.report(call.Pos(), "ui.Refresh in %s fetches again where writes are reported: call it in a handler, as a Reload button's", r)
 			}
 		case "NewSignal", "NewSignalFunc", "NewMemo", "NewMemoFunc":
 			if a.context(call, false) == roleTracked {

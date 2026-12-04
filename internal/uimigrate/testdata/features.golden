@@ -98,6 +98,11 @@ func (a *app) view() {
 	})
 	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	_ = ui.Local("x", func() io.Closer { return nil })
+	// TODO(mygo 1.0): ui.Batch is gone: an event handler's writes apply together as it returns; call ui.Flush() where what follows needs them applied
+	ui.Batch(func() { a.on = true })
+	ui.Errored(func(err error, reset func()) {}, func() {})
+	// TODO(mygo 1.0): ui.Resource is gone: a *ui.Async[T] (ui.NewAsync) is read with Get; Loading and Errored show its first load and its errors (docs/ui/data.md)
+	var _ *ui.Resource[string]
 }
 
 // drag keeps the offset in a field: 1.0 takes a signal.

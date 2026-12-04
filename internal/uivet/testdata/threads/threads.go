@@ -36,9 +36,11 @@ func worker(status *ui.Signal[string]) {
 	_ = ui.Current()                                        // want `ui.Current called in a goroutine panics`
 }
 
-var r = ui.NewResource(func() int { return 1 }, func(ctx context.Context, key int) (string, error) {
-	ui.Text("x") // want `ui.Text made in a goroutine panics`
-	return "", nil
-})
+func user(id *ui.Signal[int]) *ui.Async[string] {
+	return ui.NewAsync(id.Get, func(ctx context.Context, key int) (string, error) {
+		ui.Text("x") // want `ui.Text made in a goroutine panics`
+		return "", nil
+	})
+}
 
 func main() { ui.View(view) }
