@@ -405,8 +405,12 @@ func (e *engine) retire(id nodeID) {
 		// Retired already: once in the list of those to free.
 		return
 	}
-	for c := e.n(id).first; c != 0; c = e.n(c).next {
+	for c := e.n(id).first; c != 0; {
+		// The next sibling first: the cleanups retire runs may take c
+		// out of id, which leaves it none.
+		next := e.n(c).next
 		e.retire(c)
+		c = next
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
