@@ -205,6 +205,23 @@ func sameItem[T any]() func(a, b T) bool {
 	}
 }
 
+// makeRow makes r's elements with fn, in its owner. When fn panics (an
+// Errored around takes it, and runs the For again), what it made goes,
+// the row with it, and the panic goes on.
+func makeRow[T any](e *engine, r *forRow[T], fn func()) {
+	ok := false
+	defer func() {
+		if !ok {
+			untracked(func() {
+				r.owner.Dispose()
+				e.remove(r.group)
+			})
+		}
+	}()
+	r.owner.Run(fn)
+	ok = true
+}
+
 // For makes a row of elements for each item, with row, keyed by key: when
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
@@ -264,7 +281,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				r.gen = e.n(r.group).gen
 				e.insert(id, r.group, 0)
 				e.x(r.group).key = k
-				r.owner.Run(func() { c.in(r.group, 0, func() { row(item) }) })
+				makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
 				rows[k] = r
 			}
 			order = append(order, r)

@@ -7,6 +7,33 @@ import (
 	"testing"
 )
 
+func TestForRowPanicGoes(t *testing.T) {
+	items := NewSignalFunc([]string{"a", "bad", "c"}, slices.Equal)
+	cleanups := 0
+	tt := NewTester(func() {
+		Errored(func(err error, _ func()) { Text("failed: " + err.Error()) }, func() {
+			For(items, func(s string) string { return s }, func(s string) {
+				OnCleanup(func() { cleanups++ })
+				Text(s)
+				if s == "bad" {
+					panic("bad row")
+				}
+			})
+		})
+	}, 200, 200)
+	if want := []string{"failed: bad row"}; !slices.Equal(tt.Texts(), want) {
+		t.Fatalf("texts %q, want %q", tt.Texts(), want)
+	}
+	if cleanups != 1 {
+		t.Errorf("%d cleanups ran as the row that panicked went, want 1", cleanups)
+	}
+	items.Set([]string{"a", "c"})
+	tt.Frame()
+	if want := []string{"a", "c"}; !slices.Equal(tt.Texts(), want) {
+		t.Errorf("texts %q once the bad row went, want %q", tt.Texts(), want)
+	}
+}
+
 func TestShowBranchPanicReset(t *testing.T) {
 	bad := true
 	on := NewSignal(true)
