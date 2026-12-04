@@ -453,7 +453,7 @@ type scrollGeometry struct {
 
 // barGeometry returns where the bars of the scroll container id, whose box
 // is box, go: those of the axes it scrolls that overflow and show, which
-// leave each other the corner where both do. Right to left, the vertical
+// leave each other the corner where both overflow. Right to left, the vertical
 // bar is on the left, as in browsers, Flutter and GTK, and the corner at
 // the bottom left.
 func (e *engine) barGeometry(id nodeID, box Rect) scrollGeometry {
@@ -494,11 +494,15 @@ func (e *engine) barGeometry(id nodeID, box Rect) scrollGeometry {
 			}
 		}
 	}
-	g.vertical = sy && hide&barHideY == 0 && g.contentH > g.viewH+0.5 && g.viewH > 0
-	g.horizontal = sx && hide&barHideX == 0 && g.contentW > g.viewW+0.5 && g.viewW > 0
+	overY := sy && g.contentH > g.viewH+0.5 && g.viewH > 0
+	overX := sx && g.contentW > g.viewW+0.5 && g.viewW > 0
+	g.vertical = overY && hide&barHideY == 0
+	g.horizontal = overX && hide&barHideX == 0
 	width, thumb := g.style.TrackWidth, g.style.ThumbWidth
 	corner := float32(0)
-	if g.vertical && g.horizontal {
+	if overY && overX {
+		// A bar ScrollbarAxes hides keeps its corner: the other does not
+		// grow into it.
 		// The bars overlap by 3 DIPs, as the thumb's inset from the edge.
 		corner = max(width-3, 0)
 	}

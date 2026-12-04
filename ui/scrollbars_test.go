@@ -39,6 +39,75 @@ func bothScroller(clicks *int, setup func(sc Element)) (*Tester, Element) {
 	return tt, sc
 }
 
+func TestScrollbarAxes(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		horizontal, vertical, keep, rtl bool
+		scale                           float32
+	}{
+		{"both", true, true, false, false, 1},
+		{"horizontal", true, false, false, false, 1},
+		{"vertical RTL", false, true, true, true, 2},
+		{"horizontal RTL", true, false, true, true, 2},
+		{"neither", false, false, true, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			track := NewScrollState()
+			clicks := 0
+			tt, _ := bothScroller(&clicks, func(sc Element) {
+				sc.Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0)}).ScrollbarInsets(style.Pad(4)).
+					ScrollbarAxes(tc.horizontal, tc.vertical).KeepScrollbars(tc.keep).TrackScroll(track).
+					ScrollbarStyle(ScrollbarStyle{TrackWidth: 12, ThumbWidth: 6, Track: barRed, Thumb: barRed})
+			})
+			tt.SetScale(tc.scale)
+			vx, cornerX, wantX := float32(90), float32(94), float32(130)
+			if tc.rtl {
+				tt.SetDirection(RightToLeft)
+				vx, cornerX, wantX = 10, 6, 70
+			}
+			tt.MoveTo(Point{120, 120})
+			if !tc.keep {
+				tt.MoveTo(Point{50, 50})
+			}
+			img := tt.Image()
+			type sample struct {
+				x, y    float32
+				visible bool
+			}
+			points := []sample{{vx, 50, tc.vertical}, {50, 90, tc.horizontal}}
+			// The other bar does not reach into the shared corner.
+			if tc.horizontal != tc.vertical {
+				points = append(points, sample{cornerX, 94, false})
+			}
+			for _, pt := range points {
+				if painted := img.RGBAAt(int(pt.x*tc.scale), int(pt.y*tc.scale)).G == 20; painted != pt.visible {
+					t.Fatalf("the track at %g,%g painted %v, want %v", pt.x, pt.y, painted, pt.visible)
+				}
+				tt.MoveTo(Point{pt.x, pt.y})
+				want := style.CursorText
+				if pt.visible {
+					want = style.CursorDefault
+				}
+				if tt.Cursor() != want {
+					t.Fatalf("the cursor at %g,%g is %v, want %v", pt.x, pt.y, tt.Cursor(), want)
+				}
+				before := clicks
+				tt.ClickAt(Point{pt.x, pt.y})
+				if (clicks == before) != pt.visible {
+					t.Fatalf("a click at %g,%g went to the content %v, the bar showing %v", pt.x, pt.y, clicks != before, pt.visible)
+				}
+			}
+			track.ScrollTo(100, 100)
+			tt.Frame()
+			tt.Scroll(Point{50, 50}, 30, 40)
+			tt.Frame()
+			if track.X() != wantX || track.Y() != 140 {
+				t.Fatalf("the bars shown changed scrolling: %v, %v", track.X(), track.Y())
+			}
+		})
+	}
+}
+
 // Scrollbars and ScrollbarAxes hide bars apart, in either order: shown
 // again, Scrollbars keeps the axes hidden; ScrollbarAxes showing both
 // again shows the other; none of it lays anything out.
