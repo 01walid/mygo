@@ -351,6 +351,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
 			e.setHover(0)
+			if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 {
+				// A button let go of in another window never comes back
+				// up here: the press ends, canceled, as before 1.0.
+				e.pointerUp(e.pointer, 0, true, 0)
+			}
 		}
 		e.unfocused = !on
 		if e.activeFn != nil {
