@@ -1201,6 +1201,40 @@ func roleName(r AccessRole) string {
 		return "Deletion"
 	case platform.RoleInsertion:
 		return "Insertion"
+	case platform.RoleToggleButton:
+		return "ToggleButton"
+	case platform.RoleColorWell:
+		return "ColorWell"
+	case platform.RoleMenuBar:
+		return "MenuBar"
+	case platform.RoleHeading:
+		return "Heading"
+	case platform.RoleRegion:
+		return "Region"
+	case platform.RoleLog:
+		return "Log"
+	case platform.RoleTimer:
+		return "Timer"
+	case platform.RoleAlert:
+		return "Alert"
+	case platform.RoleRowHeader:
+		return "RowHeader"
+	case platform.RoleSearch:
+		return "Search"
+	case platform.RoleArticle:
+		return "Article"
+	case platform.RoleTreeGrid:
+		return "TreeGrid"
+	case platform.RoleMain:
+		return "Main"
+	case platform.RoleBanner:
+		return "Banner"
+	case platform.RoleContentInfo:
+		return "ContentInfo"
+	case platform.RoleComplementary:
+		return "Complementary"
+	case platform.RoleForm:
+		return "Form"
 	}
 	return ""
 }
