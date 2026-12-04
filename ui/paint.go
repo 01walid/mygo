@@ -98,6 +98,11 @@ func (e *engine) paint() {
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	e.theme0 = e.theme
 	e.cur, e.prev = prev, cur
+	// The spare scene, painted the frame before, is painted over next
+	// frame: until then it would keep alive the images and effects that
+	// no element shows any more (the renderers' Differ keeps its own
+	// copy of the scene it last drew).
+	prev.Reset(0, 0, scene.Color{})
 }
 
 // Painter paints an element: what the engine paints of its style and
