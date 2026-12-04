@@ -90,6 +90,14 @@ func (t *TextAreaElement) SetTextSelection(start, end int) *TextAreaElement {
 	return t
 }
 
+// ReplaceText puts s in place of the runes of the text from start to
+// end, as an edit of the app's, a step of undo of its own, as
+// TextInputElement.ReplaceText.
+func (t *TextAreaElement) ReplaceText(start, end int, s string) *TextAreaElement {
+	t.ed.replaceText(start, end, s)
+	return t
+}
+
 // ReadOnly keeps the text from being changed while on is true: it can
 // still be selected, copied and scrolled. It takes a bool, or a
 // function, signal or memo giving one.

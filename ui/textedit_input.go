@@ -598,6 +598,30 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 
 // setSelection selects the runes from start to end, kept within the
 // text.
+// replaceText puts s in place of the runes from start to end as the
+// app's edit, a step of undo of its own (ReplaceText).
+func (ed *textEdit) replaceText(start, end int, s string) {
+	n := ed.n()
+	start, end = max(0, min(start, n)), max(0, min(end, n))
+	start, end = min(start, end), max(start, end)
+	// As the input takes it: a text it holds already is no edit.
+	s = ed.clean(s)
+	if ed.composing == "" && ed.slice(start, end) == s {
+		return
+	}
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.composeAt, ed.composeSel = 0, TextInputRange{}
+	}
+	ed.tx, ed.txStep = false, false
+	// The app's text: MaxLength does not cut it, as it does not cut a
+	// value the app sets, and a read-only input takes it too.
+	maxLen, ro := ed.maxLen, ed.readOnly
+	ed.maxLen, ed.readOnly = 0, false
+	ed.edit(start, end, s, editOther)
+	ed.maxLen, ed.readOnly = maxLen, ro
+}
+
 func (ed *textEdit) setSelection(start, end int) {
 	ed.commitComposition()
 	ed.tx = false

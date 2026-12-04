@@ -183,6 +183,23 @@ func (t *TextInputElement) SetTextSelection(start, end int) *TextInputElement {
 	return t
 }
 
+// ReplaceText puts s in place of the runes of the text from start to
+// end, as an edit of the app's, a step of undo of its own: Undo brings
+// back the text the user had, and Redo s again. A command that writes a
+// message replaces all of it, from 0 to math.MaxInt; a completion, the
+// word before the caret; an OnPaste that reads an image, the selection
+// with a link to it. The offsets are kept within the text, as
+// SetTextSelection's. Setting the value instead takes the new text into
+// the last step, which suits a reformat of what the user typed, not a
+// text that replaces it. As a paste does, it puts the caret after s, and
+// a one-line input takes line breaks as spaces; MaxLength does not cut
+// it, as it does not cut a value the app sets. It does nothing when the
+// runes are s already.
+func (t *TextInputElement) ReplaceText(start, end int, s string) *TextInputElement {
+	t.ed.replaceText(start, end, s)
+	return t
+}
+
 // ReadOnly keeps the text from being changed while on is true: it can
 // still be selected and copied. It takes a bool, or a function, signal or
 // memo giving one.
