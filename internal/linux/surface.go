@@ -618,7 +618,7 @@ func (s *surface) PresentDMABUF(buf platform.DMABUF, damage []image.Rectangle, r
 		gdkDmabufBuilderSetUpdateReg(b, r)
 		cairoRegionDestroy(r)
 	}
-	key := dmabufReleases.add(func(ptr) { release() })
+	key := dmabufReleases.add(func(ptr, ptr) { release() })
 	var gerr ptr
 	texture := gdkDmabufBuilderBuild(b, cbDMABUFRelease, key, &gerr)
 	if texture == 0 {
@@ -641,7 +641,7 @@ func (s *surface) PresentDMABUF(buf platform.DMABUF, damage []image.Rectangle, r
 // key their texture's destroy notification has; released those whose
 // texture went, which an idle callback runs on the main thread.
 var (
-	dmabufReleases = &funcs{m: map[ptr]func(ptr){}}
+	dmabufReleases = &funcs{m: map[ptr]func(instance, v ptr){}}
 	releasedMu     sync.Mutex
 	released       []func()
 )
@@ -1382,7 +1382,7 @@ func initSurfaceCallbacks() {
 	cbDMABUFRelease = purego.NewCallback(func(data ptr) {
 		if fn := dmabufReleases.get(data); fn != nil {
 			dmabufReleases.drop(data)
-			releaseLater(func() { fn(0) })
+			releaseLater(func() { fn(0, 0) })
 		}
 	})
 	cbDMABUFReleased = purego.NewCallback(func(data ptr) int32 {

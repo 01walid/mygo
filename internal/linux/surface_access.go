@@ -115,6 +115,7 @@ const (
 	gTypeDouble  = 15 << 2
 	gTypeString  = 16 << 2
 	gTypePointer = 17 << 2
+	gTypeObject  = 20 << 2
 )
 
 // Offsets of the functions of GtkAccessibleInterface (GTK 4.10), after
@@ -606,6 +607,9 @@ type accessTree struct {
 	nodes map[uint64]*accessNode
 	top   []*accessNode
 	focus uint64
+	// focused is the element of focus, which an element made anew under
+	// the same ID replaces.
+	focused *accessNode
 	// hidden tells that the GtkFixed holding the web views is hidden from
 	// assistive technology, which finds the pages in the elements.
 	hidden bool
@@ -941,15 +945,18 @@ func (t *accessTree) update(tree *platform.AccessTree) {
 		an.release()
 	}
 
-	// The focus, as the elements' focused state.
-	if focus := tree.Focus; focus != t.focus {
-		prev := t.nodes[t.focus]
-		t.focus = focus
+	// The focus, as the elements' focused state: the element of focus
+	// changes as it moves, and as the element is made anew, which gets the
+	// state, and is read, as one the focus moved to.
+	if an := t.nodes[tree.Focus]; tree.Focus != t.focus || an != t.focused {
+		prev := t.focused
+		t.focus, t.focused = tree.Focus, an
 		if gtkAccessibleUpdatePlatformState != nil {
-			if prev != nil {
+			// The element that had the focus, unless it is gone.
+			if prev != nil && prev != an && t.nodes[prev.n.ID] == prev {
 				gtkAccessibleUpdatePlatformState(prev.obj, platformFocused)
 			}
-			if an := t.nodes[focus]; an != nil {
+			if an != nil {
 				gtkAccessibleUpdatePlatformState(an.obj, platformFocused)
 			}
 		}
@@ -993,13 +1000,31 @@ func (an *accessNode) send(set []accessAttr, reset []uint16) {
 				strs = append(strs, str)
 				v.data[0] = uint64(str)
 			case gTypePointer:
-				var list ptr
+				var objs []ptr
 				for _, id := range a.v.refs {
 					if target := an.tree.nodes[id]; target != nil {
-						list = gListAppend(list, target.obj)
+						objs = append(objs, target.obj)
 					}
 				}
-				lists = append(lists, list)
+				if a.key&0xff == relErrorMessage && gtkMinor < 16 {
+					// One element, not a list, before GTK 4.16.
+					v.typ = gTypeObject
+					if len(objs) > 0 {
+						v.data[0] = uint64(objs[0])
+					}
+					break
+				}
+				// A GList: GTK copies it from 4.20, and takes it before,
+				// freeing it with the relation. (GtkAccessibleList, which
+				// GTK copies since 4.14, cannot be made of elements:
+				// gtk_accessible_list_new_from_array refuses any.)
+				var list ptr
+				for _, obj := range objs {
+					list = gListAppend(list, obj)
+				}
+				if gtkMinor >= 20 {
+					lists = append(lists, list)
+				}
 				v.data[0] = uint64(list)
 			}
 			which[kind] = append(which[kind], int32(a.key&0xff))

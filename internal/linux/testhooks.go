@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -103,15 +104,112 @@ func findMenuItem(owner int, parent *nativeItem, label string) *nativeItem {
 }
 
 var (
-	menuTestOnce    sync.Once
-	gActionActivate func(action, param ptr)
+	menuTestOnce                sync.Once
+	gActionActivate             func(action, param ptr)
+	gObjectAddWeakPointer       func(obj ptr, location ptr)
+	gSignalLookup               func(name *byte, typ uintptr) uint32
+	gSignalEmitv                func(params *gValue, signal uint32, detail uint32, ret *gValue)
+	gtkWidgetObserveControllers func(widget ptr) ptr
+	gtkGestureClickGetType      func() uintptr
 )
 
 func loadMenuTests() {
 	menuTestOnce.Do(func() {
 		mustBind(libGIO, &gActionActivate, "g_action_activate")
+		mustBind(libGObject, &gObjectAddWeakPointer, "g_object_add_weak_pointer")
+		mustBind(libGObject, &gSignalLookup, "g_signal_lookup")
+		mustBind(libGObject, &gSignalEmitv, "g_signal_emitv")
+		mustBind(libGTK, &gtkWidgetObserveControllers, "gtk_widget_observe_controllers")
+		mustBind(libGTK, &gtkGestureClickGetType, "gtk_gesture_click_get_type")
+		if gMalloc0 == nil { // bound with accessibility
+			mustBind(libGLib, &gMalloc0, "g_malloc0")
+		}
 	})
 }
+
+// TestMenuItemShownEnabled reports whether the action of an item of a
+// window's menu bar is enabled now, as GTK shows it, without making the
+// edit items as the content can act on them first, as
+// TestMenuItemEnabled does.
+func TestMenuItemShownEnabled(handle uintptr, path ...string) (bool, error) {
+	n, err := menuItemAt(handle, path)
+	if err != nil {
+		return false, err
+	}
+	return n.visible && (n.action == 0 || gActionGetEnabled(n.action)), nil
+}
+
+// TestPressMenuBar emits pressed on the click gesture a window's menu bar
+// sees presses with in the capture phase, as a press of the bar does,
+// with its arguments (one press, at 2, 3), and reports whether there was
+// one.
+func TestPressMenuBar(handle uintptr) bool {
+	w := windowByHandle(handle)
+	if w == nil || w.menubar == 0 {
+		return false
+	}
+	loadMenuTests()
+	list := gtkWidgetObserveControllers(w.menubar)
+	defer gObjectUnref(list)
+	items, release := listModel(list)
+	defer release()
+	click := gtkGestureClickGetType()
+	for _, c := range items {
+		if !gTypeCheckInstanceIsA(c, click) || gtkEventControllerGetPropagationPhase(c) != 1 { // GTK_PHASE_CAPTURE
+			continue
+		}
+		params := [4]gValue{
+			{typ: click, data: [2]uint64{uint64(c)}},
+			{typ: gTypeInt, data: [2]uint64{1}},
+			{typ: gTypeDouble, data: [2]uint64{math.Float64bits(2)}},
+			{typ: gTypeDouble, data: [2]uint64{math.Float64bits(3)}},
+		}
+		gSignalEmitv(&params[0], gSignalLookup(cs("pressed"), click), 0, nil)
+		return true
+	}
+	return false
+}
+
+// TestWatchMenuItem watches the action and the submenu of an item of a
+// window's menu bar, and returns a function that reports how many of them
+// are alive still: none once the menu is gone.
+func TestWatchMenuItem(handle uintptr, path ...string) (alive func() int, err error) {
+	n, err := menuItemAt(handle, path)
+	if err != nil {
+		return nil, err
+	}
+	loadMenuTests()
+	var locations []ptr
+	for _, obj := range []ptr{n.action, n.sub} {
+		if obj == 0 {
+			continue
+		}
+		loc := gMalloc0(8) // GLib clears it as obj is finalized
+		*at[ptr](loc, 0) = obj
+		gObjectAddWeakPointer(obj, loc)
+		locations = append(locations, loc)
+	}
+	return func() int {
+		alive := 0
+		for _, loc := range locations {
+			if field[ptr](loc, 0) != 0 {
+				alive++
+			}
+		}
+		return alive
+	}, nil
+}
+
+// TestConnectedFuncs returns how many Go functions are connected to
+// signals (connectFunc, connectInt), which GLib forgets with the objects.
+func TestConnectedFuncs() int {
+	handlers.mu.Lock()
+	defer handlers.mu.Unlock()
+	return len(handlers.m)
+}
+
+// TestModals returns how many modal loops run: a dialog shows in each.
+func TestModals() int { return len(theBackend.modals) }
 
 // TestMenuItemEnabled reports whether an item of a window's menu bar,
 // found as TestActivateMenuItem finds it, is enabled as its menu opens.
