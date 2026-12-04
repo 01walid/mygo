@@ -641,17 +641,42 @@ func implementSurfaceAccess(t ptr) {
 		*slot(iface, accGetFirstChild) = cbSurfaceFirstChild
 	})
 	cbSurfaceFirstChild = purego.NewCallback(func(widget ptr) ptr {
-		if s := surfaceAreas[widget]; s != nil {
-			if an := s.accessFirst(); an != nil {
-				return gObjectRef(an.obj)
-			}
-			return 0
+		if s := surfaceAreas[widget]; s != nil && accessHooks.first != nil {
+			return accessHooks.first(s)
 		}
 		r, _, _ := purego.SyscallN(surfaceFirstChild, widget)
 		return r
 	})
 	surfaceAccessInfo = gInterfaceInfo{init: cbSurfaceAccessInit}
 	gTypeAddInterfaceStatic(t, gtkAccessibleGetType(), &surfaceAccessInfo)
+}
+
+// accessHooks are the bridge, which the widget's interface and the
+// surface reach only once package ui enabled it (EnableAccessibility):
+// apps without native UI link none of it. They cannot be methods of
+// surface: an app binding Go to its pages (mygo.Bind) reflects on
+// methods, which makes the linker keep every exported method of the types
+// stored in interfaces. first returns the content's first element,
+// referenced, or 0.
+var accessHooks struct {
+	first   func(*surface) ptr
+	update  func(*accessTree, *platform.AccessTree)
+	destroy func(*surface)
+}
+
+// EnableAccessibility has assistive technology reach the elements of
+// native UI. Package ui calls it, on Linux's desktops, as it attaches
+// content to a window, so that apps with web pages alone link none of the
+// bridge.
+func EnableAccessibility() {
+	accessHooks.first = func(s *surface) ptr {
+		if an := s.accessFirst(); an != nil {
+			return gObjectRef(an.obj)
+		}
+		return 0
+	}
+	accessHooks.update = (*accessTree).update
+	accessHooks.destroy = (*surface).destroyAccess
 }
 
 // accessFirst returns the first element of the surface's content, asking
@@ -734,8 +759,8 @@ func loadAccess() {
 // UpdateAccessibility shows assistive technology the content's last
 // frame, and tells it what changed.
 func (s *surface) UpdateAccessibility(tree *platform.AccessTree) {
-	if t := s.access; t != nil && tree != nil && !s.w.closed {
-		t.update(tree)
+	if t := s.access; t != nil && tree != nil && !s.w.closed && accessHooks.update != nil {
+		accessHooks.update(t, tree)
 	}
 }
 

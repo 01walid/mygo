@@ -543,7 +543,13 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   MyGo's, implementing `GtkAccessible`, `GtkAccessibleText` and
   `GtkAccessibleRange`, below the content's widget, whose first
   accessible child is the first of them; GTK bridges them to AT-SPI (see
-  "Assistive technology" under "Native UI").
+  "Assistive technology" under "Native UI"). Only apps drawing native UI
+  link the bridge: package ui calls `linux.EnableAccessibility` as it
+  attaches content, which sets the functions the widget's interface and
+  the surface reach it through (`accessHooks`). They cannot be methods of
+  the surface: an app binding Go to its pages (`mygo.Bind`) reflects on
+  methods, so the linker keeps every exported method of the types stored
+  in interfaces, which put 78 KB of the bridge in `examples/hello`.
 - `gpu.go` sets GTK's renderer before GTK starts, unless the user set
   `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
   Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,

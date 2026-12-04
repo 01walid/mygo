@@ -87,6 +87,11 @@ type renewableRenderer interface {
 	Attach(n platform.SurfaceNative) error
 }
 
+// enableAccessibility, where the platform has it, links the bridge of its
+// surfaces to assistive technology, which apps without native UI do not
+// carry: Linux's desktops set it (access_linux.go).
+var enableAccessibility func()
+
 // newGPU makes the GPU renderer of a surface; tests replace it.
 var newGPU = newGPURenderer
 
@@ -125,6 +130,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.ActiveChanged = h.activeChanged
 	conn.Capture = h.capture
 	conn.Detach = h.detach
+	if enableAccessibility != nil {
+		enableAccessibility()
+	}
 	e.corners = conn.ContentCorners
 	e.escape = conn.Escape
 	if conn.ContentSize != nil && conn.FitWidth != nil {
