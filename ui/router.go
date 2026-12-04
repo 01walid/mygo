@@ -1084,7 +1084,7 @@ func historyButton(c *Context, r *Router, d int) Element {
 	if d > 0 {
 		label, can, dir = "Forward", r.CanGoForward, chevronRight
 	}
-	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label)
+	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label).Tooltip(label)
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
 	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })
