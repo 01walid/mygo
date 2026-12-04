@@ -667,6 +667,8 @@ func (e *engine) frame(now time.Time) {
 			e.tellAccess()
 		}
 		e.updateTextInput()
+		// DisableAnimations lasts until the next frame, this one.
+		e.instant = false
 		return
 	}
 	e.fstats.lap(phaseAnimate)
