@@ -145,6 +145,10 @@ type engine struct {
 	hoverLost             bool
 	// hoverMoved is moved as the hover was last found anew (rehover).
 	hoverMoved uint32
+	// pressChain is the hover's chain as the press going on first moved,
+	// whose elements hover while the pointer is over them (pressHover);
+	// pressBuf keeps its room between presses.
+	pressChain, pressBuf []movingRef
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool

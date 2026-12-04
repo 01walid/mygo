@@ -101,3 +101,63 @@ func TestHoverFollowsScroll(t *testing.T) {
 		}
 	}
 }
+
+// What the pointer is over hovers but while a press holds it elsewhere:
+// pressing a button and leaving its row for another element, neither
+// hovers until the release; a button that goes as the pointer leaves the
+// row takes no click.
+func TestHoverWhilePressed(t *testing.T) {
+	rowHovered, otherHovered := NewSignal(false), NewSignal(false)
+	removes, keeps := 0, 0
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Row().Style(Style{Width: 200, Height: 40, NoShrink: true}).OnHover(rowHovered.Set).Children(func() {
+				Button("Keep").OnClick(func() { keeps++ })
+				Spacer()
+				Show(rowHovered, func() { Button("Remove").OnClick(func() { removes++ }) })
+			})
+			Box().Style(Style{Width: 200, Height: 40, NoShrink: true}).OnHover(otherHovered.Set)
+		})
+	}, 300, 200)
+	press := func(label string) Point {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("no %q; texts %q", label, tt.Texts())
+		}
+		tt.Press(r.Center(), 0)
+		return r.Center()
+	}
+	tt.MoveTo(Point{150, 20})
+	p := press("Remove")
+	if !rowHovered.Peek() {
+		t.Error("pressing the button unhovered the row around it")
+	}
+	tt.Release(p)
+	if removes != 1 {
+		t.Fatalf("%d clicks of the button showing over the row", removes)
+	}
+	// Pressing a button and leaving the row for another element: neither
+	// hovers until the release.
+	press("Keep")
+	tt.MoveTo(Point{20, 60})
+	if rowHovered.Peek() || otherHovered.Peek() {
+		t.Errorf("pressing a button, the pointer elsewhere: the row hovered %v, the element under the pointer %v", rowHovered.Peek(), otherHovered.Peek())
+	}
+	tt.Release(Point{20, 60})
+	if !otherHovered.Peek() || keeps != 0 {
+		t.Errorf("after the release: the element under the pointer hovered %v, %d clicks", otherHovered.Peek(), keeps)
+	}
+	// Pressing the button over the row and leaving the row, which hides
+	// the button: the element under the pointer hovers then.
+	tt.MoveTo(Point{150, 20})
+	press("Remove")
+	tt.MoveTo(Point{20, 60})
+	if rowHovered.Peek() || !otherHovered.Peek() || tt.HasText("Remove") {
+		t.Errorf("the button over the row gone: the row hovered %v, the element under the pointer %v", rowHovered.Peek(), otherHovered.Peek())
+	}
+	tt.Release(Point{20, 60})
+	if removes != 1 {
+		t.Errorf("%d clicks of the button, released away from it", removes)
+	}
+}

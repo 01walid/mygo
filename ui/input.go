@@ -369,11 +369,45 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		// The moves of a press tell the button pressing, as a slider
 		// moves for the primary button's alone.
 		e.pointerTo(e.pressed, PointerMove, p, e.pressButton, 0)
+		e.pressHover(p)
 		return
 	}
 	e.hoverAt(p)
 	e.track(p)
 	e.overBars(p)
+}
+
+// pressHover follows the pointer pressing an element: the elements it was
+// over as the press began, as the row around a button, hover while it is
+// over them, as in CSS, and no other, so that dragging over other
+// elements does not light them up, and a button showing while its row
+// hovers stays as it is pressed. The element pressed hovers on.
+func (e *engine) pressHover(p Point) {
+	if e.pressChain == nil {
+		// As the press began: what is entered now changes as it moves.
+		e.pressChain = append(e.pressBuf[:0], e.hoverChain...)
+	}
+	for _, r := range e.pressChain {
+		if r.id == e.pressed || !e.alive(r.id, r.gen) {
+			continue
+		}
+		in := e.absRect(r.id).Contains(e.unpose(r.id, p))
+		i := slices.Index(e.hoverChain, r)
+		if in == (i >= 0) {
+			continue
+		}
+		if in {
+			e.hoverChain = append(e.hoverChain, r)
+		} else {
+			e.hoverChain = slices.Delete(e.hoverChain, i, i+1)
+		}
+		if e.n(r.id).flags&flagDisabled == 0 {
+			e.setState(r.id, stateHover, in)
+		}
+		if x := e.ext[r.id]; x != nil && x.onHover != nil {
+			e.handle(func() { x.onHover(in) })
+		}
+	}
 }
 
 // hoverAt moves the hover to what is at p.
@@ -636,6 +670,10 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	}
 	e.pressed, e.pressButton = target, button
 	e.pressTaken = false
+	if e.pressChain != nil {
+		e.pressBuf = e.pressChain[:0]
+	}
+	e.pressChain = nil
 	if button == 0 {
 		e.setState(target, statePressed, true)
 	}
