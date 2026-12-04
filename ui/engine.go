@@ -326,6 +326,9 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// focusAfter is the focus given to an element held back (AfterExits),
+	// which it takes once it shows, unless the focus moved meanwhile.
+	focusAfter *heldFocus
 	// zoom is the content's zoom and the window's own size (zoom.go), nil
 	// until the view zooms; sizeSig is Context.Size's signal, nil until a
 	// view reads it.
@@ -1482,6 +1485,11 @@ func (el Element) LayoutBounds() Rect {
 func (el Element) Focus(options ...FocusOptions) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if e.heldIn(id) {
+			// Unseen until its siblings left: it takes it as it shows.
+			e.focusAfter = &heldFocus{el, e.n(id).gen, options}
+			return
+		}
 		moved := e.focused != id
 		e.setFocus(id, true)
 		if moved && e.focused == id && e.pressed == 0 && (len(options) == 0 || !options[0].PreventScroll) {

@@ -871,7 +871,10 @@ func (e *engine) stopMotion(id nodeID) {
 	content, drag, scroll := m.tracks[propContent], m.tracks[propDrag], m.tracks[propScroll]
 	m.tracks = [propCount]*track{}
 	m.tracks[propContent], m.tracks[propDrag], m.tracks[propScroll] = content, drag, scroll
-	m.held = false
+	if m.held {
+		m.held = false
+		defer e.heldShows()
+	}
 	n.flags &^= flagEntering | flagCollapsing
 	if content == nil && drag == nil && scroll == nil {
 		n.flags &^= flagMoving
@@ -915,6 +918,7 @@ func (e *engine) tick(now time.Time) {
 	// they show (DraggableOptions.Shown, OnSettle), with whether they
 	// came to rest.
 	var glides []dragGlide
+	shows := false
 	for _, r := range list {
 		n := e.n(r.id)
 		if n.gen != r.gen || n.flags&(flagRemoved|flagMoving) != flagMoving {
@@ -929,12 +933,8 @@ func (e *engine) tick(now time.Time) {
 				e.moving = append(e.moving, r)
 				continue
 			}
-			// They left: it comes in.
-			m.held = false
-			if tr := transitionOf(e.style(r.id)); tr != nil {
-				from := m.from
-				e.animate(r.id, &from, e.style(r.id), tr.presence())
-			}
+			e.comeIn(r.id, m)
+			shows = true
 		}
 		for prop, t := range m.tracks {
 			if t == nil {
@@ -1000,6 +1000,18 @@ func (e *engine) tick(now time.Time) {
 	}
 	for _, id := range done {
 		e.finishExit(id)
+	}
+	if len(done) > 0 {
+		// Those held for the nodes that just left come in as they go.
+		for _, r := range e.moving {
+			if m := e.ext[r.id].motion; m.held && e.n(r.id).gen == r.gen && !e.siblingsLeave(r.id) {
+				e.comeIn(r.id, m)
+				shows = true
+			}
+		}
+	}
+	if shows {
+		e.heldShows()
 	}
 	// After the tracks moved: what they tell may move others.
 	for _, g := range glides {
@@ -1110,6 +1122,48 @@ func (e *engine) wouldExit(id nodeID) bool {
 	}
 	x := e.ext[id]
 	return x == nil || x.motion == nil || !x.motion.held
+}
+
+// comeIn brings id, held while its siblings left, in from its Enter.
+func (e *engine) comeIn(id nodeID, m *motionState) {
+	m.held = false
+	if tr := transitionOf(e.style(id)); tr != nil {
+		from := m.from
+		e.animate(id, &from, e.style(id), tr.presence())
+	}
+}
+
+// heldFocus is the focus given to an element held back (AfterExits).
+type heldFocus struct {
+	el   Element
+	gen  uint32
+	opts []FocusOptions
+}
+
+// heldIn reports whether id, or an element around it, is held back
+// unseen while its siblings leave (AfterExits).
+func (e *engine) heldIn(id nodeID) bool {
+	for ; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.motion != nil && x.motion.held {
+			return true
+		}
+	}
+	return false
+}
+
+// heldShows gives the focus given to an element held back to it, once it
+// shows.
+func (e *engine) heldShows() {
+	f := e.focusAfter
+	if f == nil {
+		return
+	}
+	if id := f.el.node(); !e.alive(id, f.gen) {
+		e.focusAfter = nil
+	} else if !e.heldIn(id) {
+		e.focusAfter = nil
+		f.el.Focus(f.opts...)
+	}
 }
 
 // startExit sends id to its Exit, if it has one and was shown, and

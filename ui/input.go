@@ -757,6 +757,10 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	if id != 0 && (e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
 		return
 	}
+	if id != 0 {
+		// The focus moved: an element held back does not take it back.
+		e.focusAfter = nil
+	}
 	if id == e.focused {
 		if keyboard != e.focusVisible && id != 0 {
 			e.focusVisible = keyboard
