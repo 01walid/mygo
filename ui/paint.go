@@ -118,9 +118,10 @@ type Painter struct {
 	scale   float32
 	opacity float32
 	// imageRadii round and imageGray grays the images an Image element
-	// paints.
-	imageRadii [4]float32
-	imageGray  bool
+	// paints, and imageCurrent is its SVGs' currentColor.
+	imageRadii   [4]float32
+	imageGray    bool
+	imageCurrent style.Color
 	// clip is what shows of the window, in the DIPs the painter paints
 	// in, before its pose (xf): elements outside it are left out. Posed,
 	// it starts as the bounds of what the pose shows of the clip around

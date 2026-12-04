@@ -125,7 +125,7 @@ type engine struct {
 	follow  func(id nodeID, v virtualLayout, shown *Rect)
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
-	pictures map[pictureKey]*scene.Image
+	pictures map[pictureKey]*picture
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
 

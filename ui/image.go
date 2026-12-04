@@ -403,11 +403,12 @@ func (st *imageState) made() *ImageElement {
 	OnCleanup(func() { st.unview(st.src) })
 	el.Draw(func(p *Painter, r Rect) {
 		// The style's corners round the picture, where it shows.
-		p.imageRadii, p.imageGray = e.style(id).radii(), st.gray
+		// An SVG's currentColor is the element's text color, as an Icon's.
+		p.imageRadii, p.imageGray, p.imageCurrent = e.style(id).radii(), st.gray, e.textStyleOf(id).color
 		if st.paint == nil || !st.paint(p, r) {
 			p.Image(st.src, r, st.fit)
 		}
-		p.imageRadii, p.imageGray = [4]float32{}, false
+		p.imageRadii, p.imageGray, p.imageCurrent = [4]float32{}, false, style.Color{}
 	})
 	return &ImageElement{Element: el, st: st}
 }
@@ -695,7 +696,12 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 			return
 		}
-		img := p.e.picture(s, pictureKey{doc: s.doc, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox})
+		current := color.NRGBA{A: 255}
+		if s.doc.UsesCurrentColor() && p.imageCurrent != (style.Color{}) {
+			c := p.e.theme.Resolve(p.imageCurrent)
+			current = color.NRGBA{c.R, c.G, c.B, c.A}
+		}
+		img := p.e.picture(s, pictureKey{doc: s.doc, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox}, current)
 		p.image(img, box, dst, float32(w), float32(h), false)
 	}
 }
@@ -727,21 +733,36 @@ type pictureKey struct {
 	dark, stretch bool
 }
 
-// picture returns the picture of SVG s at a size, drawing it once.
-func (e *engine) picture(s *SVG, k pictureKey) *scene.Image {
+// picture is the picture of an SVG at a size, and the currentColor it
+// was drawn with.
+type picture struct {
+	img     *scene.Image
+	current color.NRGBA
+}
+
+// picture returns the picture of SVG s at a size, with current for its
+// currentColor, drawing it once: again, in its texture, when current
+// changes.
+func (e *engine) picture(s *SVG, k pictureKey, current color.NRGBA) *scene.Image {
 	if e.pictures == nil {
-		e.pictures = map[pictureKey]*scene.Image{}
+		e.pictures = map[pictureKey]*picture{}
 	}
-	if img, ok := e.pictures[k]; ok {
-		return img
+	pic, ok := e.pictures[k]
+	if ok && pic.current == current {
+		return pic.img
 	}
-	img := scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))
-	o := s.options(color.NRGBA{A: 255}, k.dark, e.text)
+	if !ok {
+		pic = &picture{img: scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))}
+		e.pictures[k] = pic
+	} else {
+		clear(pic.img.Pix)
+	}
+	pic.current = current
+	o := s.options(current, k.dark, e.text)
 	o.Stretch = k.stretch
-	k.doc.Draw(&image.RGBA{Pix: img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
-	img.Changed()
-	e.pictures[k] = img
-	return img
+	k.doc.Draw(&image.RGBA{Pix: pic.img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
+	pic.img.Changed()
+	return pic.img
 }
 
 var svgSeed = maphash.MakeSeed()
