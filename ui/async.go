@@ -58,13 +58,19 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 	if c == &outside {
 		panic("ui.NewAsync called outside a window: make it in a view, Show, For or Dynamic")
 	}
+	if reactive.CurrentOwner() == nil {
+		// As in a handler: nothing would ever cancel its fetches.
+		panic("ui.NewAsync called outside a component, as in an event handler: make it in a view, Show, For or Dynamic, and change a signal its source reads")
+	}
 	a := &Async[T]{a: reactive.NewAsync[T]()}
 	// What the main thread keeps of the fetch in flight: seq tells its
-	// result from those of fetches it superseded.
+	// result from those of fetches it superseded. key is the key source
+	// gave last, once it gave one (keyed).
 	var (
 		seq      uint64
 		cancel   context.CancelFunc
 		disposed bool
+		keyed    bool
 		key      K
 	)
 	start := func(k K, question bool) {
@@ -109,7 +115,9 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		}
 	})
 	a.again = func() {
-		if !disposed {
+		// Before source gave a key, as while it reads an Async not
+		// ready, there is nothing to ask again: its first key asks.
+		if !disposed && keyed {
 			start(key, false)
 		}
 	}
@@ -122,7 +130,7 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		defer c.enter()()
 		return source()
 	}, func(k, _ K) {
-		key = k
+		key, keyed = k, true
 		start(k, true)
 	}, equal)
 	return a
@@ -161,9 +169,15 @@ func (a *Async[T]) Format(f fmt.State, verb rune) {
 // report; the value it had stays until the new one lands. It is for event
 // handlers, as a "Reload" button: in a component's body, a memo or an
 // effect it is reported as a write would be.
+//
+// Before the Async's source gave a key, as while it reads another Async
+// not ready, Refresh does nothing: its first key fetches. A nil Async, or
+// one not made with NewAsync, has nothing to fetch.
 func Refresh[T any](a *Async[T]) {
 	reactive.CheckWrite()
-	a.again()
+	if a != nil && a.again != nil {
+		a.again()
+	}
 }
 
 // IsPending runs fn, tracked as the code around it is, and reports

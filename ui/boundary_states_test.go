@@ -61,6 +61,19 @@ func TestShowKeptOnRecovery(t *testing.T) {
 	}
 }
 
+func TestAsyncInHandlerPanics(t *testing.T) {
+	f := newFetcher()
+	var got string
+	tt := NewTester(func() {
+		Button("load").OnClick(func() { got = panicText(func() { NewAsync(nil, f.fetch) }) })
+	}, 200, 200)
+	tt.Click("load")
+	if !strings.Contains(got, "outside a component") {
+		t.Errorf("panic %q, want it to say outside a component", got)
+	}
+	f.none(t)
+}
+
 func TestLoadingInsideErroredRetries(t *testing.T) {
 	f := newFetcher()
 	var reset func()
@@ -108,4 +121,24 @@ func TestErroredResetAsksOnce(t *testing.T) {
 	if want := []string{"X", "x!"}; !slices.Equal(tt.Texts(), want) {
 		t.Errorf("texts %q, want %q", tt.Texts(), want)
 	}
+}
+
+func TestRefreshBeforeKey(t *testing.T) {
+	f := newFetcher()
+	keyF := newFetcher()
+	var a *Async[string]
+	tt := NewTester(func() {
+		key := NewAsync(nil, keyF.fetch)
+		a = NewAsync(key.Get, f.fetch)
+		Button("reload").OnClick(func() { Refresh(a) })
+		Button("nil").OnClick(func() { Refresh[string](nil); Refresh(&Async[string]{}) })
+	}, 200, 200)
+	tt.Click("reload")
+	f.none(t)
+	tt.Click("nil")
+	land(t, tt, keyF.next(t), fetchReply{v: "k"})
+	if c := f.next(t); c.key != "k" {
+		t.Errorf("fetched %q, want k", c.key)
+	}
+	f.none(t)
 }
