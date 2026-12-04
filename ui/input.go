@@ -400,7 +400,10 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 // hoverAt moves the hover to what is at p.
 func (e *engine) hoverAt(p Point) {
 	h, under := e.hitUnder(p)
-	e.setHover(h)
+	// The scroll containers it is over are under's, even where nothing
+	// in them takes the hover: dropping them with it would paint their
+	// bars anew at every frame.
+	e.hover(h)
 	e.setUnder(under)
 }
 
@@ -501,11 +504,17 @@ func (e *engine) rehover() {
 	}
 }
 
-// setHover moves the hover to id and its ancestors.
+// setHover moves the hover to id and its ancestors, and with none, the
+// pointer is over no scroll container either.
 func (e *engine) setHover(id nodeID) {
 	if id == 0 {
 		e.setUnder(0)
 	}
+	e.hover(id)
+}
+
+// hover moves the hover to id and its ancestors.
+func (e *engine) hover(id nodeID) {
 	if id == e.hovered && !e.hoverLost {
 		return
 	}

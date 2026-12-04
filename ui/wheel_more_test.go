@@ -27,6 +27,46 @@ func wheelView(s *ScrollState) *Tester {
 	}, 200, 200)
 }
 
+// Notches of a wheel glide there and stop at the end; the app setting the
+// offset on the way takes over, and a touchpad scrolls at once.
+func TestWheelGlides(t *testing.T) {
+	s := NewScrollState()
+	tt := wheelView(s)
+	p := Point{100, 100}
+	tt.MoveTo(p)
+	wheelNotch(tt, p, 100)
+	if s.Y() != 0 {
+		t.Errorf("a notch scrolled at once, to %v", s.Y())
+	}
+	tt.Advance(50 * time.Millisecond)
+	if s.Y() <= 0 || s.Y() >= 100 {
+		t.Errorf("a notch on its way: at %v", s.Y())
+	}
+	wheelNotch(tt, p, 100)
+	tt.Advance(time.Second)
+	if s.Y() != 200 || tt.FrameRequested() {
+		t.Errorf("after two notches: at %v, frames asked for %v", s.Y(), tt.FrameRequested())
+	}
+	for range 10 {
+		wheelNotch(tt, p, 100)
+	}
+	tt.Advance(time.Second)
+	if s.Y() != 800 {
+		t.Errorf("past the end: at %v", s.Y())
+	}
+	wheelNotch(tt, p, -100)
+	tt.Advance(50 * time.Millisecond)
+	s.ScrollTo(0, 10)
+	tt.Advance(time.Second)
+	if s.Y() != 10 {
+		t.Errorf("set to 10 on the way: at %v", s.Y())
+	}
+	tt.Scroll(p, 0, 30)
+	if s.Y() != 40 {
+		t.Errorf("a touchpad scrolled to %v", s.Y())
+	}
+}
+
 // What a touchpad keeps on scrolling with after the fingers left it
 // comes to what hears the scroll as momentum.
 func TestWheelMomentumReachesInput(t *testing.T) {
@@ -223,3 +263,18 @@ func TestPointerScrollConsumed(t *testing.T) {
 	})
 }
 
+
+// A pointer resting over a scroll container's content, which takes no
+// hover, shows its bars and asks for no frame once they show.
+func TestPointerRestingOverScrollAsksNoFrames(t *testing.T) {
+	var sv Element
+	tt := NewTester(tallScroller(&sv, 1000), 200, 200)
+	tt.MoveTo(Point{100, 100})
+	tt.Advance(time.Second)
+	if !tt.e.barsShown(sv.id, tt.e.ext[sv.id]) {
+		t.Fatal("the pointer over it shows no bars")
+	}
+	if tt.FrameRequested() {
+		t.Error("the pointer resting over it asks for frames")
+	}
+}
