@@ -163,6 +163,9 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	}
 	e.layers = slices.Insert(e.layers, at, l)
 	e.restack = true
+	if e.tips != nil {
+		e.tips.layerOpened(l)
+	}
 	e.wake()
 	l.owner = reactive.NewRoot()
 	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}

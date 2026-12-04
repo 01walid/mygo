@@ -637,6 +637,9 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		}
 	}
 	if !drawn {
+		if e.tips != nil {
+			e.tips.opened(id)
+		}
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
 		pm.RightToLeft = rtl
