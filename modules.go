@@ -590,11 +590,11 @@ func (t *ThemeModule) apply() {
 }
 
 // SetGTKCSS styles the widgets GTK draws for the app on Linux with css, a
-// GTK 3 style sheet: the decorations GTK draws around windows, the title
-// buttons of hidden title bars (TitleBarStyle), menus and dialogs, for a
-// frame that matches the rest of the desktop, as GTK 4's flat header bars
-// and round title buttons. Pages and native UI, which MyGo draws, never
-// see it. GTK takes the sheet at the user's priority
+// GTK 4 style sheet: the decorations GTK draws around windows, the title
+// buttons of hidden title bars (TitleBarStyle, windowcontrols buttons),
+// menus and dialogs, for a frame that matches the rest of the desktop, as
+// flat header bars and round title buttons. Pages and native UI, which
+// MyGo draws, never see it. GTK takes the sheet at the user's priority
 // (GTK_STYLE_PROVIDER_PRIORITY_USER), above the theme's rules and MyGo's
 // own. A later call replaces the sheet, and "" removes it. A sheet that
 // does not parse returns GTK's error, and the sheet set before stays. On
