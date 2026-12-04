@@ -153,23 +153,26 @@ func TestDateInputWide(t *testing.T) {
 }
 
 // TestProgressReverse: a progress bar fills from its start, the right
-// right to left; Reverse in its parent's style does not turn it.
+// right to left, and from the other side with Reverse.
 func TestProgressReverse(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
-		tt := NewTester(func() {
-			dir := LeftToRight
-			if rtl {
-				dir = RightToLeft
+		for _, reverse := range []bool{false, true} {
+			tt := NewTester(func() {
+				dir := LeftToRight
+				if rtl {
+					dir = RightToLeft
+				}
+				Column().Direction(dir).Style(Style{Padding: style.Pad(10)}).Children(func() {
+					ProgressBar(0.25).Style(Style{Height: 10, Reverse: reverse})
+				})
+			}, 220, 30)
+			filled := func(x float32) bool { return sameColor(tt, x, 15, style.Palette.Accent) }
+			// The fill takes a quarter of the 200 DIPs of the bar, from the
+			// left, or from the right right to left or reversed.
+			right := rtl != reverse
+			if filled(20) == right || filled(200) != right || filled(110) {
+				t.Errorf("rtl %v, reverse %v: filled at 20 %v, at 110 %v, at 200 %v", rtl, reverse, filled(20), filled(110), filled(200))
 			}
-			Column().Direction(dir).Style(Style{Padding: style.Pad(10)}).Children(func() {
-				ProgressBar(0.25).Style(Style{Height: 10})
-			})
-		}, 220, 30)
-		filled := func(x float32) bool { return sameColor(tt, x, 15, style.Palette.Accent) }
-		// The fill takes a quarter of the 200 DIPs of the bar, from the
-		// left, or from the right right to left.
-		if filled(20) == rtl || filled(200) != rtl || filled(110) {
-			t.Errorf("rtl %v: filled at 20 %v, at 110 %v, at 200 %v", rtl, filled(20), filled(110), filled(200))
 		}
 	}
 }

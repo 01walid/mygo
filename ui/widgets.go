@@ -215,9 +215,10 @@ func Slider(value *Signal[float64], lo, hi float64) Element {
 // shows activity of unknown length, a segment sliding across, which moves
 // only while the bar shows and costs only its painting: the window paints
 // it again at the display's rate without running a binding or laying
-// anything out. It fills in its TextColor, the accent's unless the app
-// gives it one, as a quota bar in a product's own color, over a track in
-// its Background, the theme's Border.
+// anything out. It fills from its start, the right right to left, or
+// from its end with Reverse in its style. It fills in its TextColor, the
+// accent's unless the app gives it one, as a quota bar in a product's own
+// color, over a track in its Background, the theme's Border.
 func ProgressBar[V FloatValue](value V) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40, TextColor: style.Palette.Accent}).
@@ -231,7 +232,7 @@ func ProgressBar[V FloatValue](value V) Element {
 			phase := float32(p.Now().UnixMilli()%1400) / 1400
 			w := r.W * 0.3
 			x := r.X - w + (r.W+w)*phase
-			if e.rtlAt(id) {
+			if e.rtlAt(id) != e.style(id).Reverse {
 				x = r.X + r.W - (r.W+w)*phase
 			}
 			fill := e.textStyleOf(id).color
@@ -242,8 +243,8 @@ func ProgressBar[V FloatValue](value V) Element {
 		if f > 0 {
 			w := max(r.W*f, r.H)
 			x := r.X
-			if e.rtlAt(id) {
-				// Right to left, it fills from the right.
+			if e.rtlAt(id) != e.style(id).Reverse {
+				// Right to left, it fills from the right, as reversed.
 				x = r.X + r.W - w
 			}
 			p.Fill(Rect{x, r.Y, w, r.H}, e.textStyleOf(id).color, r.H/2)
