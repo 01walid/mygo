@@ -216,13 +216,19 @@ func (el Element) FocusBind[T comparable](sig *Signal[T], value T) Element {
 		if len(b.members) == 0 {
 			// The last of its elements went: the signal, which holds the
 			// focus wanted, binds the next ones anew. Unless a request
-			// waits for its element, the value it holds was where the
-			// focus was, which none of them has now: it is the zero value.
+			// waits for its element, a value that was this element's was
+			// where the focus was, which none of them has now: it is the
+			// zero value. Another value is a target the handler that
+			// took the element away just set, for elements to come.
 			b.owner.Dispose()
 			delete(e.more().focusBinds, sig)
 			var zero T
-			if !b.pending && sig.Peek() != zero {
-				e.handle(func() { sig.Set(zero) })
+			if !b.pending && value != zero && sig.Peek() == value {
+				e.handle(func() {
+					if sig.Peek() == value {
+						sig.Set(zero)
+					}
+				})
 			}
 		}
 	})
