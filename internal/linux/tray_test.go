@@ -308,3 +308,23 @@ func TestTrayName(t *testing.T) {
 		t.Errorf("an icon of no ID whose name an icon of an ID has is %q, want notes-5-2", got)
 	}
 }
+
+// Two apps in containers of their own can share a PID on one session bus:
+// the icons' names hold their connections' unique names, valid elements of
+// a bus name, after the PID and the icon's number panels look for.
+func TestTrayBusName(t *testing.T) {
+	for _, tc := range []struct {
+		unique, want string
+	}{
+		{":1.42", "org.kde.StatusNotifierItem-2-1-1_42"},
+		{":1.1337", "org.kde.StatusNotifierItem-2-1-1_1337"},
+		{"", "org.kde.StatusNotifierItem-2-1"},
+	} {
+		if got := trayBusName(2, 1, tc.unique); got != tc.want {
+			t.Errorf("trayBusName(%q) = %q, want %q", tc.unique, got, tc.want)
+		}
+	}
+	if trayBusName(2, 1, ":1.42") == trayBusName(2, 1, ":1.43") {
+		t.Error("two connections of the same PID and icon have the same name")
+	}
+}

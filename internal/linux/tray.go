@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -25,8 +26,8 @@ import (
 // com.canonical.dbusmenu (dbusmenu.go): KDE Plasma, GNOME's AppIndicator
 // extension, waybar, quickshell and the other panels of the spec draw
 // them, and none of it touches GTK. Each icon has a connection of its own
-// to the bus, which owns the name org.kde.StatusNotifierItem-<pid>-<n>
-// and exports the item at /StatusNotifierItem and its menu at /MenuBar,
+// to the bus, which owns the name org.kde.StatusNotifierItem-<pid>-<n>-
+// <unique name> and exports the item at /StatusNotifierItem and its menu at /MenuBar,
 // the paths a panel looks for under a name. The icon registers its name
 // with the StatusNotifierWatcher, which the shell owns, and again whenever
 // the watcher gets a new owner, as when the shell restarts. Closing the
@@ -294,7 +295,7 @@ func (t *tray) export() error {
 		}
 	}
 	// The bus daemon answers itself: nothing here waits for the main loop.
-	t.busName = fmt.Sprintf("org.kde.StatusNotifierItem-%d-%d", os.Getpid(), t.id)
+	t.busName = trayBusName(os.Getpid(), t.id, goStr(gDBusConnectionGetUniqueName(t.conn)))
 	res, err := dbusCallOn(t.conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
 		tuple(gVariantNewString(cs(t.busName)), gVariantNewUint32(4)), "(u)") // DBUS_NAME_FLAG_DO_NOT_QUEUE
 	if err != nil {
@@ -308,6 +309,30 @@ func (t *tray) export() error {
 		return fmt.Errorf("the bus name %s is taken", t.busName)
 	}
 	return nil
+}
+
+// trayBusName returns the name of an icon's connection, whose unique name
+// is unique: org.kde.StatusNotifierItem-<pid>-<n>, as KDE's items are
+// named and panels look for, followed by the unique name. Apps in Flatpak
+// or other containers have PIDs of their own namespaces, which two apps on
+// one session bus can share, and names that collide would leave the
+// second app's icon out.
+func trayBusName(pid, id int, unique string) string {
+	name := fmt.Sprintf("org.kde.StatusNotifierItem-%d-%d", pid, id)
+	// ":1.42" -> "1_42": an element of a bus name has letters, digits,
+	// "_" and "-".
+	if u := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+			return r
+		case r == '.':
+			return '_'
+		}
+		return -1
+	}, unique); u != "" {
+		name += "-" + u
+	}
+	return name
 }
 
 // register tells the watcher of the item. Without a watcher the call

@@ -304,7 +304,8 @@ func TestTrayOnBus(t *testing.T) {
 	}
 	tr := pt.(*tray)
 	name := tr.busName
-	if want := fmt.Sprintf("org.kde.StatusNotifierItem-%d-%d", os.Getpid(), tr.id); name != want {
+	if want := fmt.Sprintf("org.kde.StatusNotifierItem-%d-%d-%s", os.Getpid(), tr.id,
+		strings.ReplaceAll(strings.TrimPrefix(goStr(gDBusConnectionGetUniqueName(tr.conn)), ":"), ".", "_")); name != want {
 		t.Errorf("the bus name is %q, want %q", name, want)
 	}
 	gDBusConnectionSignalSubscribe(client, cs(name), nil, nil, nil, nil, 0, busTest.signal, 0, 0)
