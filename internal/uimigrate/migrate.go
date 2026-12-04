@@ -880,7 +880,7 @@ var methodHints = map[string]string{
 	"BorderLinearGradient": "a border's gradient is Style's BorderGradient in 1.0 (&ui.LinearGradient{…})",
 	"BorderConicGradient":  "a border's gradient is Style's BorderGradient in 1.0 (&ui.ConicGradient{…})",
 	"ObjectPosition":       "ObjectPosition is gone: an image is placed by its Fit",
-	"Stripes":              "stripes are Style's Gradient in 1.0: Gradient: ui.Stripes{Color, Width, Gap, Angle}",
+	"Stripes":              "stripes are Style's Gradient in 1.0: Gradient: &ui.Stripes{Color, Width, Gap, Angle}",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a gradient by pointer (&ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: &ui.LinearGradient{…}}) in 1.0",
 	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with Style's MinHeight and MaxHeight",
