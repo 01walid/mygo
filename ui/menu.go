@@ -35,8 +35,11 @@ import (
 //		m.Item("Delete…").Danger().Disabled(app.locked.Peek()).OnClick(app.confirmDelete)
 //	})
 type Menu struct {
-	items    []*MenuItem
+	items []*MenuItem
+	// maxWidth is the widest the menu is drawn (MaxWidth), set when
+	// maxSet, 0 for no limit.
 	maxWidth float32
+	maxSet   bool
 	// style is the app's look of the panel drawn, over the theme's
 	// (Style); styled says it has one.
 	style  Style
@@ -92,10 +95,11 @@ func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 }
 
 // MaxWidth keeps the menu, as drawn in the window, at most w DIPs wide:
-// labels too long for it end with an ellipsis. The system's menus take no
+// labels too long for it end with an ellipsis. Its submenus take it,
+// unless they set their own (0 for none). The system's menus take no
 // width from it.
 func (m *Menu) MaxWidth(w float32) *Menu {
-	m.maxWidth = w
+	m.maxWidth, m.maxSet = w, true
 	return m
 }
 
@@ -776,8 +780,8 @@ func (dm *drawnMenu) show(keys bool) {
 func (dm *drawnMenu) build() {
 	panel := dm.panel
 	st := menuStyle().With(overlayMotion())
-	if dm.m.maxWidth > 0 {
-		st.MaxWidth = style.Px(dm.m.maxWidth)
+	if w := dm.maxWidth(); w > 0 {
+		st.MaxWidth = style.Px(w)
 	}
 	if dm.m.styled {
 		st = st.With(dm.m.style)
@@ -794,6 +798,17 @@ func (dm *drawnMenu) build() {
 	}
 	reactive.OnCleanup(func() { dm.rowsOwner.Dispose() })
 	dm.buildRows()
+}
+
+// maxWidth is the widest the menu is drawn: its MaxWidth, or that of the
+// menu it opened from.
+func (dm *drawnMenu) maxWidth() float32 {
+	for d := dm; d != nil; d = d.parent {
+		if d.m.maxSet {
+			return d.m.maxWidth
+		}
+	}
+	return 0
 }
 
 // setMenu shows the items of m in place of those showing, with item hi
@@ -924,13 +939,13 @@ func (dm *drawnMenu) rowsIn() {
 					return
 				}
 				lst := Style{}
-				if dm.m.maxWidth > 0 {
+				if dm.maxWidth() > 0 {
 					lst.MaxLines = 1
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {
 					size := dm.c.Theme().FontSize - 1
-					Text(it.subtitle).Style(func() Style { return muted().With(Style{FontSize: size}) })
+					Text(it.subtitle).Style(func() Style { return muted().With(lst).With(Style{FontSize: size}) })
 				}
 			})
 			if it.trailing != "" {
