@@ -21,7 +21,9 @@ import (
 //
 // When the fetch fails, reading it fails as a panic of the code reading it
 // would: memos reading it fail too, and the nearest Errored shows its
-// fallback with the error, until a new fetch succeeds.
+// fallback with the error, until it fetches again (a new key, Refresh, or
+// the Errored's reset): what reads it then waits for the answer, as for a
+// first value.
 //
 // Read outside any binding, memo or effect, as in a handler, Get gives
 // what Peek does: the value as it stands, the zero value before the
@@ -73,7 +75,11 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		mine := seq
 		ctx, stop := context.WithCancel(context.Background())
 		cancel = stop
-		if question && a.a.Ready() {
+		if a.a.Err() != nil {
+			// Asked again after a failure: what reads it waits for the
+			// answer, as for a first value.
+			a.a.Retrying()
+		} else if question && a.a.Ready() {
 			// A new question, after an answer: the answer stays until
 			// the next lands.
 			a.a.SetPending(true)

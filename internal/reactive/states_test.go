@@ -111,6 +111,40 @@ func TestFailOutsideLoadingKeepsItWaiting(t *testing.T) {
 	}
 }
 
+func TestRetryDiamondAsksOnce(t *testing.T) {
+	a := NewAsync[int]()
+	asked := 0
+	a.OnRetry(func() { asked++; a.Retrying() })
+	var b boundary
+	runs := 0
+	o := NewOwner()
+	t.Cleanup(o.Dispose)
+	b.set(o)
+	o.Run(func() {
+		l := NewMemo(func() int { return a.Get() + 1 })
+		r := NewMemo(func() int { return a.Get() + 2 })
+		m := NewMemo(func() int { return l.Get() + r.Get() })
+		NewEffect(func() { runs++; m.Get() })
+		NewEffect(func() { runs++; m.Get() })
+	})
+	a.Reject(errors.New("boom"))
+	if len(b.failed) != 2 {
+		t.Fatalf("%d failures, want 2", len(b.failed))
+	}
+	runs = 0
+	Retry(b.failed...)
+	if asked != 1 {
+		t.Errorf("the Async asked again %d times, want 1", asked)
+	}
+	if runs != 2 || len(b.fails) != 2 || b.recovers != 2 {
+		t.Errorf("runs %d, fails %d, recovers %d; want 2, 2 (no new failure), 2", runs, len(b.fails), b.recovers)
+	}
+	a.Resolve(1)
+	if runs != 4 {
+		t.Errorf("runs %d once it landed, want 4", runs)
+	}
+}
+
 func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	a := NewAsync[int]()
 	flip := NewSignal(false)
@@ -145,6 +179,34 @@ func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	m.Peek()
 	if rt.stats.Memos != before {
 		t.Error("a write to a signal the memo no longer reads computed it")
+	}
+}
+
+func TestRetryOnlyWhatWasRead(t *testing.T) {
+	a1, a2 := NewAsync[int](), NewAsync[int]()
+	asked := map[string]int{}
+	a1.OnRetry(func() { asked["a1"]++ })
+	a2.OnRetry(func() { asked["a2"]++ })
+	sel := NewSignal(1)
+	var b boundary
+	o := NewOwner()
+	t.Cleanup(o.Dispose)
+	b.set(o)
+	o.Run(func() {
+		NewEffect(func() {
+			if sel.Get() == 1 {
+				a1.Get()
+			}
+			a2.Get()
+		})
+	})
+	a1.Reject(errors.New("1"))
+	a2.Reject(errors.New("2"))
+	sel.Set(2)
+	a1.Reject(errors.New("1 again"))
+	Retry(b.failed[len(b.failed)-1])
+	if asked["a1"] != 0 || asked["a2"] != 1 {
+		t.Errorf("asked %v, want a2 alone, once", asked)
 	}
 }
 

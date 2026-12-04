@@ -140,6 +140,20 @@ func (a *Async[T]) settle(st status, err *AsyncError) {
 	changed(&a.n)
 }
 
+// Retrying says that the Async, which failed, asks again: what reads it
+// waits for the answer, as before a first value, rather than failing on
+// the error before, as Solid 2's async memo is pending again as it runs
+// again after an error. The value before stays, for Peek. It does nothing
+// to an Async that holds no error.
+func (a *Async[T]) Retrying() {
+	if a.n.status&errored == 0 || a.n.flags&disposed != 0 {
+		return
+	}
+	delete(rt.errs, &a.n)
+	a.n.status = a.n.status&^errored | notReady
+	changed(&a.n)
+}
+
 // SetPending says whether a newer value is on its way: IsPending reports
 // it, and wakes what asked as it changes.
 func (a *Async[T]) SetPending(on bool) {

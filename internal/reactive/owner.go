@@ -136,39 +136,48 @@ type Node struct{ n *node }
 // Retry runs n again, and has the sources it read that failed (a memo, an
 // Async) ask again: an error boundary's reset. An Async asks with the same
 // key.
-func (n Node) Retry() {
-	if n.n == nil || n.n.flags&disposed != 0 {
-		return
-	}
-	retrySources(n.n)
-	n.n.flags |= dirty
-	switch n.n.kind {
-	case kindEffect:
-		enqueue(n.n)
-	case kindMemo:
-		if n.n.subs != nil && n.n.flags&queued == 0 {
-			n.n.queuedVersion = n.n.version
-			enqueue(n.n)
+func (n Node) Retry() { Retry(n) }
+
+// Retry runs nodes again, as Node.Retry does each, in one batch: a source
+// that several of them read, or that one reads through several memos,
+// asks again once, and each node runs once, after all asked.
+func Retry(nodes ...Node) {
+	seen := map[*node]bool{}
+	Batch(func() {
+		for _, n := range nodes {
+			if n.n == nil || n.n.flags&disposed != 0 || seen[n.n] {
+				continue
+			}
+			seen[n.n] = true
+			retrySources(n.n, seen)
+			n.n.flags |= dirty
+			switch n.n.kind {
+			case kindEffect:
+				enqueue(n.n)
+			case kindMemo:
+				if n.n.subs != nil && n.n.flags&queued == 0 {
+					n.n.queuedVersion = n.n.version
+					enqueue(n.n)
+				}
+			}
 		}
-	}
-	if rt.batch == 0 && rt.computing == 0 && !rt.flushing {
-		flush()
-	}
+	})
 }
 
-// retrySources has the failed sources of n ask again: memos compute when
-// read next, an Async fetches again.
-func retrySources(n *node) {
+// retrySources has the failed sources of n ask again, each once (seen):
+// memos compute when read next, an Async fetches again.
+func retrySources(n *node, seen map[*node]bool) {
 	for l := n.deps; l != nil; l = l.nextDep {
 		src := l.src
-		if src.status&errored == 0 {
+		if src.status&errored == 0 || seen[src] {
 			continue
 		}
+		seen[src] = true
 		switch src.kind {
 		case kindAsync:
 			src.self.(asyncNode).retry()
 		case kindMemo:
-			retrySources(src)
+			retrySources(src, seen)
 			src.flags |= dirty
 		}
 	}

@@ -102,12 +102,16 @@ type failure struct {
 // reset.
 //
 // Content stays behind the fallback, hidden and alive, and shows again
-// by itself when what failed runs again without failing: the Async's key
-// changes and its fetch succeeds, or the signal a binding panicked on
-// changes. reset (for a button saying "Try again") retries by hand: what
-// failed runs again, and an Async it read fetches again; when making
-// content's elements panicked, which nothing runs again by itself, reset
-// makes them anew. What is outside the boundary goes on as it was.
+// by itself when what failed runs again without failing, as the signal a
+// binding panicked on changes, or when it waits for an answer instead: an
+// Async that failed waits as it fetches again (its key changed), and what
+// read it with it, as for a first value, behind a Loading's fallback that
+// has not shown its content. reset (for a button saying "Try again")
+// retries by hand: what failed runs again, and an Async it read fetches
+// again, once however many read it; when making content's elements
+// panicked, which nothing runs again by itself, reset makes them anew.
+// What is outside the boundary goes on as it was. A dialog or other layer
+// opened from content hides with it.
 //
 // A panic of fallback itself goes to the Errored around this one. A
 // failure that no Errored takes goes on as a panic, and stops the app.
@@ -193,9 +197,13 @@ func Errored(fallback func(err error, reset func()), content func()) {
 		resetting = true
 		defer func() { resetting = false }()
 		if thrown == nil {
-			for _, f := range slices.Clone(failures) {
-				f.n.Retry()
+			// In one batch: a source they share asks again once, and
+			// each runs once.
+			nodes := make([]reactive.Node, len(failures))
+			for i, f := range failures {
+				nodes[i] = f.n
 			}
+			reactive.Retry(nodes...)
 			return
 		}
 		thrown = nil
