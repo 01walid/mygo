@@ -83,9 +83,12 @@ type textEdit struct {
 	// scrolls sideways (Style.NoWrap); drag scrolls the text a step a
 	// frame while a press drags past its edges, at dragAt in the
 	// element.
-	noWrap       bool
-	drag         func()
-	dragAt       Point
+	noWrap bool
+	drag   func()
+	dragAt Point
+	// vis is the selection as the arrows left it in text of both
+	// directions (textedit_visual.go).
+	vis          visualSel
 	top          int
 	topOff       float32
 	viewW, viewH float32
@@ -619,7 +622,13 @@ func (ed *textEdit) caretXY(i int) (x, y, h float32) {
 	if ed.composing != "" && i == ed.caret {
 		local += ed.composeAt
 	}
-	x, y, h = l.Caret(local)
+	if v := ed.visual(); v != nil && i == ed.caret {
+		// At the edge the arrows left it, where the text changes
+		// direction.
+		x, y, h = l.CaretAt(text.CaretPosition{Index: local, Affinity: v.caretAff})
+	} else {
+		x, y, h = l.Caret(local)
+	}
 	if h == 0 {
 		h = ed.paras[k].h
 	}
@@ -798,6 +807,10 @@ func (ed *textEdit) unitAt(i, unit int) (int, int) {
 }
 
 func (ed *textEdit) sel() (int, int) {
+	if v := ed.visual(); v != nil && len(v.ranges) > 0 {
+		// From the first rune the arrows selected to the last.
+		return v.ranges[0].Start, v.ranges[len(v.ranges)-1].End
+	}
 	return min(ed.caret, ed.anchor), max(ed.caret, ed.anchor)
 }
 

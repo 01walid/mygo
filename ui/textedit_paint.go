@@ -241,6 +241,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			p.Text(e.text.Layout(pp), px, oy, placeholder)
 		}
 		a, b := ed.sel()
+		rs := ed.ranges()
 		cp := -1
 		if ed.composing != "" {
 			cp = ed.paraOf(ed.caret)
@@ -260,9 +261,16 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			pa, pb := ed.edges(k)
 			y := oy + py
 			if selected && a != b && b >= pa && a <= pb {
-				la, lb := max(a-pa, 0), min(b-pa, pb-pa)
-				for _, s := range pl.SelectionOn(la, lb, b > pb) {
-					p.Fill(Rect{ox + s.X, y + s.Y, s.W, s.H}, sel, 0)
+				// Each run selected, apart in the text's order as the
+				// arrows may select them in text of both directions.
+				for _, r := range rs {
+					if r.End < pa || r.Start > pb {
+						continue
+					}
+					la, lb := max(r.Start-pa, 0), min(r.End-pa, pb-pa)
+					for _, s := range pl.SelectionOn(la, lb, r.End > pb) {
+						p.Fill(Rect{ox + s.X, y + s.Y, s.W, s.H}, sel, 0)
+					}
 				}
 			}
 			p.Text(pl, ox, y, color)

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -38,6 +39,8 @@ type textHistory struct {
 type textSnapshot struct {
 	doc           rope.Text
 	caret, anchor int
+	// vis is the selection as the arrows left it, its ranges its own.
+	vis *visualSel
 }
 
 // maxUndo is how many edits a text input can take back.
@@ -66,6 +69,14 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 		}
 		return
 	}
+	ed.historyStep(k)
+	ed.replace(a, b, s)
+	ed.edited(a+utf8.RuneCountInString(s), k)
+}
+
+// historyStep starts a step of the history for an edit of kind k, unless
+// it goes on the last: typing on where the last typing left the caret.
+func (ed *textEdit) historyStep(k editKind) {
 	h := &ed.hist
 	if k == editComposing && ed.tx {
 		// In the composition's step, which its first change makes.
@@ -79,13 +90,16 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 		ed.pushHistory()
 	}
 	h.redo = h.redo[:0]
-	ed.replace(a, b, s)
-	caret := a + utf8.RuneCountInString(s)
+}
+
+// edited puts the caret at caret after an edit of kind k, and gives the
+// app the text.
+func (ed *textEdit) edited(caret int, k editKind) {
 	ed.caret, ed.anchor = caret, caret
 	ed.goal = false
 	ed.commit()
 	ed.changed()
-	h.last, h.at, h.when = k, ed.caret, ed.e.clock()
+	ed.hist.last, ed.hist.at, ed.hist.when = k, ed.caret, ed.e.clock()
 }
 
 // replaceAll makes s the whole text, as an edit the user can undo, with
@@ -116,7 +130,13 @@ func (ed *textEdit) pushHistory() {
 
 // snapshot returns the text and the selection, for the history.
 func (ed *textEdit) snapshot() textSnapshot {
-	return textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
+	s := textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
+	if v := ed.visual(); v != nil {
+		c := *v
+		c.ranges = slices.Clone(v.ranges)
+		s.vis = &c
+	}
+	return s
 }
 
 // commit gives the text the editor changed to the app: its value, or its
@@ -150,6 +170,12 @@ func (ed *textEdit) restore(s textSnapshot) {
 	ed.commit()
 	n := ed.n()
 	ed.caret, ed.anchor = min(s.caret, n), min(s.anchor, n)
+	if v := s.vis; v != nil && ed.caret == v.caret && ed.anchor == v.anchor {
+		// The selection the arrows made, over the text as it was.
+		ed.vis = *v
+		ed.vis.ranges = slices.Clone(v.ranges)
+		ed.vis.root = ed.doc.Root()
+	}
 	ed.goal = false
 	ed.changed()
 }
@@ -175,11 +201,12 @@ func (ed *textEdit) takeBack(redo bool) {
 // (a Tester's Type and Compose, and platforms without the client).
 
 func (ed *textEdit) insert(s string, replace bool, from, to int) {
+	rs := ed.ranges()
 	ed.composing = ""
 	replace = replace && !ed.password // it told the input method no text
 	a, b := ed.sel()
 	if replace {
-		a, b = ed.imeBase+from, ed.imeBase+to
+		a, b, rs = ed.imeBase+from, ed.imeBase+to, nil
 	}
 	k := editOther
 	switch {
@@ -196,7 +223,11 @@ func (ed *textEdit) insert(s string, replace bool, from, to int) {
 		ed.changed()
 		return
 	}
-	ed.edit(a, b, ed.clean(s), k)
+	if len(rs) > 1 {
+		ed.editSelection(ed.clean(s), k)
+	} else {
+		ed.edit(a, b, ed.clean(s), k)
+	}
 	ed.tx = false
 }
 
@@ -212,7 +243,7 @@ func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	if replace && !ed.password {
 		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editComposing)
 	} else if a, b := ed.sel(); a != b {
-		ed.edit(a, b, "", editComposing)
+		ed.editSelection("", editComposing)
 	}
 	ed.composing = ed.clean(s)
 	if ed.composing == "" && !ed.txStep {
@@ -381,6 +412,7 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	a, b := ed.sel()
 	vertical := false
 	move := func(to int) {
+		ed.vis = visualSel{}
 		ed.caret = max(0, min(to, n))
 		if !shift {
 			ed.anchor = ed.caret
@@ -390,17 +422,18 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	}
 	ed.relayout()
 	switch {
-	case k.Key == KeyLeft && mods == 0:
-		if a != b && !shift {
-			move(a)
-		} else {
-			move(ed.prevGrapheme(ed.caret))
+	case (k.Key == KeyLeft || k.Key == KeyRight) && mods == 0:
+		// As the text shows, through words of both directions: a
+		// selection ends at its edge on that side, and Shift selects
+		// what shows between the anchor and the caret.
+		dir := 1
+		if k.Key == KeyLeft {
+			dir = -1
 		}
-	case k.Key == KeyRight && mods == 0:
 		if a != b && !shift {
-			move(b)
+			ed.movePosition(ed.collapseVisual(dir), false)
 		} else {
-			move(ed.nextGrapheme(ed.caret))
+			ed.movePosition(ed.visualNext(dir), shift)
 		}
 	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && mods == Super):
 		// Words and line ends go the way the arrow points, as AppKit's
@@ -468,8 +501,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 					a = max(a-1, 0)
 				}
 			}
+			ed.edit(a, b, "", editDeleting)
+		} else {
+			ed.editSelection("", editDeleting)
 		}
-		ed.edit(a, b, "", editDeleting)
 	case k.Key == KeyDelete && (mods == 0 || mods == word):
 		if a == b {
 			if mods == 0 {
@@ -477,8 +512,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 			} else {
 				b = ed.nextWord(b)
 			}
+			ed.edit(a, b, "", editDeleting)
+		} else {
+			ed.editSelection("", editDeleting)
 		}
-		ed.edit(a, b, "", editDeleting)
 	case k.Key == KeyA && k.Mods == Cmd:
 		ed.Command("selectAll", true)
 	case k.Key == KeyC && k.Mods == Cmd:
@@ -497,7 +534,7 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		}
 		ed.submit()
 	case k.Key == KeyEnter && mods == 0 && ed.multi:
-		ed.edit(a, b, "\n", editOther)
+		ed.editSelection("\n", editOther)
 	default:
 		return false
 	}
@@ -563,11 +600,11 @@ func (ed *textEdit) Command(name string, run bool) bool {
 		if run {
 			if name != "delete" {
 				if cb := ed.e.host.clipboard(); cb != nil {
-					cb.WriteText(ed.slice(a, b))
+					cb.WriteText(ed.selected())
 				}
 			}
 			if name != "copy" {
-				ed.edit(a, b, "", editOther)
+				ed.editSelection("", editOther)
 			}
 		}
 	case "paste", "pasteAndMatchStyle":
@@ -582,8 +619,7 @@ func (ed *textEdit) Command(name string, run bool) bool {
 		if run && (ed.onPaste == nil || !ed.onPaste(s)) && s != "" {
 			ed.composing = ""
 			// Over the selection as it is now: OnPaste may have moved it.
-			a, b := ed.sel()
-			ed.edit(a, b, ed.clean(s), editOther)
+			ed.editSelection(ed.clean(s), editOther)
 		}
 	case "selectAll":
 		if n == 0 {
@@ -671,6 +707,7 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 	}
 	i := ed.indexAt(x, y)
 	ed.goal = false
+	ed.vis = visualSel{}
 	if ev.Kind == PointerPress {
 		ed.unit = max(1, min(ev.Clicks, 3))
 		if ev.Mods&Shift != 0 && ed.unit == 1 {
@@ -726,6 +763,7 @@ func (ed *textEdit) setSelection(start, end int) {
 	ed.tx = false
 	n := ed.n()
 	ed.anchor, ed.caret = max(0, min(start, n)), max(0, min(end, n))
+	ed.vis = visualSel{}
 	ed.goal = false
 	ed.moved()
 }
