@@ -384,15 +384,34 @@ func (el Element) ScrollbarInsets(in style.Edges) Element {
 // technology still scroll it.
 func (el Element) Scrollbars(visible bool) Element {
 	if id := el.node(); id != 0 {
-		b := el.c.e.barsOf(id)
+		e := el.c.e
+		was := e.barUnder(id)
+		b := e.barsOf(id)
 		b.hide &^= barHideAll
 		if !visible {
 			b.hide |= barHideAll
+			e.endBarDrag(id)
 		}
-		el.c.e.endBarDrag(id)
-		el.c.e.mark(id, dirtyPaint)
+		e.barsChanged(id, was)
 	}
 	return el
+}
+
+// barUnder reports whether the pointer is over a bar of id, or drags
+// its thumb.
+func (e *engine) barUnder(id nodeID) bool {
+	return e.barOver == id || e.barDrag.id == id
+}
+
+// barsChanged paints id's bars anew as they show or hide; was, the
+// pointer was over one, which, hidden, takes it no more: what is under it
+// takes it, with its cursor, though the pointer did not move.
+func (e *engine) barsChanged(id nodeID, was bool) {
+	e.mark(id, dirtyPaint)
+	if was && e.pointerIn && e.barDrag.id != id {
+		e.rehover()
+		e.overBars(e.pointer)
+	}
 }
 
 // ScrollbarAxes shows or hides the horizontal and vertical scroll bars of
@@ -401,7 +420,9 @@ func (el Element) Scrollbars(visible bool) Element {
 // says.
 func (el Element) ScrollbarAxes(horizontal, vertical bool) Element {
 	if id := el.node(); id != 0 {
-		b := el.c.e.barsOf(id)
+		e := el.c.e
+		was := e.barUnder(id)
+		b := e.barsOf(id)
 		b.hide &= barHideAll
 		if !horizontal {
 			b.hide |= barHideX
@@ -409,10 +430,10 @@ func (el Element) ScrollbarAxes(horizontal, vertical bool) Element {
 		if !vertical {
 			b.hide |= barHideY
 		}
-		if d := el.c.e.barDrag; d.id == id && (d.horizontal && !horizontal || !d.horizontal && !vertical) {
-			el.c.e.endBarDrag(id)
+		if d := e.barDrag; d.id == id && (d.horizontal && !horizontal || !d.horizontal && !vertical) {
+			e.endBarDrag(id)
 		}
-		el.c.e.mark(id, dirtyPaint)
+		e.barsChanged(id, was)
 	}
 	return el
 }

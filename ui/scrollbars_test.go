@@ -108,6 +108,77 @@ func TestScrollbarAxes(t *testing.T) {
 	}
 }
 
+// Hiding the bar being dragged ends its drag without a click, the content
+// not moving and the pointer's cursor the content's again; hiding the
+// other keeps the drag.
+func TestScrollbarAxesDuringDrag(t *testing.T) {
+	for _, horizontal := range []bool{false, true} {
+		for _, hideDragged := range []bool{false, true} {
+			t.Run(fmt.Sprintf("horizontal%t/hideDragged%t", horizontal, hideDragged), func(t *testing.T) {
+				xVisible, yVisible := NewSignal(true), NewSignal(true)
+				clicks := 0
+				tt, sc := bothScroller(&clicks, func(sc Element) {
+					Effect(func() { sc.ScrollbarAxes(xVisible.Get(), yVisible.Get()) })
+				})
+				id := sc.node()
+				xe := tt.e.ext[id]
+				tt.Scroll(Point{50, 50}, 30, 40)
+				tt.MoveTo(Point{50, 50})
+				g := tt.e.barGeometry(id, tt.e.absRect(id))
+				thumb := g.v
+				if horizontal {
+					thumb = g.h
+				}
+				x, y := thumb.X+thumb.W/2, thumb.Y+thumb.H/2
+				tt.Press(Point{x, y}, 0)
+				if tt.e.barDrag.id != id {
+					t.Fatal("the press did not drag the thumb")
+				}
+				if horizontal {
+					x += 10
+				} else {
+					y += 10
+				}
+				tt.MoveTo(Point{x, y})
+				beforeX, beforeY := xe.scrollX, xe.scrollY
+				if horizontal == hideDragged {
+					xVisible.Set(false)
+				} else {
+					yVisible.Set(false)
+				}
+				tt.Frame()
+				if (tt.e.barDrag.id == 0) != hideDragged {
+					t.Fatal("hid the wrong axis's drag")
+				}
+				if xe.scrollX != beforeX || xe.scrollY != beforeY {
+					t.Fatal("hiding a bar moved the content before the pointer moved")
+				}
+				if hideDragged && tt.Cursor() != style.CursorText {
+					t.Fatalf("the pointer kept the bar's cursor: %v", tt.Cursor())
+				}
+				if horizontal {
+					x++
+				} else {
+					y++
+				}
+				tt.MoveTo(Point{x, y})
+				if !hideDragged && (horizontal && xe.scrollX <= beforeX || !horizontal && xe.scrollY <= beforeY) {
+					t.Fatalf("dragging on after hiding the other bar did not scroll: (%g, %g) → (%g, %g)", beforeX, beforeY, xe.scrollX, xe.scrollY)
+				}
+				tt.Release(Point{x, y})
+				moved := xe.scrollX != beforeX || xe.scrollY != beforeY
+				if moved == hideDragged || clicks != 0 {
+					t.Fatalf("hiding a bar lost the drag (moved %v) or clicked %d", moved, clicks)
+				}
+				tt.ClickAt(Point{50, 50})
+				if clicks != 1 {
+					t.Fatal("the content does not take clicks")
+				}
+			})
+		}
+	}
+}
+
 // Scrollbars and ScrollbarAxes hide bars apart, in either order: shown
 // again, Scrollbars keeps the axes hidden; ScrollbarAxes showing both
 // again shows the other; none of it lays anything out.
@@ -291,6 +362,48 @@ func TestScrollbarsHiddenPreservesScrollingAndContentInput(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// Hiding the bars during a thumb's drag ends it, without scrolling or a
+// click of the content, and the content takes the cursor and clicks.
+func TestScrollbarsHiddenCancelsActiveDragWithoutContentClick(t *testing.T) {
+	visible := NewSignal(true)
+	clicks := 0
+	tt, sc := bothScroller(&clicks, func(sc Element) {
+		Effect(func() { sc.Scrollbars(visible.Get()) })
+	})
+	id := sc.node()
+	xe := tt.e.ext[id]
+	tt.Scroll(Point{50, 50}, 30, 40)
+	tt.MoveTo(Point{50, 50})
+	g := tt.e.barGeometry(id, tt.e.absRect(id))
+	x, y := g.h.X+g.h.W/2, g.h.Y+g.h.H/2
+	tt.Press(Point{x, y}, 0)
+	if tt.e.barDrag.id != id {
+		t.Fatal("the press did not drag the thumb")
+	}
+	tt.MoveTo(Point{x + 10, y})
+	beforeX, beforeY := xe.scrollX, xe.scrollY
+	if beforeX <= 30 || beforeY != 40 {
+		t.Fatalf("the thumb did not drag: at %v, %v", beforeX, beforeY)
+	}
+	visible.Set(false)
+	tt.Frame()
+	if tt.e.barDrag.id != 0 || tt.e.barsShown(id, xe) {
+		t.Fatal("hiding the bars left the drag or the bars")
+	}
+	if tt.Cursor() != style.CursorText {
+		t.Fatalf("hidden, the bar left its cursor: %v", tt.Cursor())
+	}
+	tt.MoveTo(Point{99, y})
+	tt.Release(Point{99, y})
+	if xe.scrollX != beforeX || xe.scrollY != beforeY || clicks != 0 {
+		t.Fatal("the drag ended by hiding scrolled or clicked the content")
+	}
+	tt.ClickAt(Point{50, y})
+	if clicks != 1 {
+		t.Fatal("the content does not take clicks")
 	}
 }
 
