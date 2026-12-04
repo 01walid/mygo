@@ -52,10 +52,13 @@ const virtualMaxRows = 4096
 
 // vrow is a row a virtual container made.
 type vrow[T any, K comparable] struct {
-	v     *virtual[T, K]
-	key   K
-	item  T
-	i     int
+	v    *virtual[T, K]
+	key  K
+	item T
+	i    int
+	// of is how many rows there were as the row was placed (placed):
+	// assistive technology reads it with its index.
+	of    int
 	node  nodeID
 	owner *reactive.Owner
 	// idx is the row's index for those reading it, made as one does.
@@ -495,11 +498,11 @@ func (v *virtual[T, K]) row(i int) *vrow[T, K] {
 		r = v.make(i, k, it)
 	}
 	r.item, r.made = it, v.gen
-	if r.i != i {
-		r.i = i
-		if r.idx != nil {
+	if r.i != i || r.of != v.n {
+		if r.i != i && r.idx != nil {
 			r.idx.Set(i)
 		}
+		r.i, r.of = i, v.n
 		if v.placed != nil {
 			v.placed(r)
 		}
@@ -516,7 +519,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	n.base = v.rowStyle
 	e.setStyle(id, v.rowStyle)
 	e.link(v.id, id, 0)
-	r := &vrow[T, K]{v: v, key: k, item: it, i: i, node: id, made: v.gen}
+	r := &vrow[T, K]{v: v, key: k, item: it, i: i, of: v.n, node: id, made: v.gen}
 	run := func() { r.owner = reactive.NewRoot() }
 	if v.owner != nil {
 		// Under the component's owner, for the depth that orders effects.
