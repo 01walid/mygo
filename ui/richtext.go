@@ -601,8 +601,12 @@ func (tn *textNode) menuAt(p Point, keys bool) {
 	}
 }
 
-// focus drops the selection as the text loses the focus.
+// focus drops the selection as the text loses the focus, but for a
+// layer above it, as the menu of its Copy.
 func (tn *textNode) focus(in bool) {
+	if e := tn.e; !in && e.focused != 0 && e.layerIndex(e.focused) > e.layerIndex(tn.id) {
+		return
+	}
 	if !in && tn.caret != tn.anchor {
 		tn.caret, tn.anchor = 0, 0
 		tn.e.mark(tn.id, dirtyPaint)
