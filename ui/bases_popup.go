@@ -148,6 +148,11 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 				}
 			}
 		}
+		if to != 0 && e.n(to).flags&flagDisabled != 0 {
+			// The choice can't be chosen: the first that can takes the
+			// focus.
+			to = p.step(-1, 1)
+		}
 		switch {
 		case to != 0:
 		case p.start > 0:
