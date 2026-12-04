@@ -629,7 +629,14 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			p.X = r.X + r.W
 		}
 	}
-	if !t.drawn && !e.drawnMenus {
+	drawn := t.drawn || e.drawnMenus
+	if drawn && !t.drawn && inspectorBuilt {
+		if i := e.layerIndex(id); i >= 0 && e.layers[i].flags&layerWindow != 0 {
+			// The inspector's fields keep the system's menus.
+			drawn = false
+		}
+	}
+	if !drawn {
 		var byID []*MenuItem
 		pm := m.platformMenu(&byID)
 		pm.RightToLeft = rtl
@@ -743,10 +750,10 @@ type drawnMenu struct {
 	subOf       int
 	// subAt is the item whose submenu shows, -1 for none, which its row
 	// reads expanded by; name is a submenu's, its item's label.
-	subAt *Signal[int]
-	name  string
-	typed       string
-	typedAt     time.Time
+	subAt   *Signal[int]
+	name    string
+	typed   string
+	typedAt time.Time
 	// rowsOwner owns what the rows bind, made anew with them (setMenu).
 	rowsOwner *reactive.Owner
 	// closed runs once the menu closed, chose with the item chosen.
