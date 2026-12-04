@@ -65,7 +65,8 @@ content and a trailer with controls over it.
 
 Make players once, outside the view, as bitmaps. A new player starts
 playing as soon as a `ui.Video` shows it, and holds still while none
-does. Call a player's methods on the main thread.
+does; a system's video with sound plays on, unseen, once the view no
+longer shows it, as its sound goes on, and a muted one holds still. Call a player's methods on the main thread.
 
 A video also holds still while no window showing it is in sight
 (`Context.WindowHidden`: minimized, on another desktop, covered), and goes

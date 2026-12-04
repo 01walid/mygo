@@ -98,9 +98,11 @@ type VideoPlayer struct {
 
 	// eng, unless nil, plays the video with the system's framework; the
 	// fields after it are a decoder's.
-	eng   media.Engine
-	loop  bool
-	held  bool
+	eng  media.Engine
+	loop bool
+	held bool
+	// seen says a Video showed it, which lets it play.
+	seen  bool
 	ready bool
 	state media.State
 	// seekUntil is till when a seek's picture may come, which a paused
@@ -293,8 +295,8 @@ func (p *VideoPlayer) setWake(fn func()) {
 //
 // The video plays while an element shows it, and holds still once none
 // does, or while no window showing it is in sight (Context.WindowHidden),
-// going on from where it stood; a system's video with sound plays on
-// unseen, as a browser's does. While the desktop asks for less motion, a
+// going on from where it stood; a system's video with sound, once shown,
+// plays on unseen in either case, as a browser's does. While the desktop asks for less motion, a
 // decoder's video, and a system's muted one, shows its first frame and
 // does not play. Any window showing it moves it on: one in sight before
 // one out of it, and another as one closes.
@@ -421,11 +423,16 @@ func (p *VideoPlayer) drive(now bool) {
 	}
 }
 
-// holdEngine pauses the system's engine while no window shows the video,
-// and a muted one, a picture only, while its window is out of sight or
-// the desktop asks for less motion; or lets it play again.
+// holdEngine pauses the system's engine until a Video first shows it, and
+// a muted one, a picture only, while no window shows it, or its window is
+// out of sight or the desktop asks for less motion; or lets it play
+// again. One with sound that went out of the view plays on, unseen, as
+// it does out of sight.
 func (p *VideoPlayer) holdEngine() {
-	p.hold(p.e == nil || p.muted && (p.e.reduceMotion || p.e.out()))
+	if p.e != nil {
+		p.seen = true
+	}
+	p.hold(!p.seen || p.muted && (p.e == nil || p.e.reduceMotion || p.e.out()))
 }
 
 // schedule moves the video on in d.
