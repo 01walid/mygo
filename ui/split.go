@@ -166,6 +166,19 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 	s.box = el.id
 	// It sizes its panes in the room it is given, as it is laid out.
 	e.x(el.id).widget = s
+	el.DrawOver(func(p *Painter, r Rect) {
+		if s.gapSet && s.lineShown() {
+			// The line along the middle of the gap while held, over the
+			// panes where there is none.
+			d, b := e.absRect(s.div), e.absRect(s.box)
+			d.X, d.Y = r.X+d.X-b.X, r.Y+d.Y-b.Y
+			line := Rect{d.X + (d.W-1)/2, d.Y, 1, d.H}
+			if vertical {
+				line = Rect{d.X, d.Y + (d.H-1)/2, d.W, 1}
+			}
+			p.Fill(line, style.Palette.Accent, 0)
+		}
+	})
 	el.Children(func() {
 		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
@@ -188,24 +201,15 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 				s.room = room
 				e.mark(s.div, dirtyAccess)
 			}
-			if !s.gapSet || s.gap > 0 && s.lineShown() {
+			if !s.gapSet {
 				c := style.Palette.Border
-				if s.dragging || s.hovered.Peek() {
+				if s.lineShown() {
 					c = style.Palette.Accent
 				}
-				if !s.gapSet {
-					p.Fill(r, c, 0)
-				} else {
-					// The line along the middle of the gap, while held.
-					line := Rect{r.X + (r.W-1)/2, r.Y, 1, r.H}
-					if vertical {
-						line = Rect{r.X, r.Y + (r.H-1)/2, r.W, 1}
-					}
-					p.Fill(line, c, 0)
-				}
+				p.Fill(r, c, 0)
 			}
 		})
-		Effect(func() { s.hovered.Get(); div.Repaint() })
+		Effect(func() { s.hovered.Get(); div.Repaint(); el.Repaint() })
 	})
 	Effect(func() {
 		size.Get()

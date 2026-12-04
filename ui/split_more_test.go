@@ -791,6 +791,57 @@ func TestSplitGap(t *testing.T) {
 	}
 }
 
+// Gap(0) puts the panes flush with no line at rest, and the accent line
+// over both panes on hover and while dragged; the percent and vertical
+// kinds share the room left after the gap.
+func TestSplitGapZeroAndPercent(t *testing.T) {
+	bg := style.RGB(255, 255, 255)
+	paneA, paneB := style.RGB(220, 230, 245), style.RGB(230, 245, 225)
+	accent := asRGBA(LightTheme().Resolve(style.Palette.Accent))
+	pct, top := NewSignal[float32](50), NewSignal[float32](40)
+	tt := NewTester(func() {
+		gapTheme(bg)
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			SplitPercent(pct,
+				func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill, Background: paneA}) },
+				func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill, Background: paneB}) },
+			).Gap(0).Style(Style{Height: 40, Width: style.Fill})
+			SplitVertical(top,
+				func() { Box().Label("va").Style(Style{Width: style.Fill, Height: style.Fill}) },
+				func() { Box().Label("vb").Style(Style{Width: style.Fill, Height: style.Fill}) },
+			).Gap(10).Style(Style{Grow: 1, Width: style.Fill})
+		})
+	}, 200, 160)
+	if a, b := box(t, tt, "a"), box(t, tt, "b"); a != (Rect{0, 0, 100, 40}) || b != (Rect{100, 0, 100, 40}) {
+		t.Fatalf("Gap(0) percent panes: %v and %v", a, b)
+	}
+	if got := tt.Image().RGBAAt(100, 20); got != asRGBA(paneB) {
+		t.Fatalf("Gap(0)'s seam at rest is %v, want the second pane's %v", got, paneB)
+	}
+	tt.MoveTo(Point{100, 20})
+	if got := tt.Image().RGBAAt(100, 20); got != accent {
+		t.Fatalf("Gap(0)'s seam hovered is %v, want the accent %v", got, accent)
+	}
+	tt.Press(Point{100, 20}, 0)
+	tt.MoveTo(Point{120, 20})
+	if got := tt.Image().RGBAAt(120, 20); got != accent {
+		t.Fatalf("Gap(0)'s seam dragged is %v, want the accent %v", got, accent)
+	}
+	tt.Release(Point{120, 20})
+	tt.MoveTo(Point{10, 20})
+	if got := tt.Image().RGBAAt(120, 20); got != asRGBA(paneB) {
+		t.Fatalf("Gap(0)'s seam let go is %v, want the second pane's %v", got, paneB)
+	}
+	if va, vb := box(t, tt, "va"), box(t, tt, "vb"); va != (Rect{0, 40, 200, 40}) || vb != (Rect{0, 90, 200, 70}) {
+		t.Fatalf("SplitVertical's Gap(10) panes: %v and %v", va, vb)
+	}
+	ttV := splitTester(200, 160, SplitVertical, NewSignal[float32](60), func(sp *SplitElement) { sp.Gap(0) })
+	ttV.MoveTo(Point{100, 60})
+	if ttV.Cursor() != style.CursorResizeNS {
+		t.Fatalf("vertical Gap(0)'s cursor is %v, want the resize cursor", ttV.Cursor())
+	}
+}
+
 // A gap the app changes applies at once, laid out in one frame.
 func TestSplitGapDynamic(t *testing.T) {
 	bg := style.RGB(255, 255, 255)
