@@ -381,8 +381,10 @@ func (el Element) Effect(fx ElementEffect) Element {
 //
 // The bitmap holds the element's box and what its shadows and focus ring
 // paint around it, and what its children paint beyond it unless it clips
-// them (Overflow), in pixels of the window's scale: posed larger, it
-// shows stretched. As in an effect's layer, its text is smoothed in
+// them (Overflow), in pixels of the scale it shows at: posed larger or
+// smaller, it renders at that size, as text does, while its pose rests,
+// and in steps of about 9% while an animation scales it. As in an
+// effect's layer, its text is smoothed in
 // grayscale where no opaque background is under it, web views inside it
 // do not show, and a subtree larger than 8192 pixels across paints as it
 // is. Hit testing, focus and accessibility do not change: only what shows.
@@ -484,7 +486,15 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			m.Y += 3 * st.blur
 		}
 	}
-	s := p.scale
+	// A kept layer (a Cache's, a group's) renders at the scale its pose
+	// shows it at (layerScale), s pixels a DIP; an effect's and a blur's
+	// at the window's.
+	q, still := float32(1), false
+	if st.fx == nil && st.blur <= 0 && p.xf.Set {
+		side := max(n.w+2*m.X, n.h+2*m.Y) * p.scale
+		q, still = p.layerScale(id, Rect{x, y, n.w, n.h}, side)
+	}
+	s := p.scale * q
 	x0 := float32(math.Floor(float64((x - m.X) * s)))
 	y0 := float32(math.Floor(float64((y - m.Y) * s)))
 	x1 := float32(math.Ceil(float64((x + n.w + m.X) * s)))
@@ -555,8 +565,13 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		st.fx.PaintEffect(p, Rect{x, y, n.w, n.h}, st.bmp, Point{x*s - x0, y*s - y0})
 		return true
 	}
-	p.add(scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: x0, Y: y0, W: float32(w), H: float32(h)}, Image: st.img,
-		Src: scene.Rect{W: float32(w), H: float32(h)}, Blur: st.blur * s})
+	op := scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: x0, Y: y0, W: float32(w), H: float32(h)}, Image: st.img,
+		Src: scene.Rect{W: float32(w), H: float32(h)}, Blur: st.blur * s}
+	if q != 1 {
+		p.scaledLayerOp(op, q, still)
+		return true
+	}
+	p.add(op)
 	return true
 }
 

@@ -674,8 +674,14 @@ measured no smaller, so it keeps them inline.
 `Exit`), and its layer took its pose and opacity only later (see "Fixes
 from the Linux GUI tests").
 
-Left: a cached subtree drawn at its pose's scale;
-WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
+A cached subtree and a group's layer render at the scale their pose
+shows them at, and text under a pose or `Painter.Transform` that scales
+it rasterizes at that scale, in steps (`scaleBucket`) while it animates,
+as before 1.0 (rasterscale.go, rasterscale_test.go). An element in a
+layer whose pose or opacity alone animates paints the layer as it is,
+not what it holds, in each frame (`engine.tick`).
+
+Left: WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
 an app imports their decoders, as docs/ui/image.md says); the paths' spill into CPU layers past the
 atlas (paths draw in tiles of it); wide colors drawn only inside a
 layer switch no window to a wide gamut. Effect layers in steps of 64
@@ -1682,8 +1688,8 @@ To port, in waves:
    bases).
 2. **Motion, what is left**: a posed subtree paints anew in each frame it moves rather than
    copying its ops with another transform. **Navigation**: ported
-   (phones' system stack and swipe back, below). **Drawing**, what is left: a cached
-   subtree drawn at its pose's scale and transitions of `Blur` (see "Drawing, element effects and masks").
+   (phones' system stack and swipe back, below). **Drawing**, what is left:
+   transitions of `Blur` (see "Drawing, element effects and masks").
 3. What the tests of package `mygo` and `internal/e2e` skip
    (docs/rfc/removed-tests.md), and the Chinese docs (`docs-zh`, which
    still need regenerating after the English docs rewrite).
