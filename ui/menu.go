@@ -1206,8 +1206,14 @@ func (dm *drawnMenu) openSub(i int, keys bool) {
 		dm.sub.close()
 	}
 	sub := &drawnMenu{c: dm.c, m: dm.m.items[i].sub, parent: dm}
+	// At the end of the line: on the left, right to left, as the arrows
+	// that open and close it follow.
+	side := SideRight
+	if dm.c.e.rtlAt(dm.rows[i]) {
+		side = SideLeft
+	}
 	sub.l = layer{flags: layerOutside | layerEscape, anchor: dm.rows[i],
-		place: Placement{Side: SideRight, Offset: 2}}
+		place: Placement{Side: side, Offset: 2}}
 	dm.sub, dm.subOf = sub, i
 	sub.closed = func() {
 		if dm.sub == sub {
