@@ -237,6 +237,15 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.States = an.States&^(own&keep) | before&own&keep
 				}
 			}
+			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
+				// A rule taller than wide runs up and down, unless told.
+				an.States |= platform.AccessVertical
+			}
+			if cellRole(an.Role) {
+				// A cell covering several columns or rows of its table, as
+				// its grid lays it out (aria-colspan, aria-rowspan).
+				an.ColSpan, an.RowSpan = e.cellSpan(id)
+			}
 			if !gone {
 				an.Actions |= e.accessActions(id, &an, scrolled)
 			}
@@ -450,6 +459,36 @@ func (el Element) control() Element {
 		el.c.e.x(id).control = true
 	}
 	return el
+}
+
+// cellSpan returns how many columns and rows element id spans, as its
+// Style's ColumnSpan and RowSpan set them, 0 for one: a span to the last
+// line counts those its parent's grid sets, and is 0 outside one.
+func (e *engine) cellSpan(id nodeID) (cols, rows int) {
+	cs := e.style(id)
+	if cs.ColumnSpan == 0 && cs.RowSpan == 0 {
+		return 0, 0
+	}
+	var nc, nr int
+	p := e.n(id).parent
+	for p != 0 && e.n(p).kind == kindGroup {
+		p = e.n(p).parent
+	}
+	if p != 0 {
+		ps := e.style(p)
+		nc, nr = ps.Columns.Len(), ps.Rows.Len()
+	}
+	span := func(n, start int16, lines int) int {
+		v := int(n)
+		if v < 0 {
+			v = lines - max(int(start)-1, 0) // as layout places it
+		}
+		if v <= 1 {
+			return 0
+		}
+		return v
+	}
+	return span(cs.ColumnSpan, cs.ColumnStart, nc), span(cs.RowSpan, cs.RowStart, nr)
 }
 
 // cellRole reports whether nodes of role r are cells of a table, headers

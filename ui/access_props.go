@@ -269,9 +269,9 @@ func (el Element) Multiline(on bool) Element {
 // toolbar, tab list or menu of your own going up and down, which screen
 // readers then read as vertical, Horizontal for one going across. It only
 // tells it: the view lays the element out and handles its keys itself
-// (FocusGroup). A slider or a separator told neither runs across; other
-// elements have no orientation. Any other value, as Horizontal|Vertical,
-// takes it back.
+// (FocusGroup). A slider told neither runs across, a separator up and
+// down where it is taller than wide; other elements have no orientation.
+// Any other value, as Horizontal|Vertical, takes it back.
 //
 //	ui.Box().Style(track).Draw(drawTrack).Focusable().
 //		Role(ui.RoleSlider).Label("Volume").Range(0, 100, volume).

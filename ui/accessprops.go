@@ -381,9 +381,12 @@ func (el Element) ActiveDescendant(child Element) Element {
 // of size, counting from 1, as ARIA's aria-posinset and aria-setsize: an
 // option or a row of a list that makes only those in view, which screen
 // readers read as "12 of 50". size -1 says the set's size is not known.
-// The options of a list box, the items of a menu and the tabs of a tab
-// list without one are counted among their siblings of the kind, as
-// browsers do.
+// Either at 0, or less (size less than -1), is not given. The options of
+// a list box, the items of a menu and the tabs of a tab list without one
+// are counted among their siblings of the kind, as browsers do. It wins
+// over the place a Tree, a GridView or a base gives its items, which
+// counts those it makes, as for a combobox showing the first 50 of 1,000
+// results.
 func (el Element) PositionInSet(pos, size int) Element {
 	if size < -1 {
 		size = 0
