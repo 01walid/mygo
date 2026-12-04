@@ -322,6 +322,20 @@ func (t *track) goal() *[maxChannels]float64 {
 	return &t.target
 }
 
+// near reports whether the values are within d of where they go, and
+// go there now.
+func (t *track) near(d float64) bool {
+	if t.pending {
+		return false
+	}
+	for i := range t.n {
+		if math.Abs(t.value[i]-t.target[i]) >= d {
+			return false
+		}
+	}
+	return true
+}
+
 // jump sets the values at once, at rest.
 func (t *track) jump(v []float64, now time.Time) {
 	t.n = len(v)

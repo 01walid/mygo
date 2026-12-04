@@ -489,6 +489,11 @@ func (e *engine) hitLayers(p Point) (nodeID, bool) {
 		if l.flags&layerNoInput != 0 {
 			continue
 		}
+		if lift, ok := e.matches.(lifter); ok {
+			if h := lift.hitLifted(e, l.root, p); h != 0 {
+				return h, true
+			}
+		}
 		if h := e.hitIn(l.root, p, 0, 0); h != 0 {
 			return h, true
 		}

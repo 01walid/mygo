@@ -60,6 +60,10 @@ func (e *engine) paint() {
 		e.painter = Painter{e: e, s: cur, prev: prev, scale: s, opacity: 1, reuse: reuse,
 			clip: Rect{0, 0, e.width, e.height}}
 		e.painter.node(e.root, 0, 0, [3]int32{}, [3]int32{}, true)
+		lift, _ := e.matches.(lifter)
+		if lift != nil {
+			lift.paintLifted(&e.painter, e.root)
+		}
 		// The layers above, each from where it starts in the scenes.
 		for _, l := range e.layers {
 			var saved Stats
@@ -71,6 +75,9 @@ func (e *engine) paint() {
 				e.withTheme(l.root, func() { e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true) })
 			} else {
 				e.painter.node(l.root, 0, 0, [3]int32{}, [3]int32{}, true)
+			}
+			if lift != nil {
+				lift.paintLifted(&e.painter, l.root)
 			}
 			if inspectorBuilt && l.flags&layerUncounted != 0 {
 				e.stats = saved
@@ -136,6 +143,9 @@ type Painter struct {
 	// id is the element being painted, whose drawing or material reads
 	// its states (Hovered) and asks to paint again (RepaintNext).
 	id nodeID
+	// lift is the element flying with a Match painted over its layer,
+	// which paints only then (lifter).
+	lift nodeID
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -172,6 +182,11 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	if n.flags&flagHidden != 0 {
 		n.painted = false
 		n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+		return
+	}
+	if n.lifted && p.lift != id {
+		// Flying, it paints over its layer (lifter).
+		n.painted = false
 		return
 	}
 	x, y := ox+n.x, oy+n.y

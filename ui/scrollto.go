@@ -132,6 +132,9 @@ func (e *engine) shownBox(id nodeID) Rect {
 			b := m.Bounds(rectScene(r))
 			r = Rect{b.X, b.Y, b.W, b.H}
 		}
+		if e.n(a).lifted {
+			break // flying, out of the poses around it
+		}
 	}
 	return r
 }
