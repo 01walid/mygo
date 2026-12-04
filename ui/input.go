@@ -841,6 +841,13 @@ func (e *engine) key(k KeyEvent) bool {
 			return true
 		}
 	}
+	// A focused button takes Space and Enter before the window's
+	// shortcuts, as a dialog's default button's Enter; a toggle takes
+	// Space before them and Enter after, as a form's Enter submits.
+	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
+		e.activateKey(k) {
+		return true
+	}
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
 		s := e.shortcuts[i]
 		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
@@ -855,11 +862,7 @@ func (e *engine) key(k KeyEvent) bool {
 		e.moveFocus(k.Mods&Shift != 0)
 		return true
 	case (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0:
-		// A link takes Enter alone, as in a web page: Space scrolls, as
-		// elsewhere.
-		x := e.ext[e.focused]
-		link := k.Key == KeySpace && x != nil && x.role == RoleLink
-		if e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused) {
+		if e.activateKey(k) {
 			return true
 		}
 	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):
@@ -878,6 +881,29 @@ func (e *engine) key(k KeyEvent) bool {
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.
 	return e.scrollKey(k)
+}
+
+// activateKey clicks the element with the focus for Space or Enter, and
+// reports whether it took the key. A link takes Enter alone, as in a web
+// page: Space scrolls, as elsewhere.
+func (e *engine) activateKey(k KeyEvent) bool {
+	x := e.ext[e.focused]
+	link := k.Key == KeySpace && x != nil && x.role == RoleLink
+	return e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused)
+}
+
+// isToggle reports whether id is a control Space toggles, as a check box,
+// which leaves Enter to the window.
+func (e *engine) isToggle(id nodeID) bool {
+	x := e.ext[id]
+	if x == nil {
+		return false
+	}
+	switch x.role {
+	case RoleCheckBox, RoleSwitch, RoleRadio, RoleToggleButton:
+		return true
+	}
+	return false
 }
 
 // typingKey reports whether k is one that types a character, as a
