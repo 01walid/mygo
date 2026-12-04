@@ -224,8 +224,8 @@ type engine struct {
 	// come to rest; reduceMotion says that the desktop asks for less
 	// motion; resized that the frame laid out at a new size of the window,
 	// which does not animate.
-	motion       motionEngine
-	moving       []movingRef
+	motion motionEngine
+	moving []movingRef
 	// spareMoving is the storage of the list tick went through last,
 	// which the next takes up.
 	spareMoving  []movingRef
