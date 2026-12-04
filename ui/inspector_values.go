@@ -155,6 +155,16 @@ func fmtShadow(s style.Shadow) string {
 	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
 }
 
+// fmtTextStroke and fmtTextShadow write a text's stroke and shadow as the
+// calls making them.
+func fmtTextStroke(t TextStroke) string {
+	return stylePkg + "NewTextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
+}
+
+func fmtTextShadow(t TextShadow) string {
+	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
+}
+
 func fmtShadows(s *style.Shadows) string {
 	parts := make([]string, len(*s))
 	for i, sh := range *s {
@@ -905,6 +915,40 @@ func toShadow(x valExpr) (style.Shadow, error) {
 		return sh, errValue
 	}
 	return sh, nil
+}
+
+// textCall reads the numbers and the last color of a call of name with n
+// arguments, as NewTextStroke(2, c).
+func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
+	if !x.call || !strings.EqualFold(x.name, name) || len(x.args) != n {
+		return nil, style.Color{}, errValue
+	}
+	nums := make([]float32, n-1)
+	for i := range nums {
+		v, err := toNum(x.args[i])
+		if err != nil {
+			return nil, style.Color{}, err
+		}
+		nums[i] = v
+	}
+	c, err := toColor(x.args[n-1])
+	return nums, c, err
+}
+
+func toTextStroke(x valExpr) (TextStroke, error) {
+	v, c, err := textCall(x, "NewTextStroke", 2)
+	if err != nil {
+		return TextStroke{}, err
+	}
+	return NewTextStroke(v[0], c), nil
+}
+
+func toTextShadow(x valExpr) (TextShadow, error) {
+	v, c, err := textCall(x, "NewTextShadow", 4)
+	if err != nil {
+		return TextShadow{}, err
+	}
+	return NewTextShadow(v[0], v[1], v[2], c), nil
 }
 
 func toPose(x valExpr) (style.Pose, error) {

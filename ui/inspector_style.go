@@ -102,6 +102,16 @@ func boolField(name string, text bool, f func(*Style) *bool) styleField {
 		unset: func(s *Style) { *f(s) = false }}
 }
 
+func stringField(name string, text bool, f func(*Style) *string) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmt.Sprintf("%q", v), v != "" },
+		set: func(s *Style, xs []valExpr, raw string) error {
+			*f(s) = toString(xs, raw)
+			return nil
+		},
+		unset: func(s *Style) { *f(s) = "" }}
+}
+
 func enumField[T ~uint8](name string, text bool, names []string, f func(*Style) *T) styleField {
 	return styleField{name: name, text: text,
 		get: func(s *Style) (string, bool) { v := *f(s); return fmtEnum(uint8(v), names), v != 0 },
@@ -229,6 +239,7 @@ var styleFields = []styleField{
 		},
 		unset: func(s *Style) { s.Pose = style.Pose{} }},
 	boolField("BackfaceHidden", false, func(s *Style) *bool { return &s.BackfaceHidden }),
+	boolField("Collapse", false, func(s *Style) *bool { return &s.Collapse }),
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -239,6 +250,7 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *Style) { s.Cursor = 0 }},
+	floatField("Blur", false, func(s *Style) *float32 { return &s.Blur }),
 	{name: "Font", text: true,
 		get: func(s *Style) (string, bool) { return fmt.Sprintf("%q", s.Font), s.Font != "" },
 		set: func(s *Style, xs []valExpr, raw string) error {
@@ -277,6 +289,43 @@ var styleFields = []styleField{
 	boolField("NoWrap", false, func(s *Style) *bool { return &s.NoWrap }),
 	boolField("Underline", true, func(s *Style) *bool { return &s.Underline }),
 	boolField("Strikethrough", true, func(s *Style) *bool { return &s.Strikethrough }),
+	floatField("FixedLineHeight", true, func(s *Style) *float32 { return &s.FixedLineHeight }),
+	boolField("WavyUnderline", true, func(s *Style) *bool { return &s.WavyUnderline }),
+	boolField("DottedUnderline", true, func(s *Style) *bool { return &s.DottedUnderline }),
+	colorField("DecorationColor", true, func(s *Style) *style.Color { return &s.DecorationColor }),
+	floatField("DecorationThickness", true, func(s *Style) *float32 { return &s.DecorationThickness }),
+	floatField("UnderlineOffset", true, func(s *Style) *float32 { return &s.UnderlineOffset }),
+	floatField("BaselineShift", false, func(s *Style) *float32 { return &s.BaselineShift }),
+	colorField("TextBackground", true, func(s *Style) *style.Color { return &s.TextBackground }),
+	{name: "TextStroke", text: true,
+		get: func(s *Style) (string, bool) { return fmtTextStroke(s.TextStroke), s.TextStroke != TextStroke{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.TextStroke, err = toTextStroke(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.TextStroke = TextStroke{} }},
+	{name: "TextShadow", text: true,
+		get: func(s *Style) (string, bool) { return fmtTextShadow(s.TextShadow), s.TextShadow != TextShadow{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.TextShadow, err = toTextShadow(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.TextShadow = TextShadow{} }},
+	stringField("FontFeatures", true, func(s *Style) *string { return &s.FontFeatures }),
+	floatField("TabSize", true, func(s *Style) *float32 { return &s.TabSize }),
+	boolField("Balance", false, func(s *Style) *bool { return &s.Balance }),
+	boolField("Pretty", false, func(s *Style) *bool { return &s.Pretty }),
+	stringField("Ellipsis", false, func(s *Style) *string { return &s.Ellipsis }),
+	colorField("SelectionColor", true, func(s *Style) *style.Color { return &s.SelectionColor }),
+	colorField("CaretColor", true, func(s *Style) *style.Color { return &s.CaretColor }),
+	colorField("PlaceholderColor", true, func(s *Style) *style.Color { return &s.PlaceholderColor }),
+	floatField("CaretWidth", true, func(s *Style) *float32 { return &s.CaretWidth }),
 	{name: "Transition",
 		get: func(s *Style) (string, bool) { return fmtTransition(s.Transition), s.Transition != nil },
 		set: func(s *Style, xs []valExpr, _ string) error {
