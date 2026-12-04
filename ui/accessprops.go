@@ -375,10 +375,10 @@ func (el Element) ActiveDescendant(child Element) Element {
 // list without one are counted among their siblings of the kind, as
 // browsers do.
 func (el Element) PositionInSet(pos, size int) Element {
-	if id := el.node(); id != 0 {
-		x := el.c.e.x(id)
-		x.posInSet, x.setSize = pos, size
-		el.c.e.mark(id, dirtyAccess)
+	if size < -1 {
+		size = 0
 	}
-	return el
+	return el.prop(func(a *accessProps) {
+		a.place, a.has = [2]int{max(pos, 0), size}, a.has|propPlace
+	})
 }

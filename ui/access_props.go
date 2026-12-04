@@ -76,6 +76,9 @@ type accessProps struct {
 	popup               Popup
 	keys                string
 	grid                [4]int
+	// place is the element's place in its set and the set's size
+	// (PositionInSet), 0 for either not given.
+	place [2]int
 }
 
 // What an accessProps gives.
@@ -92,6 +95,7 @@ const (
 	propColumnCount
 	propRowIndex
 	propColumnIndex
+	propPlace
 )
 
 func (a *accessProps) describe(n *platform.AccessNode) {
@@ -131,6 +135,15 @@ func (a *accessProps) describe(n *platform.AccessNode) {
 	}
 	if a.has&propColumnIndex != 0 {
 		n.ColIndex = a.grid[3]
+	}
+	if a.has&propPlace != 0 {
+		// Each wins over the place a widget gives its items, where given.
+		if a.place[0] != 0 {
+			n.PosInSet = a.place[0]
+		}
+		if a.place[1] != 0 {
+			n.SetSize = a.place[1]
+		}
 	}
 }
 
