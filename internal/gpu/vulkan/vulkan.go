@@ -232,6 +232,9 @@ func newRenderer(software bool) (*Renderer, error) {
 	r.formats[1].format = formatR16G16B16A16Float
 	r.cur = &r.formats[0]
 	r.b.Classes, r.b.Opaque = true, true
+	// The GPU's quads reach a pixel out of their shapes, glyphs half a
+	// pixel more, as they draw at whole pixels.
+	r.diff.Reach = 2
 	for i := range r.slots {
 		s := &r.slots[i]
 		pci := commandPoolCreateInfo{sType: stCommandPoolCreateInfo, flags: commandPoolTransient, family: d.family}

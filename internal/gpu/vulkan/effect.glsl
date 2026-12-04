@@ -53,8 +53,9 @@ void main() {
 	Inst i = insts[vInst];
 	gDx = dFdx(vP);
 	gDy = dFdy(vP);
+	gP = i.transform0.w < 0.5 ? gl_FragCoord.xy : vP;
 	Frame fr = frameOf(i);
-	vec2 p = vP;
+	vec2 p = gP;
 	// The shape's corners are continuous where its radii are negative,
 	// which the effect takes as circular.
 	Effect e = Effect(i.rect, abs(i.radii), i.inner, i.color, i.color2, i.border, i.grad, i.uv, i.params.z, i.transform0,

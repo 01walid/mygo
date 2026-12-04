@@ -130,8 +130,11 @@ layout(set = 2, binding = 2) uniform sampler2D uClipMask;
 
 // gDx and gDy are the derivatives of vP, which main takes where every
 // fragment of the quad takes them: inside the branches of an instance's
-// kind, derivatives are undefined.
-vec2 gDx, gDy;
+// kind, derivatives are undefined. gP is the fragment's point of its
+// instance: where nothing transforms it, the pixel's center exactly, as
+// interpolating drifts by a little, which shows where coverage should be
+// whole.
+vec2 gDx, gDy, gP;
 
 float sdRoundRect(vec2 p, vec4 rect, vec4 radii) {
 	vec2 h = rect.zw * 0.5;
@@ -304,9 +307,9 @@ struct Frame {
 Frame frameOf(Inst i) {
 	Frame f;
 	if (!kTransformed || i.transform0.w < 0.5) {
-		// Not transformed: the frame point is the interpolated one, and
+		// Not transformed: the frame point is the pixel's center, and
 		// nothing reads the map back.
-		f.s = vWorld.xy / vWorld.z;
+		f.s = gl_FragCoord.xy;
 		f.c0 = f.c1 = f.c2 = vec3(0.0);
 		f.persp = false;
 		return f;
@@ -374,7 +377,7 @@ float clipCoverage(Inst i) {
 	if (i.transform1.w < 0.5)
 		return rectCoverage(world, i.clip, i.clipRadii);
 	if (i.transform1.w > 1.5)
-		return localCoverage(vP, i.clip, vec4(0.0), i.transform0.w, fr) *
+		return localCoverage(gP, i.clip, vec4(0.0), i.transform0.w, fr) *
 			   textureLod(uClipMask, (world - i.clipRadii.xy) / i.clipRadii.zw, 0.0).a;
 	return textureLod(uClipMask, (world - i.clip.xy) / i.clip.zw, 0.0).a;
 }
@@ -687,8 +690,9 @@ void main() {
 	Inst i = insts[vInst];
 	gDx = dFdx(vP);
 	gDy = dFdy(vP);
+	gP = i.transform0.w < 0.5 ? gl_FragCoord.xy : vP;
 	vec2 dtex = fwidth(vTex);
-	vec2 p = vP;
+	vec2 p = gP;
 	float kind = i.params.x;
 	// A plain fill (solid, not transformed, no border) is the first case of
 	// the chain below, without what the other kinds need before it.
