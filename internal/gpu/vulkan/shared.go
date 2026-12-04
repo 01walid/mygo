@@ -506,16 +506,16 @@ func (d *device) setup() error {
 	if err := check("vkCreatePipelineLayout", call(d.vk.createPipelineLayout, d.dev, uintptr(unsafe.Pointer(&plci)), 0, uintptr(unsafe.Pointer(&d.passLayout)))); err != nil {
 		return err
 	}
-	fs := fragmentSPIRV
+	fs := words(fragmentSPIRV)
 	if d.dual {
-		fs = fragmentDualSPIRV
+		fs = patch(fs, words(fragmentDualDelta))
 	}
 	for _, m := range []struct {
 		dst  *uintptr
-		code []byte
-	}{{&d.vs, vertexSPIRV}, {&d.fs, fs}, {&d.passVS, passVertexSPIRV}, {&d.down, downSPIRV}, {&d.blur, blurSPIRV}} {
+		code []uint32
+	}{{&d.vs, words(vertexSPIRV)}, {&d.fs, fs}, {&d.passVS, words(passVertexSPIRV)}, {&d.down, words(downSPIRV)}, {&d.blur, words(blurSPIRV)}} {
 		var err error
-		if *m.dst, err = d.shaderModule(words(m.code)); err != nil {
+		if *m.dst, err = d.shaderModule(m.code); err != nil {
 			return err
 		}
 	}
