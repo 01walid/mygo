@@ -254,17 +254,36 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 		// nothing of the page, which stays where the element is.
 		return
 	}
-	// Where the window's background was painted under it, the hole's
-	// partial erase blends the page with it; where none was, as in a
-	// transparent window, the page itself fades.
+	// Where a background was painted under it, opaque or through, the
+	// hole's partial erase blends the page with it; where none was, as in
+	// a transparent window, the page itself fades.
 	fade := p.opacity
-	if e.theme.Resolve(e.style(e.root).Background).A == 255 {
+	if fade < 1 && w.paintedUnder(we.id) {
 		fade = 1
 	}
 	if fade != we.opacity {
 		we.opacity = fade
 		w.dirty = true
 	}
+}
+
+// paintedUnder reports whether the window, or an element around id,
+// painted a background, opaque or through, under all of id's content box.
+func (w *webViews) paintedUnder(id nodeID) bool {
+	e := w.e
+	if e.theme.Resolve(e.style(e.root).Background).A > 0 {
+		return true
+	}
+	r := e.contentBox(id)
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if e.n(a).kind == kindGroup || e.theme.Resolve(e.style(a).Background).A == 0 {
+			continue
+		}
+		if b := e.absRect(a); r.X >= b.X && r.Y >= b.Y && r.X+r.W <= b.X+b.W && r.Y+r.H <= b.Y+b.H {
+			return true
+		}
+	}
+	return false
 }
 
 // holeRadii returns the radii of the corners of the hole in id's content
