@@ -679,10 +679,13 @@ func menuStyle() Style {
 	}
 }
 
+// menuRowStyle is the look of a menu's item. A disabled one is in
+// TextMuted, the look of an item that cannot run, and not faded again
+// as a disabled element, which would leave it near 2:1 on the panel.
 func menuRowStyle() Style {
 	return Style{
 		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), MinHeight: 24, Radius: 5,
-		Disabled: &Style{Opacity: style.Frac(0.45)},
+		Disabled: &Style{TextColor: style.Palette.TextMuted},
 	}
 }
 
@@ -690,11 +693,10 @@ func menuHiStyle() Style {
 	return Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}
 }
 
-// mutedStyle is the look of secondary text, and menuMuted of a menu
-// item's shortcut and marks, in the color of its label, highlighted or
-// not.
+// mutedStyle is the look of secondary text, as a menu item's subtitle,
+// trailing text and shortcut, which take the highlight's text color on
+// it.
 func mutedStyle() Style { return Style{TextColor: style.Palette.TextMuted} }
-func menuMuted() Style  { return Style{Opacity: style.Frac(0.6)} }
 
 // typePause is how long after a letter typed in a menu the next one adds
 // to it, rather than starting anew.
@@ -866,7 +868,7 @@ func (dm *drawnMenu) rowsIn() {
 			expands(row, func() bool { return dm.subAt.Get() == i })
 		}
 		var own Style
-		if it.danger {
+		if it.danger && !it.disabled {
 			own.TextColor = style.Palette.Danger
 		}
 		row.Style(func() Style {
@@ -875,6 +877,12 @@ func (dm *drawnMenu) rowsIn() {
 			}
 			return own
 		})
+		muted := func() Style {
+			if sel.Is(i) {
+				return Style{TextColor: style.Palette.AccentText}
+			}
+			return mutedStyle()
+		}
 		row.OnHover(func(in bool) {
 			if in {
 				dm.pointerAt(i)
@@ -906,17 +914,18 @@ func (dm *drawnMenu) rowsIn() {
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {
-					Text(it.subtitle).Style(menuMuted().With(Style{FontSize: dm.c.Theme().FontSize - 2}))
+					size := dm.c.Theme().FontSize - 1
+					Text(it.subtitle).Style(func() Style { return muted().With(Style{FontSize: size}) })
 				}
 			})
 			if it.trailing != "" {
-				Text(it.trailing).Style(menuMuted())
+				Text(it.trailing).Style(muted)
 			}
 			if s := shortcutText(it.mods, it.key); s != "" {
-				Text(s).Style(menuMuted())
+				Text(s).Style(muted)
 			}
 			if it.sub != nil {
-				Text("›").Style(menuMuted())
+				Text("›").Style(muted)
 			}
 		})
 	}
@@ -931,7 +940,13 @@ func (dm *drawnMenu) icon(it *MenuItem, sel *Selector[int], i int) {
 	}
 	e := dm.c.e
 	id := box.id
-	if it.iconColor.IsSet() {
+	switch {
+	case it.disabled && !it.icon.Template:
+		// A template takes the muted text color of a disabled item, and
+		// an image in its own colors fades.
+		box.Style(Style{Opacity: style.Frac(0.4)})
+	case it.disabled:
+	case it.iconColor.IsSet():
 		box.Style(func() Style {
 			if sel.Is(i) {
 				return Style{}
