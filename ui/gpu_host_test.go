@@ -326,6 +326,66 @@ func (g *renewGPU) Attach(n platform.SurfaceNative) error {
 	return nil
 }
 
+// A renderer that outlives the surface's native objects is kept as they
+// go (SurfaceRenew), rather than released, and attached to the new ones by
+// the next frame, which draws whole with it and is told to the surface as
+// its first frame on them: Android's EGL context and its programs stay
+// while the app is in the background, and the first frame on its return
+// takes milliseconds rather than the second compiling them again took
+// (#2055). One that cannot attach is released and another made; one kept
+// goes with the system's low memory and with the window.
+func TestRendererKeptAcrossSurfaceRenew(t *testing.T) {
+	var made []*renewGPU
+	h, _, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		g := &renewGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	s := &renewSurface{native: platform.SurfaceNative{Window: 1}}
+	h.conn.Surface = s
+	frame()
+	if len(made) != 1 || made[0].frames != 1 || s.firstFrames != 1 {
+		t.Fatalf("first frame: %d renderers, %d first frames", len(made), s.firstFrames)
+	}
+	g := made[0]
+	s.native = platform.SurfaceNative{}
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	if g.detached != 1 || g.released != 0 || h.gpu != nil || h.parked != g {
+		t.Fatalf("surface gone: detached %d, released %d times, renderer %v, kept %v", g.detached, g.released, h.gpu, h.parked)
+	}
+	s.native = platform.SurfaceNative{Window: 2}
+	frame()
+	if len(made) != 1 || h.gpu != g || h.parked != nil || !slices.Equal(g.attached, []platform.SurfaceNative{s.native}) {
+		t.Fatalf("surface back: %d renderers, attached to %v", len(made), g.attached)
+	}
+	if g.invalidated != 1 || g.frames != 2 || s.firstFrames != 2 || s.pixels != 0 {
+		t.Fatalf("surface back: invalidated %d times, %d frames on the GPU, %d first frames, %d in memory", g.invalidated, g.frames, s.firstFrames, s.pixels)
+	}
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	g.failAttach = true
+	s.native = platform.SurfaceNative{Window: 3}
+	frame()
+	if g.released != 1 || len(made) != 2 || h.gpu != made[1] || made[1].frames != 1 {
+		t.Fatalf("attach failed: released %d times, %d renderers", g.released, len(made))
+	}
+	g = made[1]
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceLowMemory})
+	if g.released != 1 || h.parked != nil {
+		t.Fatalf("low memory: released %d times, kept %v", g.released, h.parked)
+	}
+	frame()
+	if len(made) != 3 || made[2].frames != 1 {
+		t.Fatalf("after low memory: %d renderers", len(made))
+	}
+	g = made[2]
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	h.detach()
+	if g.released != 1 || h.parked != nil {
+		t.Errorf("closed: released %d times, kept %v", g.released, h.parked)
+	}
+}
+
 // composedSurface is a test surface whose frames show through
 // DirectComposition.
 type composedSurface struct{ testSurface }

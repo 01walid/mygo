@@ -250,6 +250,12 @@ type windowHost struct {
 	// degraded that one drawing in software took its place since, which
 	// tries for the GPU again from time to time.
 	onGPU, degraded bool
+	// parked is the GPU renderer kept while the surface has no native
+	// objects to draw into, since SurfaceRenew (renewableRenderer): the
+	// next makeGPU attaches it to the new ones; renewed tells the next
+	// frame to tell the surface it is the first on them.
+	parked  renewableRenderer
+	renewed bool
 	// gpuWaiting tells that frames draw in memory while what the GPU
 	// renderer needs is made off the main thread (prepareGPU), and
 	// gpuAsked that a frame asked for it, which one does once.
@@ -401,11 +407,21 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 			// What the next frames shape again: phones tell.
 			e.touch.lowMemory()
 		}
-		if h.gpu != nil {
+		if r, ok := h.gpu.(renewableRenderer); ok && ev.Kind == platform.SurfaceRenew {
+			// Kept, for the surface's new native objects (#2055).
+			r.Detach()
+			h.releaseParked()
+			h.parked = r
+		} else if h.gpu != nil {
 			h.gpu.Release()
-			h.gpu = nil
 		}
-		h.gpuTried = false
+		if ev.Kind == platform.SurfaceLowMemory {
+			h.releaseParked()
+		} else {
+			h.renewed = true
+		}
+		h.gpu = nil
+		h.gpuTried, h.retryAt = false, time.Time{}
 		e.markAll(dirtyPaint)
 		e.prev.Reset(0, 0, scene.Color{})
 		h.requestFrame()
@@ -497,14 +513,17 @@ func (h *windowHost) present(s *scene.Scene) {
 
 // ready tells the surface and the window that the first frame reached it.
 func (h *windowHost) ready() {
-	if h.shown {
+	if h.shown && !h.renewed {
 		return
 	}
-	h.shown = true
+	first := !h.shown
+	h.shown, h.renewed = true, false
 	if f, ok := h.conn.Surface.(platform.FirstFrameSurface); ok {
+		// Android's host holds the window's first draw back for it, on
+		// the surface's new native objects too.
 		f.FirstFrame()
 	}
-	if h.conn.Ready != nil && h.conn.Post != nil {
+	if first && h.conn.Ready != nil && h.conn.Post != nil {
 		h.conn.Post(h.conn.Ready)
 	}
 }
@@ -635,7 +654,11 @@ func (h *windowHost) makeGPU() {
 	if os.Getenv("MYGO_GPU") == "0" || n == (platform.SurfaceNative{}) {
 		return
 	}
-	r, err := newGPU(n)
+	var err error
+	r := h.attachParked(n)
+	if r == nil {
+		r, err = newGPU(n)
+	}
 	if err != nil {
 		log.Printf("mygo: drawing without the GPU: %v", err)
 		if retry {
@@ -666,6 +689,35 @@ func (h *windowHost) makeGPU() {
 	h.tellOccluded()
 	if p, ok := r.(interface{ SetPost(func(func())) }); ok && h.conn.Post != nil {
 		p.SetPost(h.conn.Post)
+	}
+}
+
+// attachParked returns the renderer kept since SurfaceRenew, drawing
+// into the surface's new native objects n, and nil when there is none or
+// it cannot: then it is released, and a new one made.
+func (h *windowHost) attachParked(n platform.SurfaceNative) gpuRenderer {
+	r := h.parked
+	if r == nil {
+		return nil
+	}
+	h.parked = nil
+	if err := r.Attach(n); err != nil {
+		log.Printf("mygo: making the GPU renderer again: %v", err)
+		r.Release()
+		return nil
+	}
+	if i, ok := r.(invalidator); ok {
+		// What it drew went with the old native objects.
+		i.Invalidate()
+	}
+	return r
+}
+
+// releaseParked releases the renderer kept since SurfaceRenew.
+func (h *windowHost) releaseParked() {
+	if h.parked != nil {
+		h.parked.Release()
+		h.parked = nil
 	}
 }
 
@@ -715,6 +767,7 @@ func (h *windowHost) detach() {
 		h.gpu.Release()
 		h.gpu = nil
 	}
+	h.releaseParked()
 	h.last = nil
 }
 
