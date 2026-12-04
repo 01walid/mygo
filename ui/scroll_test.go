@@ -364,7 +364,10 @@ func TestScrollIntoViewSmoothSideways(t *testing.T) {
 	}
 }
 
-// A container that snaps rests at the place nearest where it glides.
+// A container that snaps glides to the place of the box, in place of
+// the alignment asked ("Snapping what comes into view" in
+// docs/rfc/porting.md: before 1.0 it glided to the alignment, then to the
+// place nearest it).
 func TestScrollIntoViewSmoothSnaps(t *testing.T) {
 	s := NewScrollState()
 	var el Element
@@ -378,12 +381,15 @@ func TestScrollIntoViewSmoothSnaps(t *testing.T) {
 			}
 		})
 	}, 200, 200)
-	// Centered at 415, 5 DIPs from box 14's place.
 	a := Smooth
 	el.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center, Animation: &a})
+	tt.Frame()
+	if !tt.Animating() {
+		t.Error("it jumped")
+	}
 	tt.Advance(3 * time.Second)
-	if math.Abs(float64(s.Y()-420)) > 0.01 && math.Abs(float64(s.Y()-450)) > 0.01 {
-		t.Errorf("at %v, want a place: 420 or 450", s.Y())
+	if math.Abs(float64(s.Y()-450)) > 0.01 {
+		t.Errorf("at %v, want box 15's place, 450", s.Y())
 	}
 }
 
