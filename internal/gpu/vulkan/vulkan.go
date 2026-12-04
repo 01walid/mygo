@@ -178,10 +178,14 @@ type Renderer struct {
 	// diff finds what changed since the last frame drawn, and ages what
 	// changed since each target was drawn; redrew is how much of the last
 	// frame was drawn, for FrameInfo.
-	diff      scene.Differ
-	ages      gpu.Ages
-	redrew    redrawn
-	part      gpu.Part
+	diff   scene.Differ
+	ages   gpu.Ages
+	redrew redrawn
+	part   gpu.Part
+	// damage is what the last frame changed of the one before, unless
+	// not known: what a window's output shows anew.
+	damage    []image.Rectangle
+	known     bool
 	pipelines gpu.Pipelines
 
 	// out is where a window's frames go: DMA-BUFs or memory (dmabuf.go).
@@ -190,9 +194,9 @@ type Renderer struct {
 	// post runs a function on the main thread (SetPost); the idle timer
 	// trims what frames use once none came for trimAfter, or
 	// occludedTrimAfter while nothing of the window shows.
-	idle       idleState
-	released   bool
-	scratch    scratch
+	idle     idleState
+	released bool
+	scratch  scratch
 	drawState
 }
 
@@ -1161,11 +1165,18 @@ func (r *Renderer) drawFrame(s *scene.Scene, damage []image.Rectangle, known boo
 	built, err := r.prepare(s)
 	if err == nil {
 		damage = r.pipelineDamage(damage, known)
+		r.damage, r.known = damage, known
 		r.ages.Add(damage, !known)
+		if target.shared && target.layout != layoutUndefined {
+			r.share(target, false)
+		}
 		err = r.drawBuilt(built, target, &r.drawState, r.partOf(s, target))
 	}
 	if err == nil && after != nil {
 		err = after()
+	}
+	if err == nil && target.shared {
+		r.share(target, true)
 	}
 	if eerr := r.end(); err == nil {
 		err = eerr

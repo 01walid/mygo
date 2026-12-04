@@ -60,15 +60,18 @@ type device struct {
 	// format modifiers.
 	dmabuf    bool
 	semaphore bool // VK_KHR_external_semaphore_fd, which nothing uses yet
+	// foreign tells that images go to the toolkit through
+	// VK_QUEUE_FAMILY_FOREIGN_EXT, rather than VK_QUEUE_FAMILY_EXTERNAL.
+	foreign bool
 	// demote tells that shaders may demote invocations to helpers
 	// (SPV_EXT_demote_to_helper_invocation), which those of package
 	// ui/shader discard with where they can (Demote).
-	demote bool
-	mem       physicalDeviceMemoryProperties
-	align     uint64 // of the offsets into buffers the shaders read
-	atom      uint64 // nonCoherentAtomSize
-	maxImage  int
-	uuid      [16]byte
+	demote   bool
+	mem      physicalDeviceMemoryProperties
+	align    uint64 // of the offsets into buffers the shaders read
+	atom     uint64 // nonCoherentAtomSize
+	maxImage int
+	uuid     [16]byte
 
 	sampler                     uintptr
 	setLayouts                  [3]uintptr
@@ -410,6 +413,10 @@ func (d *device) create(c *candidate) error {
 	if len(c.dmabufExts) > 0 && c.exts["VK_KHR_external_semaphore_fd"] {
 		exts = append(exts, "VK_KHR_external_semaphore_fd")
 		d.semaphore = true
+	}
+	if len(c.dmabufExts) > 0 && c.exts["VK_EXT_queue_family_foreign"] {
+		exts = append(exts, "VK_EXT_queue_family_foreign")
+		d.foreign = true
 	}
 	names := make([]unsafe.Pointer, len(exts))
 	for i, e := range exts {

@@ -459,6 +459,8 @@ const (
 
 	externalMemoryDmaBuf = 0x200
 	externalMemoryOpaque = 1
+	// externalMemoryExportable is VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT.
+	externalMemoryExportable = 2
 
 	sharingExclusive   = 0
 	queueFamilyIgnored = ^uint32(0)

@@ -31,12 +31,12 @@ type allocation struct {
 // memBlock is a block of device memory of one memory type, and its spans
 // free, by offset.
 type memBlock struct {
-	mem   uintptr
-	size  uint64
-	kind  int
-	free  []span
-	used  uint64
-	ptr   unsafe.Pointer // mapped, for host-visible memory
+	mem  uintptr
+	size uint64
+	kind int
+	free []span
+	used uint64
+	ptr  unsafe.Pointer // mapped, for host-visible memory
 }
 
 type span struct{ offset, size uint64 }
@@ -186,6 +186,10 @@ type vkImage struct {
 	w, h      int
 	format    uint32
 	layout    uint32
+	// shared tells that the image is a window's DMA-BUF, which the
+	// toolkit and the compositor read between frames: the queue family
+	// of other APIs and processes owns it then (Renderer.share).
+	shared bool
 }
 
 // newImage makes an image of w×h pixels of format, in optimal tiling, for
