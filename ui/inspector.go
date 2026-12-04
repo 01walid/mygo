@@ -931,6 +931,22 @@ func (in *inspector) edit(id nodeID, sub, field int, value string, off bool) {
 	in.setEdits(id, list)
 }
 
+// addUnknown notes name: value typed as a field of sub of id's style,
+// which Style has not: the Styles tab shows it, marked.
+func (in *inspector) addUnknown(id nodeID, sub int, name, value string) {
+	var list []inspEdit
+	if ed := in.edits[id]; ed != nil {
+		list = slices.Clone(ed.list)
+	}
+	x := inspEdit{sub: sub, field: -1, name: name, value: value}
+	if i := slices.IndexFunc(list, func(y inspEdit) bool { return y.sub == sub && y.field < 0 && y.name == name }); i >= 0 {
+		list[i] = x
+	} else {
+		list = append(list, x)
+	}
+	in.setEdits(id, list)
+}
+
 // unchanged reports whether x leaves a field of the style orig as it is:
 // turns off one it does not set, or sets one to the value it has.
 func (in *inspector) unchanged(orig uint32, x inspEdit) bool {

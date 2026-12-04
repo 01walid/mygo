@@ -402,6 +402,8 @@ type inspEdit struct {
 	field int
 	value string
 	off   bool
+	// name is the name typed of a field Style has not (field -1).
+	name string
 }
 
 // applyEdits returns s with edits applied, and the edits that do not
@@ -419,6 +421,10 @@ func applyEdits(s Style, edits []inspEdit) (Style, []bool) {
 			// A copy: the style the app shares stays as it is.
 			*p = &c
 			target = &c
+		}
+		if ed.field < 0 {
+			bad[i] = true
+			continue
 		}
 		f := &styleFields[ed.field]
 		if f.set == nil {
@@ -512,7 +518,7 @@ func (in *inspector) changesAsGo() string {
 				continue
 			}
 			for _, x := range ed.list {
-				if x.sub != inspOwn {
+				if x.sub != inspOwn || x.field < 0 {
 					continue
 				}
 				f := &styleFields[x.field]

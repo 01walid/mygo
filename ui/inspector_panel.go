@@ -395,6 +395,11 @@ func (in *inspector) decls(orig, cur *Style, sub int, edits []inspEdit, bad []bo
 		}
 		out = append(out, d)
 	}
+	for _, x := range edits {
+		if x.sub == sub && x.field < 0 {
+			out = append(out, inspDecl{field: -1, name: x.name, value: x.value, edited: true, bad: true})
+		}
+	}
 	return out
 }
 
@@ -527,6 +532,15 @@ func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 				OnClick(func() { in.startEdit(sub, -1, "") })
 		})
 		for _, x := range decls {
+			if x.field < 0 {
+				// A field Style has not.
+				Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12), Align: style.Center}).Children(func() {
+					Text(x.name + ":").Style(Style{NoWrap: true, NoShrink: true, Strikethrough: true, TextColor: style.Palette.Danger})
+					Text(x.value).Style(Style{TextColor: style.Palette.Danger, Strikethrough: true})
+					Text("⚠ not a field of " + stylePkg + "Style").Style(Style{TextColor: style.Palette.Danger})
+				})
+				continue
+			}
 			f := &styleFields[x.field]
 			Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12), Align: style.Center}).Children(func() {
 				if f.set != nil {
@@ -632,14 +646,54 @@ func (in *inspector) commitEdit() {
 		return
 	}
 	if id := in.selected(); id != 0 && ed.field < 0 {
-		// A field added: "Name: value".
-		name, value, _ := strings.Cut(in.editValue.Peek(), ":")
-		if i := fieldIndex(strings.TrimSpace(name)); i >= 0 && strings.TrimSpace(value) != "" {
-			in.edit(id, ed.sub, i, strings.TrimSpace(value), false)
+		// Fields added, as a literal's are written: "Name: value", comma
+		// separated. One Style has not shows, marked.
+		for _, part := range splitFields(in.editValue.Peek()) {
+			name, value, _ := strings.Cut(part, ":")
+			name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+			if name == "" {
+				continue
+			}
+			if i := fieldIndex(name); i >= 0 {
+				if value != "" {
+					in.edit(id, ed.sub, i, value, false)
+				}
+			} else {
+				in.addUnknown(id, ed.sub, name, value)
+			}
 		}
 	}
 	in.editing.Set(inspEditing{})
 	in.refresh()
+}
+
+// splitFields splits what was typed into the fields of a literal: at its
+// commas and semicolons outside brackets and strings.
+func splitFields(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case c == '(' || c == '{' || c == '[':
+			depth++
+		case c == ')' || c == '}' || c == ']':
+			depth--
+		case (c == ',' || c == ';') && depth == 0:
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
 }
 
 // cancelEdit goes back to the value as the typing began.
