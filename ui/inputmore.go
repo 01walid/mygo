@@ -633,6 +633,11 @@ func (el Element) Modal() Element {
 	if l.flags&layerModal != 0 {
 		return el
 	}
+	l.modal, l.modalGen = id, e.n(id).gen
+	if e.modalHidden(l) {
+		// Hidden, it is modal once it shows (syncModal).
+		return el
+	}
 	l.flags |= layerModal
 	e.restack = true
 	e.mark(e.root, dirtyAccess)

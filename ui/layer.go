@@ -48,6 +48,11 @@ type layer struct {
 	// for no frame, and lays out as the view does once its anchor shows.
 	waits bool
 
+	// modal is the element Modal made the layer modal by: while it or
+	// what it is in hides, the layer is not modal (syncModal).
+	modal    nodeID
+	modalGen uint32
+
 	// ret is the element that had the focus as the layer opened, which
 	// gets it back as the layer closes with the focus in it.
 	ret    nodeID
