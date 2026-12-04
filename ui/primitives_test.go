@@ -168,3 +168,24 @@ func TestComposing(t *testing.T) {
 		t.Errorf("submitted %d times", submitted)
 	}
 }
+
+// A panel attached to a link inside a text goes below the link's words.
+func TestAttachToInlineText(t *testing.T) {
+	var link Element
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Read the ")
+			link = Link("guide", "https://example.com")
+			Text(" first.")
+		}).Style(Style{Width: 300})
+		AttachTo(link, Placement{Side: SideBottom, EdgeMargin: -1}, func(p Element) {
+			p.Label("card").Style(Style{Width: 80, Height: 40})
+		})
+	}, 400, 200)
+	tt.Frame()
+	l := link.Bounds()
+	card := box(t, tt, "card")
+	if l.W <= 0 || card.X != l.X || card.Y != l.Y+l.H {
+		t.Errorf("the link at %v, the card at %v", l, card)
+	}
+}

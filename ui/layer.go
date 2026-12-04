@@ -460,7 +460,7 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 	if l.anchor == 0 {
 		return l.at, true
 	}
-	if !e.alive(l.anchor, l.anchorGen) || !e.shown(l.anchor) {
+	if !e.alive(l.anchor, l.anchorGen) || !e.anchorShown(l.anchor) {
 		if !l.gone {
 			l.gone = true
 			if l.dismiss != nil {
@@ -473,6 +473,15 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 	}
 	l.at = e.shownBox(l.anchor)
 	return l.at, true
+}
+
+// anchorShown reports whether an anchor shows: a run of a RichText, as a
+// Link, is a hidden node whose words its paragraph shows.
+func (e *engine) anchorShown(id nodeID) bool {
+	if n := e.n(id); n.kind == kindRun {
+		return e.runShown(id) && e.shown(n.parent)
+	}
+	return e.shown(id)
 }
 
 // inPanel reports whether p is in l's panel.
