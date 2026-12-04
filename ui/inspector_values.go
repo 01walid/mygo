@@ -895,6 +895,12 @@ func toShadow(x valExpr) (style.Shadow, error) {
 		}
 		delete(fs, "Color")
 	}
+	if v, ok := fs["Inset"]; ok {
+		if sh.Inset, err = toBool(v); err != nil {
+			return sh, err
+		}
+		delete(fs, "Inset")
+	}
 	if len(fs) > 0 {
 		return sh, errValue
 	}
