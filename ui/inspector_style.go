@@ -499,7 +499,7 @@ func (in *inspector) changesAsGo() string {
 			continue
 		}
 		orig := *e.styles.get(ed.orig)
-		now, _ := applyEdits(orig, ed.list)
+		now, bad := applyEdits(orig, ed.list)
 		base := e.styles.get(e.n(id).base)
 		var set Style
 		var removed []string
@@ -541,12 +541,31 @@ func (in *inspector) changesAsGo() string {
 		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString("// " + in.describeNode(id) + "\n")
+		b.WriteString("// " + in.describeNode(id))
+		if src := in.sourceOf(id); src != "" {
+			// Where the app made it, to find the code to change.
+			b.WriteString(" (" + shortSource(src) + ")")
+		}
+		b.WriteByte('\n')
 		if set != (Style{}) {
 			b.WriteString(".Style(" + styleLiteral(&set) + ")\n")
 		}
 		for _, r := range removed {
 			b.WriteString("// Remove " + r + "\n")
+		}
+		// What was typed that does not read, which the code leaves out.
+		for i, x := range ed.list {
+			if !bad[i] {
+				continue
+			}
+			name := x.name
+			if x.field >= 0 {
+				name = styleFields[x.field].name
+			}
+			if x.sub != inspOwn {
+				name = subStyleNames[x.sub] + "." + name
+			}
+			b.WriteString("// Not understood: " + name + ": " + x.value + "\n")
 		}
 	}
 	return b.String()
