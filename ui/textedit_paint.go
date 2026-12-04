@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/text"
@@ -33,24 +34,88 @@ func (ed *textEdit) layVisible(h float32) {
 	ed.scrollY = ed.paraTop(ed.top) + ed.topOff
 }
 
-// scrollBy scrolls a text area's text.
+// scrollBy scrolls a text area's text, a NoWrap one's sideways too, as
+// Shift turns a mouse's wheel.
 func (ed *textEdit) scrollBy(dx, dy float32) bool {
 	if !ed.multi {
 		return false
 	}
-	y := max(0, min(ed.scrollY+dy, ed.height()-ed.viewH))
-	if y == ed.scrollY {
-		return false
+	moved := false
+	if ed.noWrap {
+		if ed.e.mods&Shift != 0 && dx == 0 {
+			dx, dy = dy, 0
+		}
+		lo, hi := ed.extentX(ed.viewW)
+		if x := max(lo, min(ed.scrollX+dx, hi-ed.viewW)); x != ed.scrollX {
+			ed.scrollX, moved = x, true
+		}
 	}
-	ed.setScroll(y)
-	ed.e.mark(ed.id, dirtyPaint)
-	return true
+	if y := max(0, min(ed.scrollY+dy, ed.height()-ed.viewH)); y != ed.scrollY {
+		ed.setScroll(y)
+		moved = true
+	}
+	if moved {
+		ed.e.mark(ed.id, dirtyPaint)
+	}
+	return moved
+}
+
+// extentX returns how far a NoWrap text area's lines reach left and
+// right, as far as they are laid out, the caret's room after them
+// included, in a view w wide: the view scrolls from lo to hi-w.
+func (ed *textEdit) extentX(w float32) (lo, hi float32) {
+	hi = w
+	ts := ed.e.textStyleOf(ed.id)
+	cw := ts.caretWidth()
+	for k := range ed.paras {
+		pa := &ed.paras[k]
+		lo, hi = min(lo, pa.x0), max(hi, pa.x1+cw)
+	}
+	return lo, hi
+}
+
+// dragStep scrolls a text area a step toward where a press drags past
+// its edges, and the selection with it, a step a frame until it stops
+// there or comes back in.
+func (ed *textEdit) dragStep() {
+	e := ed.e
+	if ed.drag != nil || !ed.multi || e.pressed != ed.id {
+		return
+	}
+	l, t, _, _ := e.style(ed.id).edges()
+	x, y := ed.dragAt.X-l, ed.dragAt.Y-t
+	past := func(at, size float32) float32 {
+		switch {
+		case at < 0:
+			return -max(min(-at, 2*dragScrollEdge)/2, 1)
+		case at > size:
+			return max(min(at-size, 2*dragScrollEdge)/2, 1)
+		}
+		return 0
+	}
+	var dx, dy float32
+	if ed.noWrap {
+		dx = past(x, ed.viewW)
+	}
+	dy = past(y, ed.viewH)
+	if (dx == 0 && dy == 0) || !ed.scrollBy(dx, dy) {
+		return
+	}
+	ed.drag = e.schedule(16*time.Millisecond, func() {
+		ed.drag = nil
+		if e.n(ed.id).flags&flagRemoved == 0 {
+			ed.dragStep()
+		}
+	})
+	// The selection follows to the text that came in.
+	ed.pointer(PointerEvent{Kind: PointerMove, X: ed.dragAt.X, Y: ed.dragAt.Y})
 }
 
 // place scrolls the text so that the caret shows, and lays out the
 // paragraphs in view, in a view w×h, with a caret cw wide.
 func (ed *textEdit) place(w, h, cw float32) {
 	cx, cy, ch := ed.caretXY(ed.caret)
+	reveal := ed.reveal
 	if !ed.multi {
 		// The caret stays in view, and the text fills the input as it can.
 		// Text narrower than the input goes where TextAlign puts it, as it
@@ -120,7 +185,22 @@ func (ed *textEdit) place(w, h, cw float32) {
 		ed.setScroll(y)
 		ed.layVisible(h)
 	}
-	_ = cx
+	if !ed.noWrap {
+		ed.scrollX = 0
+		return
+	}
+	// Sideways, a NoWrap area's: the caret comes into view as it moves,
+	// and the view stays within the lines.
+	if reveal {
+		cx, _, _ = ed.caretXY(ed.caret)
+		if cx < ed.scrollX {
+			ed.scrollX = cx
+		} else if cx+cw > ed.scrollX+w {
+			ed.scrollX = cx + cw - w
+		}
+	}
+	lo, hi := ed.extentX(w)
+	ed.scrollX = max(lo, min(ed.scrollX, hi-w))
 }
 
 // draw paints the text, the selection, the composition and the caret.
@@ -208,6 +288,16 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			th := max(h*h/total, 24)
 			ty := r.Y + t + (h-th)*ed.scrollY/(total-h)
 			p.Fill(Rect{r.X + r.W - sw - inset, ty, sw, th}, p.Theme().Scrollbar, sw/2)
+		}
+		if ed.noWrap {
+			if lo, hi := ed.extentX(w); hi-lo > w+0.5 && w > 0 {
+				// Sideways, along the bottom.
+				const sw, inset = 6, 2
+				total := hi - lo
+				tw := max(w*w/total, 24)
+				tx := r.X + l + (w-tw)*(ed.scrollX-lo)/(total-w)
+				p.Fill(Rect{tx, r.Y + r.H - sw - inset, tw, sw}, p.Theme().Scrollbar, sw/2)
+			}
 		}
 	}
 }

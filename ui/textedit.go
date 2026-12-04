@@ -78,7 +78,14 @@ type textEdit struct {
 	scrollX, scrollY float32
 	// padT and padB are the padding over and under the view that the
 	// text shows in, inside the border.
-	padT, padB   float32
+	padT, padB float32
+	// noWrap keeps a text area's paragraphs on a line each, which
+	// scrolls sideways (Style.NoWrap); drag scrolls the text a step a
+	// frame while a press drags past its edges, at dragAt in the
+	// element.
+	noWrap       bool
+	drag         func()
+	dragAt       Point
 	top          int
 	topOff       float32
 	viewW, viewH float32
@@ -135,6 +142,10 @@ type editPara struct {
 	comp string
 	h    float32
 	ok   bool
+	// x0 and x1 are how far its lines reach left and right, as last laid
+	// out, kept as its layout goes: what a NoWrap text area scrolls over
+	// sideways.
+	x0, x1 float32
 }
 
 // maxLaid is how many paragraphs keep their layouts: those further from
@@ -387,7 +398,8 @@ func (ed *textEdit) reindex() {
 func (ed *textEdit) params(s string) text.Params {
 	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true, RTL: ed.rtl}
 	if ed.multi && ed.width < inf {
-		p.Width, p.Align = max(ed.width, 1), ed.align
+		// NoWrap aligns the lines in the width, past which they go.
+		p.Width, p.Align, p.NoWrap = max(ed.width, 1), ed.align, ed.noWrap
 	} else {
 		p.NoWrap = true
 	}
@@ -402,15 +414,16 @@ func (ed *textEdit) setWidth(width float32) {
 	}
 	tst := ed.e.textStyleOf(ed.id)
 	ts, rtl := tst.ts, ed.e.rtlAt(ed.id)
-	align := textAlign(tst.align, rtl)
-	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl {
+	align, noWrap := textAlign(tst.align, rtl), ed.multi && tst.noWrap
+	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl && noWrap == ed.noWrap {
 		return
 	}
-	ed.ts, ed.width, ed.align, ed.rtl = ts, width, align, rtl
+	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap = ts, width, align, rtl, noWrap
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
-		ed.paras[k].ok, ed.paras[k].h = false, 0
+		pa := &ed.paras[k]
+		pa.ok, pa.h, pa.x0, pa.x1 = false, 0, 0, 0
 	}
 	ed.reindex()
 }
@@ -463,6 +476,13 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 		h = ed.lineH
 	}
 	pa.h = h
+	pa.x0, pa.x1 = 0, 0
+	for i, ln := range pa.l.Lines {
+		if i == 0 || ln.X < pa.x0 {
+			pa.x0 = ln.X
+		}
+		pa.x1 = max(pa.x1, ln.X+ln.Width)
+	}
 	ed.hs.set(k, h)
 	return pa.l
 }
