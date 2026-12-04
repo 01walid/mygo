@@ -591,7 +591,25 @@ func (ed *textEdit) indexAt(x, y float32) int {
 	k := ed.paraAt(y)
 	l := ed.layoutOf(k)
 	a, b := ed.edges(k)
-	local := l.IndexAt(x, y-ed.paraTop(k))
+	ly := y - ed.paraTop(k)
+	local := l.IndexAt(x, ly)
+	if ed.composing == "" {
+		// Past the end of a line wrapped at a space, before the space,
+		// on the line, as End goes (lineEdges), not at the start of the
+		// next.
+		for li := range l.Lines {
+			line := &l.Lines[li]
+			if ly < line.Y || ly >= line.Y+line.Height {
+				continue
+			}
+			if local == line.End && line.End > line.Start && line.End < len(l.Runes) {
+				if r := l.Runes[line.End-1]; r == ' ' || r == '\t' {
+					local--
+				}
+			}
+			break
+		}
+	}
 	if ed.composing != "" && k == ed.paraOf(ed.caret) {
 		at := ed.caret - a
 		if n := utf8.RuneCountInString(ed.composing); local > at+n {

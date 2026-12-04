@@ -93,3 +93,35 @@ func TestTextAreaAppTextWhileDragging(t *testing.T) {
 		}
 	}
 }
+
+// TestTextAreaLineEndsAtWrap checks that End pressed again stays at the
+// end of the line it went to, and that a click at the end of a wrapped
+// line puts the caret there, Home going to that line's start.
+func TestTextAreaLineEndsAtWrap(t *testing.T) {
+	s := NewSignal("the quick brown fox jumps over the lazy dog and keeps running")
+	tt := NewTester(func() {
+		TextArea(s).Label("area").Style(Style{Width: 160})
+	}, 200, 400)
+	ed := editOf(t, tt, "area")
+	first := ed.paras[0].l.Lines[0]
+	area := box(t, tt, "area")
+	tt.ClickAt(Point{area.X + 40, area.Y + 10})
+	tt.Key(0, KeyEnd)
+	end := ed.caret
+	x0, y0, _ := ed.caretXY(end)
+	tt.Key(0, KeyEnd)
+	if x, y, _ := ed.caretXY(ed.caret); ed.caret != end || x != x0 || y != y0 {
+		t.Errorf("End again went to %d at %v,%v, want it to stay at %d at %v,%v", ed.caret, x, y, end, x0, y0)
+	}
+	tt.ClickAt(Point{area.X + area.W - 2, area.Y + 10})
+	if ed.caret < first.End-1 || ed.caret > first.End {
+		t.Fatalf("the click at the end of the first line put the caret at %d, want %d", ed.caret, first.End)
+	}
+	if _, y, _ := ed.caretXY(ed.caret); y != y0 {
+		t.Errorf("the caret clicked at the end of the first line is drawn at %v, the line at %v", y, y0)
+	}
+	tt.Key(0, KeyHome)
+	if ed.caret != first.Start {
+		t.Errorf("Home from a click at the end of the first line went to %d, want %d", ed.caret, first.Start)
+	}
+}
