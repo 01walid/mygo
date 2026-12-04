@@ -251,3 +251,26 @@ func TestHiddenDialog(t *testing.T) {
 		t.Error("the dialog shown did not take the focus")
 	}
 }
+
+// An element turning Invisible gives up the focus, as a Hidden one does:
+// Enter presses it no more.
+func TestInvisibleGivesUpTheFocus(t *testing.T) {
+	hide, clicks := NewSignal(false), 0
+	tt := NewTester(func() {
+		ButtonBase().Label("b").Style(func() Style { return Style{Width: 40, Height: 20, Invisible: hide.Get()} }).
+			OnClick(func() { clicks++ })
+	}, 100, 100)
+	tt.Key(0, KeyTab)
+	if !tt.Focused("b") {
+		t.Fatal("Tab did not focus the button")
+	}
+	hide.Set(true)
+	tt.Frame()
+	if tt.e.focused != 0 {
+		t.Error("the focus stayed in an element that turned invisible")
+	}
+	tt.Key(0, KeyEnter)
+	if clicks != 0 {
+		t.Error("Enter pressed an invisible button")
+	}
+}
