@@ -404,6 +404,12 @@ func (t *Tester) clickTarget(s string) (nodeID, error) {
 		if !t.reachable(r) {
 			continue
 		}
+		if _, under := e.hitUnder(r.Center()); under != 0 {
+			if bar, _, _ := e.barAt(under, r.Center()); bar != 0 {
+				// A scroll bar that shows takes the press.
+				continue
+			}
+		}
 		h := e.hit(r.Center())
 		e.hitScroller = 0
 		want, got := e.pressTarget(id), e.pressTarget(h)
@@ -421,7 +427,7 @@ func (t *Tester) clickTarget(s string) (nodeID, error) {
 	if plain != 0 {
 		return plain, nil
 	}
-	return 0, fmt.Errorf("ui: no element labeled %q takes a click at its middle: another covers it, it has no size, or it is outside the window", s)
+	return 0, fmt.Errorf("ui: no element labeled %q takes a click at its middle: another or a scroll bar covers it, it has no size, or it is outside the window", s)
 }
 
 // reachable reports whether the middle of r, a box of the content, is in

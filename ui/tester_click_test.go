@@ -191,6 +191,27 @@ func TestClickVisibleElement(t *testing.T) {
 	}
 }
 
+// A click whose middle is under a scroll bar that shows reaches the bar,
+// not the element: Click reports it, sending nothing.
+func TestClickRejectsVisibleScrollbarOverElement(t *testing.T) {
+	clicks := 0
+	var sc Element
+	tt := NewTester(func() {
+		Column().Style(Style{Align: style.Start}).Children(func() {
+			sc = ScrollView().Style(Style{Width: 100, Height: 80, NoShrink: true}).KeepScrollbars(true).Children(func() {
+				Button("").Label("target").Style(abs(94, 10, 6, 40)).OnClick(func() { clicks++ })
+				Box().Style(Style{Width: 100, Height: 400, NoShrink: true})
+			})
+		})
+	}, 200, 200)
+	if err := tt.Click("target"); err == nil {
+		t.Error("a click the scroll bar takes returned nil")
+	}
+	if x, y := tt.e.scrollOffset(tt.e.x(sc.node())); clicks != 0 || x != 0 || y != 0 {
+		t.Errorf("the rejected click: clicks=%d, scrolled to (%v, %v)", clicks, x, y)
+	}
+}
+
 // A child that only has a context menu leaves primary clicks to its
 // button, but a right-click there opens the child's menu, not the
 // button's: RightClick by the button's name reports it.
