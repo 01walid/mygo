@@ -167,6 +167,12 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
+				if x.role == platform.RoleTab || x.role == platform.RoleTreeItem {
+					// A tab or an item of a tree told it is selected
+					// (AccessSelected) is, but is not chosen among others,
+					// as a row, a cell or an option is.
+					an.States &^= platform.AccessSelectable
+				}
 				for _, c := range x.controls {
 					if cid := c.node(); cid != 0 {
 						an.Controls = append(an.Controls, uint64(cid))

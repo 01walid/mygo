@@ -325,8 +325,10 @@ func (c *Context) Announce(text string) {
 }
 
 // AccessSelected tells assistive technology that the element is selected
-// while v is true, and selectable, as ARIA's aria-selected: an option of
-// a list box, a tab, a row or a cell that shows its choice its own way.
+// while v is true, as ARIA's aria-selected: an option of a list box, a
+// tab, an item of a tree, a row or a cell that shows its choice its own
+// way; an option, a row or a cell is then chosen among others
+// (selectable).
 // On an option (RoleOption) it says which is selected in place of
 // Checked, as the option highlighted in a select's open list, which
 // screen readers read as selected while the one chosen stays checked
