@@ -347,8 +347,15 @@ const (
 )
 
 // SetMenuPresentation sets how the window shows the menus of ContextMenu
-// and Element.Menu.
-func (c *Context) SetMenuPresentation(p MenuPresentation) { c.e.drawnMenus = p == PopoverMenus }
+// and Element.Menu. A menu drawn for them closes as the system's come
+// back.
+func (c *Context) SetMenuPresentation(p MenuPresentation) {
+	e := c.e
+	e.drawnMenus = p == PopoverMenus
+	if t, _ := e.menuOpen.(*menuTrigger); t != nil && !t.drawn && !e.drawnMenus {
+		t.close()
+	}
+}
 
 // ContextMenu gives the element a context menu, which build fills as it
 // opens. It opens where the element is clicked with the secondary button,
