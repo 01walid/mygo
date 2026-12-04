@@ -153,8 +153,10 @@ func (w *window) showFlyout(grab bool) {
 	if w.trayFlyout() {
 		w.willShow()
 		if grab {
+			w.mapsActive()
 			gtkWindowPresent(w.win)
 		} else {
+			w.mapsInactive()
 			gtkWidgetSetVisible(w.win, true)
 		}
 		return

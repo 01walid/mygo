@@ -796,7 +796,7 @@ func (b *Backend) PopupMenu(m *platform.Menu, pw platform.Window, pos *platform.
 	if w == nil || w.closed {
 		w = nil
 		for _, x := range b.windows {
-			if !x.closed && gtkWindowIsActive(x.win) {
+			if !x.closed && !x.popover && gtkWindowIsActive(x.win) {
 				w = x
 				break
 			}

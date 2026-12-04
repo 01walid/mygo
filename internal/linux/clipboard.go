@@ -130,7 +130,7 @@ func (c clipboard) WriteHTML(markup string) {
 func (clipboard) ReadImage() []byte {
 	board := clip()
 	var png []byte
-	await(func(done func()) {
+	await(func(cancellable ptr, done func()) {
 		id := pending.add(func(source, res ptr) {
 			defer done()
 			var gerr ptr
@@ -142,7 +142,7 @@ func (clipboard) ReadImage() []byte {
 			png = pngFromTexture(t)
 			gObjectUnref(t)
 		})
-		gdkClipboardReadTexAsy(board, 0, cbAsyncReady, id)
+		gdkClipboardReadTexAsy(board, cancellable, cbAsyncReady, id)
 	})
 	return png
 }
@@ -173,8 +173,8 @@ func readClipboardSync(mime string) []byte {
 		return nil
 	}
 	var data []byte
-	await(func(done func()) {
-		readClipboard(board, mime, func(b []byte) {
+	await(func(cancellable ptr, done func()) {
+		readClipboard(board, mime, cancellable, func(b []byte) {
 			data = b
 			done()
 		})
@@ -294,7 +294,7 @@ func (clipboard) Flush() error {
 	s.data = d
 	s.release()
 	board := clip()
-	await(func(done func()) {
+	await(func(cancellable ptr, done func()) {
 		id := pending.add(func(source, res ptr) {
 			defer done()
 			var gerr ptr
@@ -303,7 +303,7 @@ func (clipboard) Flush() error {
 				err = platform.ErrClipboardPersistence
 			}
 		})
-		gdkClipboardStoreAsync(board, 0, 0, cbAsyncReady, id)
+		gdkClipboardStoreAsync(board, 0, cancellable, cbAsyncReady, id)
 	})
 	return err
 }

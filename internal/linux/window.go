@@ -117,6 +117,9 @@ type window struct {
 	keepAbove    bool
 	skipTaskbar  bool
 	sticky       bool
+	// noUserTime tells that the X window maps without the keyboard
+	// (mapsInactive), until it shows with it.
+	noUserTime bool
 	// ignoreMouse passes pointer events through the window to whatever is
 	// beneath it (SetIgnoreMouseEvents), and inputRegion through all of
 	// it but its rectangles, in DIPs from the top-left corner of the
@@ -335,6 +338,25 @@ func (w *window) newToplevel() {
 			gtkWindowSetModal(w.win, true)
 		}
 	}
+}
+
+// gtkWindow returns the GtkWindow of the window, or of the window a
+// flyout's popover is in, which GTK's calls of windows take: a popover is
+// none. It is 0 for a popover without a parent window.
+func (w *window) gtkWindow() ptr {
+	if t := w.toplevel(); !t.popover {
+		return t.win
+	}
+	return 0
+}
+
+// isActive reports whether the window has the keyboard: a GtkWindow
+// active, or a flyout's popover said to have it.
+func (w *window) isActive() bool {
+	if w.popover {
+		return w.keyboard && gtkWidgetGetVisible(w.win)
+	}
+	return gtkWindowIsActive(w.win)
 }
 
 // toplevel returns the window, or the window a flyout's popover is in.
@@ -851,6 +873,7 @@ func (w *window) Show() {
 	}
 	w.enterFlyout()
 	w.willShow()
+	w.mapsActive()
 	gtkWindowPresent(w.win)
 }
 
@@ -867,13 +890,36 @@ func (w *window) ShowInactive() {
 	}
 	w.enterFlyout()
 	w.willShow()
-	if w.b.onX11 {
-		gtkWidgetRealize(w.win)
-		if id := w.xid(); id != 0 {
-			xSetInput(id, false) // given back as it maps (cbWindowMap)
-		}
-	}
+	w.mapsInactive()
 	gtkWidgetSetVisible(w.win, true)
+}
+
+// mapsInactive has the window manager leave the keyboard where it is as
+// the X window maps: a _NET_WM_USER_TIME of 0 tells it that no input of
+// the user's showed the window (EWMH), which GDK keeps as it maps the
+// window. GDK sets the input hint of WM_HINTS to true then, which a
+// window manager reads with the map, so the hint can't say it.
+func (w *window) mapsInactive() {
+	if !w.b.onX11 || w.popover || gtkWidgetGetVisible(w.win) {
+		return
+	}
+	gtkWidgetRealize(w.win)
+	if s := w.gdkSurface(); s != 0 {
+		xlib.setUserTime(s, 0)
+		w.noUserTime = true
+	}
+}
+
+// mapsActive undoes mapsInactive before the window shows with the
+// keyboard: the window manager gives a window none whose user time is 0.
+func (w *window) mapsActive() {
+	if !w.noUserTime {
+		return
+	}
+	w.noUserTime = false
+	if s := w.gdkSurface(); s != 0 && w.b.onX11 {
+		xlib.setUserTime(s, xlib.serverTime(s))
+	}
 }
 
 // willShow makes Bounds report where GTK asks for a window about to show
@@ -933,6 +979,7 @@ func (w *window) Focus() {
 // server ignores once a focus change came after it, as a popover's grab
 // ending is: the server's time now has it taken.
 func (w *window) presentFocused() {
+	w.mapsActive()
 	if s := w.gdkSurface(); s != 0 && w.b.onX11 && xlib.ok && gtkWidgetGetVisible(w.win) {
 		gtkWindowPresentWithTime(w.win, xlib.serverTime(s))
 		return
@@ -1071,9 +1118,10 @@ func (w *window) applyIcon(png []byte) {
 }
 
 // applyX11Hints gives the X window what GTK 4 does not: its type, its
-// state, its icon, the position it asks for and the size hints GDK has
-// no field for. GDK sets its own hints as it realizes the window, and
-// again as it shows it: hintsOnly sets only the size hints again.
+// icon, the position it asks for and the size hints GDK has no field for,
+// as GDK realizes the window; hintsOnly sets only the size hints again.
+// GDK sets its own states, input hint and size hints anew as the window
+// maps, which x11Mapped follows.
 func (w *window) applyX11Hints(hintsOnly bool) {
 	id := w.xid()
 	if id == 0 || w.popover {
@@ -1082,7 +1130,7 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 	o := w.opts
 	position := !o.Center && !w.layer
 	_, _, maxW, maxH := w.limits()
-	xSetSizeHints(id, maxW, maxH, w.aspect, position)
+	xSetSizeHints(id, maxW, maxH, w.aspect, position, !gtkWindowGetResizable(w.win))
 	if hintsOnly {
 		return
 	}
@@ -1094,16 +1142,6 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 	if w.skipTaskbar {
 		xlib.setSkipTaskbar(s, true)
 	}
-	if w.keepAbove {
-		xSetState(id, false, "_NET_WM_STATE_ABOVE", true)
-	}
-	if w.sticky || o.Panel {
-		xlib.moveToDesktop(s, 0xFFFFFFFF)
-		xSetState(id, false, "_NET_WM_STATE_STICKY", true)
-	}
-	if !o.Focusable || w.trayFlyout() && !o.Flyout.Focusable {
-		xSetInput(id, false)
-	}
 	if o.Panel {
 		xSetMotifFunctions(id, mwmFuncResize|mwmFuncMove|mwmFuncClose)
 	}
@@ -1114,6 +1152,87 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 		w.Center()
 	} else if position {
 		xMove(id, w.x, w.y)
+	}
+}
+
+// takesKeyboard tells that the window manager may give the window the
+// keyboard: WM_HINTS' input hint.
+func (w *window) takesKeyboard() bool {
+	return w.opts.Focusable && !(w.trayFlyout() && !w.opts.Flyout.Focusable)
+}
+
+// onAllWorkspaces tells that the window shows on every workspace.
+func (w *window) onAllWorkspaces() bool { return w.sticky || w.opts.Panel }
+
+// x11Mapped gives the X window what GDK took as it mapped it. GDK sets
+// _NET_WM_STATE from the state it knows, which has none of keeping above
+// or of every workspace until the window manager tells it, deletes
+// _NET_WM_DESKTOP likewise, sets the input hint to true and the size
+// hints to its own. A window manager reads them as it takes the
+// MapRequest that GDK's map sent: the states go to the server before any
+// call that waits on it, so that they reach it right behind the map, and
+// as the messages a window manager takes once it manages the window, from
+// the root window it reads after the MapRequest.
+func (w *window) x11Mapped(id uint64) {
+	known := gdkToplevelGetState(w.gdkSurface())
+	above, sticky := w.keepAbove, w.onAllWorkspaces()
+	var add []uint64
+	if above && known&gdkStateAbove == 0 {
+		add = append(add, xatom("_NET_WM_STATE_ABOVE"))
+	}
+	if sticky && known&gdkStateSticky == 0 {
+		add = append(add, xatom("_NET_WM_STATE_STICKY"))
+	}
+	xAppendAtoms(id, "_NET_WM_STATE", "ATOM", add...)
+	if sticky {
+		xlib.errorTrapPush(xlib.display)
+		all := uint64(0xFFFFFFFF)
+		xlib.changeProperty(xlib.dpy, id, xatom("_NET_WM_DESKTOP"), xatom("CARDINAL"), 32, 0, unsafe.Pointer(&all), 1) // PropModeReplace
+		xlib.errorTrapPopIgn(xlib.display)
+	}
+	xlib.flush(xlib.dpy)
+	if above != (known&gdkStateAbove != 0) {
+		xSetState(id, true, "_NET_WM_STATE_ABOVE", above)
+		if !above {
+			xSetState(id, false, "_NET_WM_STATE_ABOVE", false) // which GDK wrote
+		}
+	}
+	if sticky != (known&gdkStateSticky != 0) {
+		xSetState(id, true, "_NET_WM_STATE_STICKY", sticky)
+		if sticky {
+			xlib.moveToDesktop(w.gdkSurface(), 0xFFFFFFFF)
+		} else {
+			// What GDK wrote from the state it knew.
+			xSetState(id, false, "_NET_WM_STATE_STICKY", false)
+			xSetAtoms(id, "_NET_WM_DESKTOP", "CARDINAL", nil)
+			xlib.moveToCurrent(w.gdkSurface())
+		}
+	}
+	if !w.takesKeyboard() {
+		xSetInput(id, false)
+	}
+	w.applyX11Hints(true)
+}
+
+// keepX11Input sets again the input hint of a window that never takes the
+// keyboard, which GDK sets to true each time it sets WM_HINTS, as the
+// window's urgency changes.
+func (w *window) keepX11Input() {
+	if id := w.xid(); id != 0 && !w.popover && !w.closed && !w.takesKeyboard() {
+		xSetInput(id, false)
+	}
+}
+
+// keepX11SizeHints adds the maximum size and aspect ratio again to the
+// WM_NORMAL_HINTS GDK sets anew each time it lays the window out and as
+// its scale changes, without them: the window manager bounds an
+// interactive resize by them. Hints that have them are left as they are.
+func (w *window) keepX11SizeHints() {
+	if w.popover || w.closed || w.xid() == 0 {
+		return
+	}
+	if _, _, maxW, maxH := w.limits(); maxW > 0 || maxH > 0 || w.aspect > 0 {
+		w.applyX11Hints(true)
 	}
 }
 
@@ -1716,12 +1835,8 @@ func initWindowCallbacks() {
 		if w == nil {
 			return
 		}
-		if id := w.xid(); id != 0 {
-			// GDK set its size hints as the window showed.
-			w.applyX11Hints(true)
-			if w.opts.Focusable && !w.trayFlyout() {
-				xSetInput(id, true) // ShowInactive took it for the mapping
-			}
+		if id := w.xid(); id != 0 && !w.popover {
+			w.x11Mapped(id)
 		}
 		if w.shapesInput() {
 			w.applyInputShape()
@@ -1729,6 +1844,10 @@ func initWindowCallbacks() {
 	})
 	cbSurfaceLayout = purego.NewCallback(func(surface ptr, width, height int32, data ptr) {
 		if w := b().window(data); w != nil {
+			// GDK set its size hints anew as it computed the size: the
+			// maximum size goes back before the window manager resizes
+			// the window again.
+			w.keepX11SizeHints()
 			w.laidOut()
 		}
 	})

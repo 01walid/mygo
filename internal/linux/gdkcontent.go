@@ -190,6 +190,8 @@ func loadContent() {
 		mustBind(o, &gMemoryOutputStreamStealBytes, "g_memory_output_stream_steal_as_bytes")
 		mustBind(o, &gOutputStreamSpliceAsync, "g_output_stream_splice_async")
 		mustBind(o, &gOutputStreamSpliceFinish, "g_output_stream_splice_finish")
+		mustBind(o, &gCancellableNew, "g_cancellable_new")
+		mustBind(o, &gCancellableCancel, "g_cancellable_cancel")
 		mustBind(o, &gTaskNew, "g_task_new")
 		mustBind(o, &gTaskReturnBoolean, "g_task_return_boolean")
 		mustBind(o, &gTaskReturnError, "g_task_return_error")
@@ -314,7 +316,7 @@ func fileListURIs(b []byte) []byte {
 
 // readStreamAsync reads a GInputStream whole, which it closes, and calls done
 // on the main thread with its bytes, nil when it failed.
-func readStreamAsync(stream ptr, done func([]byte)) {
+func readStreamAsync(stream, cancellable ptr, done func([]byte)) {
 	out := gMemoryOutputStreamNewResizable()
 	const closeBoth = 1 | 2 // G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE, _TARGET
 	id := pending.add(func(source, res ptr) {
@@ -336,7 +338,7 @@ func readStreamAsync(stream ptr, done func([]byte)) {
 		}
 		done(append([]byte(nil), unsafe.Slice((*byte)(p), n)...))
 	})
-	gOutputStreamSpliceAsync(out, stream, closeBoth, 0, 0, cbAsyncReady, id)
+	gOutputStreamSpliceAsync(out, stream, closeBoth, 0, cancellable, cbAsyncReady, id)
 }
 
 // readDrop reads the data of a GdkDrop of a MIME type, and calls done with
@@ -354,13 +356,14 @@ func readDrop(drop ptr, mime string, done func([]byte)) {
 			done(nil)
 			return
 		}
-		readStreamAsync(stream, done)
+		readStreamAsync(stream, 0, done)
 	})
 	gdkDropReadAsync(drop, &mimes[0], 0, 0, cbAsyncReady, id)
 }
 
-// readClipboard reads the clipboard's data of a MIME type, as readDrop.
-func readClipboard(board ptr, mime string, done func([]byte)) {
+// readClipboard reads the clipboard's data of a MIME type, as readDrop,
+// which cancellable cancels, when not 0.
+func readClipboard(board ptr, mime string, cancellable ptr, done func([]byte)) {
 	loadContent()
 	mimes := []*byte{cs(mime), nil}
 	id := pending.add(func(source, res ptr) {
@@ -371,9 +374,9 @@ func readClipboard(board ptr, mime string, done func([]byte)) {
 			done(nil)
 			return
 		}
-		readStreamAsync(stream, done)
+		readStreamAsync(stream, cancellable, done)
 	})
-	gdkClipboardReadAsync(board, &mimes[0], 0, 0, cbAsyncReady, id)
+	gdkClipboardReadAsync(board, &mimes[0], 0, cancellable, cbAsyncReady, id)
 }
 
 // uriListPaths returns the paths of the local files of a URI list.
@@ -392,11 +395,17 @@ func uriListPaths(data []byte) []string {
 }
 
 // await runs the main loop until start's operation calls the function it
-// is given, for the synchronous reads of the clipboard.
-func await(start func(done func())) {
-	finished := false
-	start(func() { finished = true })
-	for !finished {
-		gMainContextIteration(0, true)
-	}
+// is given, for the synchronous calls of the clipboard. Quit ends the wait
+// as it does a dialog's (runModal): it cancels the operation through the
+// cancellable start is given, and waits no longer, for an operation that
+// cancels late, or not at all, would keep Run from returning.
+func await(start func(cancellable ptr, done func())) {
+	cancellable := gCancellableNew()
+	defer gObjectUnref(cancellable)
+	finished, quit := false, false
+	start(cancellable, func() { finished = true })
+	theBackend.runModal(func() bool { return finished || quit }, func() {
+		quit = true
+		gCancellableCancel(cancellable)
+	})
 }

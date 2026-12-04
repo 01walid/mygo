@@ -417,7 +417,19 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   always-on-top, skip-taskbar, utility windows, urgency, workspaces, the
   maximum size and aspect ratio (`XSetWMNormalHints`, which GTK 4 sets
   for its minimum only) and the input hint are EWMH and ICCCM properties
-  and messages. The frame's extents are known once the window manager
+  and messages. GDK writes `_NET_WM_STATE`, `_NET_WM_DESKTOP` and
+  `WM_HINTS` anew as a window maps, from the state it knows, with no
+  keeping above nor every workspace and with the input hint true, and
+  `WM_NORMAL_HINTS` each time it lays a window out or its scale changes:
+  the window's map handler adds the states again before any call that
+  waits on the server, so that the window manager reads them with the
+  map, and sends them as messages too (`x11Mapped`); the layout and
+  GDK's property notifies of `WM_HINTS` and `WM_NORMAL_HINTS` bring back
+  the input hint of a window that never takes the keyboard and the
+  maximum size and aspect ratio (`keepX11Input`, `keepX11SizeHints`).
+  A window shown without the keyboard (`ShowInactive`) maps with a
+  `_NET_WM_USER_TIME` of 0 (`mapsInactive`), which GDK keeps, as the
+  input hint can't say it then. The frame's extents are known once the window manager
   framed the window that shows; until then a window expects the frame it
   had, or the one seen last around a decorated window that is resizable
   or not as it is. X's calls count the screen's pixels and GDK's its own,
@@ -617,8 +629,10 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `/StatusNotifierItem` and the menu as `com.canonical.dbusmenu` at
   `/MenuBar`, which KDE Plasma, GNOME's AppIndicator extension, waybar and
   quickshell read. Each icon opens a connection of its own to the bus,
-  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>`, the name a
-  panel finds those paths under, and registers it with the
+  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
+  (the connection's unique name, so that apps in containers, whose PIDs
+  two of them can share, take names of their own), the name a panel finds
+  those paths under, and registers it with the
   `org.kde.StatusNotifierWatcher` the shell owns; a `NameOwnerChanged`
   subscription registers every icon again when the watcher gets a new
   owner, as when the shell restarts. `Destroy` closes the connection: the
