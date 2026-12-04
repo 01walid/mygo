@@ -1066,6 +1066,14 @@ func (v *view) Compose(s string, caret int, replace bool, from, to int) {
 	v.invalidate()
 }
 
+// RefusesComposition refuses a dead key's composition, as ´ of Option-E,
+// after a key sent as Alt, so that macOS gives it up rather than compose
+// the next key with it (ui.TextClient).
+func (v *view) RefusesComposition() bool {
+	p := v.pending
+	return p != nil && p.sent
+}
+
 // EndComposition drops what an input method composes.
 func (v *view) EndComposition() {
 	v.preedit = ""

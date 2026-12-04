@@ -223,8 +223,12 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 			if f == decimalFine {
 				f = d.inRange(v)
 			}
-			if f == decimalFine && formatDecimal(v, d.scale) != value.Peek() {
-				set(v)
+			if f == decimalFine {
+				// The number the value is already, written another way,
+				// as the app's "2.5" shown as "2.50", leaves it as it is.
+				if cur, cf := parseDecimal(value.Peek(), d.scale); cf != decimalFine || cur.Cmp(v) != 0 {
+					set(v)
+				}
 			}
 			fault.Set(f)
 		})

@@ -268,9 +268,12 @@ func (sc *selScope) textAt(p Point) textPoint {
 	e := sc.e
 	// The text whose box p is in, as to the right of a short line: the
 	// last built, drawn on top.
+	// A text a Pose moves (its own or a container's) is hit where it
+	// shows: p goes into the box the layout gave it, and the clips of
+	// the containers around it take p in theirs.
 	under := nodeID(0)
 	for _, id := range sc.list() {
-		if e.absRect(id).Intersect(e.clipOf(id)).Contains(p) {
+		if e.absRect(id).Contains(e.unpose(id, p)) && e.clipOf(id).Contains(e.unpose(e.n(id).parent, p)) {
 			under = id
 		}
 	}
@@ -280,13 +283,20 @@ func (sc *selScope) textAt(p Point) textPoint {
 	best, dist := nodeID(0), float32(0)
 	for _, id := range sc.list() {
 		lay, ox, oy := sc.layout(id)
-		clip := e.clipOf(id)
+		clip, q := e.clipOf(id), e.unpose(id, p)
+		posed := q != p
+		if posed && e.shownBox(id).Intersect(clip).Empty() {
+			continue
+		}
 		for _, ln := range lay.Lines {
-			r := Rect{ox + ln.X, oy + ln.Y, max(ln.Width, 1), ln.Height}.Intersect(clip)
+			r := Rect{ox + ln.X, oy + ln.Y, max(ln.Width, 1), ln.Height}
+			if !posed {
+				r = r.Intersect(clip)
+			}
 			if r.Empty() {
 				continue
 			}
-			dx, dy := max(r.X-p.X, p.X-r.X-r.W, 0), max(r.Y-p.Y, p.Y-r.Y-r.H, 0)
+			dx, dy := max(r.X-q.X, q.X-r.X-r.W, 0), max(r.Y-q.Y, q.Y-r.Y-r.H, 0)
 			if d := dx*dx + dy*dy; best == 0 || d < dist {
 				best, dist = id, d
 			}
@@ -306,10 +316,11 @@ func (sc *selScope) layout(id nodeID) (*text.Layout, float32, float32) {
 	return e.shape(id, max(r.W-l-rr, 0)), r.X + l, r.Y + t
 }
 
-// hit returns the rune of text id closest to p, in the window: above it
-// its start, below it its end.
+// hit returns the rune of text id closest to p, in the window, where the
+// text shows under its poses: above it its start, below it its end.
 func (sc *selScope) hit(id nodeID, p Point) textPoint {
 	lay, ox, oy := sc.layout(id)
+	p = sc.e.unpose(id, p)
 	x, y := p.X-ox, p.Y-oy
 	switch {
 	case y < 0:
@@ -750,8 +761,8 @@ func (el Element) SelectedTexts() []SelectedText {
 }
 
 // Selecting reports whether the pointer is selecting text of a
-// Selectable container: pressed on its text and held down, until it lets
-// go. It tracks it, in a binding or an effect: once it turns false, the
+// Selectable container, or of a Selectable text alone: pressed on its
+// text and held down, until it lets go. It tracks it, in a binding or an effect: once it turns false, the
 // selection is the one the user made, as an app that offers what to do
 // with the selection shows it as the button goes up.
 //
@@ -765,10 +776,15 @@ func (el Element) Selecting() bool {
 	if id == 0 {
 		return false
 	}
-	sc, ok := el.c.e.ext[id].widgetOf().(*selScope)
-	if !ok || sc.off {
-		return false
+	switch w := el.c.e.ext[id].widgetOf().(type) {
+	case *selScope:
+		if w.off {
+			return false
+		}
+		w.read()
+		return w.dragging
+	case *textNode:
+		return w.selectable && w.isSelecting()
 	}
-	sc.read()
-	return sc.dragging
+	return false
 }

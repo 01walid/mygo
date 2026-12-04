@@ -33,10 +33,10 @@ type textHistory struct {
 }
 
 // textSnapshot is a text and its selection, as an edit found them: a
-// version of the rope, which shares what later edits did not change.
+// version of the rope, which shares what later edits did not change. It
+// keeps no string of the whole text, which a step would copy each.
 type textSnapshot struct {
 	doc           rope.Text
-	text          string
 	caret, anchor int
 }
 
@@ -116,7 +116,7 @@ func (ed *textEdit) pushHistory() {
 
 // snapshot returns the text and the selection, for the history.
 func (ed *textEdit) snapshot() textSnapshot {
-	return textSnapshot{doc: ed.doc, text: ed.text, caret: ed.caret, anchor: ed.anchor}
+	return textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
 }
 
 // commit gives the text the editor changed to the app: its value, or its
@@ -142,7 +142,7 @@ func (ed *textEdit) commit() {
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
 	if ed.buf == nil {
-		ed.setText(s.text)
+		ed.setText(s.doc.String())
 	} else {
 		ed.load(s.doc)
 	}
@@ -182,27 +182,43 @@ func (ed *textEdit) insert(s string, replace bool, from, to int) {
 		a, b = ed.imeBase+from, ed.imeBase+to
 	}
 	k := editOther
-	if !replace && a == b && utf8.RuneCountInString(s) == 1 {
+	switch {
+	case ed.tx:
+		// What was composed, committed: one step of the history with
+		// the selection the composition replaced, as through the client.
+		k = editComposing
+	case !replace && a == b && utf8.RuneCountInString(s) == 1:
 		k = editTyping
 	}
 	if s == "" && a == b {
 		// A composition taken back: the text is as it was.
+		ed.tx = false
 		ed.changed()
 		return
 	}
 	ed.edit(a, b, ed.clean(s), k)
+	ed.tx = false
 }
 
 func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	if ed.readOnly {
 		return
 	}
+	if !ed.tx {
+		// The composition is one step of the history, with what it
+		// replaces, as through the client (SetMarkedText).
+		ed.tx, ed.txStep = true, false
+	}
 	if replace && !ed.password {
-		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
+		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editComposing)
 	} else if a, b := ed.sel(); a != b {
-		ed.edit(a, b, "", editOther)
+		ed.edit(a, b, "", editComposing)
 	}
 	ed.composing = ed.clean(s)
+	if ed.composing == "" && !ed.txStep {
+		// Given up having changed nothing: no step.
+		ed.tx = false
+	}
 	ed.composeAt = max(0, min(caret, utf8.RuneCountInString(ed.composing)))
 	at := UTF16Len(string([]rune(ed.composing)[:ed.composeAt]))
 	ed.composeSel = TextInputRange{Start: at, End: at}
@@ -413,9 +429,26 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		move(0)
 	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
 		move(n)
-	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown || k.Key == KeyPageUp || k.Key == KeyPageDown):
+	case ed.multi && mods == 0 && (k.Key == KeyUp || k.Key == KeyDown):
 		vertical = true
 		move(ed.vertical(k.Key))
+	case k.Key == KeyPageUp || k.Key == KeyPageDown:
+		// Alone they page a text area's text, and with Alt on macOS any
+		// input's, as NSTextView's pageDown:. With another modifier they
+		// go to shortcuts first, as Ctrl+PageDown switching tabs, and
+		// page the text once none took them (unclaimedKey).
+		if !(mods == 0 && ed.multi || mods == Alt && mac || mods != 0 && ed.unclaimed) {
+			return false
+		}
+		switch {
+		case ed.multi:
+			vertical = true
+			move(ed.vertical(k.Key))
+		case k.Key == KeyPageUp:
+			move(0)
+		default:
+			move(n)
+		}
 	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
 		if a == b {
 			switch mods {
@@ -499,6 +532,20 @@ func (ed *textEdit) emacsKey(key Key, shift bool) bool {
 		return false
 	}
 	return true
+}
+
+// unclaimedKey pages the text with PageUp or PageDown and a modifier
+// that no shortcut took, as before shortcuts came first, and reports
+// whether it did.
+func (ed *textEdit) unclaimedKey(k KeyEvent) bool {
+	if ed.readOnly || k.Key != KeyPageUp && k.Key != KeyPageDown || k.Mods&^Shift == 0 {
+		return false
+	}
+	ed.unclaimed = true
+	defer func() { ed.unclaimed = false }()
+	var took bool
+	ed.e.handle(func() { took = ed.editKey(k) })
+	return took
 }
 
 // Command does, or with run false only tells whether it would act, the
@@ -647,6 +694,30 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 
 // setSelection selects the runes from start to end, kept within the
 // text.
+// replaceText puts s in place of the runes from start to end as the
+// app's edit, a step of undo of its own (ReplaceText).
+func (ed *textEdit) replaceText(start, end int, s string) {
+	n := ed.n()
+	start, end = max(0, min(start, n)), max(0, min(end, n))
+	start, end = min(start, end), max(start, end)
+	// As the input takes it: a text it holds already is no edit.
+	s = ed.clean(s)
+	if ed.composing == "" && ed.slice(start, end) == s {
+		return
+	}
+	if ed.composing != "" {
+		ed.composing = ""
+		ed.composeAt, ed.composeSel = 0, TextInputRange{}
+	}
+	ed.tx, ed.txStep = false, false
+	// The app's text: MaxLength does not cut it, as it does not cut a
+	// value the app sets, and a read-only input takes it too.
+	maxLen, ro := ed.maxLen, ed.readOnly
+	ed.maxLen, ed.readOnly = 0, false
+	ed.edit(start, end, s, editOther)
+	ed.maxLen, ed.readOnly = maxLen, ro
+}
+
 func (ed *textEdit) setSelection(start, end int) {
 	ed.commitComposition()
 	ed.tx = false

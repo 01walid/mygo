@@ -1597,3 +1597,18 @@ func TestFitContentFocusRevealsCaret(t *testing.T) {
 		t.Fatalf("focused, the caret's line shows at %v, out of the window", top)
 	}
 }
+
+// The window theme's ScrollbarStyle sets the width of the editor's bar
+// where its own Scrollbar does not.
+func TestCodeEditorScrollbarThemeWidth(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 200))}
+	ui.NewTester(func() {
+		th := *ui.LightTheme()
+		th.ScrollbarStyle.TrackWidth = 16
+		ui.Current().SetTheme(&th)
+		View(st).Style(ui.Style{Grow: 1})
+	}, 600, 400)
+	if got := st.ed.barWidth(); got != 16 {
+		t.Fatalf("the bar is %v DIPs wide, want the theme's 16", got)
+	}
+}

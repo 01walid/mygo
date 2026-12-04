@@ -353,13 +353,14 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:
-		e.compositionEvent(ev)
+		return e.compositionEvent(ev)
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
 			e.setHover(0)
 		}
 		e.unfocused = !on
+		e.updateTextInput()
 		if e.activeFn != nil {
 			e.activeFn(on)
 		}
@@ -368,6 +369,13 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
 		e.accessAction(ev)
+	case platform.SurfaceCommand, platform.SurfaceCommandEnabled:
+		if fn := e.events[ev.Kind]; fn != nil {
+			return fn(ev)
+		}
+		// With no editor in the window, a command goes to the shortcuts
+		// of its key.
+		return e.commandKey(ev.Text, ev.Kind == platform.SurfaceCommand, false)
 	default:
 		// What a feature the view uses handles (platform.go): files and
 		// data dragged over, web views' keys, fingers.
@@ -919,6 +927,11 @@ func (e *engine) key(k KeyEvent) bool {
 			e.repeat = false
 			return true
 		}
+	}
+	// A text input pages with the keys it left to shortcuts, none taking
+	// them. An interface, so that an app without text inputs links none.
+	if ed, ok := e.editor().(interface{ unclaimedKey(KeyEvent) bool }); ok && ed.unclaimedKey(k) {
+		return true
 	}
 	switch {
 	case k.Key == KeyTab && k.Mods&^Shift == 0:

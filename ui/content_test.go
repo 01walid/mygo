@@ -3,10 +3,12 @@ package ui
 import (
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // lin100 goes over 100 ms at one speed.
@@ -300,5 +302,49 @@ func TestContentTransitionOnOtherElementsDoesNothing(t *testing.T) {
 	}
 	if tt.e.motion != nil {
 		t.Error("a box's content transition linked the motion engine")
+	}
+}
+
+// A text changing value under a content transition, faded, rolled or
+// morphed, paints its selection over its TextBackground and under its
+// glyphs, as at rest.
+func TestContentTransitionSelectionPaintOrder(t *testing.T) {
+	for _, kind := range []string{"fade", "numeric", "morph"} {
+		tr := ContentTransition{Numeric: kind == "numeric", Morph: kind == "morph", Animation: lin100}
+		value := NewSignal("120")
+		highlight, background := style.RGB(255, 200, 0), style.RGB(80, 80, 80)
+		tt := NewTester(func() {
+			Column().Selectable().Style(Style{SelectionColor: highlight}).Children(func() {
+				Text(value).Style(Style{TextBackground: background}).ContentTransition(tr)
+			})
+		}, 200, 100)
+		value.Set("130")
+		tt.Frame()
+		// Some 70 ms of the 100 in, with the drag's frame.
+		tt.Advance(20 * time.Millisecond)
+		selectBetween(t, tt, "130", 0, "130", 3)
+		if _, faded := paintedGlyphs(tt); faded < 2 {
+			t.Errorf("%s: the transition stopped drawing faded glyphs", kind)
+		}
+		ops := tt.scene().Ops
+		backgroundAt, selections := -1, 0
+		for i, op := range ops {
+			if op.Kind == scene.OpFill && op.Color == sceneColor(background) {
+				backgroundAt = i
+			}
+			if op.Kind != scene.OpFill || op.Color != sceneColor(highlight) {
+				continue
+			}
+			selections++
+			if backgroundAt < 0 || backgroundAt >= i {
+				t.Errorf("%s: the selection precedes the text background", kind)
+			}
+			if !slices.ContainsFunc(ops[i+1:], func(o scene.Op) bool { return o.Kind == scene.OpGlyphs }) {
+				t.Errorf("%s: the selection is not below its glyphs", kind)
+			}
+		}
+		if selections == 0 {
+			t.Errorf("%s: the transition lost the selection", kind)
+		}
 	}
 }

@@ -562,7 +562,8 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	s := e.style(id)
 	l, t, r, b := s.edges()
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
-	if x := e.ext[id]; x != nil && x.widget != nil {
+	x := e.ext[id]
+	if x != nil && x.widget != nil {
 		if f, ok := x.widget.(contentFitter); ok {
 			// It chooses the children that show at this size, as a
 			// toolbar those that fit.
@@ -592,6 +593,11 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		extentW, extentH = ec, em
 		if row {
 			extentW, extentH = em, ec
+		}
+	}
+	if x != nil && x.widget != nil {
+		if a, ok := x.widget.(childAligner); ok {
+			a.alignChildren()
 		}
 	}
 	// Out of the flow: placed from the edges inside the border, as CSS
@@ -1395,6 +1401,11 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		}
 		return t + tl.Lines[0].Baseline, true
 	}
+	if x := e.ext[id]; x != nil {
+		if b, ok := x.widget.(baseliner); ok {
+			return b.firstBaseline()
+		}
+	}
 	if e.measurer(id) != nil {
 		return 0, false
 	}
@@ -1425,6 +1436,18 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		b = fn.h
 	}
 	return fn.y + b, true
+}
+
+// baseliner is what draws its own text, as a text input does, and has
+// the baseline of its first line, below its top.
+type baseliner interface {
+	firstBaseline() (float32, bool)
+}
+
+// childAligner moves its element's children once they are laid out,
+// as a Form's row lines a label up with its control's first line.
+type childAligner interface {
+	alignChildren()
 }
 
 // sizing returns the size along its parent's direction that c shows as

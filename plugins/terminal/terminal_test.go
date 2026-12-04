@@ -1556,6 +1556,9 @@ func TestOptionAsAltDropsText(t *testing.T) {
 		} else {
 			v.keyDown(ui.KeyEvent{Mods: mods, Key: key})
 			if dead {
+				if !v.RefusesComposition() {
+					t.Error("the dead key's composition after a key sent as Alt is not refused")
+				}
 				v.Compose(text, 1, false, 0, 0)
 				composing = v.preedit != ""
 			} else {

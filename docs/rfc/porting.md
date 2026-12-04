@@ -164,8 +164,8 @@ and unified layouts, words changed, collapsed unchanged lines,
 annotations, review comments and line selection, hunk actions, patches
 and git's diffs parsed and written, a minimap's hook (`OnView`), and
 editors and diffs as high as their lines in a scroll view
-(`FitContent`). Its tests are ported to `Tester` but one (the scroll
-bar's width from the window's theme, which the 1.0 `Theme` has not).
+(`FitContent`). Its tests are ported to `Tester`, the scroll bar's
+width from the window's theme too.
 
 How it is built: the editor is an element placing its children itself
 (`Placer`): the row of each line in view, made as it comes into view
@@ -212,8 +212,7 @@ after it shows take `Refresh`; `Language` is `syntax.Language`, its
 popup's keys go through the panel's `OnKey`; the find bar is a group
 labeled Find.
 
-Left of it: the scroll bar's width from the window's theme;
-internal/e2e's code editor tests (with their harness). The docs'
+Left of it: internal/e2e's code editor tests (with their harness). The docs'
 code and diff demos and examples/text-buffer came back on it (see
 "The examples, the benchmarks' app and the docs' demos").
 
@@ -892,7 +891,7 @@ scrolling while a drag selects near a container's edges, and
 `ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
 `*text.Layout` `ShapeText` does (offsets in runes, its caret types named
 `TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
-wrapper counting UTF-16). Left: the selection shown under a drawn menu
+wrapper counting UTF-16), and the selection shown under a drawn menu
 opened from it. Elements inline in a text came later ("Elements in a
 text").
 

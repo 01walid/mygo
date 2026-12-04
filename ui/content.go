@@ -197,10 +197,25 @@ func (cm *contentMotion) paintText(p *Painter, id nodeID, v float32, l *text.Lay
 	if cm.old == nil {
 		return false
 	}
+	// The new text's background and selection under the glyphs going
+	// and coming, as at rest.
+	p.textUnder(l, x, y, ts, p.e.richOf(id))
+	p.textSelection(id, l, x, y, ts)
 	n := p.e.n(id)
 	le, _, r, _ := p.e.style(id).edges()
 	p.paintContent(cm, v, l, x, y, Rect{x, y, n.w - le - r, n.h}, ts.color)
 	return true
+}
+
+// textSelection paints the selection text id shows, laid out in l from
+// (x, y), in a text of ts, while its content transition paints its
+// glyphs.
+func (p *Painter) textSelection(id nodeID, l *text.Layout, x, y float32, ts *textStyle) {
+	if xe := p.e.ext[id]; xe != nil {
+		if tn, ok := xe.widget.(*textNode); ok {
+			tn.paintSelection(p, l, x, y, ts)
+		}
+	}
 }
 
 // numberOf returns the number a text shows: its digits, sign and point.

@@ -77,34 +77,11 @@ type ScrollbarStyle struct {
 	Track, Thumb, Hover, Active style.Color
 }
 
-// Resolve returns s with its zero fields filled in from t.
+// Resolve returns s with its zero fields filled in from t, as
+// ui.ScrollbarStyle.Resolve does: from the theme's ScrollbarStyle, its
+// ScrollbarWidth and its Scrollbar color first.
 func (s ScrollbarStyle) Resolve(t *ui.Theme) ScrollbarStyle {
-	if s.ThumbWidth == 0 {
-		s.ThumbWidth = 6
-	}
-	if s.TrackWidth == 0 {
-		s.TrackWidth = s.ThumbWidth + 6
-	}
-	if s.Radius == 0 && !s.Square {
-		s.Radius = s.ThumbWidth / 2
-	}
-	if s.MinLength == 0 {
-		s.MinLength = 24
-	}
-	if s.Thumb.A == 0 {
-		if t != nil && t.Scrollbar.A > 0 {
-			s.Thumb = t.Scrollbar
-		} else {
-			s.Thumb = style.RGBA(128, 128, 128, 0.5)
-		}
-	}
-	if s.Hover.A == 0 {
-		s.Hover = s.Thumb
-	}
-	if s.Active.A == 0 {
-		s.Active = s.Hover
-	}
-	return s
+	return ScrollbarStyle(ui.ScrollbarStyle(s).Resolve(t))
 }
 
 // fallbackClip is the clipboard of editors in no window.

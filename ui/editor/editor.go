@@ -392,16 +392,21 @@ type gesture struct {
 	drag func(cx float32, cy float64)
 }
 
+// barStyle returns how the editor's scroll bars look, in its style s
+// and the theme t. The editor's bar has always been 10 DIPs wide; its
+// style, or the theme's, may say otherwise, and the theme fills in the
+// rest.
+func barStyle(s ScrollbarStyle, t *ui.Theme) ScrollbarStyle {
+	if s.TrackWidth == 0 && (t == nil || t.ScrollbarStyle.TrackWidth == 0) {
+		s.TrackWidth = scrollbarWidth
+	}
+	return s.Resolve(t)
+}
+
 // init sets up the editor for a frame.
 func (ed *editor) init(buf *Buffer, o options, t *ui.Theme) {
 	ed.o = o
-	// The editor's bar has always been 10 DIPs wide; its style, or the
-	// theme's, may say otherwise, and the theme fills in the rest.
-	style := o.scrollbar
-	if style.TrackWidth == 0 {
-		style.TrackWidth = scrollbarWidth
-	}
-	ed.barStyle = style.Resolve(t)
+	ed.barStyle = barStyle(o.scrollbar, t)
 	ed.uiTheme = t
 	if o.hideScrollbars {
 		// Bars taken away while a thumb is dragged let it go, rather than

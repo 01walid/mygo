@@ -513,10 +513,31 @@ func (t *Tester) Scroll(p Point, dx, dy float32) {
 	t.Frame()
 }
 
-// Key presses key with mods.
+// Key presses key with mods. While an input method composes in the
+// focus, a key without Ctrl or Super is the input method's, as each
+// platform's filter has it (Compose).
 func (t *Tester) Key(mods Modifiers, key Key) {
-	t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	if !t.composingKey(mods) {
+		t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	}
 	t.Frame()
+}
+
+// composingKey reports whether a key pressed with mods goes to the input
+// method rather than to the content, as the focused client of text input
+// composes: the Tester's stand-in for the filter of each platform's input
+// method (macOS's keyDown: withholding the key while there is marked
+// text, GTK's input method filter, IMM32's VK_PROCESSKEY, a browser's
+// isComposing), so that Compose then Key shows what users get. As on
+// macOS, chords with Ctrl or Super go to the content, and the composition
+// stays as it is.
+func (t *Tester) composingKey(mods Modifiers) bool {
+	in := t.h.input
+	if !in.Active || in.NoInputMethod || in.Client == nil || platform.Modifiers(mods)&(platform.ModCtrl|platform.ModSuper) != 0 {
+		return false
+	}
+	_, marked := in.Client.MarkedRange()
+	return marked
 }
 
 // Type types s into the element with the focus, as an input method

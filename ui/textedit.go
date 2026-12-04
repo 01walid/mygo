@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
-	"github.com/egoist/mygo/style"
 )
 
 // textEdit is the editing of a TextInput or a TextArea, of a string or of
@@ -52,12 +51,10 @@ type textEdit struct {
 	width float32
 	lineH float32
 	laid  int
-	// rtl says the element is laid out right to left, and align is its
-	// TextAlign: lines start at the right right to left, whatever they
-	// read, as those of a Text, and a paragraph without a strong
-	// character reads right to left.
+	// align is where the style's TextAlign puts the lines, and rtl says
+	// the input is laid out right to left, where Start is its right.
+	align text.Align
 	rtl   bool
-	align style.Align
 
 	// caret and anchor are the ends of the selection, in runes.
 	caret, anchor int
@@ -79,10 +76,13 @@ type textEdit struct {
 	// how far into it the view starts. reveal scrolls the caret into view
 	// as the input paints next.
 	scrollX, scrollY float32
-	top              int
-	topOff           float32
-	viewW, viewH     float32
-	reveal           bool
+	// padT and padB are the padding over and under the view that the
+	// text shows in, inside the border.
+	padT, padB   float32
+	top          int
+	topOff       float32
+	viewW, viewH float32
+	reveal       bool
 
 	// unit is what the press selects by (1 runes, 2 words, 3
 	// paragraphs with their newlines), and from and to what it selected
@@ -115,6 +115,9 @@ type textEdit struct {
 	onTextKey func(TextKey) bool
 	keySeq    uint64
 	keying    bool
+	// unclaimed says a key no shortcut took is being handled
+	// (unclaimedKey).
+	unclaimed bool
 	// tx says an input method's composition is a step of the history
 	// still open, which txStep says its first change made: one that
 	// changes nothing makes none. cl is the editor as the platform's
@@ -174,7 +177,8 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 				ed.hist = textHistory{}
 				n := ed.n()
 				ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-				ed.changed()
+				ed.from, ed.to = min(ed.from, n), min(ed.to, n)
+				ed.appChanged()
 			}
 		})
 		return ed
@@ -194,7 +198,9 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		ed.hist.last = editOther
 		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-		ed.changed()
+		// A drag going on goes on in the new text.
+		ed.from, ed.to = min(ed.from, n), min(ed.to, n)
+		ed.appChanged()
 	})
 	return ed
 }
@@ -381,41 +387,11 @@ func (ed *textEdit) reindex() {
 func (ed *textEdit) params(s string) text.Params {
 	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true, RTL: ed.rtl}
 	if ed.multi && ed.width < inf {
-		p.Width = max(ed.width, 1)
-		// Its lines aligned as a Text's (engine.textParams); a single
-		// line is placed in its box (alignOffset).
-		switch {
-		case ed.align == style.Center:
-			p.Align = text.Center
-		case ed.align == style.End && ed.rtl:
-			p.Align = text.Left
-		case ed.align == style.End:
-			p.Align = text.End
-		case ed.rtl:
-			p.Align = text.Right
-		}
+		p.Width, p.Align = max(ed.width, 1), ed.align
 	} else {
 		p.NoWrap = true
 	}
 	return p
-}
-
-// alignOffset returns how far right of its box's left a single line tw
-// wide starts in a box w wide: where TextAlign puts it, Start being the
-// right of an input laid out right to left, whatever its text, as that of
-// a Text.
-func (ed *textEdit) alignOffset(w, tw float32) float32 {
-	room := w - tw
-	if room <= 0 {
-		return 0
-	}
-	switch {
-	case ed.align == style.Center:
-		return room / 2
-	case (ed.align == style.End) != ed.rtl:
-		return room
-	}
-	return 0
 }
 
 // setWidth lays the paragraphs out at width from now on, in the style the
@@ -425,11 +401,12 @@ func (ed *textEdit) setWidth(width float32) {
 		width = inf
 	}
 	tst := ed.e.textStyleOf(ed.id)
-	ts, rtl, align := tst.ts, ed.e.rtlAt(ed.id), tst.align
-	if ts == ed.ts && width == ed.width && rtl == ed.rtl && align == ed.align {
+	ts, rtl := tst.ts, ed.e.rtlAt(ed.id)
+	align := textAlign(tst.align, rtl)
+	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl {
 		return
 	}
-	ed.ts, ed.width, ed.rtl, ed.align = ts, width, rtl, align
+	ed.ts, ed.width, ed.align, ed.rtl = ts, width, align, rtl
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
@@ -554,6 +531,23 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	return 0, max(ed.height(), lh)
 }
 
+// firstBaseline returns how far below the top of the input its first
+// line's baseline is, as it draws it: inside its padding, a single line
+// centered in a taller input. A row aligned by its baselines lines it up
+// with a label beside it, as CSS does an input's.
+func (ed *textEdit) firstBaseline() (float32, bool) {
+	l := ed.layoutOf(0)
+	if len(l.Lines) == 0 {
+		return 0, false
+	}
+	_, t, _, b := ed.e.style(ed.id).edges()
+	y := t
+	if !ed.multi {
+		y += max((ed.e.n(ed.id).h-t-b-l.Height)/2, 0)
+	}
+	return y + l.Lines[0].Baseline, true
+}
+
 // caretRoom returns the width paragraphs wrap at in a box w wide: the
 // last cw stays for the caret.
 func caretRoom(w, cw float32) float32 {
@@ -564,10 +558,13 @@ func caretRoom(w, cw float32) float32 {
 }
 
 // caretWidth is the width of a text input's caret in the style: 1 by
-// default (Style.CaretWidth).
+// default, and none, hidden, when negative (Style.CaretWidth).
 func (ts *textStyle) caretWidth() float32 {
-	if ts.caretW > 0 {
+	switch {
+	case ts.caretW > 0:
 		return ts.caretW
+	case ts.caretW < 0:
+		return 0
 	}
 	return 1
 }
@@ -621,7 +618,25 @@ func (ed *textEdit) indexAt(x, y float32) int {
 	k := ed.paraAt(y)
 	l := ed.layoutOf(k)
 	a, b := ed.edges(k)
-	local := l.IndexAt(x, y-ed.paraTop(k))
+	ly := y - ed.paraTop(k)
+	local := l.IndexAt(x, ly)
+	if ed.composing == "" {
+		// Past the end of a line wrapped at a space, before the space,
+		// on the line, as End goes (lineEdges), not at the start of the
+		// next.
+		for li := range l.Lines {
+			line := &l.Lines[li]
+			if ly < line.Y || ly >= line.Y+line.Height {
+				continue
+			}
+			if local == line.End && line.End > line.Start && line.End < len(l.Runes) {
+				if r := l.Runes[line.End-1]; r == ' ' || r == '\t' {
+					local--
+				}
+			}
+			break
+		}
+	}
 	if ed.composing != "" && k == ed.paraOf(ed.caret) {
 		at := ed.caret - a
 		if n := utf8.RuneCountInString(ed.composing); local > at+n {
@@ -647,6 +662,9 @@ func (ed *textEdit) prevGrapheme(i int) int {
 	k := ed.paraOf(i)
 	a, _ := ed.edges(k)
 	if i <= a {
+		if i == a && k > 0 && i >= 2 && ed.slice(i-2, i-1) == "\r" {
+			return i - 2 // a CR and its newline are one grapheme
+		}
 		return max(i-1, 0)
 	}
 	return a + ed.bounds(k).PrevGrapheme(i-a)
@@ -658,7 +676,22 @@ func (ed *textEdit) nextGrapheme(i int) int {
 	if i >= b {
 		return min(i+1, ed.n())
 	}
-	return a + ed.bounds(k).NextGrapheme(i-a)
+	j := a + ed.bounds(k).NextGrapheme(i-a)
+	if j == b && j < ed.n() && ed.slice(j-1, j) == "\r" {
+		return j + 1 // a CR and its newline are one grapheme
+	}
+	return j
+}
+
+// wordIn reports whether the runes from a to b hold a letter or digit of
+// a word.
+func (ed *textEdit) wordIn(a, b int) bool {
+	for _, r := range ed.slice(a, b) {
+		if text.IsWordRune(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func (ed *textEdit) prevWord(i int) int {
@@ -668,13 +701,16 @@ func (ed *textEdit) prevWord(i int) int {
 		s, _ := ed.lineEdges(i)
 		return s
 	}
-	k := ed.paraOf(i)
-	if a, _ := ed.edges(k); i <= a && k > 0 {
-		k--
-		_, i = ed.edges(k)
+	// Past the spaces and empty lines before the word, as a text laid
+	// out whole moves.
+	for {
+		k := ed.paraOf(i)
+		a, _ := ed.edges(k)
+		if j := a + ed.bounds(k).PrevWord(i-a); j > a || k == 0 || ed.wordIn(a, i) {
+			return j
+		}
+		_, i = ed.edges(k - 1)
 	}
-	a, _ := ed.edges(k)
-	return a + ed.bounds(k).PrevWord(i-a)
 }
 
 func (ed *textEdit) nextWord(i int) int {
@@ -682,13 +718,14 @@ func (ed *textEdit) nextWord(i int) int {
 		_, e := ed.lineEdges(i)
 		return e
 	}
-	k := ed.paraOf(i)
-	if _, b := ed.edges(k); i >= b && k < len(ed.paras)-1 {
-		k++
-		i, _ = ed.edges(k)
+	for {
+		k := ed.paraOf(i)
+		a, b := ed.edges(k)
+		if j := a + ed.bounds(k).NextWord(i-a); j < b || k == len(ed.paras)-1 || ed.wordIn(i, b) {
+			return j
+		}
+		i, _ = ed.edges(k + 1)
 	}
-	a, _ := ed.edges(k)
-	return a + ed.bounds(k).NextWord(i-a)
 }
 
 // lineEdges returns the start and end of the line the caret before rune
@@ -754,6 +791,14 @@ func (ed *textEdit) changed() {
 	}
 	ed.e.mark(ed.id, bits)
 	ed.blink()
+}
+
+// appChanged repaints the input after the app set its text, and lays it
+// out again: the view stays where it is, as a log the app appends to
+// stays where the wheel put it, rather than going to the caret.
+func (ed *textEdit) appChanged() {
+	ed.changed()
+	ed.reveal = false
 }
 
 // moved repaints the input after the caret moved.

@@ -659,6 +659,21 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	}
 }
 
+// showsSelection reports whether the selection of id shows: while it has
+// the focus in a window with the keyboard, and while a menu drawn in the
+// window, opened as it had the focus, takes the keys, as a system's menu
+// leaves the focus where it is.
+func (e *engine) showsSelection(id nodeID) bool {
+	if e.unfocused || id == 0 {
+		return false
+	}
+	if e.focused == id {
+		return true
+	}
+	t, _ := e.menuOpen.(*menuTrigger)
+	return t != nil && t.dm != nil && t.dm.l.ret == id && e.alive(id, t.dm.l.retGen)
+}
+
 // close closes the drawn menu showing.
 func (t *menuTrigger) close() {
 	if t.dm != nil {
