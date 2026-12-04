@@ -2,9 +2,67 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 )
+
+// A Router's Animation times the pages' slide: halfway along a linear
+// curve the page is halfway in, and a spring slides it as long as it
+// takes to settle.
+func TestRouterAnimation(t *testing.T) {
+	r := NewRouter("/notes")
+	r.Animation = &Animation{Duration: 100 * time.Millisecond, Ease: Linear}
+	tt := NewTester(func() {
+		r.View(func(rt *Route) { Text("Page " + rt.Path()) })
+	}, 400, 300)
+	// 50 ms in: the frame after the push and Advance's own each move the
+	// clock on by 16 ms (Tester.Frame).
+	r.Push("/notes/1")
+	tt.Frame()
+	tt.Advance(18 * time.Millisecond)
+	if x := shownX(tt, "Page /notes/1"); x < 195 || x > 205 {
+		t.Errorf("halfway along its curve, the page is at %v", x)
+	}
+	tt.Advance(60 * time.Millisecond)
+	if x := shownX(tt, "Page /notes/1"); x != 0 || tt.HasText("Page /notes") {
+		t.Errorf("once in, the page is at %v, showing %q", x, tt.Texts())
+	}
+	r.Animation = &Snappy
+	r.Push("/notes/1/2")
+	tt.Frame()
+	tt.Advance(150 * time.Millisecond)
+	if x := shownX(tt, "Page /notes/1/2"); x <= 0 || x >= 200 {
+		t.Errorf("sprung partway, the page is at %v", x)
+	}
+	tt.Advance(2 * time.Second)
+	if x := shownX(tt, "Page /notes/1/2"); x != 0 || tt.Animating() {
+		t.Errorf("sprung in, the page is at %v, animating %v", x, tt.Animating())
+	}
+}
+
+// The keys that go back and forward do so from a text input too, which
+// takes no part of them.
+func TestEditorLeavesHistoryKeys(t *testing.T) {
+	r := NewRouter("/a")
+	r.Transition = PageNone
+	text := NewSignal("")
+	tt := NewTester(func() {
+		r.View(func(rt *Route) { TextInput(text).Label("input") })
+	}, 300, 200)
+	r.Push("/b")
+	tt.Frame()
+	tt.Key(0, KeyTab)
+	tt.Type("hi")
+	tt.Key(backKey())
+	if r.Path() != "/a" {
+		t.Errorf("from a text input, the back keys left %q", r.Path())
+	}
+	tt.Key(0, KeyForward)
+	if r.Path() != "/b" {
+		t.Errorf("from a text input, the forward key left %q", r.Path())
+	}
+}
 
 // In a router inside another's page, the keys go back in the router the
 // focus is in; away from the outer page and back, the inner one is as it
