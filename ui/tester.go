@@ -129,9 +129,17 @@ type testClipboard struct {
 	data transfer.Data
 	// err is what writes fail with (FailClipboard).
 	err error
+	// reading runs as the text is read, as a system's clipboard can run
+	// the loop while it reads.
+	reading func()
 }
 
-func (c *testClipboard) ReadText() string { return c.text }
+func (c *testClipboard) ReadText() string {
+	if c.reading != nil {
+		c.reading()
+	}
+	return c.text
+}
 func (c *testClipboard) WriteText(s string) {
 	if c.err == nil {
 		c.text, c.data = s, transfer.Data{}

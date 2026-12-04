@@ -134,7 +134,7 @@ func (p *Painter) Transform(m Matrix, fn func()) {
 		t = scene.Affine{A: 1, D: 1, Set: true}
 	}
 	p.xf = p.xf.Mul(t)
-	p.clip = unbounded
+	p.clip = posedClip(p.clip, m.scene(1))
 	defer func() { p.xf, p.clip = xf, clip }()
 	fn()
 }

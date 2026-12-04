@@ -157,7 +157,10 @@ type Style struct {
 	Gradient       Gradient
 	BorderGradient Gradient
 	// Shadow is cast under the element (or inside it, Inset), and Shadows
-	// after it, each over those before.
+	// after it, each over those before. A style that sets Shadows sets
+	// all the shadows: merged over another (With), it takes off the
+	// other's Shadow too, so that Shadows: &s.Shadows{} has none, as
+	// CSS's box-shadow: none.
 	Shadow  style.Shadow
 	Shadows *style.Shadows
 	// ClipInset clips the element and what is inside it, its shadows
@@ -433,7 +436,7 @@ func (s *Style) mergeOwn(o *Style) {
 		s.Shadow = o.Shadow
 	}
 	if o.Shadows != nil {
-		s.Shadows = o.Shadows
+		s.Shadow, s.Shadows = o.Shadow, o.Shadows
 	}
 	if o.ClipInset.IsSet() {
 		s.ClipInset = o.ClipInset

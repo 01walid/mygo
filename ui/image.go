@@ -164,8 +164,14 @@ func (s *SVG) Size() (w, h float32) {
 	return s.w, s.h
 }
 
-// Unsupported lists what the SVG has that MyGo leaves out as it draws it.
-func (s *SVG) Unsupported() []string { return s.doc.Unsupported() }
+// Unsupported lists what the SVG has that MyGo leaves out as it draws it:
+// nothing for a nil SVG.
+func (s *SVG) Unsupported() []string {
+	if s == nil {
+		return nil
+	}
+	return s.doc.Unsupported()
+}
 
 // Image draws the SVG in its own colors to an image of w by h pixels,
 // fitting it in them as its preserveAspectRatio says, with current for
@@ -397,11 +403,12 @@ func (st *imageState) made() *ImageElement {
 	OnCleanup(func() { st.unview(st.src) })
 	el.Draw(func(p *Painter, r Rect) {
 		// The style's corners round the picture, where it shows.
-		p.imageRadii, p.imageGray = e.style(id).radii(), st.gray
+		// An SVG's currentColor is the element's text color, as an Icon's.
+		p.imageRadii, p.imageGray, p.imageCurrent = e.style(id).radii(), st.gray, e.textStyleOf(id).color
 		if st.paint == nil || !st.paint(p, r) {
 			p.Image(st.src, r, st.fit)
 		}
-		p.imageRadii, p.imageGray = [4]float32{}, false
+		p.imageRadii, p.imageGray, p.imageCurrent = [4]float32{}, false, style.Color{}
 	})
 	return &ImageElement{Element: el, st: st}
 }
@@ -562,6 +569,9 @@ func newIcon() *iconState {
 	e, id := c.e, el.id
 	st := &iconState{e: e, el: el, id: id}
 	e.x(id).widget = st
+	// Assistive technology reads one with a Label as an image, and skips
+	// one without, which only decorates.
+	el.Role(RoleImage)
 	el.baseStyle(Style{AlignSelf: style.Center})
 	el.Draw(func(p *Painter, r Rect) {
 		c := e.textStyleOf(id).color
@@ -689,7 +699,12 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 			return
 		}
-		img := p.e.picture(s, pictureKey{doc: s.doc, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox})
+		current := color.NRGBA{A: 255}
+		if s.doc.UsesCurrentColor() && p.imageCurrent != (style.Color{}) {
+			c := p.e.theme.Resolve(p.imageCurrent)
+			current = color.NRGBA{c.R, c.G, c.B, c.A}
+		}
+		img := p.e.picture(s, pictureKey{doc: s.doc, w: w, h: h, dark: s.darkIn(p.e.theme.Dark), stretch: fit == FillBox}, current)
 		p.image(img, box, dst, float32(w), float32(h), false)
 	}
 }
@@ -721,21 +736,36 @@ type pictureKey struct {
 	dark, stretch bool
 }
 
-// picture returns the picture of SVG s at a size, drawing it once.
-func (e *engine) picture(s *SVG, k pictureKey) *scene.Image {
+// picture is the picture of an SVG at a size, and the currentColor it
+// was drawn with.
+type picture struct {
+	img     *scene.Image
+	current color.NRGBA
+}
+
+// picture returns the picture of SVG s at a size, with current for its
+// currentColor, drawing it once: again, in its texture, when current
+// changes.
+func (e *engine) picture(s *SVG, k pictureKey, current color.NRGBA) *scene.Image {
 	if e.pictures == nil {
-		e.pictures = map[pictureKey]*scene.Image{}
+		e.pictures = map[pictureKey]*picture{}
 	}
-	if img, ok := e.pictures[k]; ok {
-		return img
+	pic, ok := e.pictures[k]
+	if ok && pic.current == current {
+		return pic.img
 	}
-	img := scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))
-	o := s.options(color.NRGBA{A: 255}, k.dark, e.text)
+	if !ok {
+		pic = &picture{img: scene.NewImageRGBA(k.w, k.h, make([]byte, k.w*k.h*4))}
+		e.pictures[k] = pic
+	} else {
+		clear(pic.img.Pix)
+	}
+	pic.current = current
+	o := s.options(current, k.dark, e.text)
 	o.Stretch = k.stretch
-	k.doc.Draw(&image.RGBA{Pix: img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
-	img.Changed()
-	e.pictures[k] = img
-	return img
+	k.doc.Draw(&image.RGBA{Pix: pic.img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
+	pic.img.Changed()
+	return pic.img
 }
 
 var svgSeed = maphash.MakeSeed()
@@ -781,20 +811,24 @@ func (p *Painter) Icon(s *SVG, r Rect, c style.Color) {
 	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1, Transform: p.xf})
 }
 
-// ImageRegion paints the part src of a bitmap, in its pixels, stretched
-// over dst, in DIPs: a tile of a larger image, as a terminal places an
-// image's part in a cell.
+// ImageRegion paints the part src of a bitmap, in its pixels (empty for
+// all of it), stretched over dst, in DIPs: a tile of a larger image, as a
+// terminal places an image's part in a cell. A dst out of view paints
+// nothing.
 //
 // Options flip the part and tint it, as a sprite facing the other way or
 // fading:
 //
 //	p.ImageRegion(sheet, frame, dst, ui.ImageOptions{FlipX: left, Tint: s.RGBA(255, 255, 255, 0.5)})
 func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
-	if b == nil || b.w == 0 || b.h == 0 || src.W <= 0 || src.H <= 0 {
+	if b == nil || b.w == 0 || b.h == 0 {
 		return
 	}
+	if src.W <= 0 || src.H <= 0 {
+		src = Rect{W: float32(b.w), H: float32(b.h)}
+	}
 	d := p.snap(dst)
-	if d.W <= 0 || d.H <= 0 {
+	if d.W <= 0 || d.H <= 0 || p.outOfView(d) {
 		return
 	}
 	// Far smaller than its pixels, a level of the bitmap, as smooth.
@@ -823,6 +857,27 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 		}
 	}
 	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: img, Src: sr, Color: tint, Pixelated: pixelated})
+}
+
+// outOfView reports whether d, in device pixels before the painter's
+// transform, shows nowhere: outside what shows of the window, or, under a
+// transform, the scene. What it leaves out counts as culled. (A turn in
+// perspective is let through: its bounds may be behind the viewer.)
+func (p *Painter) outOfView(d scene.Rect) bool {
+	b, view := d, p.clip
+	view = Rect{X: view.X * p.scale, Y: view.Y * p.scale, W: view.W * p.scale, H: view.H * p.scale}
+	if p.xf.Set {
+		if p.xf.Perspective() || p.s.Width <= 0 || p.s.Height <= 0 {
+			return false
+		}
+		b = p.xf.Bounds(d)
+		view = Rect{W: float32(p.s.Width), H: float32(p.s.Height)}
+	}
+	if b.X < view.X+view.W && view.X < b.X+b.W && b.Y < view.Y+view.H && view.Y < b.Y+b.H {
+		return false
+	}
+	p.culls++
+	return true
 }
 
 // ImageOptions say how ImageRegion draws a part of a bitmap.

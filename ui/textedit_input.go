@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -24,10 +25,11 @@ const (
 // textHistory is the edits a text input can take back.
 type textHistory struct {
 	undo, redo []textSnapshot
-	// last is the kind of the last edit, at the caret after it: typing
-	// on from there joins it.
+	// last is the kind of the last edit, at the caret after it, and when
+	// it was made: typing on from there within a second joins it.
 	last editKind
 	at   int
+	when time.Time
 }
 
 // textSnapshot is a text and its selection, as an edit found them: a
@@ -71,7 +73,9 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 			ed.pushHistory()
 			ed.txStep = true
 		}
-	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
+	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor ||
+		ed.e.clock().Sub(h.when) >= time.Second {
+		// A pause of a second ends a step of typing.
 		ed.pushHistory()
 	}
 	h.redo = h.redo[:0]
@@ -81,7 +85,7 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	ed.goal = false
 	ed.commit()
 	ed.changed()
-	h.last, h.at = k, ed.caret
+	h.last, h.at, h.when = k, ed.caret, ed.e.clock()
 }
 
 // replaceAll makes s the whole text, as an edit the user can undo, with

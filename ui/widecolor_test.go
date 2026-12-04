@@ -217,3 +217,62 @@ func TestWideFramesOnGPU(t *testing.T) {
 		})
 	}
 }
+
+// An underline, a run's background and dividers of a color outside sRGB
+// draw it wide.
+func TestWideDecorationsDividersAndTextBackground(t *testing.T) {
+	wa, _ := wideRGBA(wideGreen)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("marked").Style(Style{Underline: true, DecorationColor: wideGreen})
+			Text("bg").Style(Style{Background: wideGreen})
+		})
+		Column().Dividers(style.Rule{Width: 1, Color: wideGreen}).Children(func() {
+			Box().Style(Style{Width: 20, Height: 10})
+			Box().Style(Style{Width: 20, Height: 10})
+		})
+	}, 200, 80)
+	s := tt.scene()
+	var wide int
+	for _, op := range s.Ops {
+		if ow := wideOf(t, s, op.Wide); op.Kind == scene.OpFill && ow.Set&scene.WideColor != 0 {
+			wide++
+			if ow.Color != wa {
+				t.Errorf("wide color = %v, want %v", ow.Color, wa)
+			}
+		}
+	}
+	if wide < 3 {
+		t.Errorf("wide fills = %d, want at least 3 (underline, background, divider)", wide)
+	}
+}
+
+// A theme's Accent keeps a color outside sRGB.
+func TestThemeAccentTakesOklch(t *testing.T) {
+	th := *LightTheme()
+	th.Accent = wideGreen
+	if _, ok := wideRGBA(th.Accent); !ok {
+		t.Error("Theme.Accent lost the wide color")
+	}
+}
+
+// A picture whose currentColor changes outside sRGB alone, which draws
+// the same on the CPU, is not drawn again.
+func TestPictureOfAWideColor(t *testing.T) {
+	logo := MustParseSVG([]byte(logoSrc))
+	col := NewSignal(style.Oklch(0.85, 0.31, 145))
+	tt := NewTester(func() {
+		Image(logo).Style(func() Style { return Style{TextColor: col.Get()} })
+	}, 100, 100)
+	var version uint64
+	for _, p := range tt.e.pictures {
+		version = p.img.Version()
+	}
+	col.Set(style.Oklch(0.85, 0.35, 145)) // the same nearest sRGB color
+	tt.Frame()
+	for _, p := range tt.e.pictures {
+		if p.img.Version() != version {
+			t.Error("the picture was drawn again")
+		}
+	}
+}

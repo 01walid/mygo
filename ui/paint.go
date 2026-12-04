@@ -15,6 +15,19 @@ const continuousCorners = runtime.GOOS == "darwin"
 // paint builds the frame's scene. A node whose subtree did not change,
 // painted where it was, copies what it painted in the last scene; the
 // others paint anew. The renderers then draw only where the scenes differ.
+// corner returns the radius, in DIPs, that the frames cut their corners
+// to (surface.Conn.ContentCorners): 0 for a frame too small for it.
+func (e *engine) corner() float32 {
+	if e.corners == nil {
+		return 0
+	}
+	corner := float32(e.corners())
+	if pw, ph := e.pixels(); 2*corner*e.scale > float32(min(pw, ph)) {
+		return 0
+	}
+	return corner
+}
+
 func (e *engine) paint() {
 	e.painting = true
 	defer e.markPainted()
@@ -29,13 +42,7 @@ func (e *engine) paint() {
 	// what the frame draws outside the corners shows neither way, and the
 	// frames clear to nothing beyond them. A change of the radius, as the
 	// window maximizes, paints everything anew.
-	var corner float32
-	if e.corners != nil {
-		corner = float32(e.corners())
-		if 2*corner*s > float32(min(pw, ph)) {
-			corner = 0
-		}
-	}
+	corner := e.corner()
 	if corner != e.cornerR {
 		e.cornerR = corner
 		reuse = false
@@ -50,6 +57,9 @@ func (e *engine) paint() {
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
+		// The window's background, none where the root's is not opaque:
+		// Reset leaves the one this scene had two frames ago.
+		cur.Background = scene.Color{}
 		bg := e.theme.Resolve(e.paintStyle(e.root).Background)
 		if bg.A == 255 && corner == 0 {
 			cur.Background = sceneColor(bg)
@@ -91,6 +101,9 @@ func (e *engine) paint() {
 			break
 		}
 		// The glyph atlas filled up: make room, and paint everything again.
+		if e.paths != nil && try == 1 {
+			e.paths.lastRoom(e)
+		}
 		e.text.MakeRoom()
 		reuse = false
 	}
@@ -108,12 +121,14 @@ type Painter struct {
 	scale   float32
 	opacity float32
 	// imageRadii round and imageGray grays the images an Image element
-	// paints.
-	imageRadii [4]float32
-	imageGray  bool
+	// paints, and imageCurrent is its SVGs' currentColor.
+	imageRadii   [4]float32
+	imageGray    bool
+	imageCurrent style.Color
 	// clip is what shows of the window, in the DIPs the painter paints
 	// in, before its pose (xf): elements outside it are left out. Posed,
-	// it starts unbounded, and the clips inside the pose narrow it.
+	// it starts as the bounds of what the pose shows of the clip around
+	// it (posedClip), and the clips inside the pose narrow it.
 	clip  Rect
 	reuse bool
 	// culls counts what was left out of the scene for being out of view,
@@ -141,6 +156,37 @@ type Painter struct {
 // unbounded is a clip that leaves nothing out, under a pose, which moves
 // what it paints elsewhere than its box.
 var unbounded = Rect{-inf, -inf, 2 * inf, 2 * inf}
+
+// posedClip returns clip, in the DIPs painted in before the pose m (in
+// DIPs), in those after it: the bounds of the part of that space m shows
+// in clip, so that an element zoomed in paints what shows of it, not all
+// of it (Painter.Visible). A turn in perspective, whose bounds may lie
+// behind the viewer, leaves nothing out.
+func posedClip(clip Rect, m scene.Affine) Rect {
+	if clip == unbounded || m.Perspective() || !finiteRect(clip) {
+		return unbounded
+	}
+	inv, ok := m.Inverse()
+	if !ok {
+		return unbounded
+	}
+	b := inv.Bounds(scene.Rect{X: clip.X, Y: clip.Y, W: clip.W, H: clip.H})
+	if r := (Rect{b.X, b.Y, b.W, b.H}); finiteRect(r) {
+		return r
+	}
+	return unbounded
+}
+
+// finiteRect reports whether r's edges are finite and within the
+// unbounded clip.
+func finiteRect(r Rect) bool {
+	for _, v := range [4]float32{r.X, r.Y, r.W, r.H} {
+		if math.IsNaN(float64(v)) || math.Abs(float64(v)) >= float64(inf) {
+			return false
+		}
+	}
+	return true
+}
 
 // paintMark is a mark made while painting (engine.paintMarks).
 type paintMark struct {
@@ -361,7 +407,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		}
 		if m, ok := e.matrixOf(id, box); ok {
 			p.xf = p.xf.Mul(m.Pixels(p.scale))
-			p.clip = unbounded
+			p.clip = posedClip(p.clip, m)
 		}
 		if cr, ok := e.visiblePart(id, box); ok {
 			// Its back turned, nothing; collapsing, the part of it that
@@ -596,7 +642,11 @@ func (p *Painter) snap(r Rect) scene.Rect {
 	return scene.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func round(v float32) float32 { return float32(math.Round(float64(v))) }
+// round rounds v to the nearest whole number, halves up, so that what
+// moves by whole pixels rounds as it did where it was (Painter.copyMoved):
+// math.Round's halves away from zero put an edge at -10.5 at -11, and at
+// 112, not 111, 122 pixels lower.
+func round(v float32) float32 { return float32(math.Floor(float64(v) + 0.5)) }
 
 func (p *Painter) radii(r float32) [4]float32 {
 	r *= p.scale

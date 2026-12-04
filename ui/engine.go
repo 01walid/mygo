@@ -125,7 +125,7 @@ type engine struct {
 	follow  func(id nodeID, v virtualLayout, shown *Rect)
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
-	pictures map[pictureKey]*scene.Image
+	pictures map[pictureKey]*picture
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
 
@@ -362,9 +362,13 @@ type engine struct {
 	now        time.Time
 	closed     bool
 	// closing says the window closed during a frame, as a close button's
-	// Draw or a layout callback closing it: the frame stops where it is
-	// and the engine closes as it ends, not under the nodes it walks.
-	closing  bool
+	// Draw or a layout callback closing it, or during an event, as a
+	// click's handler closing it where the window closes at once (GTK):
+	// the frame or the event stops where it is and the engine closes as
+	// it ends, not under the nodes it walks.
+	closing bool
+	// handling is how deep the window is in handling events (engine.event).
+	handling int
 	stats    Stats
 	untrackd []string
 
@@ -643,7 +647,10 @@ func (e *engine) frame(now time.Time) {
 	if len(e.again) > 0 {
 		e.repaintAgain()
 	}
-	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
+	// A radius of the corners that changed with nothing else, as a window
+	// maximizes where it already filled the screen, paints anew: each
+	// frame asks it (surface.Conn.ContentCorners).
+	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 && (e.corners == nil || e.corner() == e.cornerR) {
 		// Nothing to lay out or paint: what assistive technology reads,
 		// if that changed alone, and the input method, which an event
 		// asking for the frame may have changed (a tap's keyboard).

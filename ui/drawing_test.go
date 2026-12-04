@@ -510,3 +510,54 @@ func lastImageBlur(s *scene.Scene) float32 {
 	}
 	return 0
 }
+
+// noShadows is the list of no shadows, which takes off those the layers
+// under it set (pre-1.0's NoShadow, as box-shadow: none).
+var noShadows = &style.Shadows{}
+
+// TestNoShadow checks that a style layer setting Shadows to none takes
+// off the outer and inner shadows set under it, its Shadow among them,
+// as box-shadow: none; and that a shadow it sets shows alone.
+func TestNoShadow(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	white := color.RGBA{255, 255, 255, 255}
+	under := Style{Margin: style.Pad(50), Width: 100, Height: 100, Background: gWhite,
+		Shadow: style.Shadow{Spread: 10, Color: red}, Shadows: &style.Shadows{{Spread: 10, Color: red, Inset: true}}}
+	// A box at (50, 50) to (150, 150): (45, 100) is 5 DIPs outside it, and
+	// (55, 100) 5 DIPs inside.
+	render := func(over ...Style) *image.RGBA {
+		return NewTester(func() {
+			e := Box().Style(under)
+			for _, o := range over {
+				e.Style(o)
+			}
+		}, 200, 200).Image()
+	}
+	plain := NewTester(func() { Box().Style(Style{Margin: style.Pad(50), Width: 100, Height: 100, Background: gWhite}) }, 200, 200).Image().RGBAAt(45, 100)
+
+	img := render()
+	if c := img.RGBAAt(45, 100); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatalf("outside, with a shadow: %v, want red", c)
+	}
+	if c := img.RGBAAt(55, 100); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatalf("inside, with an inner shadow: %v, want red", c)
+	}
+
+	img = render(Style{Shadows: noShadows})
+	if c := img.RGBAAt(45, 100); c != plain {
+		t.Errorf("outside, with the shadows taken off: %v, want the background's %v", c, plain)
+	}
+	if c := img.RGBAAt(55, 100); c != white {
+		t.Errorf("inside, with the shadows taken off: %v, want white", c)
+	}
+
+	// A narrower shadow over it shows, and the wider one under it not
+	// beyond the new one's reach.
+	img = render(Style{Shadows: noShadows}, Style{Shadow: style.Shadow{Spread: 5, Color: blue}})
+	if c := img.RGBAAt(47, 100); c != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("outside, with a shadow after: %v, want blue", c)
+	}
+	if c := img.RGBAAt(42, 100); c != plain {
+		t.Errorf("beyond the shadow after: %v, want the background's %v", c, plain)
+	}
+}
