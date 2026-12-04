@@ -256,7 +256,7 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.Children(func() {
 		// The header is named by its title, which needs no node of its own
 		// beside it.
-		Text(col.Title).Style(tableTitleStyle)
+		Text(col.Title).Style(tableTitleStyle).AccessHidden(true)
 		if col.sortable() {
 			tb.sortArrow(c, id)
 		}
