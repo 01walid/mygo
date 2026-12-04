@@ -166,6 +166,31 @@ type webElem struct {
 	// it; opacity how opaque the hole painted it.
 	native  platform.WebView
 	opacity float32
+	// faded says an element around it, or it, faded out whole in the
+	// frame that painted it last, which painted no hole.
+	faded bool
+}
+
+// fader hears of an element faded out whole, which paints nothing of
+// what is inside it: the window's web views (webViews), once it has
+// any.
+type fader interface{ fadedOut(id nodeID) }
+
+// fadedOut has the web views in id, faded out whole, placed where they
+// are at an opacity of none, for the host to fade their pages away by.
+func (w *webViews) fadedOut(id nodeID) {
+	e := w.e
+	for _, we := range w.elems {
+		if we.faded || !e.alive(we.id, we.gen) {
+			continue
+		}
+		for a := we.id; a != 0; a = e.n(a).parent {
+			if a == id {
+				we.faded, we.opacity, w.dirty = true, 0, true
+				break
+			}
+		}
+	}
 }
 
 // webs returns the window's web views, making their hooks the first time.
@@ -249,6 +274,7 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 	}
 	// At the painter's opacity, which add gives it.
 	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners})
+	we.faded = false
 	if p.copying {
 		// A copy, as the one a drag paints under the pointer, tells
 		// nothing of the page, which stays where the element is.
@@ -340,7 +366,7 @@ func (w *webViews) place() {
 	var list []platform.WebViewPlacement
 	var shown []*webElem
 	for _, we := range elems {
-		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted {
+		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted && !we.faded {
 			continue
 		}
 		n := w.native(we)

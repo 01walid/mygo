@@ -357,6 +357,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.opacity *= o
 		}
 		if p.opacity <= 0 {
+			if f, ok := e.web.(fader); ok {
+				// The web views inside it show none of their pages.
+				f.fadedOut(id)
+			}
 			return
 		}
 		if m, ok := e.matrixOf(id, box); ok {
