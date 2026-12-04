@@ -156,6 +156,16 @@ func (s *Style) edges() (l, t, r, b float32) {
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
 }
 
+// padAlong returns the room padding and border take along a row's
+// direction or a column's.
+func (s *Style) padAlong(row bool) float32 {
+	l, t, r, b := s.edges()
+	if row {
+		return l + r
+	}
+	return t + b
+}
+
 // borders returns the widths of the border's sides: its Borders', or
 // BorderWidth on each.
 func (s *Style) borders() (t, r, b, l float32) {
@@ -295,8 +305,10 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	if sy && maxH < inf && !hasH {
 		h = min(h, maxH)
 	}
-	w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
-	h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
+	// No smaller than its padding and border, whatever its size says, as
+	// in CSS.
+	w = max(clampSize(w, s.MinWidth, s.MaxWidth, maxW), l+r)
+	h = max(clampSize(h, s.MinHeight, s.MaxHeight, maxH), t+b)
 	n = e.n(id)
 	if n.mpass == e.pass || !layoutDirty(n) {
 		// The last measure stays good beside this one.
@@ -783,7 +795,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if row {
 				k.natural = max(k.main, 1)
 			}
-			k.main = 0
+			// None but its padding and border, as in CSS.
+			k.main = cs.padAlong(row)
 		}
 		k.margins(cs, row, flipMain, flipCross)
 		if f := e.collapsed(c); f < 1 {
