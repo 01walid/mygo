@@ -100,7 +100,7 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(indicatorLooksOf().stepperStyle).Focusable().Role(RoleStepper)
+	el := c.add(kindBox).baseStyle(indicatorLooksOf().stepperStyle).Focusable().Role(RoleStepper).Step(step)
 	id := el.id
 	set := func(v float64) {
 		v = math.Max(lo, math.Min(hi, v))
@@ -296,7 +296,7 @@ func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
 func Rating(value *Signal[int], max int) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(indicatorLooksOf().ratingStyle).Focusable().Role(RoleSlider)
+	el := c.add(kindBox).baseStyle(indicatorLooksOf().ratingStyle).Focusable().Role(RoleSlider).Step(1)
 	id := el.id
 	hover := NewSignal(-1)
 	set := func(v int) {

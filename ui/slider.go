@@ -15,8 +15,8 @@ import (
 // ends on each side so that it stays on the track.
 const knobW, knobH = 20, 16
 
-// sliderStep is the widget of a slider whose keys move by a step it
-// tells assistive technology.
+// sliderStep is the widget of a slider, telling assistive technology the
+// step its keys move it by.
 type sliderStep float64
 
 func (s sliderStep) describe(n *platform.AccessNode) { n.Step = float64(s) }
@@ -47,9 +47,8 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	keyStep := step
 	if keyStep <= 0 {
 		keyStep = (hi - lo) / 20
-	} else {
-		e.x(id).widget = sliderStep(step)
 	}
+	e.x(id).widget = sliderStep(keyStep)
 	// Page Up and Page Down move by a fifth of the range, in steps.
 	pageStep := (hi - lo) / 5
 	if step > 0 {
