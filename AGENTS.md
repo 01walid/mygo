@@ -97,9 +97,10 @@ go run ./cmd/mygo native build ./pkg       # its libraries for every platform, i
 go generate ./plugins/terminal             # build libghostty-vt for every platform (with Zig), write Ghostty's themes
 go generate ./internal/gpu/d3d11           # recompile the Direct3D shader (on Windows)
 go generate ./internal/gpu/metal           # recompile the Metal shader (on macOS, with Xcode)
+go generate ./internal/gpu/vulkan          # recompile the Vulkan shaders to SPIR-V (with glslangValidator)
 go generate ./cmd/mygo                     # the Mandarin readings of slugs (cmd/mygo/pinyin.bin), from Unicode's Unihan
 go generate ./internal/l10n                # MyGo's own strings: their functions, and the packages of translations in locales/
-go generate ./plugins/glass                # recompile the glass plugin's shaders (on macOS, and on Windows)
+go generate ./plugins/glass                # recompile the glass plugin's shaders (on macOS, on Windows, and on Linux to SPIR-V with glslangValidator)
 bun run --cwd website dev                  # the website, with docs/ at /docs (see website/README.md)
 bun scripts/bench.ts run [--e2e]           # benchmarks and app sizes, medians of 6 runs (CI: bench.yml, /measures)
 go run ./benchmarks/run -out benchmarks/results.json  # MyGo, GPUI, GPUI Fast and egui on the same apps, for /benchmarks (opens windows, on a real Mac)
