@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -18,11 +19,36 @@ func fillsOf(tt *Tester, c sty.Color) []scene.Rect {
 	return out
 }
 
+// glyphXs returns the left edges of the glyphs the last frame painted.
+func glyphXs(tt *Tester) []float32 {
+	var xs []float32
+	s := tt.scene()
+	for _, op := range s.Ops {
+		if op.Kind == scene.OpGlyphs {
+			for _, g := range s.Glyphs[op.Start:op.End] {
+				xs = append(xs, g.X)
+			}
+		}
+	}
+	return xs
+}
+
 // rtlTester is a Tester whose window is laid out right to left.
 func rtlTester(view func(), w, h float32) *Tester {
 	tt := NewTester(view, w, h)
 	tt.SetDirection(RightToLeft)
 	return tt
+}
+
+// at returns where the element labeled or showing s is, failing the test
+// without one.
+func at(t *testing.T, tt *Tester, s string) Rect {
+	t.Helper()
+	r, ok := tt.Find(s)
+	if !ok {
+		t.Fatalf("no element named %q", s)
+	}
+	return r
 }
 
 // TestRTLProgress fills progress bars and meters from the right, and a
@@ -45,5 +71,28 @@ func TestRTLProgress(t *testing.T) {
 	tt.Frame()
 	if f := fillsOf(tt, th.Accent); len(f) != 1 || f[0].X != 0 {
 		t.Errorf("reversed right to left, a quarter fills %v, want from 0", f)
+	}
+}
+
+// TestRTLTextInput starts the text of a single-line input at the right
+// right to left, whatever it reads, its placeholder and its caret too.
+func TestRTLTextInput(t *testing.T) {
+	value := NewSignal("")
+	tt := rtlTester(func() {
+		Column().Children(func() {
+			TextInput(value).Placeholder("Name").Label("Name field").Style(Style{Width: 200})
+		})
+	}, 200, 100)
+	field := at(t, tt, "Name field")
+	tt.Click("Name field")
+	if caret := tt.TextInputState().Caret; float32(caret.X) < field.X+field.W-20 {
+		t.Errorf("right to left, an empty input's caret is at %v, want at the right of %v+%v", caret.X, field.X, field.W)
+	}
+	if xs := glyphXs(tt); len(xs) == 0 || slices.Min(xs) < 100 {
+		t.Errorf("right to left, the placeholder's glyphs start at %v, want at the right", xs)
+	}
+	tt.Type("Hello")
+	if xs := glyphXs(tt); len(xs) == 0 || slices.Min(xs) < 100 {
+		t.Errorf("right to left, a short English text starts at %v, want at the right", xs)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 )
 
 // textEdit is the editing of a TextInput or a TextArea, of a string or of
@@ -51,6 +52,12 @@ type textEdit struct {
 	width float32
 	lineH float32
 	laid  int
+	// rtl says the element is laid out right to left, and align is its
+	// TextAlign: lines start at the right right to left, whatever they
+	// read, as those of a Text, and a paragraph without a strong
+	// character reads right to left.
+	rtl   bool
+	align style.Align
 
 	// caret and anchor are the ends of the selection, in runes.
 	caret, anchor int
@@ -372,13 +379,43 @@ func (ed *textEdit) reindex() {
 
 // params returns the parameters of a paragraph's layout.
 func (ed *textEdit) params(s string) text.Params {
-	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true}
+	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true, RTL: ed.rtl}
 	if ed.multi && ed.width < inf {
 		p.Width = max(ed.width, 1)
+		// Its lines aligned as a Text's (engine.textParams); a single
+		// line is placed in its box (alignOffset).
+		switch {
+		case ed.align == style.Center:
+			p.Align = text.Center
+		case ed.align == style.End && ed.rtl:
+			p.Align = text.Left
+		case ed.align == style.End:
+			p.Align = text.End
+		case ed.rtl:
+			p.Align = text.Right
+		}
 	} else {
 		p.NoWrap = true
 	}
 	return p
+}
+
+// alignOffset returns how far right of its box's left a single line tw
+// wide starts in a box w wide: where TextAlign puts it, Start being the
+// right of an input laid out right to left, whatever its text, as that of
+// a Text.
+func (ed *textEdit) alignOffset(w, tw float32) float32 {
+	room := w - tw
+	if room <= 0 {
+		return 0
+	}
+	switch {
+	case ed.align == style.Center:
+		return room / 2
+	case (ed.align == style.End) != ed.rtl:
+		return room
+	}
+	return 0
 }
 
 // setWidth lays the paragraphs out at width from now on, in the style the
@@ -387,11 +424,12 @@ func (ed *textEdit) setWidth(width float32) {
 	if !ed.multi {
 		width = inf
 	}
-	ts := ed.e.textStyleOf(ed.id).ts
-	if ts == ed.ts && width == ed.width {
+	tst := ed.e.textStyleOf(ed.id)
+	ts, rtl, align := tst.ts, ed.e.rtlAt(ed.id), tst.align
+	if ts == ed.ts && width == ed.width && rtl == ed.rtl && align == ed.align {
 		return
 	}
-	ed.ts, ed.width = ts, width
+	ed.ts, ed.width, ed.rtl, ed.align = ts, width, rtl, align
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
