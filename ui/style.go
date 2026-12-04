@@ -106,8 +106,10 @@ type Style struct {
 	// inside its border (CSS's padding box), of which their percentages
 	// are; Sticky leaves it in the flow and holds it that far in from the
 	// edges of the scroll containers around it while its parent shows.
-	// Start and End are the left and the right, the right and the left
-	// right to left, over Left and Right.
+	// Otherwise they move the element from where its parent's flow puts
+	// it, its siblings staying, as CSS's relative positioning. Start and
+	// End are the left and the right, the right and the left right to
+	// left, over Left and Right.
 	Position                 style.Position
 	Top, Right, Bottom, Left style.Length
 	Start, End               style.Length

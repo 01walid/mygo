@@ -1025,7 +1025,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if flipY {
 				y = 2*t + spanY - y - ch
 			}
-			e.place(k.id, x, y)
+			dx, dy := cs.relative(rtl, iw, ih)
+			e.place(k.id, x+dx, y+dy)
 			e.arrange(k.id, cw, ch)
 			k = &e.kidsBuf[i] // arranging it may have moved kidsBuf
 			if k.f < 1 {
@@ -1243,6 +1244,31 @@ func noAuto(v float32) float32 {
 		return 0
 	}
 	return v
+}
+
+// relative returns how far the insets of s move its element, in its
+// parent's flow, from where the layout puts it, its siblings staying
+// where they are, as CSS's relative positioning: Left over Right (Right
+// over Left right to left), Top over Bottom, their percentages of the
+// parent's content box iw×ih.
+func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
+	if s.Left == 0 && s.Right == 0 && s.Top == 0 && s.Bottom == 0 || s.Position > style.Relative {
+		return 0, 0
+	}
+	left, hasL := s.Left.Resolve(iw)
+	right, hasR := s.Right.Resolve(iw)
+	switch {
+	case hasR && (rtl || !hasL):
+		dx = -right
+	case hasL:
+		dx = left
+	}
+	if top, ok := s.Top.Resolve(ih); ok {
+		dy = top
+	} else if bottom, ok := s.Bottom.Resolve(ih); ok {
+		dy = -bottom
+	}
+	return dx, dy
 }
 
 // outOfFlow reports whether the style takes its element out of its

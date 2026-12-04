@@ -175,6 +175,10 @@ ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Cente
 `Start` and `End` place it from the left and the right, swapped right to
 left, over `Left` and `Right`.
 
+On an element in the flow, `Top` and the others move it from where the
+layout put it, without moving its siblings, as CSS's relative positioning
+does: a badge raised a little above its text.
+
 `Attach` takes the element out of the flow too and puts a point of it on
 a point of its parent's padding box, which `Top`, `Right`, `Bottom` and
 `Left` then move it from: `s.Attach(at, self)` with anchors such as
