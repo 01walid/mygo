@@ -287,6 +287,11 @@ type windowHost struct {
 	// the sRGB gamut (see wideHold), until wideUntil.
 	wide      bool
 	wideUntil time.Time
+	// wait is what the window's paced frames wait on (displaywait.go),
+	// and frameAt the time the display asked for the frame drawn once it
+	// could take it.
+	wait    *displayWait
+	frameAt time.Time
 }
 
 // direction lays the window out in the direction of the app's language,
@@ -442,6 +447,17 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.wake()
 		return false
 	case platform.SurfaceFrame:
+		if ev.Paced && h.waitDisplay(time.Now()) {
+			return true
+		}
+		h.drawsNow()
+		at := time.Now()
+		if !h.frameAt.IsZero() {
+			// Drawn once the display could take it (waitDisplay): at the
+			// time it asked for the frame. One held as well draws at the
+			// time it does.
+			at, h.frameAt = h.frameAt, time.Time{}
+		}
 		if h.holds() {
 			h.held = true
 			return false
@@ -451,7 +467,7 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		defer func() { h.framing = false }()
 		h.size()
 		again, n := h.deferred, h.presents
-		e.frame(time.Now())
+		e.frame(at)
 		if (h.unshown || again && h.presents == n) && h.last != nil {
 			h.present(h.last)
 		}
@@ -545,6 +561,7 @@ func (h *windowHost) present(s *scene.Scene) {
 	} else {
 		h.conn.Surface.PresentPixels(m.Pix, m.Stride, m.W, m.H)
 	}
+	h.refreshPresented()
 }
 
 // ready tells the surface and the window that the first frame reached it.

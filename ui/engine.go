@@ -238,6 +238,8 @@ type engine struct {
 	reduceMotion bool
 	// wheels are the notches of a mouse wheel on their way (wheel.go).
 	wheels []wheelGlide
+	// ahead says the frame asked for the next already (frameAhead).
+	ahead bool
 	// rtl lays the window out right to left; dirs counts the elements
 	// given a direction of their own, which an element's then reads.
 	rtl  bool
@@ -592,6 +594,39 @@ func (e *engine) wake() {
 	e.host.requestFrame()
 }
 
+// moves reports whether something moves from frame to frame: tracks,
+// fingers, a wheel's glide or a frame loop.
+func (e *engine) moves() bool {
+	return len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || e.loops != nil && e.loops.running()
+}
+
+// aheadHost is a host that may have frames asked for as the last starts
+// (platform.FrameAheadSurface).
+type aheadHost interface{ frameAhead() bool }
+
+// frameAhead asks for the next frame as soon as the frame being drawn
+// knows it needs one, before it presents, where the host asks for frames
+// ahead (platform.FrameAheadSurface, Android's): as something moves after
+// the frame's animations ran, as a drawing asks for its next frame
+// (Painter.AnimationFrame), or as what the frame laid out and painted
+// started moving. It asks once a frame, and none while nothing of the
+// window shows, where what moves waits until it shows. The frame's end
+// asks again, as it does everywhere (needsFrame), which the host
+// coalesces with this one.
+func (e *engine) frameAhead() {
+	if e.ahead || !e.inFrame || e.closing {
+		return
+	}
+	if a, ok := e.host.(aheadHost); !ok || !a.frameAhead() {
+		return
+	}
+	if w, ok := e.host.(windowStateHost); ok && w.occluded() {
+		return
+	}
+	e.ahead = true
+	e.host.requestFrame()
+}
+
 // workBits are the dirty bits a frame has work for, in a node and in its
 // subtree: layout, placing a virtual container's rows, and paint. A
 // node's dirtyText is the business of laying it out, which dirtyLayout
@@ -642,7 +677,7 @@ func (e *engine) frame(now time.Time) {
 	if e.styles.due() {
 		e.sweepStyles()
 	}
-	e.inFrame = true
+	e.inFrame, e.ahead = true, false
 	defer func() {
 		// The next frame, if this one left something to do.
 		e.inFrame, e.asked = false, false
@@ -676,6 +711,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	if len(e.wheels) > 0 {
 		e.glideWheels(now)
+	}
+	if e.moves() {
+		e.frameAhead()
 	}
 	if len(e.again) > 0 {
 		e.repaintAgain()
@@ -749,6 +787,11 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	e.fstats.lap(phasePaint)
+	if e.needsFrame() {
+		// What the frame itself started moving, as an element that moved
+		// in the layout.
+		e.frameAhead()
+	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
 	for _, fn := range e.framed {
