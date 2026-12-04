@@ -259,13 +259,18 @@ func TestRepaintPartsAfterAtlasMoved(t *testing.T) {
 	}, 200, 100)
 	a.Frame()
 	want := bytes.Clone(a.Image().Pix)
-	var many []rune
-	for i := range 400 {
-		many = append(many, rune('一'+i))
+	// Latin letters at many sizes, which every system's fonts have: CJK
+	// glyphs would all be the one missing glyph without a CJK font, as on
+	// CI's Linux.
+	var latin []rune
+	for r := '!'; r <= '~'; r++ {
+		latin = append(latin, r)
 	}
 	testerOn(sys, func() {
-		Text(string(many)).Style(Style{FontSize: 48, Width: 2000})
-	}, 2000, 100)
+		for size := 24; size <= 120; size += 2 {
+			Text(string(latin)).Style(Style{FontSize: float32(size), Width: 8000})
+		}
+	}, 8000, 100)
 	if a.e.text.MaskAtlas.Generation() == a.e.textGen[0] {
 		t.Fatal("the other window made no room in the atlas")
 	}
