@@ -420,8 +420,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   and messages. The frame's extents are known once the window manager
   framed the window that shows; until then a window expects the frame it
   had, or the one seen last around a decorated window that is resizable
-  or not as it is. Wayland tells no positions: a window is where it was
-  asked to be, and compositors place windows as they like.
+  or not as it is. X's calls count the screen's pixels and GDK's its own,
+  the screen's divided by its one scale (`GDK_SCALE`, or the desktop's
+  `Gdk/WindowScalingFactor`), which GTK 3's `gtk_window_move` and
+  `gtk_window_get_position` applied: positions, frames, the pointer and the
+  maximum size go through `xScale`. Wayland tells no positions: a window
+  is where it was asked to be, and compositors place windows as they like.
 - GTK geometry changes are asynchronous: `SetBounds` remembers the
   requested rectangle, within the sizes GTK gives the window
   (`constrain`), with the frame it expects; `Bounds` reports it until the
@@ -430,7 +434,11 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   signal, which the backend bounds by the maximum size and aspect ratio
   (`computeSize`); a window the user cannot resize is never smaller than
   its default size, or than its natural size: the box around the content
-  asks for 1x1.
+  asks for 1x1. GTK 4 also keeps a window within the bounds GDK hands the
+  signal, the work area on X11 and the compositor's suggestion on
+  Wayland, which GTK 3 left to the window manager: an emission hook,
+  which runs before GTK's handler, lifts them for the backend's windows
+  (`unboundSizes`), so that a window has the size it was asked for.
 - On Wayland, GTK decorates a frameless window, or one with a hidden title
   bar, itself (`useCSD`): `gtk_window_set_titlebar` with a box that never
   shows gives it client-side decorations without a title bar, so GTK

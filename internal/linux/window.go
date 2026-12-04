@@ -700,6 +700,50 @@ func (w *window) SetAspectRatio(ratio float64) {
 	w.applyGeometry()
 }
 
+// unboundSizes has GTK size windows as they were asked to be, larger than
+// the work area too: GTK 4 gives a window no more than the bounds GDK
+// hands its compute-size signal (gtk_window_compute_default_size), the
+// work area on X11 and what the compositor suggests on Wayland, which
+// GTK 3 and the other platforms leave to the window manager. An emission
+// hook runs before GTK's handler, which the window connects as it
+// realizes, before any of the backend's: it lifts the bounds of the
+// backend's windows. Other windows (GTK's dialogs) keep them, and every
+// window its natural size within them, as the backend's have a default
+// size.
+func unboundSizes() {
+	var lookup func(name *byte, itype ptr) uint32
+	var addHook func(signal, detail uint32, hook, data, destroy ptr) uint64
+	var toplevelType func() ptr
+	var interfaceRef func(itype ptr) ptr
+	if !bind(libGObject, &lookup, "g_signal_lookup") || !bind(libGObject, &addHook, "g_signal_add_emission_hook") ||
+		!bind(libGObject, &interfaceRef, "g_type_default_interface_ref") || !bind(libGDK, &toplevelType, "gdk_toplevel_get_type") {
+		return
+	}
+	// The interface makes its signals as it initializes, which no surface
+	// may have had it do yet. The reference is kept.
+	interfaceRef(toplevelType())
+	signal := lookup(cs("compute-size"), toplevelType())
+	if signal == 0 {
+		return
+	}
+	hook := purego.NewCallback(func(hint ptr, n uint32, params, data ptr) bool {
+		// GValues of 24 bytes: the toplevel, then the GdkToplevelSize,
+		// each after its GType.
+		surface, size := field[ptr](params, 8), field[ptr](params, 24+8)
+		if surface == 0 || size == 0 || theBackend == nil {
+			return true
+		}
+		for _, w := range theBackend.windows {
+			if !w.closed && !w.popover && w.gdkSurface() == surface {
+				*at[int32](size, 0), *at[int32](size, 4) = math.MaxInt32, math.MaxInt32
+				break
+			}
+		}
+		return true
+	})
+	addHook(signal, 0, hook, 0, 0)
+}
+
 // computeSize bounds the size GTK computed for the window by its maximum
 // size and aspect ratio, which GTK 4 does not know. GdkToplevelSize, which
 // GDK hands its compute-size signal, has no getter of the size: its
@@ -1620,6 +1664,7 @@ func at[T any](p ptr, offset uintptr) *T {
 func initWindowCallbacks() {
 	initGTK4Callbacks()
 	initWebCallbacks()
+	unboundSizes()
 	b := func() *Backend { return theBackend }
 	cbCloseRequest = purego.NewCallback(func(win, data ptr) bool {
 		if w := b().window(data); w != nil {
