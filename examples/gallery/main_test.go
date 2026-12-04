@@ -356,3 +356,25 @@ func TestCardPaddingFollowsDirection(t *testing.T) {
 		noUntracked(t, tt)
 	}
 }
+
+// The donut's legend stays inside its card's padding at the widths the
+// charts' cards take.
+func TestDonutLegendFitsItsCard(t *testing.T) {
+	for _, width := range []float32{320, 350, 372} {
+		g := newGallery("/charts")
+		tt := ui.NewTester(func() {
+			ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Start}).Children(func() {
+				card("Users by platform", func() { g.donutChart() }).Style(ui.Style{Width: s.Px(width)})
+			})
+		}, 600, 600)
+		for _, share := range []string{"46%", "31%", "14%", "9%"} {
+			r, ok := tt.Find(share)
+			if !ok {
+				t.Fatalf("width %v: missing %q, texts %q", width, share, tt.Texts())
+			}
+			if right := r.X + r.W; right > width-18 {
+				t.Errorf("width %v: %q ends at %v, past the card's padding at %v", width, share, right, width-18)
+			}
+		}
+	}
+}
