@@ -198,8 +198,11 @@ func (it *MenuItem) Danger() *MenuItem {
 	return it
 }
 
-// Tooltip describes the item, as the pointer rests on it in the system's
-// menus that show tips, and to assistive technology.
+// Tooltip shows s as the pointer or the keys rest on the item, as
+// Element.Tooltip does, to say what it does, or why a disabled item
+// cannot be chosen: the menus drawn in the window show it on every
+// platform, the system's on macOS and Linux; assistive technology reads
+// it as part of the item's description.
 func (it *MenuItem) Tooltip(s string) *MenuItem {
 	it.tooltip = s
 	return it
@@ -303,6 +306,13 @@ type MenuItemContent struct {
 // choosable reports whether the keys and the pointer stop at the item.
 func (it *MenuItem) choosable() bool {
 	return it.kind != platform.MenuItemSeparator && !it.disabled
+}
+
+// reached reports whether the keys and the pointer move onto the item in
+// a drawn menu: one that cannot be chosen only where
+// menusReachUnavailable.
+func (it *MenuItem) reached() bool {
+	return it.choosable() || it.kind != platform.MenuItemSeparator && menusReachUnavailable
 }
 
 // platformMenu returns the menu as the system's menus take it, its items
@@ -686,13 +696,12 @@ func menuStyle() Style {
 	}
 }
 
-// menuRowStyle is the look of a menu's item. A disabled one is in
-// TextMuted, the look of an item that cannot run, and not faded again
-// as a disabled element, which would leave it near 2:1 on the panel.
+// menuRowStyle is the look of a menu's item. One that cannot be chosen
+// is in TextMuted (rowsIn), not faded as a disabled element, which would
+// leave it near 2:1 on the panel.
 func menuRowStyle() Style {
 	return Style{
 		Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), MinHeight: 24, Radius: 5,
-		Disabled: &Style{TextColor: style.Palette.TextMuted},
 	}
 }
 
@@ -865,23 +874,35 @@ func (dm *drawnMenu) rowsIn() {
 		if it.id != "" {
 			row.Key(it.id)
 		}
-		row.Focusable()
+		row.Focusable().FocusRing(false)
 		dm.rows[i] = row.id
 		x := e.x(row.id)
 		// Assistive technology reads the subtitle, the trailing text and
 		// the tooltip, a line each, as the item's description.
-		var desc []string
+		var lines []string
 		for _, s := range []string{it.subtitle, it.trailing, it.tooltip} {
 			if s != "" {
-				desc = append(desc, s)
+				lines = append(lines, s)
 			}
 		}
-		x.desc = strings.Join(desc, "\n")
+		desc := strings.Join(lines, "\n")
+		if it.tooltip != "" {
+			// The tip shows as the pointer or the keys rest on the item,
+			// one that cannot be chosen too, to say why.
+			row.Tooltip(it.tooltip)
+			if desc != it.tooltip {
+				row.Access(func(n *platform.AccessNode) { n.Description = desc })
+			}
+		} else {
+			x.desc = desc
+		}
 		if it.checked {
 			row.Checked(true)
 		}
 		if it.disabled {
-			row.Disabled(true)
+			// Unavailable, not Disabled: it stays under the pointer for
+			// its tip.
+			row.AccessDisabled(true)
 		}
 		// What assistive technology reads of the system's menus: the
 		// shortcut, and an item opening a submenu, expanded while it
@@ -892,15 +913,23 @@ func (dm *drawnMenu) rowsIn() {
 			expands(row, func() bool { return dm.subAt.Get() == i })
 		}
 		var own Style
-		if it.danger && !it.disabled {
+		switch {
+		case it.disabled:
+			// TextMuted is the look of an item that cannot run.
+			own.TextColor = style.Palette.TextMuted
+		case it.danger:
 			own.TextColor = style.Palette.Danger
 		}
 		row.Style(func() Style {
+			if sel.Is(i) && it.disabled {
+				// Reached by the keys where menusReachUnavailable.
+				return Style{Background: style.Palette.SurfaceHover, TextColor: style.Palette.TextMuted}
+			}
 			if sel.Is(i) {
 				st := menuHiStyle()
 				// Red where it is legible on the highlight, else the
 				// highlight's text color, as red on the default blue is not.
-				if t := c.Theme(); own.TextColor.IsSet() && legibleOn(t.Danger, t.Accent, t.AccentText) {
+				if t := c.Theme(); it.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
 					st.TextColor = style.Palette.Danger
 				}
 				return st
@@ -908,7 +937,7 @@ func (dm *drawnMenu) rowsIn() {
 			return own
 		})
 		muted := func() Style {
-			if sel.Is(i) {
+			if sel.Is(i) && !it.disabled {
 				return Style{TextColor: style.Palette.AccentText}
 			}
 			return mutedStyle()
@@ -1084,7 +1113,7 @@ func (dm *drawnMenu) step(from, dir int) int {
 		default:
 			i = (i + dir + n) % n
 		}
-		if dm.m.items[i].choosable() {
+		if dm.m.items[i].reached() {
 			return i
 		}
 	}
@@ -1108,7 +1137,9 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 		return
 	}
 	e := dm.c.e
-	e.setFocus(dm.rows[i], false)
+	// The keys show the focus, as its tip shows for them; the highlight
+	// is its ring.
+	e.setFocus(dm.rows[i], keys)
 	if keys {
 		e.reveal(dm.rows[i])
 	}
@@ -1143,14 +1174,17 @@ func (dm *drawnMenu) followPointer(i int) {
 	dm.stopAim()
 	dm.last = dm.c.e.pointer
 	it := dm.m.items[i]
-	if !it.choosable() {
-		return
-	}
 	if dm.sub != nil && dm.subOf != i {
 		dm.sub.close()
 	}
+	if !it.reached() {
+		// One the keys skip highlights nothing; its tip still shows.
+		dm.setHi(-1, false)
+		dm.c.e.setFocus(dm.panel.id, false)
+		return
+	}
 	dm.setHi(i, false)
-	if it.sub != nil {
+	if it.sub != nil && it.choosable() {
 		dm.openSub(i, false)
 	}
 }
@@ -1400,7 +1434,7 @@ func (dm *drawnMenu) typeAhead(r rune) {
 	for k := range n {
 		i := (max(from, 0) + k) % n
 		it := dm.m.items[i]
-		if it.choosable() && strings.HasPrefix(strings.ToLower(it.label), s) {
+		if it.reached() && strings.HasPrefix(strings.ToLower(it.label), s) {
 			dm.setHi(i, true)
 			return
 		}
@@ -1583,3 +1617,10 @@ func relativeLuminance(c style.Color) float64 {
 	}
 	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
 }
+
+// menusReachUnavailable tells whether the keys and the pointer move onto a
+// drawn menu's item that cannot be chosen, as Windows' menus do; macOS's
+// and Linux's skip it, as Qt's styles for each do
+// (SH_Menu_AllowActiveAndDisabled). Its tooltip shows under the pointer
+// either way.
+var menusReachUnavailable = runtime.GOOS == "windows"

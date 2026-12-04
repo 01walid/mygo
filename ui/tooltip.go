@@ -290,6 +290,11 @@ func (t *tipState) update() {
 }
 
 func (t *tipState) pressed() {
+	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.onMenu == nil {
+		// One read as unavailable keeps its tip, which says why its press
+		// does nothing; one opening a menu does not.
+		return
+	}
 	if t.hover != 0 {
 		t.dismissed = t.hover
 	}
