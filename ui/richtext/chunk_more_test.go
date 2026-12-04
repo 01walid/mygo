@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -369,17 +370,29 @@ func TestChunkedSelectionGesturesAndFindJump(t *testing.T) {
 	far := ct.chunks[len(ct.chunks)-2].r0 + 5
 	doc.SetSelection(far, far+5)
 	tt.Frame()
-	x, y, _ := ed.view(0, ed.width).t.caretAt(text.CaretPosition{Index: far})
+	_, y, _ := ed.view(0, ed.width).t.caretAt(text.CaretPosition{Index: far})
 	eb := ed.el.Bounds()
 	top := doc.VisibleParagraphs()[0].Top
 	if wy := eb.Y + top + y; wy < eb.Y || wy > eb.Y+eb.H {
 		t.Fatalf("the selection jumped to is at %v, out of the view %v", wy, eb)
 	}
-	// A double click on a word there selects it.
-	tt.ClickCount(ui.Point{X: eb.X + x + 10, Y: eb.Y + top + y + 4}, 2)
+	// A double click on a word there selects it: on a letter inside the
+	// word, where the font puts it.
+	r := []rune(s)
+	w := far
+	for !unicode.IsLetter(r[w-1]) || !unicode.IsLetter(r[w]) || !unicode.IsLetter(r[w+1]) {
+		w++
+	}
+	doc.SetSelection(w, w)
+	tt.Frame()
+	c0 := ed.caretRect()
+	doc.SetSelection(w+1, w+1)
+	tt.Frame()
+	c1 := ed.caretRect()
+	tt.ClickCount(ui.Point{X: (c0.X + c1.X) / 2, Y: c0.Y + c0.H/2}, 2)
 	a, b := doc.Selection()
-	if w := string([]rune(s)[a:b]); a == b || strings.ContainsAny(w, " ,.") {
-		t.Errorf("a double click selected %q", w)
+	if word := string(r[a:b]); a > w || b <= w || strings.ContainsAny(word, " ,.") {
+		t.Errorf("a double click on %q selected %q", r[w], word)
 	}
 	// Shift+Right over a chunk's edge extends the selection.
 	e := ct.chunks[len(ct.chunks)-2].r0
