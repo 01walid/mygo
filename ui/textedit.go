@@ -151,6 +151,9 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 	x.onKey = ed.key
 	x.onPointer = ed.pointer
 	x.draw = ed.draw
+	// Tab into a field selects its text, as the platforms' fields do: the
+	// keys typed then replace it.
+	x.onTabIn = func(bool) { ed.Command("selectAll", true) }
 	e.takeCommands()
 	e.watchActive()
 	if buf != nil {
