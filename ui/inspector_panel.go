@@ -350,6 +350,13 @@ func (in *inspector) describe(id nodeID) inspDetails {
 	if n.flags&flagHidden != 0 {
 		d.props = append(d.props, "hidden")
 	}
+	// What assistive technology reads of it.
+	switch hidden, off := e.unread(id); {
+	case hidden:
+		d.props = append(d.props, "hidden from assistive technology")
+	case off:
+		d.props = append(d.props, "unavailable to assistive technology")
+	}
 	if n.flags&flagMoving != 0 {
 		d.props = append(d.props, "moving (a transition)")
 	}
