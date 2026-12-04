@@ -314,6 +314,8 @@ func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
 		get = x.Get
 	case *Memo[[]T]:
 		get = x.Get
+	default:
+		get, _ = asyncRead(x).(func() []T)
 	}
 	reactive.NewWatch(get, func(list, _ []T) { set(list) }, nil)
 }

@@ -313,10 +313,10 @@ func (st *imageState) contentTransition(cm *contentMotion) {
 }
 
 // ImageValue is what Image takes: a *Bitmap, an *SVG or a
-// *native.Texture, or a function, signal or memo giving an ImageSource,
-// which it follows.
+// *native.Texture, or a function, signal, memo or Async giving an
+// ImageSource, which it follows.
 type ImageValue interface {
-	*Bitmap | *SVG | *texture.Texture | func() ImageSource | *Signal[ImageSource] | *Memo[ImageSource]
+	*Bitmap | *SVG | *texture.Texture | func() ImageSource | *Signal[ImageSource] | *Memo[ImageSource] | *Async[ImageSource]
 }
 
 // Image returns an element showing a bitmap, an SVG in its own colors or
@@ -519,10 +519,10 @@ func (i *ImageElement) Grayscale[V BoolValue](v V) *ImageElement {
 	return i
 }
 
-// SVGValue is what Icon takes: an *SVG, or a function, signal or memo
-// giving one, which it follows.
+// SVGValue is what Icon takes: an *SVG, or a function, signal, memo or
+// Async giving one, which it follows.
 type SVGValue interface {
-	*SVG | func() *SVG | *Signal[*SVG] | *Memo[*SVG]
+	*SVG | func() *SVG | *Signal[*SVG] | *Memo[*SVG] | *Async[*SVG]
 }
 
 // Icon returns an element showing an SVG's shapes in the color of the

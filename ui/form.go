@@ -616,6 +616,10 @@ func (f *FieldElement) text(v any, st Style) Element {
 			t = Text(x).Style(st).Hidden(func() bool { return x.Get() == "" })
 		case *Memo[string]:
 			t = Text(x).Style(st).Hidden(func() bool { return x.Get() == "" })
+		default:
+			if get, ok := asyncRead(x).(func() string); ok {
+				t = Text(get).Style(st).Hidden(func() bool { return get() == "" })
+			}
 		}
 	})
 	return t

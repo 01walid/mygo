@@ -1058,6 +1058,8 @@ func (el Element) Style[V StyleValue](v V) Element {
 		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
 	case *Memo[Style]:
 		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
+	default:
+		bindAsync(x, func(s Style) { el.restyle(set(s)) })
 	}
 	return el
 }

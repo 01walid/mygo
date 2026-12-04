@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 )
 
+// A row of a For that panics as it is made, inside an Errored, goes with
+// what it made: nothing of it stays, its cleanups run, and the rows show
+// once the items change.
 func TestForRowPanicGoes(t *testing.T) {
 	items := NewSignalFunc([]string{"a", "bad", "c"}, slices.Equal)
 	cleanups := 0
@@ -34,6 +38,8 @@ func TestForRowPanicGoes(t *testing.T) {
 	}
 }
 
+// A Show's branch that panics as it is made, retried by reset, makes its
+// elements once: what the failed run made goes.
 func TestShowBranchPanicReset(t *testing.T) {
 	bad := true
 	on := NewSignal(true)
@@ -60,6 +66,8 @@ func TestShowBranchPanicReset(t *testing.T) {
 	}
 }
 
+// A Show whose condition failed, and then gives the value it had, keeps
+// the branch it made, with its state.
 func TestShowKeptOnRecovery(t *testing.T) {
 	f := newFetcher()
 	key := NewSignal("a")
@@ -88,6 +96,8 @@ func TestShowKeptOnRecovery(t *testing.T) {
 	}
 }
 
+// NewAsync in an event handler, where nothing would ever cancel it,
+// panics saying where to make it.
 func TestAsyncInHandlerPanics(t *testing.T) {
 	f := newFetcher()
 	var got string
@@ -101,6 +111,8 @@ func TestAsyncInHandlerPanics(t *testing.T) {
 	f.none(t)
 }
 
+// A Loading inside an Errored whose first fetch failed has not shown its
+// content: reset shows its fallback again, until the value lands.
 func TestLoadingInsideErroredRetries(t *testing.T) {
 	f := newFetcher()
 	var reset func()
@@ -128,6 +140,8 @@ func TestLoadingInsideErroredRetries(t *testing.T) {
 	}
 }
 
+// reset asks a source that several failed readers share once, and they
+// wait for its answer rather than failing again.
 func TestErroredResetAsksOnce(t *testing.T) {
 	f := newFetcher()
 	var reset func()
@@ -150,6 +164,9 @@ func TestErroredResetAsksOnce(t *testing.T) {
 	}
 }
 
+// A dialog opened from an Errored's content hides with it behind the
+// fallback, whose button then takes the click, and shows again as it
+// heals.
 func TestDialogHiddenWithContent(t *testing.T) {
 	n := NewSignal(1)
 	open := NewSignal(true)
@@ -191,6 +208,9 @@ func TestDialogHiddenWithContent(t *testing.T) {
 	}
 }
 
+// Refresh before the source gave a key fetches nothing: its first key
+// does. Refresh of nil, or of an Async not made with NewAsync, does
+// nothing.
 func TestRefreshBeforeKey(t *testing.T) {
 	f := newFetcher()
 	keyF := newFetcher()
@@ -211,6 +231,49 @@ func TestRefreshBeforeKey(t *testing.T) {
 	f.none(t)
 }
 
+// An Async is a value of every property and flow taking a function, a
+// signal or a memo.
+func TestAsyncValues(t *testing.T) {
+	f := newFetcher()
+	bf := newFetcher()
+	tt := NewTester(func() {
+		name := NewAsync(nil, f.fetch)
+		on := NewAsync(nil, func(ctx context.Context, k struct{}) (bool, error) {
+			s, err := bf.fetch(ctx, "")
+			return s == "yes", err
+		})
+		list := NewAsync(nil, func(ctx context.Context, k struct{}) ([]string, error) {
+			s, err := f.fetch(ctx, "list")
+			return strings.Split(s, ","), err
+		})
+		Text(name)
+		Show(on, func() { Text("on") })
+		For(list, func(s string) string { return s }, func(s string) { Text("item " + s) })
+	}, 200, 200)
+	for range 2 {
+		c := f.next(t)
+		if c.key == "list" {
+			land(t, tt, c, fetchReply{v: "a,b"})
+		} else {
+			land(t, tt, c, fetchReply{v: "ada"})
+		}
+	}
+	land(t, tt, bf.next(t), fetchReply{v: "yes"})
+	if want := []string{"ada", "on", "item a", "item b"}; !slices.Equal(tt.Texts(), want) {
+		t.Errorf("texts %q, want %q", tt.Texts(), want)
+	}
+	// The others compile with one.
+	_ = func(img *Async[ImageSource], icon *Async[*SVG], st *Async[Style], hidden *Async[bool], items *Async[[]string], th *Async[*Theme], w *Async[float64]) {
+		Image(img)
+		Icon(icon)
+		Box().Style(st).Hidden(hidden)
+		List(items, func(s string) string { return s }, func(s string, _ ListRow) { Text(s) })
+		Themed(th).Children(func() {})
+		ProgressBar(w)
+	}
+}
+
+// A reset kept past its Errored does nothing once the Errored went.
 func TestErroredResetAfterUnmount(t *testing.T) {
 	show := NewSignal(true)
 	var reset func()
@@ -232,6 +295,7 @@ func TestErroredResetAfterUnmount(t *testing.T) {
 	}
 }
 
+// A Loading's fallback that panics, retried, is made once.
 func TestLoadingFallbackPanicRetry(t *testing.T) {
 	f := newFetcher()
 	bad := true

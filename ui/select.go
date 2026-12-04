@@ -16,6 +16,10 @@ func readList[T any, V ListValue[T]](v V) []T {
 		return x.Peek()
 	case *Memo[[]T]:
 		return reactive.Untrack(x.Get)
+	default:
+		if get, ok := asyncRead(x).(func() []T); ok {
+			return reactive.Untrack(get)
+		}
 	}
 	return nil
 }

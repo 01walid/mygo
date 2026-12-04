@@ -88,6 +88,10 @@ func readListNow[T any, V ListValue[T]](v V) []T {
 		return x.Get()
 	case *Memo[[]T]:
 		return x.Get()
+	default:
+		if get, ok := asyncRead(x).(func() []T); ok {
+			return get()
+		}
 	}
 	return nil
 }

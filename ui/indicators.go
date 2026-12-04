@@ -59,6 +59,8 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 		read = x.Get
 	case *Memo[[]string]:
 		read = x.Get
+	default:
+		read, _ = asyncRead(x).(func() []string)
 	}
 	e := c.e
 	el.Children(func() {

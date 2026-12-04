@@ -71,10 +71,10 @@ type Span struct {
 // Spans are the runs of a RichText.
 type Spans []Span
 
-// SpansValue is what RichText takes: spans, or a function, signal or
-// memo giving them.
+// SpansValue is what RichText takes: spans, or a function, signal, memo
+// or Async giving them.
 type SpansValue interface {
-	~[]Span | func() []Span | *Signal[[]Span] | *Memo[[]Span]
+	~[]Span | func() []Span | *Signal[[]Span] | *Memo[[]Span] | *Async[[]Span]
 }
 
 // linkSpan is the look of a run that is a link.
@@ -107,8 +107,11 @@ func RichText[V SpansValue](spans V) Element {
 	case *Memo[[]Span]:
 		get = x.Get
 	default:
-		tn.setSpans(spansOf(spans))
-		return el
+		var ok bool
+		if get, ok = asyncRead(x).(func() []Span); !ok {
+			tn.setSpans(spansOf(spans))
+			return el
+		}
 	}
 	reactive.NewWatch(get, set, nil)
 	return el

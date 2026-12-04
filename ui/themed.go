@@ -6,9 +6,9 @@ import (
 )
 
 // ThemeValue is what Themed takes: a *Theme, a function returning one, or
-// a signal or memo of one.
+// a signal, memo or Async of one.
 type ThemeValue interface {
-	*Theme | func() *Theme | *Signal[*Theme] | *Memo[*Theme]
+	*Theme | func() *Theme | *Signal[*Theme] | *Memo[*Theme] | *Async[*Theme]
 }
 
 // Themed returns a column whose elements show in the theme t rather than
@@ -72,6 +72,8 @@ func Themed[V ThemeValue](t V) Element {
 		reactive.Bind(x.Get, set)
 	case *Memo[*Theme]:
 		reactive.Bind(x.Get, set)
+	default:
+		bindAsync(x, set)
 	}
 	return el
 }

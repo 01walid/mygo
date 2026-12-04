@@ -55,6 +55,9 @@ func boolReader[V BoolValue](v V) (func() bool, bool) {
 	case *Memo[bool]:
 		return x.Get, true
 	}
+	if get, ok := asyncRead(v).(func() bool); ok {
+		return get, true
+	}
 	b := anyBool(v)
 	return func() bool { return b }, false
 }
@@ -174,10 +177,10 @@ func Dynamic(fn func()) {
 	})
 }
 
-// ListValue is what For takes: a slice, or a function, signal or memo
-// giving one.
+// ListValue is what For takes: a slice, or a function, signal, memo or
+// Async giving one.
 type ListValue[T any] interface {
-	[]T | func() []T | *Signal[[]T] | *Memo[[]T]
+	[]T | func() []T | *Signal[[]T] | *Memo[[]T] | *Async[[]T]
 }
 
 // forRow is a row of a For: its group, its owner and the item it shows.

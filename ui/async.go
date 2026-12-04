@@ -149,19 +149,45 @@ func fetchCaught[K, T any](ctx context.Context, fetch func(ctx context.Context, 
 // Get returns the value, and subscribes the binding, memo or effect
 // running to it. Read there before the first value lands, or while the
 // last fetch failed, it stops what reads it (see Async).
-func (a *Async[T]) Get() T { return a.a.Get() }
+func (a *Async[T]) Get() T {
+	if a == nil || a.a == nil {
+		var zero T
+		return zero
+	}
+	return a.a.Get()
+}
+
+// bindTo calls set with the value now and as it changes, when set is a
+// func(T): an *Async as a property's value (asyncValue).
+func (a *Async[T]) bindTo(set any) bool {
+	f, ok := set.(func(T))
+	if ok {
+		reactive.NewWatch(a.Get, func(v, _ T) { f(v) }, nil)
+	}
+	return ok
+}
+
+// reader returns Get, as a list's or a condition's Async is read
+// (asyncValue).
+func (a *Async[T]) reader() any { return a.Get }
 
 // Peek returns the value as it stands without subscribing anything: the
 // zero value before the first lands, and the last one while a fetch
 // failed.
-func (a *Async[T]) Peek() T { return a.a.Peek() }
+func (a *Async[T]) Peek() T {
+	if a == nil || a.a == nil {
+		var zero T
+		return zero
+	}
+	return a.a.Peek()
+}
 
 // Any returns the value as an any, tracked as Get is.
-func (a *Async[T]) Any() any { return a.a.Get() }
+func (a *Async[T]) Any() any { return a.Get() }
 
 // Format formats the value, read as Get reads it.
 func (a *Async[T]) Format(f fmt.State, verb rune) {
-	fmt.Fprintf(f, fmt.FormatString(f, verb), a.a.Get())
+	fmt.Fprintf(f, fmt.FormatString(f, verb), a.Get())
 }
 
 // Refresh fetches a's value again with the key it has, canceling the
