@@ -364,12 +364,26 @@ func sameUnwrapped(l *text.Layout) bool {
 	return p.NoWrap && p.MaxLines == 0 && p.Width > l.Width && atLeft(l)
 }
 
-// atLeft reports whether the lines of l start at its left: a layout
-// that fits a narrower width lays out the same there, but for lines
-// aligned elsewhere, as right to left.
+// atLeft reports whether the lines of l are aligned to its left: a
+// layout that fits a narrower or a wider width lays out the same there,
+// but for lines aligned elsewhere, centered, at the end or right to
+// left, which follow the width. (Where they are says nothing of it in a
+// layout of no width, where the widest line is at the left whatever its
+// alignment.)
 func atLeft(l *text.Layout) bool {
 	for i := range l.Lines {
-		if l.Lines[i].X > 0.01 {
+		switch l.Params.Align {
+		case text.Left:
+		case text.Start:
+			if l.Lines[i].RTL {
+				return false
+			}
+		case text.End:
+			// A line right to left ends at the left.
+			if !l.Lines[i].RTL {
+				return false
+			}
+		default:
 			return false
 		}
 	}
