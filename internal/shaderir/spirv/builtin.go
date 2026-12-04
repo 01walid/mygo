@@ -161,12 +161,17 @@ func (fn *fnc) builtin(e *shaderir.Expr, want shaderir.BasicType) value {
 	case shaderir.Step:
 		return value{fn.ext(c.typeID(t), glslStep, same(shaderir.Float)...), t}
 	case shaderir.Smoothstep:
-		// Clamped as package interp clamps: equal edges give 0, not NaN.
+		// Clamped as package interp clamps. Equal edges make a step, 1
+		// past them and 0 at and before them, chosen here rather than
+		// left to a division by zero, which Vulkan leaves undefined
+		// (lavapipe's gives 0 everywhere).
 		ids := same(shaderir.Float)
-		tid := c.typeID(t)
-		k := fn.val(opFDiv, tid, fn.val(opFSub, tid, ids[2], ids[0]), fn.val(opFSub, tid, ids[1], ids[0]))
+		tid, bid := c.typeID(t), c.vecType(shaderir.Bool, n)
+		num, den := fn.val(opFSub, tid, ids[2], ids[0]), fn.val(opFSub, tid, ids[1], ids[0])
 		zero, one := c.splatConst(c.constFloat(0), shaderir.Float, n), c.splatConst(c.constFloat(1), shaderir.Float, n)
-		k = fn.ext(tid, glslNClamp, k, zero, one)
+		k := fn.ext(tid, glslNClamp, fn.val(opFDiv, tid, num, den), zero, one)
+		past := fn.val(opSelect, tid, fn.val(opFOrdGreaterThan, bid, num, zero), one, zero)
+		k = fn.val(opSelect, tid, fn.val(opFOrdEqual, bid, den, zero), past, k)
 		two, three := c.splatConst(c.constFloat(2), shaderir.Float, n), c.splatConst(c.constFloat(3), shaderir.Float, n)
 		u := fn.val(opFSub, tid, three, fn.val(opFMul, tid, two, k))
 		return value{fn.val(opFMul, tid, fn.val(opFMul, tid, k, k), u), t}
