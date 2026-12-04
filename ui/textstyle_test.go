@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
@@ -703,6 +704,98 @@ func TestTextAlignedNarrowerThanShaped(t *testing.T) {
 	for _, l := range []string{"center", "rtl"} {
 		if n, _ := countPixels(img, box(t, tt, l), 1, isDark); n < 20 {
 			t.Errorf("%s: %d dark pixels of its words in its box %v", l, n, box(t, tt, l))
+		}
+	}
+}
+
+// TestInlineStroke strokes the runs of a RichText with the stroke its
+// style gives them, a run's own over the paragraph's, and none with a
+// zero width, under all the glyphs.
+func TestInlineStroke(t *testing.T) {
+	black, blue, green := style.RGB(0, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 255, 0)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("ab")
+			Text("cd").Style(Style{TextStroke: NewTextStroke(2, green)})
+			Text("ef").Style(Style{TextStroke: NewTextStroke(0, blue)})
+		}).Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+	}, 300, 100)
+	blues, fills, under := strokesAndFills(tt, blue, black)
+	greens, _, _ := strokesAndFills(tt, green, black)
+	if len(blues) != 2 || len(greens) != 2 || len(fills) != 6 || !under {
+		t.Errorf("%d blue strokes, %d green, %d fills, strokes under: %v; want 2, 2, 6, true", len(blues), len(greens), len(fills), under)
+	}
+}
+
+// TestInlineStrokeHidden strokes none of the text of a run hidden or
+// faded out, whether the stroke is its own or its paragraph's.
+func TestInlineStrokeHidden(t *testing.T) {
+	black, blue, green := style.RGB(0, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 255, 0)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("ab")
+			Text("cd").Style(Style{Invisible: true})
+			Text("ef").Style(Style{TextStroke: NewTextStroke(2, green), Opacity: style.Frac(0)})
+		}).Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+	}, 300, 100)
+	blues, fills, _ := strokesAndFills(tt, blue, black)
+	greens, _, _ := strokesAndFills(tt, green, black)
+	if len(blues) != 2 || len(greens) != 0 || len(fills) != 2 {
+		t.Errorf("%d blue strokes, %d green, %d fills; want 2, 0, 2", len(blues), len(greens), len(fills))
+	}
+}
+
+// TestMorphStroke moves the glyphs of a text morphing to another with
+// their strokes.
+func TestMorphStroke(t *testing.T) {
+	value := NewSignal("ab")
+	white := style.RGB(255, 255, 255)
+	tt := NewTester(func() {
+		Text(value).Style(Style{TextStroke: NewTextStroke(2, white)}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
+	}, 200, 100)
+	value.Set("ba")
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	// The two move, each with its stroke.
+	gs := tt.scene().Glyphs
+	if len(gs) != 4 {
+		t.Fatalf("halfway from ab to ba, %d glyphs paint, want 2 and their strokes", len(gs))
+	}
+	strokes := gs[:2]
+	for _, g := range gs[2:] {
+		for _, s := range strokes {
+			if g.Color == s.Color {
+				t.Errorf("a glyph in its stroke's color %v", g.Color)
+			}
+		}
+	}
+	if strokes[0].Color != sceneColor(white) || strokes[1].Color != strokes[0].Color {
+		t.Errorf("strokes in %v and %v", strokes[0].Color, strokes[1].Color)
+	}
+}
+
+// TestMorphShadow moves the shadows of a text morphing to another with
+// their glyphs, as far from them as at rest.
+func TestMorphShadow(t *testing.T) {
+	value := NewSignal("ab")
+	red := style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Text(value).Style(Style{FontSize: 30, TextShadow: NewTextShadow(5, 7, 0, red)}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
+	}, 200, 100)
+	value.Set("ba")
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	gs := tt.scene().Glyphs
+	if len(gs) != 4 {
+		t.Fatalf("halfway from ab to ba, %d glyphs paint, want 2 and their shadows", len(gs))
+	}
+	for i, sh := range gs[:2] {
+		g := gs[2+i]
+		if sh.Color != sceneColor(red) || g.Color == sh.Color {
+			t.Fatalf("shadow %d in %v, its glyph in %v", i, sh.Color, g.Color)
+		}
+		if dx, dy := sh.X+sh.Transform.X-(g.X+g.Transform.X), sh.Y+sh.Transform.Y-(g.Y+g.Transform.Y); dx < 4 || dx > 6 || dy < 6 || dy > 8 {
+			t.Errorf("shadow %d is %v,%v from its glyph, want 5,7", i, dx, dy)
 		}
 	}
 }

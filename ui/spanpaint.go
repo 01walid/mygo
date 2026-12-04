@@ -57,6 +57,12 @@ type glyphPainter func(p *Painter, l *text.Layout, x, y float32, g *glyphLook)
 
 var shadowPainter, strokePainter atomic.Pointer[glyphPainter]
 
+// glyphImage draws the shadow of a glyph, size the sigma of its blur, or
+// its stroke, size its width, for a morph to move each with its glyph.
+type glyphImage func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque, hint bool, size float32) text.GlyphImage
+
+var shadowImage, strokeImage atomic.Pointer[glyphImage]
+
 // glyphLook gives the fill, the shadow and the stroke of the glyphs of a
 // text: the text's (ts), or those of its runs (tn, colors) that set them.
 type glyphLook struct {
@@ -92,6 +98,8 @@ func linkTextShadows() {
 	if shadowPainter.Load() == nil {
 		fn := glyphPainter((*Painter).textShadows)
 		shadowPainter.Store(&fn)
+		img := glyphImage((*text.System).ShadowGlyph)
+		shadowImage.Store(&img)
 	}
 }
 
@@ -99,6 +107,8 @@ func linkTextStrokes() {
 	if strokePainter.Load() == nil {
 		fn := glyphPainter((*Painter).textStrokes)
 		strokePainter.Store(&fn)
+		img := glyphImage((*text.System).StrokeGlyph)
+		strokeImage.Store(&img)
 	}
 }
 
