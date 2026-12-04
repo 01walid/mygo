@@ -226,6 +226,9 @@ type engine struct {
 	// which does not animate.
 	motion       motionEngine
 	moving       []movingRef
+	// spareMoving is the storage of the list tick went through last,
+	// which the next takes up.
+	spareMoving  []movingRef
 	reduceMotion bool
 	// wheels are the notches of a mouse wheel on their way (wheel.go).
 	wheels []wheelGlide

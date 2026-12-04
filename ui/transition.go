@@ -915,7 +915,7 @@ func (e *engine) tick(now time.Time) {
 		return
 	}
 	list := e.moving
-	e.moving = nil
+	e.moving, e.spareMoving = e.spareMoving[:0], nil
 	var done []nodeID
 	// glides are the Draggable elements going to rest that tell where
 	// they show (DraggableOptions.Shown, OnSettle), with whether they
@@ -1004,6 +1004,7 @@ func (e *engine) tick(now time.Time) {
 		// again, as at a change of a pose or an opacity.
 		e.moved++
 	}
+	e.spareMoving = list[:0]
 	for _, id := range done {
 		e.finishExit(id)
 	}
