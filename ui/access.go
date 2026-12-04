@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // AccessRole is what an element is to assistive technology.
@@ -145,8 +146,23 @@ func (e *engine) accessTree() *platform.AccessTree {
 	// disabled, scrolled that a scroll container holds it, and inText
 	// that it is inside a text, in its lines (inline.go): the text reads
 	// its words, which it then does not again.
-	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool)
-	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool) {
+	// shown notes what of box shows inside clip, for node i, and says
+	// whether none of it shows though it has room, as a row a list made
+	// past its edges (AccessOffscreen).
+	shown := func(i int, box, clip Rect) bool {
+		v := box.Intersect(clip)
+		if v.Empty() {
+			v = Rect{box.X, box.Y, 0, 0}
+		}
+		if e.accessShown != nil {
+			*e.accessShown = append((*e.accessShown)[:i], e.windowRect(v))
+		}
+		return v.Empty() && !box.Empty()
+	}
+	// clip is what the window shows of the content around the node: the
+	// boxes, inside their borders, of the ancestors that clip.
+	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect)
+	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect) {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
 			// Nor is what is going, as a page a Router leaves.
@@ -165,7 +181,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
-			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
+			box := e.shownBox(id)
+			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(box)}
+			if shown(len(t.Nodes), box, clip) {
+				an.States |= platform.AccessOffscreen
+			}
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
@@ -282,8 +302,19 @@ func (e *engine) accessTree() *platform.AccessTree {
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
+		if st := e.style(id); n.kind != kindGroup && st.Overflow != 0 && st.Overflow != style.Visible {
+			clip = clip.Intersect(e.innerBox(id))
+		}
 		if x != nil && x.accessIn != nil {
+			// The nodes it adds show inside it.
+			from := len(t.Nodes)
 			x.accessIn(t, at)
+			for i := from; i < len(t.Nodes); i++ {
+				b := t.Nodes[i].Bounds
+				if shown(i, Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
+					t.Nodes[i].States |= platform.AccessOffscreen
+				}
+			}
 		}
 		if leaf {
 			return
@@ -293,22 +324,31 @@ func (e *engine) accessTree() *platform.AccessTree {
 		}
 		inText = inText || n.kind == kindText
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at, off, gone, scrolled, inText)
+			walk(c, at, off, gone, scrolled, inText, clip)
 		}
 	}
+	window := Rect{0, 0, e.width, e.height}
 	// What a modal layer covers is not seen.
 	start := 0
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1, false, false, false, false)
+		walk(e.root, -1, false, false, false, false, window)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1, false, false, false, false)
+		walk(l.root, -1, false, false, false, false, window)
 	}
 	e.gridChoice(t)
 	setPositions(t)
 	return t
+}
+
+// innerBox returns id's box in the window inside its border, where it
+// clips what it holds, as CSS clips to the padding box.
+func (e *engine) innerBox(id nodeID) Rect {
+	r := e.shownBox(id)
+	t, rr, b, l := e.style(id).borders()
+	return Rect{r.X + l, r.Y + t, max(r.W-l-rr, 0), max(r.H-t-b, 0)}
 }
 
 // setPositions gives the options of a list box, the items of a menu and
