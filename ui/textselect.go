@@ -360,7 +360,8 @@ func (sc *selScope) unitAt(p textPoint, unit int) (int, int) {
 }
 
 // pointer selects as the pointer presses, drags and lets go in the
-// container, from its point in the window.
+// container, from its point in the window, which textAt maps under the
+// poses of each text and its ancestors to where the layout put it.
 func (sc *selScope) pointer(ev PointerEvent) {
 	e := sc.e
 	p := ev.Window

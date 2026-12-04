@@ -93,7 +93,7 @@ type dragState struct {
 	// pointer's last moves, for its velocity.
 	pressed, dragging, caught bool
 	from, start               Point
-	samples                   [4]dragSample
+	samples                   [8]dragSample
 	n                         int
 }
 
@@ -249,7 +249,7 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 			}
 			if ev.Kind == PointerRelease {
 				d.sample(now, p)
-				v = d.velocity()
+				v = d.velocity(now)
 			}
 		}
 		shown := Point{d.x, d.y}
@@ -280,8 +280,13 @@ func (e *engine) dragSpace(id nodeID, p Point) Point {
 	return p
 }
 
-// sample notes where the pointer is at.
+// sample notes where the pointer is at, unless it is where it was last,
+// as the release's position mostly is: the moves alone tell how fast it
+// went.
 func (d *dragState) sample(at time.Time, p Point) {
+	if d.n > 0 && d.samples[d.n-1].p == p {
+		return
+	}
 	if d.n == len(d.samples) {
 		copy(d.samples[:], d.samples[1:])
 		d.n--
@@ -292,13 +297,17 @@ func (d *dragState) sample(at time.Time, p Point) {
 
 // velocity returns how fast the pointer went over its last moves, in
 // DIPs per second, along the axes the element moves, none if it rested
-// a moment before it let go.
-func (d *dragState) velocity() Point {
+// a moment (50 ms) before now, as it lets go.
+func (d *dragState) velocity(now time.Time) Point {
 	if d.n < 2 {
 		return Point{}
 	}
 	last := d.samples[d.n-1]
-	first := d.samples[0]
+	if now.Sub(last.at) > 50*time.Millisecond {
+		return Point{}
+	}
+	// From the oldest of the moves of the last 100 ms.
+	first := last
 	for i := d.n - 2; i >= 0; i-- {
 		if last.at.Sub(d.samples[i].at) > 100*time.Millisecond {
 			break

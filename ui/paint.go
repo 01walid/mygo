@@ -118,6 +118,11 @@ func (e *engine) paint() {
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	e.theme0 = e.theme
 	e.cur, e.prev = prev, cur
+	// The frame before this one served to copy what did not change: let
+	// go of the images and effects it holds now, rather than as the next
+	// frame paints, which an idle window may not do for long. A layer of
+	// an element that left, as large as the window, goes with it.
+	prev.Reset(0, 0, scene.Color{})
 }
 
 // Painter paints an element: what the engine paints of its style and

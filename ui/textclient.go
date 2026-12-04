@@ -174,7 +174,7 @@ func (a *clientEditor) inputState() platform.TextInputState {
 	sel := a.c.Selection()
 	if b, _, ok := a.c.BoundsForRange(TextInputRange{Start: sel.Caret(), End: sel.Caret()}); ok {
 		r := a.e.absRect(a.id)
-		st.Caret = rectF(Rect{r.X + b.X, r.Y + b.Y, max(b.W, 1), b.H})
+		st.Caret = rectF(a.e.posedRect(a.id, Rect{r.X + b.X, r.Y + b.Y, max(b.W, 1), b.H}))
 	}
 	return st
 }
@@ -253,7 +253,8 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 	return a.index(x, y)
 }
 
-// bounds is BoundsForRange in the content's DIPs.
+// bounds is BoundsForRange in the content's DIPs, where the poses of the
+// element and its ancestors show the range.
 func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
 	if c := a.client(); c != nil {
 		var b Rect
@@ -261,14 +262,20 @@ func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.Te
 		var ok bool
 		a.e.handle(func() { b, got, ok = c.BoundsForRange(r) })
 		box := a.e.absRect(a.id)
-		return rectF(Rect{box.X + b.X, box.Y + b.Y, b.W, b.H}), got, ok
+		return rectF(a.e.posedRect(a.id, Rect{box.X + b.X, box.Y + b.Y, b.W, b.H})), got, ok
 	}
 	return platform.RectF{}, platform.TextRange{}, false
 }
 
-// index is IndexForPoint in the content's DIPs.
+// index is IndexForPoint in the content's DIPs, under the poses of the
+// element and its ancestors: none where a pose collapses it.
 func (a *clientEditor) index(x, y float64) (int, bool) {
 	if c := a.client(); c != nil {
+		p, shows := a.e.unposed(a.id, Point{float32(x), float32(y)})
+		if !shows {
+			return 0, false
+		}
+		x, y = float64(p.X), float64(p.Y)
 		box := a.e.absRect(a.id)
 		var i int
 		var ok bool

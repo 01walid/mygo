@@ -189,7 +189,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		x, y = x+dx, y+dy
 	}
 	if n.kind != kindGroup {
-		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		var shows bool
+		if p, shows = e.unposeAt(id, Rect{x, y, n.w, n.h}, p); !shows {
+			return 0 // collapsed by its pose, it shows nothing to take a click
+		}
 		st := e.style(id)
 		if st.Invisible {
 			return 0
@@ -364,6 +367,12 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.textEvent(ev)
 	case platform.TextComposition:
 		return e.compositionEvent(ev)
+	case platform.SurfaceShown:
+		if e.held {
+			// What moves goes on from where the time puts it.
+			e.held = false
+			e.wake()
+		}
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
@@ -514,7 +523,11 @@ func (e *engine) pressHover(p Point) {
 // hoverAt moves the hover to what is at p.
 func (e *engine) hoverAt(p Point) {
 	h, under := e.hitUnder(p)
-	e.setHover(h)
+	// Over a scroll container's room where nothing takes the pointer, h
+	// is 0 and under the container: setHover would clear under only for
+	// it to come back, marking the container's bars each time, which a
+	// frame rehovering asks for frames for ever.
+	e.moveHover(h)
 	e.setUnder(under)
 }
 
@@ -621,6 +634,12 @@ func (e *engine) setHover(id nodeID) {
 	if id == 0 {
 		e.setUnder(0)
 	}
+	e.moveHover(id)
+}
+
+// moveHover moves the hover to id and its ancestors, leaving what the
+// pointer is over for the scroll bars as it is.
+func (e *engine) moveHover(id nodeID) {
 	if id == e.hovered && !e.hoverLost {
 		return
 	}
@@ -911,6 +930,10 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	// element holds.
 	if id != 0 && (e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
 		return
+	}
+	if id != 0 {
+		// The focus moved: an element held back does not take it back.
+		e.focusAfter = nil
 	}
 	if id == e.focused {
 		if keyboard != e.focusVisible && id != 0 {
@@ -1321,7 +1344,10 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 			dx, dy := e.stickyShift(id)
 			x, y = x+dx, y+dy
 		}
-		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		var shows bool
+		if p, shows = e.unposeAt(id, Rect{x, y, n.w, n.h}, p); !shows {
+			return 0
+		}
 		st := e.style(id)
 		if st.Invisible {
 			return 0

@@ -335,6 +335,9 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// focusAfter is the focus given to an element held back (AfterExits),
+	// which it takes once it shows, unless the focus moved meanwhile.
+	focusAfter *heldFocus
 	// zoom is the content's zoom and the window's own size (zoom.go), nil
 	// until the view zooms; sizeSig is Context.Size's signal, nil until a
 	// view reads it.
@@ -362,7 +365,12 @@ type engine struct {
 	access      bool
 	accessDirty bool
 	asked       bool
-	inFrame     bool
+	// held says that a frame left work for the next while nothing of
+	// the window showed: the frames wait until some of it shows again
+	// (SurfaceShown), as browsers pause the animation frames of windows
+	// out of sight, rather than draw frames nobody sees.
+	held    bool
+	inFrame bool
 	// painting says the frame is painting, and paintMarks are the marks
 	// made meanwhile, as by a widget learning the display's scale as it
 	// paints, which go on once it painted: painting clears what it marked.
@@ -607,6 +615,13 @@ func (e *engine) needsFrame() bool {
 	return false
 }
 
+// outOfSight reports whether nothing of the window shows, as far as the
+// system tells.
+func (e *engine) outOfSight() bool {
+	h, ok := e.host.(windowStateHost)
+	return ok && h.occluded()
+}
+
 // dirty reports whether the next frame has anything to lay out or paint.
 func (e *engine) dirty() bool {
 	return e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
@@ -633,6 +648,10 @@ func (e *engine) frame(now time.Time) {
 			return
 		}
 		if !e.closed && e.needsFrame() {
+			if e.outOfSight() {
+				e.held = true
+				return
+			}
 			e.wake()
 		}
 	}()
@@ -669,6 +688,8 @@ func (e *engine) frame(now time.Time) {
 			e.tellAccess()
 		}
 		e.updateTextInput()
+		// DisableAnimations lasts until the next frame, this one.
+		e.instant = false
 		return
 	}
 	e.fstats.lap(phaseAnimate)
@@ -1519,6 +1540,11 @@ func (el Element) LayoutBounds() Rect {
 func (el Element) Focus(options ...FocusOptions) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if e.heldIn(id) {
+			// Unseen until its siblings left: it takes it as it shows.
+			e.focusAfter = &heldFocus{el, e.n(id).gen, options}
+			return
+		}
 		moved := e.focused != id
 		e.setFocus(id, true)
 		if moved && e.focused == id && e.pressed == 0 && (len(options) == 0 || !options[0].PreventScroll) {

@@ -44,9 +44,9 @@ func rtlTester(view func(), w, h float32) *Tester {
 	return tt
 }
 
-// at returns where the element labeled or showing s is, failing the test
+// boxNamed returns where the element labeled or showing s is, failing the test
 // without one.
-func at(t *testing.T, tt *Tester, s string) Rect {
+func boxNamed(t *testing.T, tt *Tester, s string) Rect {
 	t.Helper()
 	r, ok := tt.Find(s)
 	if !ok {
@@ -170,7 +170,7 @@ func TestRTLSlider(t *testing.T) {
 			Slider(v, 0, 100).Label("Volume").Style(Style{Width: 220})
 		})
 	}, 260, 80)
-	track := at(t, tt, "Volume")
+	track := boxNamed(t, tt, "Volume")
 	fills := fillsOf(tt, tt.e.theme.Accent)
 	if len(fills) == 0 {
 		t.Fatal("no fill")
@@ -239,7 +239,7 @@ func TestRTLArrows(t *testing.T) {
 			}).Label("Edit")
 		})
 	}, 400, 300)
-	one, two := at(t, tt, "One"), at(t, tt, "Two")
+	one, two := boxNamed(t, tt, "One"), boxNamed(t, tt, "Two")
 	if two.X >= one.X {
 		t.Errorf("right to left, the second tab is at %v, right of the first at %v", two.X, one.X)
 	}
@@ -267,7 +267,7 @@ func TestRTLArrows(t *testing.T) {
 	if !tt.Focused("Copy") {
 		t.Errorf("Left in the toolbar did not go to Copy")
 	}
-	if cut, copy := at(t, tt, "Cut"), at(t, tt, "Copy"); copy.X >= cut.X {
+	if cut, copy := boxNamed(t, tt, "Cut"), boxNamed(t, tt, "Copy"); copy.X >= cut.X {
 		t.Errorf("right to left, Copy is at %v, right of Cut at %v", copy.X, cut.X)
 	}
 }
@@ -311,14 +311,14 @@ func TestRTLPopups(t *testing.T) {
 		})
 	}, 400, 300)
 	rest(tt)
-	anchor := at(t, tt, "Anchor button")
-	panel := at(t, tt, "Panel content")
+	anchor := boxNamed(t, tt, "Anchor button")
+	panel := boxNamed(t, tt, "Panel content")
 	if anchor.X+anchor.W != 380 || abs32(panel.X+panel.W-(anchor.X+anchor.W)) > 6 {
 		t.Errorf("right to left, the panel ends at %v, the anchor at %v: want them lined up at the right", panel.X+panel.W, anchor.X+anchor.W)
 	}
 	open.Set(false)
 	rest(tt)
-	sort := at(t, tt, "Sort button")
+	sort := boxNamed(t, tt, "Sort button")
 	tt.SetSystemMenus(true)
 	tt.Click("Sort button")
 	if tt.h.menu == nil || !tt.h.menu.RightToLeft {
@@ -367,7 +367,7 @@ func TestRTLTextInput(t *testing.T) {
 			TextInput(value).Placeholder("Name").Label("Name field").Style(Style{Width: 200})
 		})
 	}, 200, 100)
-	field := at(t, tt, "Name field")
+	field := boxNamed(t, tt, "Name field")
 	tt.Click("Name field")
 	if caret := tt.TextInputState().Caret; float32(caret.X) < field.X+field.W-20 {
 		t.Errorf("right to left, an empty input's caret is at %v, want at the right of %v+%v", caret.X, field.X, field.W)
@@ -421,7 +421,7 @@ func TestRTLAccessibility(t *testing.T) {
 	tree := accessOn(tt)
 	for _, label := range []string{"OK", "Cancel"} {
 		n := accessNode(t, tree, RoleButton, label)
-		r := at(t, tt, label)
+		r := boxNamed(t, tt, label)
 		if b := n.Bounds; float32(b.X) > r.X || float32(b.X+b.W) < r.X+r.W {
 			t.Errorf("%s: assistive technology sees %+v, the frame shows it over %+v", label, b, r)
 		}

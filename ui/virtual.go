@@ -146,8 +146,10 @@ type virtual[T any, K comparable] struct {
 	// wantH high, rather than the row (reveal).
 	wantPart     bool
 	wantY, wantH float32
-	// stale says the items changed since the rows were placed.
-	stale bool
+	// stale says the items changed since the rows were placed, and
+	// entering that the rows being placed are so, which come in with
+	// their Enter (rowsEnter), unlike rows scrolled into view.
+	stale, entering bool
 
 	// follow keeps the end in view as rows come or grow while the view
 	// shows it (FollowEnd); following says it shows it, as the last
@@ -508,14 +510,20 @@ func (v *virtual[T, K]) row(i int) *vrow[T, K] {
 	return r
 }
 
+// rowsEnter reports whether the rows made now come in with their Enter:
+// rows of items that came, not rows scrolled into view.
+func (v *virtual[T, K]) rowsEnter() bool { return v.entering }
+
 // make makes the row of item it, index i.
 func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	e := v.e
 	id := e.alloc(kindBox)
+	// In the list before its style, which tells by its parent whether
+	// it comes in (Style.Enter).
+	e.link(v.id, id, 0)
 	n := e.n(id)
 	n.base = v.rowStyle
 	e.setStyle(id, v.rowStyle)
-	e.link(v.id, id, 0)
 	r := &vrow[T, K]{v: v, key: k, item: it, i: i, node: id, made: v.gen}
 	run := func() { r.owner = reactive.NewRoot() }
 	if v.owner != nil {
@@ -554,13 +562,25 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 	e.mark(v.id, dirtyPaint|dirtyAccess)
 }
 
-// size returns the height row r takes at the view's width.
+// size returns the height row r takes at the view's width: part of it
+// as the row collapses (Style.Collapse).
 func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
+	h := v.full(r)
+	if f := v.e.collapsed(r.node); f < 1 {
+		h *= f
+	}
+	if v.fixed == 0 {
+		v.hs.set(r.i, h)
+	}
+	return h
+}
+
+// full returns the height row r is laid out at.
+func (v *virtual[T, K]) full(r *vrow[T, K]) float32 {
 	if v.fixed > 0 {
 		return v.fixed
 	}
 	_, h := v.e.measure(r.node, v.rowWidth(), inf)
-	v.hs.set(r.i, h)
 	return h
 }
 
@@ -585,7 +605,13 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	}
 	r.at, r.seen = at, v.gen
 	v.e.place(r.node, x0, at)
-	v.e.arrange(r.node, v.rowWidth(), h)
+	if f := v.e.collapsed(r.node); f < 1 {
+		// Collapsing: laid out at its height, taking h of it.
+		v.e.arrange(r.node, v.rowWidth(), v.full(r))
+		v.e.collapseBox(r.node, false, h)
+	} else {
+		v.e.arrange(r.node, v.rowWidth(), h)
+	}
 	if v.laidRow != nil {
 		v.laidRow(r)
 	}
@@ -736,6 +762,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	v.pass++
 	if v.stale {
+		// Rows placed before: the rows made now are of items that came.
+		v.entering = v.laid
+		defer func() { v.entering = false }()
 		v.sync()
 	}
 	if v.n == 0 {
