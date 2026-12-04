@@ -194,6 +194,7 @@ func loadSurface() {
 		var q gTypeQueryInfo
 		gTypeQuery(gtkWidgetGetType(), &q)
 		widgetType = gTypeRegisterStaticSimple(gtkWidgetGetType(), cs("MyGoWidget"), q.classSize, cbWidgetClassInit, q.instSize, 0, 0)
+		implementSurfaceAccess(widgetType)
 	})
 }
 
@@ -284,6 +285,9 @@ type surface struct {
 	// (webview.go), once the window has some.
 	layers, web ptr
 	placed      []platform.WebViewPlacement
+	// access is what assistive technology sees of the content, from the
+	// first time it asks (surface_access.go).
+	access *accessTree
 }
 
 func (w *window) createSurface() {

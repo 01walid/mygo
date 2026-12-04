@@ -88,10 +88,13 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 			"Error": "AXGroup/AXApplicationAlert", "": "AXSplitter", "Apples": "AXCell", "Settings panel": "AXGroup",
 			"Top bar": "AXGroup/AXLandmarkBanner", "Messages area": "AXGroup/AXLandmarkMain", "Folders": "AXGroup/AXLandmarkComplementary", "Footer": "AXGroup/AXLandmarkContentInfo",
 			"Sign in": "AXGroup/AXLandmarkForm"},
-		"linux": {"Activity": "landmark", "Site search": "landmark", "Post by Ann": "article", "Messages": "log", "Time left": "timer", "Error": "notification", "": "separator",
-			"Apples": "row header", "Settings panel": "scroll pane",
-			"Top bar": "landmark", "Messages area": "landmark", "Folders": "landmark", "Footer": "landmark",
-			"Sign in": "landmark"},
+		// GTK 4 presents regions, banners and main landmarks as fillers,
+		// and searches as forms; it has no role of complementary content
+		// nor of content information, groups.
+		"linux": {"Activity": "filler", "Site search": "form", "Post by Ann": "article", "Messages": "log", "Time left": "timer", "Error": "alert", "": "separator",
+			"Apples": "row header", "Settings panel": "panel",
+			"Top bar": "filler", "Messages area": "filler", "Folders": "grouping", "Footer": "grouping",
+			"Sign in": "form"},
 		"windows": {"Activity": "Group", "Site search": "Group", "Post by Ann": "Group", "Messages": "Group", "Time left": "Group", "Error": "Group", "": "Separator",
 			"Apples": "HeaderItem", "Settings panel": "Pane",
 			"Top bar": "Group", "Messages area": "Group", "Folders": "Group", "Footer": "Group",
@@ -131,7 +134,7 @@ func TestAccessDeletionInsertion(t *testing.T) {
 	}
 	want := map[string]map[string]string{
 		"darwin":  {"$40": "AXGroup/AXDeleteStyleGroup", "$30": "AXGroup/AXInsertStyleGroup"},
-		"linux":   {"$40": "content deletion", "$30": "content insertion"},
+		"linux":   {"$40": "label", "$30": "label"}, // GTK 4 has no roles of these: their text
 		"windows": {"$40": "Text", "$30": "Text"},
 	}[runtime.GOOS]
 	if want == nil {
