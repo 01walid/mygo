@@ -25,6 +25,111 @@ func runBoxes(t *testing.T, tt *Tester, para string, k int) []Rect {
 	return out
 }
 
+// The runs of a RichText take their own styles over the paragraph's: its
+// size, theirs weight, color, slant, font and background.
+func TestInlineStyles(t *testing.T) {
+	red, gray := style.RGB(255, 0, 0), style.RGB(200, 200, 200)
+	italic := Style{Italic: true}
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+			RichText(func() {
+				Text("Own ")
+				Text("bold ").Style(Style{FontWeight: style.Bold})
+				Text("red ").Style(Style{TextColor: red})
+				Text("nested ").Style(italic)
+				Text("code").Style(italic.With(Style{Font: "monospace", Background: gray}))
+			}).Label("para").Style(Style{FontSize: 20})
+		})
+	}, 600, 200)
+	tn := tt.e.ext[tt.find("para")].widget.(*textNode)
+	if got := len(tn.spans); got != 5 {
+		t.Fatalf("%d runs", got)
+	}
+	if st := tn.spans[1].Style; st.FontWeight != style.Bold {
+		t.Errorf("bold run %+v", st)
+	}
+	if st := tn.spans[4].Style; !st.Italic || st.Font != "monospace" || st.Background != gray {
+		t.Errorf("code run %+v", st)
+	}
+	// The paragraph's size applies to all of it, and each run has boxes
+	// where its own words show.
+	code, plain := runBoxes(t, tt, "para", 4), runBoxes(t, tt, "para", 2)
+	if code[0].H < 20 || code[0].X <= plain[0].X {
+		t.Errorf("code at %v, red at %v", code, plain)
+	}
+	img := tt.Image()
+	reds := 0
+	r := plain[0]
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if c := img.RGBAAt(x, y); c.R > 200 && c.G < 80 && c.B < 80 {
+				reds++
+			}
+		}
+	}
+	if reds < 20 {
+		t.Errorf("%d red pixels in the red text", reds)
+	}
+	if c := img.RGBAAt(int(code[0].X+1), int(code[0].Y+1)); c.R != 200 || c.G != 200 {
+		t.Errorf("the code's background is %v", c)
+	}
+}
+
+// A run that runs a function on a click, in a paragraph that can be
+// selected, is clicked by its words, and not while disabled; the
+// paragraph selects all of its text.
+func TestInlineInteraction(t *testing.T) {
+	clicks := 0
+	disabled := NewSignal(false)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Twelve files changed. ")
+			Text("Show all").OnClick(func() { clicks++ }).Disabled(disabled)
+		}).Label("para").Selectable()
+	}, 400, 100)
+	more := runBoxes(t, tt, "para", 1)[0]
+	at := Point{more.X + more.W/2, more.Y + more.H/2}
+	tt.ClickAt(at)
+	if clicks != 1 {
+		t.Fatalf("%d clicks on a run", clicks)
+	}
+	tt.Command("selectAll")
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "Twelve files changed. Show all" {
+		t.Errorf("the paragraph selects %q", got)
+	}
+	disabled.Set(true)
+	tt.Frame()
+	tt.ClickAt(at)
+	if clicks != 1 {
+		t.Error("a disabled run was clicked")
+	}
+}
+
+// A link's underline shows on hover for its words alone; a run's own
+// underline beside it stays as it is.
+func TestLinkHoverSolidUnderline(t *testing.T) {
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("See ")
+			Link("example.com/gypsy", "https://example.com/gypsy").Style(Style{FontWeight: style.Bold})
+			Text(" or ").Style(Style{Underline: true})
+		}).Label("para")
+	}, 400, 100)
+	tn := tt.e.ext[tt.find("para")].widget.(*textNode)
+	if tn.spanStyle(1).Underline {
+		t.Error("the link is underlined at rest")
+	}
+	link := runBoxes(t, tt, "para", 1)[0]
+	tt.MoveTo(Point{link.X + link.W/2, link.Y + link.H/2})
+	if !tn.spanStyle(1).Underline || tn.spanStyle(1).FontWeight != style.Bold {
+		t.Errorf("the hovered link: %+v", tn.spanStyle(1))
+	}
+	if !tn.spanStyle(2).Underline {
+		t.Error("the underlined run by the link lost its underline")
+	}
+}
+
 // A run's Opacity, a transparent TextColor and Invisible fade or hide its
 // words in the paragraph, as CSS's opacity, color: transparent and
 // visibility: hidden do, and leave the line's layout as it is.
@@ -79,33 +184,60 @@ func TestInlineFade(t *testing.T) {
 		}
 	}
 }
-// A run that runs a function on a click, in a paragraph that can be
-// selected, is clicked by its words, and not while disabled; the
-// paragraph selects all of its text.
-func TestInlineInteraction(t *testing.T) {
-	clicks := 0
-	disabled := NewSignal(false)
-	tt := NewTester(func() {
-		RichText(func() {
-			Text("Twelve files changed. ")
-			Text("Show all").OnClick(func() { clicks++ }).Disabled(disabled)
-		}).Label("para").Selectable()
-	}, 400, 100)
-	more := runBoxes(t, tt, "para", 1)[0]
-	at := Point{more.X + more.W/2, more.Y + more.H/2}
-	tt.ClickAt(at)
-	if clicks != 1 {
-		t.Fatalf("%d clicks on a run", clicks)
+
+// The corners and padding of a run round and pad its background, and
+// the padding takes room in the line (#2206).
+func TestInlineRadiusPadding(t *testing.T) {
+	yellow := style.RGB(250, 220, 40)
+	build := func(pad bool) *Tester {
+		return NewTester(func() {
+			Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+				RichText(func() {
+					Text("Result: ")
+					look := Style{Background: yellow, Radius: 6}
+					if pad {
+						look.Padding = style.Edges{Top: 3, Right: 8, Bottom: 3, Left: 12}
+					}
+					Text("match").Style(look)
+					Text(" after")
+				}).Label("para").Style(Style{FontSize: 20})
+			})
+		}, 400, 100)
 	}
-	tt.Command("selectAll")
-	tt.Command("copy")
-	if got := tt.Clipboard(); got != "Twelve files changed. Show all" {
-		t.Errorf("the paragraph selects %q", got)
+	plain := build(false)
+	plainAfter := runBoxes(t, plain, "para", 2)[0].X
+	tt := build(true)
+	// The padding takes room in the line: 8 on the end, 12 on the start.
+	if d := runBoxes(t, tt, "para", 2)[0].X - plainAfter; d < 19 || d > 21 {
+		t.Errorf("the padding moves the text after it on by %v, want 20", d)
 	}
-	disabled.Set(true)
-	tt.Frame()
-	tt.ClickAt(at)
-	if clicks != 1 {
-		t.Error("a disabled run was clicked")
+	// The background is rounded: its middle is filled, its corners not.
+	img := tt.Image()
+	f := runBoxes(t, tt, "para", 1)[0]
+	isYellow := func(x, y int) bool {
+		c := img.RGBAAt(x, y)
+		return c.R == 250 && c.G == 220 && c.B == 40
+	}
+	if !isYellow(int(f.X+f.W/2), int(f.Y+f.H/2)) {
+		t.Errorf("the middle of the background is %v", img.RGBAAt(int(f.X+f.W/2), int(f.Y+f.H/2)))
+	}
+	x0, top := -1, -1
+	for x := int(f.X) - 20; x < int(f.X+f.W); x++ {
+		if isYellow(x, int(f.Y+f.H/2)) {
+			x0 = x
+			break
+		}
+	}
+	for y := int(f.Y) - 10; y < int(f.Y+f.H); y++ {
+		if isYellow(int(f.X+f.W/2), y) {
+			top = y
+			break
+		}
+	}
+	if x0 < 0 || top < 0 {
+		t.Fatalf("no background around %v", f)
+	}
+	if isYellow(x0, top) {
+		t.Errorf("the background's top-left corner at %d,%d is filled: not rounded", x0, top)
 	}
 }
