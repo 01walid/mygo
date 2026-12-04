@@ -129,9 +129,16 @@ func Load(url string, o ...Options) ui.Reader[ui.ImageSource] {
 			return
 		}
 		src, _, err := shared.request(url, k, w)
+		if src == nil && err == nil {
+			return // coming: w hears of it
+		}
+		// One retry at a time: told of a failure while one waits, as
+		// another view asked again, the new one replaces it.
+		retry()
+		retry = func() {}
 		if src != nil {
 			out.Set(src)
-		} else if err != nil {
+		} else {
 			// Failed: ask again once it may be asked again.
 			retry = c.After(retryAfter, ask)
 		}
