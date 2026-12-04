@@ -248,6 +248,7 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 // as Japanese's 直 for Chinese's: it goes too.
 func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
+	e.changed(e.localeSig)
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }

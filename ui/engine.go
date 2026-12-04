@@ -316,6 +316,10 @@ type engine struct {
 	// view reads it.
 	zoom    *zoomState
 	sizeSig *reactive.Signal[Size]
+	// themeSig, prefsSig, zoomSig, localeSig and modsSig are what the
+	// Context's getters of them read, so that a binding reading one
+	// follows its changes (tracked.go): nil until one is read.
+	themeSig, prefsSig, zoomSig, localeSig, modsSig changeSig
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
@@ -764,22 +768,24 @@ type devTools interface {
 // setTheme changes the theme the window shows: t, or in a window not
 // drawn active the copy of it in its InactiveAccent (drawnTheme).
 func (e *engine) setTheme(t *Theme) {
+	lit := t != e.lit
 	e.lit = t
-	t = e.drawnTheme(t)
-	if t == e.theme {
-		return
+	if t = e.drawnTheme(t); t != e.theme {
+		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+		old := e.theme
+		e.theme = t
+		if e.motion != nil {
+			e.motion.theme(e, old)
+		}
+		bits := dirtyPaint
+		if text {
+			bits |= dirtyText | dirtyLayout
+		}
+		e.markAll(bits)
 	}
-	text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
-	old := e.theme
-	e.theme = t
-	if e.motion != nil {
-		e.motion.theme(e, old)
+	if lit {
+		e.changed(e.themeSig)
 	}
-	bits := dirtyPaint
-	if text {
-		bits |= dirtyText | dirtyLayout
-	}
-	e.markAll(bits)
 }
 
 // Context is a window's: its theme, clock, clipboard and other services.
@@ -864,8 +870,10 @@ func (e *engine) handle(fn func()) {
 	handle(fn)
 }
 
-// Theme returns the window's theme.
+// Theme returns the window's theme. A binding, memo or effect reading it
+// runs again when the theme changes; a view's body reads it as it is now.
 func (c *Context) Theme() *Theme {
+	readChanges(&c.e.themeSig)
 	if c.e.themed && c.parent != 0 {
 		// Inside a Themed, as its elements are made.
 		if t := c.e.scopedTheme(c.parent); t != nil {

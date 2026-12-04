@@ -21,8 +21,10 @@ func (c *Context) WriteClipboard(text string) {
 }
 
 // Locale returns the language of the window's interface, as a BCP 47 tag
-// such as "en-US" or "zh-Hans": "" when the system does not tell.
+// such as "en-US" or "zh-Hans": "" when the system does not tell. A
+// binding, memo or effect reading it runs again when it changes.
 func (c *Context) Locale() string {
+	readChanges(&c.e.localeSig)
 	if h, ok := c.e.host.(localeHost); ok {
 		return h.locale()
 	}
