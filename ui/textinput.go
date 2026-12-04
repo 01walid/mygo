@@ -23,10 +23,25 @@ func (e *engine) textEvent(ev platform.SurfaceEvent) {
 	}
 }
 
-func (e *engine) compositionEvent(ev platform.SurfaceEvent) {
-	if ed := e.editor(); ed != nil {
-		e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+// compositionEvent shows what an input method composes in the focused
+// editor, and reports whether it took it: the input method gives up one
+// left (macOS), rather than compose the next key with it.
+func (e *engine) compositionEvent(ev platform.SurfaceEvent) bool {
+	ed := e.editor()
+	if ed == nil {
+		return false
 	}
+	if c, ok := ed.(textClient); ok && ev.Text != "" {
+		if r, ok := c.tc.(compositionRefuser); ok {
+			var refused bool
+			e.handle(func() { refused = r.RefusesComposition() })
+			if refused {
+				return false
+			}
+		}
+	}
+	e.handle(func() { ed.compose(ev.Text, ev.Caret, ev.Replace, ev.From, ev.To) })
+	return true
 }
 
 func (e *engine) editor() textEditor {

@@ -329,7 +329,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:
-		e.compositionEvent(ev)
+		return e.compositionEvent(ev)
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
