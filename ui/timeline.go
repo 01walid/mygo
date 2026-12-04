@@ -248,6 +248,9 @@ func (t *Timeline) cue() {
 		return
 	}
 	t.atStart = false
+	// Whether it played at all, before the end holds the playhead: a
+	// timeline whose tweens take no time ends where it starts.
+	played := t.raw > t.o.Delay
 	// Nothing plays past the end, so that playing back goes on from it at
 	// once.
 	if end, ok := t.end(); ok {
@@ -258,7 +261,7 @@ func (t *Timeline) cue() {
 	h, _, done := playhead(raw, t.duration, t.o.Repeat, t.o.Alternate, t.o.RepeatDelay)
 	if t.duration <= 0 {
 		// A timeline whose tweens take no time is over once it played.
-		done = raw > 0
+		done = played
 	}
 	if t.reverse {
 		done = raw <= 0
