@@ -1,0 +1,376 @@
+package ui
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+)
+
+// Pre-1.0's tests of ScrollState and ScrollIntoView (ui/scroll_test.go
+// at 53e31139c).
+
+// The app scrolls a container through its state: past the end is the
+// end, before the start the start, and the axis it does not scroll stays
+// put.
+func TestTrackScroll(t *testing.T) {
+	s := NewScrollState()
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Label("top").Style(Style{Height: 1000, NoShrink: true})
+		})
+	}, 200, 200)
+	top := func() Rect { return box(t, tt, "top") }
+	if s.Y() != 0 || s.MaxY() != 800 || s.MaxX() != 0 {
+		t.Fatalf("at the start: y %v of %v, x of %v", s.Y(), s.MaxY(), s.MaxX())
+	}
+	tt.Scroll(Point{100, 100}, 0, 120)
+	if s.Y() != 120 || top().Y != -120 {
+		t.Errorf("scrolled 120 down: y %v, the content at %v", s.Y(), top().Y)
+	}
+	s.ScrollTo(0, 300)
+	tt.Frame()
+	if top().Y != -300 {
+		t.Errorf("set to 300: the content is at %v", top().Y)
+	}
+	s.ScrollTo(0, math.MaxFloat32)
+	tt.Frame()
+	if s.Y() != 800 || top().Y != -800 {
+		t.Errorf("set past the end: y %v, the content at %v", s.Y(), top().Y)
+	}
+	s.ScrollTo(50, -10)
+	tt.Frame()
+	if s.X() != 0 || s.Y() != 0 || top().X != 0 || top().Y != 0 {
+		t.Errorf("set to (50, -10): %v, %v, the content at %v", s.X(), s.Y(), top())
+	}
+}
+
+// What the view shows from the state follows the place the layout keeps,
+// as the content shrinks to nothing.
+func TestTrackScrollSettles(t *testing.T) {
+	s := NewScrollState()
+	long := NewSignal(true)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Show(func() bool { return s.Y() > 0 }, func() { Text("Back to top") })
+			ScrollView().TrackScroll(s).Style(Style{Grow: 1}).Children(func() {
+				Show(long.Get, func() { Box().Style(Style{Height: 1000, NoShrink: true}) })
+			})
+		})
+	}, 200, 200)
+	s.ScrollTo(0, math.MaxFloat32)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Back to top") {
+		t.Fatalf("scrolled to the end, y %v", s.Y())
+	}
+	long.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("Back to top") || s.Y() != 0 {
+		t.Errorf("the content shrank to nothing, yet y is %v", s.Y())
+	}
+}
+
+// A view following the end of what grows, as a log, keeps to it while
+// it is there, and stays where the user scrolled up to.
+func TestTrackScrollFollowsTheEnd(t *testing.T) {
+	s := NewScrollState()
+	lines := NewSignal(10)
+	tt := NewTester(func() {
+		Watch(s.MaxY, func(max, prev float32) {
+			if s.place.Peek().y >= prev {
+				s.ScrollTo(0, max)
+			}
+		})
+		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			For(func() []int { return ints(lines.Get()) }, self, func(int) {
+				Box().Style(Style{Height: 50, NoShrink: true})
+			})
+		})
+	}, 200, 200)
+	tt.Frame()
+	if s.Y() != 300 || s.MaxY() != 300 {
+		t.Fatalf("ten lines of 50 in 200: y %v of %v", s.Y(), s.MaxY())
+	}
+	lines.Set(20)
+	tt.Frame()
+	tt.Frame()
+	if s.Y() != 800 || s.MaxY() != 800 {
+		t.Errorf("ten lines more: y %v of %v", s.Y(), s.MaxY())
+	}
+	tt.Scroll(Point{100, 100}, 0, -100)
+	lines.Set(30)
+	tt.Frame()
+	tt.Frame()
+	if s.Y() != 700 || s.MaxY() != 1300 {
+		t.Errorf("scrolled up, then ten lines more: y %v of %v", s.Y(), s.MaxY())
+	}
+}
+
+// A List scrolled by its state shows the rows of the place in the frame
+// that scrolls.
+func TestTrackScrollList(t *testing.T) {
+	s := NewScrollState()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(1000), self, textRow).RowHeight(20).
+			Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0)})
+		l.TrackScroll(s)
+	}, 200, 200)
+	s.ScrollTo(0, 500*20)
+	tt.Frame()
+	if r, ok := rowBox(l, 500); !ok || r.Y != 0 {
+		t.Errorf("scrolled to row 500, it is at %v (%v)", r.Y, ok)
+	}
+	s.ScrollTo(0, math.MaxFloat32)
+	tt.Frame()
+	if r, ok := rowBox(l, 999); !ok || r.Y+r.H != 200 {
+		t.Errorf("scrolled to the end, the last row is at %v (%v)", r, ok)
+	}
+}
+
+// rowsTester shows rows 100 high, row 7 400, in a container 250 high,
+// and scrolls the row show names into view as it is made, or, made
+// already, when show changes.
+func rowsTester(n *Signal[int], show *Signal[int]) *Tester {
+	return NewTester(func() {
+		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			For(func() []int { return ints(n.Get()) }, self, func(i int) {
+				h := float32(100)
+				if i == 7 {
+					h = 400
+				}
+				var el Element
+				Box().Ref(&el).Label(rowName(i)).Style(Style{Height: style.Px(h), NoShrink: true})
+				Watch(show.Get, func(v, _ int) {
+					if v == i {
+						el.ScrollIntoView(ScrollIntoViewOptions{})
+					}
+				})
+			})
+		})
+	}, 200, 250)
+}
+
+func rowName(i int) string { return "row " + string(rune('0'+i)) }
+
+// A row added below shows in the frame that adds it, at the bottom; a row
+// above comes down to the top, one in view stays, and what is taller than
+// the view shows from its start.
+func TestScrollIntoView(t *testing.T) {
+	n, show := NewSignal(2), NewSignal(-1)
+	tt := rowsTester(n, show)
+	n.Set(10)
+	show.Set(9)
+	tt.Frame()
+	if r := box(t, tt, rowName(9)); r.Y != 150 {
+		t.Errorf("row 9 shows at %v", r.Y)
+	}
+	show.Set(4)
+	tt.Frame()
+	if r := box(t, tt, rowName(4)); r.Y != 0 {
+		t.Errorf("row 4 shows at %v", r.Y)
+	}
+	show.Set(5)
+	tt.Frame()
+	if r := box(t, tt, rowName(4)); r.Y != 0 {
+		t.Errorf("showing row 5, in view, moved row 4 to %v", r.Y)
+	}
+	show.Set(7)
+	tt.Frame()
+	if r := box(t, tt, rowName(7)); r.Y != 0 {
+		t.Errorf("row 7, 400 high, shows from %v", r.Y)
+	}
+}
+
+// nestedTester shows a container 150 high of ten rows 50 high, 300 DIPs
+// down a window's container 200 high, with 1000 below it.
+func nestedTester(outer, inner *ScrollState, row *Element) *Tester {
+	return NewTester(func() {
+		ScrollView().TrackScroll(outer).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(Style{Height: 300, NoShrink: true})
+			ScrollView().TrackScroll(inner).Style(Style{Height: 150, NoShrink: true}).Children(func() {
+				for i := range 10 {
+					el := Box().Style(Style{Height: 50, NoShrink: true})
+					if i == 8 {
+						el.Label("row 8").Ref(row)
+					}
+				}
+			})
+			Box().Style(Style{Height: 1000, NoShrink: true})
+		})
+	}, 200, 200)
+}
+
+// The inner container shows row 8 at its bottom, and the window the
+// container's bottom at its own.
+func TestScrollIntoViewNested(t *testing.T) {
+	var row Element
+	tt := nestedTester(NewScrollState(), NewScrollState(), &row)
+	row.ScrollIntoView(ScrollIntoViewOptions{})
+	tt.Frame()
+	if r := box(t, tt, "row 8"); r.Y != 150 {
+		t.Errorf("row 8 shows at %v", r.Y)
+	}
+}
+
+// revealTester shows 30 boxes of 20 DIPs in a container 100 DIPs long,
+// down or sideways, whose place s tracks; box 15 is box.
+func revealTester(sideways bool, s *ScrollState, box *Element) *Tester {
+	return NewTester(func() {
+		over := style.Scroll
+		dir := style.Vertical
+		if sideways {
+			over, dir = style.ScrollX, style.Horizontal
+		}
+		Box().TrackScroll(s).Style(Style{Width: 100, Height: 100, Overflow: over, Direction: dir}).Children(func() {
+			for i := range 30 {
+				el := Box().Style(Style{Width: 20, Height: 20, NoShrink: true})
+				if i == 15 {
+					el.Ref(box)
+				}
+			}
+		})
+	}, 200, 200)
+}
+
+// With an Animation, it glides to the box; asked again on the way, it
+// goes on; the wheel and the app take over; with less motion, it scrolls
+// at once.
+func TestScrollIntoViewSmooth(t *testing.T) {
+	s := NewScrollState()
+	var el Element
+	tt := revealTester(false, s, &el)
+	a := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
+	o := ScrollIntoViewOptions{Align: style.Center, Animation: &a}
+	el.ScrollIntoView(o)
+	if s.Y() != 0 || !tt.FrameRequested() {
+		t.Fatalf("a glide scrolled at once to %v, or asked for no frame (%v)", s.Y(), tt.FrameRequested())
+	}
+	tt.Advance(84 * time.Millisecond)
+	if s.Y() < 100 || s.Y() > 160 {
+		t.Errorf("half way: at %v, want about 130", s.Y())
+	}
+	tt.Advance(time.Second)
+	if math.Abs(float64(s.Y()-260)) > 0.01 || tt.Animating() {
+		t.Errorf("there: at %v, want 260, animating %v", s.Y(), tt.Animating())
+	}
+	s.ScrollTo(0, 0)
+	tt.Frame()
+	for range 30 {
+		el.ScrollIntoView(o)
+		tt.Advance(10 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	if math.Abs(float64(s.Y()-260)) > 0.01 {
+		t.Errorf("asked in every frame: at %v, want 260", s.Y())
+	}
+	// The wheel takes over.
+	s.ScrollTo(0, 0)
+	tt.Frame()
+	el.ScrollIntoView(o)
+	tt.Advance(50 * time.Millisecond)
+	tt.Wheel(Point{50, 50}, 0, -100, false, 0)
+	tt.Advance(time.Second)
+	if s.Y() != 0 {
+		t.Errorf("a notch up on the way: at %v, want 0", s.Y())
+	}
+	// So does the app.
+	el.ScrollIntoView(o)
+	tt.Advance(50 * time.Millisecond)
+	s.ScrollTo(0, 10)
+	tt.Advance(time.Second)
+	if s.Y() != 10 {
+		t.Errorf("set to 10 on the way: at %v", s.Y())
+	}
+	tt.SetReduceMotion(true)
+	s.ScrollTo(0, 0)
+	tt.Frame()
+	el.ScrollIntoView(o)
+	tt.Frame()
+	if s.Y() != 260 {
+		t.Errorf("with less motion: at %v, want 260", s.Y())
+	}
+}
+
+// It glides sideways, right to left too.
+func TestScrollIntoViewSmoothSideways(t *testing.T) {
+	for _, dir := range []Direction{LeftToRight, RightToLeft} {
+		s := NewScrollState()
+		var el Element
+		tt := revealTester(true, s, &el)
+		tt.SetDirection(dir)
+		a := Smooth
+		el.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center, Animation: &a})
+		tt.Advance(50 * time.Millisecond)
+		if s.X() <= 0 || s.X() >= 260 {
+			t.Errorf("%v: on the way at %v", dir, s.X())
+		}
+		tt.Advance(2 * time.Second)
+		if math.Abs(float64(s.X()-260)) > 0.01 {
+			t.Errorf("%v: at %v, want 260", dir, s.X())
+		}
+	}
+}
+
+// A container that snaps rests at the place nearest where it glides.
+func TestScrollIntoViewSmoothSnaps(t *testing.T) {
+	s := NewScrollState()
+	var el Element
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(s).ScrollSnap(style.SnapMandatory).Style(Style{Height: 100}).Children(func() {
+			for i := range 30 {
+				b := Box().Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+				if i == 15 {
+					b.Ref(&el)
+				}
+			}
+		})
+	}, 200, 200)
+	// Centered at 415, 5 DIPs from box 14's place.
+	a := Smooth
+	el.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center, Animation: &a})
+	tt.Advance(3 * time.Second)
+	if math.Abs(float64(s.Y()-420)) > 0.01 && math.Abs(float64(s.Y()-450)) > 0.01 {
+		t.Errorf("at %v, want a place: 420 or 450", s.Y())
+	}
+}
+
+// The containers around the box glide, each to where it lines the box up
+// once they all are there.
+func TestScrollIntoViewSmoothNested(t *testing.T) {
+	outer, inner := NewScrollState(), NewScrollState()
+	var row Element
+	tt := nestedTester(outer, inner, &row)
+	a := Smooth
+	row.ScrollIntoView(ScrollIntoViewOptions{Align: style.Start, Animation: &a})
+	tt.Advance(2 * time.Second)
+	// The inner container scrolls as far as it goes, showing row 8 50
+	// DIPs from its top, and the window row 8 at its own.
+	r := box(t, tt, "row 8")
+	if math.Abs(float64(inner.Y()-350)) > 0.01 || math.Abs(float64(outer.Y()-350)) > 0.01 || math.Abs(float64(r.Y)) > 0.01 {
+		t.Errorf("inner at %v, outer at %v, row 8 at %v; want 350, 350, 0", inner.Y(), outer.Y(), r.Y)
+	}
+}
+
+// Tab to a button in a container below the window scrolls both
+// containers to show it.
+func TestTabScrollsTheFocusIntoView(t *testing.T) {
+	tt := NewTester(func() {
+		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(Style{Height: 300, NoShrink: true})
+			ScrollView().Style(Style{Height: 150, NoShrink: true}).Children(func() {
+				Box().Style(Style{Height: 400, NoShrink: true})
+				Button("Deep")
+			})
+			Box().Style(Style{Height: 1000, NoShrink: true})
+		})
+	}, 200, 200)
+	tt.Key(0, KeyTab)
+	r := box(t, tt, "Deep")
+	if !tt.Focused("Deep") || r.Y < 0 || r.Y+r.H > 200 {
+		t.Errorf("Tab to a button in a container below the window: it is at %v..%v", r.Y, r.Y+r.H)
+	}
+}
