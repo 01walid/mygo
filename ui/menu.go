@@ -630,7 +630,10 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		}
 		t.open.Set(false)
 	}}
-	dm.l = layer{flags: layerOutside | layerSwallow | layerEscape}
+	// A press outside closes it and goes on to what it is on: a
+	// right-click elsewhere opens the menu there, a press on a button
+	// presses it.
+	dm.l = layer{flags: layerOutside | layerEscape}
 	if t.button {
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
 		if o := t.opts; o != nil {

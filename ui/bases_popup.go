@@ -57,7 +57,9 @@ type popupItem struct {
 
 func newPopup(c *Context, open *Signal[bool]) *popupBase {
 	p := &popupBase{c: c, e: c.e, open: open}
-	p.l = layer{flags: layerOutside | layerSwallow | layerEscape, dismiss: func() { open.Set(false) }}
+	// A press outside closes it and goes on to what it is on, as a press
+	// outside a menu did before 1.0.
+	p.l = layer{flags: layerOutside | layerEscape, dismiss: func() { open.Set(false) }}
 	return p
 }
 
@@ -676,6 +678,9 @@ func SelectBaseOpen[T comparable](selected *Signal[T], open *Signal[bool]) *Sele
 
 func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool]) *SelectParts[T] {
 	p := newPopup(c, open)
+	// A select's options take the press outside them that closes them,
+	// as its backdrop did.
+	p.l.flags |= layerSwallow
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}

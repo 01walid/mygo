@@ -303,7 +303,7 @@ func TestPopoverMenuPointer(t *testing.T) {
 	if !slices.Equal(a.chosen, []string{"Move to Desktop"}) || tt.HasText("Open") {
 		t.Errorf("chose %q, menu shows %v", a.chosen, tt.HasText("Open"))
 	}
-	// A press outside closes it, and goes no further.
+	// A press outside closes it, and goes on to what it is on.
 	tt.RightClick("Report.pdf")
 	tt.Click("plain")
 	if tt.HasText("Open") {
