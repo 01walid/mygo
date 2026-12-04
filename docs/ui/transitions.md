@@ -209,8 +209,9 @@ With `Morph: true`, the characters the old and the new text share move
 from where they were to where they are, growing or shrinking to their
 size and going to their color, while those of the old text alone fade
 out and those of the new fade in, as Keynote's Magic Move by characters.
-A paragraph of `ui.Spans` morphs too, its characters going to the colors
-of their runs, its lines and highlights fading:
+A `RichText` morphs too, as the words of the texts inside it change, and
+so does a paragraph of `ui.Spans`, its characters going to the colors of
+their runs, its lines and highlights fading:
 
 ```go
 ui.Text(func() string {

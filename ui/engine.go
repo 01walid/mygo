@@ -255,8 +255,8 @@ type engine struct {
 	rules ruleDrawer
 	// snap is scroll snapping (snap.go), nil until ScrollSnap.
 	snap snapEngine
-	// inline lays out the elements inside texts (inline.go), nil until
-	// Element.Inline.
+	// inline composes a RichText from its runs and lays out the elements
+	// inside it (inline.go, richtext_compose.go), nil until a RichText.
 	inline  inliner
 	dragWin func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is

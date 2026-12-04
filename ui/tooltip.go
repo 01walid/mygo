@@ -175,8 +175,8 @@ type tipState struct {
 	// shows once the delay is over, and dismissed one whose tip a press
 	// or Escape hid, until the pointer and the focus leave it.
 	shown, waiting, dismissed nodeID
-	// link and waitLink are the link runs of a text whose tips show and
-	// wait (Element.LinkTooltip), -1 for the element's own.
+	// link and waitLink are the runs of a RichText whose tips show and
+	// wait (a run's Tooltip), -1 for the element's own.
 	link, waitLink int
 	// hidden is when the last tip went.
 	hidden time.Time

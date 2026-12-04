@@ -146,7 +146,7 @@ ui.Textf("%d", count).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
-设置 `Morph: true` 时，新旧文本共有的字符从原来的位置移动到新的位置，同时放大或缩小到新的字号、过渡到新的颜色；只属于旧文本的字符淡出，只属于新文本的字符淡入，就像 Keynote 按字符进行的神奇移动。`ui.Spans` 的段落也能变形，其字符过渡到各自文本段的颜色，下划线和高亮则淡入淡出：
+设置 `Morph: true` 时，新旧文本共有的字符从原来的位置移动到新的位置，同时放大或缩小到新的字号、过渡到新的颜色；只属于旧文本的字符淡出，只属于新文本的字符淡入，就像 Keynote 按字符进行的神奇移动。`RichText` 里的文本改变文字时，它也会变形，`ui.Spans` 的段落同样如此，其字符过渡到各自文本段的颜色，下划线和高亮则淡入淡出：
 
 ```go
 ui.Text(func() string {
