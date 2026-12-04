@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 )
 
 // The pre-1.0 tests of transforms (ui/transform_test.go at 53e31139c),
@@ -264,5 +267,514 @@ func TestTransformedTextInputClientGeometry(t *testing.T) {
 	tt.Frame()
 	if i, ok := native.IndexForPoint(float64(x), float64(y)); ok {
 		t.Fatal("a client past the viewer has a character under the point", i)
+	}
+}
+
+func TestTransformedContainerTextSelection(t *testing.T) {
+	var col Element
+	tt := NewTester(func() {
+		col = Column().Style(Style{Position: style.Absolute, Left: style.Px(100), Top: style.Px(70), Width: style.Px(160),
+			Pose: style.Pose{Rotate: 30}}).Selectable().Children(func() {
+			Text("Alpha beta")
+			Text("Gamma delta")
+		})
+	}, 400, 250)
+	id := col.node()
+	m, _ := tt.e.matrixOf(id, tt.e.absRect(id))
+	shown := func(p Point) Point {
+		x, y := m.Point(p.X, p.Y)
+		return Point{x, y}
+	}
+	tt.Drag(shown(textAt(t, tt, "Alpha beta", 2)), shown(textAt(t, tt, "Gamma delta", 4)))
+	if got := copied(tt); got != "pha beta\nGamm" {
+		t.Fatalf("the turned texts' selection copied %q", got)
+	}
+}
+
+func TestTransformedNativeDragPreviewHotspot(t *testing.T) {
+	var e Element
+	tt := NewTester(func() {
+		e = Box().Style(at(80, 60, 80, 40).With(Style{Background: style.RGB(230, 20, 30),
+			Pose: style.Pose{ScaleX: 1.5, ScaleY: 1.2, Rotate: 30}})).DragData(transfer.TextData("drag"))
+	}, 400, 250)
+	x, y := e.LocalToWindow(15, 15)
+	tt.Press(Point{x, y}, 0)
+	tt.MoveTo(Point{x + 10, y + 10})
+	dd := tt.DataDrag()
+	if dd == nil || dd.Options.Preview == nil {
+		t.Fatal("the posed source has no picture to drag")
+	}
+	o := dd.Options
+	b := e.Bounds()
+	if o.Hotspot.X != int(x-b.X) || o.Hotspot.Y != int(y-b.Y) {
+		t.Fatal("the picture's hotspot is not where the press was", o.Hotspot, b)
+	}
+	got := color.RGBAModel.Convert(o.Preview.At(o.Hotspot.X, o.Hotspot.Y)).(color.RGBA)
+	if got.R != 230 || got.G != 20 || got.B != 30 {
+		t.Fatal("the picture does not show the posed source at the press", got)
+	}
+	tt.Release(Point{x + 10, y + 10})
+}
+
+// customCaret is a TextClient whose caret is a rectangle of its element,
+// which it tells input methods in the window, as its doc says.
+type customCaret struct{ el *Element }
+
+func (customCaret) InsertText(string, bool, int, int)   {}
+func (customCaret) Compose(string, int, bool, int, int) {}
+func (customCaret) EndComposition()                     {}
+func (c customCaret) TextInputState() TextInputState {
+	x0, y0 := c.el.LocalToWindow(10, 5)
+	x1, y1 := c.el.LocalToWindow(11, 21)
+	return TextInputState{Caret: Rect{min(x0, x1), min(y0, y1), max(x0, x1) - min(x0, x1), max(y0, y1) - min(y0, y1)}}
+}
+
+func TestTransformedCustomCaretAndCapture(t *testing.T) {
+	var e Element
+	var got PointerEvent
+	tt := NewTester(func() {
+		e = Box().Style(at(60, 70, 50, 40).With(Style{Pose: style.Pose{ScaleX: 2, Rotate: -25}})).
+			TextClient(customCaret{&e}).AutoFocus().
+			OnPointer(func(ev PointerEvent) { got = ev })
+	}, 300, 220)
+	caret := tt.TextInputState()
+	if !caret.Active {
+		t.Fatal("no custom caret")
+	}
+	x0, _ := e.LocalToWindow(10, 5)
+	x1, _ := e.LocalToWindow(11, 21)
+	closeTo(t, "the caret's x", float32(caret.Caret.X), min(x0, x1))
+	// The pointer pressed on it stays its, in its box, wherever it goes.
+	x, y := e.LocalToWindow(10, 10)
+	tt.PressButton(Point{x, y}, 0, 1)
+	x, y = e.LocalToWindow(70, 50)
+	tt.MoveTo(Point{x, y})
+	if got.Kind != PointerMove {
+		t.Fatalf("the captured element heard %v", got.Kind)
+	}
+	closeTo(t, "the captured move's x in the box", got.X, 70)
+	closeTo(t, "the captured move's y in the box", got.Y, 50)
+	tt.ReleaseButton(Point{x, y}, 0)
+	if got.Kind != PointerRelease {
+		t.Fatal("the posed element pressing lost the release")
+	}
+}
+
+// A pose that collapses its element, which in 1.0 is one as far as the
+// viewer (a Pose's Scale of 0 is unset), draws nothing and takes no click,
+// nor does what is inside it.
+func TestSingularTransformIsInvisibleAndDoesNotHit(t *testing.T) {
+	var e Element
+	clicks := 0
+	tt := NewTester(func() {
+		e = Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50, Background: style.RGB(255, 0, 0),
+			Pose: style.Pose{Z: 800, Perspective: 800}}).Children(func() {
+			Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50})
+		})
+	}, 200, 100)
+	tt.ClickAt(Point{50, 25})
+	if clicks != 0 {
+		t.Error("the collapsed box took a click")
+	}
+	if _, _, ok := e.WindowToLocal(50, 25); ok {
+		t.Error("the collapsed box has an inverse")
+	}
+	if px := tt.Image().RGBAAt(50, 25); px == (color.RGBA{255, 0, 0, 255}) {
+		t.Error("the collapsed box drew")
+	}
+}
+
+// An element standing in a text's lines, posed, shows its words and takes
+// the pointer where its pose moves it. (Before 1.0 a text inside a text
+// was such an element; in a RichText it is a run of the paragraph's words,
+// "Rich text composed of its elements" in docs/rfc/porting.md, and the
+// element standing in the lines is any other, as a Box around a Text.)
+func TestInlineTransformMovesGlyphsAndInteraction(t *testing.T) {
+	clicks := 0
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Before ")
+			Box().Label("link").OnClick(func() { clicks++ }).Style(Style{Pose: style.Pose{X: 50, Y: 30, Rotate: 8}}).Children(func() {
+				Text("LINK").Style(Style{TextColor: style.RGB(230, 0, 0), TextBackground: style.RGB(255, 240, 0), Underline: true})
+			})
+		}).Style(Style{Position: style.Absolute, Left: style.Px(30), Top: style.Px(30), FontSize: 22})
+	}, 300, 180)
+	r, ok := tt.Find("link")
+	if !ok {
+		t.Fatal("no link")
+	}
+	if laid := tt.e.absRect(tt.find("link")); r.X < laid.X+40 || r.Y < laid.Y+20 {
+		t.Errorf("the posed words show at %v, laid out at %v", r, laid)
+	}
+	tt.ClickAt(r.Center())
+	if clicks != 1 {
+		t.Error("the posed words took no click where they show")
+	}
+	img := tt.Image()
+	colored := false
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if p := img.RGBAAt(x, y); p.R > 180 && p.G < 80 {
+				colored = true
+			}
+		}
+	}
+	if !colored {
+		t.Error("the words did not follow their pose")
+	}
+}
+
+// A box gliding to where the layout moved it, turning as it goes, shows
+// and paints on its way, and leaves nothing where it was.
+func TestTransformUpdatesDamageAndTransitionGeometry(t *testing.T) {
+	x, angle := NewSignal(float32(0)), NewSignal(float32(0))
+	var e Element
+	glide := &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}, Position: true, Pose: true}
+	tt := NewTester(func() {
+		e = Box().Style(func() Style {
+			return at(x.Get(), 40, 50, 30).With(Style{Background: style.RGB(240, 0, 0), Pose: style.Pose{Rotate: angle.Get()},
+				Transition: glide})
+		})
+	}, 250, 160)
+	x.Set(100)
+	angle.Set(45)
+	tt.Frame()
+	tt.Advance(496 * time.Millisecond)
+	if b := e.LayoutBounds(); b.X != 100 {
+		t.Fatalf("the layout put the box at %v", b)
+	}
+	if b := e.Bounds(); b.X+b.W/2 < 65 || b.X+b.W/2 > 85 {
+		t.Fatalf("halfway, the box shows at %v, centered at %v", b, b.X+b.W/2)
+	}
+	px, py := e.LocalToWindow(25, 15)
+	if c := tt.Image().RGBAAt(int(px), int(py)); c.R != 240 {
+		t.Fatalf("halfway, the middle of the box shows %v", c)
+	}
+	if c := tt.Image().RGBAAt(10, 50); c.R == 240 && c.G == 0 {
+		t.Fatal("the box still shows where it was")
+	}
+}
+
+func TestTransformsIn3D(t *testing.T) {
+	turn := NewSignal(float32(40))
+	var card, back Element
+	clicks := 0
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
+				return at(100, 100, 200, 100).With(Style{Background: style.RGB(255, 0, 0), BackfaceHidden: true,
+					Pose: style.Pose{RotateY: turn.Get(), Perspective: 400}})
+			})
+			back = Box().Style(func() Style {
+				return at(100, 100, 200, 100).With(Style{Background: style.RGB(0, 0, 255), BackfaceHidden: true,
+					Pose: style.Pose{RotateY: turn.Get() + 180, Perspective: 400}})
+			})
+		})
+	}, 400, 300)
+	b := card.Bounds()
+	// Turned away on its right, the card is narrower, and its right edge
+	// shorter than its left.
+	if b.W >= 200 || b.W < 100 || b.H <= 100 {
+		t.Fatalf("turned, the card shows within %v", b)
+	}
+	lx, ly, ok := card.WindowToLocal(card.LocalToWindow(150, 60))
+	if !ok || math.Abs(float64(lx-150)) > 1e-2 || math.Abs(float64(ly-60)) > 1e-2 {
+		t.Fatalf("there and back, %v, %v", lx, ly)
+	}
+	_, y0 := card.LocalToWindow(0, 0)
+	_, y1 := card.LocalToWindow(200, 0)
+	if y1 <= y0 {
+		t.Errorf("the far edge is not shorter: tops at %v and %v", y0, y1)
+	}
+	// The front shows and takes the pointer; the back, turned away, neither.
+	x, y := card.LocalToWindow(190, 50)
+	if p := tt.Image().RGBAAt(int(x), int(y)); p.R < 200 || p.B > 50 {
+		t.Errorf("the front shows as %v", p)
+	}
+	tt.ClickAt(Point{x, y})
+	if clicks != 1 {
+		t.Errorf("a click on the far side of the front: %d clicks", clicks)
+	}
+	// Past 90 degrees, the back shows instead.
+	turn.Set(140)
+	tt.Frame()
+	x, y = back.LocalToWindow(100, 50)
+	if p := tt.Image().RGBAAt(int(x), int(y)); p.B < 200 || p.R > 50 {
+		t.Errorf("turned over, the back shows as %v", p)
+	}
+	tt.ClickAt(Point{x, y})
+	if clicks != 1 {
+		t.Errorf("turned away, the front took a click")
+	}
+}
+
+// Skews, turns without perspective and turns in it map the plane as CSS's
+// transforms do, and a face turned past 90 degrees faces away.
+func TestSkewAndPerspectiveTransforms(t *testing.T) {
+	r := Rect{0, 0, 100, 50}
+	corner := func(p style.Pose) style.Pose {
+		p.OriginX, p.OriginY = style.Frac(0), style.Frac(0)
+		return p
+	}
+	m, _ := poseMatrix(&style.Pose{SkewX: 45, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
+	if x, y := m.Point(0, 10); math.Abs(float64(x-10)) > 1e-4 || y != 10 {
+		t.Errorf("skewed 45 degrees, (0, 10) goes to %v, %v", x, y)
+	}
+	// Turned about the vertical axis without perspective, it only looks
+	// narrower.
+	if f, _ := poseMatrix(&style.Pose{RotateY: 60, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0); f.Perspective() || math.Abs(float64(f.A-0.5)) > 1e-6 {
+		t.Errorf("turned flat: %+v", f)
+	}
+	if f, _ := poseMatrix(&style.Pose{RotateX: 30, Perspective: 500, X: 5, Y: 5}, r, 0, 0); !f.Perspective() {
+		t.Error("in perspective, the map is affine")
+	}
+	// The faces turned away are those past 90 degrees, a reflection not
+	// among them, nor one turned less brought nearer the viewer.
+	for _, c := range []struct {
+		p    style.Pose
+		away bool
+	}{
+		{corner(style.Pose{RotateY: 120}), true},
+		{corner(style.Pose{RotateY: 60}), false},
+		{corner(style.Pose{ScaleX: -1}), false},
+		{corner(style.Pose{RotateX: -100, Perspective: 300}), true},
+		{corner(style.Pose{RotateY: 80, Z: 300, Perspective: 800}), false},
+	} {
+		shown := facingTester(c.p)
+		if shown == c.away {
+			t.Errorf("%+v: shown %v", c.p, shown)
+		}
+	}
+}
+
+// facingTester reports whether a box posed by p, with its back hidden,
+// shows.
+func facingTester(p style.Pose) bool {
+	tt := NewTester(func() {
+		Box().Label("face").Style(Style{Width: 100, Height: 50, BackfaceHidden: true, Pose: p})
+	}, 200, 100)
+	id := tt.find("face")
+	r := tt.e.absRect(id)
+	part, cut := tt.e.visiblePart(id, r)
+	return !cut || !part.Empty()
+}
+
+// A pose by percent of the element's size moves it by its own size as the
+// frame lays it out, after its scale: in place in its first frame, and
+// following its size in the frame it changes.
+func TestTranslatePercent(t *testing.T) {
+	w := NewSignal(float32(40))
+	var tip Element
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+			tip = Box().Style(func() Style {
+				return at(100, 100, w.Get(), 20).With(Style{Pose: style.Pose{Scale: 2, XPercent: -50, YPercent: -100, X: 1}})
+			})
+		})
+	}, 200, 200)
+	// Scaled around its center, then moved by its own size: 20 left and
+	// 20 up, whatever the scale, and 1 right.
+	if b := tip.Bounds(); b.X != 100-20-20+1 || b.Y != 100-10-20 || b.W != 80 || b.H != 40 {
+		t.Fatalf("in its first frame, it shows at %+v", b)
+	}
+	w.Set(80)
+	tt.Frame()
+	if b := tip.Bounds(); b.X != 100-40-40+1 || b.W != 160 {
+		t.Errorf("resized, it shows at %+v", b)
+	}
+}
+
+// Z moves an element along the line of sight, which its Perspective shows
+// nearer or farther, scaled about its origin by distance/(distance-z), as
+// CSS's translateZ(); without a perspective it shows nothing.
+func TestTranslationAlongZ(t *testing.T) {
+	r := Rect{0, 0, 100, 50}
+	at0 := func(p style.Pose) scene.Affine {
+		p.OriginX, p.OriginY = style.Frac(0), style.Frac(0)
+		m, _ := poseMatrix(&p, r, 0, 0)
+		return m
+	}
+	if m := at0(style.Pose{Z: 50}); m.Set {
+		t.Errorf("Z 50 without a perspective maps %+v", m)
+	}
+	if m := at0(style.Pose{X: 5, Y: 6, Z: 50}); m.A != 1 || m.X != 5 || m.Y != 6 {
+		t.Errorf("X 5, Y 6, Z 50 without a perspective maps %+v", m)
+	}
+	near := func(got, want float32) bool {
+		return math.Abs(float64(got-want)) <= 1e-5*max(1, math.Abs(float64(want)))
+	}
+	for _, c := range []struct{ z, d float32 }{{-120, 800}, {200, 800}, {-400, 600}, {100, 400}} {
+		f := at0(style.Pose{Z: c.z, Perspective: c.d})
+		s := c.d / (c.d - c.z)
+		if f.Perspective() || !near(f.A, s) || !near(f.D, s) || f.B != 0 || f.C != 0 || f.X != 0 || f.Y != 0 {
+			t.Errorf("Z %v seen from %v: %+v, not scaled by %v", c.z, c.d, f, s)
+		}
+		if x, y := f.Point(10, 20); !near(x, 10*s) || !near(y, 20*s) {
+			t.Errorf("Z %v seen from %v takes (10, 20) to %v, %v", c.z, c.d, x, y)
+		}
+	}
+	// At or past the viewer, nothing shows.
+	for _, z := range []float32{800, 900} {
+		if f := at0(style.Pose{Z: z, Perspective: 800}); f != (scene.Affine{Set: true}) {
+			t.Errorf("Z %v seen from 800 maps %+v, not nothing", z, f)
+		}
+	}
+	// Turned as well, there and back.
+	f := at0(style.Pose{Z: -150, RotateY: 30, RotateX: -20, Perspective: 700})
+	inv, ok := f.Inverse()
+	if !ok {
+		t.Fatal("no inverse")
+	}
+	if x, y := inv.Point(f.Point(37, -21)); !near(x, 37) || !near(y, -21) {
+		t.Errorf("there and back, (37, -21) is %v, %v", x, y)
+	}
+	// An infinite Z shows nothing, where before 1.0 a transform panicked.
+	if f := at0(style.Pose{Z: float32(math.Inf(1)), Perspective: 800}); f != (scene.Affine{Set: true}) {
+		t.Errorf("an infinite Z maps %+v", f)
+	}
+}
+
+// An element moved back along Z in perspective shows and takes the
+// pointer smaller about its origin, and one moved as far as the viewer
+// neither shows nor takes it.
+func TestTranslateZShowsAndHitsInPerspective(t *testing.T) {
+	z := NewSignal(float32(-200))
+	var card Element
+	clicks := 0
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
+				return at(100, 100, 200, 100).With(Style{Background: style.RGB(255, 0, 0), Pose: style.Pose{Z: z.Get(), Perspective: 800}})
+			})
+		})
+	}, 400, 300)
+	// 800/1000 its size, about its center, (200, 150).
+	if b := card.Bounds(); math.Abs(float64(b.X-120)) > 1e-3 || math.Abs(float64(b.Y-110)) > 1e-3 ||
+		math.Abs(float64(b.W-160)) > 1e-3 || math.Abs(float64(b.H-80)) > 1e-3 {
+		t.Fatalf("200 back, seen from 800, the card shows within %+v", b)
+	}
+	if card.LayoutBounds() != (Rect{100, 100, 200, 100}) {
+		t.Errorf("Z changed layout: %v", card.LayoutBounds())
+	}
+	x, y := card.LocalToWindow(0, 0)
+	closeTo(t, "x", x, 120)
+	closeTo(t, "y", y, 110)
+	lx, ly, ok := card.WindowToLocal(card.LocalToWindow(150, 60))
+	if !ok || math.Abs(float64(lx-150)) > 1e-2 || math.Abs(float64(ly-60)) > 1e-2 {
+		t.Fatalf("there and back, %v, %v", lx, ly)
+	}
+	img := tt.Image()
+	if p := img.RGBAAt(200, 150); p.R < 200 || p.G > 50 {
+		t.Errorf("its center shows as %v", p)
+	}
+	// Inside its layout box, outside what it shows.
+	if p := img.RGBAAt(105, 105); p.G < 200 {
+		t.Errorf("the card shows at its layout's corner: %v", p)
+	}
+	tt.ClickAt(Point{105, 105})
+	if clicks != 0 {
+		t.Error("the card took a click outside what it shows")
+	}
+	tt.ClickAt(Point{125, 115})
+	if clicks != 1 {
+		t.Errorf("a click inside what it shows: %d clicks", clicks)
+	}
+	// Moved as far as the viewer, it shows nothing and takes nothing.
+	z.Set(800)
+	tt.Frame()
+	if _, _, ok := card.WindowToLocal(200, 150); ok {
+		t.Error("at the viewer, the card has an inverse")
+	}
+	if p := tt.Image().RGBAAt(200, 150); p.G < 200 {
+		t.Errorf("at the viewer, the card shows as %v", p)
+	}
+	tt.ClickAt(Point{200, 150})
+	if clicks != 1 {
+		t.Error("at the viewer, the card took a click")
+	}
+}
+
+// A turn in perspective around an origin far from the window's shows in
+// front of the viewer, though the window's origin is then behind it, past
+// the turned plane's horizon (#1406): from -89 to -70 degrees, a card 650
+// DIPs down seen from 600 had every corner behind the viewer.
+func TestTurnFarFromTheOriginStaysInFront(t *testing.T) {
+	card := Rect{24, 612, 76, 76}
+	ox, oy := float32(62), float32(650)
+	for _, deg := range []float32{-89, -80, -70, -60, -30, 0, 30, 60, 89} {
+		p := style.Pose{RotateX: deg, Perspective: 600}
+		m, _ := poseMatrix(&p, card, 0, 0)
+		own, _ := poseMatrix(&p, Rect{-38, -38, 76, 76}, 0, 0)
+		for _, c := range [][2]float32{{24, 612}, {100, 612}, {24, 688}, {100, 688}} {
+			if m.Set {
+				if w := m.W(c[0], c[1]); w <= 1e-6 {
+					t.Errorf("%v°: the corner (%v, %v) is behind the viewer, w %v", deg, c[0], c[1], w)
+				}
+			}
+			x, y := m.Point(c[0], c[1])
+			wx, wy := own.Point(c[0]-ox, c[1]-oy)
+			if math.Abs(float64(x-wx-ox)) > 0.05 || math.Abs(float64(y-wy-oy)) > 0.05 {
+				t.Errorf("%v°: the corner (%v, %v) shows at %v, %v, not %v, %v", deg, c[0], c[1], x, y, wx+ox, wy+oy)
+			}
+		}
+		if b := m.Bounds(rectScene(card)); m.Set && (b.W > 2*card.W || b.H > card.H+1) {
+			t.Errorf("%v°: the card shows within %+v", deg, b)
+		}
+	}
+}
+
+// A card near the foot of a clipped sidebar, turning over in perspective
+// around its center, shows, takes the pointer, and clips its content to
+// its own size, not the sidebar's (#1406, #1407).
+func TestTurningCardFarFromTheOriginShowsAndHits(t *testing.T) {
+	turn := NewSignal(float32(-75))
+	var card Element
+	clicks := 0
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 300, Height: 800, Radius: 12, Overflow: style.Clip}).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
+				return at(24, 612, 76, 76).With(Style{Radius: 8, Overflow: style.Clip, Pose: style.Pose{RotateX: turn.Get(), Perspective: 600}})
+			}).Children(func() {
+				Box().Style(Style{Width: 76, Height: 76, Background: style.RGB(255, 0, 0)})
+			})
+		})
+	}, 300, 800)
+	for _, deg := range []float32{-85, -75, -65, 40} {
+		turn.Set(deg)
+		tt.Frame()
+		if b := card.Bounds(); b.W > 2*76 || b.H > 77 || b.X < 0 || b.Y < 600 {
+			t.Errorf("%v°: the card shows within %+v", deg, b)
+		}
+		clips := 0
+		for _, op := range tt.h.last.Ops {
+			if op.Kind != scene.OpPushClip || !op.Transform.Perspective() {
+				continue
+			}
+			clips++
+			if b := op.Transform.Bounds(op.Rect); b.W > 2*76 || b.H > 77 {
+				t.Errorf("%v°: the card's clip covers %+v", deg, b)
+			}
+		}
+		if clips == 0 {
+			t.Errorf("%v°: the card's clip does not turn with it", deg)
+		}
+		// Its center stays where it is.
+		if p := tt.Image().RGBAAt(62, 650); p.R < 200 || p.G > 50 {
+			t.Errorf("%v°: the card's center shows as %v", deg, p)
+		}
+		lx, ly, ok := card.WindowToLocal(62, 650)
+		if !ok || math.Abs(float64(lx-38)) > 0.05 || math.Abs(float64(ly-38)) > 0.05 {
+			t.Errorf("%v°: the card's center is at %v, %v (%v) in it", deg, lx, ly, ok)
+		}
+		before := clicks
+		tt.ClickAt(Point{62, 650})
+		if clicks != before+1 {
+			t.Errorf("%v°: a click on the card's center missed it", deg)
+		}
+		// Above what it shows, inside its layout box, it takes nothing.
+		tt.ClickAt(Point{62, 614})
+		if clicks != before+1 {
+			t.Errorf("%v°: a click above what the card shows hit it", deg)
+		}
 	}
 }
