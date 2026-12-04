@@ -439,6 +439,10 @@ func (e *engine) says(id nodeID) bool {
 	if n.flags&(flagFocusable|flagClickable) != 0 {
 		return true
 	}
+	if x != nil && x.role == RoleImage && x.label == "" && x.props == nil {
+		// An image or an icon without a name only decorates.
+		return false
+	}
 	return x != nil && (x.role != 0 || x.label != "" || x.props != nil)
 }
 
