@@ -651,6 +651,41 @@ func (tb *TableElement[T, K]) Label[V StringValue](v V) *TableElement[T, K] {
 	return tb
 }
 
+// Scrollbars shows or hides the scroll bars of the table's rows, which
+// scroll, as Element.Scrollbars does a container's.
+func (tb *TableElement[T, K]) Scrollbars(visible bool) *TableElement[T, K] {
+	tb.Rows.Scrollbars(visible)
+	return tb
+}
+
+// ScrollbarAxes shows or hides the horizontal and vertical scroll bars of
+// the table's rows on their own, as Element.ScrollbarAxes does.
+func (tb *TableElement[T, K]) ScrollbarAxes(horizontal, vertical bool) *TableElement[T, K] {
+	tb.Rows.ScrollbarAxes(horizontal, vertical)
+	return tb
+}
+
+// KeepScrollbars keeps the scroll bars of the table's rows showing, as
+// Element.KeepScrollbars does.
+func (tb *TableElement[T, K]) KeepScrollbars(keep bool) *TableElement[T, K] {
+	tb.Rows.KeepScrollbars(keep)
+	return tb
+}
+
+// ScrollbarStyle styles the scroll bars of the table's rows, as
+// Element.ScrollbarStyle does.
+func (tb *TableElement[T, K]) ScrollbarStyle(st ScrollbarStyle) *TableElement[T, K] {
+	tb.Rows.ScrollbarStyle(st)
+	return tb
+}
+
+// ScrollbarInsets moves the scroll bars of the table's rows in from their
+// edges, as Element.ScrollbarInsets does.
+func (tb *TableElement[T, K]) ScrollbarInsets(in style.Edges) *TableElement[T, K] {
+	tb.Rows.ScrollbarInsets(in)
+	return tb
+}
+
 // TableLayout is the order and the widths the user gave the columns of a
 // Table (Columns), by their IDs. Columns it does not name keep the order
 // and the widths the table gives them.
