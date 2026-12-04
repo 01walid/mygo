@@ -103,9 +103,9 @@ to do (docs/rfc/porting.md).
 - TestAtlasGrowthKeepsTilesPacked (ui/path_growth_test.go): regression fixed → TestAtlasGrowthKeepsTilesPacked (ui/path_atlas_test.go): crowded paths drew nothing
 - TestAtlasGrowthReusesSharedLastingShelf (ui/path_growth_test.go): regression fixed → TestAtlasGrowthReusesSharedLastingShelf (ui/path_atlas_test.go): crowded paths drew nothing
 - TestPathsNotDrawnAreLogged (ui/path_spill_test.go): regression fixed → TestPathsNotDrawnAreLogged (ui/path_atlas_test.go): a path not drawn was no longer logged
-- TestEveryPathDrawsWhenTheAtlasIsFull (ui/path_spill_test.go): dropped: porting.md, "Left: … the paths' spill into CPU layers past the atlas"
-- TestSpilledPathsMatchTheAtlas (ui/path_spill_test.go): dropped: porting.md, "Left: … the paths' spill into CPU layers past the atlas"
-- TestSpilledPathsRepaintInParts (ui/path_spill_test.go): dropped: porting.md, "Left: … the paths' spill into CPU layers past the atlas"
+- TestEveryPathDrawsWhenTheAtlasIsFull (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
+- TestSpilledPathsMatchTheAtlas (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
+- TestSpilledPathsRepaintInParts (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
 - TestCrowdedPathsDrawAsTilesForAWhile (ui/path_test.go): regression fixed → TestCrowdedPathsDrawAsTilesForAWhile (ui/path_atlas_test.go): no crowded mode
 - TestLongStrokesDrawWhenTheAtlasIsCrowded (ui/path_test.go): regression fixed → TestLongStrokesDrawWhenTheAtlasIsCrowded (ui/path_atlas_test.go): long strokes left out once the atlas was crowded
 - TestPathsTheAtlasHoldsDrawFromOneMask (ui/path_test.go): ported → TestPathsTheAtlasHoldsDrawFromOneMask (ui/path_atlas_test.go)
