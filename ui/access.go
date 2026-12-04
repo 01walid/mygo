@@ -164,7 +164,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
-			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.absRect(id))}
+			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))}
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
