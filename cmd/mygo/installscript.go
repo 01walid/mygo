@@ -684,7 +684,7 @@ has_webkit() {
 		[ -n "$ldconfig" ] && [ -x "$ldconfig" ] || continue
 		"$ldconfig" -p >"$work/libs" 2>/dev/null || return 0
 		grep -qF libc.so.6 "$work/libs" || return 0
-		grep -qF -e libwebkit2gtk-4.1.so.0 -e libwebkit2gtk-4.0.so.37 "$work/libs"
+		grep -qF libwebkitgtk-6.0.so.4 "$work/libs"
 		return
 	done
 	return 0
@@ -700,13 +700,13 @@ webkit_install_command() {
 	done
 	for id in $distro; do
 		case "$id" in
-		debian | ubuntu) echo "sudo apt install libwebkit2gtk-4.1-0" && return ;;
-		fedora) echo "sudo dnf install webkit2gtk4.1" && return ;;
-		arch) echo "sudo pacman -S webkit2gtk-4.1" && return ;;
-		opensuse* | suse) echo "sudo zypper install libwebkit2gtk-4_1-0" && return ;;
+		debian | ubuntu) echo "sudo apt install libwebkitgtk-6.0-4" && return ;;
+		fedora) echo "sudo dnf install webkitgtk6.0" && return ;;
+		arch) echo "sudo pacman -S webkitgtk-6.0" && return ;;
+		opensuse* | suse) echo "sudo zypper install libwebkitgtk-6_0-4" && return ;;
 		esac
 	done
-	echo "the package manager of your system (the library is libwebkit2gtk-4.1.so.0)"
+	echo "the package manager of your system (the library is libwebkitgtk-6.0.so.4)"
 }
 
 uninstall() {
