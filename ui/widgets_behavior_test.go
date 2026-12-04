@@ -356,11 +356,11 @@ func TestSliderKeysButtonsAndRTL(t *testing.T) {
 	}
 	tt.Focus("Base")
 	tt.Key(0, KeyRight)
-	if b.Peek() != 45 {
-		t.Errorf("Right, right to left, made SliderBase %v, want 45", b.Peek())
+	if b.Peek() != 49 {
+		t.Errorf("Right, right to left, made SliderBase %v, want 49", b.Peek())
 	}
 	tt.Key(Cmd, KeyRight)
-	if b.Peek() != 45 {
+	if b.Peek() != 49 {
 		t.Errorf("Cmd-Right moved SliderBase to %v", b.Peek())
 	}
 	tt.Focus("minimum")

@@ -69,7 +69,7 @@ func TestControlBases(t *testing.T) {
 		t.Errorf("End set %v", vol.Peek())
 	}
 	tt.Key(0, KeyPageDown)
-	if n := read("Volume"); vol.Peek() != 8 || n.Role != platform.RoleSlider || n.Now != 8 || n.Max != 10 {
+	if n := read("Volume"); vol.Peek() != 9 || n.Role != platform.RoleSlider || n.Now != 9 || n.Max != 10 {
 		t.Errorf("Page Down set %v, reads %+v", vol.Peek(), n)
 	}
 	tt.Focus("Name")

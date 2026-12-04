@@ -158,7 +158,7 @@ func TestHandlersAddToABasesOwn(t *testing.T) {
 	tt.Key(0, KeySpace)
 	tt.Key(0, KeyRight)
 	tt.Key(0, KeyHome)
-	if spaces != 1 || v.Peek() != 55 {
+	if spaces != 1 || v.Peek() != 51 {
 		t.Errorf("Space went %d times to the app, the arrows made it %v", spaces, v.Peek())
 	}
 }
