@@ -5,7 +5,6 @@ package linux
 import (
 	"image"
 	"log"
-	"math"
 	"sync"
 	"unicode/utf8"
 	"unsafe"
@@ -410,10 +409,10 @@ func (s *surface) scale() float64 {
 }
 
 // devicePixels returns the size of the frames the surface shows now, in
-// device pixels.
+// device pixels, as package ui draws them.
 func (s *surface) devicePixels() (int, int) {
 	w, h, scale := s.Size()
-	return int(math.Ceil(w * scale)), int(math.Ceil(h * scale))
+	return platform.FramePixels(float32(w), float32(h), float32(scale))
 }
 
 func (s *surface) RequestFrame() {

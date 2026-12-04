@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -43,5 +44,29 @@ func TestUnifiedClipboardGTKForeignHTML(t *testing.T) {
 	}
 	if got := mygo.Clipboard.ReadHTML(); got != html {
 		t.Fatalf("native HTML convenience %q", got)
+	}
+}
+
+// TestClipboardReadEndsWithQuit reads an image from an X client that offers
+// one and never sends it: Quit ends the wait, as it does a dialog's, so
+// that Run can return.
+func TestClipboardReadEndsWithQuit(t *testing.T) {
+	preserveClipboard(t)
+	stop, ok := linux.TestX11StuckOwner("image/png")
+	if !ok {
+		t.Skip("X11 only")
+	}
+	defer stop()
+	eventually(t, "the stuck owner's image offered", func() bool { return slices.Contains(mygo.Clipboard.Formats(), transfer.PNG) })
+	read := make(chan []byte, 1)
+	go func() { read <- mygo.Clipboard.ReadImage() }()
+	eventually(t, "the read waiting as Quit ends", func() bool {
+		var n int
+		mygo.RunOnMain(func() { n = linux.TestModals() })
+		return n > 0
+	})
+	mygo.RunOnMain(linux.TestEndModals)
+	if png := wait.For(t, "the read ended", read); png != nil {
+		t.Errorf("read %d bytes from an owner that sends none", len(png))
 	}
 }

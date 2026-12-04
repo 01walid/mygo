@@ -176,7 +176,7 @@ func (b *Backend) portalParent() string {
 	}
 	var parent *window
 	for _, w := range b.windows {
-		if w.closed || !gtkWidgetGetVisible(w.win) {
+		if w.closed || w.popover || !gtkWidgetGetVisible(w.win) {
 			continue
 		}
 		if gtkWindowIsActive(w.win) {

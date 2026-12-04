@@ -10,7 +10,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 	"unsafe"
+
+	"github.com/ebitengine/purego"
 )
 
 // The functions in this file drive native UI the way a user would, for the
@@ -207,9 +211,6 @@ func TestConnectedFuncs() int {
 	defer handlers.mu.Unlock()
 	return len(handlers.m)
 }
-
-// TestModals returns how many modal loops run: a dialog shows in each.
-func TestModals() int { return len(theBackend.modals) }
 
 // TestMenuItemEnabled reports whether an item of a window's menu bar,
 // found as TestActivateMenuItem finds it, is enabled as its menu opens.
@@ -1301,4 +1302,198 @@ func TestX11Selection(target string) (targets []string, value []byte, ok bool) {
 		_, value, _, _ = get(internAtom(dpy, cs(target), false))
 	}
 	return targets, value, true
+}
+
+// X11Hints are what a window's X window tells the window manager, as its
+// properties are on the server.
+type X11Hints struct {
+	// OK is false off X11 or before the window is realized.
+	OK bool
+	// States are the atoms of _NET_WM_STATE.
+	States []string
+	// Desktop is _NET_WM_DESKTOP, -1 without it.
+	Desktop int64
+	// Input is the input hint of WM_HINTS, and HasInput whether it has one.
+	Input, HasInput bool
+	// UserTime is _NET_WM_USER_TIME, on the window that has it, -1 without.
+	UserTime int64
+	// MaxSize is WM_NORMAL_HINTS' maximum size, in the screen's pixels,
+	// zero without one; Aspect its minimum and maximum aspect ratios.
+	MaxSize [2]int
+	Aspect  [4]int
+	// Scale is xScale, the screen's pixels in one of GDK's.
+	Scale int
+}
+
+// TestX11Hints reads a window's X properties from the server.
+func TestX11Hints(handle uintptr) X11Hints {
+	w := windowByHandle(handle)
+	if w == nil || !xlib.ok {
+		return X11Hints{}
+	}
+	id := w.xid()
+	if id == 0 {
+		return X11Hints{}
+	}
+	var atomName func(dpy ptr, atom uint64) ptr
+	if !bind(xlib.lib, &atomName, "XGetAtomName") {
+		return X11Hints{}
+	}
+	h := X11Hints{OK: true, Desktop: -1, UserTime: -1, Scale: int(xScale())}
+	for _, a := range xCardinals(id, "_NET_WM_STATE") {
+		if p := atomName(xlib.dpy, a); p != 0 {
+			h.States = append(h.States, goStr(p))
+			xlib.free(p)
+		}
+	}
+	if d := xCardinals(id, "_NET_WM_DESKTOP"); len(d) == 1 {
+		h.Desktop = int64(uint32(d[0]))
+	}
+	// GDK sets it on the window named by _NET_WM_USER_TIME_WINDOW when the
+	// window manager supports it, and on the window itself otherwise.
+	windows := []uint64{id}
+	if v := xCardinals(id, "_NET_WM_USER_TIME_WINDOW"); len(v) == 1 {
+		windows = []uint64{v[0], id}
+	}
+	for _, tw := range windows {
+		if v := xCardinals(tw, "_NET_WM_USER_TIME"); len(v) == 1 {
+			h.UserTime = int64(uint32(v[0]))
+			break
+		}
+	}
+	if p := xlib.getWMHints(xlib.dpy, id); p != 0 {
+		hints := field[xWMHints](p, 0)
+		xlib.free(p)
+		h.HasInput, h.Input = hints.flags&xInputHint != 0, hints.input != 0
+	}
+	var size xSizeHints
+	var supplied int64
+	if xlib.getWMNormalHints(xlib.dpy, id, unsafe.Pointer(&size), &supplied) != 0 {
+		if size.flags&xPMaxSize != 0 {
+			h.MaxSize = [2]int{int(size.maxWidth), int(size.maxHeight)}
+		}
+		if size.flags&xPAspect != 0 {
+			h.Aspect = [4]int{int(size.minAspectX), int(size.minAspectY), int(size.maxAspectX), int(size.maxAspectY)}
+		}
+	}
+	return h
+}
+
+var gtkCriticals struct {
+	n  atomic.Int32
+	cb ptr
+}
+
+// TestGTKCriticals returns how many criticals GTK logged since it was first
+// called of its calls of windows given another object, a popover: they
+// log that GTK_IS_WINDOW failed, and do nothing.
+func TestGTKCriticals() int {
+	if gtkCriticals.cb == 0 {
+		var setHandler func(domain *byte, levels uint32, fn, data ptr) uint32
+		var defaultHandler func(domain ptr, level uint32, message, data ptr)
+		if !bind(libGLib, &setHandler, "g_log_set_handler") || !bind(libGLib, &defaultHandler, "g_log_default_handler") {
+			return 0
+		}
+		gtkCriticals.cb = purego.NewCallback(func(domain ptr, level uint32, message, data ptr) {
+			if strings.Contains(goStr(message), "GTK_IS_WINDOW") {
+				gtkCriticals.n.Add(1)
+			}
+			defaultHandler(domain, level, message, data)
+		})
+		const critical = 1 << 3 // G_LOG_LEVEL_CRITICAL
+		setHandler(cs("Gtk"), critical, gtkCriticals.cb, 0)
+	}
+	return int(gtkCriticals.n.Load())
+}
+
+// TestModals returns how many waits on nested main loops Quit would end
+// now (runModal).
+func TestModals() int { return len(theBackend.modals) }
+
+// TestEndModals ends the waits on nested main loops as Quit does, without
+// quitting the app.
+func TestEndModals() {
+	for _, m := range slices.Clone(theBackend.modals) {
+		m.dismiss()
+	}
+}
+
+// TestX11StuckOwner owns the CLIPBOARD selection as an X client apart from
+// GTK, offering the target mime and never answering a request for it, as
+// an app that hangs does. stop gives the selection up. ok is false off X11.
+func TestX11StuckOwner(mime string) (stop func(), ok bool) {
+	if !xlib.ok {
+		return nil, false
+	}
+	var (
+		openDisplay  func(name *byte) ptr
+		closeDisplay func(dpy ptr) int32
+		createWindow func(dpy ptr, parent uint64, x, y int32, w, h, border uint32, borderPixel, background uint64) uint64
+		internAtom   func(dpy ptr, name *byte, onlyIfExists bool) uint64
+		setOwner     func(dpy ptr, selection, owner, time uint64) int32
+		pending      func(dpy ptr) int32
+		nextEvent    func(dpy ptr, event unsafe.Pointer) int32
+		change       func(dpy ptr, w, prop, typ uint64, format, mode int32, data unsafe.Pointer, n int32) int32
+		send         func(dpy ptr, w uint64, propagate bool, mask int64, event unsafe.Pointer) int32
+		flush        func(dpy ptr) int32
+		defaultRoot  func(dpy ptr) uint64
+	)
+	l := xlib.lib
+	if !bind(l, &openDisplay, "XOpenDisplay") || !bind(l, &closeDisplay, "XCloseDisplay") ||
+		!bind(l, &createWindow, "XCreateSimpleWindow") || !bind(l, &internAtom, "XInternAtom") ||
+		!bind(l, &setOwner, "XSetSelectionOwner") || !bind(l, &pending, "XPending") ||
+		!bind(l, &nextEvent, "XNextEvent") || !bind(l, &change, "XChangeProperty") ||
+		!bind(l, &send, "XSendEvent") || !bind(l, &flush, "XFlush") || !bind(l, &defaultRoot, "XDefaultRootWindow") {
+		return nil, false
+	}
+	dpy := openDisplay(nil)
+	if dpy == 0 {
+		return nil, false
+	}
+	win := createWindow(dpy, defaultRoot(dpy), 0, 0, 1, 1, 0, 0, 0)
+	atom := func(name string) uint64 { return internAtom(dpy, cs(name), false) }
+	clipboard, targets, offered, atomType := atom("CLIPBOARD"), atom("TARGETS"), atom(mime), atom("ATOM")
+	setOwner(dpy, clipboard, win, 0)
+	flush(dpy)
+	done, stopped := make(chan struct{}), make(chan struct{})
+	// The connection is the goroutine's alone, which polls it: Xlib is
+	// not made thread-safe for a wait another thread ends.
+	go func() {
+		defer close(stopped)
+		defer closeDisplay(dpy)
+		var ev [24]uint64 // XEvent
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if pending(dpy) == 0 {
+				time.Sleep(5 * time.Millisecond)
+				continue
+			}
+			nextEvent(dpy, unsafe.Pointer(&ev[0]))
+			// XSelectionRequestEvent: requestor 40, selection 48, target
+			// 56, property 64, time 72.
+			if int32(ev[0]) != xSelectionRequest || ev[7] != targets {
+				continue // the data, never answered
+			}
+			requestor, property := ev[5], ev[8]
+			list := []uint64{targets, offered}
+			change(dpy, requestor, property, atomType, 32, 0, unsafe.Pointer(&list[0]), int32(len(list)))
+			// XSelectionEvent: requestor 32, selection 40, target 48,
+			// property 56, time 64.
+			var reply [24]uint64
+			reply[0] = xSelectionNotify
+			reply[2] = 1 // send_event
+			reply[3] = uint64(dpy)
+			reply[4], reply[5], reply[6], reply[7], reply[8] = requestor, ev[6], targets, property, ev[9]
+			send(dpy, requestor, false, 0, unsafe.Pointer(&reply[0]))
+			flush(dpy)
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+	}, true
 }

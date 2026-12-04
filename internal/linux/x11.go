@@ -22,6 +22,7 @@ import (
 // of it loads.
 var xlib struct {
 	ok      bool
+	lib     ptr    // libX11
 	display ptr    // the GdkDisplay
 	dpy     ptr    // its Display
 	root    uint64 // the root window
@@ -52,6 +53,7 @@ var xlib struct {
 	wmName          func(screen ptr) ptr
 	errorTrapPush   func(display ptr)
 	errorTrapPop    func(display ptr) int32
+	errorTrapPopIgn func(display ptr)
 	atom            func(display ptr, name *byte) uint64
 	setSkipTaskbar  func(surface ptr, v bool)
 	setSkipPager    func(surface ptr, v bool)
@@ -61,6 +63,7 @@ var xlib struct {
 	monitorWorkarea func(monitor ptr, r *gdkRectangle)
 	primaryMonitor  func(display ptr) ptr
 	serverTime      func(surface ptr) uint32
+	setUserTime     func(surface ptr, time uint32)
 }
 
 var cbXEvent ptr
@@ -97,6 +100,7 @@ func loadXlib(display ptr) bool {
 		bind(libGDK, &x.wmName, "gdk_x11_screen_get_window_manager_name") &&
 		bind(libGDK, &x.errorTrapPush, "gdk_x11_display_error_trap_push") &&
 		bind(libGDK, &x.errorTrapPop, "gdk_x11_display_error_trap_pop") &&
+		bind(libGDK, &x.errorTrapPopIgn, "gdk_x11_display_error_trap_pop_ignored") &&
 		bind(libGDK, &x.atom, "gdk_x11_get_xatom_by_name_for_display") &&
 		bind(libGDK, &x.setSkipTaskbar, "gdk_x11_surface_set_skip_taskbar_hint") &&
 		bind(libGDK, &x.setSkipPager, "gdk_x11_surface_set_skip_pager_hint") &&
@@ -105,11 +109,12 @@ func loadXlib(display ptr) bool {
 		bind(libGDK, &x.moveToCurrent, "gdk_x11_surface_move_to_current_desktop") &&
 		bind(libGDK, &x.monitorWorkarea, "gdk_x11_monitor_get_workarea") &&
 		bind(libGDK, &x.primaryMonitor, "gdk_x11_display_get_primary_monitor") &&
-		bind(libGDK, &x.serverTime, "gdk_x11_get_server_time")
+		bind(libGDK, &x.serverTime, "gdk_x11_get_server_time") &&
+		bind(libGDK, &x.setUserTime, "gdk_x11_surface_set_user_time")
 	if !ok {
 		return false
 	}
-	x.display, x.dpy = display, x.xdisplay(display)
+	x.lib, x.display, x.dpy = lib, display, x.xdisplay(display)
 	x.root = x.defaultRoot(x.dpy)
 	x.screen = x.getScreen(display)
 	x.ok = true
@@ -209,8 +214,19 @@ func xevent(display, ev, data ptr) bool {
 		}
 	case xPropertyNotify:
 		// XPropertyEvent: window 32, atom 40.
-		if w := b.windowOfXID(field[uint64](ev, xeWindow)); w != nil && field[uint64](ev, 40) == xatom("_NET_FRAME_EXTENTS") {
+		atom := field[uint64](ev, 40)
+		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") {
+			break
+		}
+		w := b.windowOfXID(field[uint64](ev, xeWindow))
+		switch {
+		case w == nil:
+		case atom == xatom("_NET_FRAME_EXTENTS"):
 			w.xConfigured(true)
+		case atom == xatom("WM_NORMAL_HINTS"):
+			w.keepX11SizeHints() // GDK set them anew
+		default:
+			w.keepX11Input()
 		}
 	}
 	return false
@@ -373,6 +389,19 @@ func xSetState(id uint64, mapped bool, state string, on bool) {
 	xSetAtoms(id, "_NET_WM_STATE", "ATOM", out)
 }
 
+// xAppendAtoms adds 32-bit items to a property of type typ, without
+// waiting on the server: what a window manager reads as it takes a window
+// that maps must reach the server with the map.
+func xAppendAtoms(id uint64, prop, typ string, items ...uint64) {
+	if len(items) == 0 {
+		return
+	}
+	const propModeAppend = 2
+	xlib.errorTrapPush(xlib.display)
+	xlib.changeProperty(xlib.dpy, id, xatom(prop), xatom(typ), 32, propModeAppend, unsafe.Pointer(&items[0]), int32(len(items)))
+	xlib.errorTrapPopIgn(xlib.display)
+}
+
 // xSetAtoms sets a property of 32-bit items, of type typ, deleting it when
 // there are none.
 func xSetAtoms(id uint64, prop, typ string, items []uint64) {
@@ -406,20 +435,30 @@ type xWMHints struct {
 	iconMask, windowGroup  uint64
 }
 
+// xInputHint is the flag of XWMHints' input.
+const xInputHint = 1 << 0
+
 // xSetInput sets the input hint of WM_HINTS, which tells the window
-// manager whether to give a window the keyboard, keeping GDK's other hints.
+// manager whether to give a window the keyboard, keeping GDK's other hints,
+// unless it already says so. GDK sets the hint to true each time it sets
+// WM_HINTS: as the window maps, and as its urgency changes.
 func xSetInput(id uint64, input bool) {
 	hints := xWMHints{}
+	xlib.errorTrapPush(xlib.display)
+	defer xlib.errorTrapPop(xlib.display)
 	if p := xlib.getWMHints(xlib.dpy, id); p != 0 {
 		hints = field[xWMHints](p, 0)
 		xlib.free(p)
 	}
-	const inputHint = 1 << 0
-	hints.flags |= inputHint
-	hints.input = 0
+	v := int32(0)
 	if input {
-		hints.input = 1
+		v = 1
 	}
+	if hints.flags&xInputHint != 0 && hints.input == v {
+		return
+	}
+	hints.flags |= xInputHint
+	hints.input = v
 	xlib.setWMHints(xlib.dpy, id, ptr(unsafe.Pointer(&hints)))
 }
 
@@ -445,18 +484,38 @@ const (
 
 // xSetSizeHints adds a window's maximum size, in GDK's pixels, and aspect
 // ratio, and the position it asks for, to the WM_NORMAL_HINTS GDK sets,
-// which have neither: GTK 4 has no API for them.
-func xSetSizeHints(id uint64, maxW, maxH int32, aspect float64, position bool) {
+// which have neither: GTK 4 has no API for them. GDK sets the hints anew,
+// with its minimum size alone, each time it lays the window out and as
+// its scale changes, so they are added again then (keepX11SizeHints); hints
+// that already have them are left as they are.
+// A window the user cannot resize keeps the maximum size GDK gives it,
+// its size.
+func xSetSizeHints(id uint64, maxW, maxH int32, aspect float64, position, fixed bool) {
 	var hints xSizeHints
 	var supplied int64
 	xlib.errorTrapPush(xlib.display)
 	defer xlib.errorTrapPop(xlib.display)
 	xlib.getWMNormalHints(xlib.dpy, id, unsafe.Pointer(&hints), &supplied)
-	hints.flags &^= xPMaxSize | xPAspect | xUSPosition | xPPosition
-	if maxW > 0 || maxH > 0 {
+	if was := hints; withSizeHints(&hints, maxW, maxH, aspect, position, fixed, xScale()) == was {
+		return
+	}
+	xlib.setWMNormalHints(xlib.dpy, id, unsafe.Pointer(&hints))
+}
+
+// withSizeHints gives hints, which GDK set, a maximum size, in GDK's
+// pixels, of which one is scale of the screen's, an aspect ratio and the
+// position flags, or none of them, and returns them. Fixed keeps GDK's
+// maximum size, that of a window the user cannot resize.
+func withSizeHints(hints *xSizeHints, maxW, maxH int32, aspect float64, position, fixed bool, scale int32) xSizeHints {
+	hints.flags &^= xPAspect | xUSPosition | xPPosition
+	hints.minAspectX, hints.minAspectY, hints.maxAspectX, hints.maxAspectY = 0, 0, 0, 0
+	if !fixed {
+		hints.flags &^= xPMaxSize
+		hints.maxWidth, hints.maxHeight = 0, 0
+	}
+	if !fixed && (maxW > 0 || maxH > 0) {
 		hints.flags |= xPMaxSize
-		s := xScale()
-		hints.maxWidth, hints.maxHeight = cmpOr(maxW*s, 1<<15), cmpOr(maxH*s, 1<<15)
+		hints.maxWidth, hints.maxHeight = cmpOr(maxW*scale, 1<<15), cmpOr(maxH*scale, 1<<15)
 	}
 	if aspect > 0 {
 		// A ratio of integers: thousandths.
@@ -467,7 +526,7 @@ func xSetSizeHints(id uint64, maxW, maxH int32, aspect float64, position bool) {
 	if position {
 		hints.flags |= xUSPosition | xPPosition
 	}
-	xlib.setWMNormalHints(xlib.dpy, id, unsafe.Pointer(&hints))
+	return *hints
 }
 
 func cmpOr(v, or int32) int32 {

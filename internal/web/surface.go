@@ -749,7 +749,7 @@ func (s *surface) measure() bool {
 
 // pixels returns the size of frames, as package ui computes it.
 func (s *surface) pixels() (int, int) {
-	return int(math.Ceil(float64(float32(s.width) * float32(s.scale)))), int(math.Ceil(float64(float32(s.height) * float32(s.scale))))
+	return platform.FramePixels(float32(s.width), float32(s.height), float32(s.scale))
 }
 
 // drawFrame handles a frame of the browser's, when the content asked for

@@ -1,9 +1,22 @@
 package platform
 
 import (
-	"github.com/egoist/mygo/transfer"
 	"image"
+	"math"
+
+	"github.com/egoist/mygo/transfer"
 )
+
+// FramePixels returns the size in device pixels of the frames of a
+// surface of width×height DIPs, scale device pixels to a DIP. Package ui
+// draws frames of that size and the backends show them: both compute it
+// here, in float32 as ui keeps sizes: a product in float64 rounds up to
+// another pixel at fractional scales (25 DIPs at 1.2 are 30 pixels in
+// float64 and 31 in float32), and a frame of another size than the one
+// shown is drawn again.
+func FramePixels(width, height, scale float32) (int, int) {
+	return int(math.Ceil(float64(width * scale))), int(math.Ceil(float64(height * scale)))
+}
 
 // Surface is the drawing area of a window created with
 // WindowOptions.Surface, which shows content MyGo draws itself (package

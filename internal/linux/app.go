@@ -272,7 +272,8 @@ func (a appController) WithActivationToken(token string, fn func()) { withActiva
 
 func (a appController) Activate() {
 	for _, w := range a.b.windows {
-		if gtkWidgetGetVisible(w.win) {
+		// A flyout's popover is no GtkWindow: it shows over its parent.
+		if !w.closed && !w.popover && gtkWidgetGetVisible(w.win) {
 			gtkWindowPresent(w.win)
 			return
 		}
@@ -287,6 +288,9 @@ func (a appController) Hide() {
 
 func (a appController) Unhide() {
 	for _, w := range a.b.windows {
+		if w.closed || w.popover {
+			continue // a flyout shows by showFlyout, where it is placed
+		}
 		gtkWidgetSetVisible(w.win, true)
 	}
 }
@@ -296,7 +300,7 @@ func (a appController) IsHidden() bool { return false }
 // IsActive reports whether a window of the app has the keyboard.
 func (a appController) IsActive() bool {
 	for _, w := range a.b.windows {
-		if !w.closed && gtkWindowIsActive(w.win) {
+		if !w.closed && w.isActive() {
 			return true
 		}
 	}
