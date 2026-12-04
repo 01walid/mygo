@@ -286,6 +286,7 @@ func (in *inspector) close() {
 	for id := range forced {
 		if e.alive(id, e.n(id).gen) {
 			e.restyle(id)
+			e.mark(id, dirtyPaint)
 		}
 	}
 	e.popLayer(in.panel)
@@ -824,6 +825,8 @@ func (in *inspector) toggleForced(id nodeID, states uint8) {
 		delete(in.forcedOn, id)
 	}
 	in.e.restyle(id)
+	// Its focus ring, which no style says, shows or goes.
+	in.e.mark(id, dirtyPaint)
 	in.refresh()
 }
 
