@@ -17,7 +17,7 @@
 // The view runs once, as a window's does, and follows the frame as it
 // follows signals; each frame lays out and paints what changed, as a
 // window's frames do, then is drawn by its renderers: Metal on macOS, Direct3D 11 on
-// Windows, OpenGL on Linux (through EGL, without a display), or the CPU
+// Windows, Vulkan on Linux (without a window), or the CPU
 // renderer, which draws the same pixels, where the GPU's cannot run. No
 // browser is involved: a frame costs what a frame of a window costs.
 //
@@ -521,7 +521,7 @@ func run(ctx context.Context, comp Composition, o Options, open func(*session, d
 	if n := o.workers(comp, to-from); n > 1 {
 		return runWorkers(ctx, comp, o, from, to, n, open)
 	}
-	// One thread draws: OpenGL's context is current on it.
+	// One thread draws, as drawers may keep state of their thread.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
