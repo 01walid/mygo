@@ -853,9 +853,15 @@ func (dm *drawnMenu) rowsIn() {
 		row.Focusable()
 		dm.rows[i] = row.id
 		x := e.x(row.id)
-		if it.tooltip != "" || it.subtitle != "" {
-			x.desc = strings.TrimSpace(it.subtitle + " " + it.tooltip)
+		// Assistive technology reads the subtitle, the trailing text and
+		// the tooltip, a line each, as the item's description.
+		var desc []string
+		for _, s := range []string{it.subtitle, it.trailing, it.tooltip} {
+			if s != "" {
+				desc = append(desc, s)
+			}
 		}
+		x.desc = strings.Join(desc, "\n")
 		if it.checked {
 			row.Checked(true)
 		}
