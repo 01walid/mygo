@@ -525,9 +525,10 @@ func (e *engine) cancelPress(p Point) {
 }
 
 // preview returns a picture of id as the last frame shows it, at most
-// 512 DIPs square, and the point of it at at, for the system to drag.
+// 512 DIPs square, and the point of it at at, for the system to drag: of
+// the box it shows in, as its poses move, scale and turn it.
 func (e *engine) preview(id nodeID, at Point) (image.Image, image.Point) {
-	r := e.absRect(id)
+	r := e.shownBox(id)
 	w, h := min(int(r.W), 512), min(int(r.H), 512)
 	if w <= 0 || h <= 0 || e.prev == nil || e.prev.Width <= 0 {
 		return nil, image.Point{}

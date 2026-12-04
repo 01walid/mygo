@@ -389,6 +389,15 @@ func (e *engine) poseOf(id nodeID, pose *style.Pose, r Rect, dx, dy float32) (sc
 // unpose maps p, a point of the window, to where it is under the poses of
 // id and its ancestors: in the boxes the layout gave them.
 func (e *engine) unpose(id nodeID, p Point) Point {
+	p, _ = e.unposed(id, p)
+	return p
+}
+
+// unposed is unpose, and whether every pose on the way has an inverse:
+// a pose that collapses its element, as a scale of 0 does, shows nothing
+// a point could be under.
+func (e *engine) unposed(id nodeID, p Point) (Point, bool) {
+	ok := true
 	var chain [32]nodeID
 	k := 0
 	for a := id; a != 0 && k < len(chain); a = e.n(a).parent {
@@ -399,15 +408,17 @@ func (e *engine) unpose(id nodeID, p Point) Point {
 	}
 	for i := k - 1; i >= 0; i-- {
 		a := chain[i]
-		m, ok := e.matrixOf(a, e.absRect(a))
-		if !ok {
+		m, posed := e.matrixOf(a, e.absRect(a))
+		if !posed {
 			continue
 		}
-		if inv, ok := m.Inverse(); ok {
+		if inv, has := m.Inverse(); has {
 			p.X, p.Y = inv.Point(p.X, p.Y)
+		} else {
+			ok = false
 		}
 	}
-	return p
+	return p, ok
 }
 
 // values returns what a style shows of a property, as numbers a track
@@ -1672,19 +1683,23 @@ func (t *track) pin(width, height bool, w, h float32) {
 }
 
 // unposeAt maps p into the box r of id, the way the pose of id moved what
-// it paints, for a point already mapped under its ancestors' poses.
-func (e *engine) unposeAt(id nodeID, r Rect, p Point) Point {
+// it paints, for a point already mapped under its ancestors' poses, and
+// reports whether the pose shows anything p could be on: one without an
+// inverse, as one past the viewer, shows nothing.
+func (e *engine) unposeAt(id nodeID, r Rect, p Point) (Point, bool) {
 	if e.n(id).flags&(flagMoving|flagPosed) == 0 {
-		return p
+		return p, true
 	}
 	m, ok := e.matrixOf(id, r)
 	if !ok {
-		return p
+		return p, true
 	}
-	if inv, ok := m.Inverse(); ok {
-		p.X, p.Y = inv.Point(p.X, p.Y)
+	inv, ok := m.Inverse()
+	if !ok {
+		return p, false
 	}
-	return p
+	p.X, p.Y = inv.Point(p.X, p.Y)
+	return p, true
 }
 
 // DisableAnimations has the changes made until the next frame go to

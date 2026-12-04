@@ -189,7 +189,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		x, y = x+dx, y+dy
 	}
 	if n.kind != kindGroup {
-		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		var shows bool
+		if p, shows = e.unposeAt(id, Rect{x, y, n.w, n.h}, p); !shows {
+			return 0 // collapsed by its pose, it shows nothing to take a click
+		}
 		st := e.style(id)
 		if st.Invisible {
 			return 0
@@ -1141,7 +1144,10 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 			dx, dy := e.stickyShift(id)
 			x, y = x+dx, y+dy
 		}
-		p = e.unposeAt(id, Rect{x, y, n.w, n.h}, p)
+		var shows bool
+		if p, shows = e.unposeAt(id, Rect{x, y, n.w, n.h}, p); !shows {
+			return 0
+		}
 		st := e.style(id)
 		if st.Invisible {
 			return 0

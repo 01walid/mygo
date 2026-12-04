@@ -349,10 +349,11 @@ func (sc *selScope) unitAt(p textPoint, unit int) (int, int) {
 }
 
 // pointer selects as the pointer presses, drags and lets go in the
-// container, from its point in the window.
+// container, from its point in the window, mapped under the poses of the
+// container and its ancestors to where the layout put the texts.
 func (sc *selScope) pointer(ev PointerEvent) {
 	e := sc.e
-	p := ev.Window
+	p := e.unpose(sc.id, ev.Window)
 	switch ev.Kind {
 	case PointerPress:
 		if ev.Button != 0 {
@@ -656,7 +657,7 @@ func (sc *selScope) menuAt(p Point, keys bool) {
 	if keys {
 		return
 	}
-	at := sc.textAt(p)
+	at := sc.textAt(sc.e.unpose(sc.id, p))
 	if at.id == 0 {
 		return
 	}
