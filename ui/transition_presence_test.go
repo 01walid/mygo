@@ -21,8 +21,8 @@ func leftOf(tt *Tester, id nodeID) float32 { return tt.e.windowRect(tt.e.shownBo
 // topOf returns the top of id as it shows.
 func topOf(tt *Tester, id nodeID) float32 { return tt.e.windowRect(tt.e.shownBox(id)).Y }
 
-// leaving returns the nodes leaving under p, in order.
-func leaving(tt *Tester, p nodeID) []nodeID {
+// leavingIn returns the nodes leaving under p, in order.
+func leavingIn(tt *Tester, p nodeID) []nodeID {
 	var out []nodeID
 	var walk func(nodeID)
 	walk = func(g nodeID) {
@@ -180,7 +180,7 @@ func TestTransitionWithoutMotionFades(t *testing.T) {
 	id := fade.node()
 	show.Set(false)
 	tt.Advance(34 * time.Millisecond)
-	if gs := leaving(tt, tt.e.n(tt.e.root).first); len(gs) != 1 || gs[0] != id {
+	if gs := leavingIn(tt, tt.e.n(tt.e.root).first); len(gs) != 1 || gs[0] != id {
 		t.Fatalf("%d leaving", len(gs))
 	}
 	st = tt.e.paintStyle(id)
@@ -315,7 +315,7 @@ func TestTransitionExitsKeepSiblingOrder(t *testing.T) {
 		shown.Set(false)
 		tt.Advance(34 * time.Millisecond)
 		var order []style.Color
-		for _, g := range leaving(tt, tt.e.n(tt.e.root).first) {
+		for _, g := range leavingIn(tt, tt.e.n(tt.e.root).first) {
 			order = append(order, tt.e.style(g).Background)
 		}
 		return order, slices.Clone(tt.Image().Pix)
@@ -352,7 +352,7 @@ func TestTransitionExitsOneFrameApartKeepOrder(t *testing.T) {
 	second.Set(false)
 	tt.Frame()
 	var order []style.Color
-	for _, g := range leaving(tt, tt.e.n(tt.e.root).first) {
+	for _, g := range leavingIn(tt, tt.e.n(tt.e.root).first) {
 		order = append(order, tt.e.style(g).Background)
 	}
 	if !slices.Equal(order, []style.Color{red, green}) {
@@ -407,7 +407,7 @@ func TestTransitionEntersAndExitsBlurred(t *testing.T) {
 	id := box.node()
 	show.Set(false)
 	tt.Advance(34 * time.Millisecond)
-	if gs := leaving(tt, tt.e.n(tt.e.root).first); len(gs) != 1 {
+	if gs := leavingIn(tt, tt.e.n(tt.e.root).first); len(gs) != 1 {
 		t.Fatalf("%d leaving", len(gs))
 	}
 	if b := tt.e.paintStyle(id).Blur; !within(b, 2, 0.01) {
@@ -466,7 +466,7 @@ func TestTransitionChildExitDecidesAsItGoes(t *testing.T) {
 	halfway := func() float32 {
 		t.Helper()
 		tt.Advance(34 * time.Millisecond)
-		gs := leaving(tt, slot.node())
+		gs := leavingIn(tt, slot.node())
 		if len(gs) != 1 {
 			t.Fatalf("%d leaving", len(gs))
 		}
@@ -514,18 +514,18 @@ func TestTransitionAfterExits(t *testing.T) {
 	page.Set(1)
 	tt.Frame()
 	next := tt.find("page1")
-	if len(leaving(tt, slot.node())) != 1 {
+	if len(leavingIn(tt, slot.node())) != 1 {
 		t.Fatal("the page gone does not leave")
 	}
 	if o := fracV(tt.e.paintStyle(next).Opacity); o != 0 {
 		t.Error("the page coming shows while the other leaves")
 	}
 	tt.Advance(34 * time.Millisecond)
-	if o := fracV(tt.e.paintStyle(next).Opacity); o != 0 || len(leaving(tt, slot.node())) != 1 {
+	if o := fracV(tt.e.paintStyle(next).Opacity); o != 0 || len(leavingIn(tt, slot.node())) != 1 {
 		t.Error("halfway, the page coming shows, or the other no longer leaves")
 	}
 	untilRest(t, tt)
-	if len(leaving(tt, slot.node())) != 0 {
+	if len(leavingIn(tt, slot.node())) != 0 {
 		t.Fatal("the page gone is still leaving")
 	}
 	if o, ok := tt.e.paintStyle(next).Opacity.Value(); ok && o != 1 {
@@ -536,7 +536,7 @@ func TestTransitionAfterExits(t *testing.T) {
 	tt.Frame()
 	page.Set(3)
 	tt.Frame()
-	if gs := leaving(tt, slot.node()); len(gs) != 1 || gs[0] != next {
+	if gs := leavingIn(tt, slot.node()); len(gs) != 1 || gs[0] != next {
 		t.Errorf("%d leave for the page shown and one that never showed", len(gs))
 	}
 	if o := fracV(tt.e.paintStyle(tt.find("page3")).Opacity); o != 0 {
