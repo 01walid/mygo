@@ -184,3 +184,21 @@ func TestAutoFocusAndHandlePreventScroll(t *testing.T) {
 		}
 	}
 }
+
+// Focus and AutoFocus take at most one FocusOptions.
+func TestFocusTwoOptionsPanic(t *testing.T) {
+	for name, fn := range map[string]func(e Element){
+		"Focus":     func(e Element) { e.Focus(FocusOptions{}, FocusOptions{}) },
+		"AutoFocus": func(e Element) { e.AutoFocus(FocusOptions{}, FocusOptions{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := "ui: " + name + " takes at most one FocusOptions"
+			defer func() {
+				if r := recover(); r != want {
+					t.Errorf("recovered %v, want %q", r, want)
+				}
+			}()
+			NewTester(func() { fn(Box()) }, 100, 100)
+		})
+	}
+}

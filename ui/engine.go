@@ -1502,6 +1502,9 @@ func (el Element) LayoutBounds() Rect {
 //
 //	cell.Focus(ui.FocusOptions{PreventScroll: true})
 func (el Element) Focus(options ...FocusOptions) {
+	if len(options) > 1 {
+		panic("ui: Focus takes at most one FocusOptions")
+	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		moved := e.focused != id
