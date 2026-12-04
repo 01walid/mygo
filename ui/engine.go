@@ -646,7 +646,10 @@ func (e *engine) frame(now time.Time) {
 	if len(e.again) > 0 {
 		e.repaintAgain()
 	}
-	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 {
+	// A radius of the corners that changed with nothing else, as a window
+	// maximizes where it already filled the screen, paints anew: each
+	// frame asks it (surface.Conn.ContentCorners).
+	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 && (e.corners == nil || e.corner() == e.cornerR) {
 		// Nothing to lay out or paint: what assistive technology reads,
 		// if that changed alone, and the input method, which an event
 		// asking for the frame may have changed (a tap's keyboard).

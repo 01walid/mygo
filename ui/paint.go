@@ -15,6 +15,19 @@ const continuousCorners = runtime.GOOS == "darwin"
 // paint builds the frame's scene. A node whose subtree did not change,
 // painted where it was, copies what it painted in the last scene; the
 // others paint anew. The renderers then draw only where the scenes differ.
+// corner returns the radius, in DIPs, that the frames cut their corners
+// to (surface.Conn.ContentCorners): 0 for a frame too small for it.
+func (e *engine) corner() float32 {
+	if e.corners == nil {
+		return 0
+	}
+	corner := float32(e.corners())
+	if pw, ph := e.pixels(); 2*corner*e.scale > float32(min(pw, ph)) {
+		return 0
+	}
+	return corner
+}
+
 func (e *engine) paint() {
 	e.painting = true
 	defer e.markPainted()
@@ -29,13 +42,7 @@ func (e *engine) paint() {
 	// what the frame draws outside the corners shows neither way, and the
 	// frames clear to nothing beyond them. A change of the radius, as the
 	// window maximizes, paints everything anew.
-	var corner float32
-	if e.corners != nil {
-		corner = float32(e.corners())
-		if 2*corner*s > float32(min(pw, ph)) {
-			corner = 0
-		}
-	}
+	corner := e.corner()
 	if corner != e.cornerR {
 		e.cornerR = corner
 		reuse = false
