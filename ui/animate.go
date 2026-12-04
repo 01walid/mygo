@@ -19,6 +19,7 @@ import (
 func (p *Painter) AnimationFrame() {
 	if p.at != 0 && !p.copying {
 		p.e.again = append(p.e.again, movingRef{p.at, p.e.n(p.at).gen})
+		p.e.frameAhead()
 	}
 }
 

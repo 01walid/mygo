@@ -1254,9 +1254,9 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   Android, a frame asked for crosses to the UI thread before Choreographer
   asks for the next refresh: while the view animates, each frame asks for
   the next as soon as it knows it moves (`platform.FrameAheadSurface`,
-  `engine.frameAhead`): as it starts for a fling or a glide, as the view
-  calls `Painter.AnimationFrame`, once the build is done for what else it
-  started moving, and before it presents; once a frame, never once
+  `engine.frameAhead`): as it starts for a fling or a glide, as a drawing
+  calls `Painter.AnimationFrame`, once it laid out and painted for what
+  else it started moving, and before it presents; once a frame, never once
   presented, so a frame taking most of a refresh does not halve the rate
   (#2131); the surface's `pending` and the host's
   `framePending` coalesce the request the frame's end makes. The host asks
