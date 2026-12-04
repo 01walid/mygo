@@ -148,6 +148,52 @@ func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	}
 }
 
+func TestWatchRecoveryKeepsApply(t *testing.T) {
+	n := NewSignal(1)
+	var b boundary
+	applies := 0
+	o := NewOwner()
+	t.Cleanup(o.Dispose)
+	b.set(o)
+	o.Run(func() {
+		NewWatch(func() bool {
+			if n.Get() < 0 {
+				panic("negative")
+			}
+			return n.Get() > 0
+		}, func(bool, bool) { applies++ }, func(a, b bool) bool { return a == b })
+	})
+	n.Set(-1)
+	n.Set(2)
+	if applies != 1 || b.recovers != 1 {
+		t.Errorf("applies %d, recovers %d; want 1 and 1", applies, b.recovers)
+	}
+}
+
+func TestWatchApplyPanicRetriesWithPrev(t *testing.T) {
+	n := NewSignal(1)
+	bad := true
+	var b boundary
+	var prevs [][2]int
+	o := NewOwner()
+	t.Cleanup(o.Dispose)
+	b.set(o)
+	o.Run(func() {
+		NewWatch(n.Get, func(v, prev int) {
+			prevs = append(prevs, [2]int{v, prev})
+			if v == 2 && bad {
+				panic("two")
+			}
+		}, func(a, b int) bool { return a == b })
+	})
+	n.Set(2)
+	bad = false
+	b.failed[0].Retry()
+	if want := [][2]int{{1, 0}, {2, 1}, {2, 1}}; !slices.Equal(prevs, want) {
+		t.Errorf("apply ran with %v, want %v", prevs, want)
+	}
+}
+
 func TestFailureUnderGoingBoundaryDropped(t *testing.T) {
 	a := NewSignal(0)
 	var b boundary

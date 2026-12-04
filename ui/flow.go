@@ -83,10 +83,11 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 		build(read())
 		return
 	}
-	reactive.NewWatch(read, func(on, prev bool) {
-		if on != prev {
-			e.clearGroup(id)
-		}
+	// apply runs as cond changes, and again after a branch panicked (an
+	// Errored's reset), with the same value: either way what the group
+	// holds goes, the other branch or what the one that panicked made.
+	reactive.NewWatch(read, func(on, _ bool) {
+		e.clearGroup(id)
 		build(on)
 	}, func(a, b bool) bool { return a == b })
 }
