@@ -275,7 +275,9 @@ func TestScaleAnimationRasterizesBuckets(t *testing.T) {
 		more = step(tt)
 		k := shownScale(box)
 		q, screen := rasterScaleOf(t, tt.scene(), k)
-		if k < 1.6 && !unscaled(q) {
+		// Short of 1.6 by more than a ratio of widths rounds by: shown
+		// over laid out with Linux's fonts comes to 1.5999999 at rest.
+		if k < 1.6-1e-4 && !unscaled(q) {
 			if b := scaleBucket(q); math.Abs(float64(b-q)) > 1e-4 || screen {
 				t.Errorf("at %v, rasterized at %v, on the frame's pixels %v: want a bucket's scale", k, q, screen)
 			}
