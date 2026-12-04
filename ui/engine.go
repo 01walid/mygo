@@ -73,6 +73,10 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
+	// lastTouch says the last pointer event was a finger's: a finger
+	// hovers nothing, and only a mouse or a trackpad, as on a tablet,
+	// shows scroll bars by being over them.
+	lastTouch bool
 	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
 	insetsSig *reactive.Signal[Insets]
 	// regionChanged reads the user's regional formats again, once a view

@@ -566,7 +566,8 @@ func (e *engine) hovers(id nodeID) bool {
 // the pointer: kept, hovered, or with its thumb or the thumb of one
 // inside it dragged.
 func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
-	if e.touch != nil {
+	if e.touch != nil && e.lastTouch {
+		// A finger shows its indicators as it moves the content.
 		return false
 	}
 	if b := xe.bars; b != nil {
@@ -585,10 +586,12 @@ func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 // moves; elsewhere, its bars while they show.
 func (p *Painter) scrollbars(id nodeID, box Rect, xe *nodeExt, alpha float32) {
 	e := p.e
-	touch := e.touch != nil
-	if !touch && !e.barsShown(id, xe) {
+	shown := e.barsShown(id, xe)
+	if e.touch == nil && !shown {
 		return
 	}
+	// Where fingers are, a mouse or a trackpad over it shows the bars too.
+	touch := e.touch != nil && !shown
 	g := e.barGeometry(id, box)
 	if !g.vertical && !g.horizontal {
 		return
@@ -832,7 +835,7 @@ func (e *engine) endBarDrag(id nodeID) {
 // scroll, whose bars show while the pointer is over it.
 func (e *engine) overflowing(id nodeID) bool {
 	xe := e.ext[id]
-	if xe == nil || e.touch != nil {
+	if xe == nil || e.touch != nil && e.lastTouch {
 		return false
 	}
 	if xe.virt != nil {

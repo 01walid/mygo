@@ -516,7 +516,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			bars = e.touch.bars(id)
 		}
 		p.popClip()
-		if xe := e.ext[id]; xe != nil && bars > 0 {
+		if xe := e.ext[id]; xe != nil && (bars > 0 || e.touch != nil && e.barsShown(id, xe)) {
 			p.scrollbars(id, box, xe, bars)
 		}
 	}
