@@ -3,16 +3,8 @@
 package linux
 
 import (
-	"bytes"
-	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -22,13 +14,14 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 )
 
-// Native menu items are tracked per owner (a window's menu bar, a popup, a
-// tray) so they can be updated in place and forgotten when rebuilt.
+// Native menu items are tracked per owner (a window's menu bar, a popup)
+// so they can be updated in place and forgotten when rebuilt. A tray's
+// menu is no GTK menu (dbusmenu.go).
 type nativeItem struct {
 	owner    int
 	item     ptr
 	check    bool
-	windowID int // menu bar or popup's window; 0 for a tray
+	windowID int // menu bar or popup's window
 	// disabled keeps the app's choice when enableEditItems changes the native
 	// item's state.
 	disabled bool
@@ -51,7 +44,6 @@ var (
 	cbMenuDeactivate ptr
 	cbPopupRelease   ptr
 	cbMenuMap        ptr
-	cbTrayActivate   ptr
 
 	// Menu bars that hide (window.menuHides), and the keys of items with a
 	// role.
@@ -195,14 +187,6 @@ func initMenuCallbacks() {
 			gtkWidgetHide(shell)
 		}
 	})
-	// A panel activates an icon it can tell a double click from: GNOME's
-	// AppIndicator extension sends AppIndicator::activate when its icon is
-	// double-clicked.
-	cbTrayActivate = purego.NewCallback(func(ind, x, y, data ptr) {
-		if t := theBackend.trays[int(data)]; t != nil && t.h != nil {
-			t.h.Clicked()
-		}
-	})
 }
 
 func newOwner() int {
@@ -281,9 +265,7 @@ func buildItem(it *platform.MenuItem, accel ptr, owner, windowID int, bar bool) 
 	n := nativeItem{owner: owner, item: item, check: check, windowID: windowID, disabled: !it.Enabled, bar: bar}
 	if it.Icon != nil && it.Type != platform.MenuItemSeparator && !bar && setMenuItemIcon != nil {
 		n.icon = it.Icon
-		if windowID != 0 {
-			setMenuItemIcon(&n, it.Icon) // a tray's once its menu is exported
-		}
+		setMenuItemIcon(&n, it.Icon)
 	}
 	itemsByID[it.ID] = append(itemsByID[it.ID], n)
 	return item
@@ -469,6 +451,9 @@ func (b *Backend) UpdateMenuItem(it *platform.MenuItem) {
 		applyState(n.item, it, n.check)
 		n.disabled = !it.Enabled
 	}
+	if trayMenuItemUpdated != nil {
+		trayMenuItemUpdated(it)
+	}
 }
 
 // enableEditItems makes the items of the edit roles in the window's menu
@@ -571,301 +556,6 @@ func (b *Backend) PopupMenu(m *platform.Menu, pw platform.Window, pos *platform.
 	b.popups = b.popups[:len(b.popups)-1]
 	gMainLoopUnref(loop)
 	gtkWidgetDestroy(menu)
-}
-
-// Tray icons use AppIndicator (StatusNotifierItem), which shows a menu on
-// a click. A panel can activate the icon, a double click on GNOME's
-// indicators, and the library reports that as the "activate" signal while
-// a handler is connected.
-type tray struct {
-	b       *Backend
-	h       platform.TrayHandler
-	id      int
-	name    string // the indicator's ID (trayName)
-	ind     ptr
-	menu    ptr
-	owner   int
-	iconDir string
-	icons   int
-	// activate is the handler of the "activate" signal, 0 while the icon
-	// does not answer activation.
-	activate uint64
-	// dark is the desktop's color scheme, as last told. image is the PNG
-	// the icon shows, and template whether it is black and transparent,
-	// which the icon shows white while the desktop prefers dark, as macOS
-	// tints a template image.
-	dark         bool
-	image        []byte
-	template     bool
-	imageDark    bool
-	imageApplied bool
-	// title, tip and spec are the title, tooltip and menu the app set
-	// last, and pending tells that some waited for the watcher
-	// (trayhost.go).
-	title, tip   string
-	titleApplied bool
-	tipApplied   bool
-	spec         *platform.Menu
-	pending      bool
-}
-
-func (b *Backend) NewTray(id string, h platform.TrayHandler) (platform.Tray, error) {
-	if appIndicatorNew == nil {
-		return nil, fmt.Errorf("mygo: tray icons need libayatana-appindicator3: %w", platform.ErrUnsupported)
-	}
-	traysAppearanceChanged = b.traysAppearance
-	watchTrayWatcher()
-	b.nextTray++
-	t := &tray{b: b, h: h, id: b.nextTray, dark: desktopDark()}
-	t.name = b.trayName(id, goStr(gGetPrgname()), t.id)
-	t.ind = appIndicatorNew(cs(t.name), cs("application-x-executable"), 0) // APPLICATION_STATUS
-	if t.ind == 0 {
-		return nil, fmt.Errorf("mygo: libayatana-appindicator3 made no tray icon: %w", platform.ErrUnsupported)
-	}
-	appIndicatorSetStatus(t.ind, 1) // ACTIVE
-	// AppIndicator only shows up once it has a menu.
-	t.SetMenu(&platform.Menu{})
-	b.trays[t.id] = t
-	return t, nil
-}
-
-// trayName is the indicator's ID, its StatusNotifierItem Id, which the
-// icon is given as it is made. A panel keeps its settings for an icon by
-// it, as KDE Plasma keeps whether it shows the icon, and with no watcher
-// libayatana's fallback window is of that class. An icon of an ID is
-// named after the program and the ID, which then stays across launches,
-// and is apart from other apps' icons of that ID; an ID another of the
-// app's icons has takes a number after it. An icon of no ID is named
-// after the program and its number among the app's icons, which stays
-// too as the app makes its icons in the same order.
-func (b *Backend) trayName(id, program string, n int) string {
-	if id == "" {
-		id = strconv.Itoa(n)
-	}
-	if program == "" {
-		program = "mygo"
-	}
-	base := program + "-" + id
-	taken := func(name string) bool {
-		for _, t := range b.trays {
-			if t.name == name {
-				return true
-			}
-		}
-		return false
-	}
-	name := base
-	for i := 2; taken(name); i++ {
-		name = fmt.Sprintf("%s-%d", base, i)
-	}
-	return name
-}
-
-func (t *tray) SetImage(data []byte, template bool) error {
-	if t.held() {
-		t.image, t.template, t.imageApplied = bytes.Clone(data), template, false
-		return nil
-	}
-	if t.imageApplied && t.template == template && (!template || t.imageDark == t.dark) && bytes.Equal(t.image, data) {
-		return nil
-	}
-	img := data
-	if template && t.dark {
-		var err error
-		if img, err = whiten(data); err != nil {
-			return err
-		}
-	}
-	if t.iconDir == "" {
-		dir, err := os.MkdirTemp("", "mygo-tray-")
-		if err != nil {
-			return err
-		}
-		t.iconDir = dir
-	}
-	// A new file name makes the indicator host reload the icon. The icon
-	// goes by its absolute path, not by a name in IconThemePath: KDE looks
-	// a name up in the icon theme first, falling back from "icon-1" to
-	// "icon", and showed a theme's icon in place of the app's.
-	t.icons++
-	file := filepath.Join(t.iconDir, fmt.Sprintf("icon-%d.png", t.icons))
-	if err := os.WriteFile(file, img, 0o644); err != nil {
-		return err
-	}
-	appIndicatorSetIconFull(t.ind, cs(file), cs(""))
-	t.image, t.template, t.imageDark, t.imageApplied = bytes.Clone(data), template, t.dark, true
-	return nil
-}
-
-// Dark reports whether the desktop prefers dark. AppIndicator tells
-// nothing of the panel itself, whose theme can differ from the desktop's.
-func (t *tray) Dark() bool { return desktopDark() }
-
-// desktopDark reads the desktop's color scheme from the settings portal:
-// the system's, not the app's own (Theme.SetSource), which the panel does
-// not follow. Without a portal it is false.
-func desktopDark() bool {
-	scheme, ok := portalColorScheme()
-	return ok && scheme == 1
-}
-
-// traysAppearance tells the icons that the desktop turned dark or light.
-func (b *Backend) traysAppearance() {
-	if len(b.trays) == 0 {
-		return
-	}
-	dark := desktopDark()
-	for _, t := range b.trays {
-		t.appearanceChanged(dark)
-	}
-}
-
-func (t *tray) appearanceChanged(dark bool) {
-	if dark == t.dark {
-		return
-	}
-	t.dark = dark
-	if t.template && t.image != nil {
-		_ = t.SetImage(t.image, true)
-	}
-	if t.h != nil {
-		t.h.AppearanceChanged()
-	}
-}
-
-// traysAppearanceChanged is linked by NewTray: portal settings changes
-// reach every app, but only those with a tray need its image code.
-var traysAppearanceChanged func()
-
-// whiten draws a template image white, keeping its alpha, as the Windows
-// backend does on a dark taskbar.
-func whiten(data []byte) ([]byte, error) {
-	src, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	r := src.Bounds()
-	dst := image.NewNRGBA(r)
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		for x := r.Min.X; x < r.Max.X; x++ {
-			_, _, _, a := src.At(x, y).RGBA()
-			dst.SetNRGBA(x, y, color.NRGBA{255, 255, 255, uint8(a >> 8)})
-		}
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, dst); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
-}
-
-// SetID does nothing: the indicator's ID is given as it is made
-// (NewTray), and panels place indicators themselves.
-func (t *tray) SetID(string) {}
-
-func (t *tray) SetTitle(title string) {
-	if t.held() {
-		t.title, t.titleApplied = title, false
-		return
-	}
-	if t.titleApplied && t.title == title {
-		return
-	}
-	t.title, t.titleApplied = title, true
-	appIndicatorSetLabel(t.ind, cs(title), cs(title))
-}
-
-// SetTitleMonospaced does nothing: a panel draws the label in the font
-// it chooses.
-func (t *tray) SetTitleMonospaced(bool) {}
-
-// SetToolTip sets the hover text. The title is what panels show when they
-// fall back to it, and setting it announces NewTitle alone: a host that
-// caches the ToolTip property, such as quickshell, would go on showing the
-// text it read when the icon appeared. Setting the tooltip as well announces
-// NewToolTip, so both stay in step.
-func (t *tray) SetToolTip(tip string) {
-	if t.held() {
-		t.tip, t.tipApplied = tip, false
-		return
-	}
-	if t.tipApplied && t.tip == tip {
-		return
-	}
-	t.tip, t.tipApplied = tip, true
-	if appIndicatorSetTitle != nil {
-		appIndicatorSetTitle(t.ind, cs(tip))
-	}
-	if appIndicatorSetTooltipFull != nil {
-		appIndicatorSetTooltipFull(t.ind, nil, cs(tip), nil)
-	}
-}
-
-func (t *tray) SetMenu(m *platform.Menu) {
-	if t.spec = m; t.held() {
-		return
-	}
-	dropOwner(t.owner)
-	t.owner = newOwner()
-	menu := gtkMenuNew()
-	if m != nil {
-		buildMenu(menu, m, 0, t.owner, 0, false)
-	}
-	gtkWidgetShowAll(menu)
-	appIndicatorSetMenu(t.ind, menu)
-	t.menu = menu
-	// The items are exported now: give them their icons.
-	for _, list := range itemsByID {
-		for _, n := range list {
-			if n.owner == t.owner && n.icon != nil {
-				setMenuItemIcon(&n, n.icon)
-			}
-		}
-	}
-}
-
-func (t *tray) PopUpMenu(*platform.Menu) {}
-func (t *tray) Bounds() platform.Rect    { return platform.Rect{} }
-
-// SetActivatable connects or drops the indicator's activate handler, which
-// is also the answer a panel gets when it asks the icon whether it can be
-// activated at all: the Activate method of the StatusNotifierItem
-// interface fails with UNKNOWN_METHOD while no handler is connected. GNOME's
-// AppIndicator extension then opens the menu on every click; with a
-// handler it opens the menu on a single click after waiting for a second
-// one, and the second click arrives here as TrayHandler.Clicked, as on
-// Telegram's icon.
-func (t *tray) SetActivatable(on bool) {
-	if t.ind == 0 || on == (t.activate != 0) || !trayActivates() {
-		return
-	}
-	if !on {
-		gSignalHandlerDisconnect(t.ind, t.activate)
-		t.activate = 0
-		return
-	}
-	t.activate = connect(t.ind, "activate", cbTrayActivate, ptr(t.id))
-}
-
-// trayActivates tells whether the AppIndicator library has the
-// "activate" signal, which older libayatana-appindicator3 releases lack:
-// their icons answer no activation, whatever the app listens to. It is
-// asked once an indicator exists, which registers the type.
-var trayActivates = sync.OnceValue(func() bool { return indicatorSignal("activate") != 0 })
-
-func (t *tray) Destroy() {
-	if t.ind == 0 {
-		return
-	}
-	t.SetActivatable(false)
-	appIndicatorSetStatus(t.ind, 0) // PASSIVE
-	gObjectUnref(t.ind)
-	t.ind, t.pending = 0, false
-	dropOwner(t.owner)
-	delete(t.b.trays, t.id)
-	if t.iconDir != "" {
-		_ = os.RemoveAll(t.iconDir)
-	}
 }
 
 // shifted returns the keyval that the key typing keyval types with Shift,

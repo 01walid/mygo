@@ -50,8 +50,6 @@ type Backend struct {
 	quitLoops    []ptr
 	popups       []ptr // context menus being shown
 	modals       []modal
-	trays        map[int]*tray
-	nextTray     int
 	grabs        map[int]grab    // global shortcuts on X11
 	portal       portalShortcuts // global shortcuts elsewhere
 	// Whether global shortcuts go through the portal under XWayland, once
@@ -100,7 +98,6 @@ func New() *Backend {
 		byWebView: map[ptr]*window{},
 		webViews:  map[int]*window{},
 		schemes:   map[string]bool{},
-		trays:     map[int]*tray{},
 	}
 }
 

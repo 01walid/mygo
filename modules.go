@@ -929,6 +929,7 @@ func NewTray(opts TrayOptions) (*Tray, error) {
 	t := &Tray{menu: opts.Menu}
 	var err error
 	onMain(func() {
+		linkTrays()
 		t.native, err = backend().NewTray(opts.ID, trayHandler{t})
 		if err != nil {
 			return
@@ -1037,8 +1038,9 @@ func (t *Tray) Destroy() {
 }
 
 // OnClick is called when the icon is clicked and it has no menu. On Linux
-// it is the panel's activation as well: GNOME's AppIndicator extension
-// sends it for a double click, and opens the menu for a single one after
+// it is the panel's activation (StatusNotifierItem's Activate): KDE
+// Plasma, waybar and quickshell send it for a click, GNOME's AppIndicator
+// extension for a double click, opening the menu for a single one after
 // the double click time. While nothing listens the icon answers no
 // activation, so its menu still opens on the first click.
 func (t *Tray) OnClick(fn func()) func() {
@@ -1065,8 +1067,8 @@ func (t *Tray) OnRightClick(fn func()) (off func()) { return t.onRight.add(fn, f
 // bar, as AppKit tints its items (by the system's appearance, or the
 // wallpaper under a translucent menu bar), or the Windows taskbar, in
 // the system's mode, which may differ from the apps'. On Linux, where
-// AppIndicator tells nothing of the panel, it is the desktop's color
-// scheme (the settings portal's color-scheme), false without a portal.
+// panels tell nothing of their theme, it is the desktop's color scheme
+// (the settings portal's color-scheme), false without a portal.
 //
 // A template icon (TrayOptions.IconIsTemplate) follows the bar by itself:
 // Dark is for an icon in color, as one drawing its measures in theirs,
