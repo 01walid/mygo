@@ -316,7 +316,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.setHover(0)
 		}
 	case platform.PointerCancel:
-		e.pointerUp(e.pointer, 0, true, 0)
+		e.endPress()
 	case platform.PointerScroll:
 		e.setMods(Modifiers(ev.Mods))
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
@@ -350,6 +350,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
+			// A button let go of elsewhere never comes back up here: the
+			// press ends as one the system cancels.
+			e.endPress()
 			e.setHover(0)
 		}
 		e.unfocused = !on
@@ -674,6 +677,17 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	e.handle(func() { x.onPointer(ev) })
 }
 
+// endPress ends the press held, whose release will not come, as the
+// system taking it (Pointer Events' pointercancel) or the window losing
+// the keyboard: what was pressed hears a PointerCancel of the button
+// pressed and clicks nothing, a value dragged drops nowhere, and the
+// next press starts anew.
+func (e *engine) endPress() {
+	if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.menuRelease != nil {
+		e.pointerUp(e.pointer, e.pressButton, true, e.mods)
+	}
+}
+
 // pointerUp releases a press, clicking what it pressed if the pointer is
 // still on it.
 func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
@@ -686,6 +700,10 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	}
 	e.pointer = p
 	e.setMods(mods)
+	if canceled {
+		// The menu waiting for the release chooses nothing.
+		e.menuRelease = nil
+	}
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
 		return
