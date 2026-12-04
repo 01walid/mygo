@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/style"
+	"golang.org/x/image/font/gofont/gomono"
 )
 
 // TestTesterStartsAt starts two Testers' clocks at the same time: a
@@ -37,5 +38,27 @@ func TestTesterStartsAt(t *testing.T) {
 	a, b := shot(), shot()
 	if !bytes.Equal(a, b) {
 		t.Error("two runs from the same time draw differently")
+	}
+}
+
+// A Tester's window draws the fonts the app registered, as the app's
+// windows do. Go Mono is monospaced, so "iiiiiiii" is as wide as
+// "mmmmmmmm" only in it.
+func TestATesterDrawsRegisteredFonts(t *testing.T) {
+	const family = "MyGo Test Tester Mono"
+	if err := RegisterFont(gomono.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	tt := NewTester(func() {
+		Column().Style(Style{Align: style.Start}).Children(func() {
+			for _, s := range []string{"iiiiiiii", "mmmmmmmm"} {
+				Text(s).Style(Style{Font: family, FontSize: 20})
+			}
+		})
+	}, 400, 300)
+	i, _ := tt.Find("iiiiiiii")
+	m, _ := tt.Find("mmmmmmmm")
+	if i.W < m.W-0.5 || i.W > m.W+0.5 {
+		t.Fatalf("the registered font isn't drawn: %v wide, %v in Go Mono", i.W, m.W)
 	}
 }
