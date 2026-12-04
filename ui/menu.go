@@ -1317,6 +1317,12 @@ func (dm *drawnMenu) close() {
 func (dm *drawnMenu) key(k KeyEvent) bool {
 	hi := dm.hi.Peek()
 	mods := k.Mods &^ Shift
+	if e := dm.c.e; e.focused != 0 && e.n(e.focused).flags&flagTextInput != 0 &&
+		k.Key != KeyDown && k.Key != KeyUp && k.Key != KeyEscape && k.Key != KeyTab {
+		// A field in an item's content takes the keys, Enter included:
+		// Up and Down go back to the items, Escape and Tab close the menu.
+		return false
+	}
 	switch {
 	case mods != 0:
 		return false
