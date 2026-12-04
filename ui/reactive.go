@@ -64,10 +64,16 @@ func NewMemoFunc[T any](fn func() T, equal func(a, b T) bool) *Memo[T] {
 func NewSelector[K comparable](src Reader[K]) *Selector[K] { return reactive.NewSelector(src) }
 
 // Effect runs fn now and again whenever what it read changes, for as long
-// as the component making it lasts. It is for what the interface does
-// outside itself, as saving a document; what an element shows is bound
-// with its properties instead. Made in a window, fn runs with the
-// window's context current (Current).
+// as the component making it lasts: an effect in one step, which reads
+// and acts at once. Watch, which reads in one step and acts in another,
+// is the effect to reach for first: what its apply reads is not followed,
+// and its apply may write signals. Effect is for work that reads as it
+// goes, as drawing a value to something outside the window; it may not
+// write signals (in development a write there is reported), and when it
+// reads an Async not ready it stops there, part done, and runs again as
+// the value lands. What an element shows is bound with its properties
+// instead. Made in a window, fn runs with the window's context current
+// (Current).
 func Effect(fn func()) {
 	if c := top; c != &outside {
 		reactive.NewEffect(func() {
@@ -82,9 +88,12 @@ func Effect(fn func()) {
 // Watch runs compute now and whenever what it reads changes, and apply
 // with compute's value and the one before it, now and whenever the value
 // changes (==): an effect in two steps, compute tracked and apply
-// untracked. It is for following one value with work that must not
-// subscribe to what it reads, as writing a document's title to the
-// window, or scrolling to the item chosen. What apply makes, as with
+// untracked. It is the effect to reach for first: for following a value
+// with work that must not subscribe to what it reads, as writing a
+// document's title to the window, scrolling to the item chosen, or
+// setting a signal from another, which apply may do as a handler does
+// (compute only reads). While compute reads an Async not ready, apply
+// does not run: it runs once the value lands. What apply makes, as with
 // Show's branches, goes before it runs again and with the component;
 // compute only reads. Made in a window, both run with the window's
 // context current (Current). The first apply's prev is the zero value.
@@ -112,9 +121,6 @@ func watch[T any](compute func() T, apply func(v, prev T), equal func(a, b T) bo
 	}
 	reactive.NewWatch(compute, apply, equal)
 }
-
-// Batch runs fn and then what its changes woke, once each.
-func Batch(fn func()) { reactive.Batch(fn) }
 
 // Untrack runs fn without following what it reads.
 func Untrack[T any](fn func() T) T { return reactive.Untrack(fn) }

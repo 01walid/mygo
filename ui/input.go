@@ -140,10 +140,9 @@ func (s *shortcut) takes() bool {
 	return on
 }
 
-// handle runs an event handler: untracked, its changes batched.
-func handle(fn func()) {
-	reactive.Batch(func() { reactive.Untrack(func() struct{} { fn(); return struct{}{} }) })
-}
+// handle runs an event handler: untracked, outside any owned scope, its
+// changes batched.
+func handle(fn func()) { reactive.Handle(fn) }
 
 // hit returns the topmost node at p that takes the pointer, 0 for none.
 func (e *engine) hit(p Point) nodeID {

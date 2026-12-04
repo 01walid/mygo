@@ -160,15 +160,13 @@ func newDashboard(rows int) *dashboard {
 
 // reset puts every filter, the segment, the search and the sort back.
 func (d *dashboard) reset() {
-	ui.Batch(func() {
-		for _, sh := range d.shown {
-			sh.Set(true)
-		}
-		d.compare.Set(false)
-		d.segment.Set(0)
-		d.search.Set("")
-		d.sorted.Set(false)
-	})
+	for _, sh := range d.shown {
+		sh.Set(true)
+	}
+	d.compare.Set(false)
+	d.segment.Set(0)
+	d.search.Set("")
+	d.sorted.Set(false)
 }
 
 var (

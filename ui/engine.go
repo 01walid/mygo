@@ -31,6 +31,11 @@ type engine struct {
 	free    []nodeID
 	retired []nodeID
 	styles  styleTable
+	// replacing is the group of a Dynamic making its elements anew, in
+	// building, a group aside: the elements it holds besides building
+	// leave once the run went through, which an element made meanwhile
+	// sees as leaving (Transition.AfterExits).
+	replacing, building nodeID
 
 	root  nodeID
 	owner *reactive.Owner

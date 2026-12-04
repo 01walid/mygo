@@ -236,7 +236,7 @@ func dipsFor(px int, scale float32) float32 {
 // as a handler runs: setting the signals the view reads for the next
 // frame.
 func (r *Recorder) Do(fn func()) {
-	onGraph(func() { reactive.Batch(fn) })
+	onGraph(func() { reactive.Handle(fn) })
 }
 
 // Now returns the time of the frame being made, or of the last one: the
@@ -270,7 +270,7 @@ func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 	h, e := r.h, r.e
 	h.clock = r.now
 	if fn != nil {
-		reactive.Batch(fn)
+		reactive.Handle(fn)
 	}
 	const passes = 8
 	for range passes {

@@ -43,11 +43,9 @@ func (d *chartData) shuffle() {
 	for i := range temps {
 		temps[i] = 4 + 11*math.Sin(float64(i)/12*math.Pi) + rand.Float64()*3
 	}
-	ui.Batch(func() {
-		d.search.Set(search)
-		d.direct.Set(direct)
-		d.temps.Set(temps)
-	})
+	d.search.Set(search)
+	d.direct.Set(direct)
+	d.temps.Set(temps)
 }
 
 var (

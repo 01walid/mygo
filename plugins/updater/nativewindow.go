@@ -79,15 +79,13 @@ func newWindow(s frontend.Session) *window {
 
 // set shows v, on the main thread.
 func (w *window) set(v frontend.View) {
-	ui.Batch(func() {
-		// A view the user has not answered shows its checkbox as the
-		// session has it.
-		if !sameView(w.cur.Peek(), v) && v.Prompt != w.answered {
-			w.checked.Set(v.Checked)
-		}
-		w.cur.Set(v)
-		w.progress.Set(v.Progress)
-	})
+	// A view the user has not answered shows its checkbox as the
+	// session has it.
+	if !sameView(w.cur.Peek(), v) && v.Prompt != w.answered {
+		w.checked.Set(v.Checked)
+	}
+	w.cur.Set(v)
+	w.progress.Set(v.Progress)
 }
 
 // sameView reports whether two views show the same but for their

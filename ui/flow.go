@@ -93,18 +93,83 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 
 // Dynamic makes elements with fn, and makes them anew whenever what fn
 // read as it made them changes: for a part of a view easier written with
-// plain if and for over signals than with Show and For.
+// plain if and for over signals than with Show and For. A run that reads
+// an Async not ready, or panics, makes nothing: what the last run made
+// stays until a run goes through.
 func Dynamic(fn func()) {
 	c := here()
 	id := c.group()
 	e := c.e
-	first := true
-	reactive.NewEffect(func() {
-		if !first {
-			reactive.Untrack(func() struct{} { e.clearGroup(id); return struct{}{} })
+	var shown *reactive.Owner
+	reactive.OnCleanup(func() {
+		if shown != nil {
+			shown.Dispose()
 		}
-		first = false
-		c.in(id, 0, fn)
+	})
+	reactive.NewEffect(func() {
+		// Made in an owner of its own, kept only once fn ran through: the
+		// first run in place, the next aside, in a group of their own,
+		// while what showed stays until then.
+		o := reactive.NewRoot()
+		g := id
+		if shown != nil {
+			g = e.alloc(kindGroup)
+			e.stats.Made-- // scaffolding, not an element
+			e.insert(id, g, 0)
+		}
+		done := false
+		defer func() {
+			if !done {
+				untracked(func() {
+					o.Dispose()
+					if g != id {
+						e.remove(g)
+					} else {
+						for k := e.n(id).first; k != 0; {
+							next := e.n(k).next
+							e.remove(k)
+							k = next
+						}
+					}
+				})
+			}
+		}()
+		if g == id {
+			o.Within(func() { c.in(id, 0, fn) })
+		} else {
+			r, b := e.replacing, e.building
+			e.replacing, e.building = id, g
+			func() {
+				defer func() { e.replacing, e.building = r, b }()
+				o.Within(func() { c.in(g, 0, fn) })
+			}()
+		}
+		done = true
+		untracked(func() {
+			if shown != nil {
+				shown.Dispose()
+			}
+			shown = o
+			if g == id {
+				return
+			}
+			// What showed goes, after its Exit if it has one, and what
+			// fn made takes its place.
+			for k := e.n(id).first; k != 0; {
+				next := e.n(k).next
+				if k != g && e.n(k).flags&flagExiting == 0 {
+					e.depart(k)
+				}
+				k = next
+			}
+			for k := e.n(g).first; k != 0; {
+				next := e.n(k).next
+				e.unlink(k)
+				e.insert(id, k, 0)
+				k = next
+			}
+			e.remove(g)
+		})
 	})
 }
 

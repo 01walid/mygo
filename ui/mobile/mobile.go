@@ -162,13 +162,11 @@ func (d *drag) pointer(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerRelease {
 			vel = d.velocity(now)
 		}
-		ui.Batch(func() {
-			d.dragging.Set(false)
-			if d.release != nil {
-				d.release(pos, vel)
-			}
-			d.at.Set(0)
-		})
+		d.dragging.Set(false)
+		if d.release != nil {
+			d.release(pos, vel)
+		}
+		d.at.Set(0)
 	}
 }
 

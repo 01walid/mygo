@@ -18,7 +18,7 @@ func devTester(view func(), data []byte) *Tester {
 	h := &testHost{native: true}
 	e := newEngine(h)
 	e.width, e.height = 300, 200
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites)}
 	h.clock = t.now
 	e.startDevState(data)
 	e.mount(view)

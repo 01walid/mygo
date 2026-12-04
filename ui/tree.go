@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -106,7 +107,7 @@ func (h treeRow[T, K]) arrow() Element   { return h.t.arrowBox(h.r, Box()) }
 func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], K], roots func() []T, key func(T) K, children func(T) []T) *treeModel[T, K] {
 	e := c.e
 	t := &treeModel[T, K]{c: c, l: l, key: key, children: children, indent: treeIndent,
-		expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b })}
+		expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b }).OwnedWrite()}
 	l.v.role = RoleTreeItem
 	l.v.placed = func(r *vrow[treeEntry[T], K]) {
 		x := e.x(r.node)
@@ -250,7 +251,7 @@ func (t *treeModel[T, K]) setOpen(item T, open, all bool) {
 		}
 	}
 	set := t.expanded.Peek()
-	Batch(func() {
+	reactive.Batch(func() {
 		set.Set(k, open)
 		if !all {
 			return

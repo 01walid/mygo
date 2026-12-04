@@ -1057,6 +1057,28 @@ func (e *engine) leaveChildren(id nodeID) bool {
 	return stays
 }
 
+// wouldExit reports whether id, or what a group of it holds, would go to
+// its Exit as it left now (startExit).
+func (e *engine) wouldExit(id nodeID) bool {
+	n := e.n(id)
+	if n.kind == kindGroup {
+		for c := n.first; c != 0; c = e.n(c).next {
+			if e.n(c).flags&flagExiting == 0 && e.wouldExit(c) {
+				return true
+			}
+		}
+		return false
+	}
+	st := e.style(id)
+	tr := transitionOf(st)
+	if st.Exit == nil || tr == nil || !n.laid || e.closed || e.instant || n.flags&flagHidden != 0 ||
+		tr.Animation.Duration < 0 || tr.ExitDuration < 0 {
+		return false
+	}
+	x := e.ext[id]
+	return x == nil || x.motion == nil || !x.motion.held
+}
+
 // startExit sends id to its Exit, if it has one and was shown, and
 // reports whether it goes there: it takes no room, input or focus from
 // then on (but the room it collapses from), and goes once its tracks come
@@ -1144,6 +1166,10 @@ func (e *engine) siblingsLeave(id nodeID) bool {
 			}
 			cn := e.n(c)
 			if cn.flags&flagExiting != 0 && cn.flags&flagRemoved == 0 {
+				return true
+			}
+			if g == e.replacing && c != e.building && cn.flags&flagExiting == 0 && e.wouldExit(c) {
+				// About to leave, as the Dynamic's run goes through.
 				return true
 			}
 			if cn.kind == kindGroup && any(c) {

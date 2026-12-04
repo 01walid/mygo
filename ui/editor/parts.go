@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -48,13 +49,13 @@ type parts struct {
 // mountParts makes the parts of the editor around its text.
 func (ed *editor) mountParts(c *ui.Context) {
 	p := &ed.parts
-	p.findOpen, p.replacing = ui.NewSignal(false), ui.NewSignal(false)
-	p.query, p.replacement = ui.NewSignal(""), ui.NewSignal("")
-	p.caseSens, p.wholeWord, p.regex, p.inSel = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	p.status, p.invalid, p.findSize = ui.NewSignal(""), ui.NewSignal(false), ui.NewSignal(2)
-	p.goOpen, p.goText, p.goStatus, p.goRange = ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
-	p.compOpen, p.hoverOpen, p.popupOpen = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	p.compGen, p.compSel, p.hoverGen, p.popupGen = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	p.findOpen, p.replacing = mirror(false), mirror(false)
+	p.query, p.replacement = mirror(""), mirror("")
+	p.caseSens, p.wholeWord, p.regex, p.inSel = mirror(false), mirror(false), mirror(false), mirror(false)
+	p.status, p.invalid, p.findSize = mirror(""), mirror(false), mirror(2)
+	p.goOpen, p.goText, p.goStatus, p.goRange = mirror(false), mirror(""), mirror(""), mirror("")
+	p.compOpen, p.hoverOpen, p.popupOpen = mirror(false), mirror(false), mirror(false)
+	p.compGen, p.compSel, p.hoverGen, p.popupGen = mirror(0), mirror(0), mirror(0), mirror(0)
 	p.hoverAsked = -1
 	ed.syncParts()
 
@@ -291,7 +292,7 @@ func (ed *editor) syncParts() {
 		return
 	}
 	f := &ed.find
-	ui.Batch(func() {
+	reactive.Batch(func() {
 		p.findOpen.Set(f.open)
 		p.replacing.Set(f.replacing && !ed.o.readOnly)
 		p.query.Set(f.query)
@@ -985,3 +986,8 @@ func hoverDelayOr(d time.Duration) time.Duration {
 }
 
 var _ = l10n.In
+
+// mirror returns a signal of a part that mirrors the editor's state:
+// syncParts writes it as the editor changes, which may be while a
+// binding or a layout runs, so the write is one the graph expects.
+func mirror[T comparable](v T) *ui.Signal[T] { return ui.NewSignal(v).OwnedWrite() }

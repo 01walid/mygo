@@ -67,7 +67,8 @@ func TestScrollAnchorCaret(t *testing.T) {
 
 	// Room opens above a paragraph between the top of the view and the
 	// caret's.
-	ui.Batch(func() { at.Set(first.Index + 2); room.Set(40) })
+	at.Set(first.Index + 2)
+	room.Set(40)
 	tt.Frame()
 	if got := caretRect(t, doc); got != caret {
 		t.Fatalf("room above paragraph %d moved the caret from %v to %v", at.Peek(), caret, got)
@@ -87,7 +88,8 @@ func TestScrollAnchorCaret(t *testing.T) {
 		t.Fatalf("the room gone moved the caret from %v to %v", caret, got)
 	}
 	// Room above the caret's own paragraph keeps its line too.
-	ui.Batch(func() { at.Set(cp); room.Set(30) })
+	at.Set(cp)
+	room.Set(30)
 	tt.Frame()
 	if got := caretRect(t, doc); got != caret {
 		t.Fatalf("room above the caret's paragraph moved the caret from %v to %v", caret, got)
@@ -129,7 +131,8 @@ func TestScrollAnchorUnfocused(t *testing.T) {
 	}
 	caret := caretRect(t, doc)
 	first := doc.VisibleParagraphs()[0]
-	ui.Batch(func() { at.Set(first.Index + 2); room.Set(40) })
+	at.Set(first.Index + 2)
+	room.Set(40)
 	tt.Frame()
 	if got := caretRect(t, doc); !near(got.Y, caret.Y+40) {
 		t.Fatalf("room above paragraph %d moved the caret from %v to %v, want 40 down", at.Peek(), caret.Y, got.Y)
@@ -198,7 +201,8 @@ func TestScrollAnchorScrolled(t *testing.T) {
 	if !near(scrolled.Y, caret.Y-30) {
 		t.Fatalf("scrolled 30 down, the caret went from %v to %v", caret.Y, scrolled.Y)
 	}
-	ui.Batch(func() { at.Set(doc.VisibleParagraphs()[1].Index); room.Set(20) })
+	at.Set(doc.VisibleParagraphs()[1].Index)
+	room.Set(20)
 	tt.Frame()
 	if got := caretRect(t, doc); got != scrolled {
 		t.Fatalf("room above moved the caret from %v to %v", scrolled, got)

@@ -31,7 +31,7 @@ type app struct {
 }
 
 func newApp() *app {
-	a := &app{air: ui.NewSignal(0), still: ui.NewSignal(false)}
+	a := &app{air: ui.NewSignal(0)}
 	for _, v := range []**ui.Signal[float64]{&a.count, &a.angle, &a.spread, &a.velocity, &a.decay, &a.gravity, &a.drift, &a.scalar} {
 		*v = ui.NewSignal(0.0)
 	}
@@ -43,16 +43,14 @@ func newApp() *app {
 // canvas-confetti's default pieces.
 func (a *app) resetOptions() {
 	d := Defaults()
-	ui.Batch(func() {
-		a.count.Set(150)
-		a.angle.Set(d.Angle)
-		a.spread.Set(360)
-		a.velocity.Set(30)
-		a.decay.Set(d.Decay)
-		a.gravity.Set(d.Gravity)
-		a.drift.Set(d.Drift)
-		a.scalar.Set(d.Scalar)
-	})
+	a.count.Set(150)
+	a.angle.Set(d.Angle)
+	a.spread.Set(360)
+	a.velocity.Set(30)
+	a.decay.Set(d.Decay)
+	a.gravity.Set(d.Gravity)
+	a.drift.Set(d.Drift)
+	a.scalar.Set(d.Scalar)
 }
 
 // maxPieces is how many pieces can be in the air: every piece costs each
@@ -255,7 +253,7 @@ var (
 
 func (a *app) view() {
 	a.c = ui.Current()
-	a.still.Set(a.c.Preferences().ReduceMotion)
+	a.still = ui.NewSignal(a.c.Preferences().ReduceMotion)
 	a.loop = ui.OnFrame(a.tick)
 	a.loop.Stop()
 	ui.Column().Style(page).Children(func() {

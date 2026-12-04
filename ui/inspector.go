@@ -192,7 +192,8 @@ type inspector struct {
 }
 
 // attachInspector gives a window whose developer tools are on its
-// inspector, and reports signals read outside bindings.
+// inspector, and reports signals read outside bindings and written in
+// owned scopes.
 func attachInspector(h *windowHost) {
 	if !h.conn.DevTools {
 		return
@@ -201,6 +202,9 @@ func attachInspector(h *windowHost) {
 	h.conn.ToggleDevTools = func() { h.e.handle(in.toggle) }
 	if reactive.UntrackedRead == nil {
 		reactive.UntrackedRead = inspectUntracked
+	}
+	if reactive.WriteInOwnedScope == nil {
+		reactive.WriteInOwnedScope = inspectOwnedWrite
 	}
 }
 
@@ -938,6 +942,31 @@ func inspectUntracked() {
 	u.seen[at]++
 }
 
+// inspOwnedWrites are the places that wrote signals in owned scopes, in
+// windows: each once, in order, with how many times.
+var inspOwnedWrites struct {
+	seen  map[string]int
+	order []string
+}
+
+// inspectOwnedWrite notes, and logs once, a signal written while a
+// component's body, a memo or an effect ran.
+func inspectOwnedWrite() {
+	at := untrackedAt()
+	if at == "" {
+		return
+	}
+	u := &inspOwnedWrites
+	if u.seen == nil {
+		u.seen = map[string]int{}
+	}
+	if u.seen[at] == 0 {
+		u.order = append(u.order, at)
+		log.Printf("mygo: %s writes a signal while a component's body, a memo or an effect runs, which should only read (write it in an event handler or a Watch's apply, or derive the value with NewMemo)", at)
+	}
+	u.seen[at]++
+}
+
 // listIssues returns what the Issues tab lists.
 func (in *inspector) listIssues() []string {
 	var out []string
@@ -949,6 +978,11 @@ func (in *inspector) listIssues() []string {
 	}
 	for _, at := range inspUntracked.order {
 		add(at)
+	}
+	for _, at := range inspOwnedWrites.order {
+		if s := "A signal is written at " + at + " while a component's body, a memo or an effect runs, which should only read."; !slices.Contains(out, s) {
+			out = append(out, s)
+		}
 	}
 	if in.untrackedFrom <= len(untrackedReads) {
 		for _, at := range untrackedReads[in.untrackedFrom:] {

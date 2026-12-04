@@ -119,10 +119,8 @@ func (a *app) add() *note {
 	a.next++
 	n := &note{ID: a.next, Updated: time.Now(), Text: richtext.TextOf(richtext.Paragraph{Style: richtext.ParagraphStyle{Heading: 1}})}
 	n.document()
-	ui.Batch(func() {
-		a.notes.Set(append([]*note{n}, a.notes.Peek()...))
-		a.selected.Set(strconv.Itoa(n.ID))
-	})
+	a.notes.Set(append([]*note{n}, a.notes.Peek()...))
+	a.selected.Set(strconv.Itoa(n.ID))
 	return n
 }
 
@@ -208,22 +206,17 @@ func (a *app) toolbar(doc *richtext.Document) {
 		names := map[int]string{0: "Body", 1: "Title", 2: "Heading", 3: "Subheading"}
 		levels := map[string]int{"Body": 0, "Title": 1, "Heading": 2, "Subheading": 3}
 		style := ui.NewSignal("")
-		ui.Effect(func() {
+		ui.Watch(func() string {
 			fm := f.Get()
-			s := names[fm.Paragraph.Heading]
 			if fm.ParagraphsMixed {
-				s = ""
+				return ""
 			}
-			style.Set(s)
-		})
-		ui.Effect(func() {
-			s := style.Get()
-			ui.Untrack(func() struct{} {
-				if level, ok := levels[s]; ok && f.Peek().Paragraph.Heading != level {
-					doc.SetHeading(level)
-				}
-				return struct{}{}
-			})
+			return names[fm.Paragraph.Heading]
+		}, func(s, _ string) { style.Set(s) })
+		ui.Watch(style.Get, func(s, _ string) {
+			if level, ok := levels[s]; ok && f.Peek().Paragraph.Heading != level {
+				doc.SetHeading(level)
+			}
 		})
 		ui.Select(style, []string{"Title", "Heading", "Subheading", "Body"}).Style(ui.Style{Width: 120, NoShrink: true}).Label("Paragraph style")
 		ui.Box().Style(divider)

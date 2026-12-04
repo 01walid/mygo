@@ -349,11 +349,9 @@ func (a *app) send(text string) {
 	reply := replies[a.replies%len(replies)]
 	a.replies++
 	answer := &message{id: a.next, text: reply, words: splitWords(reply), shown: ui.NewSignal(0)}
-	ui.Batch(func() {
-		a.messages.Update(func(ms []*message) []*message { return append(ms, mine, answer) })
-		a.input.Set("")
-		a.busy.Set(true)
-	})
+	a.messages.Update(func(ms []*message) []*message { return append(ms, mine, answer) })
+	a.input.Set("")
+	a.busy.Set(true)
 	a.asked, a.writing = a.now, 0
 	a.follow()
 	a.wake()

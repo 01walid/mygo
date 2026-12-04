@@ -24,6 +24,8 @@ type Tester struct {
 	h    *testHost
 	now  time.Time
 	from int
+	// writesFrom is the first of ownedWrites that are this Tester's.
+	writesFrom int
 	// held are the modifier keys held for the pointer's events
 	// (HoldModifiers).
 	held Modifiers
@@ -167,8 +169,15 @@ func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func
 	return nil
 }
 
-// untrackedReads are the reads reported (UntrackedRead) while Testers ran.
-var untrackedReads []string
+// untrackedReads are the reads reported (UntrackedRead) while Testers
+// ran, and ownedWrites the writes reported (WriteInOwnedScope).
+var untrackedReads, ownedWrites []string
+
+// watchGraph has the graph report to the Testers.
+func watchGraph() {
+	reactive.UntrackedRead = reportUntracked
+	reactive.WriteInOwnedScope = reportOwnedWrite
+}
 
 // NewTester makes view in a window of width×height DIPs, and lays out and
 // paints its first frame.
@@ -178,7 +187,7 @@ func NewTester(view func(), width, height float32) *Tester {
 
 // newTesterWith is NewTester with setup changing the window's host first.
 func newTesterWith(setup func(h *testHost), view func(), width, height float32) *Tester {
-	reactive.UntrackedRead = reportUntracked
+	watchGraph()
 	h := &testHost{native: true}
 	if setup != nil {
 		setup(h)
@@ -188,7 +197,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		e.enableTouch()
 	}
 	e.setSize(width, height, e.scale)
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads)}
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites)}
 	h.clock = t.now
 	e.mount(view)
 	t.Frame()
@@ -202,7 +211,15 @@ func reportUntracked() {
 	}
 }
 
-// untrackedAt returns where the app read a signal outside any binding:
+// reportOwnedWrite notes where a signal was written in an owned scope.
+func reportOwnedWrite() {
+	if at := untrackedAt(); at != "" {
+		ownedWrites = append(ownedWrites, at)
+	}
+}
+
+// untrackedAt returns where the app read a signal outside any binding, or
+// wrote one where writes are reported:
 // the first caller outside internal/reactive and package ui, or in the
 // tests of package ui.
 func untrackedAt() string {
@@ -224,6 +241,12 @@ func untrackedAt() string {
 // outside any binding, since the Tester was made: reads that happen once
 // and never update.
 func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
+
+// OwnedWrites returns where the view wrote signals while a component's
+// body, a memo, an effect or a binding ran, since the Tester was made:
+// writes that belong in an event handler or a Watch's apply
+// (Signal.OwnedWrite for the few that do not).
+func (t *Tester) OwnedWrites() []string { return ownedWrites[t.writesFrom:] }
 
 // Frame lays out and paints a frame, after running what was posted.
 func (t *Tester) Frame() {

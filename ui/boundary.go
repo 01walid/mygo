@@ -3,14 +3,15 @@ package ui
 import (
 	"fmt"
 	"runtime/debug"
+	"slices"
 
 	"github.com/egoist/mygo/internal/reactive"
 )
 
-// PanicError is the error an ErrorBoundary's fallback gets, and a
-// Resource's Err when its fetch panicked: what the code panicked with,
-// and the stack where it did. errors.Is and errors.As see through it to
-// the value when that is an error.
+// PanicError is the error an Errored's fallback gets for a panic, and an
+// Async's when its fetch panicked: what the code panicked with, and the
+// stack where it did. errors.Is and errors.As see through it to the value
+// when that is an error.
 type PanicError struct {
 	// Value is what the code panicked with.
 	Value any
@@ -36,103 +37,236 @@ func panicError(r any) error {
 	return &PanicError{Value: r, Stack: debug.Stack()}
 }
 
-// ErrorBoundary makes the elements of fn, and shows those of fallback in
-// their place when making them panics, or a memo, effect or binding that
-// they made panics later, however deep inside: in a Show's branch, a
-// For's row, a component's child. What fn made goes (its elements, and
-// its memos and effects, which stop), and fallback makes elements in its
-// place with the error, a *PanicError, and reset. reset (for a button
-// saying "Try again") takes fallback's elements away and makes fn's
-// anew; a panic then shows fallback again. What is outside the boundary
-// goes on as it was.
-//
-// A panic of fallback itself goes to the boundary around this one. A
-// panic that no boundary takes goes on, as without one, and stops the
-// app.
-//
-// A boundary takes the panics of the reactive graph, which runs the
-// view's code at times the app does not choose. It does not take those
-// of event handlers (OnClick, OnKey…), of Draw and Measure functions, or
-// of what Context.After and Context.Post run, which the app calls when
-// it chose to and can recover itself, as with React's and Solid's
-// boundaries: such a panic goes on.
-func ErrorBoundary(fallback func(err error, reset func()), fn func()) {
-	c := here()
-	id := c.group()
-	e := c.e
-	parent := reactive.CurrentOwner()
-	b := reactive.NewOwner()
-	var content, shown *reactive.Owner
-	// failed says fallback shows; building that fn's elements are being
-	// made, when an error waits in pending until they are done.
-	var failed, building bool
-	var pending error
-	var reset func()
-	showFallback := func(err error) {
-		failed = true
-		content.Dispose()
-		e.clearGroup(id)
-		// The fallback's errors go to the boundaries around this one.
-		if parent != nil {
-			parent.Run(func() { shown = reactive.NewOwner() })
-		} else {
-			shown = reactive.NewRoot()
-		}
-		shown.Run(func() {
-			defer func() {
-				if r := recover(); r != nil {
-					shown.Throw(panicError(r))
-				}
-			}()
-			c.in(id, 0, func() { fallback(err, reset) })
-		})
+// boundaryError is the error an Errored shows for what its boundary took:
+// an Async's error as it is, a panic as a *PanicError.
+func boundaryError(r any) error {
+	if a, ok := r.(*reactive.AsyncError); ok {
+		return a.Err
 	}
-	b.OnError(func(r any) {
-		err := panicError(r)
-		switch {
-		case building:
-			if pending == nil {
-				pending = err
-			}
-		case !failed:
-			showFallback(err)
+	return panicError(r)
+}
+
+// sameError reports whether a and b are the same error, comparing
+// identities, never panicking on values == does not compare.
+func sameError(a, b error) (same bool) {
+	defer func() {
+		if recover() != nil {
+			same = false
 		}
+	}()
+	return a == b
+}
+
+// contentGroups makes, in a new group, a group for a boundary's content
+// and one after it for its fallback.
+func (c *Context) contentGroups() (content, fallback nodeID) {
+	c.in(c.group(), 0, func() {
+		content, fallback = c.group(), c.group()
+	})
+	return content, fallback
+}
+
+// setHidden hides group id, or shows it again: hidden, what it holds
+// takes no room, shows nothing and takes no input, and stays as it is.
+func (e *engine) setHidden(id nodeID, on bool) {
+	n := e.n(id)
+	if (n.flags&flagHidden != 0) == on {
+		return
+	}
+	if on {
+		n.flags |= flagHidden
+		if e.focused != 0 && e.within(e.focused, id) {
+			e.setFocus(0, false)
+		}
+	} else {
+		n.flags &^= flagHidden
+	}
+	e.moved++
+	e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.mark(id, dirtyLayout|dirtyPaint)
+}
+
+// failure is what an Errored waits on: a binding, memo or effect of its
+// content that failed, with its error.
+type failure struct {
+	n   reactive.Node
+	err error
+}
+
+// Errored makes the elements of content, and shows those of fallback in
+// their place while something in content fails: making its elements
+// panicked, a binding, memo, effect or watch made in it panicked, however
+// deep inside (in a Show's branch, a For's row, a component's child), or
+// one of them read an Async whose fetch failed. fallback gets the error,
+// a *PanicError for a panic and the fetch's error for an Async, and
+// reset.
+//
+// Content stays behind the fallback, hidden and alive, and shows again
+// by itself when what failed runs again without failing: the Async's key
+// changes and its fetch succeeds, or the signal a binding panicked on
+// changes. reset (for a button saying "Try again") retries by hand: what
+// failed runs again, and an Async it read fetches again; when making
+// content's elements panicked, which nothing runs again by itself, reset
+// makes them anew. What is outside the boundary goes on as it was.
+//
+// A panic of fallback itself goes to the Errored around this one. A
+// failure that no Errored takes goes on as a panic, and stops the app.
+//
+// Errored takes the failures of the reactive graph, which runs the view's
+// code at times the app does not choose. It does not take panics of
+// event handlers (OnClick, OnKey…), of Draw and Measure functions, or of
+// what Context.After and Context.Post run, which the app calls when it
+// chose to and can recover itself: such a panic goes on.
+func Errored(fallback func(err error, reset func()), content func()) {
+	c := here()
+	e := c.e
+	cg, fg := c.contentGroups()
+	var (
+		owner *reactive.Owner
+		// failures are what failed in content, in order; thrown is a
+		// failure nothing runs again (a panic making content's
+		// elements, an error thrown at the boundary), which only reset
+		// ends.
+		failures []failure
+		thrown   error
+		shown    error
+		reset    func()
+	)
+	// ver changes as the error to show does, which the watch below
+	// follows. The boundary writes it as the computations it is told of
+	// run.
+	ver := reactive.NewSignal(0).OwnedWrite()
+	update := func() {
+		err := thrown
+		if err == nil && len(failures) > 0 {
+			err = failures[0].err
+		}
+		if !sameError(err, shown) {
+			shown = err
+			ver.Set(ver.Peek() + 1)
+		}
+	}
+	b := reactive.NewOwner()
+	b.SetBoundary(reactive.Boundary{
+		Fail: func(n reactive.Node, r any) {
+			err := boundaryError(r)
+			if n == (reactive.Node{}) {
+				if thrown == nil {
+					thrown = err
+				}
+			} else if i := slices.IndexFunc(failures, func(f failure) bool { return f.n == n }); i >= 0 {
+				failures[i].err = err
+			} else {
+				failures = append(failures, failure{n, err})
+			}
+			update()
+		},
+		Recover: func(n reactive.Node) {
+			failures = slices.DeleteFunc(failures, func(f failure) bool { return f.n == n })
+			update()
+		},
 	})
 	mount := func() {
-		building, pending = true, nil
 		b.Run(func() {
-			content = reactive.NewOwner()
-			content.Run(func() {
+			owner = reactive.NewOwner()
+			owner.Run(func() {
 				defer func() {
-					if r := recover(); r != nil && pending == nil {
-						pending = panicError(r)
+					if r := recover(); r != nil && thrown == nil {
+						thrown = panicError(r)
 					}
 				}()
-				c.in(id, 0, fn)
+				c.in(cg, 0, content)
 			})
 		})
-		building = false
-		if err := pending; err != nil {
-			pending = nil
-			showFallback(err)
+		if thrown != nil {
+			// Made in vain: nothing runs a body again by itself.
+			owner.Dispose()
+			e.clearGroup(cg)
 		}
+		update()
 	}
+	resetting := false
 	reset = func() {
-		if !failed || building {
+		if resetting || shown == nil {
 			return
 		}
-		failed = false
-		shown.Dispose()
-		shown = nil
-		e.clearGroup(id)
+		resetting = true
+		defer func() { resetting = false }()
+		if thrown == nil {
+			for _, f := range slices.Clone(failures) {
+				f.n.Retry()
+			}
+			return
+		}
+		thrown = nil
+		owner.Dispose() // its failures go with it
+		failures = nil
+		e.clearGroup(cg)
 		mount()
 	}
-	b.Run(func() {
-		reactive.OnCleanup(func() {
-			if shown != nil {
-				shown.Dispose()
-			}
-		})
-	})
 	mount()
+	// Outside the boundary, as the fallback is: its failures go to the
+	// boundary around.
+	reactive.NewWatch(ver.Get, func(int, int) {
+		e.clearGroup(fg)
+		if shown == nil {
+			e.setHidden(cg, false)
+			return
+		}
+		e.setHidden(cg, true)
+		err := shown
+		c.in(fg, 0, func() { fallback(err, reset) })
+	}, func(a, b int) bool { return a == b })
+}
+
+// Loading makes the elements of content, and shows those of fallback in
+// their place until content is ready: until every binding, watch, effect
+// and Show, For or Dynamic condition made in it that read an Async before
+// its first value has its value. Content is made once and stays alive
+// behind the fallback, hidden; it shows as the last value it waits for
+// lands.
+//
+// Once content showed, Loading never shows the fallback again: a fetch
+// for a new key keeps the value before until the next lands, which
+// IsPending tells, and a part made later that reads an Async not ready
+// keeps what it showed until it is. A Loading inside content shows a
+// fallback of its own for what is inside it. What reads an Async not
+// ready with no Loading around waits as well, showing nothing of it.
+func Loading(fallback func(), content func()) {
+	c := here()
+	e := c.e
+	cg, fg := c.contentGroups()
+	waiting := map[reactive.Node]bool{}
+	revealed := false
+	count := reactive.NewSignal(0).OwnedWrite()
+	b := reactive.NewOwner()
+	b.SetBoundary(reactive.Boundary{
+		Wait: func(n reactive.Node) {
+			if !revealed {
+				waiting[n] = true
+				count.Set(len(waiting))
+			}
+		},
+		Ready: func(n reactive.Node) {
+			if !revealed {
+				delete(waiting, n)
+				count.Set(len(waiting))
+			}
+		},
+	})
+	b.Run(func() { c.in(cg, 0, content) })
+	if len(waiting) == 0 {
+		revealed = true
+		return
+	}
+	reactive.NewWatch(func() bool { return !revealed && count.Get() > 0 }, func(wait, _ bool) {
+		if wait {
+			e.setHidden(cg, true)
+			c.in(fg, 0, fallback)
+			return
+		}
+		e.clearGroup(fg)
+		e.setHidden(cg, false)
+		revealed, waiting = true, nil
+	}, func(a, b bool) bool { return a == b })
 }
