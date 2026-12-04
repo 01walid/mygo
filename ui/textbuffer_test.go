@@ -278,3 +278,25 @@ func TestBufferInputExternalEditKeepsSnapshots(t *testing.T) {
 		t.Fatal("the view did not follow a restore")
 	}
 }
+
+// An input made again of a string in place of one of a buffer edits the
+// string alone.
+func TestBufferInputBindingSwapAndStringCompatibility(t *testing.T) {
+	b := NewTextBuffer("buffer")
+	s := NewSignal("string")
+	indexed := NewSignal(true)
+	tt := NewTester(func() {
+		Show(indexed, func() {
+			TextInputBuffer(b).AutoFocus()
+		}, func() {
+			TextInput(s).AutoFocus()
+		})
+	}, 300, 100)
+	indexed.Set(false)
+	tt.Frame()
+	tt.Key(0, KeyEnd)
+	tt.Type("!")
+	if s.Peek() != "string!" || b.String() != "buffer" {
+		t.Fatalf("typed into the string %q and the buffer %q", s.Peek(), b.String())
+	}
+}

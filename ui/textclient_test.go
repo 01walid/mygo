@@ -672,3 +672,27 @@ func TestTextLayoutVisualCaret(t *testing.T) {
 		t.Fatalf("the hit test lost the visual edge: %v, want %v", got, up)
 	}
 }
+
+// A disabled element taking text itself hears no key, and leaves input
+// methods off.
+func TestDisabledFocusedHandlerDoesNotTakeKeys(t *testing.T) {
+	disabled := NewSignal(false)
+	keys := 0
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100}).TextClient(keysClient{}).Disabled(disabled).
+			OnKey(func(KeyEvent) bool { keys++; return true }).AutoFocus()
+	}, 300, 100)
+	tt.Key(0, KeyA)
+	if keys != 1 {
+		t.Fatalf("the enabled element heard %d keys, want 1", keys)
+	}
+	disabled.Set(true)
+	tt.Frame()
+	tt.Key(0, KeyA)
+	if keys != 1 {
+		t.Errorf("the disabled element heard a key: %d in all", keys)
+	}
+	if tt.e.focusTakesText() || tt.TextInputState().Active {
+		t.Error("the disabled element leaves input methods on")
+	}
+}
