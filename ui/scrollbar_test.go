@@ -431,3 +431,42 @@ func TestScrollbarsShowWhileInnerThumbDrags(t *testing.T) {
 	}
 	tt.Release(p)
 }
+
+// A scroll container keeps its bars while what the pointer is over goes
+// from inside it, as the rows a fast scroll makes anew do.
+func TestScrollbarsStayAsRowsGo(t *testing.T) {
+	tt := NewTester(func() {
+		ScrollView().Children(func() {
+			List(ints(10000), self, func(i int, _ ListRow) {
+				// What the pointer is over, made for each item.
+				Row().ContextMenu(func(m *Menu) { m.Item("Open") }).Children(func() { Textf("Row %d", i) })
+			}).RowHeight(20).Style(Style{Height: 200, Width: 300})
+			Box().Style(Style{Height: 800})
+		})
+	}, 400, 300)
+	bar := func() int {
+		img := tt.Image()
+		n := 0
+		for y := 0; y < 300; y++ {
+			for x := 388; x < 400; x++ {
+				if img.Pix[img.PixOffset(x, y)] < 200 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	p := Point{100, 50}
+	tt.MoveTo(p)
+	tt.Frame()
+	shown := bar()
+	if shown == 0 {
+		t.Fatal("the page shows no bar with the pointer over it")
+	}
+	// Far past the rows made: the row under the pointer goes, and the
+	// frame paints before the pointer is hit anew.
+	tt.Scroll(p, 0, 4000)
+	if got := bar(); got != shown {
+		t.Errorf("the page's bar painted %d pixels as the rows went, not %d", got, shown)
+	}
+}

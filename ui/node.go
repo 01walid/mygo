@@ -406,6 +406,12 @@ func (e *engine) detach(id nodeID) nodeID {
 		p.last = n.prev
 	}
 	n.parent, n.prev, n.next = 0, 0, 0
+	if u := e.under; u != 0 && e.inside(u, id) {
+		// What the pointer is over goes: until it is hit anew, what held
+		// it, so that the scroll containers around keep their bars, as
+		// the rows a fast scroll makes anew go from under the pointer.
+		e.under = parent
+	}
 	return parent
 }
 
