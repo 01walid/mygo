@@ -402,6 +402,9 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 			m.todo(call, ".Draggable takes a *ui.Signal[ui.Point] in 1.0, not a pointer: keep "+exprString(u.X)+" in a signal and pass it")
 		}
 	}
+	if typedMethods[name][m.rootName(sel.X)] {
+		return m.typedFirst(call, sel)
+	}
 	if m.isMethod(name, sel.X) {
 		return call
 	}
@@ -415,6 +418,12 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	fields := m.zeros(call, conv(m, call.Args))
 	if fields == nil {
 		return call
+	}
+	for _, a := range call.Args {
+		if m.changing(a, 0) {
+			m.todo(call, "."+name+"("+exprString(a)+") became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals")
+			break
+		}
 	}
 	if len(fields) == 0 {
 		return sel.X
@@ -645,4 +654,149 @@ func (m *migration) isMethod(name string, x ast.Expr) bool {
 		return makers[m.rootName(x)]
 	}
 	return uiMethods[name]
+}
+
+// typedFirst moves call, a method of the element the chain's function
+// makes (as a text input's Placeholder), down the chain, before the
+// methods of ui.Element there (as the Style the migration made), which
+// return a plain ui.Element.
+func (m *migration) typedFirst(call *ast.CallExpr, sel *ast.SelectorExpr) ast.Expr {
+	root := m.rootName(sel.X)
+	// The calls of the chain, from the outermost.
+	var chain []*ast.CallExpr
+	for x := sel.X; ; {
+		c, ok := x.(*ast.CallExpr)
+		if !ok {
+			return call
+		}
+		chain = append(chain, c)
+		s, ok := c.Fun.(*ast.SelectorExpr)
+		if !ok || m.rootName(s.X) == "" {
+			break // the function making the element
+		}
+		x = s.X
+	}
+	// The innermost call after which only the element's own methods come.
+	at := len(chain) - 1
+	for at > 0 {
+		s := chain[at-1].Fun.(*ast.SelectorExpr)
+		if !typedMethods[s.Sel.Name][root] {
+			break
+		}
+		at--
+	}
+	if at == 0 {
+		return call // in its place already
+	}
+	// chain[at-1] is the call after the typed ones: call goes before it.
+	above := chain[at-1].Fun.(*ast.SelectorExpr)
+	sel.X = above.X
+	above.X = call
+	return chain[0]
+}
+
+// changing reports whether a style method's argument can change as the
+// app runs: it reads a variable, a field or a call of a method, where a
+// literal, a constant, a package's value or function of those, or the
+// theme's colors do not. A variable of the function counts by its value.
+func (m *migration) changing(e ast.Expr, depth int) bool {
+	if depth > 4 {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		return false
+	case *ast.ParenExpr:
+		return m.changing(x.X, depth+1)
+	case *ast.UnaryExpr:
+		return m.changing(x.X, depth+1)
+	case *ast.BinaryExpr:
+		return m.changing(x.X, depth+1) || m.changing(x.Y, depth+1)
+	case *ast.CompositeLit:
+		for _, elt := range x.Elts {
+			if kv, ok := elt.(*ast.KeyValueExpr); ok {
+				elt = kv.Value
+			}
+			if m.changing(elt, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *ast.Ident:
+		if x.Obj == nil {
+			return false // true, nil, iota, or of another file
+		}
+		switch d := x.Obj.Decl.(type) {
+		case *ast.Field:
+			return false // a parameter: as the component is made
+		case *ast.ValueSpec:
+			// A package's variable or constant, or a local one.
+			if x.Obj.Kind == ast.Con || m.topLevel(d) {
+				return false
+			}
+			for i, n := range d.Names {
+				if n.Obj == x.Obj && i < len(d.Values) {
+					return m.changing(d.Values[i], depth+1)
+				}
+			}
+			return true
+		case *ast.AssignStmt:
+			if m.themes[x.Obj] {
+				return false
+			}
+			if len(d.Lhs) == len(d.Rhs) {
+				for i, l := range d.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Obj == x.Obj {
+						return m.changing(d.Rhs[i], depth+1)
+					}
+				}
+			}
+			return true
+		}
+		return true
+	case *ast.SelectorExpr:
+		// A package's name, or a field of the theme.
+		if id, ok := x.X.(*ast.Ident); ok && (id.Obj == nil || m.themes[id.Obj]) {
+			return false
+		}
+		if s, ok := x.X.(*ast.SelectorExpr); ok && s.Sel.Name == "Palette" {
+			return m.changing(s, depth+1)
+		}
+		return true
+	case *ast.CallExpr:
+		// A package's function, or a conversion, of what does not change.
+		switch f := x.Fun.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := f.X.(*ast.Ident); !ok || id.Obj != nil {
+				return true
+			}
+		case *ast.Ident:
+			if f.Obj != nil {
+				return true
+			}
+		default:
+			return true
+		}
+		for _, a := range x.Args {
+			if m.changing(a, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// topLevel reports whether a declaration is the file's, not a function's.
+func (m *migration) topLevel(spec *ast.ValueSpec) bool {
+	for _, d := range m.f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok {
+			for _, s := range gd.Specs {
+				if s == spec {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
