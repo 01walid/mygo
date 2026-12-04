@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/binary"
 	"hash/maphash"
+	"log"
 	"math"
 	"slices"
 	"sync"
@@ -503,6 +504,8 @@ type pathState struct {
 	crowded, painted uint64
 	large            []uint64
 	switching        bool
+	// told tells that a path not drawn was logged (lost).
+	told bool
 	// clips are the masks of clips and of masks' layers made lately
 	// (Painter.ClipPath, Element.Mask), by their shapes; maskScene is
 	// where masks' layers are drawn.
@@ -523,6 +526,14 @@ func (ps *pathState) lastRoom(e *engine) {
 		// cannot use: they go when the paths turn to tiles, but keep
 		// their packing once paths already draw as tiles.
 		e.text.Unkeep(ps.large)
+	}
+}
+
+// lost logs, once, that a path was not drawn, and why.
+func (ps *pathState) lost(why string) {
+	if !ps.told {
+		ps.told = true
+		log.Print("mygo: a path was not drawn: " + why)
 	}
 }
 
@@ -611,6 +622,7 @@ func (p *Painter) drawPath(f *flatPath, width float32, c style.Color) {
 	}
 	x0, y0, _, _, ok := bounds(hw)
 	if !ok {
+		ps.lost("it is wider or taller than float32 can place its points in (pathSpanMax)")
 		return
 	}
 	// The key covers the shape relative to the pixel grid, in quarters of
@@ -629,6 +641,7 @@ func (p *Painter) drawPath(f *flatPath, width float32, c style.Color) {
 	// show that the mask draws.
 	x0, y0, w, h, ok := bounds(f.reach(hw))
 	if !ok {
+		ps.lost("it is wider or taller than float32 can place its points in (pathSpanMax)")
 		return
 	}
 	key := uint64(1)
@@ -712,6 +725,8 @@ func (p *Painter) drawPath(f *flatPath, width float32, c style.Color) {
 			if p.pathMask(sum, f, hw, x0, y0, w, h, false, tint) {
 				ps.large = append(ps.large, sum)
 			}
+		} else {
+			ps.lost("more than pathTilesMax tiles of its mask show")
 		}
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {

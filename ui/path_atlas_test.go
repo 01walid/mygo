@@ -1,7 +1,11 @@
 package ui
 
 import (
+	"bytes"
+	"log"
 	"math"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -555,5 +559,25 @@ func TestWiresDrawInTheFrameTheAtlasFills(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestPathsNotDrawnAreLogged strokes a line too long to place its points
+// in float32 (pathSpanMax), frame after frame: that it is not drawn is
+// logged, once.
+func TestPathsNotDrawnAreLogged(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	tt, el := drawing(200, 100, func(p *Painter, r Rect) {
+		var line Path
+		line.MoveTo(0, 10).LineTo(1e7, 10)
+		p.StrokePath(&line, 2, style.RGB(20, 60, 230))
+		p.StrokePath(&line, 3, style.RGB(20, 60, 230))
+	})
+	el.Repaint()
+	tt.Frame()
+	if n := strings.Count(out.String(), "a path was not drawn"); n != 1 {
+		t.Errorf("a path not drawn was told %d times: %q", n, out.String())
 	}
 }
