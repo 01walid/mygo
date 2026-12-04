@@ -197,7 +197,8 @@ func (ed *textEdit) load(doc rope.Text) {
 	ed.doc = doc
 	clear(ed.paras)
 	n := ed.count()
-	if cap(ed.paras) < n {
+	// A much smaller text lets go of the large one's paragraphs.
+	if cap(ed.paras) < n || cap(ed.paras) > 2*n+64 {
 		ed.paras = make([]editPara, n)
 	} else {
 		ed.paras = ed.paras[:n]
@@ -346,6 +347,10 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	if cap(ed.paras) > 2*len(ed.paras)+64 {
+		// A text that became much smaller lets go of the large one's.
+		ed.paras = slices.Clone(ed.paras)
+	}
 	if !same {
 		ed.reindex()
 	}
