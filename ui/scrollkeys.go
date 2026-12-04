@@ -52,7 +52,7 @@ func (e *engine) scrollKey(k KeyEvent) bool {
 			// after the key.
 			return false
 		}
-	} else if _, ok := e.editor().(*textEdit); ok {
+	} else if ed, ok := e.editor().(textKeys); ok && ed.ownsKeys() {
 		// A text input moves its caret with the others. An app's
 		// editor (TextClient, TextInputClient) takes those it wants with
 		// OnKey, and the rest scroll as elsewhere.
@@ -77,14 +77,27 @@ func (e *engine) focusTakesText() bool {
 	if ed == nil || e.n(e.focused).flags&flagDisabled != 0 {
 		return false
 	}
-	switch w := ed.(type) {
-	case *textEdit:
-		return !w.readOnly
-	case *clientEditor:
-		return w.client() != nil
+	if w, ok := ed.(textKeys); ok {
+		return w.takesText()
 	}
 	return true
 }
+
+// textKeys is an editor that tells the keys it takes. Methods rather
+// than its type, so that an app without text inputs links none.
+type textKeys interface {
+	// ownsKeys reports whether it takes all the keys that scroll,
+	// moving its caret with them, as a text input does.
+	ownsKeys() bool
+	// takesText reports whether it takes text typed: not read only.
+	takesText() bool
+}
+
+func (ed *textEdit) ownsKeys() bool  { return true }
+func (ed *textEdit) takesText() bool { return !ed.readOnly }
+
+func (c *clientEditor) ownsKeys() bool  { return false }
+func (c *clientEditor) takesText() bool { return c.client() != nil }
 
 // scrollerAround reports whether id or an element around it scrolls.
 func (e *engine) scrollerAround(id nodeID) bool {

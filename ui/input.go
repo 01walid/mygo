@@ -883,8 +883,8 @@ func (e *engine) key(k KeyEvent) bool {
 		}
 	}
 	// A text input pages with the keys it left to shortcuts, none taking
-	// them.
-	if ed, ok := e.editor().(*textEdit); ok && ed.unclaimedKey(k) {
+	// them. An interface, so that an app without text inputs links none.
+	if ed, ok := e.editor().(interface{ unclaimedKey(KeyEvent) bool }); ok && ed.unclaimedKey(k) {
 		return true
 	}
 	switch {
