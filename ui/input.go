@@ -344,6 +344,13 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.mark(e.root, dirtyAccess)
 	case platform.AccessAction:
 		e.accessAction(ev)
+	case platform.SurfaceCommand, platform.SurfaceCommandEnabled:
+		if fn := e.events[ev.Kind]; fn != nil {
+			return fn(ev)
+		}
+		// With no editor in the window, a command goes to the shortcuts
+		// of its key.
+		return e.commandKey(ev.Text, ev.Kind == platform.SurfaceCommand, false)
 	default:
 		// What a feature the view uses handles (platform.go): files and
 		// data dragged over, web views' keys, fingers.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"runtime"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
@@ -223,11 +225,13 @@ func (e *engine) commanderOf(id nodeID) commander {
 }
 
 // command has the focused editor take a menu's command: a TextClient, a
-// TextInputClient, a text input's, or a text's that can be selected.
+// TextInputClient, a text input's, or a text's that can be selected. One
+// it does not take goes to the shortcuts of its key (commandKey), but
+// from a text input the user can type in, which keeps them.
 func (e *engine) command(name string, run bool) bool {
 	cm := e.commanderOf(e.focused)
 	if cm == nil {
-		return false
+		return e.commandKey(name, run, false)
 	}
 	took := false
 	if run {
@@ -235,7 +239,46 @@ func (e *engine) command(name string, run bool) bool {
 	} else {
 		took = cm.Command(name, false)
 	}
+	if !took {
+		if ed, ok := cm.(*textEdit); !ok || ed.readOnly {
+			return e.commandKey(name, run, true)
+		}
+	}
 	return took
+}
+
+// commandKeys are the keys of the Edit menu's commands.
+var commandKeys = map[string]KeyEvent{
+	"copy": {Mods: Cmd, Key: KeyC}, "cut": {Mods: Cmd, Key: KeyX}, "paste": {Mods: Cmd, Key: KeyV},
+	"selectAll": {Mods: Cmd, Key: KeyA}, "undo": {Mods: Cmd, Key: KeyZ}, "redo": {Mods: Cmd | Shift, Key: KeyZ},
+}
+
+// commandKey has an Edit menu's command that the focus does not take go
+// to the shortcuts of its key, as before 1.0, and reports whether one
+// takes it; with run unset, whether one would, for the menu to enable
+// its item. On macOS the Edit menu takes Cmd+C, Cmd+V and the others
+// before the window sees the key, so that a window's Cmd+C copying the
+// rows of a list, or its Cmd+Z, would otherwise run only from a text
+// input; elsewhere the key comes first, and the menu only after. Of an
+// editor that declined the command (shortcuts), only the shortcuts hear
+// the key: the editor's own keys already said no.
+func (e *engine) commandKey(name string, run, shortcuts bool) bool {
+	k, ok := commandKeys[name]
+	if runtime.GOOS != "darwin" || !ok {
+		return false
+	}
+	if run && !shortcuts {
+		return e.key(k)
+	}
+	for i := len(e.shortcuts) - 1; i >= 0; i-- {
+		if s := e.shortcuts[i]; s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
+			if run {
+				e.handle(s.fn)
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // Focused reports whether the element has the keyboard focus. It tracks
