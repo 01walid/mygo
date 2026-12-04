@@ -514,6 +514,8 @@ func newEngine(h host) *engine {
 		cur:    &scene.Scene{},
 		prev:   &scene.Scene{},
 		scale:  1,
+		// Text of the usual size until the desktop tells otherwise.
+		prefs: Preferences{TextScale: 1},
 	}
 	e.lit = e.theme
 	// Id 0 is no node.

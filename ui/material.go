@@ -104,8 +104,12 @@ func (e *engine) setPreferences(pr Preferences) {
 }
 
 // SetPreferences sets the desktop's settings the window follows, as a
-// change of the system's does: the next frame paints with them.
-func (t *Tester) SetPreferences(pr Preferences) { t.e.setPreferences(pr) }
+// change of the system's does: the default themes follow them, and the
+// next frame paints with them.
+func (t *Tester) SetPreferences(pr Preferences) {
+	t.e.setPreferences(pr)
+	t.SetDark(t.e.theme.Dark)
+}
 
 // Material is what Element.Material fills an element with in place of a
 // background: a look a package paints, as the glass plugin's Liquid Glass
