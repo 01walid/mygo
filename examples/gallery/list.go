@@ -82,7 +82,7 @@ func (g *gallery) list() {
 		ui.Text(func() string {
 			return fmt.Sprintf("%d rows; only those in view are made. Pick one with a click or the arrows, open it with a double click or Enter; right-click one for its menu.", len(rows.Get()))
 		}).Style(muted.With(grow))
-		ui.Button("Show picked").Disabled(func() bool { return !slices.Contains(rows.Get(), picked.Get()) }).OnClick(func() {
+		ui.Button("Show picked").Disabled(func() bool { return !slices.Contains(rows.Get(), picked.Get()) }).Style(ui.Style{NoShrink: true}).OnClick(func() {
 			// The row may not be made: the list scrolls to it all the same.
 			list.ScrollTo(slices.Index(rows.Peek(), picked.Peek()), s.Center)
 		})
