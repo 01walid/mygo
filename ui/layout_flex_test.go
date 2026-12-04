@@ -76,3 +76,17 @@ func TestLeafHeightIsItsPadding(t *testing.T) {
 		}
 	}
 }
+
+// A row of no set height takes the height its children lay out at: a
+// child's percentage height, of a height not known, is as high as its
+// content.
+func TestPercentHeightInRowOfContentHeight(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Align: sty.Start}).Children(func() {
+			Row().Label("row").Style(Style{Width: 100}).Children(func() {
+				Box().Style(Style{Height: sty.Percent(50)})
+			})
+		})
+	}, 100, 100)
+	wantSize(t, tt, "row", 100, 0)
+}

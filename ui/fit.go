@@ -63,12 +63,12 @@ func (f *fitter) measure() {
 	}
 	root := e.style(e.root)
 	l, t, r, b := root.edges()
-	cw, _ := e.content(e.root, root, inf, inf)
+	cw, _ := e.content(e.root, root, inf, inf, false)
 	w := max(cw+l+r, float32(lo))
 	if hi > 0 {
 		w = min(w, float32(hi))
 	}
-	_, ch := e.content(e.root, root, max(w-l-r, 0), inf)
+	_, ch := e.content(e.root, root, max(w-l-r, 0), inf, false)
 	h := ch + t + b
 	resized := f.laid != [2]float32{e.width, e.height}
 	f.laid = [2]float32{e.width, e.height}

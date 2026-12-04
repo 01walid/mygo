@@ -283,7 +283,7 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		} else if m := e.measurer(id); m != nil {
 			cw, ch = m.measureContent(iw, ih)
 		} else {
-			cw, ch = e.content(id, s, iw, ih)
+			cw, ch = e.content(id, s, iw, ih, hasH)
 		}
 	}
 	if !hasW {
@@ -344,8 +344,9 @@ func (e *engine) measurer(id nodeID) contentMeasurer {
 }
 
 // content returns the size of the children of id laid out in its content
-// box of iw×ih.
-func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32) {
+// box of iw×ih: a height that is not definite (its Height not set) is
+// only room, which the children's percentage heights are not of.
+func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (float32, float32) {
 	if e.n(id).flags&flagVirtual != 0 {
 		// What a virtual container holds is as high as its rows, known or
 		// estimated: it does not measure them.
@@ -385,7 +386,13 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		if cs.outOfFlow() {
 			continue
 		}
-		cw, ch := e.measure(c, iw, ih)
+		kh := ih
+		if !definite && cs.percentHeight() {
+			// Its height is a percentage of one not known yet: it is
+			// as high as its content, as in CSS.
+			kh = inf
+		}
+		cw, ch := e.measure(c, iw, kh)
 		if w, h, ok := stretchedRatio(s, cs, iw, ih); ok {
 			cw, ch = w, h
 		}
@@ -452,7 +459,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			if !cs.NoShrink {
 				k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
 				if k.main != k.basis {
-					_, k.cross = e.measure(k.id, k.main, ih)
+					kh := ih
+					if !definite && cs.percentHeight() {
+						kh = inf
+					}
+					_, k.cross = e.measure(k.id, k.main, kh)
 				}
 			}
 			if i > 0 {
@@ -466,6 +477,15 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		return main, cross
 	}
 	return cross, main
+}
+
+// percentHeight reports whether the style's height, or its minimum or
+// maximum, is a percentage of its container's.
+func (s *Style) percentHeight() bool {
+	_, h := s.Height.Percent()
+	_, mn := s.MinHeight.Percent()
+	_, mx := s.MaxHeight.Percent()
+	return h || mn || mx
 }
 
 // isGrid reports whether the style lays its children out in a grid.
