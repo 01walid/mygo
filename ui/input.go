@@ -836,8 +836,13 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	if (k.Key == KeyContextMenu && k.Mods == 0 || k.Key == KeyF10 && k.Mods == Shift) && e.focused != 0 {
+		// At the element's start: its right, right to left.
 		r := e.absRect(e.focused)
-		if e.contextMenu(e.focused, Point{r.X, r.Y + min(r.H, 32)}, true) {
+		x := r.X
+		if e.rtlAt(e.focused) {
+			x += r.W
+		}
+		if e.contextMenu(e.focused, Point{x, r.Y + min(r.H, 32)}, true) {
 			return true
 		}
 	}
