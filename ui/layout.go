@@ -848,19 +848,26 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 					k.cross, _ = e.measure(k.id, mw, k.main)
 				}
 			}
-			if align == style.Baseline && (!row || flipCross || k.auto&(autoCS|autoCE) != 0) {
-				// Across a column, wrapping in reverse or with automatic
-				// margins across, it is Start.
+			if align == style.Baseline && (row && flipCross || !row && wrap && s.WrapReverse || k.auto&(autoCS|autoCE) != 0) {
+				// Wrapping in reverse or with automatic margins across,
+				// it is Start.
 				align = style.Start
 			}
 			k.align = align
-			if align == style.Baseline {
-				// Laid out to find its baseline, below its margin's top.
-				w, h := k.main, k.cross
-				if !row {
-					w, h = h, w
+			if align == style.Baseline && !row {
+				// Across a column, the left edges are the baselines, as
+				// in Chrome, even right to left, where the cross axis
+				// starts at the right.
+				k.base = k.cs
+				if flipCross {
+					k.base += k.cross
 				}
-				e.arrange(k.id, w, h)
+				ascent = max(ascent, k.base)
+				descent = max(descent, k.cross+k.cs+k.ce-k.base)
+				baselines = true
+			} else if align == style.Baseline {
+				// Laid out to find its baseline, below its margin's top.
+				e.arrange(k.id, k.main, k.cross)
 				// Arranging it may grow kidsBuf, and move it.
 				k = &e.kidsBuf[i]
 				b, ok := e.baselineOf(k.id)
