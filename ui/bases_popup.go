@@ -46,6 +46,9 @@ type popupBase struct {
 	// round makes Up and Down go round from one end to the other, as a
 	// menu's do; a select's stop at its ends.
 	round bool
+	// tabMoves says Tab, closing the popup, moves on from its trigger, as
+	// from a select's; a menu's gives the focus back to its button.
+	tabMoves bool
 }
 
 type popupItem struct {
@@ -396,7 +399,8 @@ func (p *popupBase) key(k KeyEvent) bool {
 		to = p.step(len(p.items), -1)
 	case KeyTab:
 		p.closeAll()
-		return true
+		// A select's moves on from the trigger, the focus back on it.
+		return !p.tabMoves
 	case KeyRight, KeyEnter, KeySpace:
 		// An item opening a submenu opens it, on its first item: right to
 		// left, Left does, as the submenu opens on the left.
@@ -659,8 +663,9 @@ type SelectParts[T comparable] struct {
 // one highlighted (the Focused style), and the one chosen is Checked.
 // The pointer moving onto an option, Up, Down, Home, End and the first
 // letters of an option's label move the focus; Enter, Space or a click
-// choose the option, closing the options; Escape, Tab and a press outside
-// close them. Assistive technology sees a pop-up button and a list box of
+// choose the option, closing the options; Escape and a press outside
+// close them, and Tab, which moves on from the trigger, choosing nothing.
+// Assistive technology sees a pop-up button and a list box of
 // options, the one chosen selected. Select is SelectBase with the theme's
 // look.
 func SelectBase[T comparable](selected *Signal[T]) *SelectParts[T] {
@@ -681,6 +686,7 @@ func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool
 	// A select's options take the press outside them that closes them,
 	// as its backdrop did.
 	p.l.flags |= layerSwallow
+	p.tabMoves = true
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}
