@@ -104,7 +104,7 @@ type Attachment struct {
 	// element is, as a card or a chart of the app's. The editor makes it
 	// once as the paragraph comes into view, width the text's width then,
 	// and keeps it while the paragraph shows; the text below it moves as
-	// it is high. Height is the paragraph's height until it is laid out.
+	// it is high.
 	//
 	// An attachment that is not alone in its paragraph is shown as an
 	// image or a drawing is, and its element is not made.
