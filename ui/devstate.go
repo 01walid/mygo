@@ -469,7 +469,9 @@ func (e *engine) restoreDev() {
 	}
 	for place, s := range k.Scrolls {
 		id := e.nodeAt(place)
-		if id == 0 {
+		if id == 0 || !e.n(id).laid {
+			// Not yet, or hidden: it scrolls back once laid out, the size
+			// of what it holds known.
 			continue
 		}
 		delete(k.Scrolls, place) // taken once

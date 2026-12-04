@@ -296,3 +296,36 @@ func TestDevStateSignalsGoneInAnyOrder(t *testing.T) {
 	}
 	tt.e.close()
 }
+
+// TestDevStateHiddenScroll scrolls back a scroll container hidden as the
+// window starts once it shows: what was kept of it waits for it to be
+// laid out.
+func TestDevStateHiddenScroll(t *testing.T) {
+	view := func(hidden *Signal[bool]) func() {
+		return func() {
+			ScrollView().Style(Style{Height: style.Px(150)}).Label("Notes").Hidden(hidden.Get).Children(func() {
+				for i := range 50 {
+					Text(fmt.Sprintf("Note %d", i))
+				}
+			})
+		}
+	}
+	tt := devTester(view(NewSignal(false)), nil)
+	notes, _ := tt.Find("Notes")
+	tt.Scroll(notes.Center(), 0, 120)
+	tt.Frame()
+	scrolled := tt.e.x(tt.find("Notes")).scrollY
+	data := tt.e.keptNow()
+	tt.e.close()
+
+	hidden := NewSignal(true)
+	tt2 := devTester(view(hidden), data)
+	tt2.Frame()
+	hidden.Set(false)
+	tt2.Frame()
+	tt2.Frame()
+	if got := tt2.e.x(tt2.find("Notes")).scrollY; scrolled == 0 || got != scrolled {
+		t.Errorf("scrolled to %v, then brought back to %v", scrolled, got)
+	}
+	tt2.e.close()
+}
