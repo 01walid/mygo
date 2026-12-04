@@ -268,3 +268,39 @@ func TestEnterAfterReleaseOfDrag(t *testing.T) {
 		t.Errorf("Shift-clicked, then Enter before a frame: %d clicks, want 2", clicks)
 	}
 }
+
+// A press that moves what it pressed into another container, as a
+// Command-click on a link in a terminal opening a side panel beside it,
+// makes the element anew there: the release of that press, whose element
+// went, reaches no element, and the next click on the element moved is a
+// press and a release of its own.
+func TestPressOfElementGoneReleases(t *testing.T) {
+	split := NewSignal(false)
+	var heard []PointerEventKind
+	element := func() {
+		Box().Style(Style{Width: 100, Height: 100}).OnPointer(func(ev PointerEvent) {
+			heard = append(heard, ev.Kind)
+			if ev.Kind == PointerPress {
+				split.Set(true)
+			}
+		})
+	}
+	tt := NewTester(func() {
+		Row().Children(func() {
+			Show(func() bool { return !split.Get() }, element)
+			Show(split.Get, func() {
+				Column().Children(element)
+			})
+		})
+	}, 200, 100)
+	tt.Press(Point{50, 50}, 0)
+	tt.Release(Point{50, 50})
+	if !split.Peek() || !slices.Equal(heard, []PointerEventKind{PointerPress}) || tt.e.pressed != 0 {
+		t.Fatalf("pressed and released: split %v, heard %v, still pressed %v", split.Peek(), heard, tt.e.pressed != 0)
+	}
+	heard = nil
+	tt.ClickAt(Point{50, 50})
+	if !slices.Equal(heard, []PointerEventKind{PointerPress, PointerRelease}) {
+		t.Errorf("the next click on the element moved: heard %v", heard)
+	}
+}
