@@ -236,6 +236,55 @@ func revealTester(sideways bool, s *ScrollState, box *Element) *Tester {
 	}, 200, 200)
 }
 
+// ScrollIntoView lines a box up as the web's scrollIntoView does, down
+// and sideways, right to left too, and from below as from above.
+func TestScrollIntoViewAlign(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		align style.Align
+		want  float32
+	}{
+		{"nearest", 0, 220},
+		{"start", style.Start, 300},
+		{"center", style.Center, 260},
+		{"end", style.End, 220},
+	} {
+		for _, way := range []string{"down", "sideways", "sideways right to left"} {
+			s := NewScrollState()
+			var el Element
+			tt := revealTester(way != "down", s, &el)
+			if way == "sideways right to left" {
+				// Places count from the start, at the right, as does the
+				// inline start: the same places line the box up.
+				tt.SetDirection(RightToLeft)
+			}
+			el.ScrollIntoView(ScrollIntoViewOptions{Align: tc.align})
+			tt.Frame()
+			got := s.Y()
+			if way != "down" {
+				got = s.X()
+			}
+			if got != tc.want {
+				t.Errorf("%s, %s: scrolled to %v, want %v", tc.name, way, got, tc.want)
+			}
+			tt.Frame()
+			if way == "down" && s.Y() != got || way != "down" && s.X() != got {
+				t.Errorf("%s, %s: moved on to %v, %v in the next frame", tc.name, way, s.X(), s.Y())
+			}
+		}
+	}
+	s := NewScrollState()
+	var el Element
+	tt := revealTester(false, s, &el)
+	s.ScrollTo(0, math.MaxFloat32)
+	tt.Frame()
+	el.ScrollIntoView(ScrollIntoViewOptions{Align: style.Start})
+	tt.Frame()
+	if s.Y() != 300 {
+		t.Errorf("start from the end: scrolled to %v, want 300", s.Y())
+	}
+}
+
 // With an Animation, it glides to the box; asked again on the way, it
 // goes on; the wheel and the app take over; with less motion, it scrolls
 // at once.

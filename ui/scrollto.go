@@ -25,8 +25,9 @@ func (el Element) ScrollTo(x, y float32, a ...Animation) {
 // ScrollIntoViewOptions say how ScrollIntoView scrolls.
 type ScrollIntoViewOptions struct {
 	// Align is where the element lands in the containers around it:
-	// Start at their top, Center in their middle, End at their bottom,
-	// and, when zero, as little as shows it whole.
+	// Start at their top (sideways, their start: the right, right to
+	// left), Center in their middle, End at their bottom (their end), and,
+	// when zero, as little as shows it whole.
 	Align style.Align
 	// Animation, if set, scrolls smoothly, as ScrollTo does.
 	Animation *Animation
@@ -69,7 +70,17 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			return
 		}
 		box := e.absRect(p)
-		dx, dy := intoView(r.X, r.W, box.X, box.W, o.Align), intoView(r.Y, r.H, box.Y, box.H, o.Align)
+		ax := o.Align
+		if e.rtlAt(p) {
+			// Sideways, the start is at the right.
+			switch ax {
+			case style.Start:
+				ax = style.End
+			case style.End:
+				ax = style.Start
+			}
+		}
+		dx, dy := intoView(r.X, r.W, box.X, box.W, ax), intoView(r.Y, r.H, box.Y, box.H, o.Align)
 		snaps := e.snap != nil && x.snap != nil
 		if dx == 0 && dy == 0 && !snaps {
 			continue
