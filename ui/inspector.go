@@ -887,6 +887,15 @@ func (in *inspector) setEdits(id nodeID, list []inspEdit) {
 		in.edits = map[nodeID]*inspEdits{}
 	}
 	ed := in.edits[id]
+	if len(list) == 0 {
+		// No change left: the element is the view's again.
+		if ed != nil {
+			delete(in.edits, id)
+			in.editOrder = slices.DeleteFunc(in.editOrder, func(x nodeID) bool { return x == id })
+			e.setStyle(id, ed.orig)
+		}
+		return
+	}
 	if ed == nil {
 		ed = &inspEdits{gen: e.n(id).gen, orig: e.n(id).style}
 		in.edits[id] = ed
@@ -897,20 +906,43 @@ func (in *inspector) setEdits(id nodeID, list []inspEdit) {
 	e.setStyle(id, ed.orig)
 }
 
-// edit sets the field of sub of id's style to value, or turns it off.
+// edit sets the field of sub of id's style to value, or turns it off. A
+// field turned on again, or set back to what the view gives it, is no
+// change any more.
 func (in *inspector) edit(id nodeID, sub, field int, value string, off bool) {
+	e := in.e
 	var list []inspEdit
+	orig := e.n(id).style
 	if ed := in.edits[id]; ed != nil {
 		list = slices.Clone(ed.list)
+		orig = ed.orig
 	}
 	i := slices.IndexFunc(list, func(x inspEdit) bool { return x.sub == sub && x.field == field })
 	x := inspEdit{sub: sub, field: field, value: value, off: off}
-	if i >= 0 {
+	switch {
+	case in.unchanged(orig, x) && i >= 0:
+		list = slices.Delete(list, i, i+1)
+	case in.unchanged(orig, x):
+	case i >= 0:
 		list[i] = x
-	} else {
+	default:
 		list = append(list, x)
 	}
 	in.setEdits(id, list)
+}
+
+// unchanged reports whether x leaves a field of the style orig as it is:
+// turns off one it does not set, or sets one to the value it has.
+func (in *inspector) unchanged(orig uint32, x inspEdit) bool {
+	s := in.e.styles.get(orig)
+	if x.sub != inspOwn {
+		s = *subStyle(s, x.sub)
+	}
+	if x.field < 0 || s == nil {
+		return x.off && s == nil
+	}
+	v, has := styleFields[x.field].get(s)
+	return x.off && !has || !x.off && has && v == strings.TrimSpace(x.value)
 }
 
 // resetEdits drops every change of the Styles tab.
