@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -92,5 +93,63 @@ func TestEffectLayerClipsOverflow(t *testing.T) {
 	}
 	if p := img.RGBAAt(100, 20); p.G < 245 {
 		t.Errorf("beyond the margin %v, want white", p)
+	}
+}
+
+// bitmapSpy is an effect that draws nothing, and notes the bitmaps it
+// draws from: their canvases, sizes and the part the content takes.
+type bitmapSpy struct {
+	ids   map[uint64]bool
+	sizes [][2]int
+	parts [][2]int
+}
+
+func (s *bitmapSpy) EffectMargin() Point { return Point{X: 3, Y: 3} }
+
+func (s *bitmapSpy) PaintEffect(p *Painter, box Rect, content *Bitmap, inset Point) {
+	s.ids[content.img.ID()] = true
+	s.sizes = append(s.sizes, [2]int{content.img.W, content.img.H})
+	w, h := content.Size()
+	s.parts = append(s.parts, [2]int{w, h})
+}
+
+// TestEffectLayerKept moves an element with an effect across pixels, as
+// an animation takes it, growing it a little: it keeps the canvas it
+// renders into, its texture with it, rather than one a size, and the
+// effect reads as much of it as the element and the margin take.
+func TestEffectLayerKept(t *testing.T) {
+	fx := &bitmapSpy{ids: map[uint64]bool{}}
+	moved := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(Style{Width: 400}).Children(func() {
+			Show(moved.Get, func() { Box().Style(Style{Height: 37}) })
+			Box().Style(func() Style {
+				w := float32(200)
+				if moved.Get() {
+					w = 230
+				}
+				return Style{Width: style.Px(w), Height: 30, Background: style.RGB(255, 0, 0),
+					Transition: &Transition{Position: true, Size: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}}
+			}).Effect(fx)
+		})
+	}, 400, 200)
+	tt.Frame()
+	moved.Set(true)
+	for range 30 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if len(fx.ids) != 1 {
+		t.Errorf("%d canvases, want 1", len(fx.ids))
+	}
+	for i, s := range fx.sizes {
+		if s[0]%effectLayerStep != 0 || s[1]%effectLayerStep != 0 {
+			t.Fatalf("canvas of %v, not in steps of %d", s, effectLayerStep)
+		}
+		if p := fx.parts[i]; p[0] > s[0] || p[1] > s[1] || p[0] < 200+6 || p[1] < 30+6 {
+			t.Fatalf("part of %v of a canvas of %v", p, s)
+		}
+	}
+	if last := fx.parts[len(fx.parts)-1]; last != [2]int{230 + 6, 30 + 6} {
+		t.Errorf("last part %v, want the box and its margin", last)
 	}
 }
