@@ -104,3 +104,24 @@ func TestMaxLengthDropsComposition(t *testing.T) {
 		}
 	}
 }
+
+// TestOnPasteMovesSelection: an OnPaste that leaves the paste after it
+// moved the selection pastes over the selection it made.
+func TestOnPasteMovesSelection(t *testing.T) {
+	v := NewSignal("hello")
+	var area *TextAreaElement
+	tt := NewTester(func() {
+		area = TextArea(v).OnPaste(func(string) bool {
+			area.SetTextSelection(0, 5)
+			return false
+		})
+		area.Label("area")
+	}, 400, 100)
+	tt.Focus("area")
+	tt.Key(Cmd, KeyEnd)
+	tt.SetClipboard("bye")
+	tt.Command("paste")
+	if v.Peek() != "bye" {
+		t.Errorf("pasted %q, want over the selection OnPaste made", v.Peek())
+	}
+}

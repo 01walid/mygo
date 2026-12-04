@@ -469,6 +469,8 @@ func (ed *textEdit) Command(name string, run bool) bool {
 		}
 		if run && (ed.onPaste == nil || !ed.onPaste(s)) && s != "" {
 			ed.composing = ""
+			// Over the selection as it is now: OnPaste may have moved it.
+			a, b := ed.sel()
 			ed.edit(a, b, ed.clean(s), editOther)
 		}
 	case "selectAll":
