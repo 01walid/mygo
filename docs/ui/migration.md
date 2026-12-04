@@ -71,6 +71,11 @@ These compile as they are, or nearly, and do something else:
 - **`p.Stroke(r, color, radius, width)` is `p.Border(r, color, width,
   radius)`.** Radius and width swap places, both `float32`: rename the
   call and the border is as wide as its corners were round.
+- **`ui.ButtonBase()` is a column.** The old one was a row centering its
+  children; 1.0's lays them out as a `Box` does, top to bottom. A button
+  of an icon and a label stacks them, and a row of a song, its columns,
+  each as wide as its content. Give it `Direction: s.Horizontal, Align:
+  s.Center, Justify: s.Center` where it was a row.
 - **`Tab()` and `Segment()` take no index.** `TabsParts.Tab(i)` and
   `SegmentedParts.Segment(i)` are `Tab()` and `Segment()`: the first call
   makes tab 0, the next tab 1. Make them in the order of the indexes.
@@ -149,9 +154,10 @@ In the packages beyond `ui` (see [Packages beyond
 `mygo migrate-ui [dir]` rewrites the Go files under the directory (the
 current one by default) from the old API toward 1.0. By default it only
 lists the files it would change and the TODOs it would leave; run it
-again with `-write` to apply them, then review the diff. It skips
-`vendor`, `node_modules`, `build`, `.mygo` and `testdata`, and a second
-run changes nothing.
+again with `-write` to apply them, then review the diff. It skips what
+`go build ./...` leaves out (directories starting with `.` or `_`,
+`testdata`, and other modules, as worktrees kept under the app), and
+`vendor`, `node_modules` and `build`; a second run changes nothing.
 
 It rewrites what is mechanical:
 
@@ -186,6 +192,9 @@ It rewrites what is mechanical:
   `.Style(…)` goes after the methods of the element's own type, such as
   a text input's `.Placeholder(…)` (see [Methods of one kind of element
   come first](#methods-of-one-kind-of-element-come-first)).
+- `ui.ButtonBase(c)` gets the old one's row, `Direction: s.Horizontal,
+  Align: s.Center, Justify: s.Center`, under what its chain says, as
+  `.Column()`.
 - `ui.ScrollHorizontal(c)` and `ui.ScrollBoth(c)` become a
   `ui.ScrollView()` with `Direction: s.Horizontal, Overflow: s.ScrollX`,
   or `Overflow: s.ScrollBoth`.
@@ -198,6 +207,10 @@ It rewrites what is mechanical:
   and `p.Transform(t, ox, oy, fn)` `p.Transform(t.Around(ox, oy), fn)`.
 - `TabsBase` and `SegmentedBase` lose their count, and `Tab(i)` and
   `Segment(i)` their index.
+- `.Shrink(1)` goes, as elements shrink by default, and `.Shrink(0)`
+  becomes `NoShrink: true`.
+- `plugins/updater/native`'s `Plugin` and `New` become
+  `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes
   `doc.SetAlign(richtext.AlignCenter)`, `richtext.DefaultTheme(t)`
   `richtext.DefaultTheme()`, `glass.NewGroup(c)`

@@ -29,3 +29,16 @@ func fills(c *ui.Context) ui.Element {
 		ui.Box(c).LinearGradient(ui.LinearGradient{From: blue, To: blue, Angle: 180})
 	})
 }
+
+func shrinking(c *ui.Context) ui.Element {
+	ui.Text(c, "title").Shrink(1).Bold()
+	ui.Text(c, "count").Shrink(0)
+	return ui.Row(c).Shrink(1)
+}
+
+// The old ButtonBase was a row centering its children; a chain saying
+// otherwise wins.
+func buttons(c *ui.Context) {
+	ui.ButtonBase(c).Gap(8).Label("Play")
+	ui.ButtonBase(c.Key("card")).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start)
+}
