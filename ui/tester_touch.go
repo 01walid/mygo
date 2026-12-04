@@ -23,6 +23,14 @@ func (t *Tester) FingerUp(p Point) {
 	t.send(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
 }
 
+// CancelPress ends the pointer's press as the system does when it takes
+// it (Pointer Events' pointercancel): what was pressed hears a
+// PointerCancel and clicks nothing.
+func (t *Tester) CancelPress() {
+	t.send(platform.SurfaceEvent{Kind: platform.PointerCancel, Canceled: true})
+	t.Frame()
+}
+
 // FingerCancel ends the finger as the system does when it takes it away:
 // as a system gesture starts, or a call comes.
 func (t *Tester) FingerCancel() {

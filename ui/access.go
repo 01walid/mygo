@@ -181,11 +181,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
-			box := e.shownBox(id)
-			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(box)}
-			if shown(len(t.Nodes), box, clip) {
-				an.States |= platform.AccessOffscreen
-			}
+			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))}
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
@@ -276,6 +272,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			if x != nil && x.access != nil {
 				e.handle(func() { x.access(&an) })
+			}
+			// What shows of it, of the box the app may have made its own
+			// (Access), as a split's divider as wide as its handle.
+			if b := an.Bounds; shown(len(t.Nodes), Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
+				an.States |= platform.AccessOffscreen
 			}
 			if an.States&platform.AccessMultiselectable != 0 && (an.Role.Tabular() || an.Role == platform.RoleList || an.Role == platform.RoleTree) {
 				// Choosing several of its rows, it chooses them.

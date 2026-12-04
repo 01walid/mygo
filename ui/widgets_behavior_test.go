@@ -265,9 +265,11 @@ func TestSplitGripRightToLeft(t *testing.T) {
 		t.Error("the frame after the size changed asked for another")
 	}
 	e, s := tt.e, sp.s
-	grip, div := e.absRect(s.grip), e.absRect(s.div)
-	if mid := grip.X + grip.W/2; abs32(mid-(div.X+div.W/2)) > 0.5 {
-		t.Errorf("the handle at %v is not over the divider at %v", grip, div)
+	div := e.absRect(s.div)
+	for _, x := range []float32{div.X - 2, div.X + div.W/2, div.X + div.W + 2} {
+		if h := e.hit(Point{x, 100}); h != s.grip {
+			t.Errorf("at %v, beside the divider at %v, the pointer finds %v, not the handle", x, div, h)
+		}
 	}
 }
 

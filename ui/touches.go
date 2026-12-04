@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"math"
+
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // Touch is a finger on a touchscreen, on an element that hears its
 // fingers (Element.OnTouch).
@@ -9,7 +13,8 @@ type Touch struct {
 	// touches, from TouchBegan to TouchEnded or TouchCanceled.
 	ID uint64
 	// X and Y are where the finger is, and StartX and StartY where it
-	// landed, relative to the element's box.
+	// landed, relative to the element's box, in its units as its pose
+	// and its ancestors' show it.
 	X, Y           float32
 	StartX, StartY float32
 	// Phase is what the finger did.
@@ -18,7 +23,7 @@ type Touch struct {
 	// system tells it, else 0.5 while it touches, as Pointer Events'.
 	Pressure float32
 	// Width and Height are the size of the finger's contact with the
-	// screen, in DIPs, where the system tells it, else 0.
+	// screen, in the element's units, where the system tells it, else 0.
 	Width, Height float32
 }
 
@@ -130,13 +135,21 @@ func (t *touches) event(ev platform.SurfaceEvent) bool {
 	if !has || h.gen != f.gen {
 		return false
 	}
+	// In the element's units, as its pose or its ancestors' show it.
 	r := e.absRect(f.id)
+	at, start := e.unpose(f.id, p), e.unpose(f.id, f.start)
+	cw, ch := float32(ev.Width), float32(ev.Height)
+	if cw > 0 || ch > 0 {
+		across, down := e.unpose(f.id, Point{p.X + cw, p.Y}), e.unpose(f.id, Point{p.X, p.Y + ch})
+		cw = float32(math.Hypot(float64(across.X-at.X), float64(across.Y-at.Y)))
+		ch = float32(math.Hypot(float64(down.X-at.X), float64(down.Y-at.Y)))
+	}
 	pressure := float32(ev.Pressure)
 	if pressure == 0 && phase < TouchEnded {
 		pressure = 0.5
 	}
-	touch := Touch{ID: ev.ID, X: p.X - r.X, Y: p.Y - r.Y, StartX: f.start.X - r.X, StartY: f.start.Y - r.Y,
-		Phase: phase, Pressure: pressure, Width: float32(ev.Width), Height: float32(ev.Height)}
+	touch := Touch{ID: ev.ID, X: at.X - r.X, Y: at.Y - r.Y, StartX: start.X - r.X, StartY: start.Y - r.Y,
+		Phase: phase, Pressure: pressure, Width: cw, Height: ch}
 	e.handle(func() { h.fn(touch) })
 	return false
 }

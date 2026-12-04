@@ -23,6 +23,9 @@ type wheelGlide struct {
 // wheelScroll scrolls container id by a notch of dx, dy smoothly, on top
 // of what notches on their way there have left to go.
 func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
+	// It takes over from a scroll on its way (ScrollTo, ScrollIntoView),
+	// as the content scrolled by the wheel at once does (scrollBy).
+	e.stopScroll(id)
 	now := e.clock()
 	for i := range e.wheels {
 		g := &e.wheels[i]

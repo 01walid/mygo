@@ -384,15 +384,34 @@ func (el Element) ScrollbarInsets(in style.Edges) Element {
 // technology still scroll it.
 func (el Element) Scrollbars(visible bool) Element {
 	if id := el.node(); id != 0 {
-		b := el.c.e.barsOf(id)
+		e := el.c.e
+		was := e.barUnder(id)
+		b := e.barsOf(id)
 		b.hide &^= barHideAll
 		if !visible {
 			b.hide |= barHideAll
+			e.endBarDrag(id)
 		}
-		el.c.e.endBarDrag(id)
-		el.c.e.mark(id, dirtyPaint)
+		e.barsChanged(id, was)
 	}
 	return el
+}
+
+// barUnder reports whether the pointer is over a bar of id, or drags
+// its thumb.
+func (e *engine) barUnder(id nodeID) bool {
+	return e.barOver == id || e.barDrag.id == id
+}
+
+// barsChanged paints id's bars anew as they show or hide; was, the
+// pointer was over one, which, hidden, takes it no more: what is under it
+// takes it, with its cursor, though the pointer did not move.
+func (e *engine) barsChanged(id nodeID, was bool) {
+	e.mark(id, dirtyPaint)
+	if was && e.pointerIn && e.barDrag.id != id {
+		e.rehover()
+		e.overBars(e.pointer)
+	}
 }
 
 // ScrollbarAxes shows or hides the horizontal and vertical scroll bars of
@@ -401,7 +420,9 @@ func (el Element) Scrollbars(visible bool) Element {
 // says.
 func (el Element) ScrollbarAxes(horizontal, vertical bool) Element {
 	if id := el.node(); id != 0 {
-		b := el.c.e.barsOf(id)
+		e := el.c.e
+		was := e.barUnder(id)
+		b := e.barsOf(id)
 		b.hide &= barHideAll
 		if !horizontal {
 			b.hide |= barHideX
@@ -409,10 +430,10 @@ func (el Element) ScrollbarAxes(horizontal, vertical bool) Element {
 		if !vertical {
 			b.hide |= barHideY
 		}
-		if d := el.c.e.barDrag; d.id == id && (d.horizontal && !horizontal || !d.horizontal && !vertical) {
-			el.c.e.endBarDrag(id)
+		if d := e.barDrag; d.id == id && (d.horizontal && !horizontal || !d.horizontal && !vertical) {
+			e.endBarDrag(id)
 		}
-		el.c.e.mark(id, dirtyPaint)
+		e.barsChanged(id, was)
 	}
 	return el
 }
@@ -453,7 +474,7 @@ type scrollGeometry struct {
 
 // barGeometry returns where the bars of the scroll container id, whose box
 // is box, go: those of the axes it scrolls that overflow and show, which
-// leave each other the corner where both do. Right to left, the vertical
+// leave each other the corner where both overflow. Right to left, the vertical
 // bar is on the left, as in browsers, Flutter and GTK, and the corner at
 // the bottom left.
 func (e *engine) barGeometry(id nodeID, box Rect) scrollGeometry {
@@ -494,11 +515,15 @@ func (e *engine) barGeometry(id nodeID, box Rect) scrollGeometry {
 			}
 		}
 	}
-	g.vertical = sy && hide&barHideY == 0 && g.contentH > g.viewH+0.5 && g.viewH > 0
-	g.horizontal = sx && hide&barHideX == 0 && g.contentW > g.viewW+0.5 && g.viewW > 0
+	overY := sy && g.contentH > g.viewH+0.5 && g.viewH > 0
+	overX := sx && g.contentW > g.viewW+0.5 && g.viewW > 0
+	g.vertical = overY && hide&barHideY == 0
+	g.horizontal = overX && hide&barHideX == 0
 	width, thumb := g.style.TrackWidth, g.style.ThumbWidth
 	corner := float32(0)
-	if g.vertical && g.horizontal {
+	if overY && overX {
+		// A bar ScrollbarAxes hides keeps its corner: the other does not
+		// grow into it.
 		// The bars overlap by 3 DIPs, as the thumb's inset from the edge.
 		corner = max(width-3, 0)
 	}
@@ -541,7 +566,8 @@ func (e *engine) hovers(id nodeID) bool {
 // the pointer: kept, hovered, or with its thumb or the thumb of one
 // inside it dragged.
 func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
-	if e.touch != nil {
+	if e.touch != nil && e.lastTouch {
+		// A finger shows its indicators as it moves the content.
 		return false
 	}
 	if b := xe.bars; b != nil {
@@ -560,10 +586,12 @@ func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 // moves; elsewhere, its bars while they show.
 func (p *Painter) scrollbars(id nodeID, box Rect, xe *nodeExt, alpha float32) {
 	e := p.e
-	touch := e.touch != nil
-	if !touch && !e.barsShown(id, xe) {
+	shown := e.barsShown(id, xe)
+	if e.touch == nil && !shown {
 		return
 	}
+	// Where fingers are, a mouse or a trackpad over it shows the bars too.
+	touch := e.touch != nil && !shown
 	g := e.barGeometry(id, box)
 	if !g.vertical && !g.horizontal {
 		return
@@ -807,7 +835,7 @@ func (e *engine) endBarDrag(id nodeID) {
 // scroll, whose bars show while the pointer is over it.
 func (e *engine) overflowing(id nodeID) bool {
 	xe := e.ext[id]
-	if xe == nil || e.touch != nil {
+	if xe == nil || e.touch != nil && e.lastTouch {
 		return false
 	}
 	if xe.virt != nil {

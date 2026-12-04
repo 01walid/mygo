@@ -168,13 +168,29 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 	// After an OnPointer given before, as one given after runs first.
 	x := e.x(id)
 	x.onPointer = beforePointer(x.onPointer, func(ev PointerEvent) { e.dragPointer(id, d, ev) })
+	// A finger moving its way on it, or on what inside it takes presses,
+	// moves it rather than what scrolls around it (DragAxis).
+	switch o.Axis {
+	case style.Horizontal:
+		e.touchOf(id).drags = panX
+	case style.Vertical:
+		e.touchOf(id).drags = panY
+	default:
+		e.touchOf(id).drags = panX | panY
+	}
 	reactive.Bind(offset.Get, func(p Point) {
 		if d.dragging || p == d.rest {
 			return
 		}
-		// Where the app sends it: going on at the speed it has.
-		if e.dragTo(id, d, p, Point{}, true) {
+		// Where the app sends it, within its bounds: going on at the
+		// speed it has. An offset past them is set within them, as a
+		// handler, once this binding ran.
+		to := d.clamp(p)
+		if e.dragTo(id, d, to, Point{}, true) {
 			d.tell(e, true)
+		}
+		if to != p {
+			e.handle(func() { d.set(to) })
 		}
 	})
 	// Gone as the pointer drags it, it drags no more.

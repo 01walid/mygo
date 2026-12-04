@@ -164,51 +164,52 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 	s := &splitState{e: e, size: size, vertical: vertical, percent: percent, gap: 1, hovered: NewSignal(false)}
 	el := c.add(kindBox).baseStyle(Style{Direction: dir, Align: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	s.box = el.id
+	// It sizes its panes in the room it is given, as it is laid out.
+	e.x(el.id).widget = s
+	el.DrawOver(func(p *Painter, r Rect) {
+		if s.gapSet && s.lineShown() {
+			// The line along the middle of the gap while held, over the
+			// panes where there is none.
+			d, b := e.absRect(s.div), e.absRect(s.box)
+			d.X, d.Y = r.X+d.X-b.X, r.Y+d.Y-b.Y
+			line := Rect{d.X + (d.W-1)/2, d.Y, 1, d.H}
+			if vertical {
+				line = Rect{d.X, d.Y + (d.H-1)/2, d.W, 1}
+			}
+			p.Fill(line, style.Palette.Accent, 0)
+		}
+	})
 	el.Children(func() {
 		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
 		s.div = div.id
+		// The handle the pointer drags is the divider's own, a few DIPs
+		// over either pane, so that it is where the divider is from the
+		// frame the divider is laid out in.
+		div.Children(func() {
+			grip := c.add(kindBox)
+			s.grip = grip.id
+			grip.OnHover(func(in bool) { s.hovered.Set(in) })
+			grip.OnPointer(s.pointer)
+		})
 		s.b = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(second).id
-		cursor := style.CursorResizeEW
-		if vertical {
-			cursor = style.CursorResizeNS
-		}
-		grip := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Cursor: cursor})
-		s.grip = grip.id
-		grip.OnHover(func(in bool) { s.hovered.Set(in) })
-		grip.OnPointer(s.pointer)
 		div.OnKey(s.key)
 		div.Access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
 			if room := s.total(); room != s.room {
-				// The range assistive technology reads is the room's, and
-				// a pane by percentage keeps its least in it.
+				// The range assistive technology reads is the room's.
 				s.room = room
 				e.mark(s.div, dirtyAccess)
-				if percent {
-					s.layout()
-				}
 			}
-			if !s.gapSet || s.gap > 0 && s.lineShown() {
+			if !s.gapSet {
 				c := style.Palette.Border
-				if s.dragging || s.hovered.Peek() {
+				if s.lineShown() {
 					c = style.Palette.Accent
 				}
-				if !s.gapSet {
-					p.Fill(r, c, 0)
-				} else {
-					// The line along the middle of the gap, while held.
-					line := Rect{r.X + (r.W-1)/2, r.Y, 1, r.H}
-					if vertical {
-						line = Rect{r.X, r.Y + (r.H-1)/2, r.W, 1}
-					}
-					p.Fill(line, c, 0)
-				}
+				p.Fill(r, c, 0)
 			}
-			// The handle follows the divider where the layout put it.
-			s.placeGrip(r)
 		})
-		Effect(func() { s.hovered.Get(); div.Repaint() })
+		Effect(func() { s.hovered.Get(); div.Repaint(); el.Repaint() })
 	})
 	Effect(func() {
 		size.Get()
@@ -224,11 +225,19 @@ func (s *splitState) access(n *platform.AccessNode) {
 	l, total, gap := s.limits(), s.total(), s.gap
 	at, lo, hi := s.shown(), l.fit(0, total, gap, splitMinPane), l.fit(total, total, gap, splitMinPane)
 	if s.second {
-		room := total - gap
-		at, lo, hi = room-at, room-hi, room-lo
+		// The first pane's, which takes what the second leaves.
+		at, lo, hi = s.rest(at, total), s.rest(hi, total), s.rest(lo, total)
 	}
 	n.Min, n.Max, n.Now = float64(lo), float64(hi), float64(at)
 	n.Value = strconv.FormatFloat(float64(at), 'f', 0, 64)
+	// It is where the pointer drags it, its handle, as thin as it is.
+	if grip := float64(max(splitGrip, gap)); s.vertical && n.Bounds.H < grip {
+		n.Bounds.Y -= (grip - n.Bounds.H) / 2
+		n.Bounds.H = grip
+	} else if !s.vertical && n.Bounds.W < grip {
+		n.Bounds.X -= (grip - n.Bounds.W) / 2
+		n.Bounds.W = grip
+	}
 }
 
 // lineShown reports whether the divider of a split with a gap shows its
@@ -254,97 +263,82 @@ func (s *splitState) total() float32 {
 	return n.w - l - r
 }
 
-// along returns a style sizing a pane along the split.
-func (s *splitState) along(size, lo, hi style.Length) Style {
+// along returns a style sizing a box along the split at v DIPs, which
+// it neither grows past nor shrinks under.
+func (s *splitState) along(v float32) Style {
 	if s.vertical {
-		return Style{Height: size, MinHeight: lo, MaxHeight: hi}
+		return Style{Height: style.Px(v), NoShrink: true}
 	}
-	return Style{Width: size, MinWidth: lo, MaxWidth: hi}
+	return Style{Width: style.Px(v), NoShrink: true}
 }
 
-// px returns a length of v DIPs, 0 for none when v is 0 and zero is
-// false.
-func px(v float32) style.Length {
-	if v <= 0 {
-		return 0
-	}
-	return style.Px(v)
-}
-
-// layout sizes the panes from the size: the pane it measures at that size
-// or share, the other with the rest, both within their limits, so that
-// the layout shares the room as the divider is dragged and as the room
-// changes.
+// layout lays the split out anew for its size, limits or gap: its
+// panes are sized in the room it is given (fit).
 func (s *splitState) layout() {
 	e := s.e
+	e.setStyle(s.div, e.styles.intern(s.along(s.gap)))
+	e.mark(s.div, dirtyAccess)
+	s.placeGrip()
+	e.mark(s.box, dirtyLayout)
+}
+
+// fit sizes the panes in the room the split is given, inside its
+// padding, as it is laid out: the pane the size measures at that size or
+// share, the other with the rest, both within their limits (fit), a
+// minimum winning over the room, which they then overflow.
+func (s *splitState) fit(iw, ih float32) {
+	room := iw
+	if s.vertical {
+		room = ih
+	}
+	at := s.shownIn(room)
 	sized, rest := s.a, s.b
 	if s.second {
 		sized, rest = s.b, s.a
 	}
+	s.size1(sized, s.along(at))
+	s.size1(rest, s.along(s.rest(at, room)))
+}
+
+// size1 gives pane its style, a size along the split, as the split is
+// laid out, before the pane is: arranging it lays it out at that size,
+// and the split's ancestors, being laid out, lay out nothing anew.
+func (s *splitState) size1(pane nodeID, along Style) {
+	e := s.e
+	st := e.styles.intern(Style{Overflow: style.Clip}.With(along))
+	if inspectorBuilt && e.insp != nil {
+		st = e.insp.styled(pane, st)
+	}
+	n := e.n(pane)
+	if n.style == st {
+		return
+	}
+	n.style = st
+	n.rstyle = e.styles.resolve(st, n.state, e.styles.logical && e.rtlAt(pane))
+	n.dirty |= dirtyLayout
+	e.mark(pane, dirtyPaint)
+}
+
+// rest returns the size of the pane the size does not measure, the
+// other at DIPs, in room: what the other and the gap leave, within its
+// limits, a minimum winning over the room.
+func (s *splitState) rest(at, room float32) float32 {
 	l := s.limits()
-	firstMin, secondMin := max(l.FirstMin, splitMinPane), max(l.SecondMin, splitMinPane)
-	v := s.size.Peek()
-	var a, b Style
-	switch {
-	case s.percent:
-		// The panes grow in proportion, from nothing: a minimum would be
-		// where they grow from. Where the share would leave a pane less
-		// than it keeps in the room as last laid out, the panes share it
-		// as the divider shows (the divider's painting lays them out
-		// again as the room changes).
-		share := min(max(v, 0), 100) / 100
-		if total := s.total(); total > s.gap && e.n(s.div).laid {
-			if at := s.shown(); at != share*(total-s.gap) {
-				share = at / (total - s.gap)
-			}
-		}
-		a = s.along(style.Px(0), 0, px(l.FirstMax))
-		a.Grow = max(share, 1e-6)
-		b = s.along(style.Px(0), 0, px(l.SecondMax))
-		b.Grow = max(1-share, 1e-6)
-	case l.SecondMax > 0 && l.FirstMax == 0:
-		// The other pane keeps to its maximum, this one taking the rest.
-		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), 0)
-		a.Grow, a.NoShrink = 1, true
-		b = s.along(style.Px(l.SecondMax), style.Px(secondMin), style.Px(max(l.SecondMax, secondMin)))
-	default:
-		// At its size, giving way to the other's minimum down to its own.
-		if l.FirstMax > 0 {
-			v = min(v, max(l.FirstMax, firstMin))
-		}
-		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), px(l.FirstMax))
-		b = s.along(style.Px(secondMin), style.Px(secondMin), px(l.SecondMax))
-		b.Grow, b.NoShrink = 1, true
+	lo := max(l.SecondMin, splitMinPane)
+	v := max(room-s.gap-at, lo)
+	if l.SecondMax > 0 {
+		v = min(v, max(l.SecondMax, lo))
 	}
-	e.setStyle(sized, e.styles.intern(Style{Overflow: style.Clip}.With(a)))
-	e.setStyle(rest, e.styles.intern(Style{Overflow: style.Clip}.With(b)))
-	gap := s.gap
-	d := s.along(style.Px(gap), 0, 0)
-	d.NoShrink = true
-	if gap == 0 {
-		d = s.along(style.Px(0), 0, 0)
-	}
-	e.setStyle(s.div, e.styles.intern(d))
-	e.mark(s.div, dirtyAccess)
-	// The handle goes where the divider will be, in the room as last laid
-	// out; the divider's painting corrects it when the room changed.
-	if total := s.total(); total > 0 && e.n(s.div).laid {
-		pos := s.shown()
-		if s.second {
-			pos = total - gap - pos
-		}
-		if !s.vertical && e.rtlAt(s.box) {
-			// Right to left, the first pane is on the right.
-			pos = total - gap - pos
-		}
-		s.placeGripAt(pos)
-	}
+	return v
 }
 
 // shown returns the size of the pane the size measures, in DIPs, as the
 // room shows it.
-func (s *splitState) shown() float32 {
-	total := s.total()
+func (s *splitState) shown() float32 { return s.shownIn(s.total()) }
+
+// shownIn returns the size of the pane the size measures, in DIPs, in
+// total DIPs of room.
+func (s *splitState) shownIn(total float32) float32 {
 	v := s.size.Peek()
 	if s.percent {
 		if total <= s.gap {
@@ -446,32 +440,16 @@ func (s *splitState) pointer(ev PointerEvent) {
 	}
 }
 
-// placeGrip puts the handle over the divider, whose box in the window
-// is r.
-func (s *splitState) placeGrip(r Rect) {
-	e := s.e
-	box := e.absRect(s.box)
-	l, t, _, _ := e.style(s.box).edges()
-	if s.vertical {
-		s.placeGripAt(r.Y - box.Y - t)
-	} else {
-		s.placeGripAt(r.X - box.X - l)
-	}
-}
-
-// placeGripAt puts the handle over the divider at pos along the split's
-// content box, a few DIPs over either pane.
-func (s *splitState) placeGripAt(pos float32) {
-	e := s.e
-	l, t, r, b := e.style(s.box).edges()
-	n := e.n(s.box)
+// placeGrip lays the handle over the divider, across the split and
+// centered on the divider along it, a few DIPs over either pane: moved
+// back by half the DIPs it is thicker than the divider, which a length
+// can't be.
+func (s *splitState) placeGrip() {
 	grip := max(float32(splitGrip), s.gap)
-	var st Style
+	back := (s.gap - grip) / 2
+	st := Style{Position: style.Absolute, Left: style.Px(0), Width: style.Px(grip), Top: style.Px(0), Bottom: style.Px(0), Pose: style.Pose{X: back}, Cursor: style.CursorResizeEW}
 	if s.vertical {
-		st = Style{Left: style.Px(l), Width: style.Px(n.w - l - r), Top: style.Px(t + pos + (s.gap-grip)/2), Height: style.Px(grip), Cursor: style.CursorResizeNS}
-	} else {
-		st = Style{Top: style.Px(t), Height: style.Px(n.h - t - b), Left: style.Px(l + pos + (s.gap-grip)/2), Width: style.Px(grip), Cursor: style.CursorResizeEW}
+		st = Style{Position: style.Absolute, Top: style.Px(0), Height: style.Px(grip), Left: style.Px(0), Right: style.Px(0), Pose: style.Pose{Y: back}, Cursor: style.CursorResizeNS}
 	}
-	st.Position = style.Absolute
-	e.setStyle(s.grip, e.styles.intern(st))
+	s.e.setStyle(s.grip, s.e.styles.intern(st))
 }

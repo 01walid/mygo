@@ -278,6 +278,9 @@ type InputEvent struct {
 	// hard it presses, as PointerEvent's.
 	Pointer  PointerType
 	Pressure float32
+	// Canceled says that an InputPointerUp ends a press whose release
+	// will not come: the system took it, or the window lost the keyboard.
+	Canceled bool
 }
 
 // ObserveInput has fn see the input that comes to the element or to an
@@ -340,10 +343,19 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		in.Kind, at = InputCompose, e.focused
 	case platform.SurfaceCommand:
 		in.Kind, at = InputCommand, e.focused
+	case platform.PointerCancel, platform.SurfaceBlur:
+		// The press held ends (engine.endPress), as a release that is
+		// Canceled, of the button pressed, where the pointer is.
+		if e.pressed == 0 {
+			return
+		}
+		in.Kind, in.Canceled, at = InputPointerUp, true, e.pressed
+		in.Button, in.Clicks, in.Mods = e.pressButton, 1, e.mods
+		p = e.pointer
 	case platform.PointerDown, platform.PointerUp:
 		in.Kind = InputPointerDown
 		if ev.Kind == platform.PointerUp {
-			in.Kind = InputPointerUp
+			in.Kind, in.Canceled = InputPointerUp, ev.Canceled
 		}
 		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown)
 		at = e.pressed

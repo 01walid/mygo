@@ -345,6 +345,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	}
 	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
 		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)
+		e.lastTouch = ev.Touch
 	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
 		// What a finger does beyond a press (touch.go): it pans, flings
@@ -367,12 +368,18 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.setHover(0)
 		}
 	case platform.PointerCancel:
-		e.pointerUp(e.pointer, 0, true, 0)
+		e.endPress()
 	case platform.PointerScroll:
 		e.setMods(Modifiers(ev.Mods))
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
 			Precise: ev.Precise, Momentum: ev.Momentum, Mods: Modifiers(ev.Mods)}
-		return e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
+		took, sideways := e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
+		if ev.Swipe {
+			// A touchpad's swipe between pages goes on where nothing took
+			// it sideways, as over a list it scrolled down.
+			return sideways
+		}
+		return took
 	case platform.KeyPressed:
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 		if ev.Handled != nil {
@@ -417,6 +424,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
+			// A button let go of elsewhere never comes back up here: the
+			// press ends as one the system cancels.
+			e.endPress()
 			e.setHover(0)
 			// Keys let go of elsewhere never come back up here.
 			e.spaceUp(false)
@@ -673,7 +683,8 @@ func (e *engine) rehover() {
 	}
 }
 
-// setHover moves the hover to id and its ancestors.
+// setHover moves the hover to id and its ancestors, and with none, the
+// pointer is over no scroll container either.
 func (e *engine) setHover(id nodeID) {
 	if id == 0 {
 		e.setUnder(0)
@@ -876,6 +887,17 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	e.handle(func() { x.onPointer(ev) })
 }
 
+// endPress ends the press held, whose release will not come, as the
+// system taking it (Pointer Events' pointercancel) or the window losing
+// the keyboard: what was pressed hears a PointerCancel of the button
+// pressed and clicks nothing, a value dragged drops nowhere, and the
+// next press starts anew.
+func (e *engine) endPress() {
+	if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.menuRelease != nil {
+		e.pointerUp(e.pointer, e.pressButton, true, e.mods)
+	}
+}
+
 // pointerUp releases a press, clicking what it pressed if the pointer is
 // still on it.
 func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
@@ -888,6 +910,10 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	}
 	e.pointer = p
 	e.setMods(mods)
+	if canceled {
+		// The menu waiting for the release chooses nothing.
+		e.menuRelease = nil
+	}
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
 		return
@@ -1289,6 +1315,9 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		// The pad gives way to r, which shows whole when it fits.
 		px := min(pad*k, max((box.W-r.W)/2, 0))
 		py := min(pad*k, max((box.H-r.H)/2, 0))
+		// What goes on under the bottom inset, as under the keyboard,
+		// is out of view there.
+		box.H = max(box.H-x.under*k, 0)
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
@@ -1331,32 +1360,52 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 	}
 }
 
-// scroll scrolls the innermost scroll container under p that can scroll
-// that way.
-// scroll scrolls what is at p by the wheel, and reports whether a handler
-// or a scroll container took it: a swipe nothing took goes back on macOS,
-// and a page scrolls on in a browser.
-func (e *engine) scroll(p Point, dx, dy float32, precise bool) bool {
+// scroll scrolls what is at p by the wheel, the innermost scroll
+// container that can scroll that way, and reports whether a handler or a
+// scroll container took it, and sideways whether a handler took it or a
+// container moved sideways: a page scrolls on in a browser where nothing
+// took it, and a touchpad's swipe between pages goes back on macOS where
+// nothing took it sideways.
+func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways bool) {
 	// Handlers hear the wheel as it turned; Shift turns it sideways for
 	// the scroll containers, which move only for what handlers leave.
 	hdx, hdy := dx, dy
 	if e.mods&Shift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
-	id := e.deepHit(p)
-	for ; id != 0; id = e.n(id).parent {
-		if x := e.ext[id]; x != nil && x.onScroll != nil {
-			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
-				// A list that snaps, to the next place it rests at.
-				return true
-			}
+	hit := e.deepHit(p)
+	// From the innermost element out, the first handler to take it: one
+	// leaving it passes it on to the handlers around it, as an editor
+	// scrolls under what it shows over its text. The scroll containers
+	// move only where no handler took it, so that a handler around one,
+	// as a canvas zooming with Ctrl and the wheel, hears it first.
+	for id := hit; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt == nil {
 			took := false
-			e.handle(func() { took = x.onScroll(hdx, hdy) })
+			fn := x.onScroll
+			e.handle(func() { took = fn(hdx, hdy) })
+			if took {
+				return true, true
+			}
+		}
+	}
+	for id := hit; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt != nil {
+			// A list, which scrolls its rows itself.
+			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
+				// One that snaps, to the next place it rests at.
+				return true, false
+			}
+			off, _, _ := x.virt.bar()
+			took := false
+			fn := x.onScroll
+			e.handle(func() { took = fn(hdx, hdy) })
 			if took {
 				if x.snap != nil && precise {
 					e.snap.scrolled(id)
 				}
-				return true
+				now, _, _ := x.virt.bar()
+				return true, now == off
 			}
 		}
 		st := e.style(id)
@@ -1377,23 +1426,24 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) bool {
 			}
 			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
 				// To the next place it rests at.
-				return true
+				return true, dx != 0
 			}
 			if !precise && !e.reduceMotion {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
-				return true
+				return true, dx != 0
 			}
+			ox := x.scrollX
 			e.scrollBy(id, dx, dy)
 			if e.snap != nil {
 				e.snap.scrolled(id)
 			}
 			e.rehover()
-			return true
+			return true, x.scrollX != ox
 		}
 	}
-	return false
+	return false, false
 }
 
 // hitAny returns the innermost node at p that shows there, whatever it
