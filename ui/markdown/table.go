@@ -66,7 +66,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 		for cell := k + 1; cell < rb.Next && cells.n < cols; cell = d.Block(cell).Next {
 			cr := st.rowOf(row, cell)
 			if cr.number == nil {
-				cr.number = ui.NewSignal(0)
+				cr.number, cr.plain = ui.NewSignal(0), ui.NewSignal("")
 			}
 			cr.number.Set(cells.n)
 			st.syncPara(cr, cell, s)
@@ -136,7 +136,7 @@ func (st *viewState) table(r *blockRow) {
 							}
 							return s
 						})
-						box.Label(func() string { return spansText(cell.spans.Get()) })
+						box.Label(cell.plain)
 						box.Draw(func(p *ui.Painter, b ui.Rect) {
 							if cell.number.Peek() > 0 {
 								p.Fill(ui.Rect{X: b.X, Y: b.Y, W: 1, H: b.H}, border, 0)

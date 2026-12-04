@@ -121,8 +121,10 @@ func (e *engine) fullText(id nodeID) string {
 // TooltipBase gives anchor a tooltip without a look, as Element.Tooltip
 // does: text describes anchor to assistive technology, and shows by it as
 // Tooltip's tip does, which fn makes, styling the tip and filling it, each
-// time it shows. The tip takes no pointer. Element.Tooltip is TooltipBase
-// with the theme's look, a dark box around the text:
+// time it shows. The tip takes no pointer. A tip fn makes nothing in, as
+// one with nothing of its own to show for now, has the theme's look
+// around text, and does not show while text is empty. Element.Tooltip is
+// TooltipBase with the theme's look, a dark box around the text:
 //
 //	ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
 //		tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
@@ -320,7 +322,14 @@ func (t *tipState) show(id nodeID, link int) {
 		if look != nil {
 			tip.Role(RoleTooltip)
 			look(tip)
-			return
+			if e.n(tip.id).first != 0 {
+				return
+			}
+			// Nothing of its own: the theme's tip, or none.
+			if t.text.Peek() == "" {
+				tip.Hidden(true)
+				return
+			}
 		}
 		tip.baseStyle(Style{
 			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,

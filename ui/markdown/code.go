@@ -292,7 +292,7 @@ func (b *CodeBlockView) Body() ui.Element {
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				st.note(ui.RichText(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}), b.r, ch, 0)
+				st.note(ui.Spans(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}), b.r, ch, 0)
 			})
 		})
 	})

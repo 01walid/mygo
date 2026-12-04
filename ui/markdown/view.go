@@ -486,18 +486,15 @@ type blockRow struct {
 	// above the block after front matter that Block alone may show.
 	top, alpha *ui.Signal[float32]
 	// The text of a paragraph, a heading or a cell: what it was made of,
-	// and its spans.
-	rev   uint32
-	end   int
-	base  spanStyle
-	built bool
-	para  para
-	dests []string
-	// tips are what the tips of the links say, by span (Options.Preview),
-	// and live whether a link's destination is all there.
-	tips  []string
-	live  []bool
-	spans *ui.Signal[[]ui.Span]
+	// its spans, and the pieces its RichText is made of; plain is its
+	// text, as a cell's name.
+	rev    uint32
+	end    int
+	base   spanStyle
+	built  bool
+	para   para
+	pieces *ui.Signal[[]*pieceRow]
+	plain  *ui.Signal[string]
 	// The blocks inside it, and their rows by key.
 	kids   *ui.Signal[[]*blockRow]
 	kidMap map[blockKey]*blockRow
@@ -730,9 +727,6 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 		return
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
-	var p para
-	var dests, tips []string
-	var live []bool
 	sb := &st.sb
 	sb.d, sb.th, sb.block = d, &st.th, j
 	sb.fade = st.fade
@@ -746,71 +740,152 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 		sb.linkColor = st.o.linkColor
 	}
 	sb.math, sb.linkIcon = st.o.InlineMath, st.o.LinkIcon
-	sb.noteClick = st.noteClick
 	sb.resolve, sb.resolvers = nil, st.o.resolvers()
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
-	sb.link = func(sp *ui.Span, in *parser.Inline, dest string) {
-		st.linkSpan(sp, dest)
-		for len(dests) < len(p.spans) {
-			dests, tips, live = append(dests, ""), append(tips, ""), append(live, false)
-		}
-		// What the tip says, which describes the link to assistive
-		// technology: its title, or where it goes when its text does not
-		// say it already.
-		tip := in.Title
-		if tip == "" && !in.Auto && !in.Pending && dest != "" && !strings.HasPrefix(dest, "#") {
-			tip = dest
-		}
-		dests, tips, live = append(dests, dest), append(tips, tip), append(live, !in.Pending && dest != "")
-	}
-	sb.build(&p, base)
-	for len(dests) < len(p.spans) {
-		dests, tips, live = append(dests, ""), append(tips, ""), append(live, false)
-	}
-	// Objects may draw otherwise with the same size: their text paints
-	// anew.
-	same := r.spans != nil && len(p.objects) == 0 && slices.Equal(dests, r.dests) && slices.EqualFunc(p.spans, r.para.spans, sameSpan)
-	r.para, r.dests, r.tips, r.live = p, dests, tips, live
-	if r.spans == nil {
-		r.spans = ui.NewSignalFunc[[]ui.Span](p.spans, nil)
-	} else if !same {
-		r.spans.Set(p.spans)
+	sb.build(&r.para, base)
+	st.syncPieces(r)
+	if r.plain != nil {
+		r.plain.Set(spansText(r.para.spans))
 	}
 }
 
-// sameSpan reports whether two spans look and do alike, their links' ends
-// told apart by the paragraph's destinations.
+// pieceRow is what shows a piece of a paragraph (piece): a run of its
+// words, a link, or an object. Its kind stays as long as it does; the
+// rest follows the piece.
+type pieceRow struct {
+	kind uint8
+	// spans are its words, and cur those it was given last.
+	spans *ui.Signal[[]ui.Span]
+	cur   []ui.Span
+	// link is what a link does, tip what its tooltip says.
+	link paraLink
+	tip  *ui.Signal[string]
+	// obj is the object, size its width, height and depth, and el the
+	// element drawing it.
+	obj  mathObject
+	size *ui.Signal[[3]float32]
+	el   ui.Element
+}
+
+// The kinds of pieceRow, as bits: words or an object, in a link or not,
+// and an object that is a link's icon.
+const (
+	pieceLink uint8 = 1 << iota
+	pieceObject
+	pieceIcon
+)
+
+// kindOf returns the kind of the row showing pc of p.
+func kindOf(p *para, pc piece) uint8 {
+	var k uint8
+	if pc.link != 0 {
+		k |= pieceLink
+	}
+	if pc.obj != 0 {
+		k |= pieceObject
+		if o := &p.objects[pc.obj-1]; o.src == o.end {
+			k |= pieceIcon
+		}
+	}
+	return k
+}
+
+// syncPieces makes the rows of the pieces of r's paragraph follow them:
+// those that stay their kind take what changed, so that a paragraph
+// streaming in sets the words of its last piece alone.
+func (st *viewState) syncPieces(r *blockRow) {
+	p := &r.para
+	var cur []*pieceRow
+	if r.pieces != nil {
+		cur = r.pieces.Peek()
+	}
+	same := len(cur) == len(p.pieces)
+	for k, pc := range p.pieces {
+		if !same || cur[k].kind != kindOf(p, pc) {
+			same = false
+			break
+		}
+	}
+	rows := cur
+	if !same {
+		rows = make([]*pieceRow, len(p.pieces))
+		for k, pc := range p.pieces {
+			kind := kindOf(p, pc)
+			if k < len(cur) && cur[k].kind == kind {
+				rows[k] = cur[k]
+			} else {
+				rows[k] = newPieceRow(kind)
+			}
+		}
+	}
+	from := 0
+	for k, pc := range p.pieces {
+		row := rows[k]
+		if pc.link != 0 {
+			row.link = p.links[pc.link-1]
+			row.tip.Set(row.link.tip)
+		}
+		if pc.obj != 0 {
+			row.obj = p.objects[pc.obj-1]
+			row.size.Set([3]float32{row.obj.w, row.obj.h, row.obj.depth})
+			// It may draw otherwise at the same size.
+			row.el.Repaint()
+		} else if spans := p.spans[from:pc.end]; !slices.EqualFunc(spans, row.cur, sameSpan) {
+			row.cur = spans
+			row.spans.Set(spans)
+		}
+		from = pc.end
+	}
+	if r.pieces == nil {
+		r.pieces = ui.NewSignalFunc(rows, slices.Equal)
+	} else if !same {
+		r.pieces.Set(rows)
+	}
+}
+
+// newPieceRow returns a row for a piece of the kind.
+func newPieceRow(kind uint8) *pieceRow {
+	row := &pieceRow{kind: kind}
+	if kind&pieceObject != 0 {
+		row.size = ui.NewSignal([3]float32{})
+	} else {
+		row.spans = ui.NewSignalFunc[[]ui.Span](nil, nil)
+	}
+	if kind&pieceLink != 0 {
+		row.tip = ui.NewSignal("")
+	}
+	return row
+}
+
+// sameSpan reports whether two spans look alike.
 func sameSpan(a, b ui.Span) bool {
-	return a.Text == b.Text && a.Style == b.Style && a.Link == b.Link && (a.OnClick == nil) == (b.OnClick == nil) &&
+	return a.Text == b.Text && a.Style == b.Style &&
 		a.ObjectWidth == b.ObjectWidth && a.ObjectHeight == b.ObjectHeight && a.ObjectDescent == b.ObjectDescent
 }
 
-// noteClick returns what a click on a reference to the footnote of label
-// does: it scrolls to the footnote.
-func (st *viewState) noteClick(label string) func() {
-	return func() {
-		if i, ok := st.doc.Footnote(label); ok {
-			st.scrollToBlock(i)
-		}
+// scrollToNote scrolls to the footnote of label.
+func (st *viewState) scrollToNote(label string) {
+	if i, ok := st.doc.Footnote(label); ok {
+		st.scrollToBlock(i)
 	}
 }
 
-// linkSpan makes sp a link to dest: Options.OnLink's, else one opening it
-// in the browser if it is safe to, else one doing nothing.
-func (st *viewState) linkSpan(sp *ui.Span, dest string) {
-	switch {
+// follow does what a click on link l does: Options.OnLink's, else it
+// scrolls to a footnote or an anchor, or opens its destination in the
+// browser if it is safe to, else nothing.
+func (st *viewState) follow(l *paraLink) {
+	switch dest := l.dest; {
+	case l.note != "":
+		st.scrollToNote(l.note)
 	case st.o.OnLink != nil:
-		on := st.o.OnLink
-		sp.OnClick = func() { on(dest) }
+		st.o.OnLink(dest)
 	case strings.HasPrefix(dest, "#"):
 		// To a heading, or the block AnchorBlock finds.
-		sp.OnClick = func() { st.scrollToAnchor(dest) }
+		st.scrollToAnchor(dest)
 	case ui.SafeToOpen(dest):
-		sp.Link = dest
-	default:
-		sp.OnClick = func() {}
+		st.c.OpenURL(dest)
 	}
 }
 
@@ -997,46 +1072,87 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 	}
 }
 
-// text makes the text of a paragraph, a heading or a cell, in style s.
+// text makes the text of a paragraph, a heading or a cell, in style s:
+// a RichText of its pieces, words from data, links and objects. Their
+// elements are made anew only as pieces come or go: as a paragraph
+// streams in, its last piece's words change alone.
 func (st *viewState) text(r *blockRow, s ui.Style) ui.Element {
-	el := ui.RichText(r.spans).Style(s)
+	el := ui.RichText(func() {
+		ui.Dynamic(func() {
+			for _, row := range r.pieces.Get() {
+				st.piece(row)
+			}
+		})
+	}).Style(s)
 	st.note(el, r, nil, -1)
-	if st.o.InlineMath != nil || st.o.LinkIcon != nil {
-		el.DrawObjects(func(p *ui.Painter, at int, box ui.Rect) {
-			objects := r.para.objects
-			if k, ok := slices.BinarySearchFunc(objects, at, func(o mathObject, at int) int { return o.rune - at }); ok && objects[k].draw != nil {
-				objects[k].draw(p, box)
-			}
-		})
-	}
-	var preview func(k int) func(tip ui.Element)
-	if pv := st.o.Preview; pv != nil {
-		preview = func(k int) func(tip ui.Element) {
-			if k < len(r.live) && r.live[k] {
-				return pv(r.dests[k])
-			}
-			return nil
-		}
-	}
-	el.LinkTooltip(func(k int) string {
-		if k < len(r.tips) {
-			return r.tips[k]
-		}
-		return ""
-	}, preview)
-	if menu := st.o.LinkMenu; menu != nil {
-		el.LinkMenu(func(m *ui.Menu, k int) {
-			if k >= len(r.dests) {
-				return
-			}
-			// Links to #a-heading, footnotes' and those still coming keep
-			// the view's menu: they have no destination of their own.
-			if dest := r.dests[k]; dest != "" && !strings.HasPrefix(dest, "#") {
-				menu(m, dest)
-			}
-		})
-	}
 	return el
+}
+
+// piece makes the elements of a piece of a paragraph: its words, a run
+// of the RichText, or its object, an element in the lines that draws
+// itself at its size, standing on the baseline.
+func (st *viewState) piece(row *pieceRow) {
+	if row.kind&pieceObject == 0 {
+		el := ui.Spans(row.spans)
+		if row.kind&pieceLink != 0 {
+			st.linkOf(el, row)
+		}
+		return
+	}
+	link := row.kind&pieceLink != 0
+	el := ui.Box().Style(func() ui.Style {
+		sz := row.size.Get()
+		s := ui.Style{Width: style.Px(sz[0]), Height: style.Px(sz[1] + sz[2]), NoShrink: true}
+		if sz[2] > 0 {
+			// Its depth below the baseline, as it stands on its bottom.
+			s.BaselineShift = -sz[2]
+		}
+		if link {
+			s.Cursor = style.CursorPointer
+		}
+		return s
+	}).Draw(func(p *ui.Painter, b ui.Rect) {
+		if d := row.obj.draw; d != nil {
+			d(p, b)
+		}
+	})
+	row.el = el
+	if row.kind&pieceIcon != 0 {
+		// It copies as nothing, and reads as nothing: the link's words
+		// say where it goes.
+		el.AccessHidden(true)
+	}
+	if link {
+		// It clicks as its link.
+		st.linkOf(el, row)
+	}
+}
+
+// linkOf makes el, words or an object, a link that row says: what a
+// click on it does, its tooltip, and its context menu.
+func (st *viewState) linkOf(el ui.Element, row *pieceRow) {
+	el.OnClick(func() { st.follow(&row.link) })
+	if pv := st.o.Preview; pv != nil {
+		// A tip it leaves empty is the theme's, of its title or address.
+		ui.TooltipBase(el, row.tip, func(tip ui.Element) {
+			if row.link.live {
+				if fill := pv(row.link.dest); fill != nil {
+					fill(tip)
+				}
+			}
+		})
+	} else {
+		el.Tooltip(row.tip)
+	}
+	if menu := st.o.LinkMenu; menu != nil {
+		el.ContextMenu(func(m *ui.Menu) {
+			// Links to #a-heading and footnotes' keep the view's menu:
+			// they have no destination of their own.
+			if l := &row.link; l.note == "" && l.dest != "" && !strings.HasPrefix(l.dest, "#") {
+				menu(m, l.dest)
+			}
+		})
+	}
 }
 
 // alert makes a GitHub alert: a quote whose bar, icon and title take its

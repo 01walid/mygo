@@ -127,7 +127,7 @@ func (n *notesStyle) paragraph(inlines []markdown.Inline, st ui.Style) {
 	if n.rtl {
 		align = style.End
 	}
-	ui.RichText(n.spans(nil, inlines, ui.Style{})).Style(st.With(ui.Style{TextAlign: align})).Selectable()
+	ui.RichText(func() { n.runs(inlines, ui.Style{}, "") }).Style(st.With(ui.Style{TextAlign: align})).Selectable()
 }
 
 // bullet returns the marker of the items of a list in depth lists, as
@@ -142,26 +142,28 @@ func bullet(depth int) string {
 	return "▪"
 }
 
-// spans appends the runs of inlines, in st, to out: links open in the
-// browser.
-func (n *notesStyle) spans(out []ui.Span, inlines []markdown.Inline, st ui.Style) []ui.Span {
-	return n.spansIn(out, inlines, st, "")
-}
-
-func (n *notesStyle) spansIn(out []ui.Span, inlines []markdown.Inline, st ui.Style, link string) []ui.Span {
+// runs makes the runs of inlines, in st, of a RichText: those of a link
+// to url, when set, open it in the browser.
+func (n *notesStyle) runs(inlines []markdown.Inline, st ui.Style, url string) {
+	run := func(text string, st ui.Style) {
+		if url != "" {
+			ui.Link(text, url).Style(st)
+		} else {
+			ui.Text(text).Style(st)
+		}
+	}
 	for _, in := range inlines {
 		switch in.Kind {
 		case markdown.Text:
-			out = append(out, ui.Span{Text: in.Text, Style: st, Link: link})
+			run(in.Text, st)
 		case markdown.CodeSpan:
-			out = append(out, ui.Span{Text: in.Text, Style: st.With(ui.Style{Font: "monospace", FontSize: n.small, Background: track}), Link: link})
+			run(in.Text, st.With(ui.Style{Font: "monospace", FontSize: n.small, Background: track}))
 		case markdown.Emphasis:
-			out = n.spansIn(out, in.Children, st.With(ui.Style{Italic: true}), link)
+			n.runs(in.Children, st.With(ui.Style{Italic: true}), url)
 		case markdown.Strong:
-			out = n.spansIn(out, in.Children, st.With(ui.Style{FontWeight: style.Bold}), link)
+			n.runs(in.Children, st.With(ui.Style{FontWeight: style.Bold}), url)
 		case markdown.Link:
-			out = n.spansIn(out, in.Children, st, in.URL)
+			n.runs(in.Children, st, in.URL)
 		}
 	}
-	return out
 }
