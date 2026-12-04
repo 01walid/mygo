@@ -84,6 +84,72 @@ func (e *engine) setHidden(id nodeID, on bool) {
 	e.moved++
 	e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, dirtyLayout|dirtyPaint)
+	e.syncLayers()
+}
+
+// mutable are the flags of a layer that take input, which a layer hidden
+// with what it was opened from gives up (muteLayer).
+const mutable = layerModal | layerOutside | layerSwallow | layerEscape | layerKeepFocus | layerNoInput
+
+// syncLayers hides the layers opened from inside a hidden element, as a
+// dialog of an Errored's content hidden behind its fallback, and shows
+// them again with it: hidden, a layer shows nothing and takes no input,
+// a modal one blocking nothing, and stays as it is. A layer opened from
+// inside one hidden is hidden too.
+func (e *engine) syncLayers() {
+	if len(e.layers) == 0 {
+		return
+	}
+	// Layers opened from inside layers: until nothing changes.
+	for range len(e.layers) {
+		changed := false
+		for _, l := range e.layers {
+			if l.open && !l.ghost && e.muteLayer(l, e.hiddenFrom(l)) {
+				changed = true
+			}
+		}
+		if !changed {
+			return
+		}
+	}
+}
+
+// hiddenFrom reports whether l was opened from inside a hidden element.
+func (e *engine) hiddenFrom(l *layer) bool {
+	if !e.alive(l.from, l.fromGen) {
+		return false
+	}
+	for id := l.from; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagHidden != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// muteLayer hides l, or shows it again, and reports whether that changed
+// it.
+func (e *engine) muteLayer(l *layer, on bool) bool {
+	if l.muted == on || l.root == 0 {
+		return false
+	}
+	l.muted = on
+	n := e.n(l.root)
+	if on {
+		l.mutedFlags = l.flags & mutable
+		l.flags = l.flags&^mutable | layerNoInput
+		n.flags |= flagHidden
+		if e.focused != 0 && e.within(e.focused, l.root) {
+			e.setFocus(0, false)
+		}
+	} else {
+		l.flags = l.flags&^mutable | l.mutedFlags
+		n.flags &^= flagHidden
+	}
+	e.mark(l.root, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.restack = true
+	e.wake()
+	return true
 }
 
 // failure is what an Errored waits on: a binding, memo or effect of its

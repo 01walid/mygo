@@ -1169,6 +1169,8 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 			e.moved++
 			e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 			e.mark(id, dirtyLayout|dirtyPaint)
+			// The layers opened from inside it, with it.
+			e.syncLayers()
 		})
 	}
 	return el

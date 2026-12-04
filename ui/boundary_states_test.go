@@ -150,6 +150,47 @@ func TestErroredResetAsksOnce(t *testing.T) {
 	}
 }
 
+func TestDialogHiddenWithContent(t *testing.T) {
+	n := NewSignal(1)
+	open := NewSignal(true)
+	clicked := 0
+	tt := NewTester(func() {
+		Errored(func(err error, _ func()) {
+			Button("retry").OnClick(func() { clicked++ })
+		}, func() {
+			Text(func() string {
+				if n.Get() < 0 {
+					panic("negative")
+				}
+				return "content"
+			})
+			Dialog(open, func(panel Element) { Text("dialog") })
+		})
+	}, 300, 300)
+	if !tt.HasText("dialog") {
+		t.Fatalf("texts %q, want the dialog", tt.Texts())
+	}
+	n.Set(-1)
+	tt.Frame()
+	if tt.HasText("dialog") {
+		t.Errorf("texts %q: the dialog shows over the fallback", tt.Texts())
+	}
+	if err := tt.Click("retry"); err != nil {
+		t.Fatal(err)
+	}
+	if clicked != 1 {
+		t.Error("the fallback's button did not take the click")
+	}
+	if !open.Peek() {
+		t.Error("the click dismissed the hidden dialog")
+	}
+	n.Set(2)
+	tt.Frame()
+	if want := []string{"content", "dialog"}; !slices.Equal(tt.Texts(), want) {
+		t.Errorf("texts %q once healed, want %q", tt.Texts(), want)
+	}
+}
+
 func TestRefreshBeforeKey(t *testing.T) {
 	f := newFetcher()
 	keyF := newFetcher()
