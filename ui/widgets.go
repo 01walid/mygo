@@ -215,10 +215,12 @@ func Slider(value *Signal[float64], lo, hi float64) Element {
 // shows activity of unknown length, a segment sliding across, which moves
 // only while the bar shows and costs only its painting: the window paints
 // it again at the display's rate without running a binding or laying
-// anything out.
+// anything out. It fills in its TextColor, the accent's unless the app
+// gives it one, as a quota bar in a product's own color, over a track in
+// its Background, the theme's Border.
 func ProgressBar[V FloatValue](value V) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40}).
+	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40, TextColor: style.Palette.Accent}).
 		Role(RoleProgress)
 	e := c.e
 	id := el.id
@@ -232,7 +234,8 @@ func ProgressBar[V FloatValue](value V) Element {
 			if e.rtlAt(id) {
 				x = r.X + r.W - (r.W+w)*phase
 			}
-			p.Clip(r, r.H/2, func() { p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2) })
+			fill := e.textStyleOf(id).color
+			p.Clip(r, r.H/2, func() { p.Fill(Rect{x, r.Y, w, r.H}, fill, r.H/2) })
 			return
 		}
 		f := float32(max(0, min(v, 1)))
@@ -243,7 +246,7 @@ func ProgressBar[V FloatValue](value V) Element {
 				// Right to left, it fills from the right.
 				x = r.X + r.W - w
 			}
-			p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2)
+			p.Fill(Rect{x, r.Y, w, r.H}, e.textStyleOf(id).color, r.H/2)
 		}
 	})
 	bindFloat(value, func(f float64) {
