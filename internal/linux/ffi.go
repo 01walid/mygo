@@ -19,7 +19,7 @@ type ptr = uintptr
 
 // Library handles.
 var (
-	libGLib, libGObject, libGIO, libGDK, libGTK, libWebKit, libJSC, libSoup, libCairo, libPixbuf, libIndicator ptr
+	libGLib, libGObject, libGIO, libGDK, libGTK, libWebKit, libJSC, libSoup, libCairo, libPixbuf ptr
 )
 
 // cs returns a NUL terminated copy of s for C functions.
@@ -532,14 +532,6 @@ var (
 
 	cairoSurfaceWriteToPNGStream func(surface ptr, write ptr, closure ptr) int32
 	cairoSurfaceDestroy          func(s ptr)
-
-	appIndicatorNew            func(id, icon *byte, category int32) ptr
-	appIndicatorSetStatus      func(ind ptr, status int32)
-	appIndicatorSetMenu        func(ind, menu ptr)
-	appIndicatorSetIconFull    func(ind ptr, icon, desc *byte)
-	appIndicatorSetTitle       func(ind ptr, title *byte)
-	appIndicatorSetLabel       func(ind ptr, label, guide *byte)
-	appIndicatorSetTooltipFull func(ind ptr, icon, title, body *byte)
 )
 
 var webkitVersion string
@@ -567,7 +559,6 @@ func load() error {
 	if libPixbuf, err = open("libgdk_pixbuf-2.0.so.0"); err != nil {
 		return err
 	}
-	libIndicator, _ = open("libayatana-appindicator3.so.1", "libappindicator3.so.1")
 
 	g := libGLib
 	mustBind(g, &gFree, "g_free")
@@ -862,16 +853,6 @@ func load() error {
 	mustBind(t, &gtkRecentManagerHasItem, "gtk_recent_manager_has_item")
 	mustBind(libCairo, &cairoSurfaceWriteToPNGStream, "cairo_surface_write_to_png_stream")
 	mustBind(libCairo, &cairoSurfaceDestroy, "cairo_surface_destroy")
-
-	if libIndicator != 0 {
-		bind(libIndicator, &appIndicatorNew, "app_indicator_new")
-		bind(libIndicator, &appIndicatorSetStatus, "app_indicator_set_status")
-		bind(libIndicator, &appIndicatorSetMenu, "app_indicator_set_menu")
-		bind(libIndicator, &appIndicatorSetIconFull, "app_indicator_set_icon_full")
-		bind(libIndicator, &appIndicatorSetTitle, "app_indicator_set_title")
-		bind(libIndicator, &appIndicatorSetLabel, "app_indicator_set_label")
-		bind(libIndicator, &appIndicatorSetTooltipFull, "app_indicator_set_tooltip_full")
-	}
 	return nil
 }
 

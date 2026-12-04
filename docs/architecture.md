@@ -372,8 +372,8 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 
 ### Linux (`internal/linux`)
 
-- `ffi.go` `dlopen`s GLib, GObject, GIO, GDK, GTK 3, cairo, GdkPixbuf
-  and, when installed, AppIndicator. WebKitGTK 4.1 (4.0), JavaScriptCore
+- `ffi.go` `dlopen`s GLib, GObject, GIO, GDK, GTK 3, cairo and
+  GdkPixbuf. WebKitGTK 4.1 (4.0), JavaScriptCore
   and libsoup 3 (2.4), which only windows showing web pages need, load
   with the first such window (`webKit`), or to clear browsing data: an app
   that shows only native UI never maps them and the 75 or so libraries
@@ -547,6 +547,49 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   there is no Wayland display to give it to, and GNOME does not take the
   token as an X11 window's startup id (`_NET_STARTUP_ID`): the window shows
   without the focus.
+- Tray icons (`tray.go`, `dbusmenu.go`) are StatusNotifierItems that the
+  backend serves on the session bus itself through GDBus, with no GTK and
+  no library of the panel's: `org.kde.StatusNotifierItem` at
+  `/StatusNotifierItem` and the menu as `com.canonical.dbusmenu` at
+  `/MenuBar`, which KDE Plasma, GNOME's AppIndicator extension, waybar and
+  quickshell read. Each icon opens a connection of its own to the bus,
+  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>`, the name a
+  panel finds those paths under, and registers it with the
+  `org.kde.StatusNotifierWatcher` the shell owns; a `NameOwnerChanged`
+  subscription registers every icon again when the watcher gets a new
+  owner, as when the shell restarts. `Destroy` closes the connection: the
+  bus releases the name and the watcher forgets the icon. The icon keeps
+  its state and announces changes (`NewIcon`, `NewTitle`, `NewToolTip`,
+  `XAyatanaNewLabel`, `LayoutUpdated`, `ItemsPropertiesUpdated`) whether a
+  watcher is there or not, since a panel reads the properties when it
+  shows the icon. The image goes as `IconPixmap`, ARGB32 in network byte
+  order, at its size (at most 256 pixels) and the smaller sizes panels
+  draw at, decoded and scaled in Go (a template turns white while the
+  desktop prefers dark); a name would be looked up in the panel's icon
+  theme first, which showed a theme's icon on KDE. The tooltip is the
+  `ToolTip`'s title and the `Title`, the title the `XAyatanaLabel` that
+  GNOME's extension shows beside the icon. The `Id` is the program's name
+  and the icon's ID (`trayName`), which panels keep their settings by.
+  An icon without an `OnClick` listener fails `Activate` with
+  `UnknownMethod` and says `ItemIsMenu`, so panels open its menu on a
+  click; with one, `Activate` reaches `TrayHandler.Clicked` (with the
+  token of `ProvideXdgActivationToken`, which lets a window it shows take
+  the focus on Wayland), and GNOME's extension sends it for a double
+  click. `ContextMenu` reaches `RightClicked`. The menu's items are the
+  snapshot's, numbered by the app's item IDs, which keep their number
+  across layouts; labels escape `_`, which marks mnemonics, check and
+  radio items are `toggle-type` with `toggle-state`, icons a PNG at most
+  twice `MenuIconSize` (`icon-data`), accelerators a `shortcut` of keysyms,
+  and a click comes back as a `clicked` event, which goes to
+  `AppHandler.MenuItemClicked`. `UpdateMenuItem` sends the properties that
+  changed, or a new layout when an item changed kind. Apps without a tray
+  link none of it: `NewTray` links `makeTray` (`LinkTrays`), and the icons
+  are a variable of the package, not a field of `Backend`, which every app
+  converts to an interface, keeping the methods of the types its fields
+  reach. A panel tells no position of its icons, so `Bounds` is empty and
+  `PopUpMenu` does nothing: the spec has no call to open a menu. Without
+  a watcher, as on GNOME without the extension, no icon shows: MyGo
+  serves no XEmbed icon.
 
 #### Why not GTK 4
 
@@ -568,9 +611,9 @@ counterpart, not even a renamed one:
   `gtk_window_set_skip_taskbar_hint` and `gtk_window_set_type_hint` are
   gone: no always on top, no windows kept out of the taskbar, no utility
   or popup menu windows for flyouts and panels.
-- **Tray icons.** AppIndicator, which draws them, takes a `GtkMenu`,
-  which GTK 4 removed with `GtkMenuBar`, and has no GTK 4 version: the
-  backend would serve StatusNotifierItem and dbusmenu over D-Bus itself.
+- **Tray icons** are no obstacle: the backend serves StatusNotifierItem
+  and dbusmenu over D-Bus itself, with no GTK (AppIndicator, which takes
+  a `GtkMenu`, has no GTK 4 version).
 
 Only X11 could get placement and hints back, through Xlib and EWMH beside
 GTK (`XMoveWindow`, `_NET_WM_STATE_ABOVE`, `_NET_WM_STATE_SKIP_TASKBAR`),
@@ -608,7 +651,7 @@ handling above works around would have to be found again on GTK 4, across
 the same X11 window managers and Wayland compositors.
 
 GTK 3 is still maintained, installed on every desktop MyGo targets, and
-what WebKitGTK 4.1, AppIndicator and gtk-layer-shell are built against.
+what WebKitGTK 4.1 and gtk-layer-shell are built against.
 The trade turns once WebKitGTK stops releasing 4.1, GTK 3 leaves the
 distributions apps ship to, or those that are still supported all have
 GTK 4.14: then a GTK 4 backend loses nothing GTK 3 still gives, and the
@@ -2515,7 +2558,7 @@ as in Tauri:
   `Flyout.Tray` anchors one to a tray icon's `Bounds` instead, without a
   parent: the panel at `NSPopUpMenuWindowLevel` or an `NSPopover` shown
   from the status item's button (macOS), a topmost unowned popup
-  (Windows), and on Linux, whose AppIndicator tells no bounds, an
+  (Windows), and on Linux, whose panels tell no bounds, an
   undecorated utility toplevel in the middle of the work area, which a
   focusable one closes as it loses the keyboard. A press on the icon
   does not dismiss its flyout (`tray.pressed` on resigning key, the
@@ -6203,10 +6246,10 @@ which npm allows only for packages that exist: the first release uses an
 |---|---|---|---|
 | watching files | FSEvents, one stream per tree, no descriptor per file | inotify, per directory | `ReadDirectoryChangesW`, one for a recursive tree, and the parent to see the directory renamed |
 | menu bar | application menu bar, default menu installed | per-window GTK menu bar, none by default | per-window Win32 menu bar, none by default |
-| menu item icons | `NSMenuItem` image, 16 pt, template images tinted | a `GtkBox` of a `GtkImage` (a cairo surface at the widget's scale) and the label; none on the bar's own items; tray menus' items get `icon-data` over DBusMenu (`dbusmenu_gtk_parse_get_cached_item`) | Windows 11: drawn by MyGo in a column after the checks' (premultiplied BGRA, `internal/menuicon`); Windows 10: `hbmpItem`, a 32-bit premultiplied DIB section freed with its menu; none on the bar's own items |
+| menu item icons | `NSMenuItem` image, 16 pt, template images tinted | a `GtkBox` of a `GtkImage` (a cairo surface at the widget's scale) and the label; none on the bar's own items; tray menus' items get `icon-data` over dbusmenu, a PNG (`dbusmenu.go`) | Windows 11: drawn by MyGo in a column after the checks' (premultiplied BGRA, `internal/menuicon`); Windows 10: `hbmpItem`, a 32-bit premultiplied DIB section freed with its menu; none on the bar's own items |
 | menu item subtitles | `NSMenuItem` `subtitle` from macOS 14; before, after the title (`Label — Subtitle`) | after the label | after the label, with its ampersands escaped |
 | auto-hide menu bar | ignored | the bar widget hides; `can-activate-accel` keeps its shortcuts; Alt alone or F10 show it and open its first menu until it deactivates | the menu is attached only for the `SC_KEYMENU` menu loop that Alt alone or F10 start; shortcuts come from the webview |
-| tray | NSStatusItem, click events (a Control-click a right-click) | AppIndicator: a menu, and activation (a double click) for an icon with an `OnClick` listener | notification area icon, click events |
+| tray | NSStatusItem, click events (a Control-click a right-click) | StatusNotifierItem and dbusmenu over D-Bus, served by MyGo: a menu, and activation (`Activate`) for an icon with an `OnClick` listener | notification area icon, click events |
 | global shortcuts | Carbon hot keys | X11: `XGrabKey` on the root window (with Caps/Num Lock variants), key presses from a GDK filter. Wayland, and XWayland where the desktop offers it: the XDG `GlobalShortcuts` portal (see [Linux](#linux-internallinux)) | `RegisterHotKey` |
 | notifications | UserNotifications, packaged apps only; `Group` is the `threadIdentifier`; `Image` a `UNNotificationAttachment` of a temporary file named for its format, which the system moves into its store; optional `Sender` uses communication notifications with the signed capability; the delegate is attached at launch, for the click that launched the app | org.freedesktop.Notifications over D-Bus; `Image` is the `image-data` hint, decoded by GdkPixbuf and fit to 256 pixels; ignores `Group` and `Sender` | notification-area balloons (toasts); `Image` is the balloon's large icon (`hBalloonIcon`, `NIIF_LARGE_ICON`), decoded by WIC, twice `SM_CXICON`; ignores `Group` and `Sender` |
 | notification removal | `removeDeliveredNotificationsWithIdentifiers:`; `ClearNotifications` removes all, earlier runs' too | `CloseNotification` on the bus, for those of this run | hides the balloon, which goes away by itself anyway |

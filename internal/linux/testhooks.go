@@ -778,69 +778,57 @@ func TestPinchPage(handle uintptr, webView int, x, y float64, scales []float64) 
 	return pinchGdkWindow(gtkWidgetGetWindow(w.web), x, y, append([]float64{1}, scales...))
 }
 
-// TestTrayActivates tells whether the AppIndicator library can report
-// activation at all; call it after making a tray.
-func TestTrayActivates() bool { return trayActivates() }
-
-// TestActivateTray activates the tray icon made last, as a panel does when
-// its icon is double-clicked. It reports false when the icon answers no
-// activation: no click has anywhere to go.
-func TestActivateTray() bool {
+// lastTray returns the tray icon made last, nil for none.
+func lastTray() *tray {
 	var last *tray
-	for _, t := range theBackend.trays {
+	for _, t := range trays.byID {
 		if last == nil || t.id > last.id {
 			last = t
 		}
 	}
-	if last == nil || last.activate == 0 {
+	return last
+}
+
+// TestActivateTray activates the tray icon made last, as a panel does when
+// its icon is double-clicked (Activate). It reports false when the icon
+// answers no activation: no click has anywhere to go.
+func TestActivateTray() bool {
+	t := lastTray()
+	if t == nil || !t.activatable {
 		return false
 	}
-	var lookup func(name *byte, typ uintptr) uint32
-	var typeFromName func(name *byte) uintptr
-	var emit func(instance ptr, signal, detail uint32, x, y int32)
-	if !bind(libGObject, &lookup, "g_signal_lookup") ||
-		!bind(libGObject, &typeFromName, "g_type_from_name") ||
-		!bind(libGObject, &emit, "g_signal_emit") {
-		return false
-	}
-	signal := lookup(cs("activate"), typeFromName(cs("AppIndicator")))
-	if signal == 0 {
-		return false
-	}
-	emit(last.ind, signal, 0, 0, 0)
+	t.h.Clicked()
 	return true
 }
 
-// TestTrayIcon returns the icon the tray icon made last gives the panel
-// (app_indicator_get_icon), "" for none.
-func TestTrayIcon() string {
-	var last *tray
-	for _, t := range theBackend.trays {
-		if last == nil || t.id > last.id {
-			last = t
-		}
-	}
-	var get func(ind ptr) ptr
-	if last == nil || !bind(libIndicator, &get, "app_indicator_get_icon") {
-		return ""
-	}
-	return goStr(get(last.ind))
+// TrayPixmap is an image the tray icon gives the panel (IconPixmap): its
+// size and its ARGB32 pixels in network byte order.
+type TrayPixmap struct {
+	Width, Height int
+	ARGB          []byte
 }
 
-// TestTrayID returns the ID of the tray icon made last, as libayatana
-// gives it to the panel (app_indicator_get_id).
+// TestTrayPixmaps returns the images the tray icon made last gives the
+// panel.
+func TestTrayPixmaps() []TrayPixmap {
+	t := lastTray()
+	if t == nil {
+		return nil
+	}
+	out := make([]TrayPixmap, len(t.pixmaps))
+	for i, p := range t.pixmaps {
+		out[i] = TrayPixmap{int(p.w), int(p.h), p.argb}
+	}
+	return out
+}
+
+// TestTrayID returns the ID of the tray icon made last, its
+// StatusNotifierItem Id.
 func TestTrayID() string {
-	var last *tray
-	for _, t := range theBackend.trays {
-		if last == nil || t.id > last.id {
-			last = t
-		}
+	if t := lastTray(); t != nil {
+		return t.name
 	}
-	var get func(ind ptr) ptr
-	if last == nil || !bind(libIndicator, &get, "app_indicator_get_id") {
-		return ""
-	}
-	return goStr(get(last.ind))
+	return ""
 }
 
 // Decorations are what TestDecorations reports.
