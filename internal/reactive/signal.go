@@ -215,12 +215,28 @@ func setStatus(n *node, st status, err *AsyncError) bool {
 // stops what reads it, which waits or fails with it.
 func (m *Memo[T]) Get() T {
 	// Up to date first, so that the link records the version read.
-	refresh(&m.n)
+	if m.n.flags&dirty != 0 || m.n.checked != rt.epoch {
+		refreshRead(&m.n)
+	}
 	track(&m.n)
 	if m.n.status&(notReady|errored) != 0 {
 		throwStatus(&m.n)
 	}
 	return m.value
+}
+
+// refreshRead refreshes memo n for a read, which follows n even when its
+// computation panics: what read it then runs again as n changes, once it
+// computes without panicking.
+func refreshRead(n *node) {
+	ok := false
+	defer func() {
+		if !ok {
+			track(n)
+		}
+	}()
+	refresh(n)
+	ok = true
 }
 
 // Peek returns the value, computing it if needed, without subscribing.

@@ -339,22 +339,23 @@ func begin(obs *node) saved {
 }
 
 // end finishes a run of obs: the dependencies it did not read again go,
-// unless the run stopped short (ok false), when it keeps them all and
-// stays dirty, to run again.
+// whether it ran through or stopped short (ok false), as Solid's do: a run
+// that stopped at a read, not ready, failed or panicking, depends on what
+// it read up to there, and on nothing it did not reach. One that stopped
+// short stays dirty, to run again.
 func end(obs *node, s saved, ok bool) {
-	if ok {
-		var stale *link
-		if obs.depsTail == nil {
-			stale, obs.deps = obs.deps, nil
-		} else {
-			stale, obs.depsTail.nextDep = obs.depsTail.nextDep, nil
-		}
-		for stale != nil {
-			next := stale.nextDep
-			rt.unsubscribe(stale)
-			stale = next
-		}
-	} else if obs.flags&disposed == 0 {
+	var stale *link
+	if obs.depsTail == nil {
+		stale, obs.deps = obs.deps, nil
+	} else {
+		stale, obs.depsTail.nextDep = obs.depsTail.nextDep, nil
+	}
+	for stale != nil {
+		next := stale.nextDep
+		rt.unsubscribe(stale)
+		stale = next
+	}
+	if !ok && obs.flags&disposed == 0 {
 		obs.flags |= dirty
 	}
 	obs.depsTail = nil
