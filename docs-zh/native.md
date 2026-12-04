@@ -249,7 +249,7 @@ p.HighContrast       // the desktop asks for more contrast
 p.TextScale          // how many times larger text should be; 1 is the usual size
 ```
 
-强调色是带非预乘 alpha 的 8 位 sRGB；`ui.RGB(p.Accent.R, p.Accent.G, p.Accent.B)` 把它变成 `ui.Color`，供你自己的绘制使用。
+强调色是带非预乘 alpha 的 8 位 sRGB；`style.RGB(p.Accent.R, p.Accent.G, p.Accent.B)` 把它变成 `style.Color`，供你自己的绘制使用。
 
 `ReduceMotion` 对应 macOS 的“减弱动态效果”、Windows 关闭动画效果、GNOME 关闭动画，以及 KDE 的动画速度设为“即时”（设置门户的减少动效）；`ReduceTransparency` 对应 macOS 的“降低透明度”和 Windows 关闭透明效果——Linux 桌面没有这些，因此在那里为 false；`HighContrast` 对应 macOS 的“增强对比度”、Windows 的对比度主题，以及 Linux 上设置门户提供的更高对比度（或 HighContrast GTK 主题）。macOS 没有文本缩放，因此那里的 `TextScale` 为 1。在设置门户不提供强调色的 Linux 桌面上，以及浏览器中，没有强调色。
 

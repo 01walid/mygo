@@ -66,8 +66,8 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Draft", OwnScene: true, Content: ui.Vi
 - 移动的手指会锁定到它移动的方向，以及在该方向上滚动的最内层容器：在一个纵向列表中，一行横向照片接收横向的移动，把纵向的移动留给列表。手指抬起时内容继续惯性滑动，手指落下时惯性滑动停止，不会点到任何东西。
 - 超过内容的边界后，内容跟随得越来越少，然后弹回，iOS 上弹得远，Android 上弹得近。内容移动时会显示滚动指示器。
 - 沿某个方向拖动的元素接收该方向的移动：列表中一个横向的 `Draggable`，即使里面有按钮，也会把纵向的移动留给列表。
-- 手指静止按住半秒就是长按：`Element.LongPressed`、上下文菜单、选中文本中的一个词，或拖动一个值，比如 `Reorder` 移动的列表行。设备会给出一下触感反馈。
-- 两根手指可以捏合和旋转（`InputEvent` 的 `InputZoom`，以及 `Rotation`）。
+- 手指静止按住半秒就是长按：`Element.OnLongPress`、上下文菜单、选中文本中的一个词，或拖动一个值，比如 `Reorder` 移动的列表行。设备会给出一下触感反馈。
+- 两根手指可以捏合和旋转（`Element.OnPinch`，得到带 `Scale` 和 `Rotation` 的 `ui.Pinch`）。
 - 在 iOS 上，手指从左边缘可以让 `ui.Router` 的页面返回，页面跟随手指移动，就像 UIKit 的栈那样。在 iOS 上轻点状态栏，可滚动的内容会回到顶部。
 
 `Element.PullToRefresh` 让手指把滚动容器拉过顶部：
