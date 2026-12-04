@@ -210,3 +210,53 @@ func TestRefreshBeforeKey(t *testing.T) {
 	}
 	f.none(t)
 }
+
+func TestErroredResetAfterUnmount(t *testing.T) {
+	show := NewSignal(true)
+	var reset func()
+	made := 0
+	tt := NewTester(func() {
+		Show(show, func() {
+			Errored(func(err error, r func()) { reset = r; Text("failed") }, func() {
+				made++
+				panic("boom")
+			})
+		})
+	}, 200, 200)
+	show.Set(false)
+	tt.Frame()
+	reset()
+	tt.Frame()
+	if made != 1 || len(tt.Texts()) != 0 {
+		t.Errorf("made %d times, texts %q; want once and none", made, tt.Texts())
+	}
+}
+
+func TestLoadingFallbackPanicRetry(t *testing.T) {
+	f := newFetcher()
+	bad := true
+	var reset func()
+	tt := NewTester(func() {
+		Errored(func(err error, r func()) { reset = r; Text("failed") }, func() {
+			Loading(func() {
+				Text("loading")
+				if bad {
+					panic("fallback")
+				}
+			}, func() {
+				a := NewAsync(nil, f.fetch)
+				Text(a.Get)
+			})
+		})
+	}, 200, 200)
+	if want := []string{"failed"}; !slices.Equal(tt.Texts(), want) {
+		t.Fatalf("texts %q, want %q", tt.Texts(), want)
+	}
+	bad = false
+	reset()
+	tt.Frame()
+	if want := []string{"loading"}; !slices.Equal(tt.Texts(), want) {
+		t.Errorf("texts %q after reset, want %q", tt.Texts(), want)
+	}
+	f.next(t)
+}

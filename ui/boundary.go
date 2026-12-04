@@ -192,6 +192,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 	e := c.e
 	cg, fg := c.contentGroups()
 	var (
+		gone  bool
 		owner *reactive.Owner
 		// failures are what failed in content, in order; thrown is a
 		// failure nothing runs again (a panic making content's
@@ -242,7 +243,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 			owner.Run(func() {
 				defer func() {
 					if r := recover(); r != nil && thrown == nil {
-						thrown = panicError(r)
+						thrown = boundaryError(r)
 					}
 				}()
 				c.in(cg, 0, content)
@@ -257,7 +258,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 	}
 	resetting := false
 	reset = func() {
-		if resetting || shown == nil {
+		if gone || resetting || shown == nil {
 			return
 		}
 		resetting = true
@@ -279,6 +280,8 @@ func Errored(fallback func(err error, reset func()), content func()) {
 		mount()
 	}
 	mount()
+	// A reset kept past the boundary does nothing once it went.
+	reactive.OnCleanup(func() { gone = true })
 	// Outside the boundary, as the fallback is: its failures go to the
 	// boundary around.
 	reactive.NewWatch(ver.Get, func(int, int) {
@@ -335,6 +338,9 @@ func Loading(fallback func(), content func()) {
 	}
 	reactive.NewWatch(func() bool { return !revealed && count.Get() > 0 }, func(wait, _ bool) {
 		if wait {
+			// What a fallback that panicked made goes before it is made
+			// again.
+			e.clearGroup(fg)
 			e.setHidden(cg, true)
 			c.in(fg, 0, fallback)
 			return
