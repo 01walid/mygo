@@ -175,7 +175,7 @@ func textinputFindBar() {
 			ui.Column().Style(ui.Style{Padding: s.Pad(12), Gap: 10}).Children(func() {
 				// The text, its matches highlighted, the current one in the
 				// accent color.
-				ui.RichText(func() []ui.Span {
+				ui.Spans(func() []ui.Span {
 					var spans []ui.Span
 					at, n := 0, len(query.Get())
 					for i, m := range matches.Get() {
