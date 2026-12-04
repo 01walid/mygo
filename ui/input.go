@@ -25,11 +25,17 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 			e.handle(func() {
 				if !keys {
 					// What a right-click chooses, as a row, before the
-					// menu acting on it opens.
+					// menu acting on it opens: none for a row whose item
+					// went since it was placed (menuGone).
+					e.menuGone = false
 					for c := id; c != 0; c = e.n(c).parent {
 						if x := e.ext[c]; x != nil && x.menuPress != nil {
 							x.menuPress()
 						}
+					}
+					if e.menuGone {
+						e.menuGone = false
+						return
 					}
 				}
 				x.onMenu(p, keys)
@@ -142,6 +148,17 @@ func (s *shortcut) takes() bool {
 	on := false
 	reactive.Untrack(func() struct{} { on = s.when(); return struct{}{} })
 	return on
+}
+
+// shortcutTakes reports whether a shortcut of the window takes k now,
+// which an element typing to choose leaves to it.
+func (e *engine) shortcutTakes(k KeyEvent) bool {
+	for _, s := range e.shortcuts {
+		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
+			return true
+		}
+	}
+	return false
 }
 
 // handle runs an event handler: untracked, outside any owned scope, its
@@ -844,6 +861,13 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	if (k.Key == KeyContextMenu && k.Mods == 0 || k.Key == KeyF10 && k.Mods == Shift) && e.focused != 0 {
+		if e.rowMenu != nil {
+			// In a list, the row chosen takes it, with the menu below the
+			// row, as a right-click on the row would.
+			if m, at := e.rowMenu(e, e.focused); m != 0 && e.contextMenu(m, at, true) {
+				return true
+			}
+		}
 		r := e.absRect(e.focused)
 		if e.contextMenu(e.focused, Point{r.X, r.Y + min(r.H, 32)}, true) {
 			return true

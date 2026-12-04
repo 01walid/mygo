@@ -157,9 +157,6 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	e.systemTheme()
 	h.size()
 	h.automate()
-	if devAttach != nil {
-		devAttach(h)
-	}
 	if inspectorBuilt && inspectorAttach != nil {
 		inspectorAttach(h)
 	}
@@ -671,6 +668,10 @@ func (e *engine) close() {
 	}
 	e.closing = false
 	e.closed = true
+	if d, ok := e.gesture.(*dragger); ok {
+		// A drag the window started is given up with it.
+		d.escape()
+	}
 	if e.owner != nil {
 		e.owner.Dispose()
 	}
