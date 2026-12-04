@@ -633,7 +633,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 		if len(spans) > 0 {
 			params.Spans = text.EncodeSpans(spans)
 		}
-		if end > chunkRunes {
+		if end > chunkRunes && !directional(params.Text) {
 			// A paragraph this long is laid out in chunks.
 			pv.t = ed.layChunks(pv.t, params, spans)
 		} else {
