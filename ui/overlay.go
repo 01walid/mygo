@@ -257,9 +257,10 @@ type AlertButton struct {
 // AlertDialog asks about something important over the window while open
 // is true: a title, a message and buttons, the last that is not
 // Destructive being the default, in the accent color, with the focus,
-// which Enter clicks. A click on a button runs its OnClick and closes the
-// alert; Escape closes it choosing no button. A press outside it does
-// nothing. It keeps inside a narrow window, its buttons wrapping onto
+// which Enter clicks; with none that is not, the alert holds the focus,
+// and Enter clicks none. A click on a button runs its OnClick and closes
+// the alert; Escape closes it choosing no button. A press outside it
+// does nothing. It keeps inside a narrow window, its buttons wrapping onto
 // more lines and a label too long for it cut short.
 //
 //	ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
@@ -282,6 +283,13 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			return Style{MinWidth: style.Px(min(280, room)), MaxWidth: style.Px(min(420, room))}
 		})
 		c.e.x(panel.id).desc = message
+		if def < 0 && len(buttons) > 0 {
+			// No default: the alert holds the focus, which would go to
+			// its first button, so that Enter clicks none; as a page
+			// holds it, without a ring and out of Tab's way.
+			panel.TabStop(false).FocusRing(false)
+			c.e.setFocus(panel.id, false)
+		}
 		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.Theme().FontSize + 2})
 		if message != "" {
 			Text(message).Style(Style{TextColor: style.Palette.TextMuted})
