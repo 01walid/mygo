@@ -52,6 +52,11 @@ func (s *refreshSurface) AwaitRefresh() { <-s.refresh }
 // display, the view painted anew in each.
 func pacedHost(t *testing.T, s platform.Surface, view func()) (h *windowHost, frame, paced func()) {
 	t.Setenv("MYGO_GPU", "0")
+	// No GPU device to prepare first, as Vulkan's on Linux and Direct3D's
+	// on Windows are: the renderers these tests make stand in for them.
+	saved := prepareGPU
+	prepareGPU = nil
+	t.Cleanup(func() { prepareGPU = saved })
 	h = &windowHost{conn: &surface.Conn{Surface: s}}
 	h.e = newEngine(h)
 	if view == nil {
