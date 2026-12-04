@@ -130,7 +130,7 @@ framework safely. Read it before changing anything under `internal/`.
 ├── plugins/            official plugins, each a Go package and its npm
 │                       package (@mygo-plugins/<name>) side by side: fetch,
 │                       websocket, sqlite, watch; and Go only: updater, the
-│                       update window, a web page or native UI (updater/native),
+│                       update window, drawn in native UI,
 │                       terminal, a view of native UI running programs with
 │                       libghostty-vt, glass, game, what games need
 │                       beyond what apps do (game/gamepad), loading,
@@ -1647,26 +1647,22 @@ build` like mygo-runtime and released with the same version.
   trusted), watches the views through a `Channel` (`Watch`) and answers
   with `Respond`; each set of buttons has a prompt number and only the
   first answer to the current prompt counts, so a double click cannot
-  answer the next view. The plugin's service rejects calls from other
-  windows. Release notes are Markdown parsed in Go (`internal/markdown`),
-  which keeps all HTML as text and only links http(s) and mailto URLs; the
-  page gets them rendered as escaped HTML, and a Content Security Policy
-  with a nonce runs only the page's own script: the page may call Go, and
-  the notes come from the unsigned manifest. Links open in the browser
-  (`OnWillNavigate`). Views with release notes have a fixed size; status
+  answer the next view. The window is drawn in native UI
+  (`nativewindow.go`), so apps of web pages need no page of the plugin's
+  and Linux no WebKitGTK for it: a goroutine posts each view of the session
+  to the main thread (`Window.Update`), where a signal holds it; the
+  window makes its parts again in a `Dynamic` as the view changes, but for
+  the progress, which a signal of its own moves, and asks for the size
+  its parts take once laid out (`Bounds`). Release notes are Markdown
+  parsed in Go (`internal/markdown`), which keeps all HTML as text and
+  only links http(s) and mailto URLs, drawn as rich text whose links open
+  in the browser. Views with release notes have a fixed size; status
   views ask for the height of their text (`Fit`). The window gets an empty
   menu of its own, so it has no menu bar on Linux and Windows.
   A window sees its session through `internal/frontend`: the session
   creates it (`NewWindow`: its size, its menu, the session canceled when
   it closes), and the window shows the views (`Current`), answers
-  (`Respond`) and asks for a size (`Fit`). `plugins/updater/native` is
-  the same window in native UI: `native.New` builds the plugin with a
-  window of its own through a hook package updater sets
-  (`frontend.Plugin`), so package updater links no native UI and has no
-  API for other windows. Its view rebuilds when the session's view
-  changes, measures the boxes of a layout in the next frame (`Bounds`) to
-  ask for the size the page's script would, and builds the notes'
-  paragraphs of inline text elements, their links of `ui.Link`. `updater.json` in `PathUserData` keeps the
+  (`Respond`) and asks for a size (`Fit`). `updater.json` in `PathUserData` keeps the
   preferences, the skipped version and the time of the last check, and
   a change that alters them calls the functions of `OnChange` on the main
   thread, from a goroutine of its own so that no caller waits for the main
