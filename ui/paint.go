@@ -941,7 +941,10 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 		return
 	}
 	sys := p.e.text
-	s := p.scale
+	// Rasterized at the size a transform shows them at, if it scales
+	// them.
+	gs := p.glyphSpace(l, x, y)
+	s := gs.scale
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	start := int32(len(p.s.Glyphs))
 	gc := sceneColor(c.Alpha(p.opacity))
@@ -953,9 +956,9 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 			p.culls++
 			continue
 		}
-		baseline := sys.Baseline((y + line.Baseline) * s)
+		baseline := sys.Baseline((y+line.Baseline)*s + gs.dy)
 		for _, g := range line.Glyphs {
-			pen := (x + g.X) * s
+			pen := (x+g.X)*s + gs.dx
 			if g.Object {
 				continue
 			}
@@ -970,13 +973,13 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 					continue
 				}
 			}
-			gi := sys.Glyph(g.Font, g.ID, s, pen, shade, false, true)
+			gi := sys.Glyph(g.Font, g.ID, s, pen, shade, false, gs.hint())
 			if !gi.OK {
 				continue
 			}
 			gb := baseline
 			if g.Y != line.Baseline {
-				gb = sys.Baseline((y + g.Y) * s)
+				gb = sys.Baseline((y+g.Y)*s + gs.dy)
 			}
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
 				X: float32(math.Floor(float64(pen))) + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
@@ -986,7 +989,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 		}
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
-		p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end, Transform: p.xf})
+		gs.op(p, start, end)
 	}
 }
 

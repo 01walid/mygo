@@ -942,9 +942,15 @@ func (e *engine) tick(now time.Time) {
 				e.animate(r.id, &from, e.style(r.id), tr)
 			}
 		}
+		// In a layer, which takes its pose and opacity, what is inside
+		// it paints the same while those alone move (repose).
+		shown := e.layered(r.id)
 		for prop, t := range m.tracks {
 			if t == nil {
 				continue
+			}
+			if prop != propPose && prop != propOpacity && prop != propPosition && prop != propDrag {
+				shown = false
 			}
 			t.advance(now)
 			if prop == propSize || prop == propCollapse {
@@ -983,7 +989,11 @@ func (e *engine) tick(now time.Time) {
 				cm.rest()
 			}
 		}
-		e.markTree(r.id, dirtyPaint)
+		if shown {
+			e.mark(r.id, dirtyRedraw)
+		} else {
+			e.markTree(r.id, dirtyPaint)
+		}
 		if size {
 			e.relayout(r.id)
 		}

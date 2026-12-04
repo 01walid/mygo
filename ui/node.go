@@ -187,6 +187,9 @@ type nodeExt struct {
 	// fading is the layer it paints into, faded with what is inside it
 	// (group.go), while that overlaps.
 	fading *effectState
+	// scales are the scales its text and its layer rasterized at, once
+	// a transform scaled them (rasterscale.go).
+	scales *scaleWatches
 	// mask masks it and what is inside it (Element.Mask, mask.go).
 	mask masker // *maskState
 	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
