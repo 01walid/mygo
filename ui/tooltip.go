@@ -189,8 +189,11 @@ type tipState struct {
 	style Style
 }
 
-func (t *tipState) delay() (time.Duration, time.Duration) {
-	d := t.e.theme.TooltipDelay
+// delay returns how long the pointer rests on id before its tip shows,
+// and for how long after a tip went the next shows at once: the
+// TooltipDelay of id's theme, a Themed's around it too.
+func (t *tipState) delay(id nodeID) (time.Duration, time.Duration) {
+	d := t.e.themeOf(id).TooltipDelay
 	switch {
 	case d < 0:
 		return 0, 0
@@ -264,12 +267,13 @@ func (t *tipState) update() {
 	if want == t.shown && link == t.link && t.waiting == 0 || want != 0 && want == t.waiting && link == t.waitLink {
 		return
 	}
-	delay, warmFor := t.delay()
-	warm := t.shown != 0 || !t.hidden.IsZero() && now.Sub(t.hidden) <= warmFor
+	shown := t.shown
 	t.hide()
 	if want == 0 {
 		return
 	}
+	delay, warmFor := t.delay(want)
+	warm := shown != 0 || !t.hidden.IsZero() && now.Sub(t.hidden) <= warmFor
 	if now0 || warm || delay == 0 {
 		t.show(want, link)
 		return
