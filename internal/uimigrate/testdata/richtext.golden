@@ -39,7 +39,13 @@ func (a *app) view() {
 	ui.Spans([]ui.Span{{Text: "area "}, a.formula}).DrawObjects(a.draw)
 	// TODO(mygo 1.0): a ui.Span has no Lang in 1.0: set Lang on the RichText, which its runs take
 	icons := []ui.Span{{Text: "a", Lang: "ja", Style: ui.Style{Padding: s.Pad(0, 0, 0, 18)}}, {Text: "b", Style: ui.Style{FontWeight: s.Weight(a.weight())}}}
-	_ = ui.ShapeRichText(icons, ui.Font{}, 200)
+	_ = ui.ShapeRichText(icons, ui.Style{}, 200)
 }
 
 func (a *app) weight() int { return 400 }
+
+func shaped(f ui.Font) {
+	_ = ui.ShapeText("Hi", ui.Style{FontSize: 13, FontWeight: 600}, 100)
+	// TODO(mygo 1.0): ui.ShapeText takes a ui.Style in place of a ui.Font in 1.0: ui.Style{Font: family, FontSize: size, FontWeight: weight, Italic: …, FontFeatures: …, LineHeight: …}
+	_ = ui.ShapeText("Hi", f, 100)
+}

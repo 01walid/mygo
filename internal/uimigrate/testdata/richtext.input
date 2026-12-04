@@ -38,3 +38,8 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) weight() int { return 400 }
+
+func shaped(f ui.Font) {
+	_ = ui.ShapeText("Hi", ui.Font{Size: 13, Weight: 600}, 100)
+	_ = ui.ShapeText("Hi", f, 100)
+}

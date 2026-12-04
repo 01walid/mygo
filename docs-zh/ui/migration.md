@@ -562,7 +562,7 @@ card := ui.Style{
 | 1.0 之前 | 1.0 |
 |---|---|
 | `p.Text(x, y, s, size, color)` | `l := p.ShapeText(s, ui.Style{FontSize: size}, width)`，然后 `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`、`Font.LineHeight` | `ui.ShapeText(s, style, w)`，接收 `ui.Style`（`FontSize`、`FontWeight`、`LineHeight`……）；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
+| `ui.ShapeText(s, font, w)`、`ui.ShapeRichText(spans, font, w)`、`Font.LineHeight` | `ui.ShapeText(s, style, w)` 和 `ui.ShapeRichText(spans, style, w)`，接收 `ui.Style`（`Font`、`FontSize`、`FontWeight`、`LineHeight`……），`mygo migrate-ui` 会把 `ui.Font{…}` 改写成它；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
 | `p.TextLayout(…)`、`ui.TextLayout` | 已移除：用 `ShapeText`，以及 `p.Text` 或 `p.TextColored` |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`：**最后两个参数交换** |

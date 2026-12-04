@@ -808,7 +808,7 @@ Most style methods are a field of `ui.Style` of the same name, and
 | Pre-1.0 | 1.0 |
 |---|---|
 | `p.Text(x, y, s, size, color)` | `l := p.ShapeText(s, ui.Style{FontSize: size}, width)`, then `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`, `Font.LineHeight` | `ui.ShapeText(s, style, w)`, taking a `ui.Style` (`FontSize`, `FontWeight`, `LineHeight`…); the layout's type is not exported, so keep it in a variable, not a field |
+| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(s, style, w)` and `ui.ShapeRichText(spans, style, w)`, taking a `ui.Style` (`Font`, `FontSize`, `FontWeight`, `LineHeight`…), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
 | `p.TextLayout(…)`, `ui.TextLayout` | gone: `ShapeText`, and `p.Text` or `p.TextColored` |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |

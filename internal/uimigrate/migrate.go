@@ -1024,6 +1024,43 @@ func (m *migration) rewrite(n ast.Node) {
 	})
 }
 
+// fontFields are the ui.Style fields of a ui.Font's.
+var fontFields = map[string]string{
+	"Family": "Font", "Size": "FontSize", "Weight": "FontWeight", "Italic": "Italic",
+	"Features": "FontFeatures", "LineHeight": "LineHeight",
+}
+
+// fontStyle returns the ui.Style literal a ui.Font literal e becomes, and
+// whether it could: e is one already, or a ui.Font of fields a Style has.
+func (m *migration) fontStyle(e ast.Expr) (ast.Expr, bool) {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return e, false
+	}
+	if m.isUI(lit.Type, "Style") {
+		return e, true
+	}
+	if !m.isUI(lit.Type, "Font") {
+		return e, false
+	}
+	for _, el := range lit.Elts {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			return e, false
+		}
+		k, ok := kv.Key.(*ast.Ident)
+		if !ok || fontFields[k.Name] == "" {
+			return e, false
+		}
+	}
+	for _, el := range lit.Elts {
+		k := el.(*ast.KeyValueExpr).Key.(*ast.Ident)
+		k.Name = fontFields[k.Name]
+	}
+	lit.Type.(*ast.SelectorExpr).Sel.Name = "Style"
+	return lit, true
+}
+
 // isPalette reports whether e is a color of s.Palette.
 func (m *migration) isPalette(e ast.Expr) bool {
 	sel, ok := e.(*ast.SelectorExpr)
@@ -1214,6 +1251,14 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 			}
 		}
 		m.pointerArgs(call)
+		if (name == "ShapeText" || name == "ShapeRichText" || name == "ShapeRichTextWith") && len(call.Args) >= 2 {
+			// The font a text is laid out in is a ui.Style in 1.0.
+			if st, ok := m.fontStyle(call.Args[1]); ok {
+				call.Args[1] = st
+			} else {
+				m.todoOnce(call, "ui."+name+" takes a ui.Style in place of a ui.Font in 1.0: ui.Style{Font: family, FontSize: size, FontWeight: weight, Italic: …, FontFeatures: …, LineHeight: …}")
+			}
+		}
 		switch {
 		case (name == "ScrollBoth" || name == "ScrollHorizontal") && len(call.Args) == 0:
 			// ui.ScrollBoth(c) → ui.ScrollView().Style(ui.Style{Overflow: s.ScrollBoth}).
