@@ -649,11 +649,13 @@ func (ed *editor) tableEnter() {
 // Command takes a command of the Edit or Format menu, as ui.TextClient's
 // commander: it reports whether it acts now, and does it when run is set.
 func (ed *editor) Command(name string, run bool) bool {
-	if ed.opts.OnCommand != nil && run && ed.opts.OnCommand(name) {
-		return true
-	}
+	// A read-only editor takes no command that edits, which its menu
+	// turns off: OnCommand is not asked about one either.
 	if ed.opts.ReadOnly && name != "copy" && name != "selectAll" {
 		return false
+	}
+	if ed.opts.OnCommand != nil && run && ed.opts.OnCommand(name) {
+		return true
 	}
 	a, z := ed.selection()
 	switch name {
