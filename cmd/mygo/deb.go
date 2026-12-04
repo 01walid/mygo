@@ -124,9 +124,9 @@ func (l *Linux) webView() bool { return l.WebView == nil || *l.WebView }
 
 // debDepends returns the Debian packages the app depends on.
 func (l *Linux) debDepends() []string {
-	depends := []string{"libgtk-3-0 | libgtk-3-0t64"}
+	depends := []string{"libgtk-4-1"}
 	if l.webView() {
-		depends = append(depends, "libwebkit2gtk-4.1-0")
+		depends = append(depends, "libwebkitgtk-6.0-4")
 	}
 	return append(depends, l.Depends.Deb...)
 }

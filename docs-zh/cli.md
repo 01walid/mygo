@@ -226,7 +226,7 @@ mygo keygen [flags]
 
 ## mygo doctor
 
-检查开发机器：Go、Bun 和平台的 webview，有 Web 前端的项目需要它们（Linux 上的这类项目还需要 GTK 3；`linux.webview` 为 `false` 的项目则不需要 WebKitGTK）；还有可选功能的工具：用于 Windows 安装程序的 NSIS（`mygo build` 在 Windows 上下载它）、用于为 Windows 应用签名的 `signtool` 或 `osslsigncode`、用于 `-upload` 的 `gh`，以及用于为 macOS 应用签名的 Developer ID 身份。
+检查开发机器：Go、Bun 和平台的 webview，有 Web 前端的项目需要它们（Linux 上的这类项目还需要 GTK 4；`linux.webview` 为 `false` 的项目则不需要 WebKitGTK）；还有可选功能的工具：用于 Windows 安装程序的 NSIS（`mygo build` 在 Windows 上下载它）、用于为 Windows 应用签名的 `signtool` 或 `osslsigncode`、用于 `-upload` 的 `gh`，以及用于为 macOS 应用签名的 Developer ID 身份。
 
 ## mygo version
 

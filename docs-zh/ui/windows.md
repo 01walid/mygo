@@ -171,7 +171,7 @@ ui.Button("Done").OnClick(func() {
 
 ## 不使用 webview
 
-所有窗口都使用原生 UI 的应用不需要 webview：在 Linux 上只需要 GTK 3（不需要 WebKitGTK），在 Windows 上不需要 WebView2 Runtime。
+所有窗口都使用原生 UI 的应用不需要 webview：在 Linux 上只需要 GTK 4（不需要 WebKitGTK），在 Windows 上不需要 WebView2 Runtime。
 
 在 Windows 上，构建标签 `mygo_nowebview` 会从二进制文件中省去 WebView2 加载器的代码和字符串（约小 500 KB）：
 

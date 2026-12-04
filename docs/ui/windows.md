@@ -238,7 +238,7 @@ are disposed and its nodes and GPU resources are released.
 ## No webview
 
 An app whose windows all use native UI needs no webview: on Linux it
-needs only GTK 3 (not WebKitGTK), and on Windows no WebView2 Runtime.
+needs only GTK 4 (not WebKitGTK), and on Windows no WebView2 Runtime.
 
 On Windows, the build tag `mygo_nowebview` omits WebView2 loader code and
 strings from the binary (~500 KB smaller):

@@ -21,6 +21,8 @@ var archArch = map[string]string{"amd64": "x86_64", "arm64": "aarch64", "386": "
 // archPackages maps the Debian packages that apps commonly depend on to
 // those of Arch Linux, by the Debian name without its "t64" suffix.
 var archPackages = map[string]string{
+	"libgtk-4-1":                 "gtk4",
+	"libwebkitgtk-6.0-4":         "webkitgtk-6.0",
 	"libgtk-3-0":                 "gtk3",
 	"libwebkit2gtk-4.1-0":        "webkit2gtk-4.1",
 	"libayatana-appindicator3-1": "libayatana-appindicator",
@@ -57,9 +59,9 @@ var archPackages = map[string]string{
 // left out, or alternatives, of which the first that has one counts.
 func (l *Linux) archDepends() (depends, unknown []string) {
 	if !l.Depends.legacy {
-		depends = []string{"gtk3"}
+		depends = []string{"gtk4"}
 		if l.webView() {
-			depends = append(depends, "webkit2gtk-4.1")
+			depends = append(depends, "webkitgtk-6.0")
 		}
 		return append(depends, l.Depends.Arch...), nil
 	}
