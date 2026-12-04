@@ -168,15 +168,16 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
 		s.div = div.id
+		// The handle the pointer drags is the divider's own, a few DIPs
+		// over either pane, so that it is where the divider is from the
+		// frame the divider is laid out in.
+		div.Children(func() {
+			grip := c.add(kindBox)
+			s.grip = grip.id
+			grip.OnHover(func(in bool) { s.hovered.Set(in) })
+			grip.OnPointer(s.pointer)
+		})
 		s.b = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(second).id
-		cursor := style.CursorResizeEW
-		if vertical {
-			cursor = style.CursorResizeNS
-		}
-		grip := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Cursor: cursor})
-		s.grip = grip.id
-		grip.OnHover(func(in bool) { s.hovered.Set(in) })
-		grip.OnPointer(s.pointer)
 		div.OnKey(s.key)
 		div.Access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
@@ -201,8 +202,6 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 					p.Fill(line, c, 0)
 				}
 			}
-			// The handle follows the divider where the layout put it.
-			s.placeGrip(r)
 		})
 		Effect(func() { s.hovered.Get(); div.Repaint() })
 	})
@@ -314,19 +313,7 @@ func (s *splitState) layout() {
 	}
 	e.setStyle(s.div, e.styles.intern(d))
 	e.mark(s.div, dirtyAccess)
-	// The handle goes where the divider will be, in the room as last laid
-	// out; the divider's painting corrects it when the room changed.
-	if total := s.total(); total > 0 && e.n(s.div).laid {
-		pos := s.shown()
-		if s.second {
-			pos = total - gap - pos
-		}
-		if !s.vertical && e.rtlAt(s.box) {
-			// Right to left, the first pane is on the right.
-			pos = total - gap - pos
-		}
-		s.placeGripAt(pos)
-	}
+	s.placeGrip()
 }
 
 // shown returns the size of the pane the size measures, in DIPs, as the
@@ -434,32 +421,16 @@ func (s *splitState) pointer(ev PointerEvent) {
 	}
 }
 
-// placeGrip puts the handle over the divider, whose box in the window
-// is r.
-func (s *splitState) placeGrip(r Rect) {
-	e := s.e
-	box := e.absRect(s.box)
-	l, t, _, _ := e.style(s.box).edges()
-	if s.vertical {
-		s.placeGripAt(r.Y - box.Y - t)
-	} else {
-		s.placeGripAt(r.X - box.X - l)
-	}
-}
-
-// placeGripAt puts the handle over the divider at pos along the split's
-// content box, a few DIPs over either pane.
-func (s *splitState) placeGripAt(pos float32) {
-	e := s.e
-	l, t, r, b := e.style(s.box).edges()
-	n := e.n(s.box)
+// placeGrip lays the handle over the divider, across the split and
+// centered on the divider along it, a few DIPs over either pane: moved
+// back by half the DIPs it is thicker than the divider, which a length
+// can't be.
+func (s *splitState) placeGrip() {
 	grip := max(float32(splitGrip), s.gap)
-	var st Style
+	back := (s.gap - grip) / 2
+	st := Style{Position: style.Absolute, Left: style.Px(0), Width: style.Px(grip), Top: style.Px(0), Bottom: style.Px(0), Pose: style.Pose{X: back}, Cursor: style.CursorResizeEW}
 	if s.vertical {
-		st = Style{Left: style.Px(l), Width: style.Px(n.w - l - r), Top: style.Px(t + pos + (s.gap-grip)/2), Height: style.Px(grip), Cursor: style.CursorResizeNS}
-	} else {
-		st = Style{Top: style.Px(t), Height: style.Px(n.h - t - b), Left: style.Px(l + pos + (s.gap-grip)/2), Width: style.Px(grip), Cursor: style.CursorResizeEW}
+		st = Style{Position: style.Absolute, Top: style.Px(0), Height: style.Px(grip), Left: style.Px(0), Right: style.Px(0), Pose: style.Pose{Y: back}, Cursor: style.CursorResizeNS}
 	}
-	st.Position = style.Absolute
-	e.setStyle(s.grip, e.styles.intern(st))
+	s.e.setStyle(s.grip, s.e.styles.intern(st))
 }
