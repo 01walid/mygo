@@ -99,7 +99,8 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 		})
 		Effect(func() { state(); box.Repaint() })
 		if label != "" {
-			Text(label)
+			// The check box's baseline is its label's.
+			c.e.x(Text(label).id).baseline = true
 		}
 	})
 }

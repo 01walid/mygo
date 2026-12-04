@@ -241,7 +241,8 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 			}
 		})
 		if label != "" {
-			Text(label)
+			// The radio button's baseline is its label's.
+			c.e.x(Text(label).id).baseline = true
 		}
 	})
 	if label != "" {

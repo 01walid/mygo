@@ -292,6 +292,9 @@ type nodeExt struct {
 	theme *Theme
 	// zmode says its children painted in z order last (zorder.go).
 	zmode bool
+	// baseline says the node's baseline is its parent's, whatever its
+	// parent aligns by: a check box's label, beside its box.
+	baseline bool
 }
 
 // propsTeller is what an element tells assistive technology of what the

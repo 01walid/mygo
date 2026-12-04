@@ -1281,7 +1281,7 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		if !row {
 			break
 		}
-		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline {
+		if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline || e.ext[c] != nil && e.ext[c].baseline {
 			first = c
 			break
 		}
