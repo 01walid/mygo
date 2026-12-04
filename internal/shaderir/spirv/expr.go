@@ -28,16 +28,33 @@ func flexible(e *shaderir.Expr) bool {
 
 // operandKind returns the kind of the components that the operands es
 // share: the first's that is not flexible, or want's, or the first's.
+// Untyped shifts among them make them integers: of want's kind where it
+// is one, or int, as package interp computes them (in float(1<<s + 1),
+// the sum of ints, converted).
 func (fn *fnc) operandKind(want shaderir.BasicType, es ...*shaderir.Expr) shaderir.BasicType {
+	untyped := false
 	for _, e := range es {
 		if !flexible(e) {
 			return kindOf(fn.typeOf(e))
 		}
+		untyped = untyped || e.Untyped
+	}
+	if untyped {
+		return integerKind(want)
 	}
 	if want != shaderir.None {
 		return want
 	}
 	return kindOf(fn.typeOf(es[0]))
+}
+
+// integerKind returns kind where it is int or uint, and int otherwise:
+// the kind of an untyped shift in a context of kind.
+func integerKind(kind shaderir.BasicType) shaderir.BasicType {
+	if kind == shaderir.Uint {
+		return kind
+	}
+	return shaderir.Int
 }
 
 // exprAs compiles e, converted to kind unless kind is None.
