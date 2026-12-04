@@ -78,6 +78,9 @@ func (g *glyphLook) at(cluster int) (style.Color, TextShadow, TextStroke) {
 			if ss.TextStroke != (TextStroke{}) {
 				st = ss.TextStroke
 			}
+			if a, ok := runFade(ss); ok {
+				sh.color, st.color = fadeColor(sh.color, a), fadeColor(st.color, a)
+			}
 		}
 	}
 	return fill, sh, st

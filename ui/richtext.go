@@ -343,7 +343,32 @@ func (tn *textNode) spanStyle(k int) Style {
 	if k == tn.hover && st.Hover != nil {
 		st = st.With(*st.Hover)
 	}
+	if a, ok := runFade(&st); ok {
+		st.TextColor = fadeColor(st.TextColor, a)
+		st.Background = fadeColor(st.Background, a)
+		st.DecorationColor = fadeColor(st.DecorationColor, a)
+		st.TextShadow.color = fadeColor(st.TextShadow.color, a)
+		st.TextStroke.color = fadeColor(st.TextStroke.color, a)
+	}
 	return st
+}
+
+// runFade returns how opaque a run's Opacity, or Invisible, leaves its
+// words, which keep their place, as CSS's opacity and visibility: hidden
+// do to an inline element; false for a run that sets neither.
+func runFade(st *Style) (float32, bool) {
+	if st.Invisible {
+		return 0, true
+	}
+	return st.Opacity.Value()
+}
+
+// fadeColor returns c, if set, at a of its alpha.
+func fadeColor(c style.Color, a float32) style.Color {
+	if !c.IsSet() {
+		return c
+	}
+	return c.Alpha(a)
 }
 
 // layout returns the text's layout, as it painted last.
@@ -674,6 +699,9 @@ func (tn *textNode) colors(ts *textStyle) []style.Color {
 		colors[k] = ts.color
 		if c := tn.spanStyle(k).TextColor; c.IsSet() {
 			colors[k] = c
+		} else if a, ok := runFade(&tn.spans[k].Style); ok {
+			// The text's color, faded with the run.
+			colors[k] = ts.color.Alpha(a)
 		}
 	}
 	return colors
