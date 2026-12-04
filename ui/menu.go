@@ -715,6 +715,10 @@ type drawnMenu struct {
 	// the item subOf.
 	parent, sub *drawnMenu
 	subOf       int
+	// subAt is the item whose submenu shows, -1 for none, which its row
+	// reads expanded by; name is a submenu's, its item's label.
+	subAt *Signal[int]
+	name  string
 	typed       string
 	typedAt     time.Time
 	// rowsOwner owns what the rows bind, made anew with them (setMenu).
@@ -744,7 +748,7 @@ const menuDragSlop = 4
 func (dm *drawnMenu) show(keys bool) {
 	c := dm.c
 	if dm.hi == nil {
-		dm.hi = NewSignal(-1)
+		dm.hi, dm.subAt = NewSignal(-1), NewSignal(-1)
 	}
 	dm.l.dismiss = dm.close
 	dm.aimed = -1
@@ -775,6 +779,14 @@ func (dm *drawnMenu) build() {
 	}
 	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()
+	if name := dm.name; name != "" {
+		// A submenu is named by its item.
+		panel.Access(func(n *platform.AccessNode) {
+			if n.Label == "" {
+				n.Label = name
+			}
+		})
+	}
 	reactive.OnCleanup(func() { dm.rowsOwner.Dispose() })
 	dm.buildRows()
 }
@@ -844,6 +856,14 @@ func (dm *drawnMenu) rowsIn() {
 		}
 		if it.disabled {
 			row.Disabled(true)
+		}
+		// What assistive technology reads of the system's menus: the
+		// shortcut, and an item opening a submenu, expanded while it
+		// shows.
+		row.KeyShortcuts(it.mods, it.key)
+		if it.sub != nil {
+			x.states |= platform.AccessExpandable
+			expands(row, func() bool { return dm.subAt.Get() == i })
 		}
 		var own Style
 		if it.danger {
@@ -1223,7 +1243,7 @@ func (dm *drawnMenu) openSub(i int, keys bool) {
 	if dm.sub != nil {
 		dm.sub.close()
 	}
-	sub := &drawnMenu{c: dm.c, m: dm.m.items[i].sub, parent: dm}
+	sub := &drawnMenu{c: dm.c, m: dm.m.items[i].sub, parent: dm, name: dm.m.items[i].label}
 	// At the end of the line: on the left, right to left, as the arrows
 	// that open and close it follow.
 	side := SideRight
@@ -1233,9 +1253,11 @@ func (dm *drawnMenu) openSub(i int, keys bool) {
 	sub.l = layer{flags: layerOutside | layerEscape, anchor: dm.rows[i],
 		place: Placement{Side: side, Offset: 2}}
 	dm.sub, dm.subOf = sub, i
+	dm.subAt.Set(i)
 	sub.closed = func() {
 		if dm.sub == sub {
 			dm.sub = nil
+			dm.subAt.Set(-1)
 		}
 	}
 	sub.show(keys)
