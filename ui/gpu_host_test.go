@@ -2,9 +2,12 @@ package ui
 
 import (
 	"errors"
+	"image"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
@@ -212,6 +215,97 @@ func TestNoGPUFromTheStart(t *testing.T) {
 	}
 }
 
+// With a GPU, every frame draws on it.
+func TestEveryFrameOnTheGPU(t *testing.T) {
+	g := &testGPU{}
+	x := NewSignal[float32](10)
+	h, s, frame := windowGPUHost(t, func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(200, 200, 200)}).Children(func() {
+			Box().Style(func() Style {
+				return Style{Width: 10, Height: 10, Background: style.RGB(0, 0, 255), Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(10)}
+			})
+		})
+	}, func() (gpuRenderer, error) { return g, nil })
+	frame()
+	x.Set(30)
+	frame()
+	x.Set(40)
+	frame()
+	if g.frames != 3 || s.pixels != 0 || h.framePath() != "drawn on the GPU" {
+		t.Errorf("%d frames on the GPU, %d drawn in memory, the last %q", g.frames, s.pixels, h.framePath())
+	}
+}
+
+// Frames with transformed elements, moving or at rest, draw on the GPU.
+func TestTransformedFramesStayOnGPU(t *testing.T) {
+	g := &testGPU{}
+	active := true
+	h, s, frame := windowGPUHost(t, func() {
+		Box().Style(Style{Width: 30, Height: 20, Pose: style.Pose{X: 10, Y: 10, Rotate: 8}, Background: style.RGB(50, 80, 200)}).
+			Draw(func(p *Painter, r Rect) {
+				if active {
+					p.AnimationFrame()
+				}
+			})
+	}, func() (gpuRenderer, error) { return g, nil })
+	frame()
+	frame()
+	active = false
+	frame()
+	if g.frames != 3 || s.pixels != 0 || h.soft.Image.Pix != nil {
+		t.Fatal("active or resting transforms switched to CPU rendering")
+	}
+}
+
+// A painter tells whether its frame draws on a GPU: from the first frame,
+// whose renderer is made as it paints; not with a renderer drawing in
+// software, nor in memory, nor headless. When that changes as a frame is
+// presented, the window is painted again.
+func TestAccelerated(t *testing.T) {
+	soft, fail := false, false
+	var told []bool
+	h, _, frame := windowGPUHost(t, func() {
+		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { told = append(told, p.Accelerated()) })
+	}, func() (gpuRenderer, error) {
+		switch {
+		case fail:
+			return nil, errors.New("no device")
+		case soft:
+			return &softGPU{}, nil
+		}
+		return &testGPU{}, nil
+	})
+	surfaceFrame := func() { h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame}) }
+	frame()
+	if len(told) != 1 || !told[0] {
+		t.Fatalf("on a GPU: told %v", told)
+	}
+	h.gpu.(*testGPU).fail, fail = true, true
+	frame()
+	if h.gpu != nil || !h.e.dirty() {
+		t.Fatalf("after the loss: renderer %v, painted again %v", h.gpu, h.e.dirty())
+	}
+	told = told[:0]
+	surfaceFrame()
+	if len(told) != 1 || told[0] {
+		t.Fatalf("in memory: told %v", told)
+	}
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	soft, fail = true, false
+	told = told[:0]
+	surfaceFrame()
+	if len(told) != 1 || told[0] {
+		t.Errorf("in software: told %v", told)
+	}
+	var headless []bool
+	Render(func() {
+		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { headless = append(headless, p.Accelerated()) })
+	}, 40, 40, 1)
+	if len(headless) == 0 || slices.Contains(headless, true) {
+		t.Errorf("headless: told %v", headless)
+	}
+}
+
 // backgroundSurface is a test surface that records the backgrounds it is
 // told (platform.BackgroundSurface).
 type backgroundSurface struct {
@@ -283,6 +377,41 @@ type sceneGPU struct {
 func (g *sceneGPU) Render(s *scene.Scene) error {
 	g.last = s
 	return g.testGPU.Render(s)
+}
+
+// A closed window's host lets go of its view, the elements and the scene
+// of its last frame, and the bitmaps they drew (#1281), in case something
+// still holds the host: only the app's references keep them.
+func TestClosedWindowKeepsNoFrame(t *testing.T) {
+	var gpu *sceneGPU
+	src := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	pix := weak.Make(&src.Pix[0])
+	bm := NewBitmap(src)
+	bitmap := weak.Make(bm)
+	h, _, frame := windowGPUHost(t, bitmapView(bm), func() (gpuRenderer, error) {
+		gpu = &sceneGPU{}
+		return gpu, nil
+	})
+	src, bm = nil, nil // the view alone holds it
+	frame()
+	if gpu == nil || gpu.frames != 1 {
+		t.Fatal("no frame drawn on the GPU")
+	}
+	h.detach()
+	if gpu.released != 1 {
+		t.Errorf("the renderer was released %d times", gpu.released)
+	}
+	for range 3 {
+		runtime.GC()
+	}
+	if bitmap.Value() != nil || pix.Value() != nil {
+		t.Errorf("the closed window's host keeps the bitmap %v, its pixels %v", bitmap.Value() != nil, pix.Value() != nil)
+	}
+	frame()
+	if gpu.frames != 1 || h.last != nil {
+		t.Errorf("a closed window drew %d frames", gpu.frames)
+	}
+	runtime.KeepAlive(h)
 }
 
 // bitmapView returns a view that shows bm as an image and draws it.
@@ -386,10 +515,115 @@ func TestRendererKeptAcrossSurfaceRenew(t *testing.T) {
 	}
 }
 
+// A renderer that cannot outlive the surface's native objects, as every
+// desktop's, is released as they change and made again by the next frame.
+func TestRendererReleasedOnSurfaceRenew(t *testing.T) {
+	var made []*testGPU
+	h, _, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	frame()
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	if len(made) != 1 || made[0].released != 1 || h.gpu != nil {
+		t.Fatalf("renewed: %d renderers, released %d times", len(made), made[0].released)
+	}
+	frame()
+	if len(made) != 2 || made[1].frames != 1 {
+		t.Errorf("after: %d renderers", len(made))
+	}
+}
+
 // composedSurface is a test surface whose frames show through
 // DirectComposition.
 type composedSurface struct{ testSurface }
 
 func (s *composedSurface) Native() platform.SurfaceNative {
 	return platform.SurfaceNative{HWND: 1, Composed: true}
+}
+
+// Where the GPU's device is slow to make (#2688), it is made off the main
+// thread from the time the window is attached, its first frame drawn in
+// memory meanwhile, which makes the window ready to show, and the next
+// drawn with the GPU once the device is made; one made already draws the
+// first frame; and a composed window, whose frames in memory need the
+// device too, waits as before.
+func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
+	made := false
+	var asked []func()
+	prepareGPU = func(ready func()) bool {
+		if !made {
+			asked = append(asked, ready)
+		}
+		return made
+	}
+	t.Cleanup(func() { prepareGPU = nil })
+	var renderers []*testGPU
+	host := func() (*windowHost, *testSurface, func(), func()) {
+		h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+			g := &testGPU{}
+			renderers = append(renderers, g)
+			return g, nil
+		})
+		var posted []func()
+		h.conn.Post = func(fn func()) { posted = append(posted, fn) }
+		run := func() {
+			for len(posted) > 0 {
+				fn := posted[0]
+				posted = posted[1:]
+				fn()
+			}
+		}
+		return h, s, frame, run
+	}
+	h, s, frame, run := host()
+	ready := false
+	h.conn.Ready = func() { ready = true }
+	prepareGPU(nil) // as AttachContent asks
+	frame()
+	run()
+	if s.pixels != 1 || len(renderers) != 0 || !ready {
+		t.Fatalf("first frame, the device being made: %d frames in memory, %d renderers, ready to show %v", s.pixels, len(renderers), ready)
+	}
+	if h.accelerated() {
+		t.Error("Painter.Accelerated is true while the device is being made")
+	}
+	frame()
+	if s.pixels != 2 || len(renderers) != 0 || len(asked) != 2 {
+		t.Fatalf("second frame, the device being made: %d frames in memory, %d renderers, asked %d times", s.pixels, len(renderers), len(asked))
+	}
+	made = true
+	asked[1]()
+	run()
+	if h.gpuWaiting || !h.e.dirty() {
+		t.Fatalf("once the device is made: waiting %v, to paint again %v", h.gpuWaiting, h.e.dirty())
+	}
+	frame()
+	if s.pixels != 2 || len(renderers) != 1 || renderers[0].frames != 1 {
+		t.Fatalf("once the device is made: %d frames in memory, %d renderers", s.pixels, len(renderers))
+	}
+	h, s, frame, _ = host()
+	frame()
+	if s.pixels != 0 || len(renderers) != 2 || renderers[1].frames != 1 {
+		t.Fatalf("device made: %d frames in memory, %d renderers", s.pixels, len(renderers))
+	}
+	made, asked = false, nil
+	h, _, frame, run = host()
+	frame()
+	h.detached = true
+	asked[0]()
+	run()
+	if h.e.dirty() {
+		t.Error("a window closed while the device was made was to be drawn again")
+	}
+	asked = nil
+	cs := &composedSurface{}
+	h = &windowHost{conn: &surface.Conn{Surface: cs, Post: func(func()) {}}}
+	h.e = newEngine(h)
+	h.view = func() { Text("Hello") }
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	if cs.pixels != 0 || len(renderers) != 3 || len(asked) != 0 {
+		t.Fatalf("composed window: %d frames in memory, %d renderers, asked %d times", cs.pixels, len(renderers), len(asked))
+	}
 }
