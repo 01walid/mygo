@@ -71,9 +71,9 @@ type frameSlot struct {
 	// (syncfile.go), made the first time it needs them: wait imports the
 	// fences of the DMA-BUF it draws into, signal exports its own.
 	wait, signal uintptr
-	descPools       []uintptr
-	descPool        int // the pool sets are allocated from
-	host            []*hostBuffer
+	descPools    []uintptr
+	descPool     int // the pool sets are allocated from
+	host         []*hostBuffer
 	// garbage is what frames before this one may read, freed once it is
 	// done.
 	garbage []*vkImage
@@ -1071,7 +1071,14 @@ func (r *Renderer) fitBackdrop(b *gpu.Builder) error {
 			r.drop(f.backdrop[i])
 			im, err := r.newImage(w, h, f.format, imageUsageColor|imageUsageSampled)
 			if err != nil {
-				f.backdrop[i] = nil
+				// None, for the next frame to make them all again: the
+				// passes take them together.
+				for j := range f.backdrop {
+					if j != i {
+						r.drop(f.backdrop[j])
+					}
+					f.backdrop[j] = nil
+				}
 				return err
 			}
 			f.backdrop[i] = im

@@ -151,8 +151,8 @@ type instanceFuncs struct {
 	enumerateDeviceExtensionProperties      uintptr
 	// Vulkan 1.1's, for sync files: 0 without it.
 	getPhysicalDeviceExternalSemaphoreProperties uintptr
-	createDevice                            uintptr
-	getDeviceProcAddr                       uintptr
+	createDevice                                 uintptr
+	getDeviceProcAddr                            uintptr
 }
 
 func (f *instanceFuncs) load(instance uintptr) error {

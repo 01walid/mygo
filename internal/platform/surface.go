@@ -65,8 +65,11 @@ type DMABUFPresenter interface {
 	// a SurfaceFrame event. It differs from the buffer presented before
 	// only within damage, in device pixels, unless damage is nil. release
 	// runs on the main thread once neither the toolkit nor the compositor
-	// reads b any more: the renderer must not draw into b before.
-	PresentDMABUF(b DMABUF, damage []image.Rectangle, release func())
+	// reads b any more: the renderer must not draw into b, nor close its
+	// file descriptors, before. It reports false where the toolkit
+	// refused b, which then does not show: the renderer shows its frames
+	// otherwise (release runs all the same).
+	PresentDMABUF(b DMABUF, damage []image.Rectangle, release func()) bool
 }
 
 // DMABUFFormat is a format of DMA-BUFs: a DRM fourcc and modifier.

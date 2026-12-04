@@ -24,9 +24,12 @@ import (
 // only where it changed since that buffer was drawn (gpu.Ages), a new one
 // where every buffer is held, up to four. Between frames the images
 // belong to the queue family of other APIs and processes (Renderer.share).
-// Where the toolkit takes no DMA-BUF the device makes, the renderer
-// draws into an image of its own, and copies what changed of it into
-// memory the surface shows (platform.DamageSurface).
+// Where the toolkit takes no DMA-BUF the device makes, or refuses one
+// shown, the renderer draws into an image of its own, and copies what
+// changed of it into memory the surface shows (platform.DamageSurface).
+// A frame that finds every buffer held draws nothing: it is deferred
+// (Renderer.Deferred), and the release that frees one asks the surface
+// for a frame to draw it.
 
 // The DRM formats of the windows' frames: premultiplied BGRA (in memory,
 // as VK_FORMAT_B8G8R8A8_UNORM), with or without alpha, and RGBA in half
@@ -91,11 +94,35 @@ func (r *Renderer) Render(s *scene.Scene) error {
 		return nil
 	}
 	r.useFormat()
-	if err := r.out.frame(s); err != nil {
+	err := r.out.frame(s)
+	if errors.Is(err, errRefused) {
+		// The toolkit took the formats it offered but not this buffer:
+		// the frames show in memory from now on.
+		mem, ok := r.out.(*dmabufOutput).p.(platform.DamageSurface)
+		if !ok {
+			return err
+		}
+		r.out.release()
+		r.out = &memoryOutput{r: r, s: mem}
+		err = r.out.frame(s)
+	}
+	if err != nil {
 		return err
 	}
 	r.rendered()
 	return nil
+}
+
+// errRefused is the error of a frame whose DMA-BUF the toolkit refused.
+var errRefused = errors.New("vulkan: the toolkit refused the frame's DMA-BUF")
+
+// Deferred reports whether the last frame drew nothing as every buffer
+// was held, while the toolkit and the compositor read them: the content
+// renders it again in the frame the renderer asks the surface for as one
+// is let go.
+func (r *Renderer) Deferred() bool {
+	o, ok := r.out.(*dmabufOutput)
+	return ok && o.waiting
 }
 
 // share records the barrier giving im, a window's DMA-BUF, to the
@@ -134,8 +161,10 @@ type dmabufOutput struct {
 	usage uint32
 	slots []*dmabufSlot
 	shown *dmabufSlot
-	// held counts the frames that drew nothing as every slot was held.
-	held int
+	// held counts the frames that drew nothing as every slot was held,
+	// and waiting tells that the last did.
+	held    int
+	waiting bool
 }
 
 // modifier is a DRM format modifier the device draws into, the planes of
@@ -152,8 +181,10 @@ type dmabufSlot struct {
 	buf platform.DMABUF
 	fd  int
 	// held tells that the toolkit or the compositor reads it: the
-	// renderer draws into it once its release ran.
-	held bool
+	// renderer draws into it once its release ran. gone tells that the
+	// renderer destroyed it while held: its release closes fd, which
+	// GTK reads until then.
+	held, gone bool
 }
 
 // newDMABUFOutput returns the DMA-BUFs of r's frames, nil where the
@@ -243,6 +274,7 @@ func (o *dmabufOutput) fourcc() uint32 {
 
 func (o *dmabufOutput) frame(s *scene.Scene) error {
 	r := o.r
+	o.waiting = false
 	fourcc := o.fourcc()
 	if sh := o.shown; sh != nil && (sh.buf.Width != s.Width || sh.buf.Height != s.Height || sh.buf.Fourcc != fourcc) {
 		// A new size or format: new buffers, drawn whole.
@@ -260,8 +292,9 @@ func (o *dmabufOutput) frame(s *scene.Scene) error {
 	}
 	if sl == nil {
 		// Every buffer is held: none to draw into until the toolkit lets
-		// one go. The next frame draws what this one would have.
+		// one go, whose release asks for a frame to draw this one.
 		o.held++
+		o.waiting = true
 		r.redrew = redrewNothing
 		return nil
 	}
@@ -312,8 +345,27 @@ func (o *dmabufOutput) frame(s *scene.Scene) error {
 	}
 	sl.held = true
 	o.shown = sl
-	o.p.PresentDMABUF(sl.buf, shown, func() { sl.held = false })
+	if !o.p.PresentDMABUF(sl.buf, shown, func() { o.released(sl) }) {
+		return errRefused
+	}
 	return nil
+}
+
+// released runs as the toolkit lets sl go: it closes its file descriptor
+// where the renderer destroyed it, and asks for the frame deferred while
+// every buffer was held.
+func (o *dmabufOutput) released(sl *dmabufSlot) {
+	sl.held = false
+	if sl.gone {
+		syscall.Close(sl.fd)
+		sl.fd = -1
+		return
+	}
+	if o.waiting && !o.r.released {
+		if f, ok := o.p.(interface{ RequestFrame() }); ok {
+			f.RequestFrame()
+		}
+	}
 }
 
 // free returns a slot of the size and format the toolkit holds none of,
@@ -401,12 +453,16 @@ func (o *dmabufOutput) newSlot(w, h int, fourcc uint32) (*dmabufSlot, error) {
 	return sl, nil
 }
 
-// destroy frees sl's image and closes its file descriptor: what the
-// toolkit imported of it stays until it lets it go. Nothing in flight
-// draws into it.
+// destroy frees sl's image once the frames in flight are done with it,
+// and closes its file descriptor, or has its release close it where the
+// toolkit holds it: GTK reads the descriptors of a texture until it lets
+// it go.
 func (o *dmabufOutput) destroy(sl *dmabufSlot) {
-	o.r.destroyImage(sl.im)
-	if sl.fd >= 0 {
+	o.r.drop(sl.im)
+	switch {
+	case sl.held:
+		sl.gone = true
+	case sl.fd >= 0:
 		syscall.Close(sl.fd)
 		sl.fd = -1
 	}
@@ -415,7 +471,6 @@ func (o *dmabufOutput) destroy(sl *dmabufSlot) {
 // drop destroys the slots which, and forgets what was drawn into them.
 func (o *dmabufOutput) drop(which func(*dmabufSlot) bool) {
 	r := o.r
-	r.waitAll()
 	kept := o.slots[:0]
 	for _, sl := range o.slots {
 		if !which(sl) {

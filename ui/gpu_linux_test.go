@@ -23,10 +23,13 @@ type dmabufSurface struct {
 	w, h      int
 }
 
-func (s *dmabufSurface) RequestFrame()                                            {}
-func (s *dmabufSurface) Native() platform.SurfaceNative                           { return platform.SurfaceNative{DMABUF: s} }
-func (s *dmabufSurface) DMABUFFormats() []platform.DMABUFFormat                   { return s.formats }
-func (s *dmabufSurface) PresentDMABUF(platform.DMABUF, []image.Rectangle, func()) { s.presented++ }
+func (s *dmabufSurface) RequestFrame()                          {}
+func (s *dmabufSurface) Native() platform.SurfaceNative         { return platform.SurfaceNative{DMABUF: s} }
+func (s *dmabufSurface) DMABUFFormats() []platform.DMABUFFormat { return s.formats }
+func (s *dmabufSurface) PresentDMABUF(platform.DMABUF, []image.Rectangle, func()) bool {
+	s.presented++
+	return true
+}
 
 func (s *dmabufSurface) PresentDamage(pix []byte, stride, w, h int, damage []image.Rectangle) {
 	if s.w != w || s.h != h {

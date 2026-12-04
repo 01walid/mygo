@@ -587,11 +587,16 @@ func (s *surface) DMABUFFormats() []platform.DMABUFFormat {
 // copy. release runs on the main thread, from an idle callback, once GTK
 // lets go of the texture: as it shows another and its renderer is done
 // with this one, and as the compositor, which took it as a subsurface's
-// buffer, released it.
-func (s *surface) PresentDMABUF(buf platform.DMABUF, damage []image.Rectangle, release func()) {
-	if s.w.closed || len(buf.Planes) == 0 {
+// buffer, released it. Where GTK refuses the buffer it reports false,
+// and the renderer shows its frames in memory (PresentDamage).
+func (s *surface) PresentDMABUF(buf platform.DMABUF, damage []image.Rectangle, release func()) bool {
+	if s.w.closed {
 		releaseLater(release)
-		return
+		return true
+	}
+	if len(buf.Planes) == 0 {
+		releaseLater(release)
+		return false
 	}
 	b := gdkDmabufBuilderNew()
 	defer gObjectUnref(b)
@@ -626,9 +631,10 @@ func (s *surface) PresentDMABUF(buf platform.DMABUF, damage []image.Rectangle, r
 		}
 		dmabufReleases.drop(key)
 		releaseLater(release)
-		return
+		return false
 	}
 	s.show(texture, buf.Width, buf.Height)
+	return true
 }
 
 // dmabufReleases are the release functions of the DMA-BUFs shown, by the

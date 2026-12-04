@@ -70,3 +70,61 @@ func TestGPUToldOccluded(t *testing.T) {
 		t.Errorf("made out of sight: %d renderers, the last told %v", len(made), made[len(made)-1].told)
 	}
 }
+
+// deferringGPU is a GPU renderer whose frames draw nothing while defer
+// is set, as Vulkan's does while GTK holds every DMA-BUF.
+type deferringGPU struct {
+	defer_   bool
+	rendered []*scene.Scene
+}
+
+func (g *deferringGPU) Render(s *scene.Scene) error {
+	g.rendered = append(g.rendered, s)
+	return nil
+}
+func (g *deferringGPU) Release()       {}
+func (g *deferringGPU) Deferred() bool { return g.defer_ }
+
+// sizedSurface is a surface of a size, that counts the frames asked for.
+type sizedSurface struct {
+	platform.Surface
+	asked int
+}
+
+func (s *sizedSurface) Size() (float64, float64, float64) { return 40, 30, 1 }
+func (s *sizedSurface) RequestFrame()                     { s.asked++ }
+func (s *sizedSurface) Native() platform.SurfaceNative {
+	return platform.SurfaceNative{HWND: 1}
+}
+
+// TestDeferredFrameDrawsAgain checks that a frame the GPU renderer
+// deferred, drawing nothing, renders again in the next frame the surface
+// sends, though nothing changed since, and only then.
+func TestDeferredFrameDrawsAgain(t *testing.T) {
+	t.Setenv("MYGO_GPU", "")
+	g := &deferringGPU{defer_: true}
+	newGPU = func(platform.SurfaceNative) (gpuRenderer, error) { return g, nil }
+	t.Cleanup(func() { newGPU = newGPURenderer })
+	s := &sizedSurface{}
+	h := &windowHost{conn: &surface.Conn{Surface: s}, shown: true, gpuAsked: true}
+	h.e = newEngine(h)
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	if len(g.rendered) != 1 || !h.deferred {
+		t.Fatalf("rendered %d, deferred %v", len(g.rendered), h.deferred)
+	}
+	sc := g.rendered[0]
+	// A buffer let go: the renderer asks for a frame, and the scene draws.
+	g.defer_ = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	if len(g.rendered) != 2 || g.rendered[1] != sc {
+		t.Fatalf("the frame after the deferred one rendered %d scenes", len(g.rendered)-1)
+	}
+	if h.deferred {
+		t.Error("deferred after the scene drew")
+	}
+	// Nothing changed and nothing deferred: no frame renders.
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	if len(g.rendered) != 2 {
+		t.Errorf("%d scenes rendered with nothing deferred", len(g.rendered))
+	}
+}

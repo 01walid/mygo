@@ -354,3 +354,21 @@ func TestFramesBeforeThePipelines(t *testing.T) {
 		gputest.Compare(t, "vulkan-before-pipelines", render(t, o, s), s.Width*4, s)
 	}
 }
+
+// TestOffscreenFreesImages draws frames each with a new image, as a video
+// may, and requires the images no frame draws any more to go.
+func TestOffscreenFreesImages(t *testing.T) {
+	o := offscreen(t)
+	const frames = 600
+	for i := range frames {
+		s := gputest.OpaqueScene(64, 64)
+		img := scene.NewImageRGBA(4, 4, bytes.Repeat([]byte{byte(i), 0, 0, 255}, 16))
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: 8, Y: 8, W: 16, H: 16}, Image: img, Src: scene.Rect{W: 4, H: 4}})
+		if err := o.Draw(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(o.r.images); n > 240+sweepEvery {
+		t.Errorf("%d images kept after %d frames each with a new one", n, frames)
+	}
+}

@@ -14,12 +14,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"go/format"
 	"log"
 	"os"
 	"os/exec"
-	"encoding/binary"
 	"path/filepath"
 	"slices"
 	"strings"

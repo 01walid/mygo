@@ -247,18 +247,23 @@ func (r *Renderer) destroyImage(im *vkImage) {
 	*im = vkImage{}
 }
 
-// drop frees im once the frames in flight are done with it: with the
-// frame being recorded's slot, or at once when none is in flight.
+// drop frees im once the frames in flight are done with it, without
+// waiting for them: with the frame being recorded's slot, or the last
+// submitted's, which the queue finishes after those before, or at once
+// when none is in flight.
 func (r *Renderer) drop(im *vkImage) {
 	if im == nil || im.img == 0 {
 		return
 	}
-	if r.recording {
-		r.slots[r.inUse].garbage = append(r.slots[r.inUse].garbage, im)
-		return
+	i := r.inUse
+	if !r.recording {
+		i = (r.slot + ringSize - 1) % ringSize
+		if !r.slots[i].busy {
+			r.destroyImage(im)
+			return
+		}
 	}
-	r.waitAll()
-	r.destroyImage(im)
+	r.slots[i].garbage = append(r.slots[i].garbage, im)
 }
 
 // barrier records a transition of im into layout, after all that came

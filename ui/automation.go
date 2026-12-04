@@ -83,7 +83,7 @@ func (e *engine) automationKeys(t *platform.AccessTree) map[uint64]any {
 // come, as after input and while something changes.
 func (a automated) FramePending() bool {
 	h := a.h
-	return !h.detached && (h.e.asked || h.unshown)
+	return !h.detached && (h.e.asked || h.unshown || h.deferred)
 }
 
 // Settle builds at once the frame the content waits to build, whose

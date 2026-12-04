@@ -114,6 +114,9 @@ func (o *Offscreen) Draw(s *scene.Scene) error {
 		return err
 	}
 	o.last = i
+	// Images and canvases no frame drew for a while go, as a window's do:
+	// a video's frames may each have new ones.
+	r.sweepIfDue()
 	return nil
 }
 

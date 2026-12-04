@@ -220,47 +220,48 @@ type candidate struct {
 	dmabufExts []string
 }
 
-func newDevice(software bool) (d *device, err error) {
+func newDevice(software bool) (*device, error) {
 	if err := load(); err != nil {
 		return nil, err
 	}
-	d = &device{pipelines: map[pipeKey]uintptr{}, passPipes: map[passKey]uintptr{}}
-	defer func() {
-		if err != nil {
-			d.destroy()
-			d = nil
-		}
-	}()
+	d := &device{pipelines: map[pipeKey]uintptr{}, passPipes: map[passKey]uintptr{}}
+	if err := d.init(software); err != nil {
+		d.destroy()
+		return nil, err
+	}
+	return d, nil
+}
+
+// init makes the instance and the device of d, which destroy frees, made
+// or not.
+func (d *device) init(software bool) error {
 	api := uint32(apiVersion11)
 	if loader.enumerateInstanceVer != 0 {
 		var v uint32
 		call(loader.enumerateInstanceVer, uintptr(unsafe.Pointer(&v)))
 		if v < apiVersion11 {
-			return nil, errors.New("vulkan: the loader has Vulkan 1.0 alone")
+			return errors.New("vulkan: the loader has Vulkan 1.0 alone")
 		}
 		api = min(v&^0xFFF, apiVersion13)
 	} else {
-		return nil, errors.New("vulkan: the loader has Vulkan 1.0 alone")
+		return errors.New("vulkan: the loader has Vulkan 1.0 alone")
 	}
 	app := applicationInfo{sType: stApplicationInfo, engineName: cstr("MyGo"), apiVersion: api}
 	ci := instanceCreateInfo{sType: stInstanceCreateInfo, app: &app}
 	if err := check("vkCreateInstance", call(loader.createInstance, uintptr(unsafe.Pointer(&ci)), 0, uintptr(unsafe.Pointer(&d.instance)))); err != nil {
-		return nil, err
+		return err
 	}
 	if err := d.inst.load(d.instance); err != nil {
-		return nil, err
+		return err
 	}
 	c, err := d.choose(software, api)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := d.create(c); err != nil {
-		return nil, err
+		return err
 	}
-	if err := d.setup(); err != nil {
-		return nil, err
-	}
-	return d, nil
+	return d.setup()
 }
 
 // choose picks the physical device to draw with.
@@ -569,27 +570,14 @@ func (d *device) loadCache() {
 
 // saveCache writes the pipeline cache into its file, if pipelines were
 // made since it was read or written. The worker making pipelines calls
-// it as it runs out of work, and the device as it goes.
+// it as it runs out of work, and the device as it goes. It holds d.mu
+// only while it takes the cache's data, not while it writes the file:
+// the main thread looks pipelines up under it.
 func (d *device) saveCache() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.cache == 0 || !d.cacheSaveDirty || os.Getenv("MYGO_VULKAN_CACHE") == "0" {
+	data, p := d.cacheData()
+	if data == nil {
 		return
 	}
-	d.cacheSaveDirty = false
-	p := d.cachePath()
-	if p == "" {
-		return
-	}
-	var n uintptr
-	if call(d.vk.getPipelineCacheData, d.dev, d.cache, uintptr(unsafe.Pointer(&n)), 0) != vkSuccess || n == 0 {
-		return
-	}
-	data := make([]byte, n)
-	if int32(call(d.vk.getPipelineCacheData, d.dev, d.cache, uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&data[0])))) < 0 {
-		return
-	}
-	data = data[:n]
 	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
 		return
 	}
@@ -612,6 +600,30 @@ func (d *device) saveCache() {
 	if err != nil {
 		os.Remove(tmp.Name())
 	}
+}
+
+// cacheData returns the data of the pipeline cache and the file to save
+// it into, nil where there is nothing to save.
+func (d *device) cacheData() ([]byte, string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cache == 0 || !d.cacheSaveDirty || os.Getenv("MYGO_VULKAN_CACHE") == "0" {
+		return nil, ""
+	}
+	d.cacheSaveDirty = false
+	p := d.cachePath()
+	if p == "" {
+		return nil, ""
+	}
+	var n uintptr
+	if call(d.vk.getPipelineCacheData, d.dev, d.cache, uintptr(unsafe.Pointer(&n)), 0) != vkSuccess || n == 0 {
+		return nil, ""
+	}
+	data := make([]byte, n)
+	if int32(call(d.vk.getPipelineCacheData, d.dev, d.cache, uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&data[0])))) < 0 {
+		return nil, ""
+	}
+	return data[:n], p
 }
 
 // submit submits command buffer cb to the queue, signaling fence once the

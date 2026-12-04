@@ -79,6 +79,12 @@ type gpuRenderer interface {
 // a resize makes anew: Invalidate has the next frame draw whole.
 type invalidator interface{ Invalidate() }
 
+// deferringRenderer is a GPU renderer whose frame may draw nothing while
+// the toolkit holds every buffer it draws into (Linux's): Deferred
+// reports whether the last did, and the renderer asks the surface for a
+// frame as one is let go, in which the scene renders again.
+type deferringRenderer interface{ Deferred() bool }
+
 // renewableRenderer is a GPU renderer that outlives the surface's native
 // objects (Android's).
 type renewableRenderer interface {
@@ -247,9 +253,13 @@ type windowHost struct {
 	last                 *scene.Scene
 	// framing tells that the surface asked for the frame being drawn;
 	// unshown that a frame was built outside one (a capture,
-	// plugins/automation's Settle), which the next shows.
+	// plugins/automation's Settle), which the next shows; deferred that
+	// the GPU renderer drew nothing of the last (deferringRenderer),
+	// which the next draws, and presents counts the frames presented.
 	framing  bool
 	unshown  bool
+	deferred bool
+	presents uint
 	shown    bool
 	detached bool
 	// view is the view to make, until the window first needs it (mount).
@@ -406,8 +416,9 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		h.framing = true
 		defer func() { h.framing = false }()
 		h.size()
+		again, n := h.deferred, h.presents
 		e.frame(time.Now())
-		if h.unshown && h.last != nil {
+		if (h.unshown || again && h.presents == n) && h.last != nil {
 			h.present(h.last)
 		}
 		return false
@@ -451,7 +462,12 @@ func (h *windowHost) present(s *scene.Scene) {
 	if w := wideOn.Load(); w != nil {
 		w.host(h, s)
 	}
+	h.presents++
+	h.deferred = false
 	if h.render(s) {
+		if d, ok := h.gpu.(deferringRenderer); ok {
+			h.deferred = d.Deferred()
+		}
 		return
 	}
 	damage := h.soft.Render(s)

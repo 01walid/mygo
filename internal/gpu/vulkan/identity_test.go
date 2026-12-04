@@ -594,3 +594,17 @@ func TestBorderedCardDrawsAsTheCPURenderer(t *testing.T) {
 		}
 	}
 }
+
+// TestNoSuchDevice checks that a device MYGO_GPU_DEVICE names but Vulkan
+// has none of fails to be made, as the renderer then draws on the CPU,
+// rather than panicking as it frees what it made.
+func TestNoSuchDevice(t *testing.T) {
+	if err := load(); err != nil {
+		t.Skip("no Vulkan:", err)
+	}
+	t.Setenv("MYGO_GPU_DEVICE", "no such device")
+	if d, err := newDevice(true); err == nil {
+		d.destroy()
+		t.Fatal("made a device MYGO_GPU_DEVICE names none of")
+	}
+}

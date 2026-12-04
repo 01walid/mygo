@@ -27,7 +27,13 @@ type presenter struct {
 	// shown is what the last frame presented.
 	shown presented
 	fds   map[int]bool
+	// refuse has it refuse the buffers, as GTK may; asked counts the
+	// frames the renderer asked for.
+	refuse bool
+	asked  int
 }
+
+func (p *presenter) RequestFrame() { p.asked++ }
 
 type presented struct {
 	buf     platform.DMABUF
@@ -37,7 +43,11 @@ type presented struct {
 
 func (p *presenter) DMABUFFormats() []platform.DMABUFFormat { return p.formats }
 
-func (p *presenter) PresentDMABUF(b platform.DMABUF, damage []image.Rectangle, release func()) {
+func (p *presenter) PresentDMABUF(b platform.DMABUF, damage []image.Rectangle, release func()) bool {
+	if p.refuse {
+		release()
+		return false
+	}
 	for _, h := range p.held {
 		if h.buf.Planes[0].FD == b.Planes[0].FD {
 			p.t.Errorf("presented the DMA-BUF of fd %d while held", b.Planes[0].FD)
@@ -49,6 +59,20 @@ func (p *presenter) PresentDMABUF(b platform.DMABUF, damage []image.Rectangle, r
 	if len(p.held) > p.keep {
 		p.held[0].release()
 		p.held = p.held[1:]
+	}
+	return true
+}
+
+// checkOpen fails t where the descriptor of a DMA-BUF p holds is closed:
+// GTK reads them until it lets the texture go.
+func (p *presenter) checkOpen(t *testing.T, when string) {
+	t.Helper()
+	for _, h := range p.held {
+		for _, pl := range h.buf.Planes {
+			if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, uintptr(pl.FD), syscall.F_GETFD, 0); e != 0 {
+				t.Errorf("%s: the descriptor %d of a DMA-BUF held: %v", when, pl.FD, e)
+			}
+		}
 	}
 }
 
@@ -241,7 +265,8 @@ func TestDMABUFFrames(t *testing.T) {
 }
 
 // TestDMABUFsAllHeld checks that a renderer whose every DMA-BUF the
-// toolkit holds draws nothing, and draws once one is let go.
+// toolkit holds draws nothing, defers the frame, asks for a frame as one
+// is let go, and draws then.
 func TestDMABUFsAllHeld(t *testing.T) {
 	p := &presenter{t: t, formats: deviceFormats(t), keep: 100, fds: map[int]bool{}}
 	r := dmabufRenderer(t, p)
@@ -256,8 +281,15 @@ func TestDMABUFsAllHeld(t *testing.T) {
 	if len(p.held) != maxSlots {
 		t.Fatalf("%d DMA-BUFs presented, want %d", len(p.held), maxSlots)
 	}
+	if !r.Deferred() {
+		t.Error("a frame that drew nothing is not deferred")
+	}
+	asked := p.asked
 	p.held[0].release()
 	p.held = p.held[1:]
+	if p.asked != asked+1 {
+		t.Error("letting a DMA-BUF go asked for no frame to draw the one deferred")
+	}
 	if err := r.Render(s); err != nil {
 		t.Fatal(err)
 	}
@@ -266,6 +298,67 @@ func TestDMABUFsAllHeld(t *testing.T) {
 	}
 	if d := differing(readDMABUF(t, r, p.shown.buf), renderRaw(t, offscreen(t), s, false)); d != 0 {
 		t.Errorf("%d bytes differ from the frame drawn whole", d)
+	}
+	if r.Deferred() {
+		t.Error("the frame drawn is deferred")
+	}
+}
+
+// TestDMABUFsHeldStayOpen checks that the descriptors of the DMA-BUFs the
+// toolkit holds stay open as the renderer frees their images, at idle and
+// at a new size, until it lets them go.
+func TestDMABUFsHeldStayOpen(t *testing.T) {
+	p := &presenter{t: t, formats: deviceFormats(t), keep: 3, fds: map[int]bool{}}
+	r := dmabufRenderer(t, p)
+	m := gputest.NewChanging(2)
+	s := m.Scene()
+	for i := range 4 {
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(4 * i), Y: 4, W: 3, H: 3}, Color: scene.Color{R: 255, A: 255}})
+		if err := r.Render(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Idle()
+	p.checkOpen(t, "after idle")
+	s.Width, s.Height = s.Width+16, s.Height+8
+	if err := r.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	p.checkOpen(t, "at a new size")
+	for _, h := range p.held {
+		h.release()
+	}
+	p.held = nil
+}
+
+// TestDMABUFRefused checks that a renderer whose DMA-BUF the toolkit
+// refuses shows its frames in memory from then on.
+func TestDMABUFRefused(t *testing.T) {
+	compileTestEffects(t)
+	surf := &damageSurface{presenter: presenter{t: t, formats: deviceFormats(t), keep: 2, fds: map[int]bool{}}}
+	r, err := New(surf)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer r.Release()
+	if _, ok := r.out.(*dmabufOutput); !ok {
+		t.Skip("the renderer draws into memory")
+	}
+	m := gputest.NewChanging(2)
+	s := m.Scene()
+	if err := r.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	surf.refuse = true
+	s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: 3, Y: 3, W: 9, H: 9}, Color: scene.Color{G: 255, A: 255}})
+	if err := r.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.out.(*memoryOutput); !ok {
+		t.Fatal("the renderer still draws DMA-BUFs the toolkit refuses")
+	}
+	if d := differing(surf.pix, renderRaw(t, offscreen(t), s, false)); d != 0 {
+		t.Errorf("%d bytes in memory differ from the frame drawn whole", d)
 	}
 }
 

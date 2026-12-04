@@ -249,6 +249,13 @@ jobs:
       - name: Test without the inspector, as production builds
         if: runner.os == 'Linux'
         run: go test -tags mygo_noinspector ./ui .
+      # Runners have no GPU, so go test ./... skipped the Vulkan renderer's
+      # tests: MYGO_GPU=1 runs them on Mesa's lavapipe.
+      - name: Test the Vulkan renderer on the CPU
+        if: runner.os == 'Linux'
+        env:
+          MYGO_GPU: 1
+        run: go test -timeout 15m ./internal/gpu/vulkan ./ui/shader ./plugins/glass ./plugins/render
       - run: bun run test
       - run: bun run typecheck
       # The runner's agent shows its console on the desktop, where it can
