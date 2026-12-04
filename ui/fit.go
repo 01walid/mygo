@@ -14,9 +14,9 @@ type fitter struct {
 	// none; tell hears the size.
 	widths func() (min, max float64)
 	tell   func(width, height float64)
-	// told is the size last told, and before the one told before it;
-	// laid is the window's size the last frame was laid out at; moved the
-	// engine's count of moves it measured at.
+	// told is the size last told, in the window's DIPs, and before the
+	// one told before it; laid is the window's size the last frame was
+	// laid out at; moved the engine's count of moves it measured at.
 	told, before, laid [2]float32
 	moved              uint32
 }
@@ -72,11 +72,13 @@ func (f *fitter) measure() {
 	h := ch + t + b
 	resized := f.laid != [2]float32{e.width, e.height}
 	f.laid = [2]float32{e.width, e.height}
-	m := [2]float32{w, h}
+	// In the window's DIPs, which a zoom changes though the content
+	// measures the same.
+	z := e.zoomFactor()
+	m := [2]float32{w * z, h * z}
 	if m == f.told || resized && m == f.before {
 		return
 	}
 	f.before, f.told = f.told, m
-	z := float64(e.zoomFactor())
-	f.tell(float64(w)*z, float64(h)*z)
+	f.tell(float64(m[0]), float64(m[1]))
 }
