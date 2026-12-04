@@ -55,6 +55,12 @@ type VideoFrame struct {
 // videoAhead is the frames a player keeps ready, ahead of its playhead.
 const videoAhead = 2
 
+// videoStalled is how late past the frame a player asked for the window
+// may move it on, as one waiting for the display, before the player takes
+// the window for stopped meanwhile (App Nap, the machine asleep) and
+// counts the time only up to that frame.
+const videoStalled = 100 * time.Millisecond
+
 // A VideoPlayer plays a video, for Video to show. NewVideoPlayer makes one
 // of a VideoDecoder's frames, which MyGo decodes in Go; package ui/video
 // opens files and streams with the system's own media framework, which
@@ -111,7 +117,8 @@ type VideoPlayer struct {
 	// again; firstDur how long it shows. cur is the frame the playhead,
 	// head, is in, which ends at end, curAt the time of the video it
 	// starts at and curDur how long it shows; shows is the one the bitmap
-	// shows. at is when the playhead last moved.
+	// shows. at is when the playhead last moved, due when the frame after
+	// it was asked for, if it was.
 	first    *image.RGBA
 	firstDur time.Duration
 	cur      *image.RGBA
@@ -121,6 +128,7 @@ type VideoPlayer struct {
 	head     time.Duration
 	end      time.Duration
 	at       time.Time
+	due      time.Time
 	moving   bool
 	frames   chan videoFrame
 	done     chan struct{}
@@ -492,11 +500,27 @@ func (p *VideoPlayer) tickEngine() {
 // tickDecoder moves the playhead on by the time since it last moved, and
 // shows the frame due: the last of those that came due, the others passed
 // over, so that a video decoded late catches up rather than lags.
+//
+// Time past the frame it asked for does not count when the window moved
+// it on only well after (videoStalled): the window showed all along, but
+// the process stopped (App Nap, the machine asleep). The frame that came
+// due then shows, and the video goes on at its pace from there; a window
+// slower than that still moves it a frame each time.
 func (p *VideoPlayer) tickDecoder(now time.Time) {
 	if p.moving {
-		p.head += time.Duration(float64(max(now.Sub(p.at), 0)) * p.rate)
+		to := now
+		if !p.due.IsZero() {
+			limit := p.due
+			if p.at.After(limit) {
+				limit = p.at
+			}
+			if now.Sub(limit) > videoStalled {
+				to = limit
+			}
+		}
+		p.head += time.Duration(float64(max(to.Sub(p.at), 0)) * p.rate)
 	}
-	p.at = now
+	p.at, p.due = now, time.Time{}
 	if p.e.reduceMotion {
 		p.moving = false
 		p.show(p.first)
@@ -528,6 +552,7 @@ func (p *VideoPlayer) tickDecoder(now time.Time) {
 	}
 	p.show(p.cur)
 	if p.moving && p.head < p.end {
+		p.due = now.Add(p.untilNext())
 		p.schedule(p.untilNext())
 	}
 }
