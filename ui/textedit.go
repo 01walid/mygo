@@ -174,7 +174,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 				ed.hist = textHistory{}
 				n := ed.n()
 				ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-				ed.changed()
+				ed.appChanged()
 			}
 		})
 		return ed
@@ -194,7 +194,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		ed.hist.last = editOther
 		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
-		ed.changed()
+		ed.appChanged()
 	})
 	return ed
 }
@@ -743,6 +743,14 @@ func (ed *textEdit) changed() {
 	}
 	ed.e.mark(ed.id, bits)
 	ed.blink()
+}
+
+// appChanged repaints the input after the app set its text, and lays it
+// out again: the view stays where it is, as a log the app appends to
+// stays where the wheel put it, rather than going to the caret.
+func (ed *textEdit) appChanged() {
+	ed.changed()
+	ed.reveal = false
 }
 
 // moved repaints the input after the caret moved.
