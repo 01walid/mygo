@@ -133,7 +133,7 @@ by mistake, render the composition in a test with more than one worker,
 through `render.Frames` or `render.Still`, and run it with `go test
 -race`. With more than one worker, Metal
 no longer draws into the encoder's buffers itself: the frames are read
-back, as Direct3D's and OpenGL's are.
+back, as Direct3D's and Vulkan's are.
 
 ## Frames that hold still
 
@@ -219,12 +219,12 @@ each frame with how far the render is and what draws it, as
 ## Codecs and platforms
 
 The frames are drawn by Metal on macOS, Direct3D 11 on Windows, and
-OpenGL on Linux, through EGL without a display (Mesa's surfaceless
-platform). On macOS, Metal draws each frame into the pixel buffer the
-encoder takes, an IOSurface: no frame is copied through memory. A
-system with no GPU but a software rasterizer, llvmpipe on Linux or WARP
-on Windows, draws with MyGo's own CPU renderer under `Auto`, which
-redraws only what changed from frame to frame and is faster there.
+Vulkan on Linux, without a window. On macOS, Metal draws each frame into
+the pixel buffer the encoder takes, an IOSurface: no frame is copied
+through memory. A system with no GPU but a software rasterizer,
+lavapipe on Linux or WARP on Windows, draws with MyGo's own CPU
+renderer under `Auto`, which redraws only what changed from frame to
+frame and is faster there; `GPU` takes the rasterizer.
 
 | Codec | macOS (AVFoundation) | Windows (Media Foundation) | Linux (GStreamer) |
 | --- | --- | --- | --- |
