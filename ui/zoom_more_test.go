@@ -67,6 +67,29 @@ func TestChartZoomsAndPans(t *testing.T) {
 	}
 }
 
+// An element that leaves scrolling to the scroll container still hears
+// the pinches, and a pinch that zooms and turns by nothing comes to no
+// element.
+func TestZoomLeftToContainer(t *testing.T) {
+	page := NewScrollState()
+	var zooms []float32
+	tt := NewTester(func() {
+		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).TrackScroll(page).Children(func() {
+			Box().Style(Style{Width: style.Px(200), Height: style.Px(100), NoShrink: true}).OnPinch(func(p Pinch) {
+				zooms = append(zooms, p.Scale)
+			})
+			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		})
+	}, 200, 200)
+	tt.Scroll(Point{50, 50}, 0, 30)
+	tt.Pinch(Point{50, 20}, 0.5)
+	tt.Pinch(Point{50, 20}, 1) // no zoom
+	tt.Frame()
+	if page.Y() != 30 || len(zooms) != 1 || zooms[0] != 0.5 {
+		t.Errorf("page scrolled to %v, zooms %v; want 30 and [0.5]", page.Y(), zooms)
+	}
+}
+
 // Scrolling over an element whose handler leaves it goes on to the
 // handler around it, as it would without the inner one: an editor
 // scrolls under the boxes it shows over its text, and a scroll container
