@@ -404,6 +404,21 @@ func (e *engine) layoutLayer(l *layer) {
 			y = a.Y - gap - h
 		}
 		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
+		if l.anchor == 0 && a.W == 0 {
+			// At a point, as a context menu: after it, or before it
+			// right to left, and on the other side where the window has
+			// no room, as the system's menus open.
+			room := e.layerWidth(l) - margin
+			after, before := room-a.X, a.X-margin
+			if fits := rtl && w <= before || !rtl && w <= after; !fits && (rtl && after > before || !rtl && before > after) {
+				rtl = !rtl
+			}
+			x = a.X
+			if rtl {
+				x = a.X - w
+			}
+			x = max(min(x, room-w), margin)
+		}
 	default:
 		right := e.layerWidth(l) - margin - (a.X + a.W + gap)
 		left := a.X - gap - margin
