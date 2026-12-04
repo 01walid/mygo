@@ -810,8 +810,8 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 	return false, false
 }
 
-// reactiveValue reports whether t is a signal, a memo or an animated
-// number, which fmt reads with Get as it formats them.
+// reactiveValue reports whether t is a signal, a memo, an async value or
+// an animated number, which fmt reads with Get as it formats them.
 func reactiveValue(t types.Type) bool {
 	if t == nil {
 		return false
@@ -827,7 +827,8 @@ func reactiveValue(t types.Type) bool {
 	case reactivePath:
 		return n.Obj().Name() == "Signal" || n.Obj().Name() == "Memo"
 	case uiPath:
-		return n.Obj().Name() == "Animated" // its Format reads it
+		// Their Format reads them.
+		return n.Obj().Name() == "Animated" || n.Obj().Name() == "Async"
 	}
 	return false
 }
@@ -899,10 +900,19 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			switch r := a.context(call, false); r {
 			case roleBuild, roleTracked, roleDynamic, roleEffect:
 				a.report(call.Pos(), "ui.Refresh in %s fetches again where writes are reported: call it in a handler, as a Reload button's", r)
+			case roleGoroutine:
+				a.report(call.Pos(), "ui.Refresh in a goroutine: an async value belongs to the main thread; take c := ui.Current() before the goroutine starts and refresh it in c.Post")
 			}
 		case "NewSignal", "NewSignalFunc", "NewMemo", "NewMemoFunc":
 			if a.context(call, false) == roleTracked {
 				a.report(call.Pos(), "ui.%s in a binding makes a new one each time the binding runs, losing its value: make it in the component's body", fn.Name())
+			}
+		case "NewAsync", "NewAsyncFunc":
+			switch r := a.context(call, false); r {
+			case roleTracked, roleEffect:
+				a.report(call.Pos(), "ui.%s in %s makes a new one, and fetches again, each time it runs: make it in the component's body, its source reading what the fetch asks", fn.Name(), r)
+			case roleHandler, roleGoroutine, roleInit, roleDraw:
+				a.report(call.Pos(), "ui.%s made in %s panics: make it in a view, Show, For or Dynamic, and change a signal its source reads", fn.Name(), r)
 			}
 		}
 	}
