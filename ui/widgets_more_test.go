@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -208,5 +210,49 @@ func TestTooltipHidesOnPress(t *testing.T) {
 	rest(save)
 	if tt.HasText("Save the file") {
 		t.Error("the tooltip shows after a click before the delay")
+	}
+}
+
+// TestTimeInputTouch: with the on-screen keyboard's digits up, a
+// hardware keyboard's key types its digit once, by its text, as do the
+// digits of other scripts; after a click, the keys type as on the
+// desktop. (TestTimeInputTouchKeyboard has the taps.)
+func TestTimeInputTouch(t *testing.T) {
+	alarm := NewSignal(time.Date(2026, 10, 4, 7, 30, 0, 0, time.UTC))
+	tt := NewTester(func() { TimeInput(alarm).Label("Alarm") }, 300, 100)
+	tt.SetRegion(i18n.Region{Locale: "en-US", FirstWeekday: time.Sunday, HourCycle: 12})
+	r := box(t, tt, "30")
+	tt.FingerDown(r.Center())
+	tt.FingerUp(r.Center())
+	tt.Frame()
+	if !tt.Focused("30") || !tt.TextInputState().Active {
+		t.Fatalf("a tap on the minutes: focused %v, %+v", tt.Focused("30"), tt.TextInputState())
+	}
+	// A hardware keyboard's key, which sends its text too.
+	for _, k := range []struct {
+		key  Key
+		text string
+	}{{Key4, "4"}, {Key5, "5"}} {
+		tt.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(k.key), Text: k.text})
+		tt.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: k.text})
+		tt.Frame()
+	}
+	if m := alarm.Peek().Minute(); m != 45 {
+		t.Fatalf("4 and 5 in the minutes: %v", alarm.Peek())
+	}
+	// Digits of other scripts, as Arabic's keyboard types.
+	tt.Advance(time.Second)
+	tt.Type("٠٥")
+	if m := alarm.Peek().Minute(); m != 5 {
+		t.Fatalf("٠٥ in the minutes: %v", alarm.Peek())
+	}
+	// A mouse's click focuses alone, and keys type, as on the desktop.
+	tt.Click("7")
+	if tt.TextInputState().Active {
+		t.Error("the hours take text after a click")
+	}
+	tt.Key(0, Key3)
+	if h := alarm.Peek().Hour(); h != 3 {
+		t.Errorf("3 after a click: %v", alarm.Peek())
 	}
 }
