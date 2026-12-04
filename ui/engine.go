@@ -68,9 +68,8 @@ type engine struct {
 	}
 	// activeSig, hiddenSig and regionSig are the signals of
 	// Context.WindowActive, WindowHidden and Region, nil until a view
-	// asks (windowstate.go); focusSig, a *Signal[nodeID], is the focus
-	// Element.Focused and FocusWithin read (hooks.go).
-	activeSig, hiddenSig, regionSig, focusSig any
+	// asks (windowstate.go).
+	activeSig, hiddenSig, regionSig any
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
@@ -156,6 +155,10 @@ type engine struct {
 	// said are texts for assistive technology to read out, as a Router's
 	// page title, said those the last frame told it.
 	said, saidNow []string
+	// wakeFocus wakes what read where the focus is as it moves, set as a
+	// binding or a memo first reads it (readFocus): apps that never do
+	// link none of it.
+	wakeFocus func(old, id nodeID)
 	// focusVisible says the focus came from the keyboard.
 	focusVisible bool
 	pointer      Point

@@ -226,6 +226,10 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// focus wakes what read whether the node has the focus, shows it or
+	// holds it (Element.Focused, FocusVisible, FocusWithin) as that
+	// changes: made as a binding or a memo first reads it (readFocus).
+	focus *reactive.Signal[int]
 	// keepFocus leaves the focus where it is for a press on the node, as
 	// on a token's remove button beside the field's input, which is no
 	// stop of Tab.
@@ -457,8 +461,17 @@ func (e *engine) retire(id nodeID) {
 		// What follows the focus hears it went nowhere in the next frame
 		// (focusGone), not as what holds it is being taken apart.
 		e.focused, e.focusLost = 0, true
-		if f, ok := e.focusSig.(*reactive.Signal[nodeID]); ok {
-			e.handle(func() { f.Set(0) })
+		if e.wakeFocus != nil {
+			// What read where the focus is hears it went: here, where what
+			// held it may be cut off already from what is around it, all
+			// of them, which is rare.
+			e.handle(func() {
+				for f, x := range e.ext {
+					if x != nil && x.focus != nil && e.n(nodeID(f)).flags&flagRemoved == 0 {
+						x.focus.Notify()
+					}
+				}
+			})
 		}
 		e.mark(e.root, dirtyAccess)
 		e.wake()
