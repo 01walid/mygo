@@ -21,7 +21,9 @@ import (
 //
 // When the fetch fails, reading it fails as a panic of the code reading it
 // would: memos reading it fail too, and the nearest Errored shows its
-// fallback with the error, until a new fetch succeeds.
+// fallback with the error, until it fetches again (a new key, Refresh, or
+// the Errored's reset): what reads it then waits for the answer, as for a
+// first value.
 //
 // Read outside any binding, memo or effect, as in a handler, Get gives
 // what Peek does: the value as it stands, the zero value before the
@@ -56,13 +58,19 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 	if c == &outside {
 		panic("ui.NewAsync called outside a window: make it in a view, Show, For or Dynamic")
 	}
+	if reactive.CurrentOwner() == nil {
+		// As in a handler: nothing would ever cancel its fetches.
+		panic("ui.NewAsync called outside a component, as in an event handler: make it in a view, Show, For or Dynamic, and change a signal its source reads")
+	}
 	a := &Async[T]{a: reactive.NewAsync[T]()}
 	// What the main thread keeps of the fetch in flight: seq tells its
-	// result from those of fetches it superseded.
+	// result from those of fetches it superseded. key is the key source
+	// gave last, once it gave one (keyed).
 	var (
 		seq      uint64
 		cancel   context.CancelFunc
 		disposed bool
+		keyed    bool
 		key      K
 	)
 	start := func(k K, question bool) {
@@ -73,7 +81,11 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		mine := seq
 		ctx, stop := context.WithCancel(context.Background())
 		cancel = stop
-		if question && a.a.Ready() {
+		if a.a.Err() != nil {
+			// Asked again after a failure: what reads it waits for the
+			// answer, as for a first value.
+			a.a.Retrying()
+		} else if question && a.a.Ready() {
 			// A new question, after an answer: the answer stays until
 			// the next lands.
 			a.a.SetPending(true)
@@ -103,7 +115,9 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		}
 	})
 	a.again = func() {
-		if !disposed {
+		// Before source gave a key, as while it reads an Async not
+		// ready, there is nothing to ask again: its first key asks.
+		if !disposed && keyed {
 			start(key, false)
 		}
 	}
@@ -116,7 +130,7 @@ func newAsync[K, T any](source func() K, fetch func(ctx context.Context, key K) 
 		defer c.enter()()
 		return source()
 	}, func(k, _ K) {
-		key = k
+		key, keyed = k, true
 		start(k, true)
 	}, equal)
 	return a
@@ -135,19 +149,45 @@ func fetchCaught[K, T any](ctx context.Context, fetch func(ctx context.Context, 
 // Get returns the value, and subscribes the binding, memo or effect
 // running to it. Read there before the first value lands, or while the
 // last fetch failed, it stops what reads it (see Async).
-func (a *Async[T]) Get() T { return a.a.Get() }
+func (a *Async[T]) Get() T {
+	if a == nil || a.a == nil {
+		var zero T
+		return zero
+	}
+	return a.a.Get()
+}
+
+// bindTo calls set with the value now and as it changes, when set is a
+// func(T): an *Async as a property's value (asyncValue).
+func (a *Async[T]) bindTo(set any) bool {
+	f, ok := set.(func(T))
+	if ok {
+		reactive.NewWatch(a.Get, func(v, _ T) { f(v) }, nil)
+	}
+	return ok
+}
+
+// reader returns Get, as a list's or a condition's Async is read
+// (asyncValue).
+func (a *Async[T]) reader() any { return a.Get }
 
 // Peek returns the value as it stands without subscribing anything: the
 // zero value before the first lands, and the last one while a fetch
 // failed.
-func (a *Async[T]) Peek() T { return a.a.Peek() }
+func (a *Async[T]) Peek() T {
+	if a == nil || a.a == nil {
+		var zero T
+		return zero
+	}
+	return a.a.Peek()
+}
 
 // Any returns the value as an any, tracked as Get is.
-func (a *Async[T]) Any() any { return a.a.Get() }
+func (a *Async[T]) Any() any { return a.Get() }
 
 // Format formats the value, read as Get reads it.
 func (a *Async[T]) Format(f fmt.State, verb rune) {
-	fmt.Fprintf(f, fmt.FormatString(f, verb), a.a.Get())
+	fmt.Fprintf(f, fmt.FormatString(f, verb), a.Get())
 }
 
 // Refresh fetches a's value again with the key it has, canceling the
@@ -155,9 +195,15 @@ func (a *Async[T]) Format(f fmt.State, verb rune) {
 // report; the value it had stays until the new one lands. It is for event
 // handlers, as a "Reload" button: in a component's body, a memo or an
 // effect it is reported as a write would be.
+//
+// Before the Async's source gave a key, as while it reads another Async
+// not ready, Refresh does nothing: its first key fetches. A nil Async, or
+// one not made with NewAsync, has nothing to fetch.
 func Refresh[T any](a *Async[T]) {
 	reactive.CheckWrite()
-	a.again()
+	if a != nil && a.again != nil {
+		a.again()
+	}
 }
 
 // IsPending runs fn, tracked as the code around it is, and reports

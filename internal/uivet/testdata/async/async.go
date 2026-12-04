@@ -3,6 +3,7 @@ package async
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -38,6 +39,17 @@ func (a *app) view() {
 			ui.Refresh(user) // want `ui.Refresh in a view's body fetches again`
 			ui.Button("Reload").OnClick(func() { ui.Refresh(user) })
 			ui.Watch(user.Get, func(v, _ string) { a.shown.Set(len(v)) })
+			ui.Text(fmt.Sprintf("%v", user)) // want `fmt.Sprintf formats signal user`
+			ui.Textf("%v", user)
+			go func() {
+				ui.Refresh(user) // want `ui.Refresh in a goroutine`
+			}()
+			ui.Button("Load").OnClick(func() {
+				ui.NewAsync(a.id.Get, fetchUser) // want `ui.NewAsync made in an event handler panics`
+			})
+			ui.Text(func() string {
+				return ui.NewAsync(a.id.Get, fetchUser).Get() // want `ui.NewAsync in a binding makes a new one`
+			})
 		})
 	})
 }

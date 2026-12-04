@@ -402,6 +402,10 @@ func listReader[T any, V ListValue[T]](v V) func() []T {
 		return x.Get
 	case *Memo[[]T]:
 		return x.Get
+	default:
+		if get, ok := asyncRead(x).(func() []T); ok {
+			return get
+		}
 	}
 	return func() []T { return nil }
 }

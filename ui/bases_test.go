@@ -547,3 +547,66 @@ func TestTextBufferBases(t *testing.T) {
 		}
 	}
 }
+
+// Right on a submenu's item while the submenu shows focuses its first
+// item as the items are now, made since it opened included.
+func TestSubmenuKeysAfterItemsChanged(t *testing.T) {
+	open := NewSignal(false)
+	items := NewSignalFunc([]string{"Mail"}, slices.Equal)
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			m := MenuBase(open)
+			m.Trigger.Label("File").Children(func() { Text("File") })
+			m.Popup(func(panel Element) {
+				panel.Style(Style{Padding: style.Pad(4), Width: 120})
+				share := m.Submenu()
+				share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share ›") })
+				share.Popup(func(panel Element) {
+					panel.Style(Style{Padding: style.Pad(4), Width: 100})
+					For(items, func(a string) string { return a }, func(a string) {
+						share.Item().Label(a).Children(func() { Text(a) })
+					})
+				})
+			})
+		})
+	}, 500, 400)
+	tt.Focus("File")
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Share")
+	if err := tt.Hover("Share"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Mail") {
+		t.Fatal("hovering the item did not open the submenu")
+	}
+	items.Set([]string{"Air", "Mail"})
+	tt.Frame()
+	tt.Key(0, KeyRight)
+	wantFocus(t, tt, "Air")
+}
+
+// An option made in a For goes from the select's options as its row
+// does.
+func TestSelectItemGoesWithRow(t *testing.T) {
+	sel := NewSignal("a")
+	open := NewSignal(true)
+	opts := NewSignalFunc([]string{"a", "b", "c"}, slices.Equal)
+	var s *SelectParts[string]
+	tt := NewTester(func() {
+		s = SelectBaseOpen(sel, open)
+		s.Trigger.Label("Pick").Children(func() { Text("Pick") })
+		s.Popup(func(panel Element) {
+			For(opts, func(v string) string { return v }, func(v string) {
+				s.Item(v).Label(v).Children(func() { Text(v) })
+			})
+		})
+	}, 300, 300)
+	if len(s.items) != 3 {
+		t.Fatalf("%d options, want 3", len(s.items))
+	}
+	opts.Set([]string{"a"})
+	tt.Frame()
+	if len(s.items) != 1 {
+		t.Errorf("%d options after two rows went, want 1", len(s.items))
+	}
+}

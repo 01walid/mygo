@@ -126,9 +126,13 @@ func (m *Memo[T]) compute() bool {
 // waits.
 func (m *Memo[T]) computed(v T, st status, first bool) bool {
 	if st != 0 {
-		// It read a value not ready, or failed: that is its value now.
+		// It read a value not ready, or failed: that is its value now,
+		// which its readers take, and a failure of its own is over.
 		err := rt.caught
 		rt.caught = nil
+		if m.n.status&failed != 0 {
+			settled(&m.n)
+		}
 		return setStatus(&m.n, st, err)
 	}
 	had := m.n.status&(notReady|errored) != 0
@@ -215,12 +219,40 @@ func setStatus(n *node, st status, err *AsyncError) bool {
 // stops what reads it, which waits or fails with it.
 func (m *Memo[T]) Get() T {
 	// Up to date first, so that the link records the version read.
-	refresh(&m.n)
+	if m.n.flags&dirty != 0 || m.n.checked != rt.epoch {
+		refreshRead(&m.n)
+	}
 	track(&m.n)
 	if m.n.status&(notReady|errored) != 0 {
 		throwStatus(&m.n)
 	}
 	return m.value
+}
+
+// refreshRead refreshes memo n for a read, which follows n even when its
+// computation panics: what read it then runs again as n changes, once it
+// computes without panicking.
+func refreshRead(n *node) {
+	ok := false
+	defer func() {
+		if !ok {
+			track(n)
+		}
+	}()
+	refresh(n)
+	ok = true
+}
+
+// refreshQuiet refreshes memo n, and reports whether its computation ran
+// through: a panic of it stops there.
+func refreshQuiet(n *node) (ok bool) {
+	defer func() {
+		if !ok {
+			recover()
+		}
+	}()
+	refresh(n)
+	return true
 }
 
 // Peek returns the value, computing it if needed, without subscribing.
@@ -237,7 +269,9 @@ func (m *Memo[T]) Set(v T) {
 	if inOwned() {
 		checkWrite(&m.n)
 	}
-	refresh(&m.n) // made at least once, so that it follows its sources
+	// Made at least once, so that it follows its sources; a computation
+	// that panics follows what it read up to there, and v stands.
+	refreshQuiet(&m.n)
 	had := m.n.status&(notReady|errored) != 0
 	if !had && m.equal != nil && m.equal(m.value, v) {
 		return

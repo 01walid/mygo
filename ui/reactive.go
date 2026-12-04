@@ -128,29 +128,63 @@ func Untrack[T any](fn func() T) T { return reactive.Untrack(fn) }
 // OnCleanup runs fn when the component, branch or row being made goes.
 func OnCleanup(fn func()) { reactive.OnCleanup(fn) }
 
+// asyncValue is an *Async as the switches over the *Value constraints
+// find it, in their default case (bindAsync, asyncRead): an interface of
+// methods no other type has, rather than a case of its type. A case of
+// *Async[T] would keep its methods and dictionary in every app, a case of
+// an interface keeps the compiler from dropping the cases a plain value
+// cannot match, and an interface of Get would keep every Get method of
+// the program (http.Header's, a Memo's…). A default case is linked in
+// every app: it calls what is not generic, and what binds the Async is
+// its method, linked only in apps that make one.
+type asyncValue interface {
+	// bindTo calls set, a func(T), with the value now and as it changes,
+	// and reports whether set is one.
+	bindTo(set any) bool
+	// reader returns Get, a func() T.
+	reader() any
+}
+
+// bindAsync binds v with set, a func(T), when v is an *Async of T, and
+// reports whether it did.
+func bindAsync(v any, set any) bool {
+	a, ok := v.(asyncValue)
+	return ok && a.bindTo(set)
+}
+
+// asyncRead returns how to read v, a func() T, when v is an *Async, else
+// nil.
+func asyncRead(v any) any {
+	if a, ok := v.(asyncValue); ok {
+		return a.reader()
+	}
+	return nil
+}
+
 // anyReader is a signal or memo of any type, as Textf's arguments.
 type anyReader interface{ Any() any }
 
 // StringValue is what a string property takes: a string, a function
-// returning one, or a signal or memo of one. A string makes no binding.
+// returning one, or a signal, memo or Async of one. A string makes no
+// binding.
 type StringValue interface {
-	~string | func() string | *Signal[string] | *Memo[string]
+	~string | func() string | *Signal[string] | *Memo[string] | *Async[string]
 }
 
 // BoolValue is what a bool property takes, as StringValue is.
 type BoolValue interface {
-	~bool | func() bool | *Signal[bool] | *Memo[bool]
+	~bool | func() bool | *Signal[bool] | *Memo[bool] | *Async[bool]
 }
 
 // FloatValue is what a number property takes, as StringValue is.
 type FloatValue interface {
-	~float32 | ~float64 | ~int | func() float64 | *Signal[float64] | *Memo[float64]
+	~float32 | ~float64 | ~int | func() float64 | *Signal[float64] | *Memo[float64] | *Async[float64]
 }
 
 // StyleValue is what Style takes: a Style, a function returning one, or a
-// signal or memo of one.
+// signal, memo or Async of one.
 type StyleValue interface {
-	Style | func() Style | *Signal[Style] | *Memo[Style]
+	Style | func() Style | *Signal[Style] | *Memo[Style] | *Async[Style]
 }
 
 // bindValue calls set with v's value now and whenever it changes. A plain
@@ -165,6 +199,8 @@ func bindValue[T comparable](v any, set func(T)) {
 		reactive.Bind(x.Get, set)
 	case T:
 		set(x)
+	default:
+		bindAsync(v, set)
 	}
 }
 
@@ -189,6 +225,9 @@ func bindString[V StringValue](v V, set func(string)) {
 	case func() string, *Signal[string], *Memo[string]:
 		bindValue(x, set)
 	default:
+		if bindAsync(x, set) {
+			return
+		}
 		// A named string type.
 		set(anyString(x))
 	}
@@ -202,6 +241,9 @@ func bindBool[V BoolValue](v V, set func(bool)) {
 	case func() bool, *Signal[bool], *Memo[bool]:
 		bindValue(x, set)
 	default:
+		if bindAsync(x, set) {
+			return
+		}
 		set(anyBool(x))
 	}
 }
@@ -218,6 +260,9 @@ func bindFloat[V FloatValue](v V, set func(float64)) {
 	case func() float64, *Signal[float64], *Memo[float64]:
 		bindValue(x, set)
 	default:
+		if bindAsync(x, set) {
+			return
+		}
 		set(anyFloat(x))
 	}
 }

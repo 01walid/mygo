@@ -136,39 +136,48 @@ type Node struct{ n *node }
 // Retry runs n again, and has the sources it read that failed (a memo, an
 // Async) ask again: an error boundary's reset. An Async asks with the same
 // key.
-func (n Node) Retry() {
-	if n.n == nil || n.n.flags&disposed != 0 {
-		return
-	}
-	retrySources(n.n)
-	n.n.flags |= dirty
-	switch n.n.kind {
-	case kindEffect:
-		enqueue(n.n)
-	case kindMemo:
-		if n.n.subs != nil && n.n.flags&queued == 0 {
-			n.n.queuedVersion = n.n.version
-			enqueue(n.n)
+func (n Node) Retry() { Retry(n) }
+
+// Retry runs nodes again, as Node.Retry does each, in one batch: a source
+// that several of them read, or that one reads through several memos,
+// asks again once, and each node runs once, after all asked.
+func Retry(nodes ...Node) {
+	seen := map[*node]bool{}
+	Batch(func() {
+		for _, n := range nodes {
+			if n.n == nil || n.n.flags&disposed != 0 || seen[n.n] {
+				continue
+			}
+			seen[n.n] = true
+			retrySources(n.n, seen)
+			n.n.flags |= dirty
+			switch n.n.kind {
+			case kindEffect:
+				enqueue(n.n)
+			case kindMemo:
+				if n.n.subs != nil && n.n.flags&queued == 0 {
+					n.n.queuedVersion = n.n.version
+					enqueue(n.n)
+				}
+			}
 		}
-	}
-	if rt.batch == 0 && rt.computing == 0 && !rt.flushing {
-		flush()
-	}
+	})
 }
 
-// retrySources has the failed sources of n ask again: memos compute when
-// read next, an Async fetches again.
-func retrySources(n *node) {
+// retrySources has the failed sources of n ask again, each once (seen):
+// memos compute when read next, an Async fetches again.
+func retrySources(n *node, seen map[*node]bool) {
 	for l := n.deps; l != nil; l = l.nextDep {
 		src := l.src
-		if src.status&errored == 0 {
+		if src.status&errored == 0 || seen[src] {
 			continue
 		}
+		seen[src] = true
 		switch src.kind {
 		case kindAsync:
 			src.self.(asyncNode).retry()
 		case kindMemo:
-			retrySources(src)
+			retrySources(src, seen)
 			src.flags |= dirty
 		}
 	}
@@ -185,10 +194,14 @@ func (o *Owner) Throw(err any) {
 }
 
 // handleError gives err to the innermost owner from o up that takes
-// errors, and reports whether one did.
+// errors, and reports whether one did. A failure under a boundary that is
+// going goes with what failed, untold.
 func handleError(o *Owner, n Node, err any) bool {
 	for ; o != nil; o = o.up {
-		if o.bound != nil && o.bound.Fail != nil && !o.disposed {
+		if o.bound != nil && o.bound.Fail != nil {
+			if o.disposed || o.disposing {
+				return true
+			}
 			fn := o.bound.Fail
 			Untrack(func() struct{} { fn(n, err); return struct{}{} })
 			return true
@@ -212,54 +225,95 @@ func boundaryOf(o *Owner, wait bool) *Owner {
 	return nil
 }
 
-// hold marks n, which read a value not ready, as waiting, and tells its
-// loading boundary.
+// A computation (an effect, a binding, a watch, a memo the flush ran) is
+// in one of three states, which its boundaries follow: ran through (no
+// status), waiting for a value not ready (held, effects only), or failed
+// (failed). Every run ends in one of them, as Solid 2's computations end
+// ready, pending or errored: hold, fail and settled move it, telling the
+// error boundary as it enters and leaves failed. Apart, blocking says its
+// loading boundary was told it waits (Boundary.Wait): while it is held,
+// and while it failed into an error boundary outside the loading one,
+// which shows nothing of the loading boundary's content (Solid 2's
+// loading boundary behind an error fallback has not shown its content).
+
+// hold marks n, which read a value not ready, as waiting: a failure it
+// had is over, and its loading boundary waits for it.
 func hold(n *node) {
-	if n.status&held != 0 {
-		return
+	if n.status&failed != 0 {
+		recovered(n)
 	}
 	n.status |= held
+	block(n)
+}
+
+// fail gives a panic of n's run to its error boundary, and reports
+// whether one took it. n waits no more, an error being an answer, unless
+// the error boundary is outside its loading boundary, which then still
+// waits for n to run through.
+func fail(n *node, err any) bool {
+	var load *Owner
+	for o := n.owner; o != nil; o = o.up {
+		b := o.bound
+		if b == nil {
+			continue
+		}
+		if b.Wait != nil && load == nil {
+			load = o
+		}
+		if b.Fail == nil {
+			continue
+		}
+		n.status &^= held
+		n.status |= failed
+		if load != nil && load != o {
+			block(n)
+		} else {
+			unblock(n)
+		}
+		return handleError(o, Node{n}, err)
+	}
+	return false
+}
+
+// settled says that n, which waited or failed, ran through, or went.
+func settled(n *node) {
+	n.status &^= held
+	if n.status&failed != 0 {
+		recovered(n)
+	}
+	unblock(n)
+}
+
+// recovered says that n failed no more.
+func recovered(n *node) {
+	n.status &^= failed
+	if o := boundaryOf(n.owner, false); o != nil && o.bound.Recover != nil {
+		fn := o.bound.Recover
+		Untrack(func() struct{} { fn(Node{n}); return struct{}{} })
+	}
+}
+
+// block tells n's loading boundary that it waits for n.
+func block(n *node) {
+	if n.status&blocking != 0 {
+		return
+	}
+	n.status |= blocking
 	if o := boundaryOf(n.owner, true); o != nil {
 		fn := o.bound.Wait
 		Untrack(func() struct{} { fn(Node{n}); return struct{}{} })
 	}
 }
 
-// fail gives a panic of n's run to its error boundary, and reports
-// whether one took it. n waits no more: an error is an answer.
-func fail(n *node, err any) bool {
-	for o := n.owner; o != nil; o = o.up {
-		if b := o.bound; b != nil && b.Fail != nil && !o.disposed {
-			if n.status&held != 0 {
-				unhold(n)
-			}
-			n.status |= failed
-			return handleError(o, Node{n}, err)
-		}
+// unblock tells n's loading boundary that it waits for n no more.
+func unblock(n *node) {
+	if n.status&blocking == 0 {
+		return
 	}
-	return false
-}
-
-// unhold says n waits no more.
-func unhold(n *node) {
-	n.status &^= held
+	n.status &^= blocking
 	if o := boundaryOf(n.owner, true); o != nil && o.bound.Ready != nil {
 		fn := o.bound.Ready
 		Untrack(func() struct{} { fn(Node{n}); return struct{}{} })
-	}
-}
-
-// settled says that n, which waited or failed, ran through, or went.
-func settled(n *node) {
-	if n.status&held != 0 {
-		unhold(n)
-	}
-	if n.status&failed != 0 {
-		n.status &^= failed
-		if o := boundaryOf(n.owner, false); o != nil && o.bound.Recover != nil {
-			fn := o.bound.Recover
-			Untrack(func() struct{} { fn(Node{n}); return struct{}{} })
-		}
 	}
 }
 
@@ -407,8 +461,8 @@ func disposeNode(n *node) {
 	if n.flags&running == 0 {
 		unlinkDeps(n)
 	}
-	if n.status&(held|failed) != 0 {
-		// Its boundary waits for it no more.
+	if n.status&(held|failed|blocking) != 0 {
+		// Its boundaries wait for it no more.
 		settled(n)
 	}
 	if n.status&errored != 0 {

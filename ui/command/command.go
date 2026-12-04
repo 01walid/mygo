@@ -89,6 +89,8 @@ func reader[T any, V ui.ListValue[T]](v V) func() []T {
 		return x.Get
 	case *ui.Memo[[]T]:
 		return x.Get
+	case *ui.Async[[]T]:
+		return x.Get
 	}
 	return func() []T { return nil }
 }

@@ -1519,6 +1519,10 @@ func (el Element) ChildExit[V StyleValue](v V) Element {
 		get = x.Peek
 	case *Memo[Style]:
 		get = x.Peek
+	default:
+		if read, ok := asyncRead(x).(func() Style); ok {
+			get = func() Style { return Untrack(read) }
+		}
 	}
 	el.c.e.x(id).childExit = get
 	return el

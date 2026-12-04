@@ -180,6 +180,7 @@ func (p *popupBase) openSub(sub *popupBase, keys bool) {
 	p.sub = sub
 	if sub.open.Peek() {
 		if keys {
+			sub.sort() // its items as they are now, made or gone since
 			if to := sub.step(-1, 1); to != 0 {
 				p.e.setFocus(to, true)
 			}
@@ -675,6 +676,12 @@ func (s *SelectParts[T]) Item(value T) Element {
 		Checked(func() bool { return s.selected.Get() == value })
 	id := el.id
 	s.items[id] = value
+	OnCleanup(func() {
+		// Made in a For or Show of the popup, it goes before the popup.
+		if v, ok := s.items[id]; ok && v == value {
+			delete(s.items, id)
+		}
+	})
 	el.OnFocus(func(in bool) {
 		if in {
 			s.hi.Set(id)

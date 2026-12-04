@@ -239,6 +239,8 @@ func stringReader[V ui.StringValue](v V) func() string {
 		return x.Get
 	case *ui.Memo[string]:
 		return x.Get
+	case *ui.Async[string]:
+		return x.Get
 	}
 	s := reflect.ValueOf(v).String()
 	return func() string { return s }
@@ -252,6 +254,8 @@ func boolReader[V ui.BoolValue](v V) func() bool {
 	case *ui.Signal[bool]:
 		return x.Get
 	case *ui.Memo[bool]:
+		return x.Get
+	case *ui.Async[bool]:
 		return x.Get
 	}
 	b := reflect.ValueOf(v).Bool()

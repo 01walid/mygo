@@ -818,6 +818,15 @@ func TestImages(t *testing.T) {
 	if _, ok := accessNamed(tt, ui.RoleImage, "a cat"); !ok {
 		t.Error("no image named a cat")
 	}
+	// Loaded already, it shows as the view is made: writing no signal
+	// there, and reading none untracked.
+	tt2 := ui.NewTester(func() { View("![a cat](cat.png)\n", o) }, 400, 200)
+	if _, ok := accessNamed(tt2, ui.RoleImage, "a cat"); !ok {
+		t.Error("an image loaded already does not show at once")
+	}
+	if w, r := tt2.OwnedWrites(), tt2.Untracked(); len(w) > 0 || len(r) > 0 {
+		t.Errorf("an image loaded already wrote %q and read %q untracked", w, r)
+	}
 }
 
 // An image wider than the view shrinks to its width, keeping its aspect

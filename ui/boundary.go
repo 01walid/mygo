@@ -84,6 +84,72 @@ func (e *engine) setHidden(id nodeID, on bool) {
 	e.moved++
 	e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, dirtyLayout|dirtyPaint)
+	e.syncLayers()
+}
+
+// mutable are the flags of a layer that take input, which a layer hidden
+// with what it was opened from gives up (muteLayer).
+const mutable = layerModal | layerOutside | layerSwallow | layerEscape | layerKeepFocus | layerNoInput
+
+// syncLayers hides the layers opened from inside a hidden element, as a
+// dialog of an Errored's content hidden behind its fallback, and shows
+// them again with it: hidden, a layer shows nothing and takes no input,
+// a modal one blocking nothing, and stays as it is. A layer opened from
+// inside one hidden is hidden too.
+func (e *engine) syncLayers() {
+	if len(e.layers) == 0 {
+		return
+	}
+	// Layers opened from inside layers: until nothing changes.
+	for range len(e.layers) {
+		changed := false
+		for _, l := range e.layers {
+			if l.open && !l.ghost && e.muteLayer(l, e.hiddenFrom(l)) {
+				changed = true
+			}
+		}
+		if !changed {
+			return
+		}
+	}
+}
+
+// hiddenFrom reports whether l was opened from inside a hidden element.
+func (e *engine) hiddenFrom(l *layer) bool {
+	if !e.alive(l.from, l.fromGen) {
+		return false
+	}
+	for id := l.from; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagHidden != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// muteLayer hides l, or shows it again, and reports whether that changed
+// it.
+func (e *engine) muteLayer(l *layer, on bool) bool {
+	if l.muted == on || l.root == 0 {
+		return false
+	}
+	l.muted = on
+	n := e.n(l.root)
+	if on {
+		l.mutedFlags = l.flags & mutable
+		l.flags = l.flags&^mutable | layerNoInput
+		n.flags |= flagHidden
+		if e.focused != 0 && e.within(e.focused, l.root) {
+			e.setFocus(0, false)
+		}
+	} else {
+		l.flags = l.flags&^mutable | l.mutedFlags
+		n.flags &^= flagHidden
+	}
+	e.mark(l.root, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.restack = true
+	e.wake()
+	return true
 }
 
 // failure is what an Errored waits on: a binding, memo or effect of its
@@ -102,12 +168,16 @@ type failure struct {
 // reset.
 //
 // Content stays behind the fallback, hidden and alive, and shows again
-// by itself when what failed runs again without failing: the Async's key
-// changes and its fetch succeeds, or the signal a binding panicked on
-// changes. reset (for a button saying "Try again") retries by hand: what
-// failed runs again, and an Async it read fetches again; when making
-// content's elements panicked, which nothing runs again by itself, reset
-// makes them anew. What is outside the boundary goes on as it was.
+// by itself when what failed runs again without failing, as the signal a
+// binding panicked on changes, or when it waits for an answer instead: an
+// Async that failed waits as it fetches again (its key changed), and what
+// read it with it, as for a first value, behind a Loading's fallback that
+// has not shown its content. reset (for a button saying "Try again")
+// retries by hand: what failed runs again, and an Async it read fetches
+// again, once however many read it; when making content's elements
+// panicked, which nothing runs again by itself, reset makes them anew.
+// What is outside the boundary goes on as it was. A dialog or other layer
+// opened from content hides with it.
 //
 // A panic of fallback itself goes to the Errored around this one. A
 // failure that no Errored takes goes on as a panic, and stops the app.
@@ -122,6 +192,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 	e := c.e
 	cg, fg := c.contentGroups()
 	var (
+		gone  bool
 		owner *reactive.Owner
 		// failures are what failed in content, in order; thrown is a
 		// failure nothing runs again (a panic making content's
@@ -172,7 +243,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 			owner.Run(func() {
 				defer func() {
 					if r := recover(); r != nil && thrown == nil {
-						thrown = panicError(r)
+						thrown = boundaryError(r)
 					}
 				}()
 				c.in(cg, 0, content)
@@ -187,15 +258,19 @@ func Errored(fallback func(err error, reset func()), content func()) {
 	}
 	resetting := false
 	reset = func() {
-		if resetting || shown == nil {
+		if gone || resetting || shown == nil {
 			return
 		}
 		resetting = true
 		defer func() { resetting = false }()
 		if thrown == nil {
-			for _, f := range slices.Clone(failures) {
-				f.n.Retry()
+			// In one batch: a source they share asks again once, and
+			// each runs once.
+			nodes := make([]reactive.Node, len(failures))
+			for i, f := range failures {
+				nodes[i] = f.n
 			}
+			reactive.Retry(nodes...)
 			return
 		}
 		thrown = nil
@@ -205,6 +280,8 @@ func Errored(fallback func(err error, reset func()), content func()) {
 		mount()
 	}
 	mount()
+	// A reset kept past the boundary does nothing once it went.
+	reactive.OnCleanup(func() { gone = true })
 	// Outside the boundary, as the fallback is: its failures go to the
 	// boundary around.
 	reactive.NewWatch(ver.Get, func(int, int) {
@@ -261,6 +338,9 @@ func Loading(fallback func(), content func()) {
 	}
 	reactive.NewWatch(func() bool { return !revealed && count.Get() > 0 }, func(wait, _ bool) {
 		if wait {
+			// What a fallback that panicked made goes before it is made
+			// again.
+			e.clearGroup(fg)
 			e.setHidden(cg, true)
 			c.in(fg, 0, fallback)
 			return

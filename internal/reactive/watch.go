@@ -5,19 +5,26 @@ package reactive
 // writes a node, a branch of a Show is made, or code outside the graph
 // follows a value. apply runs at once and whenever compute's value
 // changes (as equal says; with a nil equal, whenever compute runs), with
-// the value before.
+// the value it last ran through with.
 //
 // What apply makes (memos, effects, owners, cleanups) belongs to the
 // watch, and goes before apply runs again and when the watch is
 // disposed; a run of compute whose value equal says is the last keeps
 // it. compute only reads: what it made would go before apply runs.
+//
+// A run of compute that waits or fails leaves what apply made as it is:
+// when compute runs through again with the value apply last ran through
+// with, apply does not run. An apply that panics runs again on the next
+// run, with the same prev, as it did not run through.
 type Watch[T any] struct {
 	n       node
 	compute func() T
 	apply   func(v, prev T)
 	equal   func(a, b T) bool
+	// last is the value apply last ran through with, and applied says
+	// apply ran through with it (and has not started since).
 	last    T
-	ran     bool
+	applied bool
 }
 
 // NewWatch runs compute and apply now, and again whenever what compute
@@ -40,15 +47,15 @@ func (w *Watch[T]) computeNode() bool {
 	if w.n.flags&disposed != 0 {
 		return true
 	}
-	if w.ran && w.n.status&failed == 0 && w.equal != nil && w.equal(w.last, v) {
-		// Nothing to apply; one that waited has its answer.
-		if w.n.status&held != 0 {
+	if w.applied && w.equal != nil && w.equal(w.last, v) {
+		// Nothing to apply; one that waited or failed has its answer.
+		if w.n.status&unsettled != 0 {
 			settled(&w.n)
 		}
 		return true
 	}
 	prev := w.last
-	w.ran, w.last = true, v
+	w.applied = false
 	if w.n.inner != nil {
 		w.n.inner.disposeOwned()
 	}
@@ -66,7 +73,8 @@ func (w *Watch[T]) computeNode() bool {
 		}
 	}()
 	w.apply(v, prev)
-	if w.n.status&(held|failed) != 0 {
+	w.last, w.applied = v, true
+	if w.n.status&unsettled != 0 {
 		settled(&w.n)
 	}
 	return true

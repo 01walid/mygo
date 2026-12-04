@@ -1061,6 +1061,8 @@ func (el Element) Style[V StyleValue](v V) Element {
 		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
 	case *Memo[Style]:
 		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
+	default:
+		bindAsync(x, func(s Style) { el.restyle(set(s)) })
 	}
 	return el
 }
@@ -1172,6 +1174,8 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 			e.moved++
 			e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 			e.mark(id, dirtyLayout|dirtyPaint)
+			// The layers opened from inside it, with it.
+			e.syncLayers()
 		})
 	}
 	return el

@@ -55,6 +55,9 @@ func boolReader[V BoolValue](v V) (func() bool, bool) {
 	case *Memo[bool]:
 		return x.Get, true
 	}
+	if get, ok := asyncRead(v).(func() bool); ok {
+		return get, true
+	}
 	b := anyBool(v)
 	return func() bool { return b }, false
 }
@@ -83,10 +86,11 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 		build(read())
 		return
 	}
-	reactive.NewWatch(read, func(on, prev bool) {
-		if on != prev {
-			e.clearGroup(id)
-		}
+	// apply runs as cond changes, and again after a branch panicked (an
+	// Errored's reset), with the same value: either way what the group
+	// holds goes, the other branch or what the one that panicked made.
+	reactive.NewWatch(read, func(on, _ bool) {
+		e.clearGroup(id)
 		build(on)
 	}, func(a, b bool) bool { return a == b })
 }
@@ -173,10 +177,10 @@ func Dynamic(fn func()) {
 	})
 }
 
-// ListValue is what For takes: a slice, or a function, signal or memo
-// giving one.
+// ListValue is what For takes: a slice, or a function, signal, memo or
+// Async giving one.
 type ListValue[T any] interface {
-	[]T | func() []T | *Signal[[]T] | *Memo[[]T]
+	[]T | func() []T | *Signal[[]T] | *Memo[[]T] | *Async[[]T]
 }
 
 // forRow is a row of a For: its group, its owner and the item it shows.
@@ -202,6 +206,23 @@ func sameItem[T any]() func(a, b T) bool {
 		}()
 		return any(a) == any(b)
 	}
+}
+
+// makeRow makes r's elements with fn, in its owner. When fn panics (an
+// Errored around takes it, and runs the For again), what it made goes,
+// the row with it, and the panic goes on.
+func makeRow[T any](e *engine, r *forRow[T], fn func()) {
+	ok := false
+	defer func() {
+		if !ok {
+			untracked(func() {
+				r.owner.Dispose()
+				e.remove(r.group)
+			})
+		}
+	}()
+	r.owner.Run(fn)
+	ok = true
 }
 
 // For makes a row of elements for each item, with row, keyed by key: when
@@ -263,7 +284,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				r.gen = e.n(r.group).gen
 				e.insert(id, r.group, 0)
 				e.x(r.group).key = k
-				r.owner.Run(func() { c.in(r.group, 0, func() { row(item) }) })
+				makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
 				rows[k] = r
 			}
 			order = append(order, r)

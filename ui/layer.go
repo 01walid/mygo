@@ -61,6 +61,11 @@ type layer struct {
 	// go to their Exit (transition.go): it takes no input, and goes once
 	// they left.
 	ghost bool
+	// muted says the layer is hidden, as what it was opened from is
+	// (syncLayers), and mutedFlags are the flags taking input it gave up
+	// meanwhile.
+	muted      bool
+	mutedFlags layerFlags
 }
 
 // layerFlags say how a layer treats input.
@@ -163,6 +168,10 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	if l.panel == 0 && l.flags&layerFill == 0 {
 		l.panel = l.root
 	}
+	if e.hiddenFrom(l) {
+		// Opened from inside a hidden element: hidden with it.
+		e.muteLayer(l, true)
+	}
 	if l.flags&layerModal != 0 && !e.within(e.focused, l.root) {
 		// The focus goes into a modal layer: to its first element that
 		// takes it, or else to its panel, which then has the keys.
@@ -181,6 +190,11 @@ func (e *engine) popLayer(l *layer) {
 		return
 	}
 	l.open = false
+	if l.muted {
+		// What it gave up comes back for its next opening.
+		l.muted = false
+		l.flags = l.flags&^mutable | l.mutedFlags
+	}
 	if e.closed {
 		l.owner.Dispose()
 		return
