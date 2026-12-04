@@ -32,8 +32,9 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 ## The pointer
 
 - **`OnClick(func())`** runs on a primary-button release inside the
-  element, on Enter or Space while focused (for non-text elements), or
-  when activated by assistive technology.
+  element, on Enter or Space while focused (for non-text elements:
+  Enter as it goes down, Space as it goes up, having held the element
+  pressed), or when activated by assistive technology.
 - **`OnHover(func(in bool))`** runs with `true` when the pointer enters
   the element and `false` when it leaves. For visual hover changes alone,
   prefer `Hover: &ui.Style{...}` on `ui.Style`, which needs no handler or

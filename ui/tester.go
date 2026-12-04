@@ -513,12 +513,13 @@ func (t *Tester) Scroll(p Point, dx, dy float32) {
 	t.Frame()
 }
 
-// Key presses key with mods. While an input method composes in the
-// focus, a key without Ctrl or Super is the input method's, as each
-// platform's filter has it (Compose).
+// Key presses key with mods and lets go of it. While an input method
+// composes in the focus, a key without Ctrl or Super is the input
+// method's, as each platform's filter has it (Compose).
 func (t *Tester) Key(mods Modifiers, key Key) {
 	if !t.composingKey(mods) {
 		t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+		t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
 	}
 	t.Frame()
 }
