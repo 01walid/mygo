@@ -404,6 +404,33 @@ func TestScrollIntoViewSmoothNested(t *testing.T) {
 	}
 }
 
+// A List glides to a row it made, lined up as asked.
+func TestScrollIntoViewSmoothList(t *testing.T) {
+	var row Element
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(200), self, func(i int, _ ListRow) {
+			b := Box().Style(Style{Height: 20})
+			if i == 9 {
+				b.Label("row 9").Ref(&row)
+			}
+		}).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0)})
+	}, 200, 200)
+	a := Smooth
+	row.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center, Animation: &a})
+	tt.Frame()
+	if r := box(t, tt, "row 9"); !tt.Animating() || r.Y == 90 {
+		t.Error("the list jumped to the row")
+	}
+	tt.Advance(2 * time.Second)
+	if r := box(t, tt, "row 9"); math.Abs(float64(r.Y-90)) > 0.01 {
+		t.Errorf("row 9 shows at %v, want 90", r.Y)
+	}
+	if r, ok := rowBox(l, 9); !ok || math.Abs(float64(r.Y+r.H/2-100)) > 0.01 {
+		t.Errorf("row 9's row is at %v (%v), not centered", r, ok)
+	}
+}
+
 // Tab to a button in a container below the window scrolls both
 // containers to show it.
 func TestTabScrollsTheFocusIntoView(t *testing.T) {

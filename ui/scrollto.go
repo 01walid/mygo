@@ -56,9 +56,32 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		return
 	}
 	r := e.shownBox(id)
+	var a []Animation
+	if o.Animation != nil {
+		a = append(a, *o.Animation)
+	}
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
-		if x == nil || x.contentH == 0 && x.contentW == 0 {
+		if x == nil {
+			continue
+		}
+		if v := virtualList(x); v != nil {
+			// A list or a grid of rows it makes: it scrolls by its rows,
+			// lined up and gliding as o says, and the containers around
+			// it show it.
+			box := e.absRect(p)
+			if s, ok := x.virt.(sideRevealer); ok {
+				s.revealX(r.X-box.X, r.W)
+			}
+			if dy := intoView(r.Y, r.H, box.Y, box.H, o.Align); dy != 0 {
+				off, total, view := v.bar()
+				ty := min(max(float32(off)+dy, 0), max(float32(total-view), 0))
+				e.scrollTo(p, 0, ty, a)
+				r.Y -= ty - float32(off)
+			}
+			continue
+		}
+		if x.contentH == 0 && x.contentW == 0 {
 			continue
 		}
 		if x.virt != nil {
@@ -87,10 +110,6 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		}
 		tx := min(max(x.scrollX+dx, 0), max(x.contentW-e.n(p).w, 0))
 		ty := min(max(x.scrollY+dy, 0), max(x.contentH-e.n(p).h, 0))
-		var a []Animation
-		if o.Animation != nil {
-			a = append(a, *o.Animation)
-		}
 		if snaps {
 			// A container that snaps lines up the place of what comes
 			// into view.
