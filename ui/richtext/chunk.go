@@ -61,20 +61,26 @@ func (ed *editor) layChunks(old paraText, params text.Params, spans []text.Span)
 			}
 		}
 	}
+	ahead := func(b int) string { return string(runes[b:min(b+chunkAhead, n)]) }
+	// slice returns the parameters of runes a to b, laid out before
+	// those ahead of b, as one layout lays them out: its last line ends
+	// as wrapped, as with a hyphen where Pango breaks it within a word.
 	slice := func(a, b int) text.Params {
 		p := params
 		p.Text = string(runes[a:b])
+		p.After = ahead(b)
 		p.Spans = ""
 		if a > 0 {
 			p.Indent = 0
 		}
 		if len(spans) > 0 {
+			e := min(b+chunkAhead, n)
 			var part []text.Span
 			from := sort.Search(len(spans), func(k int) bool { return spans[k].End > a })
 			for _, sp := range spans[from:] {
-				sp.End = min(sp.End, b) - a
+				sp.End = min(sp.End, e) - a
 				part = append(part, sp)
-				if sp.End >= b-a {
+				if sp.End >= e-a {
 					break
 				}
 			}
@@ -82,7 +88,6 @@ func (ed *editor) layChunks(old paraText, params text.Params, spans []text.Span)
 		}
 		return p
 	}
-	ahead := func(b int) string { return string(runes[b:min(b+chunkAhead, n)]) }
 	// reuse returns a chunk kept that starts at a: the same runes, spans
 	// and runes after it, and so the same lines.
 	reuse := func(a int) (*text.Layout, int, bool) {
