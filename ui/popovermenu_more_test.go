@@ -169,6 +169,7 @@ func TestPopoverMenuFlipsAtTheWindowsEdges(t *testing.T) {
 // TestPopoverMenuRightToLeftKeys: right to left, Left opens a submenu,
 // which opens on the left, and Right closes it.
 func TestPopoverMenuRightToLeftKeys(t *testing.T) {
+	reachUnavailable(t, false) // skipping Delete, as macOS's and Linux's menus do
 	a := &drawnMenuApp{}
 	tt := NewTester(a.view, 400, 400)
 	tt.SetDirection(RightToLeft)
@@ -240,6 +241,7 @@ func TestPopoverMenuCloses(t *testing.T) {
 // and expandable states; a submenu opened by the keys is named by its
 // item, its radio items checked as chosen.
 func TestPopoverMenuAccessibility(t *testing.T) {
+	reachUnavailable(t, false) // skipping Delete, as macOS's and Linux's menus do
 	a := &drawnMenuApp{sort: "Date", pinned: true}
 	tt := NewTester(a.view, 400, 400)
 	tt.RightClick("Report.pdf")
@@ -502,6 +504,7 @@ func TestPopoverMenuButtonFlipsAtTheWindowsEdges(t *testing.T) {
 // keys move as in a context menu; Enter in a submenu chooses; Space
 // chooses, Tab closes.
 func TestPopoverMenuButtonKeyboard(t *testing.T) {
+	reachUnavailable(t, false) // skipping Delete, as macOS's and Linux's menus do
 	a := &buttonMenuApp{}
 	tt := NewTester(a.view, 400, 400)
 	tt.Click("Edit")

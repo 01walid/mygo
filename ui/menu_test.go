@@ -191,6 +191,7 @@ func wantFocus(t *testing.T, tt *Tester, s string) {
 }
 
 func TestPopoverMenuKeyboard(t *testing.T) {
+	reachUnavailable(t, false) // skipping Delete, as macOS's and Linux's menus do
 	a := &menuApp{drawn: true}
 	tt := NewTester(a.view, 400, 400)
 	tt.Click("Report.pdf")
