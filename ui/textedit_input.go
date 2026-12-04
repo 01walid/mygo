@@ -178,27 +178,43 @@ func (ed *textEdit) insert(s string, replace bool, from, to int) {
 		a, b = ed.imeBase+from, ed.imeBase+to
 	}
 	k := editOther
-	if !replace && a == b && utf8.RuneCountInString(s) == 1 {
+	switch {
+	case ed.tx:
+		// What was composed, committed: one step of the history with
+		// the selection the composition replaced, as through the client.
+		k = editComposing
+	case !replace && a == b && utf8.RuneCountInString(s) == 1:
 		k = editTyping
 	}
 	if s == "" && a == b {
 		// A composition taken back: the text is as it was.
+		ed.tx = false
 		ed.changed()
 		return
 	}
 	ed.edit(a, b, ed.clean(s), k)
+	ed.tx = false
 }
 
 func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	if ed.readOnly {
 		return
 	}
+	if !ed.tx {
+		// The composition is one step of the history, with what it
+		// replaces, as through the client (SetMarkedText).
+		ed.tx, ed.txStep = true, false
+	}
 	if replace && !ed.password {
-		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editOther)
+		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editComposing)
 	} else if a, b := ed.sel(); a != b {
-		ed.edit(a, b, "", editOther)
+		ed.edit(a, b, "", editComposing)
 	}
 	ed.composing = ed.clean(s)
+	if ed.composing == "" && !ed.txStep {
+		// Given up having changed nothing: no step.
+		ed.tx = false
+	}
 	ed.composeAt = max(0, min(caret, utf8.RuneCountInString(ed.composing)))
 	at := UTF16Len(string([]rune(ed.composing)[:ed.composeAt]))
 	ed.composeSel = TextInputRange{Start: at, End: at}
