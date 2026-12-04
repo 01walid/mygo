@@ -333,3 +333,26 @@ func TestMotionCards(t *testing.T) {
 	}
 	noUntracked(t, tt)
 }
+
+// The Card's padding at its start, 12 after a border of 1, is at its
+// right right to left.
+func TestCardPaddingFollowsDirection(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		g := newGallery("/overlays")
+		g.rtl.Set(rtl)
+		tt := ui.NewTester(g.view, 980, 720)
+		card, ok := tt.Find("Card")
+		text, ok2 := tt.Find("Right-click me")
+		if !ok || !ok2 {
+			t.Fatalf("rtl %v: card %v, text %v, texts %q", rtl, ok, ok2, tt.Texts())
+		}
+		start := text.X - card.X
+		if rtl {
+			start = card.X + card.W - (text.X + text.W)
+		}
+		if start != 13 {
+			t.Errorf("rtl %v: text starts %v from the card's edge, want 13", rtl, start)
+		}
+		noUntracked(t, tt)
+	}
+}
