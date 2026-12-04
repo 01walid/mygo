@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
@@ -69,11 +70,85 @@ type softGPU struct{ testGPU }
 
 func (g *softGPU) Software() bool { return true }
 
+// A renderer that fails gives way to another at once; without a device,
+// frames draw in memory, trying for one again after a wait that grows.
+func TestGPUComesBack(t *testing.T) {
+	var made []*testGPU
+	gone := false
+	h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		if gone {
+			return nil, errors.New("no device")
+		}
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	frame()
+	if len(made) != 1 || made[0].frames != 1 || s.pixels != 0 {
+		t.Fatalf("first frame: %d renderers, %d frames in memory", len(made), s.pixels)
+	}
+	made[0].fail = true
+	frame()
+	if made[0].released != 1 || len(made) != 2 || made[1].frames != 1 || s.pixels != 0 {
+		t.Fatalf("after a failure: released %d, %d renderers, %d frames in memory", made[0].released, len(made), s.pixels)
+	}
+	gone = true
+	made[1].fail = true
+	frame()
+	frame()
+	if len(made) != 2 || s.pixels != 2 || h.backoff != time.Second {
+		t.Fatalf("without a device: %d renderers, %d frames in memory, wait %v", len(made), s.pixels, h.backoff)
+	}
+	h.retryAt = time.Now()
+	frame()
+	if s.pixels != 3 || h.backoff != 2*time.Second || h.retryAt.IsZero() {
+		t.Fatalf("still without a device: %d frames in memory, wait %v", s.pixels, h.backoff)
+	}
+	gone = false
+	h.retryAt = time.Now()
+	frame()
+	if len(made) != 3 || made[2].frames != 1 || s.pixels != 3 || !h.retryAt.IsZero() {
+		t.Fatalf("once back: %d renderers, %d frames in memory", len(made), s.pixels)
+	}
+}
+
 // timingOutGPU is a GPU renderer whose frames the GPU does not finish in
 // time: the device is not gone, it is wedged.
 type timingOutGPU struct{ testGPU }
 
 func (g *timingOutGPU) TimedOut() bool { return g.fail }
+
+// A frame the GPU did not finish in time draws in memory, and the GPU is
+// left alone until the wait is over.
+func TestFrameTimeoutDrawsInMemory(t *testing.T) {
+	var made []*timingOutGPU
+	h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		g := &timingOutGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	frame()
+	if len(made) != 1 || made[0].frames != 1 || s.pixels != 0 {
+		t.Fatalf("first frame: %d renderers, %d frames in memory", len(made), s.pixels)
+	}
+	made[0].fail = true
+	frame()
+	if made[0].released != 1 || len(made) != 1 || s.pixels != 1 {
+		t.Fatalf("after a timeout: released %d, %d renderers, %d frames in memory", made[0].released, len(made), s.pixels)
+	}
+	if h.backoff != time.Second || h.retryAt.IsZero() {
+		t.Fatalf("after a timeout: wait %v, retry at %v", h.backoff, h.retryAt)
+	}
+	frame()
+	if len(made) != 1 || s.pixels != 2 {
+		t.Fatalf("during the wait: %d renderers, %d frames in memory", len(made), s.pixels)
+	}
+	h.retryAt = time.Now()
+	frame()
+	if len(made) != 2 || made[1].frames != 1 || s.pixels != 2 {
+		t.Fatalf("once the wait is over: %d renderers, %d frames in memory", len(made), s.pixels)
+	}
+}
 
 // backgroundSurface is a test surface that records the backgrounds it is
 // told (platform.BackgroundSurface).

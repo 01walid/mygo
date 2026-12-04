@@ -241,9 +241,11 @@ type windowHost struct {
 	conn *surface.Conn
 	e    *engine
 	gpu  gpuRenderer
-	// gpuTried tells that a frame tried to make the GPU renderer; after a
-	// failure, retryAt is when one tries again.
+	// gpuTried tells that a frame tried to make the GPU renderer, and
+	// gpuSince when the renderer was made; after a failure, retryAt is when
+	// one tries again, and backoff how long the next failure waits.
 	gpuTried bool
+	gpuSince time.Time
 	// gpuWaiting tells that frames draw in memory while what the GPU
 	// renderer needs is made off the main thread (prepareGPU), and
 	// gpuAsked that a frame asked for it, which one does once.
@@ -571,24 +573,48 @@ func screenWide(h *windowHost) bool {
 	return ok && w.WideGamut()
 }
 
-// render draws s with the GPU renderer, and reports whether it did.
+// render draws s with the GPU renderer and reports whether it did. One
+// that fails gives way to another made at once, in case the GPU is back
+// already, or another, or Windows' software rasterizer, can draw; when
+// that fails too, frames are drawn in memory until a later try. A frame
+// the GPU did not finish in time is the exception: the driver is wedged,
+// so it is drawn in memory and the GPU left alone until the wait is over.
 func (h *windowHost) render(s *scene.Scene) bool {
-	if h.gpu == nil {
-		return false
-	}
-	if err := h.gpu.Render(s); err != nil {
+	for try := 0; h.gpu != nil; try++ {
+		g := h.gpu
+		err := g.Render(s)
+		if err == nil {
+			return true
+		}
 		log.Printf("mygo: drawing without the GPU: %v", err)
-		h.gpu.Release()
+		g.Release()
 		h.gpu = nil
-		h.backoff = min(max(2*h.backoff, time.Second), 30*time.Second)
-		h.retryAt = time.Now().Add(h.backoff)
-		return false
+		if time.Since(h.gpuSince) > time.Minute {
+			h.backoff = 0 // it worked for a while: the waits start over
+		}
+		if t, ok := g.(interface{ TimedOut() bool }); ok && t.TimedOut() || try > 0 {
+			// A frame submitted now would wait the same timeout through,
+			// and the window would show nothing all the while.
+			h.retryLater()
+			return false
+		}
+		h.makeGPU()
 	}
-	return true
+	return false
 }
 
-// makeGPU makes the surface's GPU renderer.
+// retryLater has a frame try the GPU again after a wait, longer after
+// each failure.
+func (h *windowHost) retryLater() {
+	h.backoff = min(max(2*h.backoff, time.Second), 30*time.Second)
+	h.retryAt = time.Now().Add(h.backoff)
+}
+
+// makeGPU makes the surface's GPU renderer: for the first frame, after one
+// failed, and when the wait after a failure is over. Where the first frame
+// cannot have one, the window draws in memory for good.
 func (h *windowHost) makeGPU() {
+	retry := h.gpuTried
 	h.gpuTried, h.retryAt = true, time.Time{}
 	n := h.conn.Surface.Native()
 	if os.Getenv("MYGO_GPU") == "0" || n == (platform.SurfaceNative{}) {
@@ -597,12 +623,16 @@ func (h *windowHost) makeGPU() {
 	r, err := newGPU(n)
 	if err != nil {
 		log.Printf("mygo: drawing without the GPU: %v", err)
+		if retry {
+			// Where the first frame had one, the GPU may come back.
+			h.retryLater()
+		}
 		return
 	}
 	if r == nil {
 		return
 	}
-	h.gpu = r
+	h.gpu, h.gpuSince = r, time.Now()
 	h.wide = false // the renderer draws sRGB until told otherwise
 	h.tellOccluded()
 	if p, ok := r.(interface{ SetPost(func(func())) }); ok && h.conn.Post != nil {
