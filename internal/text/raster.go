@@ -146,12 +146,9 @@ func (s *System) forgetLeftOut() {
 // TransientUses returns how many times Mask returned a mask drawn for the
 // frame being painted alone, since the system started: a scene drawing one
 // must not be drawn again after the next frame of any window begins
-// (BeginFrame), which draws over it.
-func (s *System) TransientUses() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.transientUses
-}
+// (BeginFrame), which draws over it. It takes no lock, for a painter
+// that asks around each element it paints.
+func (s *System) TransientUses() uint64 { return s.transientUses.Load() }
 
 // Full reports whether an atlas filled up during the frame being painted
 // and left out glyphs or masks it draws. MakeRoom then makes room for them.
@@ -540,7 +537,7 @@ func (s *System) mask(key uint64, draw func() (w, h int, pix []byte), ask bool) 
 		return e.GlyphImage
 	}
 	if g, ok := s.transient[key]; ok {
-		s.transientUses++
+		s.transientUses.Add(1)
 		return g
 	}
 	if _, out := s.outMasks[key]; out {
@@ -596,7 +593,7 @@ func (s *System) mask(key uint64, draw func() (w, h int, pix []byte), ask bool) 
 	} else {
 		s.transient[key] = g
 		s.recent[key] = seenAt
-		s.transientUses++
+		s.transientUses.Add(1)
 	}
 	return g
 }

@@ -297,7 +297,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.PointerCancel:
 		e.pointerUp(e.pointer, 0, true, 0)
 	case platform.PointerScroll:
-		e.mods = Modifiers(ev.Mods)
+		e.setMods(Modifiers(ev.Mods))
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
 			Precise: ev.Precise, Momentum: ev.Momentum, Mods: Modifiers(ev.Mods)}
 		return e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
@@ -316,7 +316,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	case platform.RawKeyPressed:
 		return e.rawKey(KeyEvent{Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 	case platform.ModifiersChanged:
-		e.mods = Modifiers(ev.Mods)
+		e.setMods(Modifiers(ev.Mods))
 		// What the pointer is over hears of them, as a link shown while
 		// Cmd is held.
 		if e.pointerIn && e.pressed == 0 {
@@ -352,7 +352,8 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 
 // pointerMoved follows the pointer: hover, and a press's moves.
 func (e *engine) pointerMoved(p Point, mods Modifiers) {
-	e.pointer, e.pointerIn, e.mods = p, true, mods
+	e.pointer, e.pointerIn = p, true
+	e.setMods(mods)
 	if e.gesture != nil && e.gesture.move(p) {
 		return
 	}
@@ -564,7 +565,8 @@ func (e *engine) updateCursor() {
 // pointerDown presses the node under the pointer: focuses it, and tells
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
-	e.pointer, e.mods = p, mods
+	e.pointer = p
+	e.setMods(mods)
 	e.menuRelease = nil
 	if e.tips != nil {
 		e.tips.pressed()
@@ -659,7 +661,8 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		// dragged to it.
 		e.pointerMoved(p, mods)
 	}
-	e.pointer, e.mods = p, mods
+	e.pointer = p
+	e.setMods(mods)
 	if e.gesture != nil && e.gesture.release(p, canceled) {
 		e.rehover()
 		return
@@ -776,7 +779,7 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 // element with the focus, or of the innermost around it that takes it,
 // and reports whether one did. It goes nowhere else in the window.
 func (e *engine) rawKey(k KeyEvent) bool {
-	e.mods = k.Mods
+	e.setMods(k.Mods)
 	took := false
 	e.chain(e.focused, func(a nodeID) bool {
 		if x := e.ext[a]; x != nil && x.onKey != nil {
@@ -788,7 +791,7 @@ func (e *engine) rawKey(k KeyEvent) bool {
 }
 
 func (e *engine) key(k KeyEvent) bool {
-	e.mods = k.Mods
+	e.setMods(k.Mods)
 	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {
 		return true
 	}

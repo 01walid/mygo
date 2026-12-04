@@ -220,9 +220,10 @@ var (
 	cardGrid  = ui.Style{Columns: s.Repeat(2, s.Fr(1)), Gap: 16, Align: s.Start}
 )
 
-// card is a box of a page, under a title.
+// card is a box of a page, under a title: its look is the box's own
+// style, which a page's Style, as a width, merges over.
 func card(title string, body func()) ui.Element {
-	return ui.Column().Style(cardLook).Children(func() {
+	return ui.Column().BaseStyle(cardLook).Children(func() {
 		if title != "" {
 			ui.Text(title).Style(cardTitle)
 		}

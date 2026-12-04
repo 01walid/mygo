@@ -406,3 +406,67 @@ func TestScrollbarsTakeNoClicks(t *testing.T) {
 		t.Fatal("the pointer left the container: its bars show")
 	}
 }
+
+// A scroll container shows its bars while the thumb of one inside it is
+// dragged, though what was under the pointer went, as the rows the thumb
+// drags away do.
+func TestScrollbarsShowWhileInnerThumbDrags(t *testing.T) {
+	tt := NewTester(func() {
+		ScrollView().Label("page").Children(func() {
+			List(ints(10000), self, textRow).RowHeight(20).Label("list").Style(Style{Height: 200, Width: 300})
+			Box().Style(Style{Height: 800})
+		})
+	}, 400, 300)
+	page, l := tt.find("page"), box(t, tt, "list")
+	p := Point{l.X + l.W - 4, l.Y + 5}
+	tt.MoveTo(p)
+	tt.Press(p, 0)
+	if tt.e.barDrag.id != tt.find("list") {
+		t.Fatalf("the press dragged %d, not the list's thumb", tt.e.barDrag.id)
+	}
+	// The row under the pointer went, and nothing hit it anew.
+	tt.e.under = 0
+	if !tt.e.barsShown(page, tt.e.ext[page]) {
+		t.Error("the page hid its bars while the list's thumb dragged")
+	}
+	tt.Release(p)
+}
+
+// A scroll container keeps its bars while what the pointer is over goes
+// from inside it, as the rows a fast scroll makes anew do.
+func TestScrollbarsStayAsRowsGo(t *testing.T) {
+	tt := NewTester(func() {
+		ScrollView().Children(func() {
+			List(ints(10000), self, func(i int, _ ListRow) {
+				// What the pointer is over, made for each item.
+				Row().ContextMenu(func(m *Menu) { m.Item("Open") }).Children(func() { Textf("Row %d", i) })
+			}).RowHeight(20).Style(Style{Height: 200, Width: 300})
+			Box().Style(Style{Height: 800})
+		})
+	}, 400, 300)
+	bar := func() int {
+		img := tt.Image()
+		n := 0
+		for y := 0; y < 300; y++ {
+			for x := 388; x < 400; x++ {
+				if img.Pix[img.PixOffset(x, y)] < 200 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	p := Point{100, 50}
+	tt.MoveTo(p)
+	tt.Frame()
+	shown := bar()
+	if shown == 0 {
+		t.Fatal("the page shows no bar with the pointer over it")
+	}
+	// Far past the rows made: the row under the pointer goes, and the
+	// frame paints before the pointer is hit anew.
+	tt.Scroll(p, 0, 4000)
+	if got := bar(); got != shown {
+		t.Errorf("the page's bar painted %d pixels as the rows went, not %d", got, shown)
+	}
+}

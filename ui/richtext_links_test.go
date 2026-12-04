@@ -15,12 +15,12 @@ func TestRichTextLinksKeyboard(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
 			Button("before")
-			RichText(Spans{
-				{Text: "Read "},
-				{Text: "the guide", Link: "https://example.com/guide"},
-				{Text: " or "},
-				{Text: "undo", OnClick: func() { undone++ }},
-				{Text: "."},
+			RichText(func() {
+				Text("Read ")
+				Link("the guide", "https://example.com/guide")
+				Text(" or ")
+				Text("undo").OnClick(func() { undone++ })
+				Text(".")
 			}).Label("para")
 			Button("after")
 		})
@@ -84,11 +84,11 @@ func TestRichTextLinksKeyboard(t *testing.T) {
 func TestRichTextLinksAccess(t *testing.T) {
 	var undone int
 	tt := NewTester(func() {
-		RichText(Spans{
-			{Text: "Read "},
-			{Text: "the guide", Link: "https://example.com/guide"},
-			{Text: " or "},
-			{Text: "undo", OnClick: func() { undone++ }},
+		RichText(func() {
+			Text("Read ")
+			Link("the guide", "https://example.com/guide")
+			Text(" or ")
+			Text("undo").OnClick(func() { undone++ })
 		})
 	}, 300, 100)
 	tree := tt.Access()

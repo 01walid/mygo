@@ -441,18 +441,10 @@ func imageSize(src ImageSource) Style {
 func (st *imageState) resize(src ImageSource) {
 	e, id := st.e, st.id
 	n := e.n(id)
-	was, base := *e.styles.get(n.base), imageSize(src)
-	b := was
-	b.Width, b.Height = base.Width, base.Height
+	b, size := *e.styles.get(n.base), imageSize(src)
+	b.Width, b.Height = size.Width, size.Height
 	n.base = e.styles.intern(b)
-	cur := *e.styles.get(n.style)
-	if cur.Width == was.Width {
-		cur.Width = b.Width
-	}
-	if cur.Height == was.Height {
-		cur.Height = b.Height
-	}
-	e.setStyle(id, e.styles.intern(cur))
+	e.setStyle(id, e.composeStyle(id))
 }
 
 // view has Bitmap.Update paint the image again, while it shows src.

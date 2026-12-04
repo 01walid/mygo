@@ -8,25 +8,22 @@ import (
 )
 
 // TestLinkTooltip: a link of a RichText shows its own tip by its line,
-// the next link's at once, the text beside them none; a link's look
-// fills its tip; the keyboard's focus on a link shows its tip; the tip
-// describes the link to assistive technology.
+// the next link's at once, the text beside them none; TooltipBase's look
+// fills a link's tip; the keyboard's focus on a link shows its tip; the
+// tip describes the link to assistive technology.
 func TestLinkTooltip(t *testing.T) {
-	spans := Spans{{Text: "see "}, {Text: "here", Link: "https://a.example"}, {Text: " and "}, {Text: "there", Link: "https://b.example"},
-		{Text: " or "}, {Text: "nowhere", Link: "https://c.example"}}
 	var text Element
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(60, 10)}).Children(func() {
-			text = RichText(spans).LinkTooltip(func(k int) string {
-				if k == 5 {
-					return ""
-				}
-				return "Goes to " + spans[k].Link
-			}, func(k int) func(tip Element) {
-				if k != 3 {
-					return nil
-				}
-				return func(tip Element) { Text("A preview of b") }
+			text = RichText(func() {
+				Text("see ")
+				Link("here", "https://a.example").Tooltip("Goes to https://a.example")
+				Text(" and ")
+				TooltipBase(Link("there", "https://b.example"), "Goes to https://b.example", func(tip Element) {
+					tip.Children(func() { Text("A preview of b") })
+				})
+				Text(" or ")
+				Link("nowhere", "https://c.example")
 			})
 		})
 	}, 400, 200)

@@ -219,7 +219,7 @@ container smoothly, and `Element.ScrollIntoView` shows an element, at
 ## Content transitions
 
 `Element.ContentTransition` animates what an element shows as it
-changes: a `ui.Text`'s, `ui.Textf`'s or `ui.RichText`'s string, a
+changes: a `ui.Text`'s, `ui.Textf`'s or `ui.Spans` paragraph's string, a
 `ui.Icon`'s SVG, a `ui.Image`'s picture. By default, the old text
 crossfades into the new text. With `Numeric: true`, only the characters
 that changed roll up (when a number grows) or down (when it shrinks)

@@ -241,6 +241,11 @@ func CheckWrite() {
 	}
 }
 
+// Tracking reports whether a memo or effect is running whose reads it
+// follows: a getter that reads a signal for them alone, and is read as a
+// snapshot elsewhere, reads it only then, which reports no untracked read.
+func Tracking() bool { return rt.observer != nil }
+
 // track subscribes the running reader to src.
 func track(src *node) {
 	obs := rt.observer

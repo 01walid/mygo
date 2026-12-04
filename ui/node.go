@@ -20,6 +20,10 @@ const (
 	// and paints nothing of its own, its children taking its place in its
 	// parent, as CSS's display: contents.
 	kindGroup
+	// kindRun is a Text, Textf, Link or Spans inside a RichText: a run of
+	// its paragraph's words, which the paragraph lays out and paints
+	// (richtext_compose.go). It is hidden, taking no room of its own.
+	kindRun
 )
 
 // node is the hot record of an element, what layout, paint and hit
@@ -37,10 +41,11 @@ type node struct {
 	// dirty holds what the node must do again in its low half, and what
 	// nodes inside it must do again in its high half.
 	dirty uint32
-	// base is the id of the style a widget gives its element, style that
-	// of the app's Style merged over it, rstyle that of style with the
-	// states' styles merged over it, which layout and paint read.
-	base, style, rstyle uint32
+	// base is the id of the style a widget gives its element, app that
+	// of the app's, its Style calls merged, style that of app merged
+	// over base, rstyle that of style with the states' styles merged
+	// over it, which layout and paint read.
+	base, app, style, rstyle uint32
 
 	// The box layout gave the node, relative to its parent's box.
 	x, y, w, h float32
@@ -67,6 +72,13 @@ type node struct {
 	opA, opN, glA, glN, stA, stN int32
 	px, py                       float32
 	painted                      bool
+	// fleeting says that it painted, itself or inside it, masks the atlas
+	// kept for that frame alone, as an icon the first time it shows,
+	// which the next frame draws over: it paints anew, not copied.
+	fleeting bool
+	// styled tells what the app's style is made of (appStatic and the
+	// others).
+	styled uint8
 }
 
 // Flags of a node.
@@ -109,6 +121,13 @@ const (
 // nodeExt is what some nodes have: handlers, names and the state of
 // widgets.
 type nodeExt struct {
+	// layers are the layers of the app's style, a node's Style calls,
+	// where it has more than one (appLayers).
+	layers []uint64
+
+	// run is what a run of a RichText holds besides its text (kindRun).
+	run *runExt
+
 	label string
 	role  platform.AccessRole
 	value string
@@ -331,6 +350,9 @@ func (e *engine) x(id nodeID) *nodeExt {
 // insert links id into parent before before (0 for at the end).
 func (e *engine) insert(parent, id, before nodeID) {
 	e.link(parent, id, before)
+	if e.inline != nil {
+		e.inline.moved(parent)
+	}
 	// Up: the parent lays out again, and paints, and every ancestor paints.
 	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, e.n(id).dirty)
@@ -365,6 +387,9 @@ func (e *engine) link(parent, id, before nodeID) {
 // unlink takes id out of its parent.
 func (e *engine) unlink(id nodeID) {
 	if parent := e.detach(id); parent != 0 {
+		if e.inline != nil {
+			e.inline.moved(parent)
+		}
 		e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	}
 }
@@ -389,6 +414,12 @@ func (e *engine) detach(id nodeID) nodeID {
 		p.last = n.prev
 	}
 	n.parent, n.prev, n.next = 0, 0, 0
+	if u := e.under; u != 0 && e.inside(u, id) {
+		// What the pointer is over goes: until it is hit anew, what held
+		// it, so that the scroll containers around keep their bars, as
+		// the rows a fast scroll makes anew go from under the pointer.
+		e.under = parent
+	}
 	return parent
 }
 
@@ -559,6 +590,10 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 // change needs.
 func (e *engine) restyle(id nodeID) {
 	n := e.n(id)
+	if n.kind == kindRun {
+		// Its paragraph paints its words.
+		e.inline.runChanged(id)
+	}
 	if n.flags&flagExiting != 0 {
 		// Leaving: it goes to its Exit whatever its states.
 		return
@@ -722,6 +757,10 @@ func (e *engine) shown(id nodeID) bool {
 // absRect returns the box of id in window DIPs, scrolls applied.
 func (e *engine) absRect(id nodeID) Rect {
 	n := e.n(id)
+	if n.kind == kindRun && e.inline != nil {
+		// Around its words, in its paragraph.
+		return e.inline.runRect(id)
+	}
 	x, y := n.x, n.y
 	for p := n.parent; p != 0; p = e.n(p).parent {
 		pn := e.n(p)

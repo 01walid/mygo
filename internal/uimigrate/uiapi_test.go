@@ -42,7 +42,8 @@ func TestUIAPI(t *testing.T) {
 	}
 }
 
-func generateAPI(t *testing.T) []byte {
+// importUI imports packages ui and style from their export data.
+func importUI(t *testing.T) (ui, style *types.Package) {
 	t.Helper()
 	cmd := exec.Command("go", "list", "-export", "-deps", "-json", "github.com/egoist/mygo/ui", "github.com/egoist/mygo/style")
 	cmd.Stderr = os.Stderr
@@ -65,14 +66,20 @@ func generateAPI(t *testing.T) []byte {
 	imp := importer.ForCompiler(fs, "gc", func(path string) (io.ReadCloser, error) {
 		return os.Open(exports[path])
 	})
-	ui, err := imp.Import("github.com/egoist/mygo/ui")
+	ui, err = imp.Import("github.com/egoist/mygo/ui")
 	if err != nil {
 		t.Fatal(err)
 	}
-	style, err := imp.Import("github.com/egoist/mygo/style")
+	style, err = imp.Import("github.com/egoist/mygo/style")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return ui, style
+}
+
+func generateAPI(t *testing.T) []byte {
+	t.Helper()
+	ui, style := importUI(t)
 	methods := map[string]bool{}
 	context := map[string]bool{}
 	var makers []string

@@ -61,12 +61,16 @@ func (p Preferences) Hover() bool { return !p.NoHover }
 func (p Preferences) AnyHover() bool { return !p.NoAnyHover }
 
 // Preferences returns the desktop's settings the window follows, as they
-// are now: a material reads them as it paints (Painter.Preferences),
+// are now: a binding, memo or effect reading them runs again when they
+// change, and a material reads them as it paints (Painter.Preferences),
 // which a change of them repaints. The default themes follow them
 // (Theme.WithPreferences); a theme of the app's can too:
 //
 //	c.SetTheme(myTheme.WithPreferences(c.Preferences()))
-func (c *Context) Preferences() Preferences { return c.e.preferences() }
+func (c *Context) Preferences() Preferences {
+	readChanges(&c.e.prefsSig)
+	return c.e.preferences()
+}
 
 // Preferences returns the desktop's settings, as Context.Preferences
 // does: a material that reduces its translucency or strengthens its
@@ -82,9 +86,10 @@ func (e *engine) preferences() Preferences {
 // setPreferences follows the desktop's settings: what they change of the
 // window's looks paints again.
 func (e *engine) setPreferences(pr Preferences) {
-	if e.reduceMotion != pr.ReduceMotion && e.reduceChanged != nil {
-		defer e.reduceChanged()
+	if pr == e.preferences() {
+		return
 	}
+	motion := e.reduceMotion != pr.ReduceMotion
 	e.reduceMotion = pr.ReduceMotion
 	pr.ReduceMotion = false
 	if pr != e.prefs {
@@ -92,6 +97,10 @@ func (e *engine) setPreferences(pr Preferences) {
 		e.markAll(dirtyPaint)
 		e.systemTheme()
 	}
+	if motion && e.reduceChanged != nil {
+		e.reduceChanged()
+	}
+	e.changed(e.prefsSig)
 }
 
 // SetPreferences sets the desktop's settings the window follows, as a

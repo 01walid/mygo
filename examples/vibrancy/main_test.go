@@ -38,14 +38,18 @@ func TestVibrancy(t *testing.T) {
 	if err := tt.Click("Hide Sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(300 * time.Millisecond) // as it slides out
+	for tt.Animating() { // as it slides out
+		tt.Advance(50 * time.Millisecond)
+	}
 	if !a.collapsed.Peek() || alpha(100, 600) != 255 {
 		t.Errorf("the sidebar shows after Hide Sidebar: collapsed %v, alpha %d", a.collapsed.Peek(), alpha(100, 600))
 	}
 	if err := tt.Click("Show Sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(300 * time.Millisecond) // as it slides back in
+	for tt.Animating() { // as it slides back in
+		tt.Advance(50 * time.Millisecond)
+	}
 	tt.SetVibrancy(false)
 	if alpha(100, 600) != 255 || !tt.HasText("This window shows no material here, so the sidebar draws a background of its own: materials show on macOS, and on Windows 11 22H2 and later.") {
 		t.Errorf("without a material, the sidebar's alpha is %d, texts %q", alpha(100, 600), tt.Texts())

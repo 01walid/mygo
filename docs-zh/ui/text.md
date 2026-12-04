@@ -74,7 +74,11 @@ ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
 ```go
 ui.Column().Selectable().Children(func() {
 	ui.Text("First paragraph.")
-	ui.RichText(ui.Spans{{Text: "A "}, {Text: "styled", Style: ui.Style{FontWeight: s.Bold}}, {Text: " one."}})
+	ui.RichText(func() {
+		ui.Text("A ")
+		ui.Text("styled").Style(ui.Style{FontWeight: s.Bold})
+		ui.Text(" one.")
+	})
 	ui.Text("Posted 2 hours ago").Unselectable()
 	ui.Button("Reply")
 })
@@ -103,80 +107,97 @@ doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
 
 ## 富文本
 
-`ui.RichText` 在一个段落中混合样式和链接。它接受 `ui.Spans`（`[]ui.Span`），或用来跟随变化的信号、memo 或 `func() []ui.Span`。每个 `ui.Span` 设置 `Text`，可选的 `Style` 合并到元素的文本样式之上（`Font`、`FontSize`、`FontWeight`、`Italic`、`TextColor`、`LetterSpacing`、`Underline`、`Strikethrough`，以及用于高亮的 `Background`），还可以设置 `Link`（在浏览器中打开的 URL）或 `OnClick` 处理器：
+`ui.RichText` 用在它内部创建的元素组成一个段落，如同 HTML 的行内元素组成段落。它内部的 `ui.Text`、`ui.Textf` 或 `ui.Link` 是它文字中的一段（run）：其 `Style` 叠加在段落的样式之上，并且它像在别处一样自己跟随自己的信号。所有文本段的文字一起换行，组成一个段落，遇到换行符则组成多个段落：
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "Read "},
-	{Text: "the guide", Link: "https://example.com/guide"},
-	{Text: " or "},
-	{Text: "show an example", OnClick: func() { showExample.Set(true) }},
-	{Text: ", then run "},
-	{Text: "go test", Style: ui.Style{Font: "monospace", Background: s.Palette.Surface}},
-	{Text: "."},
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", "https://example.com/guide")
+	ui.Text(", then run ")
+	ui.Text("go test").Style(ui.Style{Font: "monospace", Background: s.Palette.Surface})
+	ui.Textf(". %d drafts left.", drafts).Style(ui.Style{FontWeight: s.Bold})
 })
 ```
 
-带 `Link` 或 `OnClick` 的文本段默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它们的 `Style` 覆盖了这些设置（包括 `Style.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，与 `ui.Link` 相同，焦点环围绕链接文字所占的每一行，Enter 或 Space 打开它；辅助技术把每个链接读作文本中的链接，并可以聚焦或按下它。
+段落自己的 `Style` 就是文本的样式，它的文本段继承这一样式，与 `ui.Text` 相同。在它内部的 `ui.Show`、`ui.For` 和 `ui.Dynamic` 在各自的位置添加和移除文本段，`Hidden` 把一段从文字中移除。单独的 `Text` 内部没有元素：在它上面调用 `Children` 会 panic。
 
-`LinkMenu` 为每个链接提供它自己的[上下文菜单](context-menu.md)，以链接所在文本段的索引构建，在右键单击链接或链接具有焦点时按菜单键打开。构建后为空的链接菜单，以及链接旁边的文本，保留文本外围的菜单，例如其 `Selectable` 容器的菜单：
+带 `OnClick` 的文本段，如 `ui.Link` 或 `ui.Text(…).OnClick(fn)`，是一个链接。它默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它的 `Style` 另有设置（包括 `Style.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，焦点环围绕链接文字所占的每一行，Enter 或 Space 激活它；辅助技术把每个链接读作文本中的链接，`ui.Link` 的 URL 作为它的值，并可以聚焦或按下它。
+
+文本段自己的 `Tooltip`、`ui.TooltipBase` 和 `ContextMenu` 在它的文字旁显示。菜单构建不出任何项的文本段，以及带菜单的文本段旁边的文字，保留文本外围的菜单，例如其 `Selectable` 容器的菜单：
 
 ```go
-ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
-	path := spans[k].Link
-	m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
-	m.Item("Reveal in Finder").OnClick(func() { reveal(path) })
+ui.RichText(func() {
+	ui.Text("Saved to ")
+	ui.Link(path, "").OnClick(func() { reveal(path) }).
+		Tooltip("Reveal in Finder").
+		ContextMenu(func(m *ui.Menu) {
+			m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
+		})
 })
 ```
 
-文本段还接受只有一段文本才有的属性：
+文本段的 `Style` 还接受只有一段文字才有的属性：
 
-- `WavyUnderline` 和 `DottedUnderline` 以波浪线（如拼写检查标记单词那样）或点线为它加下划线；`DecorationColor`、`DecorationThickness` 和 `UnderlineOffset` 设置下划线和删除线的颜色、粗细和位置，对应 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。
-- `PaddingX` 和 `PaddingY` 为它的 `Style.Background` 加内边距，背景随后紧贴字形，如键帽或提及标签：`PaddingX` 占用行内空间，`PaddingY` 只影响绘制。`Style.Radius` 为背景加圆角。`PaddingStart` 在文本段每行片段的开头留出空间，供应用在那里绘制图标。
-- `BaselineShift` 把它升到基线之上或降到基线之下，配合较小的 `FontSize` 用于上标和下标。
-- `Shadow`（`ui.NewTextShadow(x, y, blur, color)`）为字形投下阴影，`Stroke`（`ui.NewTextStroke(width, color)`）在字形下方描出轮廓，形成光晕，让标签在图表或照片上保持清晰可读。不使用它们的应用不会链接它们的绘制代码。
-- `ObjectWidth`、`ObjectHeight` 和 `ObjectDescent` 把文本段中的对象替换字符（U+FFFC）变成内嵌对象：立在基线上、按下降值伸到基线以下的方框，行在它们周围断开。`DrawObjects` 在字形之后绘制它们，得到每个对象的 rune 和它在窗口中的方框；`TextObjects` 返回它们在元素中的位置。
+- `Padding` 为它的 `Background` 加内边距，背景随后紧贴字形，如键帽或提及标签：左右内边距占用行内空间，两者中较大的那个在文本段的开头；上下内边距只影响绘制，覆盖在周围的行上。`Radius` 为背景加圆角。
+- `BaselineShift` 把它升到基线之上，为负时降到基线之下，配合较小的 `FontSize` 用于上标和下标。行会为它留出空间，它的下划线也随之移动。
+- `WavyUnderline`、`DottedUnderline`、`DecorationColor`、`TextShadow`、`TextStroke` 以及[样式](#样式)中的其他文本属性，只作用于这一段。
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "recieve", WavyUnderline: true, DecorationColor: s.Palette.Danger},
-	{Text: " · press "},
-	{Text: "⌘S", Style: ui.Style{Background: s.Palette.Surface, Radius: 4}, PaddingX: 6, PaddingY: 2},
-	{Text: " · E = mc"},
-	{Text: "2", Style: ui.Style{FontSize: 9}, BaselineShift: 6},
-	{Text: " · "},
-	{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)},
-	{Text: " · the area is "},
-	{Text: "\uFFFC", ObjectWidth: f.W, ObjectHeight: f.Ascent, ObjectDescent: f.Descent},
-}).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
+keyCap := ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(2, 6)}
+
+ui.RichText(func() {
+	ui.Text("recieve").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
+	ui.Text(" · press ")
+	ui.Text("⌘S").Style(keyCap)
+	ui.Text(" · E = mc")
+	ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+	ui.Text(" · ")
+	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
+})
 ```
+
+`ui.Spans` 以数据的形式给出文本段：`[]ui.Span`，或者它们的函数、信号、memo 或 `Async`，并跟随其变化，如语法高亮器的记号、标出匹配项的搜索结果文字。每个 `ui.Span` 有它的 `Text` 和自己的 `Style`。在 `RichText` 内部，这些文本段延续它的段落，每个 span 的 `Style` 叠加在 `Spans` 元素的样式之上；单独使用时，它们自成一个段落：
+
+```go
+ui.RichText(func() {
+	ui.Text("Run ")
+	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(ui.Style{Font: "monospace"})
+})
+
+ui.Spans([]ui.Span{
+	{Text: "3 matches in "},
+	{Text: "main.go", Style: ui.Style{FontWeight: s.Bold}},
+})
+```
+
+`ui.Span` 不能用 `==` 比较。
 
 ## 句中的元素
 
-`Inline` 把元素放进 `Text` 或 `RichText` 的行中：按钮、键帽、徽标或提及随文字排列，并随文字换行，如同 CSS 的 `inline-block`。每个元素按创建顺序占据文本中一个对象替换字符（U+FFFC，写作 `"\uFFFC"`）的位置，`Show` 和 `For` 的组在各自的位置给出它们的元素；剩下的元素跟在文本末尾之后：
+在 `RichText` 内部创建的其他任何元素，如按钮、徽标、头像或图片，作为一个方框立在文字之间，如同 CSS 的 `inline-block`，并随文字换行：
 
 ```go
 badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
 
-ui.Text("Press \uFFFC to save. Drafts: ").Inline(func() {
+ui.RichText(func() {
+	ui.Text("Press ")
 	ui.Button("Save").OnClick(save)
-	ui.Textf("%d", drafts).Style(badge) // after the text's end
-})
-
-ui.RichText(ui.Spans{
-	{Text: "Assigned to "},
-	{Text: "\uFFFC"},
-	{Text: " by "},
-	{Text: "\uFFFC"},
-}).Inline(func() {
-	ui.Link(assignee.Name, assignee.URL).Style(badge)
-	ui.Link(author.Name, author.URL).Style(badge)
+	ui.Text(" to save. Assigned to ")
+	ui.Box().Style(badge).Children(func() { ui.Text(assignee.Name) })
+	ui.Text(".")
 })
 ```
 
-每个元素的宽度是它在文本宽度内测得的宽度，并以自己的第一条基线（按钮或徽标的是其文字的基线）立在行的基线上，没有基线时以底边立在基线上；外边距围绕在它周围，它也像其他元素中的任何元素一样继承文本的文本属性。这些元素和在别处一样接受点击、悬停和工具提示，Tab 在文本的链接之后到达它们。被文本的行截掉的元素（如 `MaxLines` 截掉的）会隐藏，直到放得下为止，`Truncated` 会报告这一截断。辅助技术读文本时在每个元素的位置读出它的名称，并在文本的节点内找到其中的控件。选择并复制文本时，每个元素的位置复制的是它显示的文字。
+每个元素的宽度是它在文本宽度内测得的宽度，并以自己的第一条基线（按钮或徽标的是其文字的基线）立在行的基线上，没有基线时以底边立在基线上；外边距围绕在它周围，它也像其他元素中的任何元素一样继承文本的文本属性。它的 `BaselineShift` 把它移离基线，如同 CSS 的 `vertical-align`：例如一个伸到基线以下 4 DIP 的公式，
 
-在 `RichText` 中，带 `ObjectWidth` 的文本段里的 U+FFFC 仍是应用自己的对象，由 `DrawObjects` 绘制；元素占据其余的 U+FFFC。元素只能通过 `Inline` 放进文本，不使用它的应用不会链接它的代码：在文本上调用 `Children` 会 panic。要在链接内或以自己的样式换行的文字应使用文本段，而不是元素。
+```go
+ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h + 4), BaselineShift: -4}).
+	Draw(func(p *ui.Painter, r ui.Rect) { formula.Draw(p, r) })
+```
+
+这些元素和在别处一样接受点击、焦点、悬停和工具提示。被文本的行截掉的元素（如 `MaxLines` 截掉的）会隐藏，直到放得下为止，`Truncated` 会报告这一截断。辅助技术读文本时在每个元素的位置读出它的名称，并在文本的节点内找到其中的控件。选择并复制文本时，每个元素的位置复制的是它显示的文字。
+
+要在链接内或以自己的样式换行的文字是文本段，而不是元素：包着 `Text` 的 `Box` 是一个不会断开的方框。
 
 ## 字体与塑形
 

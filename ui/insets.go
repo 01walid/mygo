@@ -50,9 +50,8 @@ func (e *engine) setInsets(in platform.Insets) {
 	}
 	st := *e.styles.get(e.n(e.root).base)
 	st.Padding = style.Pad(float32(in.Top), float32(in.Right), float32(in.Bottom), float32(in.Left))
-	b := e.styles.intern(st)
-	e.n(e.root).base = b
-	e.setStyle(e.root, b)
+	e.n(e.root).base = e.styles.intern(st)
+	e.setStyle(e.root, e.composeStyle(e.root))
 	e.moved++
 }
 

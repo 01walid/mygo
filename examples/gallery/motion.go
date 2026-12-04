@@ -26,11 +26,14 @@ var (
 	itemsBox   = ui.Style{Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip, MinHeight: 40}
 	dot        = ui.Style{Width: 10, Height: 10, Radius: 5}
 	panelStage = ui.Style{Direction: s.Horizontal, Height: 120, Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
-	panelOpen  = ui.Style{Width: 170, NoShrink: true, Padding: s.Pad(10), Gap: 8, Background: s.Palette.Surface, Overflow: s.Clip,
+	// The panel clips what it holds as its width goes to nothing: what it
+	// holds keeps its width and padding, and slides under the clip.
+	panelOpen = ui.Style{Width: 170, NoShrink: true, Background: s.Palette.Surface, Overflow: s.Clip,
 		Transition: &ui.Transition{Animation: ui.Smooth, Size: true}}
-	panelShut = panelOpen.With(ui.Style{Width: s.Px(0), Padding: s.Pad(0)})
-	counter   = ui.Style{FontSize: 32, FontWeight: s.Bold, Width: 80, TextAlign: s.Center}
-	tile      = ui.Style{Width: 56, Height: 40, Radius: 8, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true},
+	panelShut  = panelOpen.With(ui.Style{Width: s.Px(0)})
+	panelInner = ui.Style{Width: 170, NoShrink: true, Padding: s.Pad(10), Gap: 8}
+	counter    = ui.Style{FontSize: 32, FontWeight: s.Bold, Width: 80, TextAlign: s.Center}
+	tile       = ui.Style{Width: 56, Height: 40, Radius: 8, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true},
 		Hover: &ui.Style{Pose: s.Pose{Y: -4, Scale: 1.05}, Shadow: s.Shadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}}}
 )
 
@@ -128,12 +131,14 @@ func (g *gallery) motion() {
 						}
 						return panelShut
 					}).Children(func() {
-						for _, p := range pages[:3] {
-							ui.Row().Style(row).Children(func() {
-								ui.Icon(pageIcons[p]).Style(ui.Style{FontSize: 18, NoShrink: true})
-								ui.Text(p).Style(noWrap)
-							})
-						}
+						ui.Column().Style(panelInner).Children(func() {
+							for _, p := range pages[:3] {
+								ui.Row().Style(row).Children(func() {
+									ui.Icon(pageIcons[p]).Style(ui.Style{FontSize: 18, NoShrink: true})
+									ui.Text(p).Style(noWrap)
+								})
+							}
+						})
 					})
 					ui.Column().Style(ui.Style{Grow: 1, Padding: s.Pad(12)}).Children(func() {
 						ui.Text("The content beside the panel.").Style(muted)

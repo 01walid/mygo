@@ -64,8 +64,10 @@ func (el Element) Direction(d Direction) Element {
 
 // Direction returns the direction of the element being made: of the
 // window, or of the element given one around it. Widgets of the app's
-// that draw what points along the line read it.
+// that draw what points along the line read it; a binding, memo or
+// effect reading it runs again when it changes.
 func (c *Context) Direction() Direction {
+	readChanges(&c.e.dirSig)
 	if c.e.rtlAt(c.parent) {
 		return RightToLeft
 	}
@@ -111,6 +113,7 @@ func (e *engine) setDirection(rtl bool) {
 // changed, its texts shaped anew.
 func (e *engine) redirect(id nodeID) {
 	e.markTree(id, dirtyLayout|dirtyText|dirtyPaint|dirtyAccess)
+	e.changed(e.dirSig)
 	var walk func(nodeID)
 	walk = func(n nodeID) {
 		if e.n(n).kind == kindText && int(n) < len(e.tcache) {

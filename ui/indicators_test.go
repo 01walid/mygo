@@ -117,6 +117,10 @@ func TestMeterAndRating(t *testing.T) {
 	if c := (&MeterLevels{Warning: 20, Critical: 5}).color(3); c != style.Palette.Danger {
 		t.Errorf("a battery at 3: %v", c)
 	}
+	// The stars' masks, kept for the first frame alone, are drawn again
+	// in the next it paints, kept then.
+	used.Set(60)
+	tt.Frame()
 	before := tt.Stats()
 	used.Set(90)
 	tt.Frame()

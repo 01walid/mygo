@@ -59,9 +59,9 @@ var (
 	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
 	plot200   = ui.Style{Height: 200}
 	chartCard = ui.Style{Width: 340, MinWidth: s.Px(0)}
-	legendRow = ui.Style{Direction: s.Horizontal, Gap: 14}
+	legendRow = ui.Style{Direction: s.Horizontal, Gap: 14, Wrap: true}
 	swatch    = ui.Style{Width: 10, Height: 10, Radius: 3}
-	chartsRow = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
+	chartsRow = ui.Style{Direction: s.Horizontal, Gap: 16, Wrap: true, Align: s.Start}
 )
 
 // axisLabel is the look of the labels of the charts' axes.

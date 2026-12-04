@@ -255,8 +255,8 @@ type engine struct {
 	rules ruleDrawer
 	// snap is scroll snapping (snap.go), nil until ScrollSnap.
 	snap snapEngine
-	// inline lays out the elements inside texts (inline.go), nil until
-	// Element.Inline.
+	// inline composes a RichText from its runs and lays out the elements
+	// inside it (inline.go, richtext_compose.go), nil until a RichText.
 	inline  inliner
 	dragWin func(id nodeID, clicks int)
 	// skipTab reports whether Tab passes over a member of a group that is
@@ -316,6 +316,10 @@ type engine struct {
 	// view reads it.
 	zoom    *zoomState
 	sizeSig *reactive.Signal[Size]
+	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
+	// the Context's getters of them read, so that a binding reading one
+	// follows its changes (tracked.go): nil until one is read.
+	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
@@ -764,22 +768,24 @@ type devTools interface {
 // setTheme changes the theme the window shows: t, or in a window not
 // drawn active the copy of it in its InactiveAccent (drawnTheme).
 func (e *engine) setTheme(t *Theme) {
+	lit := t != e.lit
 	e.lit = t
-	t = e.drawnTheme(t)
-	if t == e.theme {
-		return
+	if t = e.drawnTheme(t); t != e.theme {
+		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+		old := e.theme
+		e.theme = t
+		if e.motion != nil {
+			e.motion.theme(e, old)
+		}
+		bits := dirtyPaint
+		if text {
+			bits |= dirtyText | dirtyLayout
+		}
+		e.markAll(bits)
 	}
-	text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
-	old := e.theme
-	e.theme = t
-	if e.motion != nil {
-		e.motion.theme(e, old)
+	if lit {
+		e.changed(e.themeSig)
 	}
-	bits := dirtyPaint
-	if text {
-		bits |= dirtyText | dirtyLayout
-	}
-	e.markAll(bits)
 }
 
 // Context is a window's: its theme, clock, clipboard and other services.
@@ -864,8 +870,10 @@ func (e *engine) handle(fn func()) {
 	handle(fn)
 }
 
-// Theme returns the window's theme.
+// Theme returns the window's theme. A binding, memo or effect reading it
+// runs again when the theme changes; a view's body reads it as it is now.
 func (c *Context) Theme() *Theme {
+	readChanges(&c.e.themeSig)
 	if c.e.themed && c.parent != 0 {
 		// Inside a Themed, as its elements are made.
 		if t := c.e.scopedTheme(c.parent); t != nil {
@@ -935,13 +943,22 @@ func (c *Context) add(k kind) Element {
 		panic(madeOutside())
 	}
 	e := c.e
-	if e.inline == nil && e.n(c.parent).kind == kindText {
-		// Elements go in a text's lines through Inline, which links
-		// their layout (inline.go).
-		panic("ui: elements go inside a Text or RichText with Element.Inline, not Children")
+	para := nodeID(0)
+	if e.inline != nil {
+		para = e.paraOf(c.parent)
+	}
+	if para == 0 && e.n(c.parent).kind == kindText {
+		panic("ui: elements go inside a RichText, not a Text: ui.RichText(func() { ... })")
+	}
+	if para != 0 && k == kindText {
+		// A run of the paragraph's words.
+		k = kindRun
 	}
 	id := e.alloc(k)
 	e.insert(c.parent, id, c.before)
+	if k == kindRun {
+		e.n(id).flags |= flagHidden
+	}
 	if inspectorBuilt && e.insp != nil {
 		e.insp.made(id)
 	}
@@ -1027,34 +1044,30 @@ func (el Element) ID() uint64 {
 }
 
 // Style sets the element's style: a Style, or a function, signal or memo
-// giving one, which the element then follows.
+// giving one, which the element then follows. Each call merges over the
+// ones before it, field by field, as Style.With does, and all of them
+// over the widget's own style: el.Style(card).Style(ui.Style{Width: 340})
+// is a card 340 wide. A binding redoes its own layer as what it reads
+// changes, still under the calls after it.
 func (el Element) Style[V StyleValue](v V) Element {
 	id := el.node()
 	if id == 0 {
 		return el
 	}
 	e := el.c.e
+	if s, ok := any(v).(Style); ok {
+		e.setStyle(id, e.setLayer(id, e.addLayer(id, false), s))
+		return el
+	}
+	k := e.addLayer(id, true)
 	set := func(s Style) uint32 {
 		if el.node() == 0 {
 			// Gone, or its id another's: the binding outlived it.
 			return 0
 		}
-		m := *e.styles.get(e.n(id).base)
-		if m.Grow != 0 && s.Grow == 0 {
-			// The widget's own Grow gives way to a size the app sets.
-			if s.Width != 0 {
-				m.yieldGrow |= 1
-			}
-			if s.Height != 0 {
-				m.yieldGrow |= 2
-			}
-		}
-		m.merge(&s)
-		return e.styles.intern(m)
+		return e.setLayer(id, k, s)
 	}
 	switch x := any(v).(type) {
-	case Style:
-		e.setStyle(id, set(x))
 	case func() Style:
 		reactive.Bind(func() uint32 { return set(x()) }, func(s uint32) { el.restyle(s) })
 	case *Signal[Style]:
@@ -1079,22 +1092,21 @@ func (el Element) restyle(s uint32) {
 func (el Element) baseStyle(s Style) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		b := e.styles.intern(s)
-		e.n(id).base = b
-		e.setStyle(id, b)
+		e.n(id).base = e.styles.intern(s)
+		e.setStyle(id, e.composeStyle(id))
 	}
 	return el
 }
 
 // BaseStyle sets the element's own style, which Style merges over, as a
 // widget's: for a component outside package ui that makes an element its
-// caller styles, as a chart's plot and its area. Set it first: it
-// replaces what Style set before it.
+// caller styles, as a chart's plot and its area. It replaces the base
+// style set before it, and stays under what Style sets, before or after.
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one. Those inside a Text or a
-// RichText go in its lines, with Inline.
+// the elements it makes going into this one. A Text has none; those of a
+// RichText go in its lines.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)
@@ -1154,6 +1166,14 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 				return
 			}
 			n := e.n(id)
+			if n.kind == kindRun {
+				// A run leaves its paragraph's words.
+				if r := e.x(id).runOf(); r.off != on {
+					r.off = on
+					e.inline.runChanged(id)
+				}
+				return
+			}
 			over := e.overHidden(id)
 			if (n.flags&flagHidden != 0) == on && !over {
 				return

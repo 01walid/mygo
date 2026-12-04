@@ -20,17 +20,17 @@ ui.Link("Next note", strconv.Itoa(id+1))
 
 ## 句子内
 
-段落中随文字换行的链接，用 `ui.RichText` 中的 `ui.Span`：
+段落中随文字换行的链接，在 [`ui.RichText`](text.md#富文本) 内部创建它，它会延续段落的文字：
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "Read "},
-	{Text: "the guide", Link: "https://example.com/guide"},
-	{Text: " to get started."},
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", "https://example.com/guide")
+	ui.Text(" to get started.")
 })
 ```
 
-片段可以用 `OnClick` 代替 `Link`，在应用中运行一个函数。
+其中任何带 `OnClick` 的 `ui.Text` 也是链接，它在应用中运行一个函数。Tab 依次到达段落中的每个链接，链接自己的 `Tooltip` 和 `ContextMenu` 在它的文字旁显示。
 
 ## 其他操作
 

@@ -1,39 +1,23 @@
 package ui
 
 import (
-	"image"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 )
 
-// countPixels counts the pixels of img in r that match, and the most in
-// one row.
-func countPixels(img *image.RGBA, r Rect, scale float32, match func(r, g, b uint8) bool) (n, widest int) {
-	box := image.Rect(int(r.X*scale), int(r.Y*scale), int((r.X+r.W)*scale), int((r.Y+r.H)*scale))
-	for y := box.Min.Y; y < box.Max.Y; y++ {
-		row := 0
-		for x := box.Min.X; x < box.Max.X; x++ {
-			if c := img.RGBAAt(x, y); match(c.R, c.G, c.B) {
-				n++
-				row++
-			}
-		}
-		widest = max(widest, row)
-	}
-	return n, widest
-}
-
-func isRed(r, g, b uint8) bool  { return r > 200 && g < 80 && b < 80 }
 func isBlue(r, g, b uint8) bool { return b > 200 && r < 80 && g < 80 }
 
 func TestRichText(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10), Gap: 10, Align: style.Start}).Children(func() {
-			RichText(Spans{{Text: "plain "}, {Text: "RED", Style: Style{TextColor: red, FontSize: 30, FontWeight: style.Bold}}}).Label("rich")
-			RichText(Spans{{Text: "under", Style: Style{Underline: true, TextColor: blue}}, {Text: " over"}}).Label("lined")
+			RichText(func() {
+				Text("plain ")
+				Text("RED").Style(Style{TextColor: red, FontSize: 30, FontWeight: style.Bold})
+			}).Label("rich")
+			Spans([]Span{{Text: "under", Style: Style{Underline: true, TextColor: blue}}, {Text: " over"}}).Label("lined")
 			Text("plain RED").Label("text")
 		})
 	}, 400, 200)
@@ -58,17 +42,19 @@ func TestRichText(t *testing.T) {
 	}
 }
 
-// TestRichTextFollowsSpans changes the spans of a RichText through a
-// signal: the text shapes anew.
+// TestRichTextFollowsSpans changes the style of a run of a RichText
+// through a signal: the text shapes anew.
 func TestRichTextFollowsSpans(t *testing.T) {
 	big := NewSignal(false)
 	tt := NewTester(func() {
-		RichText(func() []Span {
-			st := Style{}
-			if big.Get() {
-				st.FontSize = 40
-			}
-			return Spans{{Text: "a "}, {Text: "word", Style: st}}
+		RichText(func() {
+			Text("a ")
+			Text("word").Style(func() Style {
+				if big.Get() {
+					return Style{FontSize: 40}
+				}
+				return Style{}
+			})
 		}).Label("text")
 	}, 400, 200)
 	h := box(t, tt, "text").H
@@ -83,11 +69,11 @@ func TestRichTextLinks(t *testing.T) {
 	clicked := 0
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			RichText(Spans{
-				{Text: "Read "},
-				{Text: "the guide", Link: "https://example.com/guide"},
-				{Text: " or "},
-				{Text: "this", OnClick: func() { clicked++ }},
+			RichText(func() {
+				Text("Read ")
+				Link("the guide", "https://example.com/guide")
+				Text(" or ")
+				Text("this").OnClick(func() { clicked++ })
 			}).Label("para")
 		})
 	}, 400, 100)
@@ -132,7 +118,10 @@ func TestRichTextLinks(t *testing.T) {
 func TestRichTextHoverRepaintsOnly(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(Style{Align: style.Start}).Children(func() {
-			RichText(Spans{{Text: "a "}, {Text: "link", Link: "https://example.com"}}).Label("para")
+			RichText(func() {
+				Text("a ")
+				Link("link", "https://example.com")
+			}).Label("para")
 		})
 	}, 400, 100)
 	r := box(t, tt, "para")
@@ -196,13 +185,6 @@ func TestLink(t *testing.T) {
 	if float32(after) < r.W*2*0.9 || after <= before {
 		t.Errorf("the widest row of the accent is %d pixels hovered, %d not, of %v", after, before, r.W*2)
 	}
-}
-
-func absDiff(a, b uint8) int {
-	if a > b {
-		return int(a - b)
-	}
-	return int(b - a)
 }
 
 func TestSelectableText(t *testing.T) {

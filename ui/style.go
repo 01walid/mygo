@@ -218,6 +218,14 @@ type Style struct {
 	WavyUnderline, DottedUnderline       bool
 	DecorationColor                      style.Color
 	DecorationThickness, UnderlineOffset float32
+	// BaselineShift raises a run of a RichText that many DIPs above the
+	// baseline, or lowers it when negative, as superscripts and
+	// subscripts with a smaller FontSize: footnote references, exponents,
+	// chemical formulas. The line makes room for it, and its underline
+	// and strikethrough go with it. It moves an element in a RichText's
+	// lines as much, as CSS's vertical-align: a formula reaching below the
+	// baseline. It is not inherited.
+	BaselineShift float32
 	// TextBackground fills the lines of the text behind it, as a
 	// highlight.
 	TextBackground style.Color
@@ -494,6 +502,7 @@ func (s *Style) mergeText(o *Style) {
 	setC(&s.DecorationColor, o.DecorationColor)
 	setF(&s.DecorationThickness, o.DecorationThickness)
 	setF(&s.UnderlineOffset, o.UnderlineOffset)
+	setF(&s.BaselineShift, o.BaselineShift)
 	setC(&s.TextBackground, o.TextBackground)
 	if o.TextStroke != (TextStroke{}) {
 		s.TextStroke = o.TextStroke
@@ -637,8 +646,14 @@ func (e *engine) sweepStyles() {
 		for i := range e.nodes {
 			n := &e.nodes[i]
 			keep(n.base)
+			keep(n.app)
 			keep(n.style)
 			keep(n.rstyle)
+			if n.styled == appLayers {
+				for _, l := range e.ext[i].layers {
+					keep(uint32(l))
+				}
+			}
 		}
 		if inspectorBuilt && e.insp != nil {
 			e.insp.keepStyles(keep)
@@ -908,7 +923,7 @@ func styleDiff(a, b *Style) uint32 {
 		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
 		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap ||
 		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
-		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis {
+		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
 		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
 	}
 	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough ||

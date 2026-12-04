@@ -44,10 +44,10 @@ func init() {
 	demo("link", func() {
 		details := ui.NewSignal(false)
 		ui.Link("Privacy policy", "https://example.com/privacy")
-		ui.RichText(ui.Spans{
-			{Text: "Read "},
-			{Text: "the guide", Link: "https://github.com/egoist/mygo/tree/main/docs/ui"},
-			{Text: " to get started."},
+		ui.RichText(func() {
+			ui.Text("Read ")
+			ui.Link("the guide", "https://github.com/egoist/mygo/tree/main/docs/ui")
+			ui.Text(" to get started.")
 		})
 		ui.Link(func() string {
 			if details.Get() {

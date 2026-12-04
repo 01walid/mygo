@@ -49,7 +49,7 @@ func TestSelectableContainer(t *testing.T) {
 		Column().Selectable().Style(Style{Padding: style.Pad(20), Gap: 12}).Children(func() {
 			Text(first)
 			Box().Children(func() {
-				RichText(Spans{{Text: "A styled ", Style: Style{FontWeight: style.Bold}}, {Text: "paragraph."}})
+				Spans([]Span{{Text: "A styled ", Style: Style{FontWeight: style.Bold}}, {Text: "paragraph."}})
 			})
 			Text(last)
 		})
@@ -229,7 +229,11 @@ func TestSelectableContainerTextChanges(t *testing.T) {
 		Column().Selectable().Style(Style{Padding: style.Pad(12), Gap: 8}).Children(func() {
 			Show(shown.Get, func() { Text(first.Get) })
 			Text(other.Get)
-			RichText(Spans{{Text: "Read "}, {Text: "the guide", Link: "https://example.com"}, {Text: " and more."}})
+			RichText(func() {
+				Text("Read ")
+				Link("the guide", "https://example.com")
+				Text(" and more.")
+			})
 		})
 	}, 300, 180)
 	const rich = "Read the guide and more."

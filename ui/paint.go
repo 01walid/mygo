@@ -182,7 +182,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	// Left out in part for being out of view, it copies what it painted
 	// only under the clip it painted under: one grown shows more of it.
-	clean := n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip)
+	clean := n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip) && !n.fleeting
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
@@ -203,6 +203,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		return
 	}
 	culls, clip := p.culls, p.clip
+	fleeting := e.text.TransientUses()
 	// Where id's children painted in the last scene start.
 	childPrev := [3]int32{prevBase[0] + n.opA, prevBase[1] + n.glA, prevBase[2] + n.stA}
 	childPrevOK := prevOK && n.painted
@@ -221,6 +222,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// Whole: nothing of it was left out for being out of view, so that
 	// what it painted can be replayed elsewhere.
 	n.whole = p.culls == culls
+	n.fleeting = e.text.TransientUses() != fleeting
 	e.clips[id] = clip
 	n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
 }

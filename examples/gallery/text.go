@@ -14,6 +14,9 @@ var (
 	display   = ui.Style{FontSize: 28, FontWeight: s.Bold}
 	decorated = ui.Style{Italic: true, Underline: true, Strikethrough: true}
 	spaced    = ui.Style{FontSize: 12, FontWeight: s.Bold, LetterSpacing: 2, TextColor: s.Palette.TextMuted}
+	// keyCap is a key in a sentence: its padded background hugs its
+	// glyph.
+	keyCap = ui.Style{Font: "monospace", FontSize: 12, Padding: s.Pad(1, 5), Radius: 4, Background: s.Palette.Surface}
 )
 
 func (g *gallery) text() {
@@ -58,10 +61,16 @@ func (g *gallery) text() {
 	card("Typography", func() {
 		ui.Text("Display 28").Style(display)
 		ui.Text("Italic, underlined and struck through").Style(decorated)
-		ui.RichText(ui.Spans{
-			{Text: "Rich text mixes "}, {Text: "bold", Style: ui.Style{FontWeight: s.Bold}}, {Text: ", "},
-			{Text: "colored", Style: ui.Style{TextColor: s.Palette.Accent}}, {Text: ", "}, {Text: "large", Style: ui.Style{FontSize: 20}},
-			{Text: " and "}, {Text: "underlined", Style: ui.Style{Underline: true}}, {Text: " runs in one paragraph."},
+		ui.RichText(func() {
+			ui.Text("Rich text mixes ")
+			ui.Text("bold").Style(bold)
+			ui.Text(", ")
+			ui.Text("colored").Style(ui.Style{TextColor: s.Palette.Accent})
+			ui.Text(", ")
+			ui.Text("large").Style(ui.Style{FontSize: 20})
+			ui.Text(" and ")
+			ui.Text("underlined").Style(ui.Style{Underline: true})
+			ui.Text(" runs in one paragraph.")
 		})
 		ui.Text("Monospace: func main() {}").Style(mono)
 		ui.Text("SPACED CAPITALS").Style(spaced)
@@ -69,9 +78,52 @@ func (g *gallery) text() {
 		ui.Text(strings.Repeat("Long text wraps to the width it gets. ", 6)).Style(muted)
 		ui.Text(strings.Repeat("A single line that ends with an ellipsis when it does not fit. ", 4)).Style(noWrap)
 	})
+	card("Rich text", func() {
+		saved := ui.NewSignal(0)
+		// A paragraph made of the elements inside it: texts and links are
+		// runs of its words, anything else a box among them.
+		ui.RichText(func() {
+			ui.Text("A paragraph is made of ")
+			ui.Text("runs").Style(bold)
+			ui.Text(" that wrap together, with ")
+			ui.Link("links", "https://github.com/egoist/mygo/blob/main/docs/ui/text.md")
+			ui.Text(" Tab reaches, an ")
+			ui.Text("abbr.").Style(ui.Style{DottedUnderline: true}).Tooltip("An abbreviation, with a tooltip of its own")
+			ui.Text(" and keys such as ")
+			ui.Text("⌘").Style(keyCap)
+			ui.Text(" ")
+			ui.Text("F").Style(keyCap)
+			ui.Text(".")
+		})
+		ui.RichText(func() {
+			ui.Text("Superscripts rise and subscripts drop: E = mc")
+			ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+			ui.Text(", and water is H")
+			ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: -3})
+			ui.Text("O.")
+		})
+		ui.RichText(func() {
+			ui.Text("Any other element stands among the words: press ")
+			ui.Button("Save").OnClick(func() { saved.Set(saved.Peek() + 1) })
+			ui.Text(" to save. ")
+			ui.Text(func() string {
+				switch n := saved.Get(); n {
+				case 0:
+					return "Not saved yet."
+				case 1:
+					return "Saved once."
+				default:
+					return fmt.Sprintf("Saved %d times.", n)
+				}
+			}).Style(bold)
+		})
+	})
 	card("Text selection", func() {
 		ui.Text("Drag across this paragraph, double-click a word or triple-click the paragraph, then copy it.").Selectable()
-		ui.RichText(ui.Spans{{Text: "Each text keeps its own selection. "}, {Text: "Bold runs are selected with it.", Style: ui.Style{FontWeight: s.Bold}}}).Selectable()
+		ui.RichText(func() {
+			ui.Text("Each text keeps its own selection. ")
+			ui.Text("Bold runs are selected with it.").Style(bold)
+		}).Selectable()
 		// A selection shared by the texts of a container, from a heading
 		// to the end of a list, as a web page's.
 		ui.Column().Style(ui.Style{Gap: 4, Padding: s.Pad(10), Radius: 8, Background: s.Palette.Surface}).Selectable().Children(func() {

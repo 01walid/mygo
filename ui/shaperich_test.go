@@ -9,7 +9,7 @@ import (
 // ShapeRichTextWith justifies the lines Width wraps, but the last,
 // indents the first, and keeps whole words with NoBreakWords.
 func TestTextShapeParagraph(t *testing.T) {
-	spans := Spans{{Text: "Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse."}}
+	spans := []Span{{Text: "Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse."}}
 	l := ShapeRichTextWith(spans, Style{FontSize: 16}, TextShape{Width: 240, Justify: true, Indent: 32})
 	lines := l.Lines
 	if len(lines) < 3 || lines[0].X != 32 {
@@ -24,12 +24,12 @@ func TestTextShapeParagraph(t *testing.T) {
 	if last := lines[len(lines)-1]; last.X != 0 || last.Width >= 239 {
 		t.Errorf("the last line %v wide at %v", last.Width, last.X)
 	}
-	long := Spans{{Text: "Supercalifragilistic word"}}
+	long := []Span{{Text: "Supercalifragilistic word"}}
 	if l := ShapeRichTextWith(long, Style{FontSize: 16}, TextShape{Width: 40, NoBreakWords: true}); len(l.Lines) != 2 {
 		t.Errorf("whole words in %d lines", len(l.Lines))
 	}
 	// Centered, and right to left at the right.
-	short := Spans{{Text: "short"}}
+	short := []Span{{Text: "short"}}
 	c := ShapeRichTextWith(short, Style{FontSize: 16}, TextShape{Width: 240, Align: style.Center})
 	r := ShapeRichTextWith(short, Style{FontSize: 16}, TextShape{Width: 240, RTL: true})
 	w := c.Lines[0].Width
@@ -44,12 +44,12 @@ func TestTextShapeParagraph(t *testing.T) {
 // Spans shape in their own fonts, and a span's object stands raised by
 // its BaselineShift.
 func TestShapeRichTextSpans(t *testing.T) {
-	plain := ShapeRichText(Spans{{Text: "ab"}}, Style{FontSize: 16}, 0)
-	big := ShapeRichText(Spans{{Text: "a"}, {Text: "b", Style: Style{FontSize: 32}}}, Style{FontSize: 16}, 0)
+	plain := ShapeRichText([]Span{{Text: "ab"}}, Style{FontSize: 16}, 0)
+	big := ShapeRichText([]Span{{Text: "a"}, {Text: "b", Style: Style{FontSize: 32}}}, Style{FontSize: 16}, 0)
 	if big.Lines[0].Height <= plain.Lines[0].Height || big.Width <= plain.Width {
 		t.Errorf("a span of 32 DIPs: %v×%v, plain %v×%v", big.Width, big.Lines[0].Height, plain.Width, plain.Lines[0].Height)
 	}
-	l := ShapeRichText(Spans{{Text: "a"}, {Text: "￼", ObjectWidth: 8, ObjectHeight: 8, BaselineShift: 6}}, Style{FontSize: 16}, 0)
+	l := ShapeRichText([]Span{{Text: "a"}, {Text: "￼", ObjectWidth: 8, ObjectHeight: 8, Style: Style{BaselineShift: 6}}}, Style{FontSize: 16}, 0)
 	line := l.Lines[0]
 	found := false
 	for _, g := range line.Glyphs {
@@ -68,7 +68,7 @@ func TestShapeRichTextSpans(t *testing.T) {
 // A caret moves a grapheme at a time as the text shows, and a selection
 // across mixed-direction text holds the ranges between its ends.
 func TestTextCaretHelpers(t *testing.T) {
-	l := ShapeRichText(Spans{{Text: "abc"}}, Style{FontSize: 16}, 0)
+	l := ShapeRichText([]Span{{Text: "abc"}}, Style{FontSize: 16}, 0)
 	p := TextCaretPosition{Index: 0, Affinity: TextDownstream}
 	p = l.MoveCaret(p, 1)
 	p = l.MoveCaret(p, 1)
@@ -87,7 +87,7 @@ func TestTextCaretHelpers(t *testing.T) {
 	if len(ranges) != 1 || ranges[0] != (TextRange{Start: 0, End: 2}) {
 		t.Errorf("selection ranges %v", ranges)
 	}
-	bidi := ShapeRichText(Spans{{Text: "ab אבג cd"}}, Style{FontSize: 16}, 0)
+	bidi := ShapeRichText([]Span{{Text: "ab אבג cd"}}, Style{FontSize: 16}, 0)
 	a := bidi.PositionAt(0, 4)
 	b := bidi.MoveCaret(bidi.MoveCaret(bidi.MoveCaret(bidi.MoveCaret(a, 1), 1), 1), 1)
 	if got := bidi.SelectionRanges(a, b); len(got) < 2 {

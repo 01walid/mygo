@@ -403,8 +403,22 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 
 // Modifiers returns the modifier keys held, as of the last input event:
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
-// which hear them change while the pointer rests.
-func (c *Context) Modifiers() Modifiers { return c.e.mods }
+// which hear them change while the pointer rests. A binding, memo or
+// effect reading them runs again when they change.
+func (c *Context) Modifiers() Modifiers {
+	readChanges(&c.e.modsSig)
+	return c.e.mods
+}
+
+// setMods notes the modifier keys an input event says are held.
+//
+//go:noinline
+func (e *engine) setMods(m Modifiers) {
+	if m != e.mods {
+		e.mods = m
+		e.changed(e.modsSig)
+	}
+}
 
 // OnMenuPress runs fn as a press of the secondary button, or a
 // Control-click on macOS, opens the context menu of the element or of one

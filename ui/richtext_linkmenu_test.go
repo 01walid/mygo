@@ -7,22 +7,26 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// TestLinkMenu: a link of a RichText opens the menu LinkMenu builds for
-// it; the text beside it, and a link whose menu is empty, open the menu
-// around the text.
+// TestLinkMenu: a link of a RichText opens its own context menu; the
+// text beside it, a link without one, and a link whose menu is empty open
+// the menu around the text.
 func TestLinkMenu(t *testing.T) {
-	var asked []int
-	spans := Spans{{Text: "see "}, {Text: "here", Link: "https://a.example"}, {Text: " and "}, {Text: "there", Link: "https://b.example"}}
+	var asked []string
 	var text Element
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10)}).ContextMenu(func(m *Menu) {
 			m.Item("Around")
 		}).Children(func() {
-			text = RichText(spans).LinkMenu(func(m *Menu, k int) {
-				asked = append(asked, k)
-				if spans[k].Link == "https://a.example" {
+			text = RichText(func() {
+				Text("see ")
+				Link("here", "https://a.example").ContextMenu(func(m *Menu) {
+					asked = append(asked, "here")
 					m.Item("Copy Link")
-				}
+				})
+				Text(" and ")
+				Link("there", "https://b.example").ContextMenu(func(m *Menu) { asked = append(asked, "there") })
+				Text(" or ")
+				Link("plain", "https://c.example")
 			})
 		})
 	}, 400, 100)
@@ -53,12 +57,18 @@ func TestLinkMenu(t *testing.T) {
 		t.Errorf("a link with an empty menu opens %q, want the menu around it", got)
 	}
 	tt.CloseMenu()
+	tt.CloseMenu()
 	tt.RightClickAt(runAt(" and "))
 	if got := tt.Menu(); !slices.Equal(got, []string{"Around"}) {
 		t.Errorf("the text beside the links opens %q", got)
 	}
-	if !slices.Equal(asked, []int{1, 1, 3}) { // built again as it shows, when it has items
-		t.Errorf("LinkMenu asked for %v", asked)
+	tt.CloseMenu()
+	tt.RightClickAt(runAt("plain"))
+	if got := tt.Menu(); !slices.Equal(got, []string{"Around"}) {
+		t.Errorf("a link without a menu opens %q", got)
+	}
+	if len(asked) == 0 || asked[0] != "here" {
+		t.Errorf("the menus built: %q", asked)
 	}
 }
 
@@ -83,5 +93,28 @@ func TestScrollIntoViewWaitsForLayout(t *testing.T) {
 	tt.Frame()
 	if r, ok := tt.Find("far"); !ok || r.Y < 0 || r.Y+r.H > 100 {
 		t.Errorf("far at %v (%v), scrolled to %v: not shown", r, ok, scroll.Y())
+	}
+}
+
+// TestLinkMenuEditItems: EditItems in the menu of a link of a RichText
+// adds the text's Copy and Select All, as in the text's own menu.
+func TestLinkMenuEditItems(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10)}).Selectable().Children(func() {
+			RichText(func() {
+				Text("see ")
+				Link("here", "https://a.example").ContextMenu(func(m *Menu) {
+					m.Item("Copy Link")
+					m.Separator()
+					m.EditItems()
+				})
+			})
+		})
+	}, 400, 100)
+	if err := tt.RightClick("here"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tt.Menu(), []string{"Copy Link", "-", "Copy", "-", "Select All"}; !slices.Equal(got, want) {
+		t.Errorf("the link's menu is %q, want %q", got, want)
 	}
 }

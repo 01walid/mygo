@@ -59,6 +59,9 @@ func (e *engine) setText(id nodeID, s string) {
 	e.texts[id] = s
 	e.tcache[id].ok = false
 	e.mark(id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
+	if n.kind == kindRun {
+		e.inline.runChanged(id)
+	}
 }
 
 // spanSource is the widget of a text whose runs have fonts of their own:
@@ -245,6 +248,7 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 // as Japanese's 直 for Chinese's: it goes too.
 func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
+	e.changed(e.localeSig)
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }

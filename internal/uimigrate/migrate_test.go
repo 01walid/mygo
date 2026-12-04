@@ -121,8 +121,8 @@ func TestFeatures(t *testing.T) {
 }
 
 // TestCounterBuilds builds old examples/counter-native once migrated, with
-// the 1.0 ui of this checkout: it needs no hand-work to build. So does
-// testdata/layout.
+// the 1.0 ui of this checkout: it needs no hand-work to build. So do
+// testdata/layout and testdata/rewrites.
 func TestCounterBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles package ui")
@@ -158,16 +158,19 @@ func TestCounterBuilds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// And the layout methods' fields, in a package of their own.
-	layout, err := os.ReadFile("testdata/layout.golden")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(dir, "layout"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "layout", "layout.go"), layout, 0o644); err != nil {
-		t.Fatal(err)
+	// And the layout methods' fields and the rewrites of 1.0's changes,
+	// in packages of their own.
+	for _, pkg := range []string{"layout", "rewrites"} {
+		src, err := os.ReadFile("testdata/" + pkg + ".golden")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(dir, pkg), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, pkg, pkg+".go"), src, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cmd := exec.Command("go", "vet", "./...")
 	cmd.Dir = dir
@@ -236,6 +239,66 @@ func TestStylesElsewhere(t *testing.T) {
 	for _, want := range []string{"SelectionColor: red", "ui.SplitButton(\"Save\").Style(ui.Style{Gap: 4})", "func() {}).Gap(4)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// TestChanges checks the TODOs left at what 1.0 changed under the same
+// names (testdata/changes.input) and the rewrites of what it changed
+// mechanically (testdata/rewrites.input, which TestCounterBuilds builds).
+func TestChanges(t *testing.T) {
+	src, err := os.ReadFile("testdata/changes.input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := File("changes.go", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, notes := string(got.Source), strings.Join(got.Notes, "\n")
+	for _, want := range []string{
+		`ui.TextInput(nil).Placeholder("Name").Focus()`, // the input's methods first
+		`ui.Box().AnimatePose(s.Pose{X: 4}, ui.Smooth)`, // no Fade
+		`t.Tab().Children(`,
+		`ui.TabsBase(nil)`,
+		`ui.Box().ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})`,
+		`p.Border(r, s.Hex("#000"), 1, 6)`,
+		`page    ui.PageTransition`,
+		`a.m = ui.Identity`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
+		}
+	}
+	for _, want := range []string{
+		".Opacity(a.opacity) became a field of a ui.Style made once",
+		"style.Pose has no Fade",
+		"ui.List takes the items and a key in 1.0",
+		"ui.Breadcrumbs takes a function in 1.0",
+		"ui.Switch takes a label in 1.0",
+		".Tab() takes no index in 1.0",
+		"ui.AlertDialog returns nothing in 1.0",
+		".Focus() gives the focus once",
+		".Truncated() returns a ui.Reader[bool]",
+		".InView takes ui.InViewOptions",
+		"c.Size() returns a ui.Reader[ui.Size]",
+		"c.WindowActive() returns a ui.Reader[bool]",
+		"c.After(d, fn) runs fn then",
+		"c.AnimationFrame is gone",
+		"stripes are Style's Gradient",
+		"ClipInset is a field of ui.Style",
+		"ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane",
+		"ui.Placement places popovers and menus in 1.0",
+		"ui.Selector is a reactive selector in 1.0",
+		"glass.NewGroup takes the group's settings",
+	} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("missing note %q in:\n%s", want, notes)
+		}
+	}
+	for _, wrong := range []string{"s.ScrollBoth()", "Fade: 0.5", "is not in 1.0: see docs/ui/migration.md", "&s.Palette", "s.Center)"} {
+		if strings.Contains(out, wrong) {
+			t.Errorf("%s in:\n%s", wrong, out)
 		}
 	}
 }

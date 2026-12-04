@@ -93,7 +93,7 @@ func TestTextStrokeInherited(t *testing.T) {
 func TestTextStrokeSpans(t *testing.T) {
 	black, blue, green := style.RGB(0, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 255, 0)
 	tt := NewTester(func() {
-		RichText(Spans{{Text: "ab"}, {Text: "cd", Stroke: NewTextStroke(2, green)}}).
+		Spans([]Span{{Text: "ab"}, {Text: "cd", Style: Style{TextStroke: NewTextStroke(2, green)}}}).
 			Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
 	}, 300, 100)
 	blues, fills, under := strokesAndFills(tt, blue, black)
@@ -136,7 +136,7 @@ func TestTextShadowSpans(t *testing.T) {
 		Column().Style(Style{TextShadow: NewTextShadow(1, 1, 0, red), TextColor: black}).Children(func() {
 			Text("ab")
 			Text("cd").Style(Style{TextShadow: NewTextShadow(0, 0, 0, style.Transparent)})
-			RichText(Spans{{Text: "ef"}, {Text: "g", Shadow: NewTextShadow(0, 2, 0, blue)}})
+			Spans([]Span{{Text: "ef"}, {Text: "g", Style: Style{TextShadow: NewTextShadow(0, 2, 0, blue)}}})
 		})
 	}, 300, 100)
 	reds, fills, _ := strokesAndFills(tt, red, black)
@@ -209,10 +209,10 @@ func TestTextDecorations(t *testing.T) {
 			Text("Hello").Label("t").Style(Style{TextBackground: red})
 		}, func(n int, rows map[int]bool) bool { return n > 100 }},
 		{"spans", func() {
-			RichText(Spans{{Text: "plain "}, {Text: "found", Style: Style{Background: red}}, {Text: " typo", WavyUnderline: true, DecorationColor: red}}).Label("t")
+			Spans([]Span{{Text: "plain "}, {Text: "found", Style: Style{Background: red}}, {Text: " typo", Style: Style{WavyUnderline: true, DecorationColor: red}}}).Label("t")
 		}, func(n int, rows map[int]bool) bool { return n > 50 }},
 		{"spans under the text's color", func() {
-			RichText(Spans{{Text: "plain "}, {Text: "typo", WavyUnderline: true}}).Label("t").Style(Style{DecorationColor: red})
+			Spans([]Span{{Text: "plain "}, {Text: "typo", Style: Style{WavyUnderline: true}}}).Label("t").Style(Style{DecorationColor: red})
 		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
 	} {
 		tt := NewTester(func() {

@@ -457,7 +457,7 @@ func menuButton(label string) Element {
 	b := buttonBase(c).baseStyle(buttonStyle).Label(label)
 	b.Children(func() {
 		if label != "" {
-			Text(label).Style(Style{NoWrap: true})
+			Text(label).baseStyle(Style{NoWrap: true, MaxLines: 1})
 		}
 		dropArrow(c)
 	})
@@ -496,7 +496,22 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	t := &menuTrigger{el: el, build: build, drawn: drawn, button: button, open: open}
 	reactive.OnCleanup(t.close)
 	if !button {
-		e.x(id).onMenu = t.openAt
+		x := e.x(id)
+		x.onMenu = t.openAt
+		if e.n(id).kind == kindRun {
+			// Its paragraph opens it where its words are (RichText),
+			// built to tell whether it has items, then again as it shows:
+			// an empty one leaves the menu around the text.
+			x.runOf().menu = func(p Point, keys bool) bool {
+				m := &Menu{e: e, owner: id}
+				Untrack(func() struct{} { t.build(m); return struct{}{} })
+				if len(m.items) == 0 {
+					return false
+				}
+				t.openAt(p, keys)
+				return true
+			}
+		}
 		return t
 	}
 	el.Focusable()

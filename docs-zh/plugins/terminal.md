@@ -58,7 +58,7 @@ func main() {
 - **滚动**：滚轮和触控板滚动回滚缓冲区，Shift+Page Up 和 Shift+Page Down 也是如此。全屏程序会把滚轮作为方向键接收，或在接收鼠标时作为鼠标报告接收。输入内容时视图会滚回底部。
 - **缩放**：滚轮加 Control（macOS 上为 Command），以及 Control（Command）配 =、- 和 0，可以让文本变大、变小、恢复原来的大小，每步一个 DIP，与 Ghostty 相同；`OnZoom` 则可以接管缩放。
 - **链接**：Command+click（其他地方为 Control+click）会打开程序打印的超链接（OSC 8），或作为文本打印的 URL，即使程序正在接收鼠标也可以；按住 Command 时，指针在它们上面是手形。
-- 应用的快捷键优先：macOS 上的 Command 快捷键从不会发送给程序；窗口或终端周围元素用 `Shortcut` 处理的按键，或应用菜单在 macOS 上作为键等价物的按键，都会交给应用处理。
+- 终端先于应用的快捷键：按键依次交给 `OnKey`、按键绑定和程序，只有它们留下的按键才会继续交给窗口的快捷键（`ui.Shortcut`）。macOS 上按键绑定以外的 Command 按键从不会发送给程序，而是交给应用的快捷键和菜单。
 
 ## 选项
 
@@ -177,7 +177,7 @@ term, err := terminal.New(terminal.Options{Keybinds: []terminal.Keybind{
 
 `Performable` 绑定对应 Ghostty 的 `performable:` 前缀，仅在操作有效时拦截按键：有选区才复制，剪贴板有内容才粘贴，不在全屏程序的屏幕上才清除屏幕和滚动；否则按键会像未绑定一样传给程序，例如没有选区时 Control+C 会中断程序。这种复制绑定还会取消选择，使下次按键可以中断程序。`ActionClearScreen` 清除回滚缓冲区及光标所在行上方的屏幕，将光标所在行连同 shell 提示符移到顶部，对应 Kitty 的 `clear_terminal to_cursor`；上下文菜单的清除操作及代码中的 `Terminal.ClearScreen` 效果相同，`Terminal.ClearScrollback` 则只清除回滚缓冲区。`ActionIgnore` 拦截按键，不执行任何操作。
 
-按键依次由应用快捷键、`OnKey`、按键绑定和程序处理。上下文菜单会显示各菜单项绑定的按键。
+按键依次由 `OnKey`、按键绑定和程序处理；它们留下的按键会继续交给窗口的快捷键。上下文菜单会显示各菜单项绑定的按键。
 
 ## 字体
 

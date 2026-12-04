@@ -21,10 +21,24 @@ const linkNodeID = 1 << 61
 // none of it.
 var spanLinkAction func(e *engine, ev platform.SurfaceEvent)
 
-// isLink reports whether run k is a link.
+// isLink reports whether run k is a link: its element runs something
+// when clicked, as a Link.
 func (tn *textNode) isLink(k int) bool {
-	sp := &tn.spans[k]
-	return sp.Link != "" || sp.OnClick != nil
+	if k < 0 || k >= len(tn.runs) || tn.runs[k] == 0 {
+		return false
+	}
+	x := tn.e.ext[tn.runs[k]]
+	return x != nil && x.onClick != nil
+}
+
+// active reports whether the pointer interacts with run k: a link, or a
+// run with a tooltip or a context menu of its own.
+func (tn *textNode) active(k int) bool {
+	if k < 0 || k >= len(tn.runs) || tn.runs[k] == 0 {
+		return false
+	}
+	x := tn.e.ext[tn.runs[k]]
+	return x != nil && (x.onClick != nil || x.desc != "" || x.run != nil && x.run.menu != nil || tn.e.n(tn.runs[k]).flags&flagTip != 0)
 }
 
 // nextLink returns the link after run k, or before it (back), -1 for
@@ -67,7 +81,7 @@ func (tn *textNode) focusLink(k int) {
 	if k != tn.fl {
 		tn.fl = k
 		tn.e.mark(tn.id, dirtyPaint|dirtyAccess)
-		if tn.tips != nil && tn.e.tips != nil {
+		if tn.tips && tn.e.tips != nil {
 			tn.e.tips.update()
 		}
 	}
@@ -95,13 +109,13 @@ func (tn *textNode) linkKey(k KeyEvent) bool {
 	return false
 }
 
-// open opens link k: runs its OnClick, or opens its URL.
+// open activates link k: runs the OnClick of its element.
 func (tn *textNode) open(k int) {
-	sp := tn.spans[k]
-	if sp.OnClick != nil {
-		sp.OnClick()
-	} else {
-		tn.e.openURL(sp.Link)
+	if !tn.isLink(k) {
+		return
+	}
+	if fn := tn.e.ext[tn.runs[k]].onClick; fn != nil {
+		fn()
 	}
 }
 
@@ -145,11 +159,18 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 		}
 		b := linkBox(lay, box, l, top, start, end, false)
 		id := linkNodeID | uint64(k)<<32 | uint64(tn.id)
-		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: sp.Text, Value: sp.Link,
+		label, value := sp.Text, ""
+		if x := e.ext[tn.runs[k]]; x != nil {
+			if x.label != "" {
+				label = x.label
+			}
+			value = x.value
+		}
+		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: label, Value: value,
 			Bounds: rectF(b), States: platform.AccessFocusable, Actions: platform.ActionFocus | platform.ActionPress | platform.ActionScrollIntoView}
-		if tn.tips != nil {
+		if x := e.ext[tn.runs[k]]; x != nil && x.desc != "" {
 			// What its tip says describes it.
-			an.Description = tn.tips.text(k)
+			an.Description = x.desc
 		}
 		t.Nodes = append(t.Nodes, an)
 		if e.focused == tn.id && tn.fl == k {
@@ -182,74 +203,6 @@ func linkAction(e *engine, ev platform.SurfaceEvent) {
 		tn.focusLink(k)
 		e.handle(func() { tn.open(k) })
 	}
-}
-
-// LinkMenu gives the links of the text, a RichText, a context menu of
-// their own: build fills the menu of link run k, its index among the
-// spans, as it opens where the link is clicked with the secondary button,
-// or Control-clicked on macOS, and for the menu key or Shift+F10 while
-// the link has the focus. A link whose menu build leaves empty, and the
-// text beside the links, keep the context menu around the text, as its
-// Selectable container's. A chat gives a link to a file Copy Path and
-// Reveal in Finder:
-//
-//	ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
-//		path := spans[k].Link
-//		m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
-//	})
-//
-// The build function reads the app's state without following it (Peek
-// for signals), as a context menu's does.
-func (el Element) LinkMenu(build func(m *Menu, k int)) Element {
-	id := el.node()
-	if id == 0 || el.c.e.n(id).kind != kindText {
-		return el
-	}
-	e := el.c.e
-	tn := e.textNode(id)
-	k := -1
-	t := &menuTrigger{el: el, build: func(m *Menu) {
-		if k >= 0 && k < len(tn.spans) {
-			build(m, k)
-		}
-	}, open: NewSignal(false)}
-	OnCleanup(t.close)
-	x := e.x(id)
-	own := x.onMenu
-	x.onMenu = func(p Point, keys bool) {
-		k = -1
-		switch {
-		case keys && e.focused == id:
-			k = tn.fl
-		case !keys:
-			r := e.absRect(id)
-			k = tn.linkAt(p.X-r.X, p.Y-r.Y)
-		}
-		if k >= 0 {
-			// Built to tell whether it has items, then again as it shows.
-			m := &Menu{e: e, owner: id}
-			Untrack(func() struct{} { t.build(m); return struct{}{} })
-			if len(m.items) > 0 {
-				t.openAt(p, keys)
-				return
-			}
-		}
-		if own != nil {
-			own(p, keys)
-			return
-		}
-		// The menu around the text.
-		for at := e.n(id).parent; at != 0; at = e.n(at).parent {
-			if e.n(at).flags&flagDisabled != 0 {
-				return
-			}
-			if ax := e.ext[at]; ax != nil && ax.onMenu != nil {
-				ax.onMenu(p, keys)
-				return
-			}
-		}
-	}
-	return el
 }
 
 // linkBox returns the box of the runes from start to end of lay, in the

@@ -136,10 +136,11 @@ The terminal does what terminal apps do:
 - **Links**: Command+click (Control+click elsewhere) opens a hyperlink a
   program printed (OSC 8), or a URL printed as text, even while a program
   takes the mouse; the pointer is a hand over them while Command is held.
-- Shortcuts of the app come first: Command shortcuts on macOS are never
-  sent to the program, and keys that the window or an element around the
-  terminal handles with `Shortcut`, or that a menu of the app has as its
-  key equivalent on macOS, go there.
+- The terminal comes before the app's shortcuts: a key goes to `OnKey`,
+  the keybinds and the program, and only the keys they leave go on to the
+  window's shortcuts (`ui.Shortcut`). Command keys on macOS other than
+  the keybinds' are never sent to the program, and go to the app's
+  shortcuts and menus.
 
 ## Options
 
@@ -424,9 +425,9 @@ menu's Clear does it too; `Terminal.ClearScreen` does the same from code,
 and `Terminal.ClearScrollback` clears the scrollback alone.
 `ActionIgnore` takes the key and does nothing.
 
-A key goes first to the app's shortcuts, then to `OnKey`, then to the
-keybinds, then to the program. The context menu shows the keys bound to
-its items.
+A key goes first to `OnKey`, then to the keybinds, then to the program;
+the keys they leave go on to the window's shortcuts. The context menu
+shows the keys bound to its items.
 
 ## Fonts
 

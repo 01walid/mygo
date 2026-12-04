@@ -121,8 +121,10 @@ func (e *engine) fullText(id nodeID) string {
 // TooltipBase gives anchor a tooltip without a look, as Element.Tooltip
 // does: text describes anchor to assistive technology, and shows by it as
 // Tooltip's tip does, which fn makes, styling the tip and filling it, each
-// time it shows. The tip takes no pointer. Element.Tooltip is TooltipBase
-// with the theme's look, a dark box around the text:
+// time it shows. The tip takes no pointer. A tip fn makes nothing in, as
+// one with nothing of its own to show for now, has the theme's look
+// around text, and does not show while text is empty. Element.Tooltip is
+// TooltipBase with the theme's look, a dark box around the text:
 //
 //	ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
 //		tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
@@ -173,8 +175,8 @@ type tipState struct {
 	// shows once the delay is over, and dismissed one whose tip a press
 	// or Escape hid, until the pointer and the focus leave it.
 	shown, waiting, dismissed nodeID
-	// link and waitLink are the link runs of a text whose tips show and
-	// wait (Element.LinkTooltip), -1 for the element's own.
+	// link and waitLink are the runs of a RichText whose tips show and
+	// wait (a run's Tooltip), -1 for the element's own.
 	link, waitLink int
 	// hidden is when the last tip went.
 	hidden time.Time
@@ -209,7 +211,7 @@ func (t *tipState) tipped(id nodeID, focus bool) (bool, int) {
 	if x == nil {
 		return false, -1
 	}
-	if tn, ok := x.widget.(*textNode); ok && tn.tips != nil {
+	if tn, ok := x.widget.(*textNode); ok && tn.tips {
 		if k := tn.tipLink(focus); k >= 0 {
 			return true, k
 		}
@@ -257,7 +259,9 @@ func (t *tipState) update() {
 	case hover != 0:
 		want, link = hover, hoverLink
 	}
-	if want == t.shown && link == t.link || want != 0 && want == t.waiting && link == t.waitLink {
+	// Nothing changed, unless a tip waits that is no longer wanted, as
+	// the pointer left its element before the delay was over.
+	if want == t.shown && link == t.link && t.waiting == 0 || want != 0 && want == t.waiting && link == t.waitLink {
 		return
 	}
 	delay, warmFor := t.delay()
@@ -320,7 +324,14 @@ func (t *tipState) show(id nodeID, link int) {
 		if look != nil {
 			tip.Role(RoleTooltip)
 			look(tip)
-			return
+			if e.n(tip.id).first != 0 {
+				return
+			}
+			// Nothing of its own: the theme's tip, or none.
+			if t.text.Peek() == "" {
+				tip.Hidden(true)
+				return
+			}
 		}
 		tip.baseStyle(Style{
 			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,

@@ -8,18 +8,17 @@ import (
 	"github.com/egoist/mygo/internal/text"
 )
 
-// Inline elements are the elements made inside a Text or a RichText
-// (Element.Inline): each stands in the text's lines as one box, as CSS's
-// inline-block, in place of an object replacement character (U+FFFC) of
-// the text, the first child at the first, or after the text's end once
-// those run out. The text lays out each child's box as an inline object
-// (text.Span.ObjectWidth) as wide as the child measured, standing on the
-// baseline as high as the child's own first baseline, and then places
-// the child where its object went. A child the text's lines cut, as
-// MaxLines does, is hidden as a toolbar hides what does not fit.
+// The elements inside a RichText other than its runs each stand in its
+// lines as one box, as CSS's inline-block, in place of the object
+// replacement character (U+FFFC) compose gives it in the text. The text
+// lays out each child's box as an inline object (text.Span.ObjectWidth)
+// as wide as the child measured, standing on the baseline as high as the
+// child's own first baseline, and then places the child where its object
+// went. A child the text's lines cut, as MaxLines does, is hidden as a
+// toolbar hides what does not fit.
 //
-// The code is reached through engine.inline, which Inline sets, so that
-// apps without inline elements link none of it.
+// The code is reached through engine.inline, which RichText sets, so
+// that apps without one link none of it.
 
 // inliner fits, places and names the elements inside texts.
 type inliner interface {
@@ -36,42 +35,15 @@ type inliner interface {
 	// plain returns runes a up to b of text id's own text, the children
 	// it holds there as their text, as copying gives them.
 	plain(id nodeID, a, b int) string
-}
-
-// Inline makes the elements in the lines of a Text or a RichText: fn
-// runs once, now, as for Children, and each element it makes stands in
-// the text as one box, as CSS's inline-block, wrapping with its words:
-// a button, a key cap, a badge, a mention.
-//
-//	ui.Text("Press \uFFFC to save.").Inline(func() {
-//		ui.Button("Save").OnClick(save)
-//	})
-//
-// The elements take the text's object replacement characters (U+FFFC,
-// written "\uFFFC") in order, groups (Show, For) giving theirs in their place,
-// and those left follow the text's end. In a RichText, a U+FFFC of a
-// span with an ObjectWidth stays the app's object (DrawObjects). Each
-// element is as wide as it measures within the text's width, and stands
-// on the line's baseline by its own first baseline, or by its bottom when
-// it has none; its margins go around it. The text's text properties
-// (TextColor, FontSize…) are inherited inside it, as by any element.
-//
-// The elements take the pointer, the focus (after the text's links, in
-// the order made) and their tooltips as anywhere; those the text's lines
-// cut, as MaxLines, are hidden until they fit. Assistive technology
-// reads the text with each element's name in its place, and finds those
-// more than text inside the text's node. Selecting and copying the text
-// copies what they show in their place.
-//
-// On another element, Inline is Children.
-func (el Element) Inline(fn func()) Element {
-	if id := el.node(); id != 0 {
-		if e := el.c.e; e.inline == nil && e.n(id).kind == kindText {
-			e.inline = inlineCode{e}
-		}
-		el.c.in(id, 0, fn)
-	}
-	return el
+	// runRect returns the box of run id's words in the window, around
+	// all of its lines (richtext_compose.go).
+	runRect(id nodeID) Rect
+	// runChanged has the paragraph of run id make its spans again, as
+	// the run's text, style or presence changed.
+	runChanged(id nodeID)
+	// moved has the paragraph that elements made into parent go in, if
+	// any, make its spans again, as one came or went.
+	moved(parent nodeID)
 }
 
 // inlineCode is the inliner.
@@ -122,34 +94,28 @@ const minObject = 1.0 / 1024
 func (ic inlineCode) fit(id nodeID, width float32) {
 	e := ic.e
 	x := e.x(id)
+	tn, _ := x.widget.(*textNode)
+	if tn == nil || !tn.composed {
+		return
+	}
+	if tn.stale {
+		tn.stale = false
+		tn.compose()
+	}
 	st := x.inline
 	if st == nil {
 		st = &inlineText{}
 		x.inline = st
 	}
-	src, srcSpans := e.texts[id], ""
-	if s, ok := x.widget.(spanSource); ok {
-		srcSpans = s.spanParams()
-	}
+	src, srcSpans := e.texts[id], tn.enc
 	if !st.ok || src != st.src || srcSpans != st.srcSpans {
 		st.src, st.srcSpans, st.ok = src, srcSpans, false
 		st.base = nil
 		if srcSpans != "" {
 			st.base = text.DecodeSpans(srcSpans)
 		}
-		st.slots = st.slots[:0]
-		i, r := 0, 0
-		for _, ch := range src {
-			for r < len(st.base) && st.base[r].End <= i {
-				r++
-			}
-			// An object of the app's own (DrawObjects) is no child's.
-			if ch == '\uFFFC' && (r >= len(st.base) || st.base[r].ObjectWidth <= 0) {
-				st.slots = append(st.slots, i)
-			}
-			i++
-		}
-		st.n = i
+		st.slots = append(st.slots[:0], tn.slots...)
+		st.n = runeCount(src)
 	}
 	st.ids = ic.collect(st.ids[:0], id)
 	kids := st.next[:0]
@@ -180,11 +146,15 @@ func (ic inlineCode) fit(id nodeID, width float32) {
 func (ic inlineCode) collect(ids []nodeID, p nodeID) []nodeID {
 	e := ic.e
 	for c := e.n(p).first; c != 0; c = e.n(c).next {
-		if e.n(c).kind == kindGroup {
-			ids = ic.collect(ids, c)
-			continue
+		switch n := e.n(c); {
+		case n.kind == kindRun, n.flags&flagRemoved != 0:
+		case n.kind == kindGroup:
+			if n.flags&flagHidden == 0 || e.overHidden(c) {
+				ids = ic.collect(ids, c)
+			}
+		default:
+			ids = append(ids, c)
 		}
-		ids = append(ids, c)
 	}
 	return ids
 }
@@ -210,7 +180,10 @@ func (ic inlineCode) measure(k *inlineKid, width float32) {
 	if !ok {
 		b = ch
 	}
-	k.w, k.asc, k.desc = max(ml+cw+mr, minObject), mt+b, ch-b+mb
+	// Its BaselineShift raises it, or lowers it, as CSS's vertical-align
+	// does an inline-block: a formula reaching below the baseline.
+	sh := cs.BaselineShift
+	k.w, k.asc, k.desc = max(ml+cw+mr, minObject), mt+b+sh, ch-b+mb-sh
 	k.ml, k.mt, k.cw, k.ch = ml, mt, cw, ch
 	k.shown = true
 }

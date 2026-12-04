@@ -13,7 +13,10 @@ import (
 // white.
 var inlineBadge = Style{Background: style.RGB(255, 0, 0), TextColor: style.RGB(255, 255, 255), Padding: style.Pad(2, 6), Radius: 4}
 
-func isWhite(r, g, b uint8) bool { return r > 230 && g > 230 && b > 230 }
+// badge makes an inline badge of s labeled label: a box in the lines.
+func badge(s, label string) Element {
+	return Box().Label(label).Style(inlineBadge).Children(func() { Text(s) })
+}
 
 // firstBaseline returns how far below the window's top the first
 // baseline of the element labeled s is.
@@ -30,18 +33,20 @@ func firstBaseline(t *testing.T, tt *Tester, s string) float32 {
 	return tt.e.absRect(id).Y + b
 }
 
-// Elements inside a text stand in its lines, at its object replacement
-// characters and after its end, on its baseline, and wrap with it; they
-// take clicks and the focus, and assistive technology reads them in it.
+// Elements inside a RichText stand in its lines, in their place among
+// its words, on its baseline, and wrap with them; they take clicks and
+// the focus, and assistive technology reads them in it.
 func TestInlineElements(t *testing.T) {
-	const para = "Press \uFFFC to save, or come back when you are done"
+	const para = "para"
 	clicks := 0
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			Text(para).Style(Style{Width: 200}).Inline(func() {
+			RichText(func() {
+				Text("Press ")
 				Button("Save").Label("save").OnClick(func() { clicks++ })
-				Text("Later").Label("later").Style(inlineBadge)
-			})
+				Text(" to save, or come back when you are done")
+				badge("Later", "later")
+			}).Label(para).Style(Style{Width: 200})
 		})
 	}, 400, 200)
 	p, save, later := box(t, tt, para), box(t, tt, "save"), box(t, tt, "later")
@@ -88,30 +93,32 @@ func TestInlineElements(t *testing.T) {
 	tt.UseScreenReader()
 	tree := tt.Access()
 	// Each child reads in its place, by its name.
-	text := accessNode(t, tree, RoleText, "Press save to save, or come back when you are donelater")
+	text := accessNode(t, tree, RoleText, para)
 	btn := accessNode(t, tree, RoleButton, "save")
 	if btn.Parent < 0 || tree.Nodes[btn.Parent].ID != text.ID || btn.Bounds.W <= 0 {
 		t.Errorf("the button's node %+v is not inside the text's %+v", btn, text)
 	}
-	for _, n := range tree.Nodes {
-		if n.Label == "later" {
-			t.Errorf("the badge's text, which the paragraph reads, has a node of its own: %+v", n)
-		}
+	if got := tt.e.inline.label(tt.find(para)); got != "Press save to save, or come back when you are donelater" {
+		t.Errorf("the paragraph reads %q", got)
 	}
 }
 
 // The text lays out again as what is inside it changes, shows or hides,
-// and as its width changes; a child hidden by the app takes no room.
+// and as its width changes; a run or a child hidden by the app takes no
+// room.
 func TestInlineFollows(t *testing.T) {
 	word, shown, hidden := NewSignal("A"), NewSignal(true), NewSignal(true)
 	width := NewSignal(float32(400))
 	tt := NewTester(func() {
 		Column().Style(Style{Align: style.Start}).Children(func() {
-			Text("x \uFFFC \uFFFC y").Label("para").Style(func() Style { return Style{MaxWidth: style.Px(width.Get())} }).Inline(func() {
+			RichText(func() {
+				Text("x ")
 				Text(word).Label("word").Style(inlineBadge)
+				Text(" ")
 				Show(shown, func() { Button("Go").Label("go") })
+				Text(" y")
 				Text("never").Label("never").Hidden(hidden)
-			})
+			}).Label("para").Style(func() Style { return Style{MaxWidth: style.Px(width.Get())} })
 		})
 	}, 600, 300)
 	w0 := box(t, tt, "para").W
@@ -134,7 +141,7 @@ func TestInlineFollows(t *testing.T) {
 	hidden.Set(false)
 	tt.Frame()
 	if n := box(t, tt, "never"); n.X < box(t, tt, "go").X {
-		t.Errorf("the child shown again at %v, before the button", n)
+		t.Errorf("the run shown again at %v, before the button", n)
 	}
 	// Narrow, the button goes to the next line.
 	width.Set(box(t, tt, "go").X - box(t, tt, "para").X + 5)
@@ -147,16 +154,17 @@ func TestInlineFollows(t *testing.T) {
 // What a text's lines cut, as MaxLines, hides, and shows again once it
 // fits; a child the app hid stays hidden.
 func TestInlineCut(t *testing.T) {
-	const s = "A sentence long enough to wrap \uFFFC"
+	const s = "A sentence long enough to wrap "
 	width := NewSignal(float32(100))
 	clicks := 0
 	var cut Reader[bool]
 	tt := NewTester(func() {
 		Column().Style(Style{Align: style.Start}).Children(func() {
-			cut = Text(s).Style(func() Style { return Style{MaxLines: 1, Width: style.Px(width.Get())} }).Inline(func() {
+			cut = RichText(func() {
+				Text(s)
 				Button("Go").Label("go").OnClick(func() { clicks++ })
-				Text("hid").Label("hid").Hidden(true)
-			}).Truncated()
+				badge("hid", "hid").Hidden(true)
+			}).Style(func() Style { return Style{MaxLines: 1, Width: style.Px(width.Get())} }).Truncated()
 		})
 	}, 600, 200)
 	if _, ok := tt.Find("go"); ok || !cut.Peek() {
@@ -189,15 +197,20 @@ func TestInlineCut(t *testing.T) {
 // Selecting a text selects past the elements in it, and copies them as
 // their words: alone, and in a Selectable container.
 func TestInlineSelectable(t *testing.T) {
-	const s = "Press \uFFFC to save"
+	const s = "Press \uFFFC to save now" // the badge's object in the paragraph's text
 	tt := NewTester(func() {
 		Column().Style(Style{Gap: 10, Align: style.Start}).Children(func() {
-			Text(s).Selectable().Inline(func() {
-				Text("⌘S").Style(inlineBadge)
+			RichText(func() {
+				Text("Press ")
+				badge("⌘S", "key")
+				Text(" to save")
 				Text(" now").Label("after")
-			})
+			}).Label(s).Selectable()
 			Column().Selectable().Children(func() {
-				Text("Status: ").Label("status").Inline(func() { Text("Done").Style(inlineBadge) })
+				RichText(func() {
+					Text("Status: ")
+					badge("Done", "done")
+				}).Label("status")
 			})
 		})
 	}, 400, 200)
@@ -206,8 +219,9 @@ func TestInlineSelectable(t *testing.T) {
 	if got := copied(tt); got != "Press ⌘S to save now" {
 		t.Errorf("Select All copied %q", got)
 	}
-	// A drag past the text's end, over what follows it, selects to it.
-	tt.Drag(textAt(t, tt, s, 6), Point{box(t, tt, "after").X + 5, textAt(t, tt, s, 6).Y})
+	// A drag past the last run's end selects to it.
+	a := box(t, tt, "after")
+	tt.Drag(textAt(t, tt, s, 6), Point{a.X + a.W + 2, textAt(t, tt, s, 6).Y})
 	if got := copied(tt); got != "⌘S to save now" {
 		t.Errorf("a drag over the children copied %q", got)
 	}
@@ -218,53 +232,22 @@ func TestInlineSelectable(t *testing.T) {
 	}
 }
 
-// A RichText's own objects stay the app's (DrawObjects, TextObjects);
-// the children take the other object replacement characters.
-func TestInlineRichTextObjects(t *testing.T) {
-	var rich Element
-	drawn := 0
-	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			rich = RichText(Spans{
-				{Text: "a "},
-				{Text: "\uFFFC", ObjectWidth: 30, ObjectHeight: 10},
-				{Text: " b "},
-				{Text: "\uFFFC", Style: Style{FontWeight: style.Bold}},
-				{Text: " c"},
-			}).Label("rich").DrawObjects(func(p *Painter, at int, r Rect) {
-				drawn++
-				p.Fill(r, style.RGB(0, 0, 255), 0)
-			}).Inline(func() { Text("kid").Label("kid").Style(inlineBadge) })
-		})
-	}, 400, 100)
-	objs := rich.TextObjects()
-	if len(objs) != 1 || objs[0].Index != 2 || objs[0].Rect.W != 30 {
-		t.Fatalf("the text's objects %+v", objs)
-	}
-	if drawn != 1 {
-		t.Errorf("DrawObjects drew %d objects", drawn)
-	}
-	r, kid := box(t, tt, "rich"), box(t, tt, "kid")
-	if kid.X < r.X+objs[0].Rect.X+30 {
-		t.Errorf("the child at %v stands on the app's object at %v", kid, objs[0].Rect)
-	}
-	img := tt.Image()
-	if n, _ := countPixels(img, kid, 1, isBlue); n != 0 {
-		t.Errorf("%d pixels of the app's object on the child", n)
-	}
-	if n, _ := countPixels(img, kid, 1, isRed); n < 20 {
-		t.Errorf("%d red pixels in the child", n)
-	}
-}
-
 // Assistive technology reads the elements inside a text by their names,
 // a child hidden from it giving nothing, and finds those that are more
 // than text inside the text's node.
 func TestInlineAccess(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Text("Total \uFFFC 42").Inline(func() { Text("(icon)").AccessHidden(true) })
-			Text("Open \uFFFC now").Inline(func() { Button("⌘O").Label("Open file") })
+			RichText(func() {
+				Text("Total ")
+				Box().AccessHidden(true).Style(Style{Width: 10, Height: 10}).Children(func() { Text("(icon)") })
+				Text(" 42")
+			})
+			RichText(func() {
+				Text("Open ")
+				Button("⌘O").Label("Open file")
+				Text(" now")
+			})
 		})
 	}, 300, 200)
 	tt.UseScreenReader()
@@ -288,7 +271,11 @@ func TestInlineAccess(t *testing.T) {
 func TestInlineRTL(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Direction(RightToLeft).Style(Style{Align: style.Start}).Children(func() {
-			Text("שלום \uFFFC עולם").Label("para").Inline(func() { Text("ok").Label("kid").Style(inlineBadge) })
+			RichText(func() {
+				Text("שלום ")
+				badge("ok", "kid")
+				Text(" עולם")
+			}).Label("para")
 		})
 	}, 400, 100)
 	p, kid := box(t, tt, "para"), box(t, tt, "kid")
@@ -315,17 +302,23 @@ func TestInlineRTL(t *testing.T) {
 	}
 }
 
-// A text holding elements does no more work than others: hovering it
-// measures and shapes nothing, and a change of one child's words lays
-// out that text and shapes it and the child alone.
+// A RichText does no more work than other texts: hovering it measures
+// and shapes nothing, and a change of one run's words lays out that text
+// and shapes it alone.
 func TestInlineWork(t *testing.T) {
 	word := NewSignal("one")
 	tt := NewTester(func() {
 		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
 			for range 20 {
-				Text("A line of text").Inline(func() { Button("Go") })
+				RichText(func() {
+					Text("A line of text")
+					Button("Go")
+				})
 			}
-			Text("Status: ").Label("status").Inline(func() { Text(word).Style(inlineBadge) })
+			RichText(func() {
+				Text("Status: ")
+				Text(word).Style(inlineBadge)
+			}).Label("status")
 		})
 	}, 400, 800)
 	r := box(t, tt, "status")
@@ -340,26 +333,14 @@ func TestInlineWork(t *testing.T) {
 	word.Set("two words")
 	tt.Frame()
 	s := tt.Stats()
-	if d := s.Shaped - before.Shaped; d != 2 {
-		t.Errorf("a child's new words shaped %d texts", d)
+	if d := s.Shaped - before.Shaped; d != 1 {
+		t.Errorf("a run's new words shaped %d texts", d)
 	}
-	// The child, the text, and the column and the root around them.
-	if d := s.Measured - before.Measured; d > 5 {
-		t.Errorf("a child's new words measured %d nodes", d)
+	// The text, and the column and the root around it.
+	if d := s.Measured - before.Measured; d > 4 {
+		t.Errorf("a run's new words measured %d nodes", d)
 	}
 	if w := box(t, tt, "status").W; w <= r.W {
 		t.Errorf("the text is %v wide with longer words in it, from %v", w, r.W)
 	}
-}
-
-// Children on a text says to use Inline.
-func TestInlineChildrenPanics(t *testing.T) {
-	defer func() {
-		if r, _ := recover().(string); !strings.Contains(r, "Inline") {
-			t.Errorf("Children on a text panicked with %q", r)
-		}
-	}()
-	NewTester(func() {
-		Text("Save").Children(func() { Button("Now") })
-	}, 100, 100)
 }

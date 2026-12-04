@@ -88,8 +88,11 @@ func (g *gallery) styling() {
 		},
 		func() {
 			card("Text decorations", func() {
-				ui.RichText(ui.Spans{{Text: "Search results "}, {Text: "stand out", Style: ui.Style{Background: s.RGBA(250, 204, 21, 0.45)}},
-					{Text: " with a background."}})
+				ui.RichText(func() {
+					ui.Text("Search results ")
+					ui.Text("stand out").Style(ui.Style{Background: s.RGBA(250, 204, 21, 0.45)})
+					ui.Text(" with a background.")
+				})
 				ui.Text("Underlined").Style(ui.Style{Underline: true})
 				ui.Text("Struck through").Style(ui.Style{Strikethrough: true})
 				ui.Text(strings.Repeat("A line cut with an ellipsis. ", 4)).Style(noWrap)

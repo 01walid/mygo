@@ -35,6 +35,11 @@ func view() {
 	for _, it := range app.items.Get() { // want `app.items.Get\(\) reads a signal`
 		ui.Text(it)
 	}
+	ui.RichText(func() {
+		ui.Text("Hello, ")
+		ui.Text(app.name.Get()) // want `app.name.Get\(\) reads a signal in a view's body`
+		ui.Text(app.name).Style(ui.Style{FontWeight: s.Bold})
+	})
 	n := app.count.Peek()
 	m := ui.Untrack(func() int { return app.count.Get() })
 	ui.Textf("%d %d", n, m)

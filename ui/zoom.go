@@ -62,8 +62,12 @@ func (c *Context) Size() Reader[Size] {
 //	ui.Shortcut(ui.Cmd, ui.Key0, func() { c.SetZoom(1) })
 func (c *Context) SetZoom(z float32) { c.e.setZoom(z) }
 
-// Zoom returns the zoom SetZoom set, 1 for none.
-func (c *Context) Zoom() float32 { return c.e.zoomFactor() }
+// Zoom returns the zoom SetZoom set, 1 for none. A binding, memo or effect
+// reading it runs again when it changes.
+func (c *Context) Zoom() float32 {
+	readChanges(&c.e.zoomSig)
+	return c.e.zoomFactor()
+}
 
 // zoomFactor is the content's zoom, 1 for none.
 func (e *engine) zoomFactor() float32 {
@@ -90,6 +94,7 @@ func (e *engine) setZoom(z float32) {
 	}
 	zs := e.zoom
 	zs.z = z
+	e.changed(e.zoomSig)
 	e.setSize(zs.w, zs.h, zs.scale)
 	e.setInsets(zs.insets)
 	if bar, ok := e.bar.(*reactive.Signal[TitleBar]); ok {

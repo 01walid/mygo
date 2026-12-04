@@ -1334,10 +1334,9 @@ func (t *Tester) FrameRequested() bool { return t.h.asked || t.h.pending() }
 // SetReduceMotion says whether the desktop asks for less motion, as
 // Preferences.ReduceMotion does.
 func (t *Tester) SetReduceMotion(on bool) {
-	if t.e.reduceMotion != on && t.e.reduceChanged != nil {
-		defer t.e.reduceChanged()
-	}
-	t.e.reduceMotion = on
+	pr := t.e.preferences()
+	pr.ReduceMotion = on
+	t.e.setPreferences(pr)
 }
 
 // glide moves id, which the layout moved by (-dx, -dy) in its parent,

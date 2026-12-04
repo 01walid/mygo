@@ -650,3 +650,39 @@ func TestSelectItemGoesWithRow(t *testing.T) {
 		t.Errorf("%d options after two rows went, want 1", len(s.items))
 	}
 }
+
+// TestTooltipBaseEmpty: a TooltipBase whose function makes nothing in the
+// tip, having nothing of its own to show for now, shows the theme's tip
+// of its text, or none when its text is empty.
+func TestTooltipBaseEmpty(t *testing.T) {
+	card := NewSignal(false)
+	tt := NewTester(func() {
+		Row().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
+			TooltipBase(Button("Card"), "Plain words", func(tip Element) {
+				if card.Peek() {
+					Text("A card")
+				}
+			})
+			TooltipBase(Button("Bare"), "", func(tip Element) {})
+		})
+	}, 400, 300)
+	tt.Hover("Card")
+	tt.Advance(time.Second)
+	if !tt.HasText("Plain words") || tt.HasText("A card") {
+		t.Errorf("a tip made of nothing shows %q", tt.Texts())
+	}
+	tt.Hover("Bare")
+	tt.Advance(time.Second)
+	tt.UseScreenReader()
+	for _, n := range tt.Access().Nodes {
+		if n.Role == platform.RoleTooltip {
+			t.Errorf("a tip without text or content shows: %+v", n)
+		}
+	}
+	card.Set(true)
+	tt.Hover("Card")
+	tt.Advance(time.Second)
+	if !tt.HasText("A card") || tt.HasText("Plain words") {
+		t.Errorf("a tip of its own shows %q", tt.Texts())
+	}
+}
