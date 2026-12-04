@@ -37,6 +37,20 @@ func (e *engine) restartBlink(id nodeID) {
 	}
 }
 
+// stopBlink stops blinking the caret of id, which shows none now.
+func (e *engine) stopBlink(id nodeID) {
+	b := &e.blink
+	if b.id != id {
+		return
+	}
+	if b.cancel != nil {
+		b.cancel()
+		b.cancel = nil
+	}
+	b.id, b.on = 0, false
+	e.mark(id, dirtyPaint)
+}
+
 // blinkTurn shows or hides the caret, and waits for the next turn, while
 // its input has the focus in a window that has the keyboard.
 func (e *engine) blinkTurn() {
