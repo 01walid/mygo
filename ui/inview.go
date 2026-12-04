@@ -101,6 +101,12 @@ func (e *engine) inViewOf(id nodeID, o InViewOptions) bool {
 	if !n.laid || !e.shown(id) {
 		return false
 	}
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.style(a).Invisible {
+			// Laid out, but showing nowhere.
+			return false
+		}
+	}
 	grow := func(r Rect) Rect {
 		m := o.Margin
 		return Rect{r.X - m.Left, r.Y - m.Top, r.W + m.Left + m.Right, r.H + m.Top + m.Bottom}
