@@ -219,3 +219,23 @@ func TestImports(t *testing.T) {
 		})
 	}
 }
+
+// TestStylesElsewhere styles what an element takes as a style although
+// another element has a method of that name: a TextInput's selection
+// color and a SplitButton's gap, while a Split's Gap stays its own.
+func TestStylesElsewhere(t *testing.T) {
+	src := "package p\n\nimport \"github.com/egoist/mygo/ui\"\n\nvar red = ui.Hex(\"#f00\")\n\nfunc v(c *ui.Context, t *ui.Signal[string], n *ui.Signal[float32]) {\n" +
+		"\tui.TextInput(c, t).SelectionColor(red)\n" +
+		"\tui.SplitButton(c, \"Save\").Gap(4)\n" +
+		"\tui.Split(c, n, func() {}, func() {}).Gap(4)\n}\n"
+	got, err := File("p.go", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(got.Source)
+	for _, want := range []string{"SelectionColor: red", "ui.SplitButton(\"Save\").Style(ui.Style{Gap: 4})", "func() {}).Gap(4)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
