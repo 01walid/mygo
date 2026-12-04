@@ -44,6 +44,9 @@ type layer struct {
 	side   Side
 	placed *Signal[Placement]
 	gone   bool
+	// waits says its anchor went before it was ever laid out: it asks
+	// for no frame, and lays out as the view does once its anchor shows.
+	waits bool
 
 	// ret is the element that had the focus as the layer opened, which
 	// gets it back as the layer closes with the focus in it.
@@ -305,7 +308,7 @@ func (e *engine) layersDirty() bool {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&workBits != 0 {
+		if !l.waits && e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}
@@ -330,7 +333,7 @@ func (e *engine) layoutLayer(l *layer) {
 		return
 	}
 	a, ok := e.anchorRect(l)
-	if !ok {
+	if l.waits = !ok; !ok {
 		return
 	}
 	margin := l.place.margin()

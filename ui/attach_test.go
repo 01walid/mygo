@@ -102,3 +102,28 @@ func TestAttachedPlacement(t *testing.T) {
 		t.Errorf("the anchor's point of the panel moves to %v,%v from %v,%v", x, y, r.X+r.W/3, r.Y+r.H)
 	}
 }
+
+// TestAttachAnchorHiddenFirst: a panel attached to an element hidden
+// before the panel was ever laid out waits for it without asking for
+// frames, and shows by it once it shows.
+func TestAttachAnchorHiddenFirst(t *testing.T) {
+	hidden := NewSignal(true)
+	tt := NewTester(func() {
+		b := ButtonBase().Label("anchor").Hidden(hidden.Get).Style(Style{Position: style.Absolute, Left: 20, Top: 10, Width: 40, Height: 20})
+		AttachTo(b, Placement{}, func(panel Element) {
+			panel.Label("panel").Style(Style{Width: 100, Height: 30})
+		})
+	}, 320, 300)
+	tt.Frame()
+	if tt.e.needsFrame() {
+		t.Error("waiting for its anchor, the panel asks for frames")
+	}
+	hidden.Set(false)
+	tt.Frame()
+	if r := box(t, tt, "panel"); r.Y != 30 || r.W != 100 {
+		t.Errorf("the anchor shown, the panel is at %v", r)
+	}
+	if tt.e.needsFrame() {
+		t.Error("laid out, the panel asks for frames")
+	}
+}

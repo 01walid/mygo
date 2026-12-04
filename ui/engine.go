@@ -569,7 +569,7 @@ func (e *engine) needsFrame() bool {
 		return true
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&workBits != 0 {
+		if !l.waits && e.n(l.root).dirty&workBits != 0 {
 			return true
 		}
 	}
