@@ -972,7 +972,15 @@ func (e *engine) key(k KeyEvent) bool {
 func (e *engine) activateKey(k KeyEvent) bool {
 	x := e.ext[e.focused]
 	link := k.Key == KeySpace && x != nil && x.role == RoleLink
-	return e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused)
+	id := e.focused
+	if e.n(id).flags&flagTextInput != 0 || link || !e.activate(id) {
+		return false
+	}
+	// A click by the keys hides the tip, as one by the pointer does.
+	if e.tips != nil {
+		e.tips.keyed(id)
+	}
+	return true
 }
 
 // isToggle reports whether id is a control Space toggles, as a check box,

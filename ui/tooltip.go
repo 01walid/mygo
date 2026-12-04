@@ -14,6 +14,7 @@ type tipper interface {
 	pressed()
 	opened(id nodeID)
 	layerOpened(l *layer)
+	keyed(id nodeID)
 }
 
 // tooltipDelay is how long the pointer rests on an element before its tip
@@ -348,6 +349,18 @@ func (t *tipState) pressed() {
 		t.dismissed = t.hover
 	}
 	t.hide()
+}
+
+// keyed hides the tip of id, which the keys clicked, as a press does,
+// until the pointer and the focus leave it.
+func (t *tipState) keyed(id nodeID) {
+	if id != t.focus && id != t.hover {
+		return
+	}
+	t.dismissed = id
+	if t.shown == id || t.waiting == id {
+		t.hide()
+	}
 }
 
 // show shows the tip of id, or of its link run link.

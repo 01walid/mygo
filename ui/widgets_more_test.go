@@ -180,7 +180,7 @@ func TestProgressReverse(t *testing.T) {
 func TestTooltipHidesOnPress(t *testing.T) {
 	tt := NewTester(func() {
 		Row().Style(Style{Gap: 40, Padding: style.Pad(40), Align: style.Start}).Children(func() {
-			Button("Save").Tooltip("Save the file")
+			Button("Save").Tooltip("Save the file").OnClick(func() {})
 		})
 	}, 400, 200)
 	rest := func(p Point) {
