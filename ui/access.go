@@ -258,10 +258,6 @@ func (e *engine) accessTree() *platform.AccessTree {
 					an.States = an.States&^(own&keep) | before&own&keep
 				}
 			}
-			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
-				// A rule taller than wide runs up and down, unless told.
-				an.States |= platform.AccessVertical
-			}
 			if cellRole(an.Role) {
 				// A cell covering several columns or rows of its table, as
 				// its grid lays it out (aria-colspan, aria-rowspan).
@@ -272,6 +268,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			if x != nil && x.access != nil {
 				e.handle(func() { x.access(&an) })
+			}
+			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
+				// A rule taller than wide runs up and down, unless told,
+				// by Orientation or Access.
+				an.States |= platform.AccessVertical
 			}
 			// What shows of it, of the box the app may have made its own
 			// (Access), as a split's divider as wide as its handle.

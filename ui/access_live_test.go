@@ -440,3 +440,17 @@ func TestTableRowHeaders(t *testing.T) {
 	}
 	accessNode(t, tree, RoleText, "file 1")
 }
+
+// TestRuleToldItsOrientationByAccess: a rule taller than wide that the app
+// tells runs across, with Access, runs across only, as the e2e test reads
+// it over AT-SPI: what it is told comes before what its box suggests.
+func TestRuleToldItsOrientationByAccess(t *testing.T) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 2, Height: 40}).Role(RoleSeparator).Label("Rule").
+			Access(func(n *platform.AccessNode) { n.States |= platform.AccessHorizontal })
+	}, 100, 100)
+	rule := accessNode(t, tt.Access(), RoleSeparator, "Rule")
+	if rule.States&platform.AccessHorizontal == 0 || rule.States&platform.AccessVertical != 0 {
+		t.Errorf("the rule told it runs across: %+v", rule)
+	}
+}
