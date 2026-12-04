@@ -42,6 +42,9 @@ type popupBase struct {
 	parent, sub *popupBase
 	last        Point
 	aimCancel   func()
+	// round makes Up and Down go round from one end to the other, as a
+	// menu's do; a select's stop at its ends.
+	round bool
 }
 
 type popupItem struct {
@@ -358,14 +361,16 @@ func (p *popupBase) key(k KeyEvent) bool {
 	}
 	switch k.Key {
 	case KeyDown:
-		if to = p.step(at, 1); to == 0 && at < 0 {
+		if to = p.step(at, 1); to == 0 && (at < 0 || p.round) {
 			to = p.step(-1, 1)
 		}
 	case KeyUp:
 		if at < 0 {
 			at = len(p.items)
 		}
-		to = p.step(at, -1)
+		if to = p.step(at, -1); to == 0 && p.round {
+			to = p.step(len(p.items), -1)
+		}
 	case KeyHome, KeyPageUp:
 		to = p.step(-1, 1)
 	case KeyEnd, KeyPageDown:
@@ -492,6 +497,7 @@ type MenuParts struct {
 func MenuBase(open *Signal[bool]) *MenuParts {
 	c := cur()
 	p := newPopup(c, open)
+	p.round = true
 	trigger := buttonBase(c).Role(RoleMenuButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}
@@ -506,6 +512,7 @@ func MenuBase(open *Signal[bool]) *MenuParts {
 func ContextMenuBase(target Element, open *Signal[bool]) *MenuParts {
 	c := cur()
 	p := newPopup(c, open)
+	p.round = true
 	m := &MenuParts{Trigger: target, p: p}
 	id := target.node()
 	if id == 0 {
@@ -580,7 +587,7 @@ func (m *MenuParts) Close() { m.p.open.Set(false) }
 func (m *MenuParts) Submenu() *MenuParts {
 	p := m.p
 	sp := newPopup(p.c, NewSignal(false))
-	sp.parent = p
+	sp.parent, sp.round = p, true
 	sp.l.flags = layerOutside | layerEscape
 	sp.l.place = Placement{Side: SideRight, Offset: 2}
 	trigger := p.item(RoleMenuItem, nil)
