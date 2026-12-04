@@ -95,3 +95,26 @@ func TestScrollIntoViewWaitsForLayout(t *testing.T) {
 		t.Errorf("far at %v (%v), scrolled to %v: not shown", r, ok, scroll.Y())
 	}
 }
+
+// TestLinkMenuEditItems: EditItems in the menu of a link of a RichText
+// adds the text's Copy and Select All, as in the text's own menu.
+func TestLinkMenuEditItems(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(10)}).Selectable().Children(func() {
+			RichText(func() {
+				Text("see ")
+				Link("here", "https://a.example").ContextMenu(func(m *Menu) {
+					m.Item("Copy Link")
+					m.Separator()
+					m.EditItems()
+				})
+			})
+		})
+	}, 400, 100)
+	if err := tt.RightClick("here"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tt.Menu(), []string{"Copy Link", "-", "Copy", "-", "Select All"}; !slices.Equal(got, want) {
+		t.Errorf("the link's menu is %q, want %q", got, want)
+	}
+}

@@ -10,11 +10,15 @@ import (
 )
 
 // para is what a paragraph, a heading or a cell shows: the spans of its
-// text, which a RichText shows, links and all, with where each span's
-// text is in the source, for copying.
+// text, with where each span's text is in the source, for copying, cut
+// in pieces, which a RichText shows: runs of text, links, and objects.
 type para struct {
 	spans []ui.Span
 	marks []runMark
+	// pieces cut the spans in the runs of text, the links and the objects
+	// the RichText is made of, and links are what its links do.
+	pieces []piece
+	links  []paraLink
 	// objects are its math and links' icons drawn by the app, in order
 	// (Options.InlineMath and LinkIcon).
 	objects []mathObject
@@ -34,6 +38,22 @@ type para struct {
 	linkColor bool
 }
 
+// piece is spans of a paragraph up to end, or the object of one: words
+// of a link, or not, or an object, standing in the text as an element.
+// link is 1 + the index of its link in the paragraph's, 0 for none, and
+// obj 1 + that of its object, 0 for words.
+type piece struct {
+	end, link, obj int
+}
+
+// paraLink is what a link of a paragraph does: it goes to dest, or to
+// the footnote of the label note; tip is what its tooltip says, and live
+// whether its destination is all there, for Options.Preview.
+type paraLink struct {
+	dest, tip, note string
+	live            bool
+}
+
 // runMark notes that the text of a paragraph from rune comes from the
 // source's bytes [src, end): exact when it is those bytes, else written
 // otherwise there, as an entity or an escape.
@@ -47,6 +67,7 @@ type runMark struct {
 // how it draws. A link's icon (Options.LinkIcon) is one with no source.
 type mathObject struct {
 	rune, src, end int
+	w, h, depth    float32
 	draw           func(p *ui.Painter, r ui.Rect)
 }
 
@@ -77,9 +98,6 @@ type spanBuilder struct {
 	html []string
 	// notes numbers footnotes by their definitions' order.
 	notes func(label string) int
-	// link makes the span of a link to dest, which in is: its Link, or
-	// its OnClick.
-	link func(sp *ui.Span, in *parser.Inline, dest string)
 	// linkColor colors links (Options.LinkColor).
 	linkColor func(dest string) Color
 	// resolve makes mentions, references and code links (Options.Resolve
@@ -92,13 +110,15 @@ type spanBuilder struct {
 	// linkIcon the objects at the start of links (Options.LinkIcon).
 	math     func(tex string, size float32) (InlineObject, bool)
 	linkIcon func(dest string, size float32) (InlineObject, bool)
-	// noteClick makes what a click on the reference to the footnote of a
-	// label does, and note is the label of the reference being added.
-	noteClick func(label string) func()
-	note      string
-	// cur is the link being built: its inline and destination.
+	// note is the label of the reference to a footnote being added, and
+	// noteLink 1 + the index of its paraLink once made.
+	note     string
+	noteLink int
+	// cur is the link being built: its inline and destination, and 1 +
+	// the index of its paraLink once its first span made it.
 	cur     *parser.Inline
 	curDest string
+	curLink int
 }
 
 // coloredLink is the color Options.LinkColor gave a link to dest.
@@ -126,7 +146,7 @@ func (sb *spanBuilder) build(p *para, base spanStyle) {
 	sb.in = sb.d.Inlines(sb.block)
 	sb.html = sb.html[:0]
 	sb.style = base
-	sb.cur = nil
+	sb.cur, sb.curLink = nil, 0
 	sb.inlines(0, len(sb.in), base)
 }
 
@@ -270,16 +290,47 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 		}
 		sb.p.fading = true
 	}
-	sp := ui.Span{Text: text, Style: st}
-	if s.inLink && !s.pendingLink && sb.cur != nil && sb.link != nil {
-		sb.link(&sp, sb.cur, sb.curDest)
+	p := sb.p
+	link := 0
+	if sb.note != "" {
+		// A click scrolls to the footnote.
+		if sb.noteLink == 0 {
+			p.links = append(p.links, paraLink{note: sb.note})
+			sb.noteLink = len(p.links)
+		}
+		link = sb.noteLink
+	} else if s.inLink && !s.pendingLink {
+		link = sb.linkOf()
 	}
-	if sb.note != "" && sb.noteClick != nil {
-		sp.OnClick = sb.noteClick(sb.note)
+	p.spans = append(p.spans, ui.Span{Text: text, Style: st})
+	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end, exact: exact})
+	p.runes += utf8.RuneCountInString(text)
+	if k := len(p.pieces) - 1; k >= 0 && p.pieces[k].obj == 0 && p.pieces[k].link == link {
+		p.pieces[k].end = len(p.spans)
+	} else {
+		p.pieces = append(p.pieces, piece{end: len(p.spans), link: link})
 	}
-	sb.p.spans = append(sb.p.spans, sp)
-	sb.p.marks = append(sb.p.marks, runMark{rune: sb.p.runes, src: src, end: end, exact: exact})
-	sb.p.runes += utf8.RuneCountInString(text)
+}
+
+// linkOf returns 1 + the index of the paraLink of the link being built,
+// made as its first span is, 0 for none.
+func (sb *spanBuilder) linkOf() int {
+	if sb.cur == nil {
+		return 0
+	}
+	if sb.curLink == 0 {
+		in, dest := sb.cur, sb.curDest
+		// What the tip says, which describes the link to assistive
+		// technology: its title, or where it goes when its text does not
+		// say it already.
+		tip := in.Title
+		if tip == "" && !in.Auto && !in.Pending && dest != "" && !strings.HasPrefix(dest, "#") {
+			tip = dest
+		}
+		sb.p.links = append(sb.p.links, paraLink{dest: dest, tip: tip, live: !in.Pending && dest != ""})
+		sb.curLink = len(sb.p.links)
+	}
+	return sb.curLink
 }
 
 // size returns the size of text in style s.
@@ -302,11 +353,11 @@ func (sb *spanBuilder) addText(n *parser.Inline, exact bool, s spanStyle) {
 
 // inLink builds what fn adds as the text of a link to dest, in.
 func (sb *spanBuilder) inLink(in *parser.Inline, dest string, fn func()) {
-	save, saveDest := sb.cur, sb.curDest
+	save, saveDest, saveLink := sb.cur, sb.curDest, sb.curLink
 	link := *in
-	sb.cur, sb.curDest = &link, dest
+	sb.cur, sb.curDest, sb.curLink = &link, dest, 0
 	fn()
-	sb.cur, sb.curDest = save, saveDest
+	sb.cur, sb.curDest, sb.curLink = save, saveDest, saveLink
 }
 
 func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
@@ -440,7 +491,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				label = itoa(num)
 			}
 			// A click scrolls to the footnote.
-			sb.note = n.Text
+			sb.note, sb.noteLink = n.Text, 0
 			sb.add("["+label+"]", n.Start, n.End, false, cs)
 			sb.note = ""
 		}
@@ -465,19 +516,22 @@ func (sb *spanBuilder) objectSize(s spanStyle) float32 {
 // end), in style s: a link's when s is in one.
 func (sb *spanBuilder) addObject(o InlineObject, src, end int, s spanStyle, size float32) {
 	p := sb.p
-	p.objects = append(p.objects, mathObject{rune: p.runes, src: src, end: end, draw: o.Draw})
-	sp := ui.Span{Text: "\uFFFC", Style: ui.Style{FontSize: size},
-		ObjectWidth: o.Width, ObjectHeight: max(o.Height, 0), ObjectDescent: max(o.Depth, 0)}
-	if s.inLink && !s.pendingLink && sb.cur != nil && sb.link != nil {
-		sb.link(&sp, sb.cur, sb.curDest)
+	p.objects = append(p.objects, mathObject{rune: p.runes, src: src, end: end,
+		w: o.Width, h: max(o.Height, 0), depth: max(o.Depth, 0), draw: o.Draw})
+	link := 0
+	if s.inLink && !s.pendingLink {
+		link = sb.linkOf()
 	}
 	if sb.fade != nil && sb.fade(src) < 1 {
 		// Its paragraph is made anew as it fades in, which it does not.
 		p.fading = true
 	}
-	p.spans = append(p.spans, sp)
+	// The object's character, which the element it is takes in the
+	// text.
+	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: ui.Style{FontSize: size}})
 	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end})
 	p.runes++
+	p.pieces = append(p.pieces, piece{end: len(p.spans), link: link, obj: len(p.objects)})
 }
 
 // addLinkIcon adds the object Options.LinkIcon makes for link n, in style

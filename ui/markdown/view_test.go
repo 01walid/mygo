@@ -218,7 +218,9 @@ func TestStreamNewBlockMakesItsOwn(t *testing.T) {
 	if n := d.Shaped - before.Shaped; n != 1 {
 		t.Errorf("a new paragraph shaped %d texts", n)
 	}
-	if n := d.Made - before.Made; n > 4 {
+	// Its row's group, its box, its RichText, the group of its pieces
+	// and the run of its words.
+	if n := d.Made - before.Made; n > 5 {
 		t.Errorf("a new paragraph made %d nodes", n)
 	}
 	if again, _ := tt.Find("First."); again != first || !tt.HasText("Third") {
@@ -308,10 +310,17 @@ func TestThemeOverrides(t *testing.T) {
 	}
 }
 
+// linkedSpan is a span of a paragraph, with the destination of the link
+// it is in, "" for none.
+type linkedSpan struct {
+	ui.Span
+	Link string
+}
+
 // spansOf returns the spans of the paragraphs of a view of src.
-func spansOf(t *testing.T, src string, o *Options) []ui.Span {
+func spansOf(t *testing.T, src string, o *Options) []linkedSpan {
 	t.Helper()
-	var spans []ui.Span
+	var spans []linkedSpan
 	st := &viewState{o: o}
 	if o == nil {
 		st.o = &defaultOptions
@@ -327,7 +336,17 @@ func spansOf(t *testing.T, src string, o *Options) []ui.Span {
 				base.size = st.th.em(st.th.Headings[st.doc.Block(i).Level-1].Size)
 			}
 			st.syncPara(r, i, base)
-			spans = append(spans, r.para.spans...)
+			from := 0
+			for _, pc := range r.para.pieces {
+				dest := ""
+				if pc.link != 0 {
+					dest = r.para.links[pc.link-1].dest
+				}
+				for _, sp := range r.para.spans[from:pc.end] {
+					spans = append(spans, linkedSpan{sp, dest})
+				}
+				from = pc.end
+			}
 		}
 	}
 	return spans
@@ -339,7 +358,7 @@ func spansOf(t *testing.T, src string, o *Options) []ui.Span {
 func TestThemeLinkSpans(t *testing.T) {
 	o := &Options{Theme: &Theme{LinkWeight: 500}}
 	th := resolve(o.Theme, DefaultTheme(ui.LightTheme()))
-	var link, linkCode, code *ui.Span
+	var link, linkCode, code *linkedSpan
 	spans := spansOf(t, "Read [the `x.go` docs](https://example.com) and `y.go`.", o)
 	for k := range spans {
 		switch s := &spans[k]; s.Text {
@@ -720,7 +739,7 @@ func TestViewMentions(t *testing.T) {
 		return "", false
 	}}
 	spans := spansOf(t, "Thanks @octocat and @nobody for #12.", o)
-	var mention, other *ui.Span
+	var mention, other *linkedSpan
 	for k := range spans {
 		switch spans[k].Text {
 		case "@octocat":

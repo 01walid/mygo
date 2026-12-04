@@ -60,11 +60,16 @@ func (m *Menu) textCommander() (cm commander, readOnly, selectable bool) {
 		}
 		return nil
 	}
-	if c := of(m.owner); c != nil {
+	owner := m.owner
+	if e.n(owner).kind == kindRun {
+		// A run of a RichText: its paragraph's.
+		owner = e.paraOf(e.n(owner).parent)
+	}
+	if c := of(owner); c != nil {
 		return c, readOnly, selectable
 	}
 	for f := e.focused; f != 0; f = e.n(f).parent {
-		if f == m.owner {
+		if f == owner {
 			return of(e.focused), readOnly, selectable
 		}
 	}
