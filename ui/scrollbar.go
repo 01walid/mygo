@@ -538,7 +538,8 @@ func (e *engine) hovers(id nodeID) bool {
 }
 
 // barsShown reports whether the scroll container id shows its bars to
-// the pointer: kept, hovered or with a thumb dragged.
+// the pointer: kept, hovered, or with its thumb or the thumb of one
+// inside it dragged.
 func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 	if e.touch != nil {
 		return false
@@ -551,7 +552,7 @@ func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 			return true
 		}
 	}
-	return e.barDrag.id == id || e.hovers(id)
+	return e.hovers(id) || e.barDrag.id != 0 && e.inside(e.barDrag.id, id)
 }
 
 // scrollbars paints the bars of the scroll container id, which paints at
