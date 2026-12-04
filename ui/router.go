@@ -616,7 +616,7 @@ func pageStyle() Style {
 // shows, making its elements in the page's own column.
 func (r *Router) View(fn func(r *Route)) Element {
 	c := cur()
-	linkNavigate = routeLink
+	linkNavigate, pageHolds = routeLink, routePageHolds
 	box := Column().baseStyle(pageStyle())
 	if browserHistory != nil {
 		browserHistory.claim(r, c.e)
@@ -1051,6 +1051,22 @@ func (r *Router) keys(c *Context) {
 // reports whether there is one: a Link to a path goes through it. It is
 // set as a router first shows, so that apps without one do without it.
 var linkNavigate func(e *engine, id nodeID, url string) bool
+
+// routePageHolds is pageHolds: the shortcuts of a page hidden, kept to go
+// back to, or going away wait, as its elements take neither the pointer
+// nor the focus.
+func routePageHolds(e *engine, at nodeID) bool {
+	for id := at; id != 0; id = e.n(id).parent {
+		x := e.ext[id]
+		if x == nil {
+			continue
+		}
+		if _, ok := x.widget.(*routePage); ok && (e.n(id).flags&flagHidden != 0 || slices.Contains(e.inertRoots, id)) {
+			return true
+		}
+	}
+	return false
+}
 
 // routeLink is linkNavigate.
 func routeLink(e *engine, id nodeID, target string) bool {

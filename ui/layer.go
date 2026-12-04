@@ -618,12 +618,20 @@ func (e *engine) focusOrder() []nodeID {
 	return order
 }
 
-// shortcutHeld reports whether a modal layer holds the shortcut made in
-// the element at, as it is below the layer.
+// shortcutHeld reports whether the shortcut made in the element at waits:
+// a modal layer holds it, as it is below the layer, or a Router, as it is
+// in a page the Router keeps out of sight or one going away (pageHolds).
 func (e *engine) shortcutHeld(at nodeID) bool {
-	m := e.topModal()
-	return m >= 0 && e.layerIndex(at) < m
+	if m := e.topModal(); m >= 0 && e.layerIndex(at) < m {
+		return true
+	}
+	return pageHolds != nil && pageHolds(e, at)
 }
+
+// pageHolds reports whether at is in a page a Router keeps out of sight,
+// or one going away, whose shortcuts wait. It is set as a router first
+// shows, so that apps without one do without it.
+var pageHolds func(e *engine, at nodeID) bool
 
 // timer is a function the engine runs at a time.
 type timer struct {
