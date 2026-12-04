@@ -1086,20 +1086,39 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 	if e.mods&Shift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
-	id := e.deepHit(p)
-	for ; id != 0; id = e.n(id).parent {
-		if x := e.ext[id]; x != nil && x.onScroll != nil {
+	hit := e.deepHit(p)
+	// From the innermost element out, the first handler to take it: one
+	// leaving it passes it on to the handlers around it, as an editor
+	// scrolls under what it shows over its text. The scroll containers
+	// move only where no handler took it, so that a handler around one,
+	// as a canvas zooming with Ctrl and the wheel, hears it first.
+	for id := hit; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt == nil {
+			took := false
+			fn := x.onScroll
+			e.handle(func() { took = fn(hdx, hdy) })
+			if took {
+				return true, true
+			}
+		}
+	}
+	for id := hit; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt != nil {
+			// A list, which scrolls its rows itself.
 			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
-				// A list that snaps, to the next place it rests at.
+				// One that snaps, to the next place it rests at.
 				return true, false
 			}
+			off, _, _ := x.virt.bar()
 			took := false
-			e.handle(func() { took = x.onScroll(hdx, hdy) })
+			fn := x.onScroll
+			e.handle(func() { took = fn(hdx, hdy) })
 			if took {
 				if x.snap != nil && precise {
 					e.snap.scrolled(id)
 				}
-				return true, true
+				now, _, _ := x.virt.bar()
+				return true, now == off
 			}
 		}
 		st := e.style(id)

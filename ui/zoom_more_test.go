@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -99,6 +100,38 @@ func TestScrollPassesToOuterHandler(t *testing.T) {
 	tt.Frame()
 	if outer != 30 || page.Y() != 30 {
 		t.Fatalf("neither handler taking it: outer %v, page %v; want 30, 30", outer, page.Y())
+	}
+}
+
+// A handler around a scroll container hears the wheel before the
+// container scrolls, as a canvas that zooms with Ctrl and the wheel
+// does, and the container scrolls when the handler leaves it.
+func TestScrollHandlerAroundContainer(t *testing.T) {
+	inner := NewScrollState()
+	var zoomed float32
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ev ScrollEvent) bool {
+			if ev.Mods&Ctrl == 0 {
+				return false
+			}
+			zoomed += ev.DY
+			return true
+		}).Children(func() {
+			ScrollView().Style(Style{Width: style.Px(200), Height: style.Px(200)}).TrackScroll(inner).Children(func() {
+				Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			})
+		})
+	}, 200, 200)
+
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 20, Y: 20, DY: 30, Precise: true, Mods: platform.Modifiers(Ctrl)})
+	tt.Frame()
+	if zoomed != 30 || inner.Y() != 0 {
+		t.Fatalf("Ctrl and the wheel: handler took %v, container scrolled %v; want 30, 0", zoomed, inner.Y())
+	}
+	tt.Scroll(Point{20, 20}, 0, 30)
+	tt.Frame()
+	if zoomed != 30 || inner.Y() != 30 {
+		t.Fatalf("the wheel alone: handler took %v, container scrolled %v; want 30, 30", zoomed, inner.Y())
 	}
 }
 
