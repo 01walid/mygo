@@ -781,20 +781,24 @@ func (p *Painter) Icon(s *SVG, r Rect, c style.Color) {
 	p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: start, End: start + 1, Transform: p.xf})
 }
 
-// ImageRegion paints the part src of a bitmap, in its pixels, stretched
-// over dst, in DIPs: a tile of a larger image, as a terminal places an
-// image's part in a cell.
+// ImageRegion paints the part src of a bitmap, in its pixels (empty for
+// all of it), stretched over dst, in DIPs: a tile of a larger image, as a
+// terminal places an image's part in a cell. A dst out of view paints
+// nothing.
 //
 // Options flip the part and tint it, as a sprite facing the other way or
 // fading:
 //
 //	p.ImageRegion(sheet, frame, dst, ui.ImageOptions{FlipX: left, Tint: s.RGBA(255, 255, 255, 0.5)})
 func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
-	if b == nil || b.w == 0 || b.h == 0 || src.W <= 0 || src.H <= 0 {
+	if b == nil || b.w == 0 || b.h == 0 {
 		return
 	}
+	if src.W <= 0 || src.H <= 0 {
+		src = Rect{W: float32(b.w), H: float32(b.h)}
+	}
 	d := p.snap(dst)
-	if d.W <= 0 || d.H <= 0 {
+	if d.W <= 0 || d.H <= 0 || p.outOfView(d) {
 		return
 	}
 	// Far smaller than its pixels, a level of the bitmap, as smooth.
@@ -823,6 +827,27 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, opts ...ImageOptions) {
 		}
 	}
 	p.add(scene.Op{Kind: scene.OpImage, Rect: d, Image: img, Src: sr, Color: tint, Pixelated: pixelated})
+}
+
+// outOfView reports whether d, in device pixels before the painter's
+// transform, shows nowhere: outside what shows of the window, or, under a
+// transform, the scene. What it leaves out counts as culled. (A turn in
+// perspective is let through: its bounds may be behind the viewer.)
+func (p *Painter) outOfView(d scene.Rect) bool {
+	b, view := d, p.clip
+	view = Rect{X: view.X * p.scale, Y: view.Y * p.scale, W: view.W * p.scale, H: view.H * p.scale}
+	if p.xf.Set {
+		if p.xf.Perspective() || p.s.Width <= 0 || p.s.Height <= 0 {
+			return false
+		}
+		b = p.xf.Bounds(d)
+		view = Rect{W: float32(p.s.Width), H: float32(p.s.Height)}
+	}
+	if b.X < view.X+view.W && view.X < b.X+b.W && b.Y < view.Y+view.H && view.Y < b.Y+b.H {
+		return false
+	}
+	p.culls++
+	return true
 }
 
 // ImageOptions say how ImageRegion draws a part of a bitmap.
