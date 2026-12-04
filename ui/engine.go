@@ -317,6 +317,9 @@ type engine struct {
 	// (animate.go), and inMotion those telling whether they move, a
 	// *transitionings (transitioning.go).
 	matches, inViews, truncs, pacing, repaints, inMotion any
+	// hitLift is the element flying with a Match that hit testing looks
+	// in, which it skips elsewhere (lifter).
+	hitLift nodeID
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture
@@ -1481,6 +1484,9 @@ func (el Element) LocalToWindow(x, y float32) (wx, wy float32) {
 		if m, ok := e.matrixOf(a, e.absRect(a)); ok {
 			x, y = m.Point(x, y)
 		}
+		if e.n(a).lifted {
+			break // flying, out of the poses around it
+		}
 	}
 	return x, y
 }
@@ -1502,6 +1508,9 @@ func (el Element) WindowToLocal(x, y float32) (lx, ly float32, ok bool) {
 		if e.n(a).flags&(flagPosed|flagMoving) != 0 && e.n(a).kind != kindGroup {
 			chain[k] = a
 			k++
+		}
+		if e.n(a).lifted {
+			break // flying, out of the poses around it
 		}
 	}
 	for i := k - 1; i >= 0; i-- {

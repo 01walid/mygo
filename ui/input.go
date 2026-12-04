@@ -172,11 +172,19 @@ func (e *engine) hit(p Point) nodeID {
 			return h
 		}
 	}
+	if l, ok := e.matches.(lifter); ok {
+		if h := l.hitLifted(e, e.root, p); h != 0 {
+			return h
+		}
+	}
 	return e.hitIn(e.root, p, 0, 0)
 }
 
 func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	n := e.n(id)
+	if n.lifted && e.hitLift != id {
+		return 0 // flying, it is found over its layer (lifter)
+	}
 	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
 		return 0
 	}

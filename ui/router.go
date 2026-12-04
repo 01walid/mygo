@@ -850,6 +850,8 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		front(pg)
 		move(old, over, fade(over))
 		move(pg, fade(page), page)
+		// Kept, its elements come from the other's as those made do.
+		e.rematch(pg.frame.id)
 	case dir == 0:
 		// Across, the page fades in in place of the other, which goes at
 		// once: the two would blur into each other.

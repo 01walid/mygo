@@ -79,6 +79,10 @@ type node struct {
 	// styled tells what the app's style is made of (appStatic and the
 	// others).
 	styled uint8
+	// lifted says the node flies with a Match (match.go): it paints over
+	// the rest of its layer, out of the clips and poses around it, and
+	// takes the pointer there, not where its parent paints.
+	lifted bool
 }
 
 // Flags of a node.

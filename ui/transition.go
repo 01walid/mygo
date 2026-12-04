@@ -339,6 +339,9 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 func (e *engine) movingMatrix(id nodeID, r Rect) (scene.Affine, bool) {
 	n := e.n(id)
 	m := e.ext[id].motion
+	if ms, _ := m.match.(*matchState); ms != nil && ms.lead != nil && n.flags&flagMoving != 0 && e.alive(ms.leadRef.id, ms.leadRef.gen) {
+		return e.followMatrix(id, ms, r)
+	}
 	st := e.paintStyle(id)
 	var dx, dy float32
 	var scaled bool
@@ -349,6 +352,10 @@ func (e *engine) movingMatrix(id nodeID, r Rect) (scene.Affine, bool) {
 		dx, dy = dx+m.dx, dy+m.dy
 		if t := m.tracks[propSize]; t != nil && n.w > 0 && n.h > 0 && (m.w != n.w || m.h != n.h) {
 			if tr := transitionOf(e.style(id)); tr != nil && tr.ScaleContent {
+				scaled = true
+			} else if m.match != nil && e.leaves(id) {
+				// Flying on in what leaves around it, which lays out no
+				// more: scaled to the size it shows.
 				scaled = true
 			}
 		}
@@ -404,6 +411,9 @@ func (e *engine) unposed(id nodeID, p Point) (Point, bool) {
 		if e.n(a).kind != kindGroup {
 			chain[k] = a
 			k++
+		}
+		if e.n(a).lifted {
+			break // flying, out of the poses around it
 		}
 	}
 	for i := k - 1; i >= 0; i-- {
@@ -580,6 +590,9 @@ func (m *motionState) show(st *Style) {
 	}
 	if m.held {
 		s.Opacity = style.Frac(0)
+	}
+	if ms, ok := m.match.(*matchState); ok {
+		ms.adjust(s, m)
 	}
 }
 
@@ -959,11 +972,27 @@ func (e *engine) tick(now time.Time) {
 			e.comeIn(r.id, m)
 			shows = true
 		}
+		ms, _ := m.match.(*matchState)
+		if ms != nil {
+			// How far it flew, or the element it goes with did.
+			for _, k := range [2]*track{ms.k, leadK(ms)} {
+				if k != nil {
+					k.advance(now)
+				}
+			}
+		}
 		for prop, t := range m.tracks {
 			if t == nil {
 				continue
 			}
 			t.advance(now)
+			if (prop == propPosition || prop == propSize) && ms != nil && ms.landing() && t.near(0.25) {
+				// Flown, it arrives with its look, its box within a hair
+				// of its own: the rest of a spring settling would move it
+				// by less than a pixel, which its text shows a pixel at a
+				// time.
+				t.moving = false
+			}
 			if prop == propSize || prop == propCollapse {
 				size = true
 			}
@@ -995,9 +1024,12 @@ func (e *engine) tick(now time.Time) {
 		if glide {
 			glides = append(glides, dragGlide{m.drag, m.tracks[propDrag] == nil})
 		}
-		ms, _ := m.match.(*matchState)
-		if ms != nil && !ms.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
-			m.match = nil
+		if ms != nil && !ms.start {
+			if !e.stepMatch(r.id, ms, now) {
+				rest = false
+			} else if ms.lead == nil && !ms.hold && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
+				e.endMatch(r.id, m, ms)
+			}
 		}
 		if ms != nil && ms.start {
 			// Its Position and Size tracks start as it is laid out.
@@ -1105,6 +1137,13 @@ func (e *engine) leave(id nodeID) bool {
 		return true
 	}
 	if e.startExit(id) {
+		if t, _ := e.matches.(*matchTable); t != nil {
+			// What flies inside it from here goes with what came from it.
+			e.claimLeaving(t, id)
+		}
+		return true
+	}
+	if e.matches != nil && e.holdForMatch(id) {
 		return true
 	}
 	e.remove(id)
@@ -1623,6 +1662,8 @@ func (e *engine) sized(id nodeID, w, h float32) (float32, float32) {
 		if t != nil {
 			// On its way from the other's box.
 			t.to([]float64{float64(w), float64(h)}, tr.Animation, e.clock())
+			ms := m.match.(*matchState)
+			ms.w1, ms.h1 = w, h
 			if tr.ScaleContent || m.match.(*matchState).morphs || !t.moving && !t.pending {
 				return w, h
 			}
