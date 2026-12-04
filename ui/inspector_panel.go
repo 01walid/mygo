@@ -322,7 +322,13 @@ func (in *inspector) describe(id nodeID) inspDetails {
 		}
 		for a := n.parent; a != 0; a = e.n(a).parent {
 			if v, ok := f.get(e.style(a)); ok {
-				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a)})
+				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a), from: a})
+				break
+			}
+			// Turned off on the element setting it, it stays listed, to
+			// turn on again.
+			if v, ok := in.turnedOff(a, i); ok {
+				d.inherited = append(d.inherited, inspDecl{field: i, name: f.name, value: v, inherited: in.tagOf(a), from: a, off: true})
 				break
 			}
 		}
@@ -392,6 +398,21 @@ func (in *inspector) decls(orig, cur *Style, sub int, edits []inspEdit, bad []bo
 	return out
 }
 
+// turnedOff returns the value of the field of id's own style the Styles
+// tab turned off, and whether it did.
+func (in *inspector) turnedOff(id nodeID, field int) (string, bool) {
+	ed := in.edits[id]
+	if ed == nil || ed.gen != in.e.n(id).gen {
+		return "", false
+	}
+	for _, x := range ed.list {
+		if x.sub == inspOwn && x.field == field && x.off {
+			return styleFields[field].get(in.e.styles.get(ed.orig))
+		}
+	}
+	return "", false
+}
+
 // stylesView makes the Styles of the element chosen.
 func (in *inspector) stylesView() {
 	d := in.details
@@ -459,8 +480,15 @@ func (in *inspector) stylesView() {
 				Text("Inherited").Style(inspMuted)
 				for _, x := range d.inherited {
 					Row().Style(Style{Gap: 6, Padding: style.Pad(0, 0, 0, 12)}).Children(func() {
-						Text(x.name + ":")
-						Text(x.value).Style(inspMuted)
+						// Turned off or on on the element setting it.
+						box, verb := "☑", "Turn off "
+						if x.off {
+							box, verb = "☐", "Turn on "
+						}
+						Text(box).Style(Style{TextColor: style.Palette.TextMuted, Cursor: style.CursorDefault}).Label(verb + x.name).
+							OnClick(func() { in.edit(x.from, inspOwn, x.field, x.value, !x.off); in.refresh() })
+						Text(x.name + ":").Style(Style{Strikethrough: x.off})
+						Text(x.value).Style(inspMuted.With(Style{Strikethrough: x.off}))
 						Text("from " + x.inherited).Style(inspMuted)
 					})
 				}

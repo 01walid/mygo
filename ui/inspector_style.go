@@ -462,6 +462,8 @@ type inspDecl struct {
 	// element it comes from.
 	off, edited, bad bool
 	inherited        string
+	// from is the element an inherited field comes from.
+	from nodeID
 }
 
 // styleLiteral writes the fields of s as a Go literal of Style, its state
