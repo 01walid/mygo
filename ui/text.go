@@ -340,7 +340,8 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		p.KeepSpaces = x.textCut&keepSpaces != 0
 	}
 	if width < inf {
-		p.Width = width
+		// No room is a width, the narrowest: a layout's 0 is none.
+		p.Width = max(width, 0.01)
 	}
 	// Right to left, Start is the right of the element whatever its text
 	// reads, as in CSS, AppKit and GTK; left to right, a paragraph starts

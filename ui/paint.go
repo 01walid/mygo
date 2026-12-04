@@ -898,21 +898,41 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	n := e.n(id)
 	st := e.style(id)
 	l, _, r, _ := st.edges()
-	l2 := e.shape(id, max(n.w-l-r, 0))
+	cw := max(n.w-l-r, 0)
+	l2 := e.shape(id, cw)
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
 	ts := e.textStyleOf(id)
-	if cm, v, ok := e.contentMoving(id); ok && cm.paintText(p, id, v, l2, x, y, &ts) {
+	if ts.maxLines > 0 && !ts.noWrap && l2 != nil && l2.Width > cw+1e-3 {
+		// A text cut to lines that a word wider than its box runs over
+		// is clipped at the box's sides, as CSS's line-clamp clips what
+		// overflows: with no room, it shows nothing.
+		if cw <= 0 {
+			return
+		}
+		const far = 1e6
+		p.pushClip(Rect{x, -far, cw, 2 * far}, 0)
+		p.paintText(id, l2, x, y, &ts)
+		p.popClip()
+		return
+	}
+	p.paintText(id, l2, x, y, &ts)
+}
+
+// paintText paints the text of a text node laid out as l2 at (x, y).
+func (p *Painter) paintText(id nodeID, l2 *text.Layout, x, y float32, ts *textStyle) {
+	e := p.e
+	if cm, v, ok := e.contentMoving(id); ok && cm.paintText(p, id, v, l2, x, y, ts) {
 		return
 	}
 	if xe := e.ext[id]; xe != nil {
 		if tp, ok := xe.widget.(textPainter); ok {
-			tp.paintText(p, l2, x, y, &ts)
+			tp.paintText(p, l2, x, y, ts)
 			return
 		}
 	}
 	if !ts.plain() {
-		p.styledText(l2, x, y, &ts)
+		p.styledText(l2, x, y, ts)
 		return
 	}
 	p.Text(l2, x, y, ts.color)
