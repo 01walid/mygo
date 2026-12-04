@@ -38,6 +38,18 @@ func TestSizeNoSmallerThanPadding(t *testing.T) {
 	wantSize(t, tt, "in a row", 14, 0)
 }
 
+// Items shrink by their flex base sizes less their padding.
+func TestShrinkByInnerBaseSize(t *testing.T) {
+	tt := flexIn(func() {
+		Row().Style(Style{Align: sty.Stretch, Width: 300}).Children(func() {
+			cellBox("first", Style{Width: 200, MinWidth: sty.Px(0)})
+			cellBox("second", Style{Width: 200, MinWidth: sty.Px(0), Padding: sty.Pad(0, 0, 0, 100)})
+		})
+	})
+	wantSize(t, tt, "first", 133.33, 0)
+	wantSize(t, tt, "second", 166.67, 0)
+}
+
 // A flex base size smaller than the padding is the padding's.
 func TestBaseSizeNoSmallerThanPadding(t *testing.T) {
 	tt := flexIn(func() {

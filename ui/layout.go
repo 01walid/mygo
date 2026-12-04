@@ -1102,29 +1102,37 @@ func sizedAlong(s *Style, row bool, main float32) bool {
 }
 
 // shrinkKids shrinks kids by over along the direction, in proportion to
-// their sizes, but those that keep theirs (NoShrink): the children of a
-// row no narrower than minWidth, as CSS's flexible lengths, one reaching
-// it staying there as the others shrink by the rest. A column's shrink
-// to nothing, as what scrolls in them does. pw is the row's width.
+// their sizes less their padding and border (CSS flexbox §9.7), but those
+// that keep theirs (NoShrink): the children of a row no narrower than
+// minWidth, as CSS's flexible lengths, one reaching it staying there as
+// the others shrink by the rest. A column's shrink to their padding, as
+// what scrolls in them does. No child goes below its padding and border.
+// pw is the row's width.
 func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
+	// Two numbers a child: the narrowest it goes (-1 when it keeps its
+	// size), then the room of its own it shrinks in proportion to.
 	fl := e.floors[:0]
 	for i := range kids {
 		k := &kids[i]
-		f := float32(-1) // kept as it is
-		if !e.style(k.id).NoShrink && !k.sizing {
+		cs := e.style(k.id)
+		f, own := float32(-1), float32(0)
+		if !cs.NoShrink && !k.sizing {
+			pad := cs.padAlong(row)
 			f = 0
 			if row {
 				f = min(e.minWidth(k.id, pw), k.basis)
 			}
+			f = max(f, min(pad, k.basis))
+			own = max(k.basis-pad, 0)
 		}
-		fl = append(fl, f)
+		fl = append(fl, f, own)
 	}
 	e.floors = fl
 	for over > 0.001 {
 		var sum float32
 		for i := range kids {
-			if fl[i] >= 0 {
-				sum += kids[i].basis
+			if fl[2*i] >= 0 {
+				sum += fl[2*i+1]
 			}
 		}
 		if sum <= 0 {
@@ -1133,16 +1141,16 @@ func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
 		clamped := false
 		for i := range kids {
 			k := &kids[i]
-			if fl[i] >= 0 && k.basis-over*k.basis/sum < fl[i] {
+			if f := fl[2*i]; f >= 0 && k.basis-over*fl[2*i+1]/sum < f {
 				clamped = true
-				over -= k.basis - fl[i]
-				k.main, fl[i] = fl[i], -1
+				over -= k.basis - f
+				k.main, fl[2*i] = f, -1
 			}
 		}
 		if !clamped {
 			for i := range kids {
-				if k := &kids[i]; fl[i] >= 0 {
-					k.main = max(k.basis-over*k.basis/sum, 0)
+				if k := &kids[i]; fl[2*i] >= 0 {
+					k.main = max(k.basis-over*fl[2*i+1]/sum, 0)
 				}
 			}
 			return
