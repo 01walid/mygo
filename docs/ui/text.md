@@ -127,7 +127,11 @@ joins the selected parts with newlines:
 ```go
 ui.Column().Selectable().Children(func() {
 	ui.Text("First paragraph.")
-	ui.RichText(ui.Spans{{Text: "A "}, {Text: "styled", Style: ui.Style{FontWeight: s.Bold}}, {Text: " one."}})
+	ui.RichText(func() {
+		ui.Text("A ")
+		ui.Text("styled").Style(ui.Style{FontWeight: s.Bold})
+		ui.Text(" one.")
+	})
 	ui.Text("Posted 2 hours ago").Unselectable()
 	ui.Button("Reply")
 })
@@ -173,112 +177,114 @@ doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
 
 ## Rich text
 
-`ui.RichText` mixes styles and links within one paragraph. It takes
-`ui.Spans` (`[]ui.Span`), or a signal, memo or `func() []ui.Span` to
-follow changes. Each `ui.Span` sets `Text`, an optional `Style` merged
-over the element's text style (`Font`, `FontSize`, `FontWeight`,
-`Italic`, `TextColor`, `LetterSpacing`, `Underline`, `Strikethrough`, and
-`Background` for a highlight), and optional `Link` (a URL opened in the
-browser) or `OnClick` handlers:
+`ui.RichText` makes one paragraph of the elements made inside it, as
+HTML's inline elements make one. A `ui.Text`, `ui.Textf` or `ui.Link`
+inside it is a run of its words: its `Style` goes over the paragraph's,
+and it follows its own signals, as anywhere. The words of all the runs
+wrap together as one paragraph, or several at newlines:
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "Read "},
-	{Text: "the guide", Link: "https://example.com/guide"},
-	{Text: " or "},
-	{Text: "show an example", OnClick: func() { showExample.Set(true) }},
-	{Text: ", then run "},
-	{Text: "go test", Style: ui.Style{Font: "monospace", Background: s.Palette.Surface}},
-	{Text: "."},
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", "https://example.com/guide")
+	ui.Text(", then run ")
+	ui.Text("go test").Style(ui.Style{Font: "monospace", Background: s.Palette.Surface})
+	ui.Textf(". %d drafts left.", drafts).Style(ui.Style{FontWeight: s.Bold})
 })
 ```
 
-Spans with `Link` or `OnClick` default to `s.Palette.Accent` and
-underline on hover unless their `Style` overrides them (including
-`Style.Hover`). Tab and Shift+Tab stop at each link in turn, as at a
-`ui.Link`, with the focus ring around its words on each line they take,
-and Enter or Space opens it; assistive technology reads each link as a
-link inside the text, and can focus or press it.
+The paragraph's own `Style` is the text's, which its runs inherit, as
+for `ui.Text`. `ui.Show`, `ui.For` and `ui.Dynamic` inside it add and
+take away runs in their place, and `Hidden` takes a run out of the words.
+A `Text` alone has no elements inside it: `Children` on it panics.
 
-`LinkMenu` gives each link a [context menu](context-menu.md) of its own,
-built with the index of its span, on a right-click on it or the menu key
-while it has the focus. A link whose menu the build leaves empty, and the
-text beside the links, keep the menu around the text, as its `Selectable`
+A run with `OnClick`, as a `ui.Link` or `ui.Text(…).OnClick(fn)`, is a
+link. It defaults to `s.Palette.Accent` and underlines on hover unless
+its `Style` says otherwise (`Style.Hover` included). Tab and Shift+Tab
+stop at each link in turn, with the focus ring around its words on each
+line they take, and Enter or Space activates it; assistive technology
+reads each link as a link inside the text, a `ui.Link`'s URL as its
+value, and can focus or press it.
+
+A run's own `Tooltip`, `ui.TooltipBase` and `ContextMenu` show by its
+words. A run whose menu builds no items, and the words beside the runs
+with menus, keep the menu around the text, as its `Selectable`
 container's:
 
 ```go
-ui.RichText(spans).LinkMenu(func(m *ui.Menu, k int) {
-	path := spans[k].Link
-	m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
-	m.Item("Reveal in Finder").OnClick(func() { reveal(path) })
+ui.RichText(func() {
+	ui.Text("Saved to ")
+	ui.Link(path, "").OnClick(func() { reveal(path) }).
+		Tooltip("Reveal in Finder").
+		ContextMenu(func(m *ui.Menu) {
+			m.Item("Copy Path").OnClick(func() { ui.Current().WriteClipboard(path) })
+		})
 })
 ```
 
-A span also takes what only a run of text has:
+A run's `Style` also takes what only a run of words has:
 
-- `WavyUnderline` and `DottedUnderline` underline it in a wave, as spell
-  checkers mark a word, or in dots; `DecorationColor`,
-  `DecorationThickness` and `UnderlineOffset` set the color, thickness
-  and place of its underline and strikethrough, as CSS's
-  `text-decoration-color`, `text-decoration-thickness` and
-  `text-underline-offset`.
-- `PaddingX` and `PaddingY` pad its `Style.Background`, which then hugs
-  its glyphs, as a key cap or a mention chip: `PaddingX` takes room in
-  the line, `PaddingY` only paints. `Style.Radius` rounds the
-  background. `PaddingStart` takes room at the start of each line's piece
-  of the span, for an icon the app draws there.
-- `BaselineShift` raises it above the baseline, or lowers it, for
-  superscripts and subscripts with a smaller `FontSize`.
-- `Shadow` (`ui.NewTextShadow(x, y, blur, color)`) casts a shadow of its
-  glyphs, and `Stroke` (`ui.NewTextStroke(width, color)`) strokes their
-  outlines under them, a halo that keeps a label readable over a chart
-  or a photo. Apps that make none link none of their painting.
-- `ObjectWidth`, `ObjectHeight` and `ObjectDescent` make its object
-  replacement characters (U+FFFC) inline objects: boxes standing on the
-  baseline, reaching below it by the descent, which lines break around.
-  `DrawObjects` draws them after the glyphs, getting each one's rune and
-  box in the window, and `TextObjects` returns where they are in the
-  element.
+- `Padding` pads its `Background`, which then hugs its glyphs, as a key
+  cap or a mention chip: the left and the right take room in the line,
+  the larger of the two at the run's start, and the top and the bottom
+  only paint, over the lines around. `Radius` rounds the background.
+- `BaselineShift` raises it above the baseline, or lowers it when
+  negative, for superscripts and subscripts with a smaller `FontSize`.
+  The line makes room for it, and its underline goes with it.
+- `WavyUnderline`, `DottedUnderline`, `DecorationColor`, `TextShadow`,
+  `TextStroke` and the other text properties of [Style](#style), on the
+  run alone.
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "recieve", WavyUnderline: true, DecorationColor: s.Palette.Danger},
-	{Text: " · press "},
-	{Text: "⌘S", Style: ui.Style{Background: s.Palette.Surface, Radius: 4}, PaddingX: 6, PaddingY: 2},
-	{Text: " · E = mc"},
-	{Text: "2", Style: ui.Style{FontSize: 9}, BaselineShift: 6},
-	{Text: " · "},
-	{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)},
-	{Text: " · the area is "},
-	{Text: "\uFFFC", ObjectWidth: f.W, ObjectHeight: f.Ascent, ObjectDescent: f.Descent},
-}).DrawObjects(func(p *ui.Painter, at int, r ui.Rect) { f.Draw(p, r) })
+keyCap := ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(2, 6)}
+
+ui.RichText(func() {
+	ui.Text("recieve").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
+	ui.Text(" · press ")
+	ui.Text("⌘S").Style(keyCap)
+	ui.Text(" · E = mc")
+	ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+	ui.Text(" · ")
+	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
+})
 ```
+
+`ui.Spans` gives runs as data, `[]ui.Span`, or a function, signal, memo
+or `Async` of them, which it follows: the tokens of a highlighter, the
+words of a search result with the matches marked. Each `ui.Span` has its
+`Text` and a `Style` of its own. Inside a `RichText`, the runs continue
+its paragraph, each span's `Style` over the `Spans` element's; alone,
+they make a paragraph of their own:
+
+```go
+ui.RichText(func() {
+	ui.Text("Run ")
+	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(ui.Style{Font: "monospace"})
+})
+
+ui.Spans([]ui.Span{
+	{Text: "3 matches in "},
+	{Text: "main.go", Style: ui.Style{FontWeight: s.Bold}},
+})
+```
+
+A `ui.Span` is not comparable with `==`.
 
 ## Elements in a sentence
 
-`Inline` puts elements in the lines of a `Text` or a `RichText`: a
-button, a key cap, a badge or a mention flows with the words and wraps
-with them, as CSS's `inline-block`. Each element takes the place of an
-object replacement character of the text (U+FFFC, written `"\uFFFC"`), in
-the order they are made, the groups of `Show` and `For` giving theirs in
-their place; those left follow the text's end:
+Any other element made inside a `RichText`, as a button, a badge, an
+avatar or an image, stands among the words as one box, as CSS's
+`inline-block`, and wraps with them:
 
 ```go
 badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
 
-ui.Text("Press \uFFFC to save. Drafts: ").Inline(func() {
+ui.RichText(func() {
+	ui.Text("Press ")
 	ui.Button("Save").OnClick(save)
-	ui.Textf("%d", drafts).Style(badge) // after the text's end
-})
-
-ui.RichText(ui.Spans{
-	{Text: "Assigned to "},
-	{Text: "\uFFFC"},
-	{Text: " by "},
-	{Text: "\uFFFC"},
-}).Inline(func() {
-	ui.Link(assignee.Name, assignee.URL).Style(badge)
-	ui.Link(author.Name, author.URL).Style(badge)
+	ui.Text(" to save. Assigned to ")
+	ui.Box().Style(badge).Children(func() { ui.Text(assignee.Name) })
+	ui.Text(".")
 })
 ```
 
@@ -286,19 +292,24 @@ Each element is as wide as it measures within the text's width, and
 stands on the line's baseline by its own first baseline (its text's, for
 a button or a badge), or by its bottom when it has none; its margins go
 around it, and it inherits the text's text properties as any element
-inside another does. The elements take clicks, hovering and tooltips as
-anywhere, and Tab reaches them after the text's links. One the text's
-lines cut, as `MaxLines` does, is hidden until it fits, and `Truncated`
-tells the cut. Assistive technology reads the text with each element's
-name in its place, and finds the controls among them inside the text's
-node. Selecting and copying the text copies the words each element shows
-in its place.
+inside another does. Its `BaselineShift` moves it off the baseline, as
+CSS's `vertical-align` does: a formula reaching 4 DIPs below the
+baseline,
 
-In a `RichText`, a U+FFFC of a span with an `ObjectWidth` stays the
-app's own object, which `DrawObjects` draws; the elements take the
-others. Elements go inside a text only through `Inline`, which apps
-without it link none of: `Children` on a text panics. Words that wrap
-inside a link or a style of their own are spans, not elements.
+```go
+ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h + 4), BaselineShift: -4}).
+	Draw(func(p *ui.Painter, r ui.Rect) { formula.Draw(p, r) })
+```
+
+The elements take clicks, the focus, hovering and tooltips as anywhere.
+One the text's lines cut, as `MaxLines` does, is hidden until it fits,
+and `Truncated` tells the cut. Assistive technology reads the text with
+each element's name in its place, and finds the controls among them
+inside the text's node. Selecting and copying the text copies the words
+each element shows in its place.
+
+Words that wrap inside a link or a style of their own are runs, not
+elements: a `Box` around a `Text` makes one box that does not break.
 
 ## Fonts and shaping
 

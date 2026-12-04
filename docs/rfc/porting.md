@@ -688,7 +688,8 @@ editor").
 Ported: the engine, `Button`, `PrimaryButton`, `Checkbox`, `Switch`,
 `Slider`, `ProgressBar`, `TextInput` and `TextArea` (one editor,
 textedit.go, a paragraph at a time; see "Text and input" below),
-`RichText` with `Spans`, `Element.Selectable`, `Link`, `NumberInput`,
+`RichText` (since composed of its elements: "Rich text composed of its
+elements"), `Element.Selectable`, `Link`, `NumberInput`,
 `DecimalInput`, `ScrollView`, `Divider`, `Spacer`; `Image`, `Icon`,
 `Bitmap`, `SVG`; navigation and
 structure: `Router` (history, params, layouts with `Route.View`, pages
@@ -857,7 +858,8 @@ and focus). The rest of the old `Span`: `WavyUnderline`,
 `UnderlineOffset`, `PaddingX`, `PaddingY`, `PaddingStart`,
 `BaselineShift`, `Shadow` (`NewTextShadow`), `Stroke`
 (`NewTextStroke`), `ObjectWidth`, `ObjectHeight`, `ObjectDescent` with
-`Element.DrawObjects` and `TextObjects`. `TextBuffer` (persistent
+`Element.DrawObjects` and `TextObjects` (since a run's `Style`, and
+elements in its place: "Rich text composed of its elements"). `TextBuffer` (persistent
 chunks, snapshots, UTF-16 conversions) with `TextInputBuffer` and
 `TextAreaBuffer`; a text area given a height lays out the paragraphs in
 view and the caret's; the input method client (`TextInputClient`, its
@@ -1482,6 +1484,9 @@ link. examples/hello 9,902,786, unchanged.
 
 ## Elements in a text
 
+Replaced since by a `RichText` made of the elements inside it ("Rich
+text composed of its elements"), which keeps the layout below.
+
 Ported, as `Element.Inline(fn)` (ui/inline.go): the elements made in a
 `Text` or a `RichText` stand in its lines as CSS's inline-blocks, each
 at an object replacement character of the text (U+FFFC) in the order
@@ -1876,7 +1881,7 @@ Ported, the last of the pre-1.0 lists of `docs/ui`:
   size no longer makes a texture a frame. The old canvas cache is not
   ported: the engine's dirty bits say when a subtree paints anew.
 - **ui/markdown**: `LinkMenu` (on a new `Element.LinkMenu` of
-  RichText's links), `LinkIcon` and `InlineMath` (inline objects of
+  RichText's links, since a run's own `ContextMenu`), `LinkIcon` and `InlineMath` (inline objects of
   the paragraph's text), `Anchor` as a function of a heading and
   `AnchorBlock`/`ScrollToAnchor`, which land a heading at the top of the
   view (`ScrollIntoViewOptions{Align: style.Start}`; `ScrollIntoView`
@@ -1948,7 +1953,8 @@ Ported, the last of ui/richtext's and ui/markdown's lists above:
 - **ui/markdown**: links' tips, their title or their address where
   their text is not it, and `Options.Preview`, the app's tip of a link
   (on a new `Element.LinkTooltip` of RichText's links, which also
-  describes the link to assistive technology); code blocks' tabs of 4
+  describes the link to assistive technology; since a run's own
+  `Tooltip` or `TooltipBase`); code blocks' tabs of 4
   columns; images keeping their aspect ratio as they shrink.
 - **TextInput, TextArea and their buffers**: composing across the whole
   text checked in the four of them, and a composition given up (Esc in
@@ -2132,3 +2138,42 @@ inspector's test with the pointer resting over the inspector's tree,
 whose hovered row is highlighted over the content (`pointerOnContent`).
 
 Sizes, release builds: unchanged.
+
+## Rich text composed of its elements
+
+`ui.RichText(content func())` is a paragraph made of the elements made
+inside it, as HTML's inline elements make one, in place of
+`RichText(spans)` with `Element.Inline` (ui/richtext.go,
+richtext_compose.go). A `Text`, `Textf`, `Link` or `Spans` made there is
+a run (`kindRun`): a hidden node keeping its text, its style and its
+handlers, following its signals as any element, which the paragraph
+makes its spans from as it lays out after one changed, came or went
+(`compose`, `runChanged`, and `inliner.moved` from `insert` and
+`unlink`). A run with `OnClick` is a link (Tab, Enter and Space, its
+focus ring, a link to assistive technology, a `Link`'s URL as its
+value); its `Tooltip`, `TooltipBase` and `ContextMenu` are its own, by
+its words, a menu that builds no items leaving the one around the text.
+Any other element stands in the lines as before ("Elements in a text"),
+in its place among the words rather than at a U+FFFC of the text, and
+`Style.BaselineShift` moves it off the baseline, as CSS's
+`vertical-align: <length>`. `Spans(v)` gives runs as data (`[]Span`, a
+function, signal, memo or `Async` of them), in a RichText or as a
+paragraph of its own. `Tester`'s `Find`, `Click`, `Hover` and `Focused`
+reach a run by its label or its words, its box around them.
+
+API changes: `Span` is `{Text, Style, ObjectWidth, ObjectHeight,
+ObjectDescent}`, not comparable; its `Link` and `OnClick` are runs with
+`OnClick`, its decorations, `Shadow` and `Stroke` the run's `Style`
+(`TextShadow`, `TextStroke`), its `PaddingX`, `PaddingY` and
+`PaddingStart` the run's `Style.Padding` (left and right take room in
+the line, the larger at the start; top and bottom only paint), and its
+`BaselineShift` `Style.BaselineShift`; its objects only matter to
+`ShapeRichText`. Gone: the type `Spans` (now the function), `Element.Inline`,
+`DrawObjects`, `TextObjects`, `LinkMenu`, `LinkTooltip` and `TextObject`;
+`Children` on a `Text` panics, saying to use a `RichText`. migrate-ui
+rewrites pre-1.0's `RichText(c, spans...)` of span literals and its
+`Children` to the composition, moves the look of `Span` literals into
+their `Style`, and leaves TODOs at the rest; uivet runs `RichText`'s
+content as a build function. The gallery's text page and the docs'
+link demo compose their sentences.
+

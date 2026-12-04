@@ -25,17 +25,20 @@ ui.Link("Next note", strconv.Itoa(id+1))
 
 ## Within a sentence
 
-For a link inside a wrapping paragraph, use a `ui.Span` in `ui.RichText`:
+For a link inside a wrapping paragraph, make it inside a
+[`ui.RichText`](text.md#rich-text), whose words it continues:
 
 ```go
-ui.RichText(ui.Spans{
-	{Text: "Read "},
-	{Text: "the guide", Link: "https://example.com/guide"},
-	{Text: " to get started."},
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", "https://example.com/guide")
+	ui.Text(" to get started.")
 })
 ```
 
-A span can take `OnClick` instead of `Link` to run a function in the app.
+Any `ui.Text` inside it with `OnClick` is a link too, which runs a
+function in the app. Tab reaches each link of the paragraph in turn, and
+a link's own `Tooltip` and `ContextMenu` show by its words.
 
 ## Other actions
 

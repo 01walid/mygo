@@ -36,6 +36,7 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
 - 网格变成带 `Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个 `Columns: s.Repeat(3, s.Fr(1))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `ColumnStart`、`ColumnSpan`、`RowStart` 和 `RowSpan`。行上的 `.Wrap()` 变成 `Wrap: true`；`.Gradient(from, to, angle)` 变成 `Gradient: &ui.LinearGradient{…}`。
 - 变成文本输入的 `ui.Style` 字段的方法随之改写：`.PlaceholderColor(c)`、`.CaretWidth(w)`、`.CaretColor(c)`。
+- 由 `ui.Span` 字面量组成的 `ui.RichText(c, spans…)` 变成由 `ui.Text` 文本段组成的 `ui.RichText(func() { … })`，它的 `.Children(fn)` 移入其中；以其他方式给出的文本段变成 `ui.Spans(…)`。每个 `ui.Span` 字面量的外观移入它的 `Style`（见[富文本](#富文本)）。
 
 需要你做决定的地方，会在上方加一条 `// TODO(mygo 1.0): …` 注释，命令会列出每一条及其文件和行：
 
@@ -44,6 +45,7 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 - 创建元素的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`；
 - 已经移除的轮询和 API（`Hovered()`、`DoubleClicked()`、`ui.Local`、`ui.Handle`……），以及取代它们的写法（见 [1.0 不包含的内容](#10-不包含的内容)）；
 - 在元素创建之后对它调用的样式方法，以及设为 0、而 1.0 的 `ui.Style` 无法与“未设置”区分的字段（`Radius(0)`、`Gap(0)`）。
+- 富文本在 1.0 中以其他方式实现的部分：`DrawObjects`，以及文本段的 `Lang` 或 `NoLetterSpacing`。
 
 用点号导入 `ui` 的文件保持原样。处理完 TODO 后，运行 `mygo vet`。
 
@@ -160,6 +162,72 @@ func appView() {
 | `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `Style.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
 
 1.0 最初几个版本没有的一些 API 以 1.0 的形式回来了：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是 `ui.Style` 的字段；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark`、`Painter.StrokePathConicGradient` 和 `chart.AnimatedLinear.Peek` 保留原名。
+
+## 富文本
+
+1.0 之前，`ui.RichText(c, spans...)` 接受 `ui.Span`，每个 span 的外观由它自己的字段设置，`Children` 中的文本元素延续它的文字。在 1.0 中，`RichText` 由在它内部创建的元素组成，如同 HTML 的行内元素组成段落：它内部的 `ui.Text`、`ui.Textf` 或 `ui.Link` 是它文字中的一段，其 `Style` 叠加在段落的样式之上，并跟随自己的信号。
+
+```go
+// Before 1.0
+ui.RichText(c,
+	ui.Span{Text: "Saved "},
+	ui.Span{Text: name, Weight: 600},
+	ui.Span{Text: " to "},
+	ui.Span{Text: "Documents", Color: t.Accent, Underline: true},
+)
+ui.RichText(c).Children(func() {
+	ui.Text(c, "Read ")
+	ui.Link(c, "the guide", url)
+	ui.Text(c, " to get started.")
+})
+
+// 1.0
+ui.RichText(func() {
+	ui.Text("Saved ")
+	ui.Text(name).Style(ui.Style{FontWeight: s.Semibold})
+	ui.Text(" to ")
+	ui.Text("Documents").Style(ui.Style{TextColor: s.Palette.Accent, Underline: true})
+})
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", url)
+	ui.Text(" to get started.")
+})
+```
+
+由数据生成的文本段，如语法高亮器的记号，用 `ui.Spans`：`[]ui.Span`，或者它们的函数、信号、memo 或 `Async`，并跟随其变化。在 `RichText` 内部，它们延续段落的文字；单独使用时自成一个段落，与旧的 `RichText(c, spans...)` 相同：
+
+```go
+// Before 1.0
+ui.RichText(c, tokens...)
+
+// 1.0
+ui.Spans(tokens)
+```
+
+现在的 `ui.Span` 只有 `Text`、一个 `Style`，以及应用自己排版的布局所用的内联对象（`ObjectWidth`、`ObjectHeight`、`ObjectDescent`，用于 `ui.ShapeRichText`）。其他字段移入了它的 `Style`，或移到取代它的文本段上：
+
+| 1.0 之前的 `ui.Span` | 1.0 |
+|---|---|
+| `Font`、`Size`、`Weight`、`Italic`、`Color` | `Style.Font`、`FontSize`、`FontWeight`、`Italic`、`TextColor` |
+| `Underline`、`WavyUnderline`、`DottedUnderline`、`Strikethrough`、`DecorationColor`、`DecorationThickness`、`UnderlineOffset` | `Style` 中的同名字段 |
+| `Background`、`Radius`、`LetterSpacing`、`BaselineShift` | `Style` 中的同名字段 |
+| `Features` | `Style.FontFeatures` |
+| `Shadow`、`Stroke` | `Style.TextShadow`、`Style.TextStroke` |
+| `PaddingX`、`PaddingY`、`PaddingStart` | `Style.Padding`：左右内边距占用行内空间，两者中较大的在开头；上下内边距只影响绘制（`s.Pad(y, x)`） |
+| `Lang` | 设在 `RichText` 上的 `Lang`，它的文本段都采用 |
+| `NoLetterSpacing` | 没有：文本段的 `LetterSpacing` 为零时取文本的设置 |
+
+文本所含内容的方法，以及在其中绘制的对象，也已移除：
+
+| 1.0 之前 | 1.0 |
+|---|---|
+| `RichText(c).Children(fn)` | `ui.RichText(fn)` |
+| 带 `.DrawObjects(fn)` 的 `ui.Span{Text: "\uFFFC", ObjectWidth: w, …}` | `RichText` 内部的一个元素，立在文字之间：`ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h)}).Draw(fn)`，用 `BaselineShift` 把它移到基线以下 |
+| `ui.TextObject`、`TextLayout.Objects()` | 布局中标记为 `Object` 的字形 |
+| 链接自己的菜单或工具提示 | 在 `RichText` 内部的 `Text` 或 `Link` 上调用 `.ContextMenu(…)`、`.Tooltip(…)` 或 `ui.TooltipBase(run, …)` |
+
+`Text` 内部不含元素：在它上面调用 `Children` 会 panic，并提示改用 `RichText`。`ui.Span` 不能用 `==` 比较。文本段、链接和句中的元素见[文本](text.md#富文本)。
 
 ## 关键步骤
 

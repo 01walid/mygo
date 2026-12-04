@@ -194,7 +194,7 @@ type of your own for the identity, so it is no other's. A
 ## Content transitions
 
 `Element.ContentTransition` animates what an element shows as it
-changes: the string of a `ui.Text`, `ui.Textf` or `ui.RichText`, the SVG
+changes: the string of a `ui.Text`, `ui.Textf` or `ui.Spans`, the SVG
 of a `ui.Icon`, the picture of a `ui.Image`. By default the old text
 crossfades to the new one; with `Numeric: true`, only the characters that
 changed roll up or down while unchanged digits stay still:
@@ -209,8 +209,8 @@ With `Morph: true`, the characters the old and the new text share move
 from where they were to where they are, growing or shrinking to their
 size and going to their color, while those of the old text alone fade
 out and those of the new fade in, as Keynote's Magic Move by characters.
-A `RichText` morphs too, its characters going to the colors of their
-runs, its lines and highlights fading:
+A paragraph of `ui.Spans` morphs too, its characters going to the colors
+of their runs, its lines and highlights fading:
 
 ```go
 ui.Text(func() string {
