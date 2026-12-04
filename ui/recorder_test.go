@@ -151,3 +151,27 @@ func TestRecorderPostFromGoroutine(t *testing.T) {
 		}
 	}
 }
+
+// TestSpringProgress: a spring starts at 0, settles at 1 within its
+// SettleTime, and a bouncy one overshoots.
+func TestSpringProgress(t *testing.T) {
+	for _, o := range []SpringOptions{Smooth.Spring, Snappy.Spring, Bouncy.Spring, {Stiffness: 100, Damping: 10}} {
+		if p := o.Progress(0); p != 0 {
+			t.Errorf("%+v starts at %v", o, p)
+		}
+		settle := o.SettleTime()
+		if settle <= 0 || settle >= time.Minute {
+			t.Errorf("%+v settles in %v", o, settle)
+		}
+		if p := o.Progress(settle); math.Abs(p-1) > 0.002 {
+			t.Errorf("%+v is at %v once it settles", o, p)
+		}
+	}
+	peak := 0.0
+	for d := time.Duration(0); d < time.Second; d += 10 * time.Millisecond {
+		peak = max(peak, Bouncy.Spring.Progress(d))
+	}
+	if peak <= 1.01 {
+		t.Errorf("a bouncy spring does not overshoot: %v", peak)
+	}
+}
