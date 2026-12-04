@@ -3332,3 +3332,31 @@ func TestOnDrop(t *testing.T) {
 		t.Errorf("a drop OnDrop left pasted %q", s)
 	}
 }
+
+// The window losing the keyboard mid-selection ends the selection: back,
+// the pointer moving with no button held selects nothing more.
+func TestBlurEndsSelecting(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{Conn: newPipe()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("hello world"))
+	tt := newTester(func() { show(term) }, 400, 200)
+	x0, y0 := cellCenter(term, 0, 0)
+	x1, y1 := cellCenter(term, 4, 0)
+	tt.Press(x0-2, y0)
+	tt.Move(x1+2, y1)
+	tt.SetFocused(false)
+	if term.v.selecting {
+		t.Error("still selecting after the window lost the keyboard")
+	}
+	tt.SetFocused(true)
+	x2, _ := cellCenter(term, 9, 0)
+	tt.Move(x2, y1)
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "hello" {
+		t.Errorf("the selection followed the pointer with no button held: %q", got)
+	}
+}

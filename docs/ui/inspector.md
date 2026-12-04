@@ -95,8 +95,11 @@ the value, Escape goes back. `Up` and `Down` move its first number by 1,
 with `Shift` by 10 and with `Alt` by 0.1. A value that does not read
 shows struck through, and the field is the view's meanwhile.
 
-- The box before a field turns it off and on.
-- The `+` of a style adds a field, typed as `Opacity: 0.5`.
+- The box before a field turns it off and on; before an inherited one, on
+  the element it comes from.
+- The `+` of a style adds a field, typed as `Opacity: 0.5`, or several,
+  comma separated as in a literal; a field `ui.Style` has not shows
+  marked.
 - `Shadow`, `Pose` and `Transition` are typed as their Go literals:
   `s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}`, `s.Pose{Y: -2,
   Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an

@@ -443,3 +443,38 @@ func TestNewTesterWith(t *testing.T) {
 		t.Fatalf("the first frame: dark %v, reduce motion %v, now %v", dark, reduce, at)
 	}
 }
+
+// TestBlurCancelsThePress checks that the window losing the keyboard
+// mid-press ends the press, canceled, as the button is let go of in
+// another window and its release never comes here: the element is no
+// longer pressed, and its release, back, is no click.
+func TestBlurCancelsThePress(t *testing.T) {
+	var kinds []PointerEventKind
+	var clicks int
+	tt := NewTester(func() {
+		Box().Style(box40).Label("Target").OnClick(func() { clicks++ }).
+			OnPointer(func(ev PointerEvent) { kinds = append(kinds, ev.Kind) })
+	}, 100, 100)
+	tt.Press(Point{X: 10, Y: 10}, 0)
+	tt.MoveTo(Point{X: 20, Y: 20})
+	if tt.e.pressed == 0 {
+		t.Fatal("not pressed")
+	}
+	tt.SetFocused(false)
+	if n := len(kinds); n == 0 || kinds[n-1] != PointerCancel {
+		t.Fatalf("events %v, want the press canceled last", kinds)
+	}
+	if tt.e.pressed != 0 {
+		t.Error("still pressed after the window lost the keyboard")
+	}
+	tt.SetFocused(true)
+	kinds = nil
+	tt.MoveTo(Point{X: 30, Y: 30})
+	tt.Release(Point{X: 30, Y: 30})
+	if slices.Contains(kinds, PointerRelease) {
+		t.Errorf("events after the blur %v: the press went on", kinds)
+	}
+	if clicks != 0 {
+		t.Errorf("%d clicks of a canceled press", clicks)
+	}
+}

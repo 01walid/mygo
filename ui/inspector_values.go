@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/internal/gamut"
 	"github.com/egoist/mygo/style"
 )
 
@@ -86,10 +87,32 @@ func fmtColor(c style.Color) string {
 		return s
 	case c == style.Transparent:
 		return valuePkg + "Transparent"
+	case wideColor(c) != "":
+		s := wideColor(c)
+		if c.A != 255 {
+			s += ".Alpha(" + fmtNum(float32(c.A)/255) + ")"
+		}
+		return s
 	case c.A == 255:
 		return fmt.Sprintf(valuePkg+`Hex("#%02x%02x%02x")`, c.R, c.G, c.B)
 	}
 	return fmt.Sprintf(valuePkg+`Hex("#%02x%02x%02x%02x")`, c.R, c.G, c.B, c.A)
+}
+
+// wideColor writes a color outside the sRGB gamut as the call of Oklch
+// making it, whose hex would be its nearest sRGB color and not the wide
+// color a window drawing a wide gamut shows; "" for another color.
+func wideColor(c style.Color) string {
+	r, g, b, ok := c.Wide()
+	if !ok {
+		return ""
+	}
+	l, ch, h := gamut.Oklch(gamut.Oklab(gamut.Decode(float64(r)), gamut.Decode(float64(g)), gamut.Decode(float64(b))))
+	dec := func(v float64, n int) string {
+		s := strconv.FormatFloat(v, 'f', n, 64)
+		return strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	}
+	return valuePkg + "Oklch(" + dec(l, 3) + ", " + dec(ch, 3) + ", " + dec(h, 1) + ")"
 }
 
 // fmtAttach writes an attachment as the call making it.
@@ -130,6 +153,16 @@ func fmtShadow(s style.Shadow) string {
 		parts = append(parts, "Inset: true")
 	}
 	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
+}
+
+// fmtTextStroke and fmtTextShadow write a text's stroke and shadow as the
+// calls making them.
+func fmtTextStroke(t TextStroke) string {
+	return stylePkg + "NewTextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
+}
+
+func fmtTextShadow(t TextShadow) string {
+	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
 }
 
 func fmtShadows(s *style.Shadows) string {
@@ -683,6 +716,19 @@ func toColorBase(x valExpr) (style.Color, error) {
 		}
 		b := func(f float32) uint8 { return uint8(max(0, min(f, 255))) }
 		return style.RGBA(b(v[0]), b(v[1]), b(v[2]), v[3]), nil
+	case x.call && (strings.EqualFold(x.name, "Oklch") || strings.EqualFold(x.name, "P3")) && len(x.args) == 3:
+		var v [3]float32
+		for i, a := range x.args {
+			n, err := toNum(a)
+			if err != nil {
+				return style.Color{}, err
+			}
+			v[i] = n
+		}
+		if strings.EqualFold(x.name, "P3") {
+			return style.P3(v[0], v[1], v[2]), nil
+		}
+		return style.Oklch(v[0], v[1], v[2]), nil
 	case x.call && strings.EqualFold(x.name, "LightDark") && len(x.args) == 2:
 		l, err := toColor(x.args[0])
 		if err != nil {
@@ -859,10 +905,50 @@ func toShadow(x valExpr) (style.Shadow, error) {
 		}
 		delete(fs, "Color")
 	}
+	if v, ok := fs["Inset"]; ok {
+		if sh.Inset, err = toBool(v); err != nil {
+			return sh, err
+		}
+		delete(fs, "Inset")
+	}
 	if len(fs) > 0 {
 		return sh, errValue
 	}
 	return sh, nil
+}
+
+// textCall reads the numbers and the last color of a call of name with n
+// arguments, as NewTextStroke(2, c).
+func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
+	if !x.call || !strings.EqualFold(x.name, name) || len(x.args) != n {
+		return nil, style.Color{}, errValue
+	}
+	nums := make([]float32, n-1)
+	for i := range nums {
+		v, err := toNum(x.args[i])
+		if err != nil {
+			return nil, style.Color{}, err
+		}
+		nums[i] = v
+	}
+	c, err := toColor(x.args[n-1])
+	return nums, c, err
+}
+
+func toTextStroke(x valExpr) (TextStroke, error) {
+	v, c, err := textCall(x, "NewTextStroke", 2)
+	if err != nil {
+		return TextStroke{}, err
+	}
+	return NewTextStroke(v[0], c), nil
+}
+
+func toTextShadow(x valExpr) (TextShadow, error) {
+	v, c, err := textCall(x, "NewTextShadow", 4)
+	if err != nil {
+		return TextShadow{}, err
+	}
+	return NewTextShadow(v[0], v[1], v[2], c), nil
 }
 
 func toPose(x valExpr) (style.Pose, error) {

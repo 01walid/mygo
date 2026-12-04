@@ -205,6 +205,9 @@ func Compile(src string) (*Shader, error) {
 	}
 	s.fx = &scene.Effect{Name: "shader", Backdrop: backdrop, Pixels: func() scene.EffectPixels { return &pixels{prog: prog, backdrop: backdrop} }}
 	lanes, size := code(p, s.fx)
+	if alsoCode != nil {
+		alsoCode(p, s.fx)
+	}
 	l := &scene.ShaderLayout{Size: size}
 	for _, at := range lanes {
 		l.Lanes = append(l.Lanes, int32(at))
@@ -212,6 +215,10 @@ func Compile(src string) (*Shader, error) {
 	s.fx.Shader = l
 	return s, nil
 }
+
+// alsoCode, set by tests, gives an effect code for another renderer than
+// the platform's: OpenGL's on Linux, where windows draw with Vulkan.
+var alsoCode func(p *shaderir.Program, fx *scene.Effect)
 
 // MustCompile is Compile for a shader known to compile, as a package's
 // variable: it panics when it does not.

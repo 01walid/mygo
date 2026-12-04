@@ -29,8 +29,8 @@ func scaleCard(s float32, place func() Style) Element {
 	})
 }
 
-// at places a card absolutely at (x, y), posed by pose.
-func at(x, y float32, pose style.Pose) func() Style {
+// posedAt places a card absolutely at (x, y), posed by pose.
+func posedAt(x, y float32, pose style.Pose) func() Style {
 	return func() Style {
 		return Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(y), Pose: pose}
 	}
@@ -108,7 +108,7 @@ func shownScale(el Element) float32 {
 func TestScaledTextIsAsSharpAsLaidOut(t *testing.T) {
 	const k = 1.6
 	for _, scale := range []float32{1, 1.25} {
-		laid := newScaleTester(func() { scaleCard(k, at(20, 20, style.Pose{})) }, 600, 260, scale)
+		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Pose{})) }, 600, 260, scale)
 		ref := sharpness(textArea(laid.Image(), scale))
 		for _, centered := range []bool{false, true} {
 			name := fmt.Sprintf("scale %v, centered %v", scale, centered)
@@ -117,9 +117,9 @@ func TestScaledTextIsAsSharpAsLaidOut(t *testing.T) {
 					// Around its center, 160×60 DIPs in: where the
 					// corner of the card scaled goes is a fraction of a
 					// pixel away from a whole one at scale 1.25.
-					scaleCard(1, at(20+96, 20+36, style.Pose{Scale: k}))
+					scaleCard(1, posedAt(20+96, 20+36, style.Pose{Scale: k}))
 				} else {
-					scaleCard(1, at(20, 20, fromCorner(k)))
+					scaleCard(1, posedAt(20, 20, fromCorner(k)))
 				}
 			}, 600, 260, scale)
 			got := sharpness(textArea(scaled.Image(), scale))
@@ -316,16 +316,16 @@ func TestScaleAnimationRasterizesBuckets(t *testing.T) {
 func TestCacheScaledLayer(t *testing.T) {
 	const k = 1.6
 	for _, scale := range []float32{1, 1.25} {
-		laid := newScaleTester(func() { scaleCard(k, at(20, 20, style.Pose{})) }, 600, 260, scale)
+		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Pose{})) }, 600, 260, scale)
 		ref := sharpness(textArea(laid.Image(), scale))
 		for _, centered := range []bool{false, true} {
 			name := fmt.Sprintf("scale %v, centered %v", scale, centered)
 			var card Element
 			cached := newScaleTester(func() {
 				if centered {
-					card = scaleCard(1, at(20+96, 20+36, style.Pose{Scale: k})).Cache()
+					card = scaleCard(1, posedAt(20+96, 20+36, style.Pose{Scale: k})).Cache()
 				} else {
-					card = scaleCard(1, at(20, 20, fromCorner(k))).Cache()
+					card = scaleCard(1, posedAt(20, 20, fromCorner(k))).Cache()
 				}
 			}, 600, 260, scale)
 			cv := layerOf(cached, card)

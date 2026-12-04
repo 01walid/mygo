@@ -27,16 +27,24 @@ func view(c *ui.Context) {
 func quit() {}
 `
 	path := filepath.Join(dir, "main.go")
-	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The filesystem's own mode: some can't keep every Unix bit asked for.
+	before, err := os.Stat(path)
+	if err != nil {
 		t.Fatal(err)
 	}
 	// Not the app's: dependencies, a hidden directory (a worktree an agent
-	// keeps in .claude) and another module.
+	// keeps in .claude) and another module. Invalid Go in them is not read.
 	for _, sub := range []string{"node_modules/x", ".claude/worktrees/x", "tools/gen"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, sub, "x.go"), []byte(old), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, sub, "invalid.go"), []byte("invalid Go"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,6 +76,11 @@ func quit() {}
 		t.Fatalf("-write said:\n%s", out.String())
 	}
 	got, _ := os.ReadFile(path)
+	if info, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	} else if info.Mode().Perm() != before.Mode().Perm() {
+		t.Errorf("-write changed the file's mode: %03o to %03o", before.Mode().Perm(), info.Mode().Perm())
+	}
 	for _, want := range []string{
 		"func view() {",
 		"ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 8}).Children(func() {",

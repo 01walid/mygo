@@ -161,6 +161,9 @@ type Painter struct {
 	copying bool
 	// at is the element whose Draw function paints.
 	at nodeID
+	// ts is the text style of the text being painted, which painters of
+	// texts take by pointer: here rather than made each time.
+	ts textStyle
 	// pathPaint is the gradient a path fills with (FillPathGradient and
 	// the others), nil for its color.
 	pathPaint Gradient
@@ -430,6 +433,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.opacity *= o
 		}
 		if p.opacity <= 0 {
+			if f, ok := e.web.(fader); ok {
+				// The web views inside it show none of their pages.
+				f.fadedOut(id)
+			}
 			return
 		}
 		if m, ok := e.matrixOf(id, box); ok {
@@ -625,10 +632,12 @@ func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [
 // around its link with the focus.
 type ringOwner interface{ ownRing() bool }
 
-// focusRing rings the node with the focus, when the keyboard gave it.
+// focusRing rings the node with the focus, when the keyboard gave it, or
+// whose :focus-visible the inspector forces.
 func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
 	e := p.e
-	if e.focused != id || !e.focusVisible || e.n(id).flags&flagTextInput != 0 {
+	if (e.focused != id || !e.focusVisible) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
+		e.n(id).flags&flagTextInput != 0 {
 		return
 	}
 	if r, ok := e.ext[id].widgetOf().(ringOwner); ok && r.ownRing() {
@@ -979,7 +988,10 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	l2 := e.shape(id, cw)
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
-	ts := e.textStyleOf(id)
+	outer := p.ts
+	defer func() { p.ts = outer }()
+	p.ts = e.textStyleOf(id)
+	ts := &p.ts
 	if ts.maxLines > 0 && !ts.noWrap && l2 != nil && l2.Width > cw+1e-3 {
 		// A text cut to lines that a word wider than its box runs over
 		// is clipped at the box's sides, as CSS's line-clamp clips what
@@ -989,11 +1001,11 @@ func (p *Painter) text(id nodeID, x, y float32) {
 		}
 		const far = 1e6
 		p.pushClip(Rect{x, -far, cw, 2 * far}, 0)
-		p.paintText(id, l2, x, y, &ts)
+		p.paintText(id, l2, x, y, ts)
 		p.popClip()
 		return
 	}
-	p.paintText(id, l2, x, y, &ts)
+	p.paintText(id, l2, x, y, ts)
 }
 
 // paintText paints the text of a text node laid out as l2 at (x, y).

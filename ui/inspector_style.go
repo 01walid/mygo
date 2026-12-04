@@ -102,6 +102,16 @@ func boolField(name string, text bool, f func(*Style) *bool) styleField {
 		unset: func(s *Style) { *f(s) = false }}
 }
 
+func stringField(name string, text bool, f func(*Style) *string) styleField {
+	return styleField{name: name, text: text,
+		get: func(s *Style) (string, bool) { v := *f(s); return fmt.Sprintf("%q", v), v != "" },
+		set: func(s *Style, xs []valExpr, raw string) error {
+			*f(s) = toString(xs, raw)
+			return nil
+		},
+		unset: func(s *Style) { *f(s) = "" }}
+}
+
 func enumField[T ~uint8](name string, text bool, names []string, f func(*Style) *T) styleField {
 	return styleField{name: name, text: text,
 		get: func(s *Style) (string, bool) { v := *f(s); return fmtEnum(uint8(v), names), v != 0 },
@@ -229,6 +239,7 @@ var styleFields = []styleField{
 		},
 		unset: func(s *Style) { s.Pose = style.Pose{} }},
 	boolField("BackfaceHidden", false, func(s *Style) *bool { return &s.BackfaceHidden }),
+	boolField("Collapse", false, func(s *Style) *bool { return &s.Collapse }),
 	{name: "Cursor",
 		get: func(s *Style) (string, bool) { return fmtCursor(s.Cursor), s.Cursor != 0 },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -239,6 +250,7 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *Style) { s.Cursor = 0 }},
+	floatField("Blur", false, func(s *Style) *float32 { return &s.Blur }),
 	{name: "Font", text: true,
 		get: func(s *Style) (string, bool) { return fmt.Sprintf("%q", s.Font), s.Font != "" },
 		set: func(s *Style, xs []valExpr, raw string) error {
@@ -277,6 +289,43 @@ var styleFields = []styleField{
 	boolField("NoWrap", false, func(s *Style) *bool { return &s.NoWrap }),
 	boolField("Underline", true, func(s *Style) *bool { return &s.Underline }),
 	boolField("Strikethrough", true, func(s *Style) *bool { return &s.Strikethrough }),
+	floatField("FixedLineHeight", true, func(s *Style) *float32 { return &s.FixedLineHeight }),
+	boolField("WavyUnderline", true, func(s *Style) *bool { return &s.WavyUnderline }),
+	boolField("DottedUnderline", true, func(s *Style) *bool { return &s.DottedUnderline }),
+	colorField("DecorationColor", true, func(s *Style) *style.Color { return &s.DecorationColor }),
+	floatField("DecorationThickness", true, func(s *Style) *float32 { return &s.DecorationThickness }),
+	floatField("UnderlineOffset", true, func(s *Style) *float32 { return &s.UnderlineOffset }),
+	floatField("BaselineShift", false, func(s *Style) *float32 { return &s.BaselineShift }),
+	colorField("TextBackground", true, func(s *Style) *style.Color { return &s.TextBackground }),
+	{name: "TextStroke", text: true,
+		get: func(s *Style) (string, bool) { return fmtTextStroke(s.TextStroke), s.TextStroke != TextStroke{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.TextStroke, err = toTextStroke(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.TextStroke = TextStroke{} }},
+	{name: "TextShadow", text: true,
+		get: func(s *Style) (string, bool) { return fmtTextShadow(s.TextShadow), s.TextShadow != TextShadow{} },
+		set: func(s *Style, xs []valExpr, _ string) error {
+			x, err := one(xs)
+			if err == nil {
+				s.TextShadow, err = toTextShadow(x)
+			}
+			return err
+		},
+		unset: func(s *Style) { s.TextShadow = TextShadow{} }},
+	stringField("FontFeatures", true, func(s *Style) *string { return &s.FontFeatures }),
+	floatField("TabSize", true, func(s *Style) *float32 { return &s.TabSize }),
+	boolField("Balance", false, func(s *Style) *bool { return &s.Balance }),
+	boolField("Pretty", false, func(s *Style) *bool { return &s.Pretty }),
+	stringField("Ellipsis", false, func(s *Style) *string { return &s.Ellipsis }),
+	colorField("SelectionColor", true, func(s *Style) *style.Color { return &s.SelectionColor }),
+	colorField("CaretColor", true, func(s *Style) *style.Color { return &s.CaretColor }),
+	colorField("PlaceholderColor", true, func(s *Style) *style.Color { return &s.PlaceholderColor }),
+	floatField("CaretWidth", true, func(s *Style) *float32 { return &s.CaretWidth }),
 	{name: "Transition",
 		get: func(s *Style) (string, bool) { return fmtTransition(s.Transition), s.Transition != nil },
 		set: func(s *Style, xs []valExpr, _ string) error {
@@ -353,6 +402,8 @@ type inspEdit struct {
 	field int
 	value string
 	off   bool
+	// name is the name typed of a field Style has not (field -1).
+	name string
 }
 
 // applyEdits returns s with edits applied, and the edits that do not
@@ -370,6 +421,10 @@ func applyEdits(s Style, edits []inspEdit) (Style, []bool) {
 			// A copy: the style the app shares stays as it is.
 			*p = &c
 			target = &c
+		}
+		if ed.field < 0 {
+			bad[i] = true
+			continue
 		}
 		f := &styleFields[ed.field]
 		if f.set == nil {
@@ -413,6 +468,8 @@ type inspDecl struct {
 	// element it comes from.
 	off, edited, bad bool
 	inherited        string
+	// from is the element an inherited field comes from.
+	from nodeID
 }
 
 // styleLiteral writes the fields of s as a Go literal of Style, its state
@@ -442,7 +499,7 @@ func (in *inspector) changesAsGo() string {
 			continue
 		}
 		orig := *e.styles.get(ed.orig)
-		now, _ := applyEdits(orig, ed.list)
+		now, bad := applyEdits(orig, ed.list)
 		base := e.styles.get(e.n(id).base)
 		var set Style
 		var removed []string
@@ -461,7 +518,7 @@ func (in *inspector) changesAsGo() string {
 				continue
 			}
 			for _, x := range ed.list {
-				if x.sub != inspOwn {
+				if x.sub != inspOwn || x.field < 0 {
 					continue
 				}
 				f := &styleFields[x.field]
@@ -484,12 +541,31 @@ func (in *inspector) changesAsGo() string {
 		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString("// " + in.describeNode(id) + "\n")
+		b.WriteString("// " + in.describeNode(id))
+		if src := in.sourceOf(id); src != "" {
+			// Where the app made it, to find the code to change.
+			b.WriteString(" (" + shortSource(src) + ")")
+		}
+		b.WriteByte('\n')
 		if set != (Style{}) {
 			b.WriteString(".Style(" + styleLiteral(&set) + ")\n")
 		}
 		for _, r := range removed {
 			b.WriteString("// Remove " + r + "\n")
+		}
+		// What was typed that does not read, which the code leaves out.
+		for i, x := range ed.list {
+			if !bad[i] {
+				continue
+			}
+			name := x.name
+			if x.field >= 0 {
+				name = styleFields[x.field].name
+			}
+			if x.sub != inspOwn {
+				name = subStyleNames[x.sub] + "." + name
+			}
+			b.WriteString("// Not understood: " + name + ": " + x.value + "\n")
 		}
 	}
 	return b.String()

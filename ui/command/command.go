@@ -162,8 +162,9 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			}
 		})
 		in.Label(label).Role(ui.RoleComboBox).Focus()
-		// Its options always show, the matches of what is typed.
-		in.AutoComplete(ui.AutoCompleteList)
+		// Its options always show, the matches of what is typed, in a
+		// list box.
+		in.AutoComplete(ui.AutoCompleteList).HasPopup(ui.PopupListBox)
 		in.Access(func(n *platform.AccessNode) { n.States |= platform.AccessExpanded })
 	})
 	// The keys the field leaves move the choice.
@@ -187,6 +188,10 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	})
 	list = ui.List(shown, func(it Item) string { return it.ID }, func(it Item, row ui.ListRow) {
 		row.Element().OnClick(func() { pick(it.ID) }).Disabled(it.Disabled)
+		if it.Detail != "" {
+			// Read after the title, which names the option.
+			row.Element().Description(it.Detail)
+		}
 		// Assistive technology reads the item chosen, as the field keeps
 		// the focus: the field's active descendant.
 		ui.Effect(func() {

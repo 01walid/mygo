@@ -89,7 +89,7 @@ func (ed *textEdit) historyStep(k editKind) {
 		// A pause of a second ends a step of typing.
 		ed.pushHistory()
 	}
-	h.redo = h.redo[:0]
+	h.dropRedo()
 }
 
 // edited puts the caret at caret after an edit of kind k, and gives the
@@ -123,8 +123,15 @@ func (ed *textEdit) pushHistory() {
 	h := &ed.hist
 	h.undo = append(h.undo, ed.snapshot())
 	if len(h.undo) > maxUndo {
+		h.undo[0] = textSnapshot{}
 		h.undo = h.undo[1:]
 	}
+	h.dropRedo()
+}
+
+// dropRedo forgets what could be redone, and lets go of its texts.
+func (h *textHistory) dropRedo() {
+	clear(h.redo)
 	h.redo = h.redo[:0]
 }
 
@@ -190,6 +197,7 @@ func (ed *textEdit) takeBack(redo bool) {
 		return
 	}
 	s := (*from)[len(*from)-1]
+	(*from)[len(*from)-1] = textSnapshot{}
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, ed.snapshot())
 	ed.composing = ""

@@ -211,7 +211,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		// log it appends to; what was undone can no longer be redone.
 		ed.composing = ""
 		ed.setText(s)
-		ed.hist.redo = ed.hist.redo[:0]
+		ed.hist.dropRedo()
 		ed.hist.last = editOther
 		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
@@ -227,7 +227,8 @@ func (ed *textEdit) load(doc rope.Text) {
 	ed.doc = doc
 	clear(ed.paras)
 	n := ed.count()
-	if cap(ed.paras) < n {
+	// A much smaller text lets go of the large one's paragraphs.
+	if cap(ed.paras) < n || cap(ed.paras) > 2*n+64 {
 		ed.paras = make([]editPara, n)
 	} else {
 		ed.paras = ed.paras[:n]
@@ -376,6 +377,10 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	if cap(ed.paras) > 2*len(ed.paras)+64 {
+		// A text that became much smaller lets go of the large one's.
+		ed.paras = slices.Clone(ed.paras)
+	}
 	if !same {
 		ed.reindex()
 	}
