@@ -412,7 +412,9 @@ func TestBuildLinuxSlug(t *testing.T) {
 		if out := rpmQuery(t, rpm, written, "-qp", "--qf", "%{NAME}\n[%{FILENAMES}\n]"); !strings.HasPrefix(out, "cloud-music\n") || !strings.Contains(out, "\n/opt/cloud-music/cloud-music\n") {
 			t.Errorf("the RPM does not package cloud-music:\n%s", out)
 		}
-		if depends, want := rpmRequirements(t, rpm, written), []string{"libgtk-4.so.1()(64bit)", "(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)"}; !slices.Equal(depends, want) {
+		want := []string{"libgtk-4.so.1()(64bit)", "(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)"}
+		slices.Sort(want) // as rpmRequirements sorts what it reads
+		if depends := rpmRequirements(t, rpm, written); !slices.Equal(depends, want) {
 			t.Errorf("RPM dependencies %q, want %q", depends, want)
 		}
 	}
