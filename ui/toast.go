@@ -12,7 +12,8 @@ import (
 // the outcome of what the user just did (Context.AddToast).
 type Toast struct {
 	// ID names the toast: adding one with the ID of a toast showing
-	// replaces that toast, which shows anew. One is made up when empty.
+	// changes that toast, where it is, which shows anew. One is made up
+	// when empty.
 	ID string
 	// Title and Description are what it says.
 	Title, Description string
@@ -283,17 +284,19 @@ func (ts *toaster) row(t *toastEntry) {
 // add shows t, in place of the toast with its ID.
 func (ts *toaster) add(t Toast) {
 	list := slices.Clone(ts.list.Peek())
-	if i := slices.IndexFunc(list, func(o *toastEntry) bool { return o.ID == t.ID }); i >= 0 {
-		if list[i].cancel != nil {
-			list[i].cancel()
-		}
-		list = slices.Delete(list, i, i+1)
-	}
 	en := &toastEntry{Toast: t, left: t.Timeout}
 	if en.left == 0 {
 		en.left = toastTimeout
 	}
-	list = append(list, en)
+	if i := slices.IndexFunc(list, func(o *toastEntry) bool { return o.ID == t.ID }); i >= 0 {
+		// Changed where it is, its time anew.
+		if list[i].cancel != nil {
+			list[i].cancel()
+		}
+		list[i] = en
+	} else {
+		list = append(list, en)
+	}
 	ts.list.Set(list)
 	ts.timers()
 	// Screen readers read it out, as ARIA's status role, after what they
