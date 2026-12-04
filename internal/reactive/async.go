@@ -57,12 +57,14 @@ type Async[T any] struct {
 	again   func()
 }
 
-// NewAsync returns an Async with no value yet.
+// NewAsync returns an Async with no value yet, belonging to the current
+// owner: as it goes, the Async holds no error.
 func NewAsync[T any]() *Async[T] {
 	a := &Async[T]{}
 	a.n = node{kind: kindAsync, status: notReady}
 	a.n.self = asyncSelf[T]{a}
 	a.pend = node{kind: kindSignal}
+	adopt(&a.n)
 	return a
 }
 
@@ -119,6 +121,9 @@ func (a *Async[T]) Reject(err error) {
 }
 
 func (a *Async[T]) settle(st status, err *AsyncError) {
+	if a.n.flags&disposed != 0 {
+		return
+	}
 	rt.batch++
 	defer func() {
 		rt.batch--
@@ -178,9 +183,10 @@ func (a *Async[T]) Format(f fmt.State, verb rune) {
 // IsPending runs fn, tracked as the code around it is, and reports
 // whether a value it read, or a memo it read derives from, has a newer
 // value on its way (Async.SetPending). The memo or effect running follows
-// what fn read and whether such values are on their way, so that it runs
-// again as one lands. A read of a value not ready in fn stops the memo or
-// effect, as any read does.
+// what fn read, what the memos it read read in turn, and whether such
+// values are on their way, so that it runs again as one lands or as a
+// memo reads other sources, even when its value stays. A read of a value
+// not ready in fn stops the memo or effect, as any read does.
 func IsPending(fn func()) (pending bool) {
 	probe := &node{kind: kindEffect}
 	obs := rt.observer
@@ -214,7 +220,8 @@ func IsPending(fn func()) (pending bool) {
 }
 
 // probePending reports whether n, or what a memo n read, has a newer value
-// on its way, and subscribes obs to that.
+// on its way, and subscribes obs to that, and to what the memos read,
+// whose changes may have them read other sources.
 func probePending(n *node, obs *node, seen *map[*node]bool) bool {
 	switch n.kind {
 	case kindAsync:
@@ -233,6 +240,9 @@ func probePending(n *node, obs *node, seen *map[*node]bool) bool {
 		(*seen)[n] = true
 		any := false
 		for l := n.deps; l != nil; l = l.nextDep {
+			if obs != nil {
+				track(l.src)
+			}
 			if probePending(l.src, obs, seen) {
 				any = true
 			}

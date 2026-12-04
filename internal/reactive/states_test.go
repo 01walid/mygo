@@ -14,6 +14,24 @@ func depsOf(n *node) int {
 	return c
 }
 
+func TestAsyncGoneLeavesNoError(t *testing.T) {
+	o := NewOwner()
+	var a *Async[int]
+	o.Run(func() { a = NewAsync[int]() })
+	a.Reject(errors.New("boom"))
+	if rt.errs[&a.n] == nil {
+		t.Fatal("the failed Async holds no error")
+	}
+	o.Dispose()
+	if _, ok := rt.errs[&a.n]; ok {
+		t.Error("the graph keeps the error of an Async that went")
+	}
+	a.Reject(errors.New("late"))
+	if _, ok := rt.errs[&a.n]; ok {
+		t.Error("a result landing after the Async went keeps its error")
+	}
+}
+
 func TestMemoPanicOnFirstReadSubscribes(t *testing.T) {
 	a := NewSignal(1)
 	var b boundary
@@ -207,6 +225,28 @@ func TestRetryOnlyWhatWasRead(t *testing.T) {
 	Retry(b.failed[len(b.failed)-1])
 	if asked["a1"] != 0 || asked["a2"] != 1 {
 		t.Errorf("asked %v, want a2 alone, once", asked)
+	}
+}
+
+func TestIsPendingFollowsDependencySwitch(t *testing.T) {
+	a, b := NewAsync[int](), NewAsync[int]()
+	a.Resolve(1)
+	b.Resolve(1)
+	sel := NewSignal(false)
+	m := NewMemo(func() int {
+		if sel.Get() {
+			return b.Get() * 0
+		}
+		return a.Get() * 0
+	})
+	var seen []bool
+	root(t, func() {
+		NewEffect(func() { seen = append(seen, IsPending(func() { m.Get() })) })
+	})
+	sel.Set(true)
+	b.SetPending(true)
+	if len(seen) == 0 || !seen[len(seen)-1] {
+		t.Errorf("seen %v, want it to end pending", seen)
 	}
 }
 
