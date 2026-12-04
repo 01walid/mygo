@@ -270,6 +270,20 @@ ui.Spans([]ui.Span{
 
 A `ui.Span` is not comparable with `==`.
 
+A `RichText` inside a `RichText` continues its paragraph too, as HTML's
+`span` does: the runs inside it are the paragraph's, its `Style` under
+theirs, so that one style reaches a few runs at once:
+
+```go
+ui.RichText(func() {
+	ui.Text("Signed in as ")
+	ui.RichText(func() {
+		ui.Text(name)
+		ui.Text(" (admin)").Style(ui.Style{FontWeight: s.Bold})
+	}).Style(ui.Style{TextColor: s.Palette.Accent})
+})
+```
+
 ## Elements in a sentence
 
 Any other element made inside a `RichText`, as a button, a badge, an
