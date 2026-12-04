@@ -365,9 +365,13 @@ type engine struct {
 	now        time.Time
 	closed     bool
 	// closing says the window closed during a frame, as a close button's
-	// Draw or a layout callback closing it: the frame stops where it is
-	// and the engine closes as it ends, not under the nodes it walks.
-	closing  bool
+	// Draw or a layout callback closing it, or during an event, as a
+	// click's handler closing it where the window closes at once (GTK):
+	// the frame or the event stops where it is and the engine closes as
+	// it ends, not under the nodes it walks.
+	closing bool
+	// handling is how deep the window is in handling events (engine.event).
+	handling int
 	stats    Stats
 	untrackd []string
 

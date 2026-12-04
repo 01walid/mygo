@@ -664,8 +664,8 @@ func (e *engine) close() {
 	if e.closed {
 		return
 	}
-	if e.inFrame {
-		// Closed from the frame's own work: the frame ends first.
+	if e.inFrame || e.handling > 0 {
+		// Closed from the frame's own work, or an event's: it ends first.
 		e.closing = true
 		return
 	}
