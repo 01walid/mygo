@@ -192,6 +192,9 @@ type textNode struct {
 	// a part of last, sa and sb that part (textselect.go).
 	scope  nodeID
 	sa, sb int
+	// selecting tells Selecting a press on the text alone began or ended
+	// selecting, once it is read.
+	selecting *reactive.Signal[int]
 }
 
 // textNode returns the widget of the text node id, made on first use.
@@ -465,6 +468,7 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			tn.from, tn.to = tn.unitAt(i, tn.unit)
 			tn.anchor, tn.caret = tn.from, tn.to
 		}
+		tn.selectingChanged()
 		e.mark(tn.id, dirtyPaint)
 	case PointerMove:
 		if tn.scoped != nil {
@@ -485,11 +489,31 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			sc.pointer(ev)
 			return
 		}
-		k := tn.press
+		k, unit := tn.press, tn.unit
 		tn.press, tn.unit = -1, 0
+		if unit != 0 && k < 0 {
+			tn.selectingChanged()
+		}
 		if ev.Kind == PointerRelease && k >= 0 && tn.isLink(k) && tn.linkAt(ev.X, ev.Y) == k {
 			tn.open(k)
 		}
+	}
+}
+
+// isSelecting reports whether the pointer pressed on the text alone is
+// selecting, and tracks it.
+func (tn *textNode) isSelecting() bool {
+	if tn.selecting == nil {
+		tn.selecting = reactive.NewSignal(0)
+	}
+	tn.selecting.Get()
+	return tn.unit != 0 && tn.press < 0 && tn.scoped == nil
+}
+
+// selectingChanged tells Selecting the pointer began or ended selecting.
+func (tn *textNode) selectingChanged() {
+	if tn.selecting != nil {
+		tn.selecting.Set(tn.selecting.Peek() + 1)
 	}
 }
 

@@ -750,8 +750,8 @@ func (el Element) SelectedTexts() []SelectedText {
 }
 
 // Selecting reports whether the pointer is selecting text of a
-// Selectable container: pressed on its text and held down, until it lets
-// go. It tracks it, in a binding or an effect: once it turns false, the
+// Selectable container, or of a Selectable text alone: pressed on its
+// text and held down, until it lets go. It tracks it, in a binding or an effect: once it turns false, the
 // selection is the one the user made, as an app that offers what to do
 // with the selection shows it as the button goes up.
 //
@@ -765,10 +765,15 @@ func (el Element) Selecting() bool {
 	if id == 0 {
 		return false
 	}
-	sc, ok := el.c.e.ext[id].widgetOf().(*selScope)
-	if !ok || sc.off {
-		return false
+	switch w := el.c.e.ext[id].widgetOf().(type) {
+	case *selScope:
+		if w.off {
+			return false
+		}
+		w.read()
+		return w.dragging
+	case *textNode:
+		return w.selectable && w.isSelecting()
 	}
-	sc.read()
-	return sc.dragging
+	return false
 }
