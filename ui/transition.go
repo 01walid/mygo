@@ -1138,6 +1138,10 @@ func (e *engine) startExit(id nodeID) bool {
 			}
 		}
 	}
+	if e.reduceMotion {
+		// Without motion it fades where it is, as an Enter comes.
+		exit.Pose = st.Pose
+	}
 	to := e.styles.intern(st.With(exit))
 	n.flags |= flagExiting
 	n.rstyle = to
