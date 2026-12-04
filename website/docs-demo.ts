@@ -20,20 +20,39 @@ export const apps = ["mayoi", "loading"]
 /** The package of an app, "" for docs-demo itself. */
 const pkg = (app: string) => (app ? `./examples/${app}` : "./website/docs-demo")
 
-/** Compiles an app for browsers. Go must be installed: the build fails without it. */
+/** The largest file Cloudflare Workers serve as a static asset: 25 MiB. */
+const maxAsset = 25 * 1024 * 1024
+
+/**
+ * Compiles an app for browsers, as a release build: without the native UI
+ * inspector (mygo_noinspector), which the demos do not use. Go must be
+ * installed: the build fails without it, and with a file Workers would
+ * refuse to serve.
+ */
 async function compile(repoDir: string, app = ""): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "docs-demo-"))
   const out = path.join(dir, "app.wasm")
   const env = { ...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0" }
+  let wasm: Buffer
   try {
-    await run("go", ["build", "-trimpath", "-ldflags=-s -w", "-o", out, pkg(app)], { cwd: repoDir, env, maxBuffer: 1 << 24 })
-    return await fs.readFile(out)
+    await run("go", ["build", "-trimpath", "-tags", "mygo_noinspector", "-ldflags=-s -w", "-o", out, pkg(app)], {
+      cwd: repoDir,
+      env,
+      maxBuffer: 1 << 24,
+    })
+    wasm = await fs.readFile(out)
   } catch (error) {
     const e = error as { stderr?: string; message: string }
     throw new Error(`docs-demo: go build of ${pkg(app)} failed: ${e.stderr || e.message}`)
   } finally {
     await fs.rm(dir, { recursive: true, force: true })
   }
+  if (wasm.length > maxAsset) {
+    throw new Error(
+      `docs-demo: ${pkg(app)} compiles to ${wasm.length} bytes, over the ${maxAsset} bytes Cloudflare Workers serve as one asset`,
+    )
+  }
+  return wasm
 }
 
 /** Go's loader of WebAssembly, of the Go that compiles the app. */
