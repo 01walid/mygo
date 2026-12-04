@@ -147,3 +147,57 @@ func TestAccessibilityOfTables(t *testing.T) {
 		t.Errorf("clicked row 4: the focus is on %+v", n)
 	}
 }
+
+// TestAccessGridList checks a list given a grid's role: it says how many
+// rows and columns it has and that it chooses several, its rows are rows
+// of it, not list items, saying which of all they are and whether chosen,
+// and a tree grid built by hand that chooses none says so, its row its
+// depth and that it is open.
+func TestAccessGridList(t *testing.T) {
+	sel := NewSet[int]()
+	cell := func(name string) {
+		Box().Role(RoleCell).Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+	}
+	tt := NewTester(func() {
+		Column().Children(func() {
+			l := List(ints(10000), self, func(i int, r ListRow) {
+				Row().Children(func() {
+					cell(fmt.Sprintf("Name %d", i))
+					cell(fmt.Sprintf("Size %d", i))
+				})
+			}).SelectMany(sel).Role(RoleGrid).Label("Files").Style(Style{Height: 200})
+			l.ColumnCount(2)
+			Column().Role(RoleTreeGrid).Label("Outline").Multiselectable(false).Children(func() {
+				Row().Role(RoleRow).Level(1).Expanded(true).Children(func() { cell("src") })
+			})
+		})
+	}, 400, 400)
+	if err := tt.Click("Name 1"); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := tt.Find("Name 3")
+	tt.Press(Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, Cmd)
+	tt.Release(Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+
+	grid := accessOf(t, tt, RoleGrid, "Files")
+	if grid.SetSize != 10000 || grid.ColumnCount != 2 || !grid.Multiselectable || !grid.Selectable {
+		t.Errorf("the grid: %+v", grid)
+	}
+	if _, ok := tt.AccessByRole(RoleListItem, ""); ok {
+		t.Error("the grid's rows are list items")
+	}
+	for i, want := range []bool{false, true, false, true} {
+		row := accessOf(t, tt, RoleRow, fmt.Sprintf("Name %d Size %d", i, i))
+		if row.PosInSet != i+1 || row.SetSize != 10000 || !row.Selectable || row.Selected != want {
+			t.Errorf("row %d: %+v", i, row)
+		}
+	}
+	tree := accessOf(t, tt, RoleTreeGrid, "Outline")
+	if tree.Multiselectable || tree.Selectable {
+		t.Errorf("the tree grid: %+v", tree)
+	}
+	if row := accessOf(t, tt, RoleRow, "src"); row.Level != 1 || !row.Expanded {
+		t.Errorf("the tree grid's row: %+v", row)
+	}
+	accessOf(t, tt, RoleCell, "src")
+}
