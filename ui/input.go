@@ -983,22 +983,27 @@ func (e *engine) focusInput() {
 // input taking the focus, its caret, as an editor as high as its lines
 // shows the line it is on rather than its last.
 func (e *engine) reveal(id nodeID) {
-	r := e.shownBox(id)
+	r, pad := e.shownBox(id), float32(0)
+	if e.focused == id {
+		// Room for its focus ring, which reaches past its box.
+		pad = e.ringReach(id)
+	}
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
 			var st platform.TextInputState
 			e.handle(func() { st = ed.inputState() })
 			if c := st.Caret; st.Active && c.H > 0 {
-				r = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
+				r, pad = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}, 0
 			}
 		}
 	}
-	e.revealRect(id, r)
+	e.revealRect(id, r, pad)
 }
 
 // revealRect scrolls the scroll containers around id to show r, in
-// window DIPs.
-func (e *engine) revealRect(id nodeID, r Rect) {
+// window DIPs, with pad DIPs around it where the container has room for
+// them beside r.
+func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
 		if pa, ok := x.virtual().(placesAlone); ok && pa.placesAlone() {
@@ -1014,26 +1019,29 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 		if lay := e.absRect(p); lay.H > 0 && box.H > 0 {
 			k = box.H / lay.H
 		}
+		// The pad gives way to r, which shows whole when it fits.
+		px := min(pad*k, max((box.W-r.W)/2, 0))
+		py := min(pad*k, max((box.H-r.H)/2, 0))
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
-			x.virt.reveal((r.Y-box.Y)/k, r.H/k)
+			x.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k)
 			if s, ok := x.virt.(sideRevealer); ok {
-				s.revealX((r.X-box.X)/k, r.W/k)
+				s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k)
 			}
 			return
 		}
 		var dx, dy float32
 		if sx, sy := e.style(p).scrolls(); sx || sy {
 			if sy {
-				dy = intoView(r.Y, r.H, box.Y, box.H, 0)
+				dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
 			}
 			if sx {
-				dx = intoView(r.X, r.W, box.X, box.W, 0)
+				dx = intoView(r.X-px, r.W+2*px, box.X, box.W, 0)
 			}
 		} else if x.contentH > 0 {
 			// What scrolls itself by its content, as a text area.
-			dy = intoView(r.Y, r.H, box.Y, box.H, 0)
+			dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
 		}
 		if e.snap != nil && x.snap != nil {
 			// A container that snaps lines up the place of what comes
