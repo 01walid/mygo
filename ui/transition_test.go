@@ -527,6 +527,47 @@ func TestSizeTransitionLaysOutOnTheWay(t *testing.T) {
 	}
 }
 
+// A panel resizing takes the room it shows on the way: what is beside it
+// moves and grows with it, from the first frame on.
+func TestSizeTransitionMovesSiblings(t *testing.T) {
+	open := NewSignal(true)
+	var panel, content Element
+	tt := NewTester(func() {
+		Row().Style(Style{Height: 120}).Children(func() {
+			panel = Column().Style(func() Style {
+				w := style.Px(0)
+				if open.Get() {
+					w = 170
+				}
+				return Style{Width: w, NoShrink: true, Overflow: style.Clip, Transition: &Transition{Size: true, Animation: linear.Animation}}
+			}).Children(func() {
+				Text("Overview").Style(Style{NoWrap: true, MaxLines: 1})
+			})
+			content = Column().Style(Style{Grow: 1}).Children(func() { Text("Beside") })
+		})
+	}, 400, 200)
+	for _, o := range []bool{false, true} {
+		open.Set(o)
+		tt.Frame()
+		for range 4 {
+			p, c := panel.Bounds(), content.Bounds()
+			if c.X != p.W || c.W != 400-p.W {
+				t.Fatalf("open %v: the panel %v wide, what is beside it at %v, %v wide", o, p.W, c.X, c.W)
+			}
+			tt.Advance(32 * time.Millisecond)
+		}
+		if w := panel.Bounds().W; w == 0 || w == 170 {
+			t.Fatalf("open %v: the panel is %v wide on the way", o, w)
+		}
+		for tt.Animating() {
+			tt.Frame()
+		}
+	}
+	if c := content.Bounds(); c.X != 170 || c.W != 230 {
+		t.Fatalf("at rest, what is beside the panel is at %v, %v wide", c.X, c.W)
+	}
+}
+
 func TestResizeDoesNotAnimate(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Label("half").Style(Style{Width: style.Percent(50), Height: 10, Transition: &Transition{Size: true, Position: true}})

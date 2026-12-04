@@ -378,6 +378,16 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			cw, ch = e.floored(c, cs, cw, ch, iw, ih)
 		}
 		f := e.collapsed(c)
+		if f == 1 {
+			if shown, ok := e.sizing(c, cs, row); ok {
+				// Resizing: it takes the room it shows.
+				if row {
+					cw = shown
+				} else {
+					ch = shown
+				}
+			}
+		}
 		k := kid{id: c, main: cw, cross: ch, basis: cw, f: f}
 		k.margins(cs, row, false, false)
 		m, x := ch, cw
@@ -732,6 +742,9 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			// Collapsing: laid out at its size, taking part of its room.
 			k.f, k.full = f, k.main
 			k.main *= f
+		} else if shown, ok := e.sizing(c, cs, row); ok {
+			// Resizing: laid out at its size, taking the room it shows.
+			k.full, k.main, k.sizing = k.main, shown, true
 		}
 		k.basis = k.main
 		outer := k.main + (k.ms+k.me)*k.f
@@ -744,7 +757,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 		}
 		total += outer
 		grow += cs.growIn(row)
-		if !cs.NoShrink {
+		if !cs.NoShrink && !k.sizing {
 			shrinkable += k.main
 		}
 		e.kidsBuf = append(e.kidsBuf, k)
@@ -950,8 +963,11 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			}
 			var x, y, cw, ch float32
 			full := k.main
-			if k.f < 1 {
+			switch {
+			case k.f < 1:
 				full = max(k.full, k.main)
+			case k.sizing:
+				full = k.full
 			}
 			if row {
 				x, y, cw, ch = l+pos, t+off, full, k.cross
@@ -984,8 +1000,10 @@ type kid struct {
 	main, cross, basis float32
 	align              style.Align
 	// f is the part of its room it takes as it collapses, full the room
-	// it collapses from.
+	// it collapses from, or the size it is laid out at as a Size
+	// transition moves it (sizing), its room the size it shows.
 	f, full float32
+	sizing  bool
 	// ms and me are its margins along the direction, at its start and
 	// end as laid out before mirroring, cs and ce across it; auto says
 	// which are automatic. base is how far below its margin's top its
@@ -1005,7 +1023,7 @@ func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
 	for i := range kids {
 		k := &kids[i]
 		f := float32(-1) // kept as it is
-		if !e.style(k.id).NoShrink {
+		if !e.style(k.id).NoShrink && !k.sizing {
 			f = 0
 			if row {
 				f = min(e.minWidth(k.id, pw), k.basis)
@@ -1232,6 +1250,27 @@ func (e *engine) baselineOf(id nodeID) (float32, bool) {
 		b = fn.h
 	}
 	return fn.y + b, true
+}
+
+// sizing returns the size along its parent's direction that c shows as
+// its Size transition moves it, which is the room it takes there, so that
+// what is beside a panel sliding open moves with it. One that grows takes
+// the room the layout gives it.
+func (e *engine) sizing(c nodeID, cs *Style, row bool) (float32, bool) {
+	if e.n(c).flags&flagMoving == 0 || cs.growIn(row) != 0 {
+		return 0, false
+	}
+	m := e.ext[c].motion
+	if m.tracks[propSize] == nil || m.match != nil {
+		return 0, false
+	}
+	if tr := transitionOf(cs); tr == nil || tr.ScaleContent {
+		return 0, false
+	}
+	if row {
+		return m.w, true
+	}
+	return m.h, true
 }
 
 // collapsed returns the part of its room along its parent's direction
