@@ -108,6 +108,99 @@ func samePlaces(t *testing.T, what string, want, got map[string]float32) {
 	}
 }
 
+// An edit that moves a paragraph across the top of the view in one step
+// of undo, as a block editor's drag by a handle does, keeps the view: the
+// paragraphs in view that did not move stay where they were, and the one
+// moved goes where it was put. Undo and redo put the view back. With the
+// keyboard, the caret's line stays.
+func TestAMoveAcrossTheTopOfTheViewKeepsIt(t *testing.T) {
+	for _, focus := range []bool{false, true} {
+		for _, kind := range []string{"into the view", "into the view from just above it", "out to above it"} {
+			into := kind != "out to above it"
+			name := kind
+			if focus {
+				name += ", focused"
+			}
+			t.Run(name, func(t *testing.T) {
+				doc := namedDoc(200)
+				tt, _, _ := anchorTester(t, doc, focus)
+				doc.ScrollBy(13) // the first paragraph in view partly out
+				tt.Frame()
+				before := placed(doc)
+				caret := caretRect(t, doc)
+				boxes := doc.VisibleParagraphs()
+
+				// Into the view: paragraph 10, or the one right above the
+				// view, goes before the one next to last in view, below the
+				// caret's. Out of it: the second in view goes before
+				// paragraph 10.
+				from, to := 10, boxes[len(boxes)-2].Index
+				switch kind {
+				case "into the view from just above it":
+					from = boxes[0].Index - 1
+				case "out to above it":
+					from, to = boxes[1].Index, 10
+				}
+				moving := paraName(from)
+				text := doc.Text()
+				fs, fe := text.paraStart(from), text.paraStart(from+1)
+				moved := text.Slice(fs, fe)
+				ts := text.paraStart(to)
+				doc.Edit(func(e *Edit) {
+					e.Replace(fs, fe, Text{})
+					if ts > fs {
+						ts -= fe - fs
+					}
+					e.Replace(ts, ts, moved)
+				})
+				tt.Frame()
+				after := placed(doc)
+
+				switch {
+				case focus:
+					if got := caretRect(t, doc); got != caret {
+						t.Fatalf("the move took the caret from %v to %v", caret, got)
+					}
+				case into:
+					// What's above where it went stays, and it goes where
+					// the paragraph it went before was.
+					for p, top := range before {
+						if num(p) < to && !near(after[p], top) {
+							t.Errorf("the move took %s, above it, from %v to %v", p, top, after[p])
+						}
+					}
+					if !near(after[moving], before[paraName(to)]) {
+						t.Errorf("%s landed at %v; %s, which it went before, was at %v", moving, after[moving], paraName(to), before[paraName(to)])
+					}
+				default:
+					// What's above where it was stays, and what was below
+					// it moves up into its place.
+					for p, top := range before {
+						if num(p) < from && !near(after[p], top) {
+							t.Errorf("the move took %s, above it, from %v to %v", p, top, after[p])
+						}
+					}
+					if _, ok := after[moving]; ok {
+						t.Errorf("%s is still in view", moving)
+					}
+					if !near(after[paraName(from+1)], before[moving]) {
+						t.Errorf("%s went to %v, not up to %v where %s was", paraName(from+1), after[paraName(from+1)], before[moving], moving)
+					}
+				}
+
+				// Undo puts the view back as it was, and redo as the move
+				// left it.
+				doc.Undo()
+				tt.Frame()
+				samePlaces(t, "undone", before, placed(doc))
+				doc.Redo()
+				tt.Frame()
+				samePlaces(t, "redone", after, placed(doc))
+			})
+		}
+	}
+}
+
 // What an edit puts right where the first paragraph in view starts goes
 // above the view, of one replacement or of several (as a paragraph moved
 // there from above): what's in view stays, as browsers' scroll anchoring

@@ -142,6 +142,9 @@ type editor struct {
 	hasDesired    bool
 	focused       bool
 	reveal        bool
+	// revealHeld keeps the caret where the list holds it rather than
+	// revealing it, after an edit that set the selection.
+	revealHeld bool
 	// An input method's composition at the caret, its caret composeCaret
 	// runes in, and composeSelected what it selects in it, in UTF-16
 	// units; composeShown is it as the line shows it, its newlines spaces.
@@ -585,8 +588,28 @@ func (ed *editor) sync() {
 		ed.hasDesired = false
 		ed.dropCompose()
 		ed.reveal = true
+		// With an edit, as undo's, the list holds the caret's line as the
+		// text changes around it.
+		ed.revealHeld = d.version != seenVersion
 	}
 	ed.refresh()
+}
+
+// caretHeld reports whether the list holds the caret's line, in
+// paragraph i, where the last frame showed it: the editor has the
+// keyboard, and the line showed in view.
+func (ed *editor) caretHeld(i int) bool {
+	if !ed.focused {
+		return false
+	}
+	pv := ed.rows[seqAt(ed.text.seq(), i).id]
+	if pv == nil || !pv.el.Valid() || pv.t == nil || pv.block {
+		return false
+	}
+	b, eb := pv.el.Bounds(), ed.el.Bounds()
+	_, y, h := ed.caretIn(i, pv)
+	top := b.Y + pv.above + y
+	return top >= eb.Y && top+h <= eb.Y+eb.H
 }
 
 // isBlock reports whether the row of paragraph id shows an element.
@@ -627,7 +650,13 @@ func (ed *editor) refresh() {
 		ed.reveal = false
 		i := ed.caretPara()
 		pv := ed.view(i, ed.width)
-		if pv.block {
+		held := ed.revealHeld && ed.caretHeld(i)
+		ed.revealHeld = false
+		if held {
+			// The list keeps the caret's line where it is (HoldRow), as
+			// an undo putting it back where it was: revealing it would
+			// let go of it.
+		} else if pv.block {
 			ed.list.Reveal(i, 0, max(pv.h, 1))
 		} else {
 			_, cy, ch := ed.caretIn(i, pv)
