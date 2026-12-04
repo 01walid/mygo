@@ -59,10 +59,15 @@ func TestRendererEnv(t *testing.T) {
 		minor uint32
 		want  map[string]string
 	}{
-		{"a GPU", nil, true, 16, nil},
+		{"a GPU", nil, true, 16, map[string]string{"GSK_RENDERER": "vulkan", "GDK_DISABLE": "gl", "VK_LOADER_DRIVERS_DISABLE": "*lvp*"}},
+		{"a GPU, GTK 4.14", nil, true, 14, map[string]string{"GSK_RENDERER": "vulkan", "GDK_DEBUG": "gl-disable", "VK_LOADER_DRIVERS_DISABLE": "*lvp*"}},
+		{"a GPU, MYGO_GPU=1", map[string]string{"MYGO_GPU": "1"}, true, 16, map[string]string{"GSK_RENDERER": "vulkan", "GDK_DISABLE": "gl"}},
+		{"a GPU, the user's drivers", map[string]string{"VK_DRIVER_FILES": "/x.json"}, true, 16, map[string]string{"GSK_RENDERER": "vulkan", "GDK_DISABLE": "gl"}},
+		{"a GPU, the user's renderer", map[string]string{"GSK_RENDERER": "ngl"}, true, 16, map[string]string{"VK_LOADER_DRIVERS_DISABLE": "*lvp*"}},
 		{"no GPU", nil, false, 16, map[string]string{"GSK_RENDERER": "cairo", "GDK_DISABLE": "gl,vulkan"}},
 		{"no GPU, GTK 4.14", nil, false, 14, map[string]string{"GSK_RENDERER": "cairo", "GDK_DEBUG": "gl-disable,vulkan-disable"}},
 		{"MYGO_GPU=0", map[string]string{"MYGO_GPU": "0"}, true, 18, map[string]string{"GSK_RENDERER": "cairo", "GDK_DISABLE": "gl,vulkan"}},
+		{"no GPU, MYGO_GPU=1", map[string]string{"MYGO_GPU": "1"}, false, 18, map[string]string{"GSK_RENDERER": "cairo", "GDK_DISABLE": "gl,vulkan"}},
 		{"the user's renderer", map[string]string{"GSK_RENDERER": "ngl"}, false, 18, nil},
 		{"the user's GDK_DISABLE", map[string]string{"GDK_DISABLE": "vulkan"}, false, 18, nil},
 	} {

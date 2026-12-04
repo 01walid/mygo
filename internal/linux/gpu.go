@@ -9,31 +9,50 @@ import (
 )
 
 // GTK 4 draws windows with its GSK renderer: with Vulkan or OpenGL, which
-// load the GPU's driver, where there is one. Without a GPU, Mesa draws
-// Vulkan and OpenGL on the CPU (lavapipe and llvmpipe), loading LLVM and
+// load the GPU's driver, where there is one. With a GPU, rendererEnv picks
+// GSK's Vulkan renderer, which composites native UI's frames, DMA-BUFs the
+// Vulkan renderer of package vulkan draws, without a copy, and turns GDK's
+// OpenGL off: GDK would otherwise make an EGL display to list the
+// DMA-BUFs it can show, loading Mesa's OpenGL driver (libgallium) beside
+// Vulkan's. GTK falls back to Cairo where Vulkan cannot draw. It keeps the
+// Vulkan loader from loading lavapipe, Mesa's Vulkan on the CPU, which
+// loads LLVM, unless MYGO_GPU=1 asks for the CPU's device: a window would
+// never draw with it beside the GPU's. Without a GPU, Mesa draws Vulkan
+// and OpenGL on the CPU (lavapipe and llvmpipe), loading LLVM and
 // redrawing whole windows with it, where GSK's Cairo renderer draws in
 // memory what changed: rendererEnv picks Cairo then, and turns GDK's GL
 // and Vulkan off, which X11 would otherwise still set up (and load the
 // drivers for). Native UI draws on the CPU there, and hands GTK the
-// pixels; with a GPU, GTK keeps its own choice.
+// pixels.
 
-// rendererEnv returns the variables to set, before GTK starts, so that GTK
-// draws without the GPU where there is none (gpu false) or MYGO_GPU=0
-// asks, unless the user chose GTK's renderer with GSK_RENDERER, GDK_DISABLE
-// or GDK_DEBUG. GDK_DISABLE came with GTK 4.16; GDK_DEBUG says the same
-// before.
+// rendererEnv returns the variables to set, before GTK starts. GTK draws
+// with Vulkan where there is a GPU (gpu true), and without the GPU where
+// there is none or MYGO_GPU=0 asks, unless the user chose GTK's renderer
+// with GSK_RENDERER, GDK_DISABLE or GDK_DEBUG; the Vulkan loader leaves
+// lavapipe out where there is a GPU, unless the user chose its drivers.
+// GDK_DISABLE came with GTK 4.16; GDK_DEBUG says the same before.
 func rendererEnv(getenv func(string) string, gpu bool, minor uint32) map[string]string {
-	if gpu && getenv("MYGO_GPU") != "0" {
-		return nil
+	env := map[string]string{}
+	onGPU := gpu && getenv("MYGO_GPU") != "0"
+	if getenv("GSK_RENDERER") == "" && getenv("GDK_DISABLE") == "" && getenv("GDK_DEBUG") == "" {
+		disable, debug := "gl,vulkan", "gl-disable,vulkan-disable"
+		env["GSK_RENDERER"] = "cairo"
+		if onGPU {
+			env["GSK_RENDERER"] = "vulkan"
+			disable, debug = "gl", "gl-disable"
+		}
+		if minor >= 16 {
+			env["GDK_DISABLE"] = disable
+		} else {
+			env["GDK_DEBUG"] = debug
+		}
 	}
-	if getenv("GSK_RENDERER") != "" || getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" {
-		return nil
+	if onGPU && getenv("MYGO_GPU") != "1" && getenv("VK_ICD_FILENAMES") == "" && getenv("VK_DRIVER_FILES") == "" &&
+		getenv("VK_ADD_DRIVER_FILES") == "" && getenv("VK_LOADER_DRIVERS_SELECT") == "" && getenv("VK_LOADER_DRIVERS_DISABLE") == "" {
+		env["VK_LOADER_DRIVERS_DISABLE"] = "*lvp*"
 	}
-	env := map[string]string{"GSK_RENDERER": "cairo"}
-	if minor >= 16 {
-		env["GDK_DISABLE"] = "gl,vulkan"
-	} else {
-		env["GDK_DEBUG"] = "gl-disable,vulkan-disable"
+	if len(env) == 0 {
+		return nil
 	}
 	return env
 }
@@ -42,7 +61,7 @@ func rendererEnv(getenv func(string) string, gpu bool, minor uint32) map[string]
 func chooseRenderer() {
 	gpu := gpuDevice()
 	env := rendererEnv(os.Getenv, gpu, gtkMinor)
-	if env != nil && !gpu {
+	if env["GSK_RENDERER"] == "cairo" && !gpu {
 		if _, err := os.Stat("/dev/dxg"); err == nil {
 			log.Print("mygo: drawing without the GPU: Mesa draws on the CPU in WSL, unless GALLIUM_DRIVER=d3d12")
 		}
