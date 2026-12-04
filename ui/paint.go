@@ -98,6 +98,9 @@ func (e *engine) paint() {
 			break
 		}
 		// The glyph atlas filled up: make room, and paint everything again.
+		if e.paths != nil && try == 1 {
+			e.paths.lastRoom(e)
+		}
 		e.text.MakeRoom()
 		reuse = false
 	}
