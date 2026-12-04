@@ -9,14 +9,17 @@ var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
 // TextArea returns a field editing value over many lines, which wraps
 // them at its width. It grows with its text, from its MinHeight; give it a
 // Height or a MaxHeight and it scrolls its text instead, keeping the caret
-// in view.
+// in view. Style.NoWrap keeps each line whole instead, as a list of URLs
+// or a log wants: the text scrolls sideways too, by a touchpad, Shift and
+// the wheel, or the caret, with a scroll bar along the bottom.
 //
 // It edits as a TextInput does, and more: Enter starts a new line, Up and
 // Down move by lines as they wrap, Page Up and Page Down by what shows,
 // Home and End to the ends of the line (Cmd+Left and Cmd+Right on macOS
 // too), and Cmd+Up and Cmd+Down (Ctrl+Home and Ctrl+End elsewhere) to the
 // ends of the text. A double press selects a word, a triple press a
-// paragraph, and dragging after them goes on by words or paragraphs.
+// paragraph, and dragging after them goes on by words or paragraphs;
+// dragging past its edges scrolls the text along.
 // Cmd+Enter runs OnSubmit.
 //
 // A key typed lays out again the paragraph it changes alone. A text area

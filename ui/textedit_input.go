@@ -690,6 +690,9 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 		ed.anchor, ed.caret = ed.from, max(b, ed.to)
 	}
 	ed.moved()
+	// Past an edge, the text scrolls along, frame after frame.
+	ed.dragAt = Point{ev.X, ev.Y}
+	ed.dragStep()
 }
 
 // setSelection selects the runes from start to end, kept within the
