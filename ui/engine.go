@@ -756,6 +756,9 @@ type devTools interface {
 	gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result)
 	// made notes where the app makes element id, for the Styles tab.
 	made(id nodeID)
+	// keepStyles keeps the ids of the styles it holds through a sweep
+	// (engine.sweepStyles).
+	keepStyles(keep func(uint32))
 }
 
 // setTheme changes the theme the window shows: t, or in a window not

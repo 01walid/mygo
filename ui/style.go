@@ -630,19 +630,18 @@ func (t *styleTable) pin(id uint32) uint32 {
 	return id
 }
 
-// sweepStyles frees the styles no element holds, between frames. The
-// inspector keeps the ids of the styles it edits, which it does not say:
-// its windows keep every style.
+// sweepStyles frees the styles no element holds, between frames, but
+// for those the inspector keeps the ids of (its edits').
 func (e *engine) sweepStyles() {
-	if inspectorBuilt && e.insp != nil {
-		return
-	}
 	e.styles.sweep(func(keep func(uint32)) {
 		for i := range e.nodes {
 			n := &e.nodes[i]
 			keep(n.base)
 			keep(n.style)
 			keep(n.rstyle)
+		}
+		if inspectorBuilt && e.insp != nil {
+			e.insp.keepStyles(keep)
 		}
 	})
 }

@@ -671,3 +671,32 @@ func TestInspectorValues(t *testing.T) {
 		t.Error("paletteNames")
 	}
 }
+
+// A window whose developer tools are on sweeps its styles too, and keeps
+// those the inspector's edits hold.
+func TestStyleTableBoundedWithInspector(t *testing.T) {
+	w := NewSignal(float32(0))
+	var box Element
+	tt, in := inspected(func() {
+		Box().Ref(&box).Style(Style{Width: 100, Height: 20, Background: style.Hex("#336699")})
+		Box().Style(func() Style {
+			return Style{Width: style.Px(w.Get()), Height: 10, Hover: &Style{Opacity: style.Frac(0.5)}}
+		})
+	})
+	handle(func() { in.edit(box.id, inspOwn, fieldIndex("Width"), "60", false) })
+	tt.Frame()
+	for i := range 3 * styleSweepAt {
+		w.Set(float32(i) / 4)
+		tt.Frame()
+	}
+	if n, most := len(tt.e.styles.list), 2*styleSweepAt+64; n > most {
+		t.Fatalf("the style table holds %d styles, more than %d", n, most)
+	}
+	// The edit holds the style under it, which a change of the edit
+	// applies to again.
+	handle(func() { in.edit(box.id, inspOwn, fieldIndex("Height"), "30", false) })
+	tt.Frame()
+	if st := tt.e.style(box.id); st.Width != 60 || st.Height != 30 || st.Background != style.Hex("#336699") {
+		t.Errorf("after sweeps, the edited style is %v×%v, %v", st.Width, st.Height, st.Background)
+	}
+}

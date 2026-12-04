@@ -863,6 +863,16 @@ func (in *inspector) styled(id nodeID, s uint32) uint32 {
 	return ed.made
 }
 
+// keepStyles keeps the styles the edits hold: those under them, and
+// those they made.
+func (in *inspector) keepStyles(keep func(uint32)) {
+	for _, ed := range in.edits {
+		keep(ed.orig)
+		keep(ed.made)
+		keep(ed.madeOf)
+	}
+}
+
 // setEdits sets the changes of the Styles tab to id's style, and applies
 // them.
 func (in *inspector) setEdits(id nodeID, list []inspEdit) {
