@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
+	sty "github.com/egoist/mygo/style"
 )
 
 // heldSurface is a surface that can be out of sight, counting the frames
@@ -333,5 +335,53 @@ func TestShownDrawsHeldFrame(t *testing.T) {
 		if want := fmt.Sprint(o.count.Peek()); o.frames() != built+1 || o.s.presented != presented+1 || o.shows() != want {
 			t.Fatalf("%d: shown again, laid out %d frames, presented %d, showing %q, want %q", i, o.frames()-built, o.s.presented-presented, o.shows(), want)
 		}
+	}
+}
+
+// A capture after another window made room in the glyph atlases they
+// share (System.MakeRoom) shows the window's text: its last frame drew
+// its glyphs from where they were before, which then held the other
+// window's (#1920). A capture after that, with nothing changed, lays out
+// nothing more.
+func TestCaptureAfterAtlasMoved(t *testing.T) {
+	drawing := func(draw func(p *Painter, r Rect)) *heldHost {
+		return newHeldHost(t, false, func(o *heldHost) {
+			Box().Style(Style{Width: 200, Height: 100, Background: sty.RGB(255, 255, 255)}).Draw(draw)
+		})
+	}
+	b := drawing(func(p *Painter, r Rect) {
+		p.Text(ShapeText("Hello, world", Style{FontSize: 20}, 0), r.X+4, r.Y+10, sty.RGB(0, 0, 0))
+	})
+	b.frame()
+	_, _, want := b.capture()
+	built := b.frames()
+	// Another window drawing more glyphs than the atlases have room for,
+	// at new sizes each frame, as one zooming in and out. ASCII, which
+	// every font the tests may get has.
+	size := NewSignal(float32(40))
+	a := drawing(func(p *Painter, r Rect) {
+		for s := size.Get(); s < size.Peek()+40; s += 4 {
+			for c := '!'; c <= '~'; c++ {
+				p.Text(ShapeText(string(c), Style{FontSize: s}, 0), r.X, r.Y+40, sty.RGB(0, 0, 0))
+			}
+		}
+	})
+	moved := false
+	for range 20 {
+		a.frame()
+		if moved = b.e.atlasesMoved(); moved {
+			break
+		}
+		size.Set(size.Peek() + 40)
+	}
+	if !moved {
+		t.Skip("the other window never made room in the atlases")
+	}
+	if _, _, got := b.capture(); !bytes.Equal(got, want) {
+		t.Errorf("captured after %d frames, not what it showed before", b.frames()-built)
+	}
+	built = b.frames()
+	if b.capture(); b.frames() != built {
+		t.Errorf("a capture of what was captured laid out %d more", b.frames()-built)
 	}
 }

@@ -673,6 +673,11 @@ func (h *windowHost) mount() {
 // capture renders the last frame in memory.
 func (h *windowHost) capture() (int, int, []byte) {
 	h.mount()
+	if h.last != nil && h.e.atlasesMoved() {
+		// Another window made room in the glyph atlases since the last
+		// frame painted: its glyphs are elsewhere now (#1920).
+		h.e.markAll(dirtyPaint)
+	}
 	if h.last == nil || h.e.dirty() {
 		h.e.frame(time.Now())
 	}

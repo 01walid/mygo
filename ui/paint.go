@@ -15,6 +15,13 @@ const continuousCorners = runtime.GOOS == "darwin"
 // paint builds the frame's scene. A node whose subtree did not change,
 // painted where it was, copies what it painted in the last scene; the
 // others paint anew. The renderers then draw only where the scenes differ.
+// atlasesMoved reports whether the glyph atlases every window shares made
+// room (System.MakeRoom) since the last frame painted: its glyphs refer
+// to where they were then, which may hold others now.
+func (e *engine) atlasesMoved() bool {
+	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+}
+
 func (e *engine) paint() {
 	e.painting = true
 	defer e.markPainted()
