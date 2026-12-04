@@ -4338,16 +4338,16 @@ closed window is retained.
     Cached with the glyphs, under a key with the width, and drawn by
     every renderer as any mask glyph, all of a text's before its glyphs
     (`paint-order: stroke fill`). `TextStroke` and `NewTextStroke`, which
-    a `Span`'s `Stroke` takes, link it, so that apps that stroke no text
-    do not.
-  - *Shadows.* `TextShadow` and `Span.Shadow` draw each glyph's shadow
+    a text's or a run's `Style.TextStroke` takes, link it, so that apps
+    that stroke no text do not.
+  - *Shadows.* `TextShadow`, a text's or a run's, draws each glyph's shadow
     as a mask of its own (`System.ShadowGlyph`), the glyph's coverage
     (the alpha of a color glyph) blurred in Go by a separable Gaussian
     of sigma half the blur, as CSS has it, padded by three sigmas and
     capped at 64 pixels. Cached with the glyphs, under a key with the
     sigma, and drawn as a mask glyph at the offset, all of a text's
-    before its strokes and glyphs. `NewTextShadow`, which a `Span`'s
-    `Shadow` takes, links it: a
+    before its strokes and glyphs. `NewTextShadow`, which `TextShadow`
+    takes, links it: a
     `TextShadow` has no fields to set otherwise, so a shadow that paints
     is one that linked it.
   - *Tabs.* `Style.TabSize` sets tab stops every that many spaces of the
@@ -4468,9 +4468,9 @@ closed window is retained.
   fonts of a Core Text attributed string's ranges, Pango's attributes
   between byte indices. `Params.Spans` holds them encoded as a string, so
   `Params` stays a key of the layout cache. A span's letter spacing of 0
-  is the text's unless `SpacingSet` (ui's `Span.NoLetterSpacing`, or an
-  inline element's `LetterSpacing(0)`) makes it its own, which each engine
-  sets over the span's range as any other. Laying out reuses what shaping
+  is the text's unless `SpacingSet` makes it its own, which each engine
+  sets over the span's range as any other (ui sets none: a run's zero
+  `LetterSpacing` is the text's). Laying out reuses what shaping
   throws away: engines take the glyphs, runs and lines `shape` returns from
   a scratch each layout resets (`shapeScratch`), as the layout copies them
   into its lines, which share one allocation; Core Text keeps its buffers,
@@ -4479,9 +4479,9 @@ closed window is retained.
   strikethroughs of spans only paint, by the rune each glyph starts.
   A span with an `ObjectWidth` makes its object replacement characters
   inline objects: boxes standing on the baseline, which lines break
-  around and which draw no glyph (`Glyph.Object`), as a rich text's
-  images, or a text's math with `Element.DrawObjects`, which paints them
-  after the glyphs. The line takes their height, and their descent
+  around and which draw no glyph (`Glyph.Object`), as a rich text
+  editor's images, or the elements inside a `RichText`, which stand where
+  their objects went. The line takes their height, and their descent
   (`ObjectDescent`, encoded only for objects), in the shared layout;
   each engine only gives them their width: Core Text through run delegates, whose
   callbacks return floats Go cannot, so they are leaves in assembly
@@ -4508,7 +4508,8 @@ closed window is retained.
   Only Pango leaves room for it as it breaks, so a line whose hyphen does
   not fit is broken again, narrower by the hyphen, where Unicode's line
   breaking allows (else the hyphen overflows, as a long word does), and
-  the rest anew (`breakLines`). The padding of a span (`Span.PaddingX`),
+  the rest anew (`breakLines`). The padding of a span (`text.Span.PaddingX`
+  and `PaddingStart`, from the left and right of a run's `Style.Padding`),
   which engines know nothing of, is the shared layout's too: `padLine`
   moves the glyphs of each line's piece of the span in, and those after
   it on, by the padding at both ends of each piece, as CSS's
@@ -4525,19 +4526,26 @@ closed window is retained.
   (`System.prettyLines`), which the first text or `TextShape` asking for
   it turns on (`System.UsePretty`). The layout cache keys both with
   the other params, so a build lays it out once.
-  Text elements built inside a text (`ui/inline.go`) are inline: the
-  paragraph takes their text when its `Children` returns, and their
-  styles as spans over its own when it lays out (a background, with its
-  corners and padding, as a span's `Radius`, `PaddingX`, `PaddingY` and
-  `PaddingStart`). At commit, each gets the
-  boxes of its runes in the paragraph's layout (`Selection`), one hit
-  each, so the pointer, the focus order, tooltips and menus work as for
-  any element; they paint only their focus ring (their `Opacity`,
-  `Invisible` and dimming fade the colors of their spans, `Span.faded`,
-  and a color faded to nothing stays the span's own, `colorSet`, so the
-  paragraph skips their glyphs but keeps their advance), and assistive
-  technology sees those that are more than text, such as links, as nodes
-  inside the paragraph's.
+  A `RichText` is made of the elements made inside it
+  (`ui/richtext_compose.go`): a `Text`, `Textf`, `Link` or `Spans` made
+  there is a run (`kindRun`), a hidden node keeping its text, its style
+  and its handlers, which follows its signals as any element. The
+  paragraph makes its spans from its runs, in order, as it lays out after
+  one of them changed, came or went (`compose`, `runChanged`), each run's
+  style over its own (a background, with its corners and padding:
+  `Radius`, `Padding`). Any other element takes an object replacement
+  character of the text, which the inliner (`ui/inline.go`) sizes as an
+  inline object as wide as the element measures, standing on the
+  baseline by the element's first baseline, and places the element at.
+  A run takes no hit of its own: the paragraph finds the run under the
+  pointer by the boxes of its runes (`Selection`) and gives it its hover,
+  its clicks, its tooltip and its menu; it keeps the focus while Tab
+  walks its links, and paints their focus rings. A run's box (`absRect`)
+  is around its words, for its tooltip and the `Tester`. Assistive
+  technology sees the links and the elements that are more than text as
+  nodes inside the paragraph's. All of it is reached through
+  `engine.inline`, which `RichText` sets, so that apps without one link
+  none of it.
   Fontconfig knows no desktop's interface font, so on Linux `system-ui`
   stands for the family of GTK's `gtk-font-name` first
   (`platform.Theme.UIFont`, which package ui gives `SetUIFamily` with each

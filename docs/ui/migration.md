@@ -66,6 +66,11 @@ It rewrites what is mechanical:
   `Gradient: &ui.LinearGradient{…}`.
 - Methods that became `ui.Style` fields of text inputs follow them:
   `.PlaceholderColor(c)`, `.CaretWidth(w)`, `.CaretColor(c)`.
+- `ui.RichText(c, spans…)` of `ui.Span` literals becomes a
+  `ui.RichText(func() { … })` of `ui.Text` runs, and its `.Children(fn)`
+  goes inside it; spans given otherwise become `ui.Spans(…)`. The look
+  of every `ui.Span` literal moves into its `Style` (see
+  [Rich text](#rich-text)).
 
 What needs a decision gets a `// TODO(mygo 1.0): …` comment above it,
 and the command lists each with its file and line:
@@ -82,6 +87,8 @@ and the command lists each with its file and line:
 - style methods called on an element after it is made, and fields set
   to 0 that a 1.0 `ui.Style` cannot tell from "not set" (`Radius(0)`,
   `Gap(0)`).
+- what rich text has in other ways in 1.0: `DrawObjects`, and a span's
+  `Lang` or `NoLetterSpacing`.
 
 A file that imports `ui` with a dot is left as it is. Once the TODOs are
 done, run `mygo vet`.
@@ -234,6 +241,85 @@ and `CaretWidth` are fields of `ui.Style`; `CheckboxState`,
 `TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
 `Painter.StrokePathConicGradient` and `chart.AnimatedLinear.Peek` keep
 their names.
+
+## Rich text
+
+Before 1.0, `ui.RichText(c, spans...)` took `ui.Span`s, each with its
+look in fields of its own, and the text elements in its `Children`
+continued its words. In 1.0 a `RichText` is made of the elements made
+inside it, as HTML's inline elements make one: a `ui.Text`, `ui.Textf`
+or `ui.Link` inside it is a run of its words, its `Style` over the
+paragraph's, following its own signals.
+
+```go
+// Before 1.0
+ui.RichText(c,
+	ui.Span{Text: "Saved "},
+	ui.Span{Text: name, Weight: 600},
+	ui.Span{Text: " to "},
+	ui.Span{Text: "Documents", Color: t.Accent, Underline: true},
+)
+ui.RichText(c).Children(func() {
+	ui.Text(c, "Read ")
+	ui.Link(c, "the guide", url)
+	ui.Text(c, " to get started.")
+})
+
+// 1.0
+ui.RichText(func() {
+	ui.Text("Saved ")
+	ui.Text(name).Style(ui.Style{FontWeight: s.Semibold})
+	ui.Text(" to ")
+	ui.Text("Documents").Style(ui.Style{TextColor: s.Palette.Accent, Underline: true})
+})
+ui.RichText(func() {
+	ui.Text("Read ")
+	ui.Link("the guide", url)
+	ui.Text(" to get started.")
+})
+```
+
+Runs made from data, as a highlighter's tokens, are `ui.Spans`: a
+`[]ui.Span`, or a function, signal, memo or `Async` of them, which it
+follows. Inside a `RichText` they continue its words; alone they are a
+paragraph of their own, as the old `RichText(c, spans...)` was:
+
+```go
+// Before 1.0
+ui.RichText(c, tokens...)
+
+// 1.0
+ui.Spans(tokens)
+```
+
+A `ui.Span` is now `Text`, a `Style`, and the inline objects of a layout
+an app shapes itself (`ObjectWidth`, `ObjectHeight`, `ObjectDescent`,
+for `ui.ShapeRichText`). Its other fields moved into its `Style`, or to
+the run that replaces it:
+
+| Pre-1.0 `ui.Span` | 1.0 |
+|---|---|
+| `Font`, `Size`, `Weight`, `Italic`, `Color` | `Style.Font`, `FontSize`, `FontWeight`, `Italic`, `TextColor` |
+| `Underline`, `WavyUnderline`, `DottedUnderline`, `Strikethrough`, `DecorationColor`, `DecorationThickness`, `UnderlineOffset` | the `Style` fields of the same names |
+| `Background`, `Radius`, `LetterSpacing`, `BaselineShift` | the `Style` fields of the same names |
+| `Features` | `Style.FontFeatures` |
+| `Shadow`, `Stroke` | `Style.TextShadow`, `Style.TextStroke` |
+| `PaddingX`, `PaddingY`, `PaddingStart` | `Style.Padding`: left and right take room in the line, the larger of the two at the start; top and bottom only paint (`s.Pad(y, x)`) |
+| `Lang` | `Lang` on the `RichText`, which its runs take |
+| `NoLetterSpacing` | none: a run's zero `LetterSpacing` is the text's |
+
+The methods for what a text held, and the objects drawn in it, went too:
+
+| Pre-1.0 | 1.0 |
+|---|---|
+| `RichText(c).Children(fn)` | `ui.RichText(fn)` |
+| `ui.Span{Text: "\uFFFC", ObjectWidth: w, …}` with `.DrawObjects(fn)` | an element inside the `RichText`, where it stands among the words: `ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h)}).Draw(fn)`, `BaselineShift` moving it below the baseline |
+| `ui.TextObject`, `TextLayout.Objects()` | the glyphs of a layout marked `Object` |
+| a link's own menu or tooltip | `.ContextMenu(…)`, `.Tooltip(…)` or `ui.TooltipBase(run, …)` on the `Text` or `Link` inside the `RichText` |
+
+A `Text` holds no elements: `Children` on it panics, saying to use a
+`RichText`. A `ui.Span` is not comparable with `==`. See
+[Text](text.md#rich-text) for runs, links and elements in a sentence.
 
 ## Key steps
 

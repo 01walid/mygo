@@ -721,6 +721,7 @@ var goneHints = map[string]string{
 	"Batch":             "ui.Batch is gone: an event handler's writes apply together as it returns; call ui.Flush() where what follows needs them applied",
 	"NewResource":       "ui.NewResource is gone: use ui.NewAsync(source, fetch), read with Get inside ui.Loading and ui.Errored; ui.IsPending and ui.Refresh replace Loading() and Refetch() (docs/ui/data.md)",
 	"NewResourceFunc":   "ui.NewResourceFunc is gone: use ui.NewAsyncFunc(source, fetch, equal), read with Get inside ui.Loading and ui.Errored (docs/ui/data.md)",
+	"TextObject":        "ui.TextObject is gone: the glyphs of a layout marked Object are the boxes of its inline objects; in a RichText, an element stands among the words in place of an object",
 	"Resource":          "ui.Resource is gone: a *ui.Async[T] (ui.NewAsync) is read with Get; Loading and Errored show its first load and its errors (docs/ui/data.md)",
 }
 
@@ -753,6 +754,11 @@ var methodHints = map[string]string{
 	"TrackLines":     "TrackLines is gone: ui/editor's View has line numbers and gutters",
 	"MeasureText":    "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw) and read its Width and Height",
 	"TextLine":       "TextLine is gone: paint the layout with p.TextColored(l, x, y, color, colorAt)",
+	"DrawObjects":    "DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(ui.Style{Width: w, Height: h}).Draw(fn)",
+	"TextObjects":    "TextObjects is gone: make each object an element inside the RichText, where it stands among the words",
+	"Inline":         "Inline is gone: make the elements inside ui.RichText(func() { … }), where they stand among its words",
+	"LinkMenu":       "LinkMenu is gone: give the link, a Text or Link inside the RichText, its own .ContextMenu",
+	"LinkTooltip":    "LinkTooltip is gone: give the link, a Text or Link inside the RichText, its own .Tooltip, or wrap it in ui.TooltipBase",
 }
 
 // rewriteExprs rewrites calls and selectors: context arguments, moved
@@ -837,6 +843,8 @@ func (m *migration) rewrite(n ast.Node) {
 			return m.rewriteSelector(x)
 		case *ast.CallExpr:
 			return m.rewriteCall(x)
+		case *ast.CompositeLit:
+			return m.rewriteSpans(x)
 		}
 		return e
 	})
@@ -902,6 +910,9 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 			}()
 		}
 		name := fun.(*ast.SelectorExpr).Sel.Name
+		if name == "RichText" {
+			return m.richText(call)
+		}
 		// ui.Text(fmt.Sprintf(f, args...)) → ui.Textf(f, args...).
 		if name == "Text" && len(call.Args) == 1 {
 			if inner, ok := call.Args[0].(*ast.CallExpr); ok && len(inner.Args) > 0 && !inner.Ellipsis.IsValid() {
@@ -915,6 +926,9 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 		}
 		m.pointerArgs(call)
 		return m.styleChain(call)
+	}
+	if out, ok := m.richChildren(call); ok {
+		return out
 	}
 	// A function or method of the package taking a context: drop it.
 	name := ""

@@ -119,7 +119,7 @@ For single-line glyph-by-glyph placement, see `ui.Shape` and
 
 ## Rich text layout
 
-`ui.ShapeRichText(spans, style, width)` lays `ui.Spans` out as
+`ui.ShapeRichText(spans, style, width)` lays a `[]ui.Span` out as
 `ShapeText` lays a string, each span in the font its `Style` gives over
 `style`'s, with its inline objects (`ObjectWidth`, `ObjectHeight`,
 `ObjectDescent`, whose boxes are the layout's glyphs marked `Object`) and

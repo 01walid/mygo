@@ -146,7 +146,7 @@ ui.Box().Style(sheet).Draggable(offset, ui.DraggableOptions{
 
 ## 内容过渡
 
-`Element.ContentTransition` 在元素所显示的内容变化时为它添加动画：`ui.Text`、`ui.Textf` 或 `ui.RichText` 的字符串，`ui.Icon` 的 SVG，`ui.Image` 的图片。默认情况下，旧文本交叉淡化为新文本。设置 `Numeric: true` 时，只有变化的字符向上滚动（数字变大时）或向下滚动（数字变小时），未变化的字符保持不动：
+`Element.ContentTransition` 在元素所显示的内容变化时为它添加动画：`ui.Text`、`ui.Textf` 或 `ui.Spans` 段落的字符串，`ui.Icon` 的 SVG，`ui.Image` 的图片。默认情况下，旧文本交叉淡化为新文本。设置 `Numeric: true` 时，只有变化的字符向上滚动（数字变大时）或向下滚动（数字变小时），未变化的字符保持不动：
 
 ```go
 ui.Textf("%d", count).
