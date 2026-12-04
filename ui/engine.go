@@ -199,6 +199,9 @@ type engine struct {
 	// once a text input is made, follows it changing (caret.go); blink
 	// blinks the focused text input's caret.
 	unfocused bool
+	// byPos are the keys held whose press stood for its place on the
+	// keyboard (byPosition), which their releases stand for too.
+	byPos []Key
 	activeFn  func(on bool)
 	blink     caretBlink
 

@@ -165,6 +165,36 @@ func (e *engine) shortcutTakes(k KeyEvent) bool {
 // changes batched.
 func handle(fn func()) { reactive.Handle(fn) }
 
+// byPosition names a key pressed with a shortcut modifier on a layout
+// that types no US key for it, as Cmd+S on a Cyrillic or Georgian
+// layout, by its place on the keyboard, as shortcuts take it, and its
+// release by the same key, though the modifier went up first. Typing
+// stays on the layout: a key pressed alone keeps no name.
+func (e *engine) byPosition(ev *platform.SurfaceEvent) {
+	k := Key(ev.PhysicalKey)
+	i := slices.Index(e.byPos, k)
+	switch ev.Kind {
+	case platform.KeyPressed:
+		if platform.KeyByPosition(ev.Key, ev.PhysicalKey, ev.Mods) {
+			ev.Key = ev.PhysicalKey
+			if i < 0 {
+				e.byPos = append(e.byPos, k)
+			}
+		} else if i >= 0 && !ev.Repeat {
+			// Pressed again without the modifier: its release ends that.
+			e.byPos = slices.Delete(e.byPos, i, i+1)
+		}
+	case platform.KeyReleased:
+		if i >= 0 && ev.Key == platform.KeyUnknown {
+			ev.Key = ev.PhysicalKey
+			e.byPos = slices.Delete(e.byPos, i, i+1)
+		}
+	case platform.SurfaceBlur:
+		// Their releases go to the window that has the keyboard.
+		e.byPos = e.byPos[:0]
+	}
+}
+
 // hit returns the topmost node at p that takes the pointer, 0 for none.
 func (e *engine) hit(p Point) nodeID {
 	if len(e.layers) > 0 {
@@ -275,6 +305,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			return false
 		}
 		defer e.insp.handled()
+	}
+	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.SurfaceBlur {
+		e.byPosition(&ev)
 	}
 	for _, w := range e.watchers {
 		// What features see of the events first (keys held, ObserveInput,
