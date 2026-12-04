@@ -736,7 +736,11 @@ export default defineConfig({
 });
 ```
 
-The packages depend on GTK 4 and WebKitGTK 6.0; `depends` adds more packages
+The packages depend on GTK 4.14 or later, the earliest MyGo runs on
+(`libgtk-4-1 (>= 4.14)` in the Debian package, `gtk4>=1:4.14` in the
+PKGBUILD, and in the RPM package GTK's library and
+`(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)`, Fedora's package or openSUSE's),
+and WebKitGTK 6.0; `depends` adds more packages
 for each format (`deb`, `rpm` and `arch`), or takes a list of Debian
 packages, as `["libnotify4"]`, mapped to the Arch Linux and
 RPM packages MyGo knows.
@@ -810,7 +814,7 @@ the archive holds the original. Its fields come from the configuration:
 | `arch` | `x86_64` of amd64, `aarch64` of arm64 |
 | `url` | `homepage` in package.json, else the repository of `updates.github` |
 | `license` | `license` in mygo.json, else in package.json, else `LicenseRef-custom` |
-| `depends` | `gtk4` and, unless `linux.webview` is `false`, `webkitgtk-6.0`, then `linux.depends.arch`, or when `linux.depends` is a list of Debian packages, the Arch Linux packages of those MyGo knows, as `libnotify` of `libnotify4`; the build warns about a Debian package it knows no Arch Linux package for, and leaves it out |
+| `depends` | `gtk4>=1:4.14` and, unless `linux.webview` is `false`, `webkitgtk-6.0`, then `linux.depends.arch`, or when `linux.depends` is a list of Debian packages, the Arch Linux packages of those MyGo knows, as `libnotify` of `libnotify4`; the build warns about a Debian package it knows no Arch Linux package for, and leaves it out |
 
 `-upload` leaves the PKGBUILD out: it packages the archive next to it, and
 every architecture has its own. Copy it, with the icons, next to the
