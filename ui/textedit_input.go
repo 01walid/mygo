@@ -364,14 +364,27 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		} else {
 			move(ed.nextGrapheme(ed.caret))
 		}
-	case k.Key == KeyLeft && mods == word:
-		move(ed.prevWord(ed.caret))
-	case k.Key == KeyRight && mods == word:
-		move(ed.nextWord(ed.caret))
-	case k.Key == KeyHome && mods == 0, mac && k.Key == KeyLeft && mods == Super:
+	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && mods == Super):
+		// Words and line ends go the way the arrow points, as AppKit's
+		// moveWordLeft: and moveToLeftEndOfLine: do: back in the text of
+		// a left-to-right paragraph, forward in a right-to-left one.
+		forward := (k.Key == KeyRight) != ed.caretParagraphRTL()
+		switch {
+		case mods == word && forward:
+			move(ed.nextWord(ed.caret))
+		case mods == word:
+			move(ed.prevWord(ed.caret))
+		case forward:
+			_, e := ed.lineEdges(ed.caret)
+			move(e)
+		default:
+			s, _ := ed.lineEdges(ed.caret)
+			move(s)
+		}
+	case k.Key == KeyHome && mods == 0:
 		s, _ := ed.lineEdges(ed.caret)
 		move(s)
-	case k.Key == KeyEnd && mods == 0, mac && k.Key == KeyRight && mods == Super:
+	case k.Key == KeyEnd && mods == 0:
 		_, e := ed.lineEdges(ed.caret)
 		move(e)
 	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:

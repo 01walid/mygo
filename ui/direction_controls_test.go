@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 
@@ -94,5 +95,25 @@ func TestRTLTextInput(t *testing.T) {
 	tt.Type("Hello")
 	if xs := glyphXs(tt); len(xs) == 0 || slices.Min(xs) < 100 {
 		t.Errorf("right to left, a short English text starts at %v, want at the right", xs)
+	}
+}
+
+// TestRTLWordArrows moves by words the way the arrows point in a
+// right-to-left paragraph, as AppKit does.
+func TestRTLWordArrows(t *testing.T) {
+	value := NewSignal("שלום עולם")
+	tt := NewTester(func() {
+		TextInput(value).Label("Field").Style(Style{Width: 300})
+	}, 300, 100)
+	tt.Click("Field")
+	ed := editOfFocus(tt)
+	tt.Key(0, KeyHome)
+	word := Ctrl
+	if runtime.GOOS == "darwin" {
+		word = Alt
+	}
+	tt.Key(word, KeyLeft)
+	if ed.caret == 0 {
+		t.Errorf("the word arrow pointing left stayed at the start of a right-to-left paragraph")
 	}
 }

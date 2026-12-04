@@ -609,6 +609,13 @@ func (ed *textEdit) caretXY(i int) (x, y, h float32) {
 	return x, ed.paraTop(k) + y, h
 }
 
+// caretParagraphRTL reports whether the paragraph of the caret reads
+// right to left.
+func (ed *textEdit) caretParagraphRTL() bool {
+	l := ed.layoutOf(ed.paraOf(ed.caret))
+	return l != nil && len(l.Lines) > 0 && l.Lines[0].RTL
+}
+
 // indexAt returns the rune closest to (x, y) in the text.
 func (ed *textEdit) indexAt(x, y float32) int {
 	k := ed.paraAt(y)
