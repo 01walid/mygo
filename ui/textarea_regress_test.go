@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // TestTextAreaKeepsViewOnAppText checks that a text the app sets, as a
@@ -149,4 +151,20 @@ func TestTextAreaRevealsWrapped(t *testing.T) {
 	check("Ctrl+Home")
 	tt.Key(Ctrl, KeyEnd)
 	check("Ctrl+End again")
+}
+
+// TestTextAreaShowsThroughPadding checks that the paragraph showing in the
+// padding above the view is laid out, as the text is drawn there.
+func TestTextAreaShowsThroughPadding(t *testing.T) {
+	v := NewSignal(strings.Repeat("line\n", 200))
+	tt := NewTester(func() {
+		TextArea(v).Label("area").Style(Style{Grow: 1, Padding: style.Pad(8)}).AutoFocus()
+	}, 400, 300)
+	ed := editOf(t, tt, "area")
+	tt.Key(Ctrl, KeyHome)
+	tt.Scroll(Point{100, 100}, 0, 50*ed.lineH+2) // 2 DIPs into paragraph 50
+	tt.Frame()
+	if ed.paras[49].l == nil {
+		t.Error("the paragraph above the view, in its padding, is not laid out")
+	}
 }

@@ -19,8 +19,14 @@ func (ed *textEdit) setScroll(y float32) {
 // from the one at its top, and sets scrollY from where that one is now.
 func (ed *textEdit) layVisible(h float32) {
 	ed.top = max(0, min(ed.top, len(ed.paras)-1))
+	// Those above it that show in the padding over the view, then those
+	// in it and in the padding under it.
+	for k, y := ed.top-1, ed.topOff; k >= 0 && y < ed.padT; k-- {
+		ed.layoutOf(k)
+		y += ed.paras[k].h
+	}
 	y := -ed.topOff
-	for k := ed.top; k < len(ed.paras) && y <= h; k++ {
+	for k := ed.top; k < len(ed.paras) && y <= h+ed.padB; k++ {
 		ed.layoutOf(k)
 		y += ed.paras[k].h
 	}
@@ -125,6 +131,8 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	x0, y0 := r.X+l, r.Y+t
 	w, h := max(r.W-l-rr, 0), max(r.H-t-b, 0)
 	ed.viewW, ed.viewH = w, h
+	bw := st.BorderWidth
+	ed.padT, ed.padB = max(t-bw, 0), max(b-bw, 0)
 	ts := e.textStyleOf(ed.id)
 	caretW := ts.caretWidth()
 	ed.setWidth(caretRoom(w, caretW))
@@ -132,7 +140,6 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	caret := e.caretShown(ed.id) && !ed.readOnly
 	selected := e.showsSelection(ed.id)
 	cx, cy, ch := ed.caretXY(ed.caret)
-	bw := st.BorderWidth
 	color, sel := ts.color, ts.selectionColor()
 	caretColor := style.Palette.Text
 	if ts.caret.IsSet() {
@@ -160,11 +167,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		}
 		first := 0
 		if ed.multi {
-			first = ed.top
+			// From the paragraph showing in the padding over the view.
+			first = min(ed.top, ed.paraAt(ed.scrollY-ed.padT))
 		}
 		for k := first; k < len(ed.paras); k++ {
 			py := ed.paraTop(k)
-			if py > ed.scrollY+h {
+			if py > ed.scrollY+h+ed.padB {
 				break
 			}
 			last = k

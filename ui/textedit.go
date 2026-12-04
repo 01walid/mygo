@@ -76,10 +76,13 @@ type textEdit struct {
 	// how far into it the view starts. reveal scrolls the caret into view
 	// as the input paints next.
 	scrollX, scrollY float32
-	top              int
-	topOff           float32
-	viewW, viewH     float32
-	reveal           bool
+	// padT and padB are the padding over and under the view that the
+	// text shows in, inside the border.
+	padT, padB   float32
+	top          int
+	topOff       float32
+	viewW, viewH float32
+	reveal       bool
 
 	// unit is what the press selects by (1 runes, 2 words, 3
 	// paragraphs with their newlines), and from and to what it selected
