@@ -53,6 +53,8 @@ func TestTable(t *testing.T) {
 		t.Errorf("Enter opened %d", opened)
 	}
 	tt.Key(0, KeyHome)
+	// A double click is a click, then the second in a row on the row.
+	tt.ClickCount(box(t, tt, "fileA0").Center(), 1)
 	tt.ClickCount(box(t, tt, "fileA0").Center(), 2)
 	tt.Frame()
 	if sel.Peek() != 0 || opened != 0 {

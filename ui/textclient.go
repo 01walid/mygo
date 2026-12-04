@@ -295,3 +295,28 @@ func (a *clientEditor) SetTextSelection(r platform.TextRange) {
 		}
 	}
 }
+
+// accessEdit does what assistive technology asks of the client's text,
+// as of a text input's: replace it all (AccessSetValue), type over the
+// selection (AccessInsertText), or select a range of it
+// (AccessSelectText) where the client moves its selection.
+func (a *clientEditor) accessEdit(ev platform.SurfaceEvent) {
+	c := a.client()
+	if c == nil {
+		return
+	}
+	switch ev.Action {
+	case platform.AccessSetValue:
+		_, all := c.TextForRange(TextInputRange{End: int(^uint(0) >> 1)})
+		c.ReplaceText(&all, ev.Text)
+	case platform.AccessInsertText:
+		c.ReplaceText(nil, ev.Text)
+	case platform.AccessSelectText:
+		set, ok := c.(TextInputSelectionSetter)
+		if !ok {
+			return
+		}
+		set.SetTextSelection(TextInputRange{Start: max(0, ev.From), End: max(0, ev.To)})
+	}
+	a.changed()
+}

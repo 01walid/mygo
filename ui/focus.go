@@ -16,6 +16,9 @@ import (
 //		ui.TextInput(name).Label("Name").AutoFocus()
 //	})
 func (el Element) AutoFocus(options ...FocusOptions) Element {
+	if len(options) > 1 {
+		panic("ui: AutoFocus takes at most one FocusOptions")
+	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.beforeLayout = append(e.beforeLayout, func() {

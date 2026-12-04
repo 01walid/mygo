@@ -3,9 +3,12 @@
 package ui
 
 import (
+	"fmt"
+
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/surface"
 )
 
 // automationFixture is a view with what plugins/automation drives: a
@@ -98,5 +101,73 @@ func TestAutomationActions(t *testing.T) {
 	act("Add", platform.AccessFocus, "", 0, 0)
 	if !tt.Focused("Add") {
 		t.Error("focus did not move to Add")
+	}
+}
+
+// automatedSurface is a surface of a size that tells whether any of it
+// shows and draws what it is given nowhere.
+type automatedSurface struct{ occludableSurface }
+
+func (s *automatedSurface) Size() (float64, float64, float64)   { return 200, 100, 1 }
+func (s *automatedSurface) PresentPixels([]byte, int, int, int) {}
+
+// TestAutomationSettlesOutOfSight presses a button of a window out of
+// sight whose surface draws no frame, as macOS's of a hidden window or
+// behind the locked screen: the frame the press asks for, which Settle
+// builds, then reads as pending no more, and the tree shows the outcome.
+// Settling again builds nothing.
+func TestAutomationSettlesOutOfSight(t *testing.T) {
+	t.Setenv("MYGO_GPU", "0")
+	s := &automatedSurface{}
+	h := &windowHost{conn: &surface.Conn{Surface: s, Post: func(f func()) { f() }}}
+	h.e = newEngine(h)
+	count, builds := NewSignal(0), 0
+	h.view = func() {
+		Column().Children(func() {
+			Text(func() string { builds++; return fmt.Sprintf("Count: %d", count.Get()) })
+			Button("Add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+		})
+	}
+	a := automated{h}
+	find := func(label string) uint64 {
+		tree, _ := a.AutomationTree()
+		for _, n := range tree.Nodes {
+			if n.Label == label {
+				return n.ID
+			}
+		}
+		return 0
+	}
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	add := find("Add")
+	if add == 0 || !h.shown {
+		t.Fatalf("no button, or the window never showed (%v)", h.shown)
+	}
+
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.AccessAction, ID: add, Action: platform.AccessPress})
+	if !a.FramePending() {
+		t.Fatal("no frame pending after the press")
+	}
+	a.Settle()
+	if count.Peek() != 1 || a.FramePending() || find("Count: 1") == 0 {
+		t.Fatalf("settled: count %d, pending %v", count.Peek(), a.FramePending())
+	}
+	built := builds
+	a.Settle()
+	if builds != built {
+		t.Errorf("settling again built %d more", builds-built)
+	}
+
+	// A window that shows waits for the surface to draw what it built.
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.AccessAction, ID: add, Action: platform.AccessPress})
+	a.Settle()
+	if count.Peek() != 2 || !a.FramePending() {
+		t.Fatalf("a press in a window that shows, settled: count %d, pending %v", count.Peek(), a.FramePending())
+	}
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	if a.FramePending() || find("Count: 2") == 0 {
+		t.Errorf("after its frame: pending %v", a.FramePending())
 	}
 }

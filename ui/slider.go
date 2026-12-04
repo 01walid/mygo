@@ -39,7 +39,7 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	if ticks > 0 {
 		st.Height = 28
 	}
-	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleSlider)
+	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleSlider).control()
 	id := el.id
 	// Held, the knob grows into a lens of glass that the track shows
 	// through, as AppKit's does.
@@ -365,7 +365,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 			for k, name := range [2]string{"minimum", "maximum"} {
 				v := vals[k]
 				knob := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Top: style.Px(0), Width: knobW, Height: 20}).
-					Focusable().Role(RoleSlider).Label(name)
+					Focusable().Role(RoleSlider).control().Label(name)
 				knob.Style(func() Style {
 					return Style{Start: style.Percent(fraction(v.Get(), lo, hi) * 100)}
 				})

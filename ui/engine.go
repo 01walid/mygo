@@ -161,6 +161,14 @@ type engine struct {
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button).
 	pressButton int
+	// countAt is what the last press pressed, noCount for none (a scroll
+	// bar's) and 0 before the first, countBase the system's count of
+	// clicks before its first, and pressClicks the count of the last
+	// press of each button, which its release carries: a count of clicks
+	// in a row starts over on another element.
+	countAt     nodeID
+	countBase   int
+	pressClicks [3]int
 	// menuGone says a menuPress found its row's item gone since the row
 	// was placed, for the menu not to open (contextMenu).
 	menuGone bool
@@ -200,6 +208,9 @@ type engine struct {
 	// once a text input is made, follows it changing (caret.go); blink
 	// blinks the focused text input's caret.
 	unfocused bool
+	// byPos are the keys held whose press stood for its place on the
+	// keyboard (byPosition), which their releases stand for too.
+	byPos []Key
 	activeFn  func(on bool)
 	blink     caretBlink
 
@@ -400,6 +411,9 @@ type engine struct {
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string
+	// accessShown, while a Tester reads the tree, is what shows of each of
+	// its nodes, clipped, in the window's DIPs (AccessInfo.Bounds).
+	accessShown *[]Rect
 	// live is what the live regions of the last tree sent held
 	// (access_live.go).
 	live *liveState
@@ -830,6 +844,11 @@ func (e *engine) focusGone() {
 	}
 }
 
+// announceHearer is a host that hears what the view announces while no
+// assistive technology reads the window, as a Tester's does
+// (Tester.Announcements).
+type announceHearer interface{ heard(said []string) }
+
 // tellAccess tells assistive technology the window's tree, while one
 // reads it, with what the frame announces.
 func (e *engine) tellAccess() {
@@ -839,6 +858,9 @@ func (e *engine) tellAccess() {
 		t := e.accessTree()
 		e.liveRegions(t)
 		e.host.updateAccessibility(e.windowAccess(t))
+	} else if h, ok := e.host.(announceHearer); ok && len(e.saidNow)+len(e.announcing) > 0 {
+		// No screen reader reads them, but a Tester hears them.
+		h.heard(append(append([]string(nil), e.saidNow...), e.announcing...))
 	}
 	e.announcing = e.announcing[:0]
 }
@@ -1590,6 +1612,9 @@ func (el Element) LayoutBounds() Rect {
 //
 //	cell.Focus(ui.FocusOptions{PreventScroll: true})
 func (el Element) Focus(options ...FocusOptions) {
+	if len(options) > 1 {
+		panic("ui: Focus takes at most one FocusOptions")
+	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		if e.heldIn(id) {

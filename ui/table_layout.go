@@ -708,7 +708,9 @@ func (w tableWrap) Place(float32, float32) {
 // the columns part.
 func (t *tableCore) edge(c *Context, j int) {
 	e := t.e
-	el := c.add(kindBox).baseStyle(tableEdgeLTR)
+	// Dragged by the pointer alone, it is nothing to assistive
+	// technology, which reads the header around it as a whole.
+	el := c.add(kindBox).baseStyle(tableEdgeLTR).AccessHidden(true)
 	t.head.edges[j] = el.id
 	el.Draw(func(p *Painter, r Rect) {
 		x := r.X + r.W - 1

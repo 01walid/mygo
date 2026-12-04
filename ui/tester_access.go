@@ -19,7 +19,9 @@ type AccessInfo struct {
 	// RoleDescription is what the app calls the role in its place
 	// (Element.RoleDescription); "" for the platform's name of Role.
 	RoleDescription string
-	// Bounds is the element's box in the window, in DIPs, as Find's.
+	// Bounds is what shows of the element's box in the window, in DIPs:
+	// Find's, clipped by the scroll containers and clips around it, its W
+	// and H 0 where none of it shows (Offscreen).
 	Bounds Rect
 	// Checked is set on a check box, switch, radio button or menu item
 	// that is on, and on a toggle button pressed; Mixed in its place on
@@ -116,10 +118,11 @@ func (t *Tester) AccessByRole(r AccessRole, name string) (AccessInfo, bool) {
 //		}
 //	}
 func (t *Tester) AccessAll() []AccessInfo {
-	tree := t.e.accessTree()
+	tree, shown := t.accessShown()
 	all := make([]AccessInfo, len(tree.Nodes))
 	for i := range tree.Nodes {
 		all[i] = accessInfo(tree, &tree.Nodes[i])
+		all[i].Bounds = shown[i]
 	}
 	return all
 }
@@ -127,13 +130,25 @@ func (t *Tester) AccessAll() []AccessInfo {
 // accessFind returns the info of the first node of the tree that match
 // takes.
 func (t *Tester) accessFind(match func(n *platform.AccessNode) bool) (AccessInfo, bool) {
-	tree := t.e.accessTree()
+	tree, shown := t.accessShown()
 	for i := range tree.Nodes {
 		if n := &tree.Nodes[i]; match(n) {
-			return accessInfo(tree, n), true
+			a := accessInfo(tree, n)
+			a.Bounds = shown[i]
+			return a, true
 		}
 	}
 	return AccessInfo{}, false
+}
+
+// accessShown returns the tree assistive technology reads, and what
+// shows of each of its nodes.
+func (t *Tester) accessShown() (*platform.AccessTree, []Rect) {
+	var shown []Rect
+	t.e.accessShown = &shown
+	defer func() { t.e.accessShown = nil }()
+	tree := t.e.accessTree()
+	return tree, shown
 }
 
 // accessInfo describes n, a node of tree.
@@ -161,14 +176,22 @@ func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
 	case on(platform.AccessSortOther):
 		sort = SortOther
 	}
+	// The choice among tabs, a tree's items, the rows of a list and the
+	// cells of a grid is AccessChecked as the platforms read it: it is
+	// Selected, not Checked.
+	chosen := false
+	switch n.Role {
+	case platform.RoleTab, platform.RoleTreeItem, platform.RoleRow, platform.RoleListItem, platform.RoleCell, platform.RoleColumnHeader, platform.RoleRowHeader:
+		chosen = on(platform.AccessChecked)
+	}
 	b := n.Bounds
 	return AccessInfo{
 		Role: n.Role, Name: n.Label, Value: n.Value, Description: n.Description, Placeholder: n.Placeholder,
 		RoleDescription: n.RoleDescription,
 		Bounds:          Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)},
-		Checked:         on(platform.AccessChecked), Mixed: on(platform.AccessMixed),
+		Checked:         on(platform.AccessChecked) && !chosen, Mixed: on(platform.AccessMixed),
 		Expanded: on(platform.AccessExpanded), Expandable: on(platform.AccessExpandable),
-		Selected: on(platform.AccessSelected), Selectable: on(platform.AccessSelectable),
+		Selected: on(platform.AccessSelected) || chosen, Selectable: on(platform.AccessSelectable),
 		Multiselectable: on(platform.AccessMultiselectable),
 		Busy:            on(platform.AccessBusy),
 		Disabled:        on(platform.AccessDisabled), Invalid: on(platform.AccessInvalid),

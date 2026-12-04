@@ -80,10 +80,19 @@ func (e *engine) automationKeys(t *platform.AccessTree) map[uint64]any {
 }
 
 // FramePending reports whether the content asked for a frame that has not
-// come, as after input and while something changes.
+// come, as after input and while something changes. In a window none of
+// which shows, whose surface may draw no frame until it shows, only a
+// frame that waits to be built is pending: once Settle built it, the
+// window has settled, though no surface drew it.
 func (a automated) FramePending() bool {
 	h := a.h
-	return !h.detached && (h.e.asked || h.unshown || h.deferred)
+	switch {
+	case h.detached:
+		return false
+	case h.occluded():
+		return h.e.asked
+	}
+	return h.e.asked || h.unshown || h.deferred
 }
 
 // Settle builds at once the frame the content waits to build, whose

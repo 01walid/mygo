@@ -267,6 +267,10 @@ type nodeExt struct {
 	// assistive technology reads (AccessHidden), accessDisabled tells it
 	// they are unavailable (AccessDisabled).
 	ignore, accessHidden, accessDisabled bool
+	// control marks a control of MyGo's own, a slider or a check box with
+	// its behavior, which tells assistive technology whether it is read
+	// only itself: ReadOnly given to it says nothing (toldReadOnly).
+	control bool
 	// lang is the language of the texts inside it (Lang).
 	lang string
 	// controls are the elements it controls, for assistive technology

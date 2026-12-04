@@ -172,7 +172,7 @@ func LightTheme() *Theme {
 		AccentHover:     style.Hex("#1d4ed8"),
 		AccentPressed:   style.Hex("#1e40af"),
 		AccentText:      style.Hex("#ffffff"),
-		InactiveAccent:  style.Hex("#a1a1aa"),
+		InactiveAccent:  style.Hex("#71717a"),
 		Danger:          style.Hex("#dc2626"),
 		Warning:         style.Hex("#d97706"),
 		Success:         style.Hex("#16a34a"),

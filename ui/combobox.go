@@ -186,7 +186,7 @@ func (cb *ComboboxParts) Popup(fn func(panel Element), place ...Placement) {
 	e := cb.e
 	cb.c.showLayer(cb.shows, &cb.l, func(panel Element) {
 		cb.panel = panel.id
-		panel.Role(RoleListBox).baseStyle(Style{MinWidth: style.Px(e.n(cb.l.anchor).w)}).Hidden(cb.blank)
+		panel.Role(RoleListBox).control().baseStyle(Style{MinWidth: style.Px(e.n(cb.l.anchor).w)}).Hidden(cb.blank)
 		// The input controls the options, for assistive technology.
 		in := e.x(cb.Input.id)
 		in.controls = []Element{panel}

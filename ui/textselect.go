@@ -103,7 +103,7 @@ func (e *engine) selScopeAround(id nodeID) *selScope {
 
 // list returns the texts of the container in the order they were built:
 // not those of controls, of Unselectable or other Selectable containers
-// in it, nor those hidden or disabled.
+// in it, nor those hidden, disabled or inert.
 func (sc *selScope) list() []nodeID {
 	e := sc.e
 	if sc.listed == e.stats.Frames && sc.listed >= 0 {
@@ -118,6 +118,13 @@ func (sc *selScope) list() []nodeID {
 				continue
 			}
 			x := e.ext[c]
+			if x != nil && x.ignore && x.accessHidden || e.inertRoot(c) {
+				// Inert, as HTML's inert: ignoring input and hidden from
+				// assistive technology, or going, as a page a Router
+				// leaves. Hidden alone, its text is selected, as
+				// aria-hidden's is.
+				continue
+			}
 			if n.kind == kindText {
 				if tn, ok := x.widgetOf().(*textNode); ok && (tn.selectable || tn.unselectable) {
 					continue

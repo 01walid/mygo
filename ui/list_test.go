@@ -406,8 +406,11 @@ func TestListSelection(t *testing.T) {
 	tt.Key(0, KeyEnter)
 	tt.Key(0, KeyDown)
 	r, _ := rowBox(l, 1)
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(r.X + 5), Y: float64(r.Y + 5), Clicks: 2})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(r.X + 5), Y: float64(r.Y + 5)})
+	// A double click: its first click, then its second.
+	for clicks := 1; clicks <= 2; clicks++ {
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(r.X + 5), Y: float64(r.Y + 5), Clicks: clicks})
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(r.X + 5), Y: float64(r.Y + 5)})
+	}
 	tt.Frame()
 	if !slices.Equal(activated, []int{0, 1}) {
 		t.Errorf("activated %v, want Enter on row 0 and a double click on row 1", activated)

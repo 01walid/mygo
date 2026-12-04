@@ -357,7 +357,7 @@ func (d *digitsEditor) inputState() platform.TextInputState {
 // or its half of the day.
 func timeSegmentView(c *Context, f *formats, tm *Signal[time.Time], group Element, k int, tf timeFormat) Element {
 	e := c.e
-	seg := c.add(kindBox).baseStyle(timeLooks().timeSegmentStyle).Focusable().Role(RoleStepper)
+	seg := c.add(kindBox).baseStyle(timeLooks().timeSegmentStyle).Focusable().Role(RoleStepper).control()
 	id := seg.id
 	seg.Label(func() string {
 		m := f.texts()

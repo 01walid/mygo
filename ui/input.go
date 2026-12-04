@@ -165,6 +165,36 @@ func (e *engine) shortcutTakes(k KeyEvent) bool {
 // changes batched.
 func handle(fn func()) { reactive.Handle(fn) }
 
+// byPosition names a key pressed with a shortcut modifier on a layout
+// that types no US key for it, as Cmd+S on a Cyrillic or Georgian
+// layout, by its place on the keyboard, as shortcuts take it, and its
+// release by the same key, though the modifier went up first. Typing
+// stays on the layout: a key pressed alone keeps no name.
+func (e *engine) byPosition(ev *platform.SurfaceEvent) {
+	k := Key(ev.PhysicalKey)
+	i := slices.Index(e.byPos, k)
+	switch ev.Kind {
+	case platform.KeyPressed:
+		if platform.KeyByPosition(ev.Key, ev.PhysicalKey, ev.Mods) {
+			ev.Key = ev.PhysicalKey
+			if i < 0 {
+				e.byPos = append(e.byPos, k)
+			}
+		} else if i >= 0 && !ev.Repeat {
+			// Pressed again without the modifier: its release ends that.
+			e.byPos = slices.Delete(e.byPos, i, i+1)
+		}
+	case platform.KeyReleased:
+		if i >= 0 && ev.Key == platform.KeyUnknown {
+			ev.Key = ev.PhysicalKey
+			e.byPos = slices.Delete(e.byPos, i, i+1)
+		}
+	case platform.SurfaceBlur:
+		// Their releases go to the window that has the keyboard.
+		e.byPos = e.byPos[:0]
+	}
+}
+
 // hit returns the topmost node at p that takes the pointer, 0 for none.
 func (e *engine) hit(p Point) nodeID {
 	if len(e.layers) > 0 {
@@ -294,6 +324,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 		defer e.insp.handled()
 	}
+	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.SurfaceBlur {
+		e.byPosition(&ev)
+	}
 	for _, w := range e.watchers {
 		// What features see of the events first (keys held, ObserveInput,
 		// presses outside elements).
@@ -387,6 +420,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.setHover(0)
 			// Keys let go of elsewhere never come back up here.
 			e.spaceUp(false)
+			// The keys held go up elsewhere: Cmd+Tab away leaves no Cmd
+			// held here.
+			e.setMods(0)
 		}
 		e.unfocused = !on
 		e.updateTextInput()
@@ -731,11 +767,19 @@ func (e *engine) updateCursor() {
 	}
 }
 
+// noCount is what a press of no element pressed, as a scroll bar's, for
+// the count of clicks in a row to start over (engine.countAt).
+const noCount = ^nodeID(0)
+
 // pointerDown presses the node under the pointer: focuses it, and tells
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.pointer = p
 	e.setMods(mods)
+	// What the system counts of clicks in a row, as macOS by their time
+	// and place, starts over on another element than the last press's.
+	last := e.countAt
+	e.countAt = noCount
 	e.menuRelease = nil
 	if e.tips != nil {
 		e.tips.pressed()
@@ -805,6 +849,14 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if button == 0 {
 		e.setState(target, statePressed, true)
 	}
+	if clicks <= 1 || target != last && last != 0 {
+		e.countBase = max(clicks-1, 0)
+	}
+	clicks = max(clicks-e.countBase, 0)
+	e.countAt = target
+	if button >= 0 && button < len(e.pressClicks) {
+		e.pressClicks[button] = clicks
+	}
 	e.pointerTo(target, PointerPress, p, button, clicks)
 }
 
@@ -864,7 +916,11 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	if canceled {
 		kind = PointerCancel
 	}
-	e.pointerTo(id, kind, p, button, 0)
+	clicks := 0
+	if button >= 0 && button < len(e.pressClicks) {
+		clicks = e.pressClicks[button]
+	}
+	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && e.absRect(id).Contains(e.unpose(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
 			e.click(x)
@@ -1194,22 +1250,27 @@ func (e *engine) focusInput() {
 // input taking the focus, its caret, as an editor as high as its lines
 // shows the line it is on rather than its last.
 func (e *engine) reveal(id nodeID) {
-	r := e.shownBox(id)
+	r, pad := e.shownBox(id), float32(0)
+	if e.focused == id {
+		// Room for its focus ring, which reaches past its box.
+		pad = e.ringReach(id)
+	}
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
 			var st platform.TextInputState
 			e.handle(func() { st = ed.inputState() })
 			if c := st.Caret; st.Active && c.H > 0 {
-				r = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
+				r, pad = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}, 0
 			}
 		}
 	}
-	e.revealRect(id, r)
+	e.revealRect(id, r, pad)
 }
 
 // revealRect scrolls the scroll containers around id to show r, in
-// window DIPs.
-func (e *engine) revealRect(id nodeID, r Rect) {
+// window DIPs, with pad DIPs around it where the container has room for
+// them beside r.
+func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
 		if pa, ok := x.virtual().(placesAlone); ok && pa.placesAlone() {
@@ -1225,26 +1286,29 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 		if lay := e.absRect(p); lay.H > 0 && box.H > 0 {
 			k = box.H / lay.H
 		}
+		// The pad gives way to r, which shows whole when it fits.
+		px := min(pad*k, max((box.W-r.W)/2, 0))
+		py := min(pad*k, max((box.H-r.H)/2, 0))
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
-			x.virt.reveal((r.Y-box.Y)/k, r.H/k)
+			x.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k)
 			if s, ok := x.virt.(sideRevealer); ok {
-				s.revealX((r.X-box.X)/k, r.W/k)
+				s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k)
 			}
 			return
 		}
 		var dx, dy float32
 		if sx, sy := e.style(p).scrolls(); sx || sy {
 			if sy {
-				dy = intoView(r.Y, r.H, box.Y, box.H, 0)
+				dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
 			}
 			if sx {
-				dx = intoView(r.X, r.W, box.X, box.W, 0)
+				dx = intoView(r.X-px, r.W+2*px, box.X, box.W, 0)
 			}
 		} else if x.contentH > 0 {
 			// What scrolls itself by its content, as a text area.
-			dy = intoView(r.Y, r.H, box.Y, box.H, 0)
+			dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
 		}
 		if e.snap != nil && x.snap != nil {
 			// A container that snaps lines up the place of what comes

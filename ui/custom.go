@@ -158,7 +158,7 @@ func (el Element) Reveal(r Rect) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		box := e.absRect(id)
-		e.revealRect(id, Rect{box.X + r.X, box.Y + r.Y, r.W, r.H})
+		e.revealRect(id, Rect{box.X + r.X, box.Y + r.Y, r.W, r.H}, 0)
 	}
 }
 

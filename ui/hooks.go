@@ -236,6 +236,7 @@ func (e *engine) commanderOf(id nodeID) commander {
 // TextInputClient, a text input's, or a text's that can be selected. One
 // it does not take goes to the shortcuts of its key (commandKey), but
 // from a text input the user can type in, which keeps them.
+// Paste and Match Style is Paste to one that does not know it.
 func (e *engine) command(name string, run bool) bool {
 	cm := e.commanderOf(e.focused)
 	if cm == nil {
@@ -246,6 +247,11 @@ func (e *engine) command(name string, run bool) bool {
 		e.handle(func() { took = cm.Command(name, true) })
 	} else {
 		took = cm.Command(name, false)
+	}
+	if !took && name == "pasteAndMatchStyle" {
+		// An editor that knows Paste alone, having no styles to match,
+		// pastes.
+		return e.command("paste", run)
 	}
 	if !took {
 		if ed, ok := cm.(*textEdit); !ok || ed.readOnly {
@@ -509,7 +515,8 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // Modifiers returns the modifier keys held, as of the last input event:
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
 // which hear them change while the pointer rests. A binding, memo or
-// effect reading them runs again when they change.
+// effect reading them runs again when they change. The window lets go of
+// them as it loses the keyboard.
 func (c *Context) Modifiers() Modifiers {
 	readChanges(&c.e.modsSig)
 	return c.e.mods
