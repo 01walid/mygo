@@ -247,7 +247,8 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 	if b.W <= 0 || b.H <= 0 {
 		return
 	}
-	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners, Opacity: p.opacity})
+	// At the painter's opacity, which add gives it.
+	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners})
 	if p.copying {
 		// A copy, as the one a drag paints under the pointer, tells
 		// nothing of the page, which stays where the element is.
