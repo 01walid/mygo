@@ -903,7 +903,13 @@ func (e *engine) relayout(id nodeID) {
 	n.dirty |= dirtyLayout
 	e.mark(id, dirtyPaint)
 	for p := n.parent; p != 0; p = e.n(p).parent {
-		e.n(p).dirty |= dirtyLayout << 16
+		pn := e.n(p)
+		pn.dirty |= dirtyLayout << 16
+		if pn.flags&flagVirtual != 0 {
+			// In a row of a virtual list, which places its rows by their
+			// heights: it places them again, measured as they show.
+			e.mark(p, dirtyWindow)
+		}
 	}
 }
 
@@ -1027,8 +1033,20 @@ func (e *engine) enters(id nodeID) bool {
 		// A layer's root: its panel.
 		return true
 	}
+	if e.n(p).flags&flagVirtual != 0 {
+		// A row of a virtual list: of an item that came, not scrolled
+		// into view.
+		v, ok := e.ext[p].virt.(interface{ rowsEnter() bool })
+		return ok && v.rowsEnter()
+	}
 	if e.n(p).laid {
 		return true
+	}
+	if l := e.n(p).parent; l != 0 && e.n(l).flags&flagVirtual != 0 && e.n(l).laid {
+		// A row of a list that was there, made as its items changed: its
+		// row is scaffolding, not interface, made with it.
+		v, ok := e.ext[l].virt.(interface{ rowsEnter() bool })
+		return ok && v.rowsEnter()
 	}
 	if e.n(p).parent == 0 {
 		for _, l := range e.layers {
