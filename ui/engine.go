@@ -771,8 +771,9 @@ type devTools interface {
 	// forced returns the states the inspector forces on the element.
 	forced(id nodeID) uint8
 	// gridTracks tells where grid id's tracks went, from its content box
-	// at (x0, y0), for its layout overlay.
-	gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result)
+	// at (x0, y0), w wide, mirrored across it right to left (rtl), for its
+	// layout overlay.
+	gridTracks(id nodeID, x0, y0, w float32, rtl bool, r gridlayout.Result)
 	// made notes where the app makes element id, for the Styles tab.
 	made(id nodeID)
 	// keepStyles keeps the ids of the styles it holds through a sweep

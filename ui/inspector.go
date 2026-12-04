@@ -277,7 +277,7 @@ func (in *inspector) close() {
 	in.picking.Set(false)
 	in.hovered = 0
 	edits, forced := in.edits, in.forcedOn
-	in.edits, in.editOrder, in.forcedOn, in.layoutOn = nil, nil, nil, nil
+	in.edits, in.editOrder, in.forcedOn, in.layoutOn, in.tracks = nil, nil, nil, nil, nil
 	for id, ed := range edits {
 		if e.alive(id, ed.gen) {
 			e.setStyle(id, ed.orig)
@@ -1206,15 +1206,19 @@ func roleName(r AccessRole) string {
 }
 
 // inspTracks is where a grid's tracks went as it was last laid out, from
-// its box's origin: the lines its layout overlay draws.
+// its box's origin: the lines its layout overlay draws, from the left as
+// they paint, which right to left (rtl) are the last first.
 type inspTracks struct {
 	gen        uint32
 	cols, rows [][2]float32 // start and size
 	w, h       float32
+	rtl        bool
 }
 
-// gridTracks keeps where grid id's tracks went, for its overlay.
-func (in *inspector) gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result) {
+// gridTracks keeps where grid id's tracks went, for its overlay: right to
+// left, its columns mirrored across its content box, w wide, as its
+// children are.
+func (in *inspector) gridTracks(id nodeID, x0, y0, w float32, rtl bool, r gridlayout.Result) {
 	if in.tracks == nil {
 		in.tracks = map[nodeID]*inspTracks{}
 	}
@@ -1225,8 +1229,15 @@ func (in *inspector) gridTracks(id nodeID, x0, y0 float32, r gridlayout.Result) 
 	}
 	t.gen = in.e.n(id).gen
 	t.cols, t.rows = t.cols[:0], t.rows[:0]
+	t.rtl = rtl
 	for i, at := range r.ColAt {
+		if rtl {
+			at = w - at - r.Cols[i]
+		}
 		t.cols = append(t.cols, [2]float32{x0 + at, r.Cols[i]})
+	}
+	if rtl {
+		slices.Reverse(t.cols)
 	}
 	for i, at := range r.RowAt {
 		t.rows = append(t.rows, [2]float32{y0 + at, r.Rows[i]})

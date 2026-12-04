@@ -3,7 +3,9 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -139,58 +141,144 @@ func (in *inspector) paintLabel(p *Painter, id nodeID) {
 }
 
 // paintLayout paints the layout of the container id: its padding, its
-// children's boxes, and the room between them.
+// children's boxes or a grid's tracks, and the room between them.
 func (in *inspector) paintLayout(p *Painter, id nodeID) {
 	e := in.e
 	r := e.absRect(id)
 	st := e.style(id)
+	cb := contentBox(r, st)
 	bw := st.BorderWidth
-	cb := inset(r, bw+st.Padding.Left, bw+st.Padding.Top, bw+st.Padding.Right, bw+st.Padding.Bottom)
 	ring(p, inset(r, bw, bw, bw, bw), cb, inspPadding.Alpha(0.6))
 	p.Border(cb, inspGapLine, 1, 0)
-	if t := in.tracks[id]; t != nil && t.gen == e.n(id).gen && st.isGrid() {
-		in.paintTracks(p, r, t)
+	if t := in.gridOf(id); t != nil {
+		in.paintTracks(p, id, r, cb, t)
 		return
 	}
-	if st.Wrap {
-		// Lines: the children's boxes alone.
-		for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		if !e.style(c).outOfFlow() {
 			p.Border(e.absRect(c), inspGapLine, 1, 0)
 		}
-		return
+	}
+	for _, g := range in.layoutRoom(id) {
+		hatch(p, g)
+	}
+}
+
+// contentBox returns the content box of the box r styled st.
+func contentBox(r Rect, st *Style) Rect {
+	bw := st.BorderWidth
+	return inset(r, bw+st.Padding.Left, bw+st.Padding.Top, bw+st.Padding.Right, bw+st.Padding.Bottom)
+}
+
+// gridOf returns where the tracks of grid id went, nil when it is no grid
+// or told none.
+func (in *inspector) gridOf(id nodeID) *inspTracks {
+	if t := in.tracks[id]; t != nil && t.gen == in.e.n(id).gen && in.e.style(id).isGrid() {
+		return t
+	}
+	return nil
+}
+
+// layoutRoom returns the room the layout of container id leaves, in the
+// window, cut to its content box: a grid's gaps between its tracks, as
+// tall and as wide as its content; a flex container's gaps and the free
+// space its children leave along each line, and between its lines when
+// they wrap, as Chrome hatches them. Its children are told by where they
+// are, as the layout may reverse, wrap or mirror them, and what scrolls
+// out of the container is not shown outside it.
+func (in *inspector) layoutRoom(id nodeID) []Rect {
+	e := in.e
+	r := e.absRect(id)
+	st := e.style(id)
+	box := contentBox(r, st)
+	var room []Rect
+	if t := in.gridOf(id); t != nil {
+		for i := 1; i < len(t.cols); i++ {
+			a, b := t.cols[i-1], t.cols[i]
+			room = appendRoom(room, Rect{r.X + a[0] + a[1], box.Y, b[0] - a[0] - a[1], box.H}, box)
+		}
+		for i := 1; i < len(t.rows); i++ {
+			a, b := t.rows[i-1], t.rows[i]
+			room = appendRoom(room, Rect{box.X, r.Y + a[0] + a[1], box.W, b[0] - a[0] - a[1]}, box)
+		}
+		return room
 	}
 	row := st.Direction == style.Horizontal
-	var prev Rect
-	first := true
+	wrap := st.Wrap || st.WrapReverse
+	type span struct{ main, mainEnd, cross, crossEnd float32 }
+	var items []span
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
-		if e.style(c).outOfFlow() {
+		cs := e.style(c)
+		if cs.outOfFlow() {
 			continue
 		}
 		k := e.absRect(c)
-		p.Border(k, inspGapLine, 1, 0)
-		// The room before it: from the content's start for the first.
-		var gap Rect
-		switch {
-		case row && first:
-			gap = Rect{cb.X, cb.Y, k.X - cb.X, cb.H}
-		case row:
-			gap = Rect{prev.X + prev.W, cb.Y, k.X - prev.X - prev.W, cb.H}
-		case first:
-			gap = Rect{cb.X, cb.Y, cb.W, k.Y - cb.Y}
-		default:
-			gap = Rect{cb.X, prev.Y + prev.H, cb.W, k.Y - prev.Y - prev.H}
-		}
-		hatch(p, gap)
-		prev, first = k, false
-	}
-	if !first {
-		// The room after the last.
+		m := &cs.Margin
+		x, y := k.X-noAuto(m.Left), k.Y-noAuto(m.Top)
+		w, h := k.W+noAuto(m.Left)+noAuto(m.Right), k.H+noAuto(m.Top)+noAuto(m.Bottom)
 		if row {
-			hatch(p, Rect{prev.X + prev.W, cb.Y, cb.X + cb.W - prev.X - prev.W, cb.H})
+			items = append(items, span{x, x + w, y, y + h})
 		} else {
-			hatch(p, Rect{cb.X, prev.Y + prev.H, cb.W, cb.Y + cb.H - prev.Y - prev.H})
+			items = append(items, span{y, y + h, x, x + w})
 		}
 	}
+	if len(items) == 0 {
+		return nil
+	}
+	// The rectangle of a span of the main axis and one of the cross axis.
+	rect := func(main, mainEnd, cross, crossEnd float32) Rect {
+		if row {
+			return Rect{main, cross, mainEnd - main, crossEnd - cross}
+		}
+		return Rect{cross, main, crossEnd - cross, mainEnd - main}
+	}
+	mainStart, mainEnd, crossStart, crossEnd := box.Y, box.Y+box.H, box.X, box.X+box.W
+	if row {
+		mainStart, mainEnd, crossStart, crossEnd = box.X, box.X+box.W, box.Y, box.Y+box.H
+	}
+	// Lines, by the cross axis: a child starting past where a line ends
+	// starts the next.
+	slices.SortStableFunc(items, func(a, b span) int { return cmp.Compare(a.cross, b.cross) })
+	lineCrossEnd := crossStart
+	for i := 0; i < len(items); {
+		cross, end, j := items[i].cross, items[i].crossEnd, i+1
+		for ; j < len(items) && (!wrap || items[j].cross < end); j++ {
+			end = max(end, items[j].crossEnd)
+		}
+		// A line that does not wrap takes the container's whole cross
+		// axis.
+		lineStart, lineEnd := cross, end
+		if !wrap {
+			lineStart, lineEnd = crossStart, crossEnd
+		} else if cross > lineCrossEnd {
+			room = appendRoom(room, rect(mainStart, mainEnd, lineCrossEnd, cross), box)
+		}
+		lineCrossEnd = end
+		line := items[i:j]
+		slices.SortStableFunc(line, func(a, b span) int { return cmp.Compare(a.main, b.main) })
+		at := mainStart
+		for _, it := range line {
+			room = appendRoom(room, rect(at, it.main, lineStart, lineEnd), box)
+			at = max(at, it.mainEnd)
+		}
+		room = appendRoom(room, rect(at, mainEnd, lineStart, lineEnd), box)
+		i = j
+	}
+	if wrap {
+		room = appendRoom(room, rect(mainStart, mainEnd, lineCrossEnd, crossEnd), box)
+	}
+	return room
+}
+
+// appendRoom adds what of r is in box, unless it is too thin to see:
+// layouts leave fractions of a DIP between children that touch.
+func appendRoom(room []Rect, r, box Rect) []Rect {
+	x0, y0 := max(r.X, box.X), max(r.Y, box.Y)
+	x1, y1 := min(r.X+r.W, box.X+box.W), min(r.Y+r.H, box.Y+box.H)
+	if x1-x0 < 0.5 || y1-y0 < 0.5 {
+		return room
+	}
+	return append(room, Rect{x0, y0, x1 - x0, y1 - y0})
 }
 
 // hatch fills r with stripes.
@@ -209,31 +297,29 @@ func hatch(p *Painter, r Rect) {
 // paintTracks paints a grid's tracks, as its layout placed them in its box
 // r: the lines along their edges, numbered from 1 as ColumnStart and
 // RowStart count them, and the gaps between them hatched.
-func (in *inspector) paintTracks(p *Painter, r Rect, t *inspTracks) {
+func (in *inspector) paintTracks(p *Painter, id nodeID, r, cb Rect, t *inspTracks) {
 	if len(t.cols) == 0 || len(t.rows) == 0 {
 		return
 	}
-	top, bottom := r.Y+t.rows[0][0], r.Y+t.rows[len(t.rows)-1][0]+t.rows[len(t.rows)-1][1]
-	left, right := r.X+t.cols[0][0], r.X+t.cols[len(t.cols)-1][0]+t.cols[len(t.cols)-1][1]
+	for _, g := range in.layoutRoom(id) {
+		hatch(p, g)
+	}
 	for i, c := range t.cols {
 		x := r.X + c[0]
-		if i > 0 {
-			prev := t.cols[i-1]
-			hatch(p, Rect{r.X + prev[0] + prev[1], top, x - r.X - prev[0] - prev[1], bottom - top})
+		p.Line(x, cb.Y, x, cb.Y+cb.H, 1, inspGapLine)
+		p.Line(x+c[1], cb.Y, x+c[1], cb.Y+cb.H, 1, inspGapLine)
+		n := i + 1
+		if t.rtl {
+			// The first column is the rightmost.
+			n = len(t.cols) - i
 		}
-		p.Line(x, top, x, bottom, 1, inspGapLine)
-		p.Line(x+c[1], top, x+c[1], bottom, 1, inspGapLine)
-		in.lineNumber(p, i+1, x, top-12)
+		in.lineNumber(p, n, x, cb.Y-12)
 	}
 	for i, rw := range t.rows {
 		y := r.Y + rw[0]
-		if i > 0 {
-			prev := t.rows[i-1]
-			hatch(p, Rect{left, r.Y + prev[0] + prev[1], right - left, y - r.Y - prev[0] - prev[1]})
-		}
-		p.Line(left, y, right, y, 1, inspGapLine)
-		p.Line(left, y+rw[1], right, y+rw[1], 1, inspGapLine)
-		in.lineNumber(p, i+1, left-12, y)
+		p.Line(cb.X, y, cb.X+cb.W, y, 1, inspGapLine)
+		p.Line(cb.X, y+rw[1], cb.X+cb.W, y+rw[1], 1, inspGapLine)
+		in.lineNumber(p, i+1, cb.X-12, y)
 	}
 }
 

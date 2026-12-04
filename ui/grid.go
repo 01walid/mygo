@@ -150,7 +150,7 @@ func gridMargins(cs *Style) (mx, my, left, top float32) {
 func (g *gridState) GridEnd(id uint32, base int, commit bool, r gridlayout.Result) {
 	f := g.grids[len(g.grids)-1]
 	if inspectorBuilt && commit && g.e.insp != nil {
-		g.e.insp.gridTracks(nodeID(id), f.x0, f.y0, r)
+		g.e.insp.gridTracks(nodeID(id), f.x0, f.y0, f.w, f.rtl, r)
 	}
 	g.grids = g.grids[:len(g.grids)-1]
 	g.kids, g.items, g.area, g.tracks = g.kids[:base], g.items[:base], g.area[:base], g.tracks[:f.tracks]
