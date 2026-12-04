@@ -2,9 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
 
@@ -533,4 +535,334 @@ func TestTransitionExitKeepsItsSpans(t *testing.T) {
 		t.Error("the rich text leaving paints no red")
 	}
 	untilRest(t, tt)
+}
+
+// TestTransitionExitTiming checks that the Exit goes over ExitDuration,
+// along ExitEase, after ExitDelay, and at once when they say so.
+func TestTransitionExitTiming(t *testing.T) {
+	shown := NewSignal(true)
+	tr := NewSignal(&Transition{})
+	var box Element
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Box().Style(Style{Width: 10, Height: 10})
+			Show(shown, func() {
+				box = Box().Style(func() Style {
+					return Style{Width: 50, Height: 50, Transition: tr.Get(), Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}}
+				})
+			})
+		})
+	}, 100, 100)
+	opacity := func(id nodeID) float32 {
+		if o, ok := tt.e.paintStyle(id).Opacity.Value(); ok {
+			return o
+		}
+		return 1
+	}
+	// enter shows the box again, and returns its opacity after d.
+	enter := func(d time.Duration) float32 {
+		t.Helper()
+		shown.Set(false)
+		tt.Advance(10 * time.Second)
+		shown.Set(true)
+		tt.Frame()
+		tt.Advance(d - 16*time.Millisecond)
+		return opacity(box.node())
+	}
+	// exit removes the box, and returns its opacity after d, -1 once it
+	// is gone.
+	exit := func(d time.Duration) float32 {
+		t.Helper()
+		tt.Advance(10 * time.Second)
+		id := box.node()
+		gen := tt.e.n(id).gen
+		shown.Set(false)
+		tt.Advance(d - 16*time.Millisecond)
+		o := float32(-1)
+		if !gone(tt, id, gen) {
+			o = opacity(id)
+		}
+		shown.Set(true)
+		tt.Advance(10 * time.Second)
+		return o
+	}
+	nearly := func(what string, got, want float32) {
+		t.Helper()
+		if !within(got, want, 0.02) {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+	}
+	lin := Animation{Duration: time.Second, Ease: Linear}
+	// The Exit goes over its ExitDuration, along its ExitEase, the Enter
+	// over Duration.
+	tr.Set(&Transition{Animation: lin, ExitDuration: 100 * time.Millisecond})
+	tt.Frame()
+	nearly("entering over a second, after half of it", enter(500*time.Millisecond), 0.5)
+	nearly("going over 100 ms, after 50", exit(50*time.Millisecond), 0.5)
+	if o := exit(120 * time.Millisecond); o != -1 {
+		t.Errorf("going over 100 ms, after 120 it shows at %v", o)
+	}
+	tr.Set(&Transition{Animation: lin, ExitDuration: 100 * time.Millisecond, ExitEase: EaseIn})
+	tt.Frame()
+	nearly("going along EaseIn, after half of it", exit(50*time.Millisecond), 1-EaseIn(0.5))
+	// Without either, it goes as it comes.
+	tr.Set(&Transition{Animation: lin})
+	tt.Frame()
+	nearly("going over Duration, after half of it", exit(500*time.Millisecond), 0.5)
+	// With a spring, ExitDuration makes the exit a curve, and the
+	// Animation's Delay holds it.
+	tr.Set(&Transition{Animation: Animation{Spring: SpringOptions{Duration: time.Second}, Delay: 50 * time.Millisecond},
+		ExitDuration: 100 * time.Millisecond, ExitEase: Linear})
+	tt.Frame()
+	nearly("going after its delay", exit(100*time.Millisecond), 0.5)
+	// A negative ExitDuration goes at once, while the Enter still comes in.
+	tr.Set(&Transition{Animation: Snappy, ExitDuration: -1})
+	tt.Frame()
+	if o := exit(16 * time.Millisecond); o != -1 {
+		t.Errorf("going at once, it shows at %v", o)
+	}
+	if o := enter(16 * time.Millisecond); o > 0.2 {
+		t.Errorf("coming in with a spring, it starts at %v", o)
+	}
+	// A negative Duration shows every change at once: the Enter, the Exit.
+	tr.Set(&Transition{Animation: Animation{Duration: -1}})
+	tt.Frame()
+	if o := enter(16 * time.Millisecond); o != 1 {
+		t.Errorf("coming in at once, it shows at %v", o)
+	}
+	if o := exit(16 * time.Millisecond); o != -1 {
+		t.Errorf("going at once, it shows at %v", o)
+	}
+	if tt.Animating() {
+		t.Error("going at once, it keeps animating")
+	}
+}
+
+// TestTransitionFadesShadows checks a Shadow coming, going and painting
+// as it shows, an inner one where an outer was changing at once, and
+// that Colors alone leaves shadows changing at once.
+func TestTransitionFadesShadows(t *testing.T) {
+	sh := NewSignal(style.Shadow{})
+	tr := NewSignal(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
+	var box Element
+	tt := NewTester(func() {
+		Box().Style(Style{Padding: style.Pad(20)}).Children(func() {
+			box = Box().Style(func() Style { return Style{Width: 50, Height: 50, Shadow: sh.Get(), Transition: tr.Get()} })
+		})
+	}, 100, 100)
+	black := style.RGB(0, 0, 0)
+	half := func() style.Shadow {
+		tt.Advance(84 * time.Millisecond)
+		return tt.e.paintStyle(box.node()).Shadow
+	}
+	// One appearing comes from a transparent one at no offset.
+	sh.Set(style.Shadow{Y: 4, Blur: 8, Color: black})
+	if s := half(); !within(s.Y, 2, 0.01) || !within(s.Blur, 4, 0.01) || s.Color.A < 120 || s.Color.A > 135 || s.Color.R != 0 {
+		t.Errorf("halfway in, the shadow is %+v", s)
+	}
+	untilRest(t, tt)
+	// One going goes to a transparent one.
+	sh.Set(style.Shadow{})
+	if s := half(); !within(s.Y, 2, 0.01) || s.Color.A < 120 || s.Color.A > 135 {
+		t.Errorf("halfway out, the shadow is %+v", s)
+	}
+	untilRest(t, tt)
+	if s := tt.e.paintStyle(box.node()).Shadow; s != (style.Shadow{}) {
+		t.Errorf("once gone, the shadow is %+v", s)
+	}
+	// It paints as it shows: halfway, 5 DIPs out, at half its alpha.
+	sh.Set(style.Shadow{Spread: 10, Color: style.RGB(255, 0, 0)})
+	half()
+	if p := tt.Image().RGBAAt(72, 45); p.G < 110 || p.G > 145 {
+		t.Errorf("halfway in, the shadow paints %v", p)
+	}
+	untilRest(t, tt)
+	if p := tt.Image().RGBAAt(72, 45); p.G != 0 || tt.Image().RGBAAt(77, 45).G != 0 {
+		t.Errorf("once in, the shadow paints %v", p)
+	}
+	// An inner shadow where an outer one was changes at once.
+	in := style.Shadow{Spread: 10, Color: style.RGB(255, 0, 0), Inset: true}
+	sh.Set(in)
+	if s := half(); s != in {
+		t.Errorf("turned inward, the shadow is %+v", s)
+	}
+	untilRest(t, tt)
+	// Colors alone leave the shadow changing at once; Shadow alone
+	// animates it.
+	tr.Set(&Transition{Colors: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
+	tt.Frame()
+	two := style.Shadow{Spread: 2, Color: black, Inset: true}
+	sh.Set(two)
+	if s := half(); s != two {
+		t.Errorf("with Colors, the shadow is %+v", s)
+	}
+	tr.Set(&Transition{Shadow: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
+	tt.Frame()
+	sh.Set(style.Shadow{Spread: 6, Color: black, Inset: true})
+	if s := half(); !within(s.Spread, 4, 0.01) {
+		t.Errorf("with Shadow, halfway, the shadow is %+v", s)
+	}
+}
+
+// TestTransitionPinsSubtreeToRestingPixels checks that what a Position
+// transition moves paints its glyphs as at rest, moved by whole pixels
+// with its boxes, the fraction left to the op's transform: no glyph is
+// drawn anew on the way, and none drifts from its box.
+func TestTransitionPinsSubtreeToRestingPixels(t *testing.T) {
+	tr := &Transition{Position: true, Animation: Animation{Duration: 150 * time.Millisecond, Ease: Linear}}
+	marker := func(s *scene.Scene) (scene.Op, bool) {
+		for _, op := range s.Ops {
+			if op.Kind == scene.OpFill && op.Color.R > 200 && op.Color.G < 40 {
+				return op, true
+			}
+		}
+		return scene.Op{}, false
+	}
+	glyphs := func(s *scene.Scene) (scene.Op, []scene.Glyph) {
+		for _, op := range s.Ops {
+			if op.Kind == scene.OpGlyphs {
+				return op, s.Glyphs[op.Start:op.End]
+			}
+		}
+		return scene.Op{}, nil
+	}
+	for _, scale := range []float32{2, 1.5} {
+		t.Run(fmt.Sprintf("scale-%v", scale), func(t *testing.T) {
+			x, y := NewSignal(float32(20)), NewSignal(float32(20))
+			tt := NewTester(func() {
+				Box().Style(Style{Width: 320, Height: 160}).Children(func() {
+					Row().Style(func() Style {
+						return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(y.Get()), Gap: 4, Transition: tr}
+					}).Children(func() {
+						Box().Style(Style{Width: 6, Height: 12, Background: style.RGB(220, 30, 30)})
+						Text("W iii").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
+					})
+				})
+			}, 320, 160)
+			tt.SetScale(scale)
+			// At rest at (33.3, 14.3).
+			x.Set(33.3)
+			y.Set(14.3)
+			tt.Frame()
+			untilRest(t, tt)
+			op, gs := glyphs(tt.scene())
+			rest := slices.Clone(gs)
+			restMark, ok := marker(tt.scene())
+			if !ok || len(rest) != 4 || op.Transform.Set {
+				t.Fatalf("at rest: marker %v, %d glyphs, transform %+v", ok, len(rest), op.Transform)
+			}
+			restGap := restMark.Rect.X - rest[0].X
+			// Back to (20, 20), then into (33.3, 14.3) again.
+			x.Set(20)
+			y.Set(20)
+			tt.Frame()
+			untilRest(t, tt)
+			x.Set(33.3)
+			y.Set(14.3)
+			tt.Frame()
+			frames := 0
+			for tt.Animating() {
+				tt.Frame()
+				frames++
+				op, gs := glyphs(tt.scene())
+				mark, ok := marker(tt.scene())
+				if !ok || len(gs) != len(rest) {
+					t.Fatalf("frame %d: marker %v, %d glyphs", frames, ok, len(gs))
+				}
+				for i, g := range gs {
+					r := rest[i]
+					if g.U != r.U || g.V != r.V || g.W != r.W || g.H != r.H {
+						t.Errorf("frame %d glyph %d: drawn anew on the way: %+v, at rest %+v", frames, i, g, r)
+					}
+					if !within((g.X-gs[0].X)-(r.X-rest[0].X), 0, 1e-4) {
+						t.Errorf("frame %d glyph %d: spacing %v, at rest %v", frames, i, g.X-gs[0].X, r.X-rest[0].X)
+					}
+				}
+				// The marker and the text move as one.
+				gap := mark.Rect.X + mark.Transform.X - (gs[0].X + op.Transform.X)
+				if !within(gap, restGap, 1e-3) {
+					t.Errorf("frame %d: marker to glyph %v px, at rest %v", frames, gap, restGap)
+				}
+			}
+			if frames < 3 {
+				t.Fatalf("the move took %d frames", frames)
+			}
+			op, _ = glyphs(tt.scene())
+			if op.Transform.Set || tt.FrameRequested() {
+				t.Errorf("at rest, the glyphs keep a transform %+v, or frames are asked for", op.Transform)
+			}
+		})
+	}
+}
+
+// TestTransitionExitPinsMovingGhost checks that an element leaving as it
+// moves goes on from where it showed, without a jump.
+func TestTransitionExitPinsMovingGhost(t *testing.T) {
+	show := NewSignal(true)
+	x := NewSignal(float32(20))
+	tr := &Transition{Position: true, Pose: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear},
+		ExitDuration: 100 * time.Millisecond, ExitEase: Linear}
+	var item Element
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
+			Show(show, func() {
+				item = Box().Style(func() Style {
+					return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: 20, Transition: tr, Exit: &Style{Pose: style.Pose{X: -33.3}}}
+				}).Children(func() {
+					Text("W iii").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
+				})
+			})
+		})
+	}, 300, 100)
+	tt.SetScale(1.5)
+	visX := func() float32 {
+		for _, op := range tt.scene().Ops {
+			if op.Kind == scene.OpGlyphs {
+				return tt.scene().Glyphs[op.Start].X + op.Transform.X
+			}
+		}
+		t.Fatal("no glyphs")
+		return 0
+	}
+	// Moving to 60.4, then leaving on the way.
+	x.Set(60.4)
+	tt.Frame()
+	tt.Advance(24 * time.Millisecond)
+	before := item.Bounds().X
+	pre := visX()
+	show.Set(false)
+	tt.Frame()
+	// One frame on: it went on toward its place and its Exit, not back.
+	if b := item.Bounds().X; b < before-33.3*0.16-1 || b > before+0.41*16+1 {
+		t.Errorf("leaving, it jumped from %v to %v", before, b)
+	}
+	if v := visX(); v < pre-33.3*0.16*1.5-1.5 || v > pre+0.41*16*1.5+1.5 {
+		t.Errorf("leaving, its text jumped from %v to %v px", pre, v)
+	}
+	untilRest(t, tt)
+	if tt.FrameRequested() {
+		t.Error("gone, the window asks for frames")
+	}
+}
+
+// TestListDividers checks that a List draws dividers between its rows,
+// not after the last.
+func TestListDividers(t *testing.T) {
+	red := style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		List([]int{0, 1, 2}, func(i int) int { return i }, func(i int, _ ListRow) {
+			Box().Style(Style{Height: 20})
+		}).RowStyle(Style{Padding: style.Pad(0)}).Style(Style{Height: 100, Padding: style.Pad(0), Gap: 0}).Dividers(style.Rule{Width: 1, Color: red})
+	}, 200, 100)
+	img := tt.Image()
+	for _, y := range []int{20, 40} {
+		if p := img.RGBAAt(50, y); p.R != 255 || p.G != 0 {
+			if q := img.RGBAAt(50, y-1); q.R != 255 || q.G != 0 {
+				t.Errorf("no divider at y %d: %v", y, p)
+			}
+		}
+	}
+	if p := img.RGBAAt(50, 60); p.R == 255 && p.G == 0 {
+		t.Error("a divider after the last row")
+	}
 }

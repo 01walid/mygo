@@ -669,10 +669,10 @@ func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animat
 			if a == nil {
 				continue
 			}
+			// A shadow coming or going comes from or goes to none: a
+			// transparent shadow at no offset, as the shadows of a list
+			// do.
 			from := e.values(prop, a, &fbuf, oklab)
-			if prop == propShadow {
-				shadowEnds(from, to, a.Shadow, b.Shadow)
-			}
 			if prop == propClip {
 				if m == nil {
 					m = e.motionOf(id)
@@ -691,9 +691,6 @@ func (e *engine) animateWith(id nodeID, a, b *Style, tr *Transition, anim Animat
 			t = &track{oklab: oklab}
 			t.jump(from, now)
 			m.tracks[prop] = t
-		} else if prop == propShadow && b.Shadow == (style.Shadow{}) {
-			// Going away: to no shadow where it is.
-			copy(tbuf[:4], t.value[:4])
 		}
 		if moves(prop) && e.reduceMotion {
 			t.jump(to, now)
@@ -834,17 +831,6 @@ func mixColor(a, b style.Color, k float32) style.Color {
 		v[i] = va[i] + (vb[i]-va[i])*float64(k)
 	}
 	return colorOf(v[:], false)
-}
-
-// shadowEnds gives a shadow coming or going the place and size of the
-// other end, transparent: it fades in place rather than growing.
-func shadowEnds(from, to []float64, a, b style.Shadow) {
-	if a == (style.Shadow{}) {
-		copy(from[:4], to[:4])
-	}
-	if b == (style.Shadow{}) {
-		copy(to[:4], from[:4])
-	}
 }
 
 func equal(a, b []float64) bool {
