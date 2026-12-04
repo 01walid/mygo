@@ -203,7 +203,7 @@ image is copied at drag start with one pixel per DIP.
 | Platform | Native transfer | Representations |
 |---|---|---|
 | macOS | AppKit dragging sessions and pasteboard item providers | Text/HTML/PNG/file URLs use system UTIs. MIME names map through `UTType`, with a reversible identifier fallback. Item boundaries are preserved. |
-| Linux | GTK 3 drag contexts and asynchronous selections | MIME targets, `UTF8_STRING` for text, `text/uri-list` for URLs and files. Accepted formats are requested after drop. |
+| Linux | GTK 4 drag sources and `GtkDropTargetAsync`, with `GdkContentProvider`s | MIME types, `text/plain;charset=utf-8` for text, `text/uri-list` for URLs and files. Accepted formats are read after drop. |
 | Windows | OLE `IDataObject` / `IDropSource` / `IDropTarget` | Unicode text, `CF_HDROP`, URL, `CF_HTML`, PNG and registered custom names; delayed rendering and Shell drag images. Streams preserve exact binary lengths; `HGLOBAL` sources may include padding. |
 | Browsers | Files dropped on the canvas, read as they drop (see [browsers](browsers.md)) | Files only, at paths of the backend's that `os` reads. Other drags, and drags out of the window, have no transfer. |
 

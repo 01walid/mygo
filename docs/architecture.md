@@ -32,7 +32,7 @@ framework safely. Read it before changing anything under `internal/`.
 - **Two kinds of windows.** Web pages show in the system webview:
   WKWebView on macOS, WebKitGTK 6.0 on Linux, WebView2
   on Windows (amd64 and arm64); no browser engine is bundled. Native UI is
-  drawn by MyGo itself, in Go, with Metal, Direct3D 11 or OpenGL, or on the
+  drawn by MyGo itself, in Go, with Metal, Direct3D 11, Vulkan or OpenGL, or on the
   CPU, and text from the system's own engines (see [Native UI](#native-ui-ui));
   an app whose windows all show it needs no webview at all, and runs in
   browsers too, compiled to WebAssembly, on canvases drawn with WebGL 2
@@ -107,8 +107,9 @@ framework safely. Read it before changing anything under `internal/`.
 │   ├── gpu/d3d11/      the Direct3D 11 renderer of scenes, and device/ for its devices
 │   ├── gpu/metal/      the Metal renderer of scenes
 │   ├── gpu/gl/         the OpenGL and WebGL 2 renderer of scenes
+│   ├── gpu/vulkan/     the Vulkan renderer of scenes, on Linux's desktops
 │   ├── shader/         the compiler of shaders in Go's syntax, forked from Ebitengine's Kage
-│   ├── shaderir/       its IR; glsl/, hlsl/ and msl/ write it for the GPU renderers, interp/ runs it on the CPU
+│   ├── shaderir/       its IR; glsl/, hlsl/, msl/ and spirv/ write it for the GPU renderers, interp/ runs it on the CPU
 │   ├── svg/            SVG parsing and drawing, for icons and images
 │   ├── tsgen/          TypeScript client generator
 │   ├── nativegen/      native modules: reads their Go interfaces, writes their Go, Swift, Kotlin, Rust and Zig
@@ -532,10 +533,17 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 - Native UI is not exposed to assistive technology on Linux yet: GTK 4
   replaced ATK, which the GTK 3 backend implemented, with `GtkAccessible`
   (`surface_access.go` is a stub).
-- GTK 4 draws windows with its GSK renderer, Vulkan or OpenGL, where there
-  is a GPU; without one, or with `MYGO_GPU=0`, `gpu.go` picks GSK's Cairo
-  renderer and turns GDK's GL and Vulkan off before GTK starts, so that
-  Mesa does not draw them on the CPU (lavapipe, llvmpipe), loading LLVM.
+- `gpu.go` sets GTK's renderer before GTK starts, unless the user set
+  `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
+  Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,
+  `GDK_DEBUG=gl-disable` before), so that an app loads one GPU API, the
+  one MyGo's renderer draws with, and neither libEGL's Mesa nor its
+  gallium driver; without a GPU, or with `MYGO_GPU=0`, GSK's Cairo
+  renderer with GL and Vulkan both off, so that Mesa does not draw them
+  on the CPU (lavapipe, llvmpipe), loading LLVM. Where there is a GPU it
+  also hides lavapipe from the Vulkan loader (`VK_LOADER_DRIVERS_DISABLE`,
+  unless the user picked drivers or set `MYGO_GPU=1`), which would
+  otherwise load as a second driver.
 - The app's GTK style sheet (`Theme.SetGTKCSS`, `style.go`) is a
   `GtkCssProvider` of its own for the default display, at
   `GTK_STYLE_PROVIDER_PRIORITY_USER`, above the theme, MyGo's own sheets
@@ -4120,11 +4128,15 @@ closed window is retained.
   loops that need no constant bounds) compiles one to the IR of
   `internal/shaderir`, whose backends write it as a function for the
   renderer's code to call (`Fragment` of `msl`, `hlsl` and `glsl`; only
-  the platform's renderer's backend is linked), and whose interpreter
+  the platform's renderer's backend is linked), or, for Vulkan, as SPIR-V
+  words spliced into the renderer's stub module in place of its function
+  `effect` (`spirv.Effect`, in pure Go: the driver compiles nothing but
+  SPIR-V), and whose interpreter
   (`interp`) is the CPU twin. A shader's effect (`Effect.Shader`) tells
   where the words of its uniforms go in the buffer its code reads: Metal's
   struct (buffer 2), HLSL's cbuffer (b2) or a std140 uniform block
-  (binding point 0); the op carries the words and up to four images,
+  (binding point 0; in Vulkan, set 1's binding 0, with the images at
+  bindings 1 to 4); the op carries the words and up to four images,
   bitmaps or canvases (`EffectOp.Uniforms`, `Images`), bound to textures 5
   to 8 (t6 to t9 in Direct3D). GLSL and HLSL read them as globals, so a
   shader goes between the effects' head and tail; Metal has no globals,
@@ -4143,7 +4155,7 @@ closed window is retained.
   the op into one op a quad (`raster.instancer`), readying each alone,
   as a `Draw` of it. The shader reads them from the bridge's
   `__instance` uniform, which the backends read from a variable the
-  renderer's code sets (`Options.Instance` of `glsl`, a static global in
+  renderer's code sets (`Options.Instance` of `glsl` and `spirv`, a static global in
   `hlsl`, a parameter of every function in `msl`) and the interpreter
   from the words `ui/shader` writes for the quad readied. A shader filling text,
   paths and icons (`ShaderFill`) turns the glyph ops its function painted,
@@ -4970,7 +4982,7 @@ closed window is retained.
     into with a 16-bit index (`Op.Wide`, in room the op's other fields
     leave); their `Color`, `Color2` and `BorderColor` hold the nearest
     sRGB colors, found as CSS Color 4 does (`internal/gamut`), which the
-    CPU, OpenGL and Direct3D renderers draw, as `gpu.Builder` does unless
+    CPU, OpenGL, Vulkan and Direct3D renderers draw, as `gpu.Builder` does unless
     `Wide`. The window host decides when a window draws them
     (`wideHold`): on a screen showing more than sRGB
     (`platform.WideGamutSurface`, `canRepresentDisplayGamut:` on macOS),
@@ -4986,15 +4998,56 @@ closed window is retained.
     then keep what their mix has outside sRGB, and effects read it as
     `e.wide`, as the glass does to take its tint in extended sRGB
     (`ui.Painter.EffectColor`);
+  - `internal/gpu/vulkan` on Linux's desktops, with the shader in GLSL
+    (`shader.glsl`, and `effect.glsl` for effects) compiled to SPIR-V
+    ahead of time by `go generate` with glslangValidator
+    (`shaders_gen.go`, guarded by `gpu.SourceSum` as Metal's and Direct3D's
+    are), so apps carry no shader compiler; the modules are not optimized,
+    since drivers optimize SPIR-V as they make pipelines, and the batches'
+    classes are specialization constants of one module. Vulkan is called
+    through purego (`vk.go`). Renderers share one device
+    (`shared.go`), with the shader modules, layouts, sampler and pipeline
+    cache, as Direct3D's do; each keeps a ring of frames in flight, each
+    with its command buffer, fence, descriptors and host buffers, so the
+    CPU records a frame while the GPU draws the one before. Vulkan draws on
+    a GPU only: where `internal/linux` finds no GPU device, the Vulkan
+    loader is not loaded at all, and a device Vulkan says is a CPU
+    (lavapipe) is refused, unless `MYGO_GPU=1`: lavapipe draws slower than
+    `internal/raster` and costs as much memory as a driver.
+    `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
+    otherwise an integrated GPU comes before a discrete one. A window's
+    frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
+    once, of a DRM format and modifier both GDK and the device take, draws
+    a frame into one the toolkit released, only where it changed since
+    that buffer was drawn (`gpu.Ages`), waits for the frame's fence and
+    hands it to the surface (`platform.DMABUFPresenter`, `PresentDMABUF`),
+    which GTK composites, or the compositor scans out, without a copy.
+    Between frames the images belong to the external queue family. Where
+    GDK takes no DMA-BUF the device makes, the renderer draws into an
+    image of its own and copies what changed into memory the surface shows
+    (`platform.DamageSurface`). Loading the driver and making the device
+    take tens of milliseconds, so `Prepare` makes the device on another
+    goroutine as the first content window is made, and its first frame
+    draws on the CPU if the device is not ready yet. `Offscreen` and
+    `Frames` draw without a window, for tests and for the render plugin's
+    videos. Effects draw with their SPIR-V module (`Effect.SPIRV`):
+    compiled ahead of time by the effect's package from `EffectSource`,
+    or, for a shader of package `ui/shader`, translated from its
+    `shaderir` program at run time by `internal/shaderir/spirv` (pure Go,
+    no compiler) into the renderer's stub module (`ShaderEffectStub`),
+    whose function `effect` it replaces by name. A module compiled from an
+    older `shader.glsl` does not draw on the GPU: the window draws on the
+    CPU, with the effect's twin. `SetWide` draws into `RGBA16Float`
+    targets, which no Linux window asks for yet: GDK tells nothing of a
+    screen's gamut (`WideGamut` is false), and composites in sRGB;
   - `internal/gpu/gl` with the shader in GLSL 3.30 or GLSL ES 3.00, which
     the driver compiles when the renderer starts, since these versions
     have no compiled form every driver takes, and drivers keep what they
     compiled between launches, as Mesa and NVIDIA's do. It draws in
     browsers, with WebGL 2, which is OpenGL ES 3.0 (see
-    [Browsers](#browsers-internalweb)); Linux's desktops, whose GTK 4
-    shows the frames of GPU renderers as DMA-BUFs (`PresentDMABUF`, see
-    [Linux](#linux-internallinux)), have no GL surface (`ui/gpu_linux.go`
-    makes no renderer). Instances draw from per-instance attributes,
+    [Browsers](#browsers-internalweb)), and on Android. Linux's desktops
+    draw with Vulkan, so the GL renderer draws there only in its own tests
+    (`ui/gpu_linux.go` makes no GL renderer). Instances draw from per-instance attributes,
     pointed at each batch's first since OpenGL ES 3.0 has no base
     instance. A frame draws only what changed since the last
     (`Renderer.Partial`, with `scene.Differ` and `gpu.Pipelines`, as
@@ -5008,12 +5061,13 @@ closed window is retained.
     that changed nothing leaves the canvas alone. On Mesa's llvmpipe a
     caret blink in a window of 1280×760 pixels took a sixth of the time.
 
-  On Linux, GTK 4 composites windows with Vulkan or OpenGL where there is
-  a GPU, and with Cairo where there is none (`gpu.go`, see
-  [Linux](#linux-internallinux)): a GL or Vulkan driver loads Mesa for
-  good, some 50 MB of libraries (LLVM, which distributions' Mesa links,
-  takes 19 MB as it loads), so an app drawing on the CPU without a GPU
-  loads neither, and the DMA-BUF formats a GPU renderer needs are asked
+  On Linux, GTK 4 composites windows with Vulkan where there is a GPU,
+  the API MyGo's renderer draws with, and with Cairo where there is none
+  (`gpu.go`, see [Linux](#linux-internallinux)): a GL or Vulkan driver
+  loads Mesa for good, some 50 MB of libraries (LLVM, which
+  distributions' Mesa links, takes 19 MB as it loads), so an app drawing
+  on the CPU without a GPU loads neither, an app with one loads Vulkan's
+  driver alone, and the DMA-BUF formats a GPU renderer needs are asked
   of GDK only when one asks.
 
   `internal/raster` draws the same scene with the same formulas on the CPU,
@@ -5024,11 +5078,9 @@ closed window is retained.
   `scene.Differ`, which compares the operations of two scenes from both
   ends), with the effects reading their backdrops that meets and those
   backdrops, in rectangles apart from each other (`AddBackdrops`): it is
-  the renderer of tests, of `MYGO_GPU=0` and of Linux where OpenGL would not
-  run on a GPU, and the one a window falls back to when its GPU renderer
-  fails.
-  Frames that are not the surface's (a capture before the first frame) are
-  kept, not drawn: OpenGL's context is current only in the surface's. An
+  the renderer of tests, of `MYGO_GPU=0` and of Linux where Vulkan has no
+  GPU device, and the one a window falls back to when its GPU renderer
+  fails. An
   area drawn goes through the operations whose bounds (those the damage is
   found from) it meets; a large one is drawn on up to eight cores, in
   bands of 64 rows that each takes in turn, as rows differ in how much
@@ -5115,9 +5167,11 @@ closed window is retained.
   surface lets core tests drive content windows through `package mygo`.
   The GPU renderers' tests draw `gputest.Scene` and compare it with the
   CPU renderer's drawing: on Windows in a hidden window, on macOS into an
-  offscreen texture, on Linux into a framebuffer of a context EGL makes
-  without a window (Mesa's surfaceless platform, llvmpipe without a GPU),
-  once with OpenGL 3.3 and once with OpenGL ES 3.0.
+  offscreen texture, on Linux into Vulkan's offscreen images
+  (`vulkan.Offscreen`, on lavapipe without a GPU) and, for the GL
+  renderer, into a framebuffer of a context EGL makes without a window
+  (Mesa's surfaceless platform, llvmpipe without a GPU), once with OpenGL
+  3.3 and once with OpenGL ES 3.0.
 
 A new widget composes retained elements (`ui/widgets.go`), sets a base
 `ui.Style` with `style.Palette` tokens (`baseStyle`, or `Element.BaseStyle`

@@ -157,7 +157,8 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   the same SQLite version and options. The glass
   plugin is Go only too, an effect of the renderers (`scene.Effect`): its
   shader in Metal, HLSL and GLSL with a CPU twin that must draw the same
-  pixels, compiled ahead of time by `go generate` on macOS and Windows.
+  pixels, compiled ahead of time by `go generate` on macOS and Windows,
+  and to SPIR-V with glslangValidator for Vulkan on Linux.
   The game plugin is Go only too, what games need beyond what apps do,
   opt-in, kept out of core `ui`: a game loop and a camera for native UI,
   and `plugins/game/gamepad`, which reads controllers. The loading plugin
@@ -186,7 +187,7 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   The render plugin is Go only too: videos of native UI, built frame by
   frame by `ui.Recorder` at the video's times, drawn by the GPU
   renderers' frame targets (`metal.Frames`, `d3d11.Frames`,
-  `gl.Offscreen`) or `internal/raster`, and encoded with AVFoundation,
+  `vulkan.Frames`) or `internal/raster`, and encoded with AVFoundation,
   Media Foundation or GStreamer through purego and syscall, or ffmpeg
   when asked. Its tests check frames against the CPU renderer's and the
   files' tracks; Media Foundation and GStreamer run on temp-runner and in

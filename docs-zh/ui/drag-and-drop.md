@@ -141,7 +141,7 @@ row.DragData(data, transfer.DragOptions{
 | 平台 | 原生传输 | 表示 |
 |---|---|---|
 | macOS | AppKit 拖动会话和粘贴板条目提供者 | 文本、HTML、PNG 和文件 URL 使用系统的 UTI。MIME 名称通过 `UTType` 映射，并带有可逆的标识符回退。条目边界会保留。 |
-| Linux | GTK 3 拖动上下文和异步选择 | MIME 目标，文本用 `UTF8_STRING`，URL 和文件用 `text/uri-list`。被接受的格式在放下后请求。 |
+| Linux | GTK 4 拖动源和 `GtkDropTargetAsync`，配合 `GdkContentProvider` | MIME 类型，文本用 `text/plain;charset=utf-8`，URL 和文件用 `text/uri-list`。被接受的格式在放下后读取。 |
 | Windows | OLE `IDataObject` / `IDropSource` / `IDropTarget` | Unicode 文本、`CF_HDROP`、URL、`CF_HTML`、PNG 和注册的自定义名称；延迟渲染和 Shell 拖动图像。流保留精确的二进制长度；`HGLOBAL` 源可能包含填充。 |
 | 浏览器 | 画布上放下的文件，放下时读取（见[浏览器](browsers.md)） | 只有文件，位于后端提供的、可由 `os` 读取的路径。其他拖动，以及拖出窗口，都没有传输。 |
 

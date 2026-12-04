@@ -557,7 +557,9 @@ For an icon that opens a window of native UI, see
 [the menu bar example](https://github.com/egoist/mygo/tree/main/examples/menubar-native).
 It leaves the tray menu unset on macOS and Windows, uses `OnClick` to
 toggle a frameless window positioned with `Tray.Bounds`, and hides it on
-`OnBlur` or Escape. On Linux, a tray menu item opens the same window.
+`OnBlur` or Escape. On Linux, where panels tell no icon's bounds, the
+icon toggles the window centered on the screen, and its menu, which the
+panel opens on a right click, opens it too.
 
 ## Accelerators
 

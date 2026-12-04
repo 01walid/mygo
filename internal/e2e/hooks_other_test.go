@@ -127,8 +127,8 @@ const roleListItem = "list item"
 func clickAndType(*mygo.Window, float64, float64, string) bool { return false }
 func compose(*mygo.Window, string, int, bool) bool             { return false }
 
-// Only Linux draws native UI in a GtkGLArea, nor waits to load the GPU's
-// driver.
+// No platform reads native UI from a framebuffer of OpenGL's any more,
+// and only Linux reads what the compositor shows of it.
 func glSurface(*mygo.Window) (string, []byte, int, int, bool) { return "", nil, 0, 0, false }
 func memoryUI(*testing.T) bool                                { return false }
 func surfaceOnScreen(*mygo.Window) ([]byte, bool)             { return nil, false }
