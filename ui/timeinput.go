@@ -234,6 +234,12 @@ func TimeInput(tm *Signal[time.Time]) Element {
 					if r < '0' || r > '9' {
 						return false
 					}
+					if digits != nil && digits.on && !digits.inserting {
+						// With the keyboard's digits up, a hardware
+						// keyboard's key types by its text, which comes
+						// after it: typed here too, it would type twice.
+						return true
+					}
 					// Digits typed: the first sets the segment, a second makes
 					// two digits of them, or starts anew past the top; both
 					// typed, or one that can't begin two, go on to the minutes.
@@ -302,6 +308,8 @@ type digitsEditor struct {
 	on    bool
 	shows uint32
 	key   func(KeyEvent) bool
+	// inserting says the keys come from the text typed (insert).
+	inserting bool
 }
 
 // insert types the digits of s into the segment with the focus, which
@@ -313,7 +321,9 @@ func (d *digitsEditor) insert(s string, replace bool, from, to int) {
 			return
 		}
 		if r >= '0' && r <= '9' {
+			ed.inserting = true
 			ed.key(KeyEvent{Key: Key0 + Key(r-'0')})
+			ed.inserting = false
 		}
 	}
 }
