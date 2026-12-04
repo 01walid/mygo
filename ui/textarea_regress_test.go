@@ -25,3 +25,28 @@ func TestTextAreaKeepsViewOnAppText(t *testing.T) {
 		t.Errorf("the view went from %v to %v", at, y)
 	}
 }
+
+// An input without the focus shows the start of a text too long for it;
+// with the focus, the caret's end.
+func TestInputShowsItsStartUnfocused(t *testing.T) {
+	long := NewSignal(strings.Repeat("abc ", 60))
+	tt := NewTester(func() {
+		Column().Children(func() {
+			TextInput(long).Label("Long").Style(Style{Width: 120})
+			TextInput(NewSignal("")).Label("Other").Style(Style{Width: 120})
+		})
+	}, 300, 80)
+	ed := editOf(t, tt, "Long")
+	if ed.scrollX != 0 {
+		t.Errorf("the input without the focus is scrolled %v to its caret at the end", ed.scrollX)
+	}
+	tt.Focus("Long")
+	tt.Key(0, KeyEnd)
+	if ed.scrollX == 0 {
+		t.Error("the focused input keeps its start, not its caret, in view")
+	}
+	tt.Key(0, KeyTab)
+	if ed.scrollX != 0 {
+		t.Errorf("the input the focus left stays scrolled %v", ed.scrollX)
+	}
+}

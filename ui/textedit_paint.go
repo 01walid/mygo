@@ -62,6 +62,13 @@ func (ed *textEdit) place(w, h, cw float32) {
 			default:
 				ed.scrollX = 0
 			}
+		} else if ed.e.focused != ed.id {
+			// Without the focus, it shows its start, as before 1.0 and
+			// as AppKit's fields do: its right, laid out right to left.
+			ed.scrollX = 0
+			if ed.rtl {
+				ed.scrollX = tw - w
+			}
 		} else {
 			ed.scrollX = max(0, min(ed.scrollX, tw-w))
 			if cx-ed.scrollX > w-cw {
