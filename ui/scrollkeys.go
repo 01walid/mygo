@@ -45,9 +45,17 @@ func (e *engine) scrollKey(k KeyEvent) bool {
 	if !ok {
 		return false
 	}
-	if e.focused != 0 && (e.n(e.focused).flags&flagTextInput != 0 || e.editor() != nil) {
-		// What edits text moves its caret with them, or takes Space as
-		// text.
+	if typesText(k) {
+		if e.focusTakesText() {
+			// Space types a space where the focus takes text, rather
+			// than paging, as in a web page's field: the text comes
+			// after the key.
+			return false
+		}
+	} else if _, ok := e.editor().(*textEdit); ok {
+		// A text input moves its caret with the others. An app's
+		// editor (TextClient, TextInputClient) takes those it wants with
+		// OnKey, and the rest scroll as elsewhere.
 		return false
 	}
 	start := e.focused
@@ -60,6 +68,22 @@ func (e *engine) scrollKey(k KeyEvent) bool {
 		}
 	}
 	return false
+}
+
+// focusTakesText reports whether the focus takes text typed: an editor
+// that is not read only.
+func (e *engine) focusTakesText() bool {
+	ed := e.editor()
+	if ed == nil || e.n(e.focused).flags&flagDisabled != 0 {
+		return false
+	}
+	switch w := ed.(type) {
+	case *textEdit:
+		return !w.readOnly
+	case *clientEditor:
+		return w.client() != nil
+	}
+	return true
 }
 
 // scrollerAround reports whether id or an element around it scrolls.

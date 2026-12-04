@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -363,6 +364,84 @@ func TestFocusRevealsClientCaret(t *testing.T) {
 		t.Fatalf("focusing the field scrolled to %v, which doesn't show its caret at 600", y())
 	}
 }
+
+// Space types a space into an app's text field in a scroll view, and
+// Shift+Space a space too, without paging the view, as in a web page's
+// field (#1410); a key that types nothing, as PageDown, still scrolls it.
+func TestSpaceInTextClientDoesNotScroll(t *testing.T) {
+	c := &primitiveClient{}
+	var view Element
+	tt := NewTester(func() {
+		view = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill})
+		view.Children(func() {
+			Box().Style(Style{Width: 250, Height: 40, NoShrink: true}).TextInputClient(c).AutoFocus()
+			Box().Style(Style{Height: 2000, NoShrink: true})
+		})
+	}, 300, 200)
+	y := func() float32 { return tt.e.x(view.node()).scrollY }
+	tt.Key(0, KeySpace)
+	tt.Type(" ")
+	if c.text != " " || y() != 0 {
+		t.Fatalf("Space typed %q and scrolled to %v", c.text, y())
+	}
+	tt.Key(0, KeyPageDown)
+	tt.Advance(time.Second)
+	paged := y()
+	if paged == 0 {
+		t.Fatal("PageDown did not scroll the view around the field")
+	}
+	tt.Key(Shift, KeySpace)
+	tt.Type(" ")
+	tt.Advance(time.Second)
+	if c.text != "  " || y() != paged {
+		t.Fatalf("Shift+Space typed %q and scrolled from %v to %v", c.text, paged, y())
+	}
+}
+
+// An element taking text itself (TextClient), whose OnKey leaves the key
+// of Space for the text that comes after it, doesn't page the view
+// around it either; a read-only text input, which takes no text, does.
+func TestSpaceScrollsOnlyWithoutTextFocus(t *testing.T) {
+	typed := &typedClient{}
+	readOnly := NewSignal(false)
+	value := NewSignal("fixed")
+	var view Element
+	tt := NewTester(func() {
+		view = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill})
+		view.Children(func() {
+			Show(readOnly, func() {
+				TextInput(value).ReadOnly(true).Style(Style{Width: 250}).AutoFocus()
+			}, func() {
+				Box().Style(Style{Width: 250, Height: 40, NoShrink: true}).TextClient(typed).AutoFocus()
+			})
+			Box().Style(Style{Height: 2000, NoShrink: true})
+		})
+	}, 300, 200)
+	y := func() float32 { return tt.e.x(view.node()).scrollY }
+	tt.Key(0, KeySpace)
+	tt.Type(" ")
+	tt.Advance(time.Second)
+	if typed.text != " " || y() != 0 {
+		t.Fatalf("Space typed %q and scrolled to %v", typed.text, y())
+	}
+	readOnly.Set(true)
+	tt.Frame()
+	tt.Key(0, KeySpace)
+	tt.Type(" ")
+	tt.Advance(time.Second)
+	if value.Peek() != "fixed" || y() == 0 {
+		t.Fatalf("Space in a read-only input made it %q and scrolled to %v", value.Peek(), y())
+	}
+}
+
+// typedClient is the TextClient of an element taking text itself, as a
+// terminal: it keeps what is typed.
+type typedClient struct {
+	keysClient
+	text string
+}
+
+func (c *typedClient) InsertText(s string, _ bool, _, _ int) { c.text += s }
 
 // commandClient is a primitiveClient taking the Edit menu's commands.
 type commandClient struct {
