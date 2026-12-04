@@ -3,6 +3,7 @@ package ui
 import (
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -46,12 +47,28 @@ func (ed *textEdit) place(w, h, cw float32) {
 	cx, cy, ch := ed.caretXY(ed.caret)
 	if !ed.multi {
 		// The caret stays in view, and the text fills the input as it can.
+		// Text narrower than the input goes where TextAlign puts it, as it
+		// did before 1.0: Start is the right of an input laid out right to
+		// left. The caret keeps its room inside, at the right too, where
+		// the input's clip would cut it away on the edge. It is a negative
+		// scroll, which everything that reads it follows.
 		tw := ed.layoutOf(0).Width + cw
-		ed.scrollX = max(0, min(ed.scrollX, tw-w))
-		if cx-ed.scrollX > w-cw {
-			ed.scrollX = cx - w + cw
-		} else if cx < ed.scrollX {
-			ed.scrollX = cx
+		if room := w - tw; room >= 0 {
+			switch ed.align {
+			case text.Center:
+				ed.scrollX = -room / 2
+			case text.End, text.Right:
+				ed.scrollX = -room
+			default:
+				ed.scrollX = 0
+			}
+		} else {
+			ed.scrollX = max(0, min(ed.scrollX, tw-w))
+			if cx-ed.scrollX > w-cw {
+				ed.scrollX = cx - w + cw
+			} else if cx < ed.scrollX {
+				ed.scrollX = cx
+			}
 		}
 		// Its line is centered in a taller input, as it was before 1.0:
 		// a negative scroll, which everything that reads it follows.
@@ -114,8 +131,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
-			pl := e.text.Layout(ed.params(ed.placeholder))
-			p.Text(pl, ox, oy, placeholder)
+			pp, px := ed.params(ed.placeholder), ox
+			if !ed.multi {
+				// Aligned in the content box, as wide as its layout.
+				pp.Width, pp.Align, px = max(caretRoom(w, caretW), 1), ed.align, x0
+			}
+			p.Text(e.text.Layout(pp), px, oy, placeholder)
 		}
 		a, b := ed.sel()
 		cp := -1

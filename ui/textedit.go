@@ -51,6 +51,10 @@ type textEdit struct {
 	width float32
 	lineH float32
 	laid  int
+	// align is where the style's TextAlign puts the lines, and rtl says
+	// the input is laid out right to left, where Start is its right.
+	align text.Align
+	rtl   bool
 
 	// caret and anchor are the ends of the selection, in runes.
 	caret, anchor int
@@ -372,9 +376,9 @@ func (ed *textEdit) reindex() {
 
 // params returns the parameters of a paragraph's layout.
 func (ed *textEdit) params(s string) text.Params {
-	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true}
+	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true, RTL: ed.rtl}
 	if ed.multi && ed.width < inf {
-		p.Width = max(ed.width, 1)
+		p.Width, p.Align = max(ed.width, 1), ed.align
 	} else {
 		p.NoWrap = true
 	}
@@ -387,11 +391,13 @@ func (ed *textEdit) setWidth(width float32) {
 	if !ed.multi {
 		width = inf
 	}
-	ts := ed.e.textStyleOf(ed.id).ts
-	if ts == ed.ts && width == ed.width {
+	tst := ed.e.textStyleOf(ed.id)
+	ts, rtl := tst.ts, ed.e.rtlAt(ed.id)
+	align := textAlign(tst.align, rtl)
+	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl {
 		return
 	}
-	ed.ts, ed.width = ts, width
+	ed.ts, ed.width, ed.align, ed.rtl = ts, width, align, rtl
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {

@@ -346,17 +346,24 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 	// reads, as in CSS, AppKit and GTK; left to right, a paragraph starts
 	// where its text does.
 	p.RTL = e.rtlAt(id)
-	switch {
-	case ts.align == style.Center:
-		p.Align = text.Center
-	case ts.align == style.End && p.RTL:
-		p.Align = text.Left
-	case ts.align == style.End:
-		p.Align = text.End
-	case p.RTL:
-		p.Align = text.Right
-	}
+	p.Align = textAlign(ts.align, p.RTL)
 	return p, ts
+}
+
+// textAlign returns where a text aligned a lays out its lines, in an
+// element laid out right to left or not.
+func textAlign(a style.Align, rtl bool) text.Align {
+	switch {
+	case a == style.Center:
+		return text.Center
+	case a == style.End && rtl:
+		return text.Left
+	case a == style.End:
+		return text.End
+	case rtl:
+		return text.Right
+	}
+	return text.Start
 }
 
 // sameUnwrapped reports whether l, which wraps no line, lays out the
