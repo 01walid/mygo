@@ -281,6 +281,31 @@ func (e *engine) matched(id nodeID, b *Style, tr *Transition) bool {
 	return true
 }
 
+// rematch has the elements of a Match inside root, shown again (a page a
+// Router kept), come from where the elements of their Match showed, as
+// those just made do.
+func (e *engine) rematch(root nodeID) {
+	if e.matches == nil || e.reduceMotion || e.instant {
+		return
+	}
+	var walk func(id nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		if n.flags&flagHidden != 0 {
+			return
+		}
+		if tr := transitionOf(e.style(id)); tr != nil && tr.Match != nil && n.laid && n.flags&flagEntering == 0 {
+			if e.matched(id, e.style(id), tr) {
+				e.relayout(id)
+			}
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+	}
+	walk(root)
+}
+
 // leaves reports whether id, shown in the frame before, leaves: itself,
 // or with the elements around it, or held as it was left.
 func (e *engine) leaves(id nodeID) bool {

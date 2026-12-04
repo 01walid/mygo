@@ -388,6 +388,16 @@ func TestRouterTransitionMatch(t *testing.T) {
 	if p := tt.Image().RGBAAt(20, 20); p.B < 200 || p.R > 55 {
 		t.Errorf("once over, the hero shows %v, the thumbnail of the page going away over it", p)
 	}
+	// And back.
+	settle(tt)
+	r.Back()
+	tt.Frame()
+	if c := tt.e.paintStyle(tt.find("thumb")).Background; c.B < 200 || c.R > 55 {
+		t.Errorf("back, the thumbnail is %v, not the hero's blue", c)
+	}
+	if !flown(tt, tt.find("thumb")) {
+		t.Error("back, the thumbnail of the page kept does not fly from the hero")
+	}
 }
 
 func TestMatchInsideMatch(t *testing.T) {
