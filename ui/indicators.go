@@ -271,7 +271,12 @@ func Meter[V FloatValue](value V, lo, hi float64, levels *MeterLevels) Element {
 			f = float32(max(0, min((v-lo)/(hi-lo), 1)))
 		}
 		if f > 0 {
-			p.Fill(Rect{r.X, r.Y, r.W * f, r.H}, levels.color(v), min(r.H/2, e.style(id).Radius))
+			// From its start: the right right to left.
+			x := r.X
+			if e.rtlAt(id) {
+				x = r.X + r.W*(1-f)
+			}
+			p.Fill(Rect{x, r.Y, r.W * f, r.H}, levels.color(v), min(r.H/2, e.style(id).Radius))
 		}
 	})
 	bindFloat(value, func(f float64) {
