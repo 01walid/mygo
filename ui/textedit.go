@@ -614,6 +614,9 @@ func (ed *textEdit) prevGrapheme(i int) int {
 	k := ed.paraOf(i)
 	a, _ := ed.edges(k)
 	if i <= a {
+		if i == a && k > 0 && i >= 2 && ed.slice(i-2, i-1) == "\r" {
+			return i - 2 // a CR and its newline are one grapheme
+		}
 		return max(i-1, 0)
 	}
 	return a + ed.bounds(k).PrevGrapheme(i-a)
@@ -625,7 +628,22 @@ func (ed *textEdit) nextGrapheme(i int) int {
 	if i >= b {
 		return min(i+1, ed.n())
 	}
-	return a + ed.bounds(k).NextGrapheme(i-a)
+	j := a + ed.bounds(k).NextGrapheme(i-a)
+	if j == b && j < ed.n() && ed.slice(j-1, j) == "\r" {
+		return j + 1 // a CR and its newline are one grapheme
+	}
+	return j
+}
+
+// wordIn reports whether the runes from a to b hold a letter or digit of
+// a word.
+func (ed *textEdit) wordIn(a, b int) bool {
+	for _, r := range ed.slice(a, b) {
+		if text.IsWordRune(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func (ed *textEdit) prevWord(i int) int {
@@ -635,13 +653,16 @@ func (ed *textEdit) prevWord(i int) int {
 		s, _ := ed.lineEdges(i)
 		return s
 	}
-	k := ed.paraOf(i)
-	if a, _ := ed.edges(k); i <= a && k > 0 {
-		k--
-		_, i = ed.edges(k)
+	// Past the spaces and empty lines before the word, as a text laid
+	// out whole moves.
+	for {
+		k := ed.paraOf(i)
+		a, _ := ed.edges(k)
+		if j := a + ed.bounds(k).PrevWord(i-a); j > a || k == 0 || ed.wordIn(a, i) {
+			return j
+		}
+		_, i = ed.edges(k - 1)
 	}
-	a, _ := ed.edges(k)
-	return a + ed.bounds(k).PrevWord(i-a)
 }
 
 func (ed *textEdit) nextWord(i int) int {
@@ -649,13 +670,14 @@ func (ed *textEdit) nextWord(i int) int {
 		_, e := ed.lineEdges(i)
 		return e
 	}
-	k := ed.paraOf(i)
-	if _, b := ed.edges(k); i >= b && k < len(ed.paras)-1 {
-		k++
-		i, _ = ed.edges(k)
+	for {
+		k := ed.paraOf(i)
+		a, b := ed.edges(k)
+		if j := a + ed.bounds(k).NextWord(i-a); j < b || k == len(ed.paras)-1 || ed.wordIn(i, b) {
+			return j
+		}
+		i, _ = ed.edges(k + 1)
 	}
-	a, _ := ed.edges(k)
-	return a + ed.bounds(k).NextWord(i-a)
 }
 
 // lineEdges returns the start and end of the line the caret before rune
