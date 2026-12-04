@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/egoist/mygo/internal/reactive"
 )
@@ -292,7 +293,8 @@ func makeRow[T any](e *engine, r *forRow[T], fn func()) {
 // new ones. A row whose item changed under the same key is made anew, as
 // == tells, or reflect.DeepEqual for items == can't compare; keep
 // what changes of an item in signals of its own to change only what shows
-// it.
+// it. Rows of keys not equal to themselves, as a NaN, are kept by their
+// order among such keys.
 func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T)) {
 	c := here()
 	id := c.group()
@@ -301,6 +303,10 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	// leaving are the rows whose keys went, on their way out: one comes
 	// back, from where it is, if its key does.
 	var leaving map[K]*forRow[T]
+	// odd are the rows of keys not equal to themselves, as a NaN, which
+	// no map finds: they are kept by their order among themselves, and
+	// oddLeaving are those of them on their way out.
+	var odd, oddLeaving []*forRow[T]
 	same := sameItem[T]()
 	reactive.OnCleanup(func() {
 		for _, r := range rows {
@@ -309,14 +315,53 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 		for _, r := range leaving {
 			r.owner.Dispose()
 		}
+		for _, r := range odd {
+			r.owner.Dispose()
+		}
+		for _, r := range oddLeaving {
+			r.owner.Dispose()
+		}
 	})
+	newRow := func(k K, item T) *forRow[T] {
+		r := &forRow[T]{owner: reactive.NewRoot(), item: item}
+		r.group = e.alloc(kindGroup)
+		r.gen = e.n(r.group).gen
+		e.insert(id, r.group, 0)
+		e.x(r.group).key = k
+		makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
+		return r
+	}
+	// depart makes r go, after its Exit if it has one, reporting whether
+	// it is on its way out.
+	depart := func(r *forRow[T]) bool {
+		e.x(r.group).owner = r.owner
+		return e.depart(r.group)
+	}
 	seen := map[K]bool{}
 	update := func(list []T) {
 		clear(seen)
 		// Made or kept, in order.
 		order := make([]*forRow[T], 0, len(list))
+		var kept []*forRow[T]
 		for _, item := range list {
 			k := key(item)
+			if k != k {
+				var r *forRow[T]
+				if len(kept) < len(odd) {
+					r = odd[len(kept)]
+					if !same(r.item, item) {
+						r.owner.Dispose()
+						e.remove(r.group)
+						r = nil
+					}
+				}
+				if r == nil {
+					r = newRow(k, item)
+				}
+				kept = append(kept, r)
+				order = append(order, r)
+				continue
+			}
 			if seen[k] {
 				continue // the first of a key wins
 			}
@@ -341,12 +386,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				r = nil
 			}
 			if r == nil {
-				r = &forRow[T]{owner: reactive.NewRoot(), item: item}
-				r.group = e.alloc(kindGroup)
-				r.gen = e.n(r.group).gen
-				e.insert(id, r.group, 0)
-				e.x(r.group).key = k
-				makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
+				r = newRow(k, item)
 				rows[k] = r
 			}
 			order = append(order, r)
@@ -356,12 +396,21 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				delete(leaving, k)
 			}
 		}
+		oddLeaving = slices.DeleteFunc(oddLeaving, func(r *forRow[T]) bool {
+			g := e.n(r.group)
+			return g.gen != r.gen || g.flags&flagRemoved != 0
+		})
+		for i := len(kept); i < len(odd); i++ {
+			if depart(odd[i]) {
+				oddLeaving = append(oddLeaving, odd[i])
+			}
+		}
+		odd = kept
 		for k, r := range rows {
 			if !seen[k] {
 				// It goes, after its Exit if it has one: what it made
 				// goes with it, unless its key comes back first.
-				e.x(r.group).owner = r.owner
-				if e.depart(r.group) {
+				if depart(r) {
 					if leaving == nil {
 						leaving = map[K]*forRow[T]{}
 					}
