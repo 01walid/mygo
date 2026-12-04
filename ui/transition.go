@@ -1400,6 +1400,14 @@ func (e *engine) glide(id nodeID, dx, dy float32) {
 	if tr == nil || tr.props()&(1<<propPosition) == 0 {
 		return
 	}
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if x := e.ext[p]; x != nil && x.motion != nil && (x.motion.tracks[propSize] != nil && e.n(p).flags&flagMoving != 0 || x.motion.sizedAt.Equal(e.now)) {
+			// What an ancestor resizing on its way moves goes with it,
+			// as in each of its sizes: its own place is where that
+			// takes it.
+			return
+		}
+	}
 	e.slide(id, dx, dy, tr.Animation)
 }
 
