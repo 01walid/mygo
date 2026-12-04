@@ -110,7 +110,7 @@ ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 				p.Fill(ui.Rect{X: r.X, Y: top, W: r.W, H: max(bottom-top, 2)}, changeColor, 0)
 			}
 			view := ui.Rect{X: r.X, Y: at(diff.ScrollY()), W: r.W, H: float32(diff.ViewportHeight() * scale)}
-			p.Stroke(view, p.Theme().Border, 0, 1)
+			p.Border(view, p.Theme().Border, 1, 0)
 		}).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress || ev.Kind == ui.PointerMove && ev.Button == 0 {

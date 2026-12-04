@@ -40,6 +40,7 @@ var card = ui.Style{
 
 - `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，类似 CSS 的 `flex-grow`。
 - `NoShrink: true` 防止元素在空间不足时缩到比自身尺寸更小（类似 `flex-shrink: 0`）。
+- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`MinWidth: s.Px(0)` 让元素可以缩到没有；不换行的文本（`NoWrap`、`MaxLines`、`Ellipsis`）在空间变少时被截断。
 
 边框和内边距包含在元素的 `Width` 和 `Height` 之内（`box-sizing: border-box`）。
 

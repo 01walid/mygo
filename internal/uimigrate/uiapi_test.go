@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -75,6 +76,15 @@ func generateAPI(t *testing.T) []byte {
 	methods := map[string]bool{}
 	context := map[string]bool{}
 	var makers []string
+	// elementMethods are Element's, which every element has; elsewhere
+	// the makers of elements with a method of their own named as a 0.x
+	// style method, by its name.
+	elementMethods := map[string]bool{}
+	ems := types.NewMethodSet(types.NewPointer(ui.Scope().Lookup("Element").Type()))
+	for i := range ems.Len() {
+		elementMethods[ems.At(i).Obj().Name()] = true
+	}
+	elsewhere := map[string][]string{}
 	for _, name := range ui.Scope().Names() {
 		if fn, ok := ui.Scope().Lookup(name).(*types.Func); ok && fn.Exported() {
 			res := fn.Type().(*types.Signature).Results()
@@ -86,6 +96,12 @@ func generateAPI(t *testing.T) []byte {
 				if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() == ui &&
 					(strings.HasSuffix(n.Obj().Name(), "Element") || strings.HasSuffix(n.Obj().Name(), "Parts")) {
 					makers = append(makers, name)
+					own := types.NewMethodSet(types.NewPointer(n))
+					for j := range own.Len() {
+						if m := own.At(j).Obj().Name(); styleMethods[m] != nil && !elementMethods[m] {
+							elsewhere[m] = append(elsewhere[m], name)
+						}
+					}
 					break
 				}
 			}
@@ -121,6 +137,21 @@ func generateAPI(t *testing.T) []byte {
 	writeSet(&b, "uiMethods are the methods of package ui's elements: Element and the *…Element types.", "uiMethods", keys(methods))
 	writeSet(&b, "elementFuncs are the functions of package ui returning an element or its parts.", "elementFuncs", makers)
 	writeSet(&b, "contextMethods are the methods of *ui.Context.", "contextMethods", keys(context))
+	b.WriteString("// stylesElsewhere are 0.x's style methods that some elements of 1.0 have\n" +
+		"// methods of their own named as, with the functions making those elements:\n" +
+		"// ui.Split(…).Gap(4) is SplitElement's Gap, ui.Row().Gap(4) a style.\n" +
+		"var stylesElsewhere = map[string]map[string]bool{\n")
+	for _, m := range slices.Sorted(maps.Keys(elsewhere)) {
+		fmt.Fprintf(&b, "\t%q: set(", m)
+		for i, f := range elsewhere[m] {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%q", f)
+		}
+		b.WriteString("),\n")
+	}
+	b.WriteString("}\n\n")
 	writeSet(&b, "paletteColors are the fields of style.Colors, the theme's colors.", "paletteColors", palette)
 	src, err := format.Source(b.Bytes())
 	if err != nil {

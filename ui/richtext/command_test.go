@@ -101,3 +101,24 @@ func TestRichTextReadOnlyEditMenu(t *testing.T) {
 		t.Fatalf("a read-only editor took an edit: %q", doc.Text().String())
 	}
 }
+
+// A read-only editor asks OnCommand only about the commands it takes
+// (copy, selectAll), as its menu turns the others off.
+func TestRichTextOnCommandReadOnly(t *testing.T) {
+	doc := NewDocument(NewText("one two"))
+	var asked []string
+	tt, _ := editorTester(t, doc, 500, 400, EditorOptions{ReadOnly: true, OnCommand: func(name string) bool {
+		asked = append(asked, name)
+		return true
+	}})
+	focusEditor(t, tt)
+	doc.SetSelection(0, 3)
+	tt.Frame()
+	tt.Command("paste")
+	tt.Command("cut")
+	tt.Command("bold")
+	tt.Command("copy")
+	if !slices.Equal(asked, []string{"copy"}) {
+		t.Errorf("a read-only editor asked about %q", asked)
+	}
+}

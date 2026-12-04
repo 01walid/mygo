@@ -48,7 +48,7 @@ mygo.NewWindow(mygo.WindowOptions{
 
 - 字段前的方框可以关闭和打开它。
 - 样式的 `+` 添加一个字段，键入形如 `Opacity: 0.5`。
-- `Shadow`、`Pose` 和 `Transition` 按它们的 Go 字面量键入：`s.Shadow{Y: 2, Blur: 8, Color: s.Palette.Shadow}`、`s.Pose{Y: -2,
+- `Shadow`、`Pose` 和 `Transition` 按它们的 Go 字面量键入：`s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}`、`s.Pose{Y: -2,
   Scale: 1.05}`、`&ui.Transition{Animation: ui.Snappy, Pose: true}`；`Animation` 写作 `ui.Smooth`、`ui.Snappy`、`ui.Bouncy` 或 `ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}`。
 
 这些更改应用在视图设置的内容之上，因此视图的绑定再次运行后它们仍然有效，并一直保持到点击 **Reset** 或检查器关闭。它们既不改变代码，也不改变视图的状态。**Copy as Go** 按元素把它们放到剪贴板上：要合并到元素自身样式之上的样式，以及要移除的字段：

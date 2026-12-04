@@ -62,7 +62,9 @@ const videoAhead = 2
 //
 // Each frame of the video that comes due paints the elements showing it
 // again, and nothing else of the window: no binding runs and nothing lays
-// out. A decoder's frames decode on a goroutine of their own a few ahead;
+// out. A decoder's frames decode on a goroutine of their own a few ahead
+// (a composition's with no window, as in a Tester, one at a time as each
+// comes due, as its frames use the signals' graph);
 // a system's stay where its decoder left them, on the GPU, and the
 // window's renderer draws them from there.
 //
@@ -123,7 +125,12 @@ type VideoPlayer struct {
 	frames   chan videoFrame
 	done     chan struct{}
 	stop     chan struct{}
-	resume   videoResume
+	// ask, unless nil, has the goroutine decode its next frame: one at a
+	// time, while the player waits for it, for a decoder using the
+	// signals' graph where nothing else runs it to hand that work to
+	// (graphAlone).
+	ask    chan struct{}
+	resume videoResume
 }
 
 // videoStatus is what a player reports.
@@ -145,8 +152,11 @@ type videoResume struct {
 // videoDecode is what a player shares with the goroutine decoding ahead
 // of it, which must not keep the player alive: a player dropped stops it.
 type videoDecode struct {
-	d    VideoDecoder
-	loop atomic.Bool
+	d VideoDecoder
+	// graph tells that d's frames use the signals' graph, as a
+	// composition's Recorder does.
+	graph bool
+	loop  atomic.Bool
 	// free are frames shown or passed over, for the goroutine to decode
 	// into again.
 	free chan *image.RGBA
@@ -181,7 +191,9 @@ func newVideoPlayer(bmp *Bitmap) *VideoPlayer {
 // reports a video that does not decode. Closing the player closes d if d
 // is an io.Closer.
 func NewVideoPlayer(d VideoDecoder) (*VideoPlayer, error) {
+	calls := graphCalls.Load()
 	f, err := d.Next()
+	graph := graphCalls.Load() != calls
 	if err == io.EOF {
 		err = errors.New("ui: a video of no frames")
 	}
@@ -189,7 +201,7 @@ func NewVideoPlayer(d VideoDecoder) (*VideoPlayer, error) {
 		return nil, err
 	}
 	first := videoRGBA(nil, f.Image)
-	dec := &videoDecode{d: d, free: make(chan *image.RGBA, videoAhead+2), quit: make(chan struct{})}
+	dec := &videoDecode{d: d, graph: graph, free: make(chan *image.RGBA, videoAhead+2), quit: make(chan struct{})}
 	p := newVideoPlayer(NewBitmap(first))
 	p.dec, p.first, p.firstDur = dec, first, videoDuration(f.Duration)
 	p.cur, p.shows, p.end, p.curDur = first, first, p.firstDur, p.firstDur
@@ -763,9 +775,10 @@ func (p *VideoPlayer) SetMuted(m bool) *VideoPlayer {
 func (p *VideoPlayer) Muted() bool { return p.muted }
 
 // Close stops decoding, and closes the decoder if it is an io.Closer, on
-// a goroutine of its own once the frame it may be decoding is done; or
-// stops the system's player, and its sound. The video shows the frame it
-// was at.
+// a goroutine of its own once the frame it may be decoding is done (at
+// once for a composition's decoder with no window, as in a Tester, which
+// decodes only while the player waits for it); or stops the system's player, and its
+// sound. The video shows the frame it was at.
 func (p *VideoPlayer) Close() {
 	if p.closed {
 		return
@@ -779,14 +792,24 @@ func (p *VideoPlayer) Close() {
 	} else {
 		p.dec.halt()
 		done := p.done
-		p.frames, p.done, p.stop = nil, nil, nil
+		p.frames, p.done, p.stop, p.ask = nil, nil, nil, nil
 		if c, ok := p.dec.d.(io.Closer); ok {
-			go func() {
+			if p.dec.graph && graphAlone() {
+				// Nothing else runs the graph, which a composition's
+				// decoder uses as it closes: close it here, the
+				// goroutine done (it waits for its turn, halted).
 				if done != nil {
 					<-done
 				}
 				c.Close()
-			}()
+			} else {
+				go func() {
+					if done != nil {
+						<-done
+					}
+					c.Close()
+				}()
+			}
 		}
 	}
 	p.closed, p.ended, p.moving = true, true, false
@@ -800,8 +823,12 @@ func (p *VideoPlayer) start() {
 		waitGraph(p.done)
 	}
 	frames, done, stop := make(chan videoFrame, videoAhead), make(chan struct{}), make(chan struct{})
-	p.frames, p.done, p.stop = frames, done, stop
-	go p.dec.run(frames, done, stop, p.resume)
+	var ask chan struct{}
+	if p.dec.graph && graphAlone() {
+		ask = make(chan struct{})
+	}
+	p.frames, p.done, p.stop, p.ask = frames, done, stop, ask
+	go p.dec.run(frames, done, stop, ask, p.resume)
 }
 
 // stopRun stops the goroutine decoding ahead, once the frame it may be
@@ -816,7 +843,7 @@ func (p *VideoPlayer) stopRun() {
 		// being decoded meanwhile.
 		waitGraph(p.done)
 	}
-	p.frames, p.done, p.stop = nil, nil, nil
+	p.frames, p.done, p.stop, p.ask = nil, nil, nil, nil
 	p.dec.waiting.Store(false)
 }
 
@@ -902,6 +929,25 @@ func (p *VideoPlayer) receive() (videoFrame, bool) {
 		return f, true
 	default:
 	}
+	if p.ask != nil {
+		// The goroutine decodes the frame now, while the graph is not
+		// used here.
+		select {
+		case p.ask <- struct{}{}:
+		case <-p.done:
+		}
+		select {
+		case f := <-p.frames:
+			return f, true
+		case <-p.done:
+			select {
+			case f := <-p.frames:
+				return f, true
+			default:
+				return videoFrame{}, false
+			}
+		}
+	}
 	p.dec.waiting.Store(true)
 	select {
 	case f := <-p.frames:
@@ -940,8 +986,25 @@ func (p *VideoPlayer) show(img *image.RGBA) {
 // run decodes frames into frames until the video ends, or the player
 // stops it (stop) or is gone (halt): from where r says. It sends what
 // ended the video as a frame with no image, nil at its end.
-func (dec *videoDecode) run(frames chan<- videoFrame, done chan<- struct{}, stop <-chan struct{}, r videoResume) {
+//
+// Given ask, it decodes only as the player asks for a frame, each time.
+func (dec *videoDecode) run(frames chan<- videoFrame, done chan<- struct{}, stop <-chan struct{}, ask <-chan struct{}, r videoResume) {
 	defer close(done)
+	turn := func() bool {
+		if ask == nil {
+			return true
+		}
+		select {
+		case <-ask:
+			return true
+		case <-dec.quit:
+		case <-stop:
+		}
+		return false
+	}
+	if !turn() {
+		return
+	}
 	send := func(f videoFrame) bool {
 		select {
 		case frames <- f:
@@ -975,6 +1038,7 @@ func (dec *videoDecode) run(frames chan<- videoFrame, done chan<- struct{}, stop
 			return
 		}
 	}
+	first := true
 	for {
 		select {
 		case <-dec.quit:
@@ -983,6 +1047,10 @@ func (dec *videoDecode) run(frames chan<- videoFrame, done chan<- struct{}, stop
 			return
 		default:
 		}
+		if !first && !turn() {
+			return
+		}
+		first = false
 		f, err := dec.d.Next()
 		if err == io.EOF && dec.loop.Load() {
 			if err = dec.d.Rewind(); err == nil {

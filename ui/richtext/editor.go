@@ -319,8 +319,13 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 		doc.track()
 		ui.Untrack(func() struct{} { ed.sync(); return struct{}{} })
 	})
-	// The caret blinks while the window is drawn active.
-	ui.Watch(ed.active.Get, func(bool, bool) { ed.restartBlink() })
+	// The caret blinks while the window is drawn active, and shows only
+	// then: its paragraph paints again as that changes, which the
+	// window's look may not repaint (a theme with no InactiveAccent).
+	ui.Watch(ed.active.Get, func(bool, bool) {
+		ed.restartBlink()
+		ed.refresh()
+	})
 	ui.OnCleanup(func() {
 		ed.stopBlink()
 		ed.stopDrag()

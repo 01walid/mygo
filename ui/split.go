@@ -3,6 +3,7 @@ package ui
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -68,6 +69,9 @@ type splitState struct {
 	dragFrom, dragPointer float32
 	dragging              bool
 	hovered               *Signal[bool]
+	// room is the room the panes shared as the divider last painted, for
+	// which assistive technology last read its range.
+	room float32
 }
 
 // The room every pane keeps, the handle's thickness, and how far an
@@ -174,7 +178,13 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		grip.OnHover(func(in bool) { s.hovered.Set(in) })
 		grip.OnPointer(s.pointer)
 		div.OnKey(s.key)
+		div.Access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
+			if room := s.total(); room != s.room {
+				// The range assistive technology reads is the room's.
+				s.room = room
+				e.mark(s.div, dirtyAccess)
+			}
 			if !s.gapSet || s.gap > 0 && s.lineShown() {
 				c := style.Palette.Border
 				if s.dragging || s.hovered.Peek() {
@@ -201,6 +211,20 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		s.layout()
 	})
 	return &SplitElement{Element: el, s: s}
+}
+
+// access tells assistive technology where the divider is from the start,
+// so that increasing it moves it toward the end, within the room the
+// panes share as last laid out.
+func (s *splitState) access(n *platform.AccessNode) {
+	l, total, gap := s.limits(), s.total(), s.gap
+	at, lo, hi := s.shown(), l.fit(0, total, gap, splitMinPane), l.fit(total, total, gap, splitMinPane)
+	if s.second {
+		room := total - gap
+		at, lo, hi = room-at, room-hi, room-lo
+	}
+	n.Min, n.Max, n.Now = float64(lo), float64(hi), float64(at)
+	n.Value = strconv.FormatFloat(float64(at), 'f', 0, 64)
 }
 
 // lineShown reports whether the divider of a split with a gap shows its
@@ -289,16 +313,6 @@ func (s *splitState) layout() {
 		d = s.along(style.Px(0), 0, 0)
 	}
 	e.setStyle(s.div, e.styles.intern(d))
-	// For assistive technology: where the divider is from the start, so
-	// that increasing it moves it toward the end.
-	x := e.x(s.div)
-	at, lo, hi := s.shown(), l.fit(0, s.total(), gap, splitMinPane), l.fit(s.total(), s.total(), gap, splitMinPane)
-	if s.second {
-		room := s.total() - gap
-		at, lo, hi = room-at, room-hi, room-lo
-	}
-	x.min, x.max, x.now = float64(lo), float64(hi), float64(at)
-	x.value = strconv.FormatFloat(float64(at), 'f', 0, 64)
 	e.mark(s.div, dirtyAccess)
 	// The handle goes where the divider will be, in the room as last laid
 	// out; the divider's painting corrects it when the room changed.

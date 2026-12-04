@@ -34,13 +34,15 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
+- 网格变成带 `Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个 `Columns: s.Repeat(3, s.Fr(1))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `ColumnStart`、`ColumnSpan`、`RowStart` 和 `RowSpan`。行上的 `.Wrap()` 变成 `Wrap: true`；`.Gradient(from, to, angle)` 变成 `Gradient: &ui.LinearGradient{…}`。
+- 变成文本输入的 `ui.Style` 字段的方法随之改写：`.PlaceholderColor(c)`、`.CaretWidth(w)`、`.CaretColor(c)`。
 
 需要你做决定的地方，会在上方加一条 `// TODO(mygo 1.0): …` 注释，命令会列出每一条及其文件和行：
 
 - 处理器修改、而视图现在只读取一次的状态：把它放进信号，并把信号或函数交给显示它的元素；
 - 传给输入控件的指针（`ui.TextInput(&draft)`），它们现在接收信号；
 - 创建元素的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`；
-- 已经移除的轮询和 API（`Hovered()`、`ui.Local`、`ui.Handle`、外边距……），以及取代它们的写法；
+- 已经移除的轮询和 API（`Hovered()`、`DoubleClicked()`、`ui.Local`、`ui.Handle`……），以及取代它们的写法（见 [1.0 不包含的内容](#10-不包含的内容)）；
 - 在元素创建之后对它调用的样式方法，以及设为 0、而 1.0 的 `ui.Style` 无法与“未设置”区分的字段（`Radius(0)`、`Gap(0)`）。
 
 用点号导入 `ui` 的文件保持原样。处理完 TODO 后，运行 `mygo vet`。
@@ -139,6 +141,25 @@ func appView() {
 	})
 }
 ```
+
+## 1.0 不包含的内容
+
+下面这些 1.0 之前的 API 在 1.0 中有意没有同名的对应：
+
+| 1.0 之前 | 1.0 |
+|---|---|
+| `el.Hovered()`、`el.Pressed()`、`el.Clicked()`、`Changed()`、`Submitted()` | `Hover`/`Pressed` 样式、`.OnHover`、`.OnPress`、`.OnClick`、信号的 `Effect` 或 `Watch`、`.OnSubmit` |
+| `el.DoubleClicked()` | `.OnPointer(func(ev ui.PointerEvent) { … })`，判断 `ev.Kind == ui.PointerPress && ev.Clicks == 2` |
+| `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`，或 `ev.Button == 1` 的 `.OnPointer` |
+| `ui.Local`、`ui.Handle`、`OnUnmount` | 组件中的 `ui.NewSignal`、带 `.Ref(&el)` 的 `ui.Element`、`ui.OnCleanup` |
+| `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`：`toast` 得到每条提示的 `ToastParts`；用 `c.AddToast` 添加提示 |
+| `TextInput(…).TextRanges(…)`（文本输入中带样式的片段） | [`ui/richtext`](rich-text-editor.md) 的编辑器，或代码用 [`ui/editor`](code-editor.md) 的高亮 |
+| `TextArea(…).TrackLines(&lines)`、`ui.TextLines` | [`ui/editor`](code-editor.md) 的 `View`，它有行号和边栏 |
+| `p.MeasureText(width, spans…)`、`c.MeasureText` | `ui.ShapeText(s, style, width)`（在 `Draw` 中用 `p.ShapeText`），以及排版结果的 `Width` 和 `Height` |
+| `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
+| `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `Style.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
+
+1.0 最初几个版本没有的一些 API 以 1.0 的形式回来了：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是 `ui.Style` 的字段；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark`、`Painter.StrokePathConicGradient` 和 `chart.AnimatedLinear.Peek` 保留原名。
 
 ## 关键步骤
 

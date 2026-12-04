@@ -277,7 +277,17 @@ func (ed *textEdit) setPlaceholder(s string) {
 // setReadOnly binds whether the text can be changed.
 func (ed *textEdit) setReadOnly[V BoolValue](v V) {
 	bindBool(v, func(on bool) {
+		if ed.readOnly == on {
+			return
+		}
 		ed.readOnly = on
 		ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
+		// A read-only input shows no caret, and wakes no frames to
+		// blink one; one editable again blinks, if it has the focus.
+		if on {
+			ed.e.stopBlink(ed.id)
+		} else {
+			ed.blink()
+		}
 	})
 }

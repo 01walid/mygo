@@ -390,3 +390,36 @@ func TestMenuAimsAtSubmenu(t *testing.T) {
 		t.Fatalf("moving away from the submenu: submenu shows %v, highlighted %q", tt.HasText("Desktop"), highlighted())
 	}
 }
+
+// TestSubmenuRightToLeft: right to left, a submenu opens on the left of
+// its menu, with room on both sides, as it opens on the right left to
+// right.
+func TestSubmenuRightToLeft(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		tt := NewTester(func() {
+			Box().Style(Style{Width: 600, Height: 400}).Label("Area").PopoverMenu(func(m *Menu) {
+				m.Item("Open")
+				m.Submenu("Move to", func(m *Menu) { m.Item("Desktop") })
+			})
+		}, 600, 400)
+		if rtl {
+			tt.SetDirection(RightToLeft)
+		}
+		// The menu in the middle, with room for the submenu either side.
+		x := float32(220)
+		if rtl {
+			x = 380
+		}
+		tt.RightClickAt(Point{x, 40})
+		mv := box(t, tt, "Move to")
+		tt.MoveTo(Point{mv.X + mv.W/2, mv.Y + mv.H/2})
+		if !tt.HasText("Desktop") {
+			t.Fatalf("rtl %v: the submenu did not open", rtl)
+		}
+		tt.Advance(time.Second)
+		d := box(t, tt, "Desktop")
+		if left := d.X+d.W <= mv.X; left != rtl {
+			t.Errorf("rtl %v: the submenu's item at %v, its parent item at %v", rtl, d, mv)
+		}
+	}
+}

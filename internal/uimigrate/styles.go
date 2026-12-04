@@ -637,14 +637,12 @@ func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
 	}
 }
 
-// stylesElsewhere are 1.0's methods of some elements (SplitElement's
-// Gap, TableElement's Columns) that are fields of ui.Style on others.
-var stylesElsewhere = map[string]string{"Gap": "Split", "Columns": "Table"}
-
-// isMethod reports whether .name on the chain x is a method of 1.0.
+// isMethod reports whether .name on the chain x is a method of 1.0: of
+// the element the chain's function makes, for a name some elements have
+// a method of and others take as a style (stylesElsewhere).
 func (m *migration) isMethod(name string, x ast.Expr) bool {
-	if root, ok := stylesElsewhere[name]; ok {
-		return strings.HasPrefix(m.rootName(x), root)
+	if makers, ok := stylesElsewhere[name]; ok {
+		return makers[m.rootName(x)]
 	}
 	return uiMethods[name]
 }

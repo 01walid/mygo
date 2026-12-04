@@ -646,3 +646,32 @@ func TestImageCancelsTimers(t *testing.T) {
 		t.Errorf("the images left %d timers set", n)
 	}
 }
+
+// A view told of another failure while its retry waits keeps one retry:
+// the one set before is cancelled, not left to ask as well.
+func TestRetryReplacesRetry(t *testing.T) {
+	var hits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer s.Close()
+	m, clock := testCache(t)
+	was := shared
+	shared = m
+	defer func() { shared = was }()
+	tt := ui.NewTester(func() { Load(s.URL) }, 100, 100)
+	for tt.Timers() < 1 {
+		wait.Until(t, "the failure", tt.FrameRequested)
+		tt.Frame()
+	}
+	// Another asks for it once it may be asked again, and fails: the
+	// view waiting hears of it.
+	*clock = clock.Add(retryAfter + time.Second)
+	m.request(s.URL, defaultSide, nil)
+	wait.Until(t, "the second failure told", func() bool { return hits.Load() == 2 && tt.FrameRequested() })
+	tt.Frame()
+	if n := tt.Timers(); n != 1 {
+		t.Errorf("%d timers set, want the one retry", n)
+	}
+}

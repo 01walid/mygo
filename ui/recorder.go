@@ -64,6 +64,20 @@ type RecorderOptions struct {
 // graph is used on one goroutine at a time.
 var recording sync.Mutex
 
+// recordingHeld counts the functions of onGraph running, under recording,
+// and graphCalls the calls of onGraph ever made: a VideoDecoder that made
+// one decoding its first frame uses the graph (a composition's).
+var recordingHeld, graphCalls atomic.Int32
+
+// graphAlone reports whether the caller runs the signals' graph with
+// nothing to hand work on it to: no window's main thread, and no frame
+// of a Recorder under way, as a Tester's test or a program without
+// windows does. A goroutine (a composition's player decoding ahead) may
+// then use the graph only while the caller waits for it.
+func graphAlone() bool {
+	return windowsMain.Load() == nil && recordingHeld.Load() == 0
+}
+
 // graphHost is the main thread, where windows of package ui use the
 // signals' graph: post runs a function there soon, false once the app
 // quit, and isMain tells whether the caller runs there.
@@ -108,9 +122,12 @@ var handOff = make(chan *graphJob)
 // Recorders make their frames under: on the main thread once windows of
 // package ui show, waiting for it from another goroutine.
 func onGraph(fn func()) {
+	graphCalls.Add(1)
 	locked := func() {
 		recording.Lock()
 		defer recording.Unlock()
+		recordingHeld.Add(1)
+		defer recordingHeld.Add(-1)
 		fn()
 	}
 	h := windowsMain.Load()
@@ -183,6 +200,13 @@ func (h *recordHost) takePosted() []func() {
 	p := h.posted
 	h.posted = nil
 	return p
+}
+
+// pending reports whether functions were posted for the next frame.
+func (h *recordHost) pending() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.posted) > 0
 }
 
 // recordEpoch is the time of a Recorder's first frame: the same for every
@@ -282,7 +306,7 @@ func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 		e.runTimers(r.now)
 		h.asked = false
 		e.frame(r.now)
-		if e.settled() && len(h.posted) == 0 && !e.timerDue(r.now) {
+		if e.settled() && !h.pending() && !e.timerDue(r.now) {
 			break
 		}
 	}
@@ -290,14 +314,14 @@ func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 }
 
 // settled reports whether the last frame laid out and painted every
-// change but what moves with time.
+// change but what moves with time: no node has work a frame does
+// (workBits), as a virtual container's rows to place again.
 func (e *engine) settled() bool {
-	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if e.restack || e.n(e.root).dirty&bits != 0 {
+	if e.restack || e.n(e.root).dirty&workBits != 0 {
 		return false
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&bits != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return false
 		}
 	}

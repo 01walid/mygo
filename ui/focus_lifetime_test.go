@@ -127,3 +127,36 @@ func TestToolbarOverflowTakesFocus(t *testing.T) {
 		t.Errorf("the overflow button does not have the focus")
 	}
 }
+
+// A handler that switches views and sets the focus wanted for the new one
+// in one batch, in either order: the old view's FocusBind, its last
+// element going, leaves the new value, whose element takes the focus.
+func TestFocusBindSwitchedViewKeepsTarget(t *testing.T) {
+	for _, focusFirst := range []bool{false, true} {
+		step := NewSignal(1)
+		focus := NewSignal(1)
+		tt := NewTester(func() {
+			Show(func() bool { return step.Get() == 1 }, func() {
+				Button("one").FocusBind(focus, 1).OnClick(func() {
+					if focusFirst {
+						focus.Set(2)
+						step.Set(2)
+					} else {
+						step.Set(2)
+						focus.Set(2)
+					}
+				})
+			})
+			Show(func() bool { return step.Get() == 2 }, func() {
+				Button("two").FocusBind(focus, 2)
+			})
+		}, 300, 200)
+		if err := tt.Click("one"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if focus.Peek() != 2 || !tt.Focused("two") {
+			t.Errorf("focus set first %v: focus = %d, two focused %v", focusFirst, focus.Peek(), tt.Focused("two"))
+		}
+	}
+}
