@@ -17,6 +17,15 @@
 // when a reader runs again and reads the same sources, so a steady graph
 // allocates nothing.
 //
+// A value can also be not ready, or failed: an Async before its first
+// value lands, or after its source failed. Reading it in a memo or effect
+// panics with that status, which the graph recovers: a memo that read it
+// takes its status, which its readers read in turn, and an effect, a
+// binding or a watch holds, applying nothing, until what it read lands,
+// telling the boundary above it (Owner.SetBoundary) that it waits or
+// failed, and again once it ran through. Only reads in a computation see
+// a status; elsewhere a read gives the value as it stands.
+//
 // Everything runs on one goroutine, the UI's: the graph is not safe for
 // concurrent use. ui posts writes from other goroutines to it.
 package reactive
@@ -37,6 +46,28 @@ const (
 	disposed
 )
 
+// status is the state of a node's value, and of its runs, that reads
+// and boundaries see.
+type status uint8
+
+const (
+	// notReady says a source or memo has no value yet: an Async before
+	// its first lands, or a memo that read one.
+	notReady status = 1 << iota
+	// errored says a source or memo holds an error (rt.errs) in place of
+	// a value: an Async that failed, or a memo that read one.
+	errored
+	// held says an effect, binding or watch stopped at a read not ready,
+	// and waits for it, applying nothing (its Loading knows).
+	held
+	// failed says a computation's last run panicked into an error
+	// boundary, which waits for it to run through.
+	failed
+	// writable says a signal may be written in an owned scope
+	// (Signal.OwnedWrite).
+	writable
+)
+
 // kind tells what a node is.
 type kind uint8
 
@@ -44,13 +75,17 @@ const (
 	kindSignal kind = iota
 	kindMemo
 	kindEffect
+	// kindAsync is an Async's value: a source whose self is an
+	// asyncNode.
+	kindAsync
 )
 
 // node is what every signal, memo and effect has: as a source, its version
 // and subscribers; as a reader, its dependencies.
 type node struct {
-	kind  kind
-	flags flags
+	kind   kind
+	flags  flags
+	status status
 	// version changes whenever the value a source gives changes.
 	version uint64
 
@@ -119,6 +154,12 @@ type runtime struct {
 	ownerNode *node
 	// untracked is set by Untrack: reads there are meant to be untracked.
 	untracked bool
+	// owned is set while a component's body runs, and in Untrack inside
+	// one or inside a computation: a write there is reported
+	// (WriteInOwnedScope), as one is while a memo or the tracked half of
+	// an effect runs (observer set; see inOwned). A watch's apply, a
+	// binding's write, a handler and a cleanup clear it.
+	owned bool
 
 	batch int // depth of Batch calls
 	// computing counts the memos and effects running, which writes do
@@ -137,6 +178,10 @@ type runtime struct {
 
 	freeLinks *link
 	stats     Stats
+	// errs are the errors of the nodes that hold one (errored); caught
+	// is the one a memo's run stopped at last.
+	errs   map[*node]*AsyncError
+	caught *AsyncError
 }
 
 var rt runtime
@@ -159,6 +204,35 @@ func ReadStats() Stats { return rt.stats }
 // once, so the read will never update. Peek and Untrack read without
 // calling it. ui sets it in development builds and Tester.
 var UntrackedRead func()
+
+// WriteInOwnedScope, when set, is called when a signal is written while a
+// component's body, a memo, an effect or the compute half of a watch or
+// binding runs: an owned scope, which should only read. Writes belong in
+// event handlers and in a watch's apply; Untrack does not make a write
+// there any less owned, as it changes what is tracked, not who runs. A
+// signal made for writes in such scopes says so (Signal.OwnedWrite). ui
+// sets it in development builds and Tester.
+var WriteInOwnedScope func()
+
+// inOwned reports whether what runs is an owned scope, where writes are
+// reported: a component's body, a memo or an effect's tracked half, and
+// Untrack inside them.
+func inOwned() bool { return rt.owned || rt.observer != nil }
+
+// checkWrite reports a write of n in an owned scope, unless n allows it.
+func checkWrite(n *node) {
+	if n.status&writable == 0 && WriteInOwnedScope != nil {
+		WriteInOwnedScope()
+	}
+}
+
+// CheckWrite reports a write in an owned scope, as of a signal: for what
+// writes outside the graph's types, as ui.Refresh.
+func CheckWrite() {
+	if inOwned() && WriteInOwnedScope != nil {
+		WriteInOwnedScope()
+	}
+}
 
 // track subscribes the running reader to src.
 func track(src *node) {
@@ -352,7 +426,9 @@ func mark(obs *node) {
 	case kindMemo:
 		// A memo dirty already and not queued is lazy, or one whose
 		// computation panicked in its turn (an error boundary took it):
-		// with readers, its turn comes again, as an effect's would.
+		// with readers, its turn comes again, as an effect's would. A memo
+		// that read a value not ready is clean, and computes again only
+		// as here.
 		obs.flags |= dirty
 		if obs.subs != nil && obs.flags&queued == 0 {
 			// Its turn computes it, and tells its readers only if its
@@ -433,7 +509,9 @@ func changed(src *node) {
 	}
 }
 
-// Batch runs fn and then the effects its writes woke, once each.
+// Batch runs fn and then the effects its writes woke, once each. Event
+// handlers batch already (Handle); it is for the graph's own writes of
+// several signals at once.
 func Batch(fn func()) {
 	rt.batch++
 	defer func() {
@@ -443,6 +521,33 @@ func Batch(fn func()) {
 		}
 	}()
 	fn()
+}
+
+// Handle runs fn as an event handler: untracked, outside any owned scope,
+// so that it may write, and with its writes batched: what they woke runs
+// once, as fn returns, or at a Flush inside it.
+func Handle(fn func()) {
+	prevObs, prevUntracked, prevOwned := rt.observer, rt.untracked, rt.owned
+	rt.observer, rt.untracked, rt.owned = nil, true, false
+	rt.batch++
+	defer func() {
+		rt.observer, rt.untracked, rt.owned = prevObs, prevUntracked, prevOwned
+		rt.batch--
+		if rt.batch == 0 && rt.computing == 0 {
+			flush()
+		}
+	}()
+	fn()
+}
+
+// Flush runs now what the writes so far woke: inside a handler, which
+// otherwise runs it as it returns, it is how the handler sees the effects
+// and bindings of its writes applied. In a memo or an effect, or while a
+// flush runs, it does nothing: what waits runs once they end.
+func Flush() {
+	if rt.computing == 0 && !rt.flushing {
+		flush()
+	}
 }
 
 // maxReruns bounds the runs of one effect in one flush: more are effects
@@ -497,9 +602,12 @@ func clearQueue() {
 
 // Untrack runs fn without tracking what it reads.
 func Untrack[T any](fn func() T) T {
-	prevObs, prevUntracked := rt.observer, rt.untracked
+	// Still an owned scope where it was one: Untrack changes what is
+	// tracked, not who runs.
+	prevObs, prevUntracked, prevOwned := rt.observer, rt.untracked, rt.owned
+	rt.owned = inOwned()
 	rt.observer, rt.untracked = nil, true
-	defer func() { rt.observer, rt.untracked = prevObs, prevUntracked }()
+	defer func() { rt.observer, rt.untracked, rt.owned = prevObs, prevUntracked, prevOwned }()
 	return fn()
 }
 
@@ -521,6 +629,8 @@ func (k kind) String() string {
 		return "memo"
 	case kindEffect:
 		return "effect"
+	case kindAsync:
+		return "async"
 	}
 	return fmt.Sprintf("kind(%d)", uint8(k))
 }

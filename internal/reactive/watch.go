@@ -1,10 +1,11 @@
 package reactive
 
 // Watch is an effect in two phases: compute reads, tracked, and apply
-// acts on what it read, untracked, as a binding writes a node, a branch
-// of a Show is made, or code outside the graph follows a value. apply
-// runs at once and whenever compute's value changes (as equal says; with
-// a nil equal, whenever compute runs), with the value before.
+// acts on what it read, untracked, and may write signals, as a binding
+// writes a node, a branch of a Show is made, or code outside the graph
+// follows a value. apply runs at once and whenever compute's value
+// changes (as equal says; with a nil equal, whenever compute runs), with
+// the value before.
 //
 // What apply makes (memos, effects, owners, cleanups) belongs to the
 // watch, and goes before apply runs again and when the watch is
@@ -36,7 +37,14 @@ func (w *Watch[T]) computeNode() bool {
 	defer catch(&w.n)
 	rt.stats.Effects++
 	v := w.read()
-	if w.n.flags&disposed != 0 || w.ran && w.equal != nil && w.equal(w.last, v) {
+	if w.n.flags&disposed != 0 {
+		return true
+	}
+	if w.ran && w.n.status&failed == 0 && w.equal != nil && w.equal(w.last, v) {
+		// Nothing to apply; one that waited has its answer.
+		if w.n.status&held != 0 {
+			settled(&w.n)
+		}
 		return true
 	}
 	prev := w.last
@@ -46,17 +54,21 @@ func (w *Watch[T]) computeNode() bool {
 	}
 	// apply runs as part of the watch, untracked: what it makes is the
 	// watch's, and what it writes runs once it is done.
-	prevObs, prevOwner, prevNode, prevUntracked := rt.observer, rt.owner, rt.ownerNode, rt.untracked
-	rt.observer, rt.owner, rt.ownerNode, rt.untracked = nil, w.n.inner, &w.n, true
+	// It may write, as a handler does: it is not an owned scope.
+	prevObs, prevOwner, prevNode, prevUntracked, prevOwned := rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned
+	rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned = nil, w.n.inner, &w.n, true, false
 	rt.computing++
 	defer func() {
 		rt.computing--
-		rt.observer, rt.owner, rt.ownerNode, rt.untracked = prevObs, prevOwner, prevNode, prevUntracked
+		rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned = prevObs, prevOwner, prevNode, prevUntracked, prevOwned
 		if rt.computing == 0 && rt.batch == 0 && !rt.flushing && rt.count > 0 {
 			flush()
 		}
 	}()
 	w.apply(v, prev)
+	if w.n.status&(held|failed) != 0 {
+		settled(&w.n)
+	}
 	return true
 }
 

@@ -42,18 +42,41 @@ func (e *Effect) compute() bool {
 	}
 	s := begin(&e.n)
 	ok := false
-	defer func() { end(&e.n, s, ok) }()
+	defer func() {
+		end(&e.n, s, ok)
+		if ok && e.n.status&(held|failed) != 0 {
+			settled(&e.n)
+		}
+	}()
 	e.fn()
 	ok = true
 	return true
 }
 
-// catch gives a panic of n's run to the owners that take errors
-// (Owner.OnError), and lets it go on when none does. Deferred first, it
-// runs once the run has ended.
+// catch takes a panic of n's run. A read not ready holds n: it waits,
+// clean, for what it read to change, and its loading boundary knows. A
+// failure, of its own or of a source it read, goes to its error boundary,
+// and goes on when there is none. Deferred first, it runs once the run
+// has ended.
 func catch(n *node) {
 	if r := recover(); r != nil {
-		if !handleError(n.owner, r) {
+		switch p := r.(type) {
+		case notReadyPanic:
+			if n.flags&queued == 0 {
+				n.flags &^= dirty
+			}
+			hold(n)
+			return
+		case *AsyncError:
+			if n.flags&queued == 0 {
+				n.flags &^= dirty
+			}
+			if !fail(n, p) {
+				panic(p.Err)
+			}
+			return
+		}
+		if !fail(n, r) {
 			panic(r)
 		}
 	}
@@ -91,11 +114,29 @@ func (b *Binding[T]) compute() bool {
 		b.n.inner.disposeOwned()
 	}
 	v := b.get()
+	if b.n.status != 0 {
+		return b.ranThrough(v)
+	}
 	if b.n.flags&disposed != 0 || b.wrote && v == b.last {
 		return true
 	}
 	b.wrote, b.last = true, v
 	untracked(b.write, v)
+	return true
+}
+
+// ranThrough ends a run of a binding that waited or failed before: off
+// the path of one that never does. One that failed writes again, as what
+// it wrote may be what failed.
+func (b *Binding[T]) ranThrough(v T) bool {
+	if b.n.flags&disposed != 0 {
+		return true
+	}
+	if !b.wrote || v != b.last || b.n.status&failed != 0 {
+		b.wrote, b.last = true, v
+		untracked(b.write, v)
+	}
+	settled(&b.n)
 	return true
 }
 
@@ -112,10 +153,11 @@ func (b *Binding[T]) get() T {
 // Dispose stops the binding.
 func (b *Binding[T]) Dispose() { disposeNode(&b.n) }
 
-// untracked calls write(v) without tracking what it reads.
+// untracked calls write(v) without tracking what it reads, as the apply
+// half of an effect, which may write.
 func untracked[T any](write func(T), v T) {
-	prevObs, prevUntracked := rt.observer, rt.untracked
-	rt.observer, rt.untracked = nil, true
-	defer func() { rt.observer, rt.untracked = prevObs, prevUntracked }()
+	prevObs, prevUntracked, prevOwned := rt.observer, rt.untracked, rt.owned
+	rt.observer, rt.untracked, rt.owned = nil, true, false
+	defer func() { rt.observer, rt.untracked, rt.owned = prevObs, prevUntracked, prevOwned }()
 	write(v)
 }

@@ -34,6 +34,9 @@ func (s *Signal[T]) Peek() T { return s.value }
 
 // Set changes the value, and runs what reads it unless in a Batch.
 func (s *Signal[T]) Set(v T) {
+	if inOwned() {
+		checkWrite(&s.n)
+	}
 	if s.equal != nil && s.equal(s.value, v) {
 		return
 	}
@@ -55,7 +58,22 @@ func (s *Signal[T]) Format(f fmt.State, verb rune) {
 }
 
 // Notify wakes what reads the signal, for a value changed in place.
-func (s *Signal[T]) Notify() { changed(&s.n) }
+func (s *Signal[T]) Notify() {
+	if inOwned() {
+		checkWrite(&s.n)
+	}
+	changed(&s.n)
+}
+
+// OwnedWrite lets the signal be written while a component's body, a memo
+// or an effect runs, which is otherwise reported (WriteInOwnedScope), and
+// returns it: for state the graph's own machinery keeps, as a boundary's
+// count of what it waits for, never to quiet a write that belongs in a
+// handler or a watch's apply.
+func (s *Signal[T]) OwnedWrite() *Signal[T] {
+	s.n.status |= writable
+	return s
+}
 
 // Memo is a value derived from signals and other memos, computed when read
 // after what it read changed, and only then. What reads a memo runs again
@@ -92,7 +110,10 @@ func (m *Memo[T]) compute() bool {
 		m.n.inner.disposeOwned()
 	}
 	first := m.n.version == 0
-	v := m.get()
+	v, st := m.get()
+	if st != 0 || m.n.status != 0 {
+		return m.computed(v, st, first)
+	}
 	if !first && m.equal != nil && m.equal(m.value, v) {
 		return false
 	}
@@ -100,23 +121,105 @@ func (m *Memo[T]) compute() bool {
 	return true
 }
 
+// computed ends a run of compute that read a value not ready or failed,
+// or that ran through after one did: off the path of a memo that never
+// waits.
+func (m *Memo[T]) computed(v T, st status, first bool) bool {
+	if st != 0 {
+		// It read a value not ready, or failed: that is its value now.
+		err := rt.caught
+		rt.caught = nil
+		return setStatus(&m.n, st, err)
+	}
+	had := m.n.status&(notReady|errored) != 0
+	if had {
+		setStatus(&m.n, 0, nil)
+	}
+	if m.n.status&failed != 0 {
+		// A run the flush made failed (catch): it ran through now.
+		settled(&m.n)
+	}
+	if !first && !had && m.equal != nil && m.equal(m.value, v) {
+		return false
+	}
+	m.value = v
+	return true
+}
+
 // get computes, tracked. A computation that panics leaves the memo
-// dirty, with what it read before, to compute again when read again.
-func (m *Memo[T]) get() T {
+// dirty, with what it read before, to compute again when read again. One
+// that read a value not ready, or failed, stops there and reports its
+// status: the memo keeps what it read, clean, to compute again when that
+// changes.
+func (m *Memo[T]) get() (v T, st status) {
 	s := begin(&m.n)
 	ok := false
-	defer func() { end(&m.n, s, ok) }()
-	v := m.fn()
+	defer func() {
+		if ok {
+			end(&m.n, s, true)
+			return
+		}
+		st = stopped(&m.n, s, recover())
+	}()
+	v = m.fn()
 	ok = true
-	return v
+	return v, 0
+}
+
+// stopped ends a run of memo n that stopped short with r, as get's
+// deferred function recovered it: a status it read is the memo's
+// (rt.caught holds the error), anything else goes on.
+func stopped(n *node, s saved, r any) status {
+	end(n, s, false)
+	var st status
+	switch p := r.(type) {
+	case nil:
+		return 0 // runtime.Goexit
+	case notReadyPanic:
+		st = notReady
+	case *AsyncError:
+		st, rt.caught = errored, p
+	default:
+		panic(r)
+	}
+	if n.flags&queued == 0 {
+		n.flags &^= dirty
+	}
+	return st
+}
+
+// setStatus gives n, a memo, status st (notReady, errored with err, or
+// none), and reports whether that changed it.
+func setStatus(n *node, st status, err *AsyncError) bool {
+	was := n.status & (notReady | errored)
+	n.status = n.status&^(notReady|errored) | st
+	switch {
+	case st == errored:
+		if was == errored && rt.errs[n] == err {
+			return false
+		}
+		if rt.errs == nil {
+			rt.errs = map[*node]*AsyncError{}
+		}
+		rt.errs[n] = err
+		return true
+	case was == errored:
+		delete(rt.errs, n)
+	}
+	return was != st
 }
 
 // Get returns the value, computing it if what it read changed, and
-// subscribes the memo or effect running to it.
+// subscribes the memo or effect running to it. Read there while the memo
+// is not ready or failed, as one that read an Async before its value, it
+// stops what reads it, which waits or fails with it.
 func (m *Memo[T]) Get() T {
 	// Up to date first, so that the link records the version read.
 	refresh(&m.n)
 	track(&m.n)
+	if m.n.status&(notReady|errored) != 0 {
+		throwStatus(&m.n)
+	}
 	return m.value
 }
 
@@ -131,13 +234,20 @@ func (m *Memo[T]) Peek() T {
 // the text of a field seeded from a document, or a selection that a new
 // list resets. Its readers follow v, unless equal says it is the value.
 func (m *Memo[T]) Set(v T) {
+	if inOwned() {
+		checkWrite(&m.n)
+	}
 	refresh(&m.n) // made at least once, so that it follows its sources
-	if m.equal != nil && m.equal(m.value, v) {
+	had := m.n.status&(notReady|errored) != 0
+	if !had && m.equal != nil && m.equal(m.value, v) {
 		return
 	}
 	m.value = v
 	if m.n.flags&disposed != 0 {
 		return
+	}
+	if had {
+		setStatus(&m.n, 0, nil)
 	}
 	m.n.flags &^= dirty
 	m.n.version++

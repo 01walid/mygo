@@ -48,7 +48,9 @@ func (s *Selector[K]) Is(k K) bool {
 func entry[K comparable](entries map[K]*Signal[bool], k K, v bool) *Signal[bool] {
 	e := entries[k]
 	if e == nil {
-		e = NewSignal(v)
+		// The selector's pre-effect writes it, which runs where a write
+		// of the app's would not belong.
+		e = NewSignal(v).OwnedWrite()
 		e.n.unwatched = func() {
 			if entries[k] == e {
 				delete(entries, k)
