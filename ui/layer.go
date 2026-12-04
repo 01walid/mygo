@@ -53,9 +53,11 @@ type layer struct {
 	ret    nodeID
 	retGen uint32
 	// from is the element the layer was opened from, whose theme it
-	// takes (Themed) when it has no anchor.
+	// takes (Themed) when it has no anchor; byFrom says the layer goes
+	// with it, as a context menu does as its page goes.
 	from    nodeID
 	fromGen uint32
+	byFrom  bool
 	open    bool
 	// ghost says the layer is what a closed one left while its elements
 	// go to their Exit (transition.go): it takes no input, and goes once
@@ -472,10 +474,7 @@ func (e *engine) layerHeight(l *layer) float32 {
 // anchorRect returns the box l is placed by. When its anchor went, l is
 // dismissed, and keeps its place until it closes.
 func (e *engine) anchorRect(l *layer) (Rect, bool) {
-	if l.anchor == 0 {
-		return l.at, true
-	}
-	if !e.alive(l.anchor, l.anchorGen) || !e.shown(l.anchor) {
+	gone := func() {
 		if !l.gone {
 			l.gone = true
 			if l.dismiss != nil {
@@ -483,11 +482,31 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
+	}
+	if l.anchor == 0 {
+		if l.byFrom && (!e.alive(l.from, l.fromGen) || !e.shown(l.from) || e.goingAway(l.from)) {
+			gone()
+		}
+		return l.at, true
+	}
+	if !e.alive(l.anchor, l.anchorGen) || !e.shown(l.anchor) {
+		gone()
 		// Where the anchor was when last seen.
 		return l.at, e.n(l.root).laid
 	}
 	l.at = e.shownBox(l.anchor)
 	return l.at, true
+}
+
+// goingAway reports whether id is in an element going away while it
+// shows, as a page a Router replaces (inertRoots).
+func (e *engine) goingAway(id nodeID) bool {
+	for ; id != 0 && len(e.inertRoots) > 0; id = e.n(id).parent {
+		if slices.Contains(e.inertRoots, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // inPanel reports whether p is in l's panel.

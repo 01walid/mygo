@@ -666,8 +666,9 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			}
 		}
 	} else {
+		// At the point, going with the element it opened on.
 		dm.l.at = Rect{p.X, p.Y, 0, 0}
-		dm.l.from, dm.l.fromGen = id, e.n(id).gen
+		dm.l.from, dm.l.fromGen, dm.l.byFrom = id, e.n(id).gen, true
 	}
 	t.dm = dm
 	t.open.Set(true)
