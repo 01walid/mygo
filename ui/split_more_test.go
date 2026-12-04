@@ -747,8 +747,12 @@ func TestSplitGap(t *testing.T) {
 	tt := NewTester(func() {
 		gapTheme(bg)
 		Split(left,
-			func() { Box().Label("first").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 230, 245)}) },
-			func() { Box().Label("second").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(230, 245, 225)}) },
+			func() {
+				Box().Label("first").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 230, 245)})
+			},
+			func() {
+				Box().Label("second").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(230, 245, 225)})
+			},
 		).Gap(8).Reset(120).Style(Style{Width: style.Fill, Height: style.Fill})
 	}, 300, 100)
 	if a, b := panes(tt); a != (Rect{0, 0, 100, 100}) || b != (Rect{108, 0, 192, 100}) {
@@ -842,6 +846,24 @@ func TestSplitGapZeroAndPercent(t *testing.T) {
 	}
 }
 
+// With Gap(0), the divider is as wide as its handle for assistive
+// technology, side by side and one above the other: where the pointer
+// drags it. (Before 1.0 it also checked the divider's bounds cut by what
+// clips it and its being off screen out of view, which 1.0 tells of no
+// element.)
+func TestSplitGapZeroAccessBounds(t *testing.T) {
+	grip := float32(splitGrip)
+	tt := splitTester(200, 40, SplitPercent, NewSignal[float32](50), func(sp *SplitElement) { sp.Gap(0) })
+	h, ok := tt.AccessByRole(RoleSplitter, "Divider")
+	if !ok || h.Bounds.W != grip || h.Bounds.H != 40 || h.Bounds.X != 100-grip/2 {
+		t.Fatalf("Gap(0)'s divider is at %v for assistive technology, want X %v, %v wide, 40 high", h.Bounds, 100-grip/2, grip)
+	}
+	ttV := splitTester(200, 160, SplitVertical, NewSignal[float32](60), func(sp *SplitElement) { sp.Gap(0) })
+	if v, ok := ttV.AccessByRole(RoleSplitter, "Divider"); !ok || v.Bounds.H != grip || v.Bounds.Y != 60-grip/2 {
+		t.Fatalf("vertical Gap(0)'s divider is at %v for assistive technology, want Y %v, %v high", v.Bounds, 60-grip/2, grip)
+	}
+}
+
 // A gap the app changes applies at once, laid out in one frame.
 func TestSplitGapDynamic(t *testing.T) {
 	bg := style.RGB(255, 255, 255)
@@ -906,4 +928,3 @@ func TestSplitGapSamePassAndKey(t *testing.T) {
 		t.Fatalf("a move of a split with a gap allocates %v times, %v without", gapped, plain)
 	}
 }
-

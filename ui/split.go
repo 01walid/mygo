@@ -230,6 +230,14 @@ func (s *splitState) access(n *platform.AccessNode) {
 	}
 	n.Min, n.Max, n.Now = float64(lo), float64(hi), float64(at)
 	n.Value = strconv.FormatFloat(float64(at), 'f', 0, 64)
+	// It is where the pointer drags it, its handle, as thin as it is.
+	if grip := float64(max(splitGrip, gap)); s.vertical && n.Bounds.H < grip {
+		n.Bounds.Y -= (grip - n.Bounds.H) / 2
+		n.Bounds.H = grip
+	} else if !s.vertical && n.Bounds.W < grip {
+		n.Bounds.X -= (grip - n.Bounds.W) / 2
+		n.Bounds.W = grip
+	}
 }
 
 // lineShown reports whether the divider of a split with a gap shows its
