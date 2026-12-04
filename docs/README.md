@@ -213,7 +213,7 @@ Apps run on:
 | Windows 10 and 11 (x64, arm64) | the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 includes | nothing: they draw with Direct3D 11 |
 
 An app whose windows all show native UI needs neither WebKitGTK nor the
-WebView2 Runtime. Tray icons on Linux also need `libayatana-appindicator3`.
+WebView2 Runtime.
 On Linux, MyGo turns WebKitGTK's DMA-BUF renderer off unless the app opts
 in, see [drawing web pages on Linux](app.md#drawing-web-pages-on-linux).
 

@@ -727,9 +727,9 @@ export default defineConfig({
     comment: "Take notes",
     categories: ["Office"],
     depends: {
-      deb: ["libayatana-appindicator3-1"],
-      rpm: ["libayatana-appindicator-gtk3"],
-      arch: ["libayatana-appindicator"],
+      deb: ["ffmpeg"],
+      rpm: ["ffmpeg"],
+      arch: ["ffmpeg"],
     },
     command: "my-app",
   },
@@ -738,7 +738,7 @@ export default defineConfig({
 
 The packages depend on GTK 3 and WebKitGTK; `depends` adds more packages
 for each format (`deb`, `rpm` and `arch`), or takes a list of Debian
-packages, as `["libayatana-appindicator3-1"]`, mapped to the Arch Linux and
+packages, as `["libnotify4"]`, mapped to the Arch Linux and
 RPM packages MyGo knows.
 An app that shows no web page, in a window or a `ui.WebView`, as an app of
 [native UI](native.md), needs GTK alone: `webview: false` leaves WebKitGTK

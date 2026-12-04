@@ -139,7 +139,7 @@ func main() {
 | Linux（x64、arm64） | GTK 3 和 WebKitGTK 4.1（或 4.0）：Debian 和 Ubuntu 上 `libwebkit2gtk-4.1-0`，Fedora 上 `webkit2gtk4.1`，Arch Linux 上 `webkit2gtk-4.1` | 仅 GTK 3 |
 | Windows 10 和 11（x64、arm64） | [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，Windows 11 已包含 | 什么都不需要：它们用 Direct3D 11 绘制 |
 
-所有窗口都显示原生 UI 的应用既不需要 WebKitGTK，也不需要 WebView2 Runtime。Linux 上的托盘图标还需要 `libayatana-appindicator3`。在 Linux 上，除非应用主动启用，MyGo 会关闭 WebKitGTK 的 DMA-BUF 渲染器，见[在 Linux 上绘制网页](app.md#在-linux-上绘制网页)。
+所有窗口都显示原生 UI 的应用既不需要 WebKitGTK，也不需要 WebView2 Runtime。在 Linux 上，除非应用主动启用，MyGo 会关闭 WebKitGTK 的 DMA-BUF 渲染器，见[在 Linux 上绘制网页](app.md#在-linux-上绘制网页)。
 
 显示网页的应用可以通过 `mygo.WebViewAvailable()` 检查系统是否有可用的 webview，在 `App.Run` 之前也能调用；如果没有，可改为打开原生 UI 窗口，其运行要求见表格最后一列。
 

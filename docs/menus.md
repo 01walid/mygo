@@ -240,9 +240,9 @@ The context menus of native UI take the same icons, with
   items of the menu bar itself show no icon.
 - **Linux** shows icons in the items of menu bars' menus and context
   menus (GTK); the items of the menu bar itself show none. A tray icon's
-  menu is drawn by the panel, which gets the icons over DBusMenu
-  (`icon-data`): GNOME Shell's AppIndicator extension and KDE Plasma
-  show them, other panels may not.
+  menu is drawn by the panel, which gets the icons over dbusmenu
+  (`icon-data`): GNOME Shell's AppIndicator extension, KDE Plasma and
+  waybar show them, other panels may not.
 
 ## The menu bar
 
@@ -531,17 +531,21 @@ win.OnClose(func(e *mygo.CloseEvent) {
 tray.OnClick(win.Show)
 ```
 
-On Linux tray icons use AppIndicator, which needs
-`libayatana-appindicator3`: they show a menu, and an icon with an `OnClick`
-listener answers activation (with a release of the library that has the
-`activate` signal; older ones report no clicks), which GNOME's AppIndicator extension sends on
-a double click and which opens the menu on a single one after the double
-click time. `NewTray` returns an error without the library. Template tray
-icons are white while the desktop prefers dark, with their alpha kept,
-and redraw when the settings portal's color scheme changes. `Tray.Dark`
-reads that desktop preference, independent of `Theme.SetSource`; without
-a portal it returns false. AppIndicator cannot report the panel's own
-theme, which can differ from the desktop's.
+On Linux tray icons are StatusNotifierItems, which MyGo serves over
+D-Bus itself, with no library to install: KDE Plasma, GNOME's
+AppIndicator extension, waybar, quickshell and the other panels of the
+spec show them, and the icon appears whenever the panel does, after the
+app too. They show a menu, and an icon with an `OnClick` listener answers
+activation: most panels send it on a click, and GNOME's AppIndicator
+extension on a double click, opening the menu on a single one after the
+double click time. An icon without an `OnClick` listener opens its menu
+on a click. A desktop without a panel of the spec, as GNOME without the
+extension, shows no tray icons. Template tray icons are white while the
+desktop prefers dark, with their alpha kept, and redraw when the settings
+portal's color scheme changes. `Tray.Dark` reads that desktop preference,
+independent of `Theme.SetSource`; without a portal it returns false.
+Panels do not report their own theme, which can differ from the
+desktop's.
 
 Apps that live in the menu bar usually drop their Dock icon on macOS:
 
@@ -553,8 +557,7 @@ For an icon that opens a window of native UI, see
 [the menu bar example](https://github.com/egoist/mygo/tree/main/examples/menubar-native).
 It leaves the tray menu unset on macOS and Windows, uses `OnClick` to
 toggle a frameless window positioned with `Tray.Bounds`, and hides it on
-`OnBlur` or Escape. On Linux, an AppIndicator menu item opens the same
-window.
+`OnBlur` or Escape. On Linux, a tray menu item opens the same window.
 
 ## Accelerators
 

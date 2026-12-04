@@ -129,7 +129,7 @@ MyGo 对每个图像只解码和缩放一次，无论多少菜单项显示同一
 
 - **macOS** 在每个菜单的勾选标记列之后显示图标（`NSImage`），包括菜单栏自己的菜单项，它们在菜单栏中显示图标。
 - **Windows 11** 的菜单由 MyGo 绘制，像系统的菜单那样，在勾选标记和标签之间为图标留出单独的一列，按菜单的显示缩放绘制。**Windows 10** 把图标作为菜单项的位图（32 位，带 alpha）绘制在它的勾选标记列中：已勾选的菜单项显示带勾选边框的图标，代替勾选标记。菜单栏本身的菜单项不显示图标。
-- **Linux** 在菜单栏的菜单和上下文菜单（GTK）的菜单项中显示图标；菜单栏本身的菜单项不显示。托盘图标的菜单由面板绘制，面板通过 DBusMenu（`icon-data`）获取图标：GNOME Shell 的 AppIndicator 扩展和 KDE Plasma 会显示它们，其他面板可能不会。
+- **Linux** 在菜单栏的菜单和上下文菜单（GTK）的菜单项中显示图标；菜单栏本身的菜单项不显示。托盘图标的菜单由面板绘制，面板通过 dbusmenu（`icon-data`）获取图标：GNOME Shell 的 AppIndicator 扩展、KDE Plasma 和 waybar 会显示它们，其他面板可能不会。
 
 ## 菜单栏
 
@@ -309,7 +309,7 @@ win.OnClose(func(e *mygo.CloseEvent) {
 tray.OnClick(win.Show)
 ```
 
-在 Linux 上，托盘图标使用 AppIndicator，它需要 `libayatana-appindicator3`：它们显示菜单，带 `OnClick` 监听器的图标会响应激活（需要包含 `activate` 信号的库版本；更旧的版本不会报告单击），GNOME 的 AppIndicator 扩展在双击时发送激活，而超过双击时间间隔后的单击会打开菜单。没有该库时 `NewTray` 返回错误。当桌面偏好深色时，模板托盘图标为白色，保留其 alpha，并在设置门户的配色方案变化时重绘。`Tray.Dark` 读取该桌面偏好，独立于 `Theme.SetSource`；没有门户时返回 false。AppIndicator 无法报告面板自己的主题，它可能与桌面的不同。
+在 Linux 上，托盘图标是 StatusNotifierItem，由 MyGo 自己通过 D-Bus 提供，无需安装任何库：KDE Plasma、GNOME 的 AppIndicator 扩展、waybar、quickshell 以及其他遵循该规范的面板都会显示它们，面板出现时图标就会出现，即使面板晚于应用启动。它们显示菜单，带 `OnClick` 监听器的图标会响应激活：大多数面板在单击时发送激活，GNOME 的 AppIndicator 扩展在双击时发送，而超过双击时间间隔后的单击会打开菜单。没有 `OnClick` 监听器的图标在单击时打开菜单。没有该规范面板的桌面（例如没有该扩展的 GNOME）不显示托盘图标。当桌面偏好深色时，模板托盘图标为白色，保留其 alpha，并在设置门户的配色方案变化时重绘。`Tray.Dark` 读取该桌面偏好，独立于 `Theme.SetSource`；没有门户时返回 false。面板不报告自己的主题，它可能与桌面的不同。
 
 常驻菜单栏的应用在 macOS 上通常会去掉 Dock 图标：
 
@@ -317,7 +317,7 @@ tray.OnClick(win.Show)
 mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 ```
 
-关于能打开原生 UI 窗口的图标，见[菜单栏示例](https://github.com/egoist/mygo/tree/main/examples/menubar-native)。它在 macOS 和 Windows 上不设置托盘菜单，用 `OnClick` 切换一个用 `Tray.Bounds` 定位的无边框窗口，并在 `OnBlur` 或 Escape 时隐藏它。在 Linux 上，一个 AppIndicator 菜单项打开同一个窗口。
+关于能打开原生 UI 窗口的图标，见[菜单栏示例](https://github.com/egoist/mygo/tree/main/examples/menubar-native)。它在 macOS 和 Windows 上不设置托盘菜单，用 `OnClick` 切换一个用 `Tray.Bounds` 定位的无边框窗口，并在 `OnBlur` 或 Escape 时隐藏它。在 Linux 上，一个托盘菜单项打开同一个窗口。
 
 ## 快捷键
 
