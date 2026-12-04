@@ -63,8 +63,11 @@ type ListElement[T any, K comparable] struct {
 	// items are the items shown.
 	items []T
 	// label names an item, for assistive technology and typing.
-	label    func(T) string
-	focus    *Signal[bool]
+	label func(T) string
+	focus *Signal[bool]
+	// keep shows the chosen rows in the accent without the focus too
+	// (KeepAccent).
+	keep     bool
 	styles   chosenStyles
 	rowStyle Style
 	// selBg and selText color the rows chosen in place of the accent
@@ -198,6 +201,15 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 	}
 	l.ch.step = stepList(l.ch.count, v.page)
 	v.selected = l.ch.chosen
+	v.cursor = l.ch.cursor
+	v.choose = func(i int) bool {
+		if v.header != nil && v.header(i) || l.ch.sel == nil && l.ch.set == nil {
+			return false
+		}
+		c.e.setFocus(l.id, true)
+		c.e.handle(func() { l.ch.click(i, 0) })
+		return true
+	}
 	v.placed = func(r *vrow[T, K]) {
 		x := c.e.x(r.node)
 		x.posInSet, x.setSize = r.i+1, v.n
@@ -207,7 +219,9 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 		c.e.mark(r.node, dirtyAccess)
 	}
 	l.setRowStyle(rowStyle)
-	el.OnFocus(func(on bool) { l.focus.Set(on) })
+	// The accent stays while the focus is in a row, or in a menu opened
+	// from one.
+	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
 			return true
@@ -215,7 +229,67 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 		return l.ch.keyDown(k) || v.pageKeys(k)
 	})
 	c.e.x(el.id).widget = rowEditHost(l)
+	if c.e.rowMenu == nil {
+		c.e.rowMenu = chosenRowMenu
+	}
 	return l
+}
+
+// menuRower is a collection whose row chosen takes the menu key.
+type menuRower interface{ menuRow() nodeID }
+
+// menuRow returns the row chosen that the keys move from, if it is made.
+func (l *ListElement[T, K]) menuRow() nodeID {
+	i, ok := l.ch.cursor()
+	if !ok || i >= l.v.n {
+		return 0
+	}
+	k := l.ch.key(i)
+	if r := l.v.rows[k]; r != nil && reactive.Untrack(func() bool { return l.ch.chosen(k) }) {
+		return r.node
+	}
+	return 0
+}
+
+// chosenRowMenu is the engine's rowMenu: in the focused list, the
+// outermost element with a context menu in the row chosen, and below
+// the row, where its menu opens.
+func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
+	x := e.ext[focused]
+	if x == nil {
+		return 0, Point{}
+	}
+	mr, ok := x.widget.(menuRower)
+	if !ok {
+		return 0, Point{}
+	}
+	row := mr.menuRow()
+	if row == 0 {
+		return 0, Point{}
+	}
+	// Breadth first, for the outermost.
+	level := []nodeID{row}
+	for len(level) > 0 {
+		var next []nodeID
+		for _, at := range level {
+			if e.n(at).flags&(flagDisabled|flagRemoved|flagHidden) != 0 {
+				continue
+			}
+			if x := e.ext[at]; x != nil && x.onMenu != nil {
+				r := e.absRect(row)
+				p := Point{r.X, r.Y + r.H}
+				if e.rtlAt(row) {
+					p.X += r.W
+				}
+				return at, p
+			}
+			for c := e.n(at).first; c != 0; c = e.n(c).next {
+				next = append(next, c)
+			}
+		}
+		level = next
+	}
+	return 0, Point{}
 }
 
 // setRowStyle sets the styles of the rows, chosen or not.
@@ -234,10 +308,16 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
+		// The items may have changed since the rows were placed: the row
+		// is its item's, wherever it went.
+		i, ok := l.v.current(r)
+		if !ok && ev.Kind == PointerPress {
+			return
+		}
 		if l.drag != nil && l.reorder == nil && l.out == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
 			// Rows that drag to reorder take a drag from them: a drag
 			// chooses rows only in a list that does not reorder.
-			l.dragPointer(r.i, ev)
+			l.dragPointer(i, ev)
 		}
 		if ev.Button != 0 {
 			return
@@ -246,7 +326,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		case PointerRelease:
 			if l.held {
 				l.held = false
-				l.ch.click(r.i, 0)
+				if ok {
+					l.ch.click(i, 0)
+				}
 			}
 			return
 		case PointerCancel:
@@ -256,25 +338,30 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		default:
 			return
 		}
-		if l.v.header != nil && l.v.header(r.i) {
+		if l.v.header != nil && l.v.header(i) {
 			return
 		}
-		if (l.reorder != nil || l.out != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
-			// Dragging the rows chosen keeps them.
+		if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
+			// Dragging the rows chosen keeps them; a click on one of them
+			// chooses it alone as the pointer goes up.
 			l.held = true
 			return
 		}
 		if l.editors != nil {
 			l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
 		}
-		l.ch.click(r.i, ev.Mods)
+		l.ch.click(i, ev.Mods)
 		if ev.Clicks == 2 && l.ch.activate != nil {
-			l.ch.activate(r.i)
+			l.ch.activate(i)
 		}
 	}
 	x.menuPress = func() {
-		if l.v.header == nil || !l.v.header(r.i) {
-			l.ch.menuPress(r.i)
+		i, ok := l.v.current(r)
+		switch {
+		case !ok:
+			e.menuGone = true
+		case l.v.header == nil || !l.v.header(i):
+			l.ch.menuPress(i)
 		}
 	}
 	if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {
@@ -413,6 +500,17 @@ func (l *ListElement[T, K]) MenuKeepsSelection() *ListElement[T, K] {
 	return l
 }
 
+// ExtendTo chooses the rows from the one Shift extends from to row i, as
+// a Shift-click on it does, and makes it the row the keys move from: for
+// keys of the app's own, as one that extends the choice to the last row.
+// It does nothing without SelectMany.
+func (l *ListElement[T, K]) ExtendTo(i int) {
+	if !l.Valid() || l.ch.set == nil || i < 0 || i >= l.ch.count() || l.v.header != nil && l.v.header(i) {
+		return
+	}
+	l.ch.extend(i, false)
+}
+
 // OnActivate runs fn with the item of a row double clicked, or chosen
 // when Enter is pressed.
 func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
@@ -527,6 +625,19 @@ func (l *ListElement[T, K]) FollowEnd() *ListElement[T, K] {
 func (l *ListElement[T, K]) FollowAnimation(a Animation) *ListElement[T, K] {
 	l.v.glide, l.v.glideFor = &a, 0
 	return l
+}
+
+// HoldPlace keeps a list following its end (FollowEnd) where it is in its
+// next layout, rather than following the end, as a fold opening in the
+// last message of a chat does, for the line clicked to stay under the
+// pointer: call it as the rows change. The list follows its end again
+// once it shows it, as when the user scrolls back to it.
+func (l *ListElement[T, K]) HoldPlace() {
+	if l.Valid() {
+		l.v.following, l.v.lagFrom = false, 0
+		// For the next layout, which follows on if nothing grew.
+		l.c.e.mark(l.id, dirtyWindow)
+	}
 }
 
 // AtEnd reports whether the list showed its end in its last frame: a

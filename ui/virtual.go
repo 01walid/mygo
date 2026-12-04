@@ -67,6 +67,11 @@ type vrow[T any, K comparable] struct {
 	// seen, for MoveAnimation.
 	at   float32
 	seen uint32
+	// moved is the layout that placed it first after the items changed,
+	// and slid how far from its place it showed then; fresh is the layout
+	// that placed it first, for MoveAnimation.
+	moved, fresh uint32
+	slid         float32
 }
 
 func (r *vrow[T, K]) index() int {
@@ -183,6 +188,12 @@ type virtual[T any, K comparable] struct {
 	// end calls EndReached as the user's scrolling brings the rows in
 	// view near the end.
 	end *endReach
+	// cursor, when set, returns the row the keys move from, which has
+	// assistive technology's focus while the view has the keyboard's.
+	cursor func() (int, bool)
+	// choose, when set, chooses row i as assistive technology focusing
+	// it does, and reports whether it did.
+	choose func(i int) bool
 
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
@@ -221,6 +232,35 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style Style) (
 		}
 	})
 	return v, el
+}
+
+// activeNode returns the node of the row the keys move from, if made.
+func (v *virtual[T, K]) activeNode() nodeID {
+	if v.cursor == nil {
+		return 0
+	}
+	i, ok := v.cursor()
+	if !ok || i >= v.n {
+		return 0
+	}
+	if r := v.rows[v.keyOf(v.at(i))]; r != nil && r.pass == v.pass {
+		return r.node
+	}
+	return 0
+}
+
+// focusRow chooses the row of node id, as assistive technology focusing
+// it does.
+func (v *virtual[T, K]) focusRow(id nodeID) bool {
+	if v.choose == nil {
+		return false
+	}
+	for _, r := range v.rows {
+		if r.node == id && r.pass == v.pass {
+			return v.choose(r.i)
+		}
+	}
+	return false
 }
 
 // setItems shows n rows, whose items at gives.
@@ -291,28 +331,51 @@ func (v *virtual[T, K]) moveTo(y float64) {
 	v.keyed = false
 }
 
+// rowPlace returns the row at the top of the view and how far into it
+// the view starts, which a ScrollState keeps.
+func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
+
+// setRowPlace shows row i at the top of the view, off DIPs into it.
+func (v *virtual[T, K]) setRowPlace(i int, off float64) {
+	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+}
+
 // scrollBy moves the view by dy, as far as the content goes as known.
 func (v *virtual[T, K]) scrollBy(dy float64) bool {
 	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
 		return false
 	}
+	if v.stale {
+		// The items changed since the rows were placed, as older messages
+		// load in the frame the wheel scrolls: the anchor finds its item
+		// first, and the wheel moves from there.
+		v.sync()
+	}
 	gap := float64(v.gap)
 	if dy > float64(v.h)*4 || -dy > float64(v.h)*4 {
-		// Far: from the offsets known and estimated.
-		v.moveTo(v.top(v.anchor) + v.off + dy)
+		// Far: from the offsets known and estimated. To the end as
+		// estimated or past it, as End does, the last row shows at the
+		// bottom, measured as the rows are placed.
+		if to := v.top(v.anchor) + v.off + dy; dy > 0 && to >= v.total()-float64(v.h)-0.5 {
+			v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+		} else {
+			v.moveTo(to)
+		}
 	} else {
 		// Near: row by row from the anchor, so that rows measured since
 		// they were estimated do not move the view.
 		v.off += dy
-		for v.off < 0 && v.anchor > 0 {
-			v.anchor--
-			v.off += v.height(v.anchor) + gap
-		}
 		for v.anchor < v.n-1 && v.off >= v.height(v.anchor)+gap {
 			v.off -= v.height(v.anchor) + gap
 			v.anchor++
 		}
-		v.off = max(v.off, 0)
+		if v.anchor == 0 {
+			v.off = max(v.off, 0)
+		}
+		// Up past the anchor, v.off is left below 0: the rows placed
+		// next measure the rows above as they come to them, which may be
+		// far from their estimate.
 		v.keyed = false
 	}
 	v.userMoved = true
@@ -504,15 +567,62 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 // put places row r at y in the view, h high.
 func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32) {
 	at := y0 + float32(y)
-	if v.move != nil && r.seen != 0 && r.seen != v.gen && r.at != at && v.e.motion != nil {
-		// The items changed: it glides from where it showed.
-		v.e.motion.slide(v.e, r.node, 0, r.at-at, *v.move)
+	if v.move != nil && v.e.motion != nil {
+		switch {
+		case r.seen == 0:
+			// Made now: it may come in with the rows beside it (glideIn).
+			r.moved, r.slid, r.fresh = 0, 0, v.pass
+		case r.seen != v.gen:
+			// The items changed: it glides from where it showed, through
+			// the places this layout puts it at.
+			r.moved, r.slid = v.pass, 0
+		}
+		if r.moved == v.pass && r.seen != 0 && r.at != at {
+			d := r.at - at
+			v.e.motion.slide(v.e, r.node, 0, d, *v.move)
+			r.slid += d
+		}
 	}
 	r.at, r.seen = at, v.gen
 	v.e.place(r.node, x0, at)
 	v.e.arrange(r.node, v.rowWidth(), h)
 	if v.laidRow != nil {
 		v.laidRow(r)
+	}
+}
+
+// glideIn gives the rows made as the items changed, beyond those that
+// glide, the glide of the nearest of them: rows coming in above the view
+// come down with the rows it showed, rather than show over them. Rows
+// made between them show at their places, as the rows around open their
+// gap. v.order holds the rows placed, in order.
+func (v *virtual[T, K]) glideIn() {
+	lo, hi := -1, -1
+	for k, r := range v.order {
+		if r.moved == v.pass {
+			if lo < 0 {
+				lo = k
+			}
+			hi = k
+		}
+	}
+	if lo < 0 {
+		return
+	}
+	for k, r := range v.order {
+		var d float32
+		switch {
+		case r.fresh != v.pass:
+			continue
+		case k < lo:
+			d = v.order[lo].slid
+		case k > hi:
+			d = v.order[hi].slid
+		}
+		if d != 0 {
+			v.e.motion.slide(v.e, r.node, 0, d, *v.move)
+			r.slid = d
+		}
 	}
 }
 
@@ -572,6 +682,16 @@ func (v *virtual[T, K]) sync() {
 	}
 }
 
+// current returns the index of row r's item among the items as they are
+// now, which may have changed since the rows were placed, as a click comes
+// between the app's change and the next frame; false if it went.
+func (v *virtual[T, K]) current(r *vrow[T, K]) (int, bool) {
+	if r.i >= 0 && r.i < v.n && v.keyOf(v.at(r.i)) == r.key {
+		return r.i, true
+	}
+	return v.find(r.key, r.i, true)
+}
+
 // find returns the index of the item of key k, looking near i first, and
 // then among all with all.
 func (v *virtual[T, K]) find(k K, i int, all bool) (int, bool) {
@@ -623,6 +743,17 @@ func (v *virtual[T, K]) layout(full bool) {
 	} else {
 		v.anchor = max(0, min(v.anchor, v.n-1))
 	}
+	// Scrolled up past the anchor: the rows above, measured as they come,
+	// so that the rows in view move by as much as the wheel did.
+	for v.off < 0 && v.anchor > 0 {
+		v.anchor--
+		if row := v.row(v.anchor); row != nil {
+			v.off += float64(v.size(row) + v.gap)
+		} else {
+			v.off += v.height(v.anchor) + float64(v.gap)
+		}
+	}
+	v.off = max(v.off, 0)
 	if v.held != nil {
 		v.keepHeld()
 	}
@@ -645,14 +776,20 @@ func (v *virtual[T, K]) layout(full bool) {
 	H := float64(h)
 	// Down from the anchor, to fill the view and the rows beyond it.
 	var end int
-	for range 3 {
-		y := -v.off
+	// lead is where Justify puts rows that do not fill the view.
+	lead := 0.0
+	for range 4 {
+		y := lead - v.off
 		i := v.anchor
 		below := 0
+		// tail is how far above its place the last row gliding shows
+		// (MoveAnimation): the rows below it, which come up with it,
+		// are made to cover the view.
+		tail := 0.0
 		v.last = v.anchor
 		for ; i < v.n && i-v.anchor < virtualMaxRows; i++ {
 			if y >= H {
-				if below >= v.overscan {
+				if below >= v.overscan && y+tail >= H {
 					break
 				}
 				below++
@@ -665,6 +802,9 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 			rh := v.size(row)
 			v.put(row, x0, t, y, rh)
+			if row.moved == v.pass {
+				tail = min(float64(row.slid), 0)
+			}
 			y += float64(rh) + gap
 		}
 		end = i
@@ -681,6 +821,19 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 			v.off = max(v.off, 0)
 			continue
+		}
+		if lead == 0 && end == v.n && below == 0 && v.anchor == 0 && v.off <= 0 && bottom < H-0.01 {
+			// The rows fit: Justify puts them at the bottom, as a chat's
+			// first messages, or in the middle.
+			switch st.Justify {
+			case style.End:
+				lead = H - bottom
+			case style.Center:
+				lead = (H - bottom) / 2
+			}
+			if lead > 0 {
+				continue
+			}
 		}
 		v.atEnd = end == v.n && bottom <= H+0.01
 		break
@@ -712,7 +865,7 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 			if row := v.row(i); row != nil {
 				rh := v.size(row)
-				v.put(row, x0, t, v.top(i)-v.top(v.anchor)-v.off, rh)
+				v.put(row, x0, t, lead+v.top(i)-v.top(v.anchor)-v.off, rh)
 			}
 		}
 	}
@@ -725,7 +878,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		case row.i >= 0 && row.i < v.n && v.holdsFocus(row):
 			row.pass = v.pass
 			rh := v.size(row)
-			v.put(row, x0, t, v.top(row.i)-v.top(v.anchor)-v.off, rh)
+			v.put(row, x0, t, lead+v.top(row.i)-v.top(v.anchor)-v.off, rh)
 		default:
 			v.drop(row)
 			continue
@@ -734,6 +887,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	// In the order of their items, for Tab and assistive technology.
 	slices.SortFunc(v.order, func(a, b *vrow[T, K]) int { return a.i - b.i })
+	if v.move != nil && e.motion != nil {
+		v.glideIn()
+	}
 	var next nodeID
 	if v.stuck != nil {
 		// The header stuck at the top paints over the rows scrolling
@@ -951,6 +1107,17 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 		}
 		return float64(v.size(row))
 	}
+	// pad is the header of row i's section, pinned at the top of the view
+	// while it shows the row (Header): the row shows below it.
+	pad := 0.0
+	if v.header != nil && !v.header(i) {
+		for h := i - 1; h >= 0 && i-h <= 1000; h-- {
+			if v.header(h) {
+				pad = measure(h)
+				break
+			}
+		}
+	}
 	if align == 0 {
 		// As little as shows it.
 		y := v.top(i) - v.top(v.anchor) - v.off
@@ -959,7 +1126,7 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 		}
 		hi := measure(i)
 		switch {
-		case i < v.anchor || i == v.anchor && v.off > 0 || y < 0:
+		case i < v.anchor || i == v.anchor && v.off > 0 || y < pad:
 			align = style.Start
 		case y+hi > H:
 			align = style.End
@@ -969,7 +1136,13 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 	}
 	switch align {
 	case style.Start:
-		v.anchor, v.off = i, 0
+		// pad above it, the rows above measured as they come.
+		acc, j := pad, i
+		for acc > 0 && j > 0 {
+			j--
+			acc -= measure(j) + gap
+		}
+		v.anchor, v.off = j, max(-acc, 0)
 	case style.End, style.Center:
 		room := H
 		if align == style.Center {
@@ -1018,8 +1191,11 @@ type choice[K comparable] struct {
 	at    int
 	atKey K
 	ok    bool
-	// pivot is the item Shift chooses from, span how far it last chose.
+	// pivot is the item Shift chooses from, of key pivotKey, which it
+	// follows; span how far it last chose.
 	pivot, span int
+	pivotKey    K
+	pivoted     bool
 	// keepOnMenu leaves the items chosen as they are for a right-click
 	// (MenuKeepsSelection).
 	keepOnMenu bool
@@ -1080,11 +1256,43 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 		ch.sel.Set(k)
 	}
 	if pivot {
-		ch.pivot, ch.span = i, 0
+		ch.setPivot(i)
 	}
 	if ch.show != nil {
 		ch.show(i)
 	}
+}
+
+// setPivot makes item i the one Shift chooses from.
+func (ch *choice[K]) setPivot(i int) {
+	ch.pivot, ch.pivotKey, ch.pivoted, ch.span = i, ch.key(i), true, 0
+}
+
+// pivotAt returns where the item Shift chooses from is now, looking for
+// its key near where it was when the items changed, or -1 when it is no
+// longer there.
+func (ch *choice[K]) pivotAt() int {
+	n, p := ch.count(), ch.pivot
+	if !ch.pivoted || p < 0 || p < n && ch.key(p) == ch.pivotKey {
+		return p
+	}
+	if n == 0 {
+		ch.pivot = -1
+		return -1
+	}
+	from := min(p, n-1)
+	for d := 0; from-d >= 0 || from+d < n; d++ {
+		if j := from + d; j < n && ch.key(j) == ch.pivotKey {
+			ch.pivot = j
+			return j
+		}
+		if j := from - d; d > 0 && j >= 0 && ch.key(j) == ch.pivotKey {
+			ch.pivot = j
+			return j
+		}
+	}
+	ch.pivot = -1
+	return -1
 }
 
 // choose makes item i the choice, alone.
@@ -1112,7 +1320,7 @@ func (ch *choice[K]) toggle(i int) {
 // unless keep.
 func (ch *choice[K]) extend(i int, keep bool) {
 	n, s := ch.count(), ch.set
-	p := ch.pivot
+	p := ch.pivotAt()
 	if p < 0 || p >= n {
 		ch.choose(i)
 		return
@@ -1260,12 +1468,19 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 // typeAhead chooses the item whose label starts with the letters typed.
 func (ch *choice[K]) typeAhead(k KeyEvent, cur int, in bool) bool {
 	r := keyRune(k.Key)
-	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 {
+	if k.Key == KeySpace {
+		r = ' '
+	}
+	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 || ch.e.shortcutTakes(k) {
 		return false
 	}
 	now := ch.e.clock().UnixMilli()
 	if now-ch.typedAt > 1000 {
 		ch.typed = ""
+	}
+	// A space goes on what was typed, but starts nothing.
+	if r == ' ' && ch.typed == "" {
+		return false
 	}
 	ch.typedAt = now
 	ch.typed += string(r)
