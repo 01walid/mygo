@@ -183,7 +183,7 @@ func (e *engine) recordMatches(t *matchTable) {
 		if x := e.ext[r.id]; x != nil && x.content != nil && x.content.morphs() {
 			shot = x.content.shot(e, r.id, rec.text)
 		}
-		*rec = matchRec{id: r.id, gen: r.gen, box: e.posedRect(r.id), look: *e.paintStyle(r.id), frame: e.stats.Frames, fly: tr.Fly, text: shot}
+		*rec = matchRec{id: r.id, gen: r.gen, box: e.matchBox(r.id), look: *e.paintStyle(r.id), frame: e.stats.Frames, fly: tr.Fly, text: shot}
 	}
 	t.nodes = live
 	for k, rec := range t.recs {
@@ -216,10 +216,10 @@ func (e *engine) shownRect(id nodeID) Rect {
 	return r
 }
 
-// posedRect returns shownRect of id under the poses of the elements
+// matchBox returns shownRect of id under the poses of the elements
 // around it, as the bounds they show it in: where an element of its
 // Match comes from.
-func (e *engine) posedRect(id nodeID) Rect {
+func (e *engine) matchBox(id nodeID) Rect {
 	r := e.shownRect(id)
 	if e.n(id).lifted {
 		return r
