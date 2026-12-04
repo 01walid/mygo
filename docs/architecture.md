@@ -434,7 +434,11 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   signal, which the backend bounds by the maximum size and aspect ratio
   (`computeSize`); a window the user cannot resize is never smaller than
   its default size, or than its natural size: the box around the content
-  asks for 1x1.
+  asks for 1x1. GTK 4 also keeps a window within the bounds GDK hands the
+  signal, the work area on X11 and the compositor's suggestion on
+  Wayland, which GTK 3 left to the window manager: an emission hook,
+  which runs before GTK's handler, lifts them for the backend's windows
+  (`unboundSizes`), so that a window has the size it was asked for.
 - On Wayland, GTK decorates a frameless window, or one with a hidden title
   bar, itself (`useCSD`): `gtk_window_set_titlebar` with a box that never
   shows gives it client-side decorations without a title bar, so GTK
