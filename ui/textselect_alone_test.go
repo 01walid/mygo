@@ -3,6 +3,8 @@ package ui
 import (
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // TestSelectableTextSelecting checks Selecting on a Selectable text
@@ -35,5 +37,29 @@ func TestSelectableTextSelecting(t *testing.T) {
 	}
 	if !slices.Equal(seen, []bool{false, true, false}) {
 		t.Errorf("the effect saw %v", seen)
+	}
+}
+
+// TestSelectableInlineParagraphRebuild keeps the selection of a
+// Selectable RichText alone as a run of it changes font, which lays its
+// runs out again: its words are the same.
+func TestSelectableInlineParagraphRebuild(t *testing.T) {
+	bold := NewSignal(false)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("First ")
+			Text("second").Style(func() Style {
+				if bold.Get() {
+					return Style{FontWeight: style.Bold}
+				}
+				return Style{}
+			})
+		}).Selectable()
+	}, 300, 100)
+	selectBetween(t, tt, "First second", 0, "First second", 5)
+	bold.Set(true)
+	tt.Frame()
+	if got := copied(tt); got != "First" {
+		t.Fatalf("laying its runs out again lost the selection: %q", got)
 	}
 }

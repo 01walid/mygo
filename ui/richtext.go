@@ -290,9 +290,12 @@ func (tn *textNode) apply(s []Span, runs []nodeID) bool {
 	tn.enc = enc
 	tn.hover, tn.press, tn.fl = -1, -1, -1
 	tn.b = nil
+	if str != e.texts[tn.id] {
+		// The same words in other fonts keep their selection.
+		tn.caret, tn.anchor = 0, 0
+	}
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
-	tn.caret, tn.anchor = 0, 0
 	return true
 }
 
