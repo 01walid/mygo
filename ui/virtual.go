@@ -960,14 +960,19 @@ func (v *virtual[T, K]) layout(full bool) {
 		e.again = append(e.again, movingRef{v.id, n.gen})
 	}
 	// A container as high as its rows lays out again when they change
-	// height.
+	// height: measured within the room it had, as a flex container
+	// measures it before it measures it at the height it gives it.
 	if v.content != before && n.mpass != 0 {
-		if _, fixed := st.Height.Resolve(n.maxH); !fixed {
+		maxH, mh := n.maxH, n.mh
+		if n.mpass2 != 0 && n.maxH2 > maxH {
+			maxH, mh = n.maxH2, n.mh2
+		}
+		if _, fixed := st.Height.Resolve(maxH); !fixed {
 			want := float32(v.content) + t + b
-			if n.maxH < inf {
-				want = min(want, n.maxH)
+			if maxH < inf {
+				want = min(want, maxH)
 			}
-			if clampSize(want, st.MinHeight, st.MaxHeight, n.maxH) != n.mh {
+			if clampSize(want, st.MinHeight, st.MaxHeight, maxH) != mh {
 				e.mark(v.id, dirtyLayout)
 			}
 		}
