@@ -1440,7 +1440,8 @@ func accelerator(mods Modifiers, key Key) string {
 }
 
 // shortcutText writes a key with modifiers as a menu drawn in the window
-// shows it: "⇧⌘K" on a Mac, "Ctrl+Shift+K" elsewhere.
+// shows it: with the symbols of macOS there and in a browser on a Mac, as
+// "⇧⌘K", and as "Ctrl+Shift+K" elsewhere.
 func shortcutText(mods Modifiers, key Key) string {
 	name := keyName(key)
 	if name == "" {
@@ -1450,7 +1451,20 @@ func shortcutText(mods Modifiers, key Key) string {
 		name = strings.ToUpper(name)
 	}
 	var b strings.Builder
-	if platform.MacKeys {
+	if platform.MacKeys || platform.MacBrowser {
+		if platform.MacBrowser {
+			// A browser on a Mac sends Command as Control and Control as
+			// Super: write the keys pressed.
+			ctrl, super := mods&Ctrl != 0, mods&Super != 0
+			mods &^= Ctrl | Super
+			if ctrl {
+				mods |= Super
+			}
+			if super {
+				mods |= Ctrl
+			}
+		}
+		// In the order of macOS's menus, Super being Command.
 		for _, m := range []struct {
 			mod  Modifiers
 			name string
@@ -1459,13 +1473,20 @@ func shortcutText(mods Modifiers, key Key) string {
 				b.WriteString(m.name)
 			}
 		}
+		if sym, ok := macKeySymbols[key]; ok {
+			name = sym
+		}
 		b.WriteString(name)
 		return b.String()
+	}
+	super := "Super"
+	if runtime.GOOS == "windows" {
+		super = "Win"
 	}
 	for _, m := range []struct {
 		mod  Modifiers
 		name string
-	}{{Ctrl, "Ctrl"}, {Super, "Win"}, {Alt, "Alt"}, {Shift, "Shift"}} {
+	}{{Super, super}, {Ctrl, "Ctrl"}, {Alt, "Alt"}, {Shift, "Shift"}} {
 		if mods&m.mod != 0 {
 			b.WriteString(m.name)
 			b.WriteByte('+')
@@ -1473,6 +1494,12 @@ func shortcutText(mods Modifiers, key Key) string {
 	}
 	b.WriteString(name)
 	return b.String()
+}
+
+// macKeySymbols are the symbols macOS's menus write keys with.
+var macKeySymbols = map[Key]string{
+	KeyEnter: "↩", KeyEscape: "⎋", KeyBackspace: "⌫", KeyDelete: "⌦", KeyTab: "⇥",
+	KeyLeft: "←", KeyRight: "→", KeyUp: "↑", KeyDown: "↓",
 }
 
 // keyName returns the name of a key in an accelerator.
