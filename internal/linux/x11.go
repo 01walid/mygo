@@ -250,8 +250,30 @@ func (w *window) xid() uint64 {
 	return uint64(w.b.x11ID(s))
 }
 
-// xOrigin returns where X has a window's top-left corner, on the root.
+// xScale returns how many of the X screen's pixels a pixel of GDK's is.
+// X11 has one scale for the whole screen (GDK_SCALE, or the desktop's
+// Gdk/WindowScalingFactor), which GDK gives each monitor: positions,
+// frames and size hints in X's own calls are in the screen's pixels, and
+// GDK's and the app's in GDK's, as GTK 3's gtk_window_move and
+// gtk_window_get_position took and gave them.
+func xScale() int32 {
+	if m := primaryMonitor(); m != 0 {
+		return max(gdkMonitorGetScaleFactor(m), 1)
+	}
+	return 1
+}
+
+// xOrigin returns where X has a window's top-left corner, on the root, in
+// GDK's pixels.
 func xOrigin(id uint64) (x, y int32, ok bool) {
+	x, y, ok = xOriginPixels(id)
+	s := xScale()
+	return x / s, y / s, ok
+}
+
+// xOriginPixels returns where X has a window's top-left corner, on the
+// root, in the screen's pixels.
+func xOriginPixels(id uint64) (x, y int32, ok bool) {
 	var child uint64
 	ok = xlib.translateCoordinates(xlib.dpy, id, xlib.root, 0, 0, &x, &y, &child)
 	return x, y, ok
@@ -286,19 +308,22 @@ func xCardinals(id uint64, prop string) []uint64 {
 }
 
 // xFrameExtents returns the frame the window manager put around an X window
-// (_NET_FRAME_EXTENTS), and whether it said.
+// (_NET_FRAME_EXTENTS), in GDK's pixels, and whether it said.
 func xFrameExtents(id uint64) (extents, bool) {
 	v := xCardinals(id, "_NET_FRAME_EXTENTS")
 	if len(v) != 4 {
 		return extents{}, false
 	}
-	return extents{left: int32(v[0]), right: int32(v[1]), top: int32(v[2]), bottom: int32(v[3])}, true
+	s := xScale()
+	return extents{left: int32(v[0]) / s, right: int32(v[1]) / s, top: int32(v[2]) / s, bottom: int32(v[3]) / s}, true
 }
 
-// xMove moves an X window: the window manager puts its frame there
-// (NorthWest gravity), or the window itself without one.
+// xMove moves an X window to (x, y), in GDK's pixels: the window manager
+// puts its frame there (NorthWest gravity), or the window itself without
+// one.
 func xMove(id uint64, x, y int32) {
-	xlib.moveWindow(xlib.dpy, id, x, y)
+	s := xScale()
+	xlib.moveWindow(xlib.dpy, id, x*s, y*s)
 	xlib.flush(xlib.dpy)
 }
 
@@ -418,9 +443,9 @@ const (
 	xPAspect    = 1 << 7
 )
 
-// xSetSizeHints adds a window's maximum size and aspect ratio, and the
-// position it asks for, to the WM_NORMAL_HINTS GDK sets, which have
-// neither: GTK 4 has no API for them.
+// xSetSizeHints adds a window's maximum size, in GDK's pixels, and aspect
+// ratio, and the position it asks for, to the WM_NORMAL_HINTS GDK sets,
+// which have neither: GTK 4 has no API for them.
 func xSetSizeHints(id uint64, maxW, maxH int32, aspect float64, position bool) {
 	var hints xSizeHints
 	var supplied int64
@@ -430,7 +455,8 @@ func xSetSizeHints(id uint64, maxW, maxH int32, aspect float64, position bool) {
 	hints.flags &^= xPMaxSize | xPAspect | xUSPosition | xPPosition
 	if maxW > 0 || maxH > 0 {
 		hints.flags |= xPMaxSize
-		hints.maxWidth, hints.maxHeight = cmpOr(maxW, 1<<15), cmpOr(maxH, 1<<15)
+		s := xScale()
+		hints.maxWidth, hints.maxHeight = cmpOr(maxW*s, 1<<15), cmpOr(maxH*s, 1<<15)
 	}
 	if aspect > 0 {
 		// A ratio of integers: thousandths.
@@ -469,11 +495,13 @@ func xSetIcon(id uint64, img image.Image) {
 	xSetAtoms(id, "_NET_WM_ICON", "CARDINAL", data)
 }
 
-// xPointer returns where the pointer is on the root window.
+// xPointer returns where the pointer is on the root window, in GDK's
+// pixels.
 func xPointer() (x, y int32, ok bool) {
 	var root, child uint64
 	var wx, wy int32
 	var mask uint32
 	ok = xlib.queryPointer(xlib.dpy, xlib.root, &root, &child, &x, &y, &wx, &wy, &mask)
-	return x, y, ok
+	s := xScale()
+	return x / s, y / s, ok
 }

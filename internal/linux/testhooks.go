@@ -625,7 +625,7 @@ func onScreen(w *window, widget ptr, x, y float64) (int, int, bool) {
 	if id == 0 || widget == 0 {
 		return 0, 0, false
 	}
-	ox, oy, ok := xOrigin(id)
+	ox, oy, ok := xOriginPixels(id)
 	if !ok {
 		return 0, 0, false
 	}

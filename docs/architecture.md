@@ -420,8 +420,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   and messages. The frame's extents are known once the window manager
   framed the window that shows; until then a window expects the frame it
   had, or the one seen last around a decorated window that is resizable
-  or not as it is. Wayland tells no positions: a window is where it was
-  asked to be, and compositors place windows as they like.
+  or not as it is. X's calls count the screen's pixels and GDK's its own,
+  the screen's divided by its one scale (`GDK_SCALE`, or the desktop's
+  `Gdk/WindowScalingFactor`), which GTK 3's `gtk_window_move` and
+  `gtk_window_get_position` applied: positions, frames, the pointer and the
+  maximum size go through `xScale`. Wayland tells no positions: a window
+  is where it was asked to be, and compositors place windows as they like.
 - GTK geometry changes are asynchronous: `SetBounds` remembers the
   requested rectangle, within the sizes GTK gives the window
   (`constrain`), with the frame it expects; `Bounds` reports it until the
