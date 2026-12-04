@@ -191,6 +191,12 @@ func (p *popupBase) openSub(sub *popupBase, keys bool) {
 	if keys {
 		sub.start = 1
 	}
+	// Beside its item at the end lines start from: to the left in
+	// right-to-left text, as drawn menus' submenus.
+	sub.l.place.Side = SideRight
+	if p.e.rtlAt(sub.trigger) {
+		sub.l.place.Side = SideLeft
+	}
 	sub.open.Set(true)
 }
 

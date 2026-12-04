@@ -491,6 +491,46 @@ func TestMenuBaseSubmenu(t *testing.T) {
 	wantFocus(t, tt, "File")
 }
 
+// TestMenuBaseSubmenuRightToLeft: a MenuBase's submenu opens on the side
+// lines start from, to the left of its item in right-to-left text.
+func TestMenuBaseSubmenuRightToLeft(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		open := NewSignal(false)
+		tt := NewTester(func() {
+			Column().Style(Style{Padding: style.Pad(20), Width: 500, Align: style.Center}).Children(func() {
+				m := MenuBase(open)
+				m.Trigger.Label("File").Children(func() { Text("File") })
+				m.Popup(func(panel Element) {
+					panel.Style(Style{Padding: style.Pad(4), Width: 120})
+					share := m.Submenu()
+					share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share") })
+					share.Popup(func(panel Element) {
+						panel.Style(Style{Padding: style.Pad(4), Width: 100})
+						share.Item().Label("Mail").Children(func() { Text("Mail") })
+					})
+				})
+			})
+		}, 500, 400)
+		if rtl {
+			tt.SetDirection(RightToLeft)
+		}
+		tt.Focus("File")
+		tt.Key(0, KeyDown)
+		tt.Key(0, KeyDown)
+		wantFocus(t, tt, "Share")
+		if rtl {
+			tt.Key(0, KeyLeft)
+		} else {
+			tt.Key(0, KeyRight)
+		}
+		wantFocus(t, tt, "Mail")
+		share, mail := box(t, tt, "Share"), box(t, tt, "Mail")
+		if left := mail.X+mail.W <= share.X; left != rtl {
+			t.Errorf("rtl %v: the submenu's item at %v, its parent item at %v", rtl, mail, share)
+		}
+	}
+}
+
 // TestSelectBaseOpen: the caller's signal opens and closes the options,
 // and the select sets it as they open and close.
 func TestSelectBaseOpen(t *testing.T) {

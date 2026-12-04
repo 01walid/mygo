@@ -59,7 +59,9 @@ A `*ui.Async[T]` is read like a memo:
   `Effect`, or the condition of `Show`, `For` or `Dynamic` *holds*. It
   applies nothing, keeps what it showed, and runs again when the value
   lands. **After a failed fetch**, `Get` fails what reads it as a panic
-  would, memos included, until a fetch succeeds.
+  would, memos included, until it fetches again (a new key, `Refresh`, or
+  an `Errored`'s `reset`): what reads it then waits for the answer, as for
+  a first value.
 - `Peek() T` reads the value as it stands without subscribing: the zero
   value before the first, the last one while a fetch failed.
 
@@ -149,10 +151,13 @@ recovered `Value` and `Stack` and unwrapping `Value` when it is an `error`;
 the fetch's own error for an async value) and a `reset` function.
 
 Content stays behind the fallback, hidden and alive, and **shows again by
-itself** when what failed runs again without failing: the async value's key
-changes and its fetch succeeds, or the signal a binding panicked on
-changes. `reset`, for a "Try again" button, retries by hand: what failed
-runs again, and an async value it read fetches again. When making content's
+itself** when what failed runs again without failing: the signal a binding
+panicked on changes, or the async value fetches again (its key changes, or
+`Refresh`). A failed async value asked again is waited for as a first value
+is: the fallback goes and the content shows, behind its `Loading` until the
+answer lands, and the fallback comes back if that fetch fails too. `reset`,
+for a "Try again" button, retries by hand: what failed runs again, and an
+async value it read fetches again. When making content's
 elements panicked, which nothing runs again by itself, `reset` makes them
 anew. Elements outside the boundary keep running untouched.
 

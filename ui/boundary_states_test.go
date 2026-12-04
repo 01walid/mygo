@@ -324,3 +324,43 @@ func TestLoadingFallbackPanicRetry(t *testing.T) {
 	}
 	f.next(t)
 }
+
+// A failed async value asked again, by a new key or Refresh, takes the
+// Errored's fallback away and waits behind its Loading as for a first
+// value; failing again brings the fallback back.
+func TestErroredAskedAgainWaits(t *testing.T) {
+	f := newFetcher()
+	key := NewSignal("a")
+	var a *Async[string]
+	tt := NewTester(func() {
+		Errored(func(err error, _ func()) { Text("failed: " + err.Error()) }, func() {
+			Loading(func() { Text("loading") }, func() {
+				a = NewAsync(key.Get, f.fetch)
+				Text(a.Get)
+			})
+		})
+	}, 200, 200)
+	want := func(when string, texts ...string) {
+		t.Helper()
+		if !slices.Equal(tt.Texts(), texts) {
+			t.Fatalf("texts %q %s, want %q", tt.Texts(), when, texts)
+		}
+	}
+	land(t, tt, f.next(t), fetchReply{err: errors.New("boom")})
+	want("once it failed", "failed: boom")
+	key.Set("b")
+	tt.Frame()
+	c := f.next(t)
+	want("while a new key fetches", "loading")
+	land(t, tt, c, fetchReply{err: errors.New("again")})
+	want("once the new key failed", "failed: again")
+	Refresh(a)
+	tt.Frame()
+	c = f.next(t)
+	if c.key != "b" {
+		t.Fatalf("Refresh fetched %q, want b", c.key)
+	}
+	want("while Refresh fetches", "loading")
+	land(t, tt, c, fetchReply{v: "ok"})
+	want("once it landed", "ok")
+}
