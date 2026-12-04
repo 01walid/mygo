@@ -1,0 +1,45 @@
+// Package richtext has the old ui's rich text: spans given to RichText,
+// and text elements in its Children.
+package richtext
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type app struct {
+	name    string
+	spans   []ui.Span
+	formula ui.Span
+	draw    func(p *ui.Painter, at int, r ui.Rect)
+}
+
+func (a *app) view() {
+	ui.RichText(func() {
+		ui.Text("Saved ")
+		ui.Text(a.name).Style(ui.Style{FontWeight: 600})
+		ui.Text(" to ")
+		ui.Text("Documents").Style(ui.Style{TextColor: s.Palette.Accent, Underline: true})
+	})
+	ui.RichText(func() {
+		ui.Text("⌘").Style(ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(1, 5)})
+		ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6, TextShadow: ui.NewTextShadow(0, 1, 2, s.Palette.Accent)})
+	})
+	ui.RichText(func() {
+		ui.Text("Read ")
+		ui.Link("the guide", "https://example.com/guide")
+		ui.Text(" to get started.")
+	})
+	ui.RichText(func() {
+		ui.Text("Hello, ")
+		ui.Link("world", "https://example.com")
+	}).Style(ui.Style{FontWeight: s.Bold})
+	ui.Spans(a.spans)
+	// TODO(mygo 1.0): DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(ui.Style{Width: w, Height: h}).Draw(fn)
+	ui.Spans([]ui.Span{{Text: "area "}, a.formula}).DrawObjects(a.draw)
+	// TODO(mygo 1.0): a ui.Span has no Lang in 1.0: set Lang on the RichText, which its runs take
+	icons := []ui.Span{{Text: "a", Lang: "ja", Style: ui.Style{Padding: s.Pad(0, 0, 0, 18)}}, {Text: "b", Style: ui.Style{FontWeight: s.Weight(a.weight())}}}
+	_ = ui.ShapeRichText(icons, ui.Font{}, 200)
+}
+
+func (a *app) weight() int { return 400 }

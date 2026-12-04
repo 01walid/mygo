@@ -662,7 +662,9 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 		return roleHandler
 	case recv == "Context":
 		return roleHandler // Post, After, ToastAction
-	case name == "Draw" || name == "DrawOver" || name == "DrawObjects":
+	case recv == "" && name == "RichText":
+		return roleBuild // its runs and elements, made once
+	case name == "Draw" || name == "DrawOver":
 		return roleDraw
 	case recv == "Painter":
 		return roleInline // Clip, Transform, ShaderFill: inside a Draw
