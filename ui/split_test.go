@@ -141,3 +141,28 @@ func TestSplitSecondDrag(t *testing.T) {
 		t.Errorf("Left: %v", size.Peek())
 	}
 }
+
+// The divider tells assistive technology its range in the room the split
+// has, from its first frame and as the room changes, though the size
+// stays.
+func TestSplitAccessRangeFollowsRoom(t *testing.T) {
+	size := NewSignal[float32](200)
+	tt := NewTester(func() {
+		Split(size,
+			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+			func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
+		).Style(Style{Width: style.Fill, Height: style.Fill})
+	}, 500, 300)
+	tt.UseScreenReader()
+	tt.Frame()
+	n := accessNode(t, tt.Access(), platform.RoleSplitter, "Divider")
+	if n.Now != 200 || n.Min != 40 || n.Max != 459 {
+		t.Errorf("first frame: %+v", n)
+	}
+	tt.Resize(150, 300)
+	tt.Frame()
+	n = accessNode(t, tt.Access(), platform.RoleSplitter, "Divider")
+	if n.Now != 109 || n.Min != 40 || n.Max != 109 {
+		t.Errorf("narrow: %+v", n)
+	}
+}
