@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
@@ -185,7 +186,9 @@ func (it *MenuItem) Trailing(s string) *MenuItem {
 }
 
 // Danger shows the item in the theme's Danger color, as one that deletes
-// or discards, in the menus drawn in the window.
+// or discards, in the menus drawn in the window: highlighted, in the
+// Danger color where that is legible on the highlight, else in the
+// highlight's text color.
 func (it *MenuItem) Danger() *MenuItem {
 	it.danger = true
 	return it
@@ -873,7 +876,13 @@ func (dm *drawnMenu) rowsIn() {
 		}
 		row.Style(func() Style {
 			if sel.Is(i) {
-				return menuHiStyle()
+				st := menuHiStyle()
+				// Red where it is legible on the highlight, else the
+				// highlight's text color, as red on the default blue is not.
+				if t := c.Theme(); own.TextColor.IsSet() && legibleOn(t.Danger, t.Accent, t.AccentText) {
+					st.TextColor = style.Palette.Danger
+				}
+				return st
 			}
 			return own
 		})
@@ -1486,4 +1495,33 @@ func keyName(k Key) string {
 		return "/"
 	}
 	return ""
+}
+
+// legibleOn reports whether text in color fg is legible on bg: its
+// contrast with bg is at least WCAG's 4.5:1, or that of the color text on
+// bg takes, when that is less.
+func legibleOn(fg, bg, text style.Color) bool {
+	return contrastRatio(fg, bg) >= min(4.5, contrastRatio(text, bg))
+}
+
+// contrastRatio returns WCAG's contrast ratio of two opaque colors, from
+// 1 to 21.
+func contrastRatio(a, b style.Color) float64 {
+	l1, l2 := relativeLuminance(a), relativeLuminance(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+// relativeLuminance returns WCAG's relative luminance of c, from 0 to 1.
+func relativeLuminance(c style.Color) float64 {
+	ch := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
 }
