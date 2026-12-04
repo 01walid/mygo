@@ -1037,6 +1037,10 @@ var (
 	webKitLoaded atomic.Bool
 )
 
+// schemeOnce gives WebKitGTK the appearance the app set before it loaded
+// (colorSchemeToWebKit).
+var schemeOnce sync.Once
+
 // webKit loads WebKitGTK, JavaScriptCore and libsoup, the first time a
 // window shows a web page or browsing data is cleared, and returns why they
 // did not load. Windows that show Content need GTK alone: an app whose
@@ -1055,6 +1059,7 @@ func webKit() error {
 	})
 	if errWebKit == nil && theBackend != nil && theBackend.IsMainThread() {
 		cookiesOnce.Do(persistCookies)
+		schemeOnce.Do(colorSchemeToWebKit)
 	}
 	return errWebKit
 }

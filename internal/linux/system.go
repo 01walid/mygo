@@ -608,15 +608,48 @@ func hasColorScheme(settings ptr) bool {
 }
 
 // setColorScheme sets gtk-interface-color-scheme, and tells WebKitGTK,
-// which hears of gtk-application-prefer-dark-theme alone.
+// which hears of gtk-application-prefer-dark-theme alone. WebKitGTK
+// before 2.54 also reads that alone, which then takes the scheme too.
 func setColorScheme(settings ptr, scheme int32) bool {
 	if gObjectSetInt == nil && (!bind(libGObject, &gObjectSetInt, "g_object_set") || !bind(libGObject, &gObjectNotify, "g_object_notify")) {
 		gObjectSetInt = nil
 		return false
 	}
+	if webKitReadsPreferDark() {
+		gObjectSetBool(settings, cs("gtk-application-prefer-dark-theme"), scheme == colorSchemeDark, 0)
+	}
 	gObjectSetInt(settings, cs(gtkColorScheme), scheme, 0)
 	gObjectNotify(settings, cs("gtk-application-prefer-dark-theme"))
 	return true
+}
+
+var webkitGetMinorVersion func() uint32
+
+// webKitReadsPreferDark reports whether the WebKitGTK loaded takes pages'
+// prefers-color-scheme from gtk-application-prefer-dark-theme alone, not
+// from GTK 4.20's color scheme, as before 2.54.
+func webKitReadsPreferDark() bool {
+	if !webKitLoaded.Load() {
+		return false
+	}
+	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
+		return true
+	}
+	return webkitGetMinorVersion() < 54
+}
+
+// colorSchemeToWebKit gives a WebKitGTK loaded after the app set its
+// appearance that appearance, where it reads it from
+// gtk-application-prefer-dark-theme alone.
+func colorSchemeToWebKit() {
+	settings := gtkSettingsGetDefault()
+	if !preferDarkSet || !hasColorScheme(settings) || !webKitReadsPreferDark() {
+		return
+	}
+	// Setting the old setting sets the scheme too: the scheme again after.
+	scheme := interfaceColorScheme(settings)
+	gObjectSetBool(settings, cs("gtk-application-prefer-dark-theme"), scheme == colorSchemeDark, 0)
+	gObjectSetInt(settings, cs(gtkColorScheme), scheme, 0)
 }
 
 // interfaceColorScheme returns gtk-interface-color-scheme, 0 without it.
