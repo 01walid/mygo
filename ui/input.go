@@ -1013,6 +1013,9 @@ func (e *engine) revealRect(id nodeID, r Rect) {
 		if lay := e.absRect(p); lay.H > 0 && box.H > 0 {
 			k = box.H / lay.H
 		}
+		// What goes on under the bottom inset, as under the keyboard,
+		// is out of view there.
+		box.H = max(box.H-x.under*k, 0)
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.

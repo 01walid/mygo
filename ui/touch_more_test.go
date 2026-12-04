@@ -196,6 +196,24 @@ func TestTouchDraggableAroundClickable(t *testing.T) {
 	}
 }
 
+// The keyboard coming up over the focused input scrolls it into view.
+func TestKeyboardRevealsFocus(t *testing.T) {
+	var sv Element
+	tt := NewTester(func() {
+		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Style(Style{Height: style.Px(500), NoShrink: true})
+			TextInput(NewSignal("")).AutoFocus()
+		})
+	}, 300, 600)
+	tt.Frame()
+	y0, _ := scrollOf(tt, sv)
+	tt.SetInsets(0, 0, 300, 0)
+	tt.Frame()
+	if y, _ := scrollOf(tt, sv); y <= y0 {
+		t.Errorf("under the keyboard: scrolled from %v to %v", y0, y)
+	}
+}
+
 // showEditMenu taps p twice, to place the caret and tap it, and fails unless
 // the system's edit menu then shows.
 func showEditMenu(t *testing.T, tt *Tester, p Point) {
