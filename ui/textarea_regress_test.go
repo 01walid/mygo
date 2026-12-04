@@ -168,3 +168,22 @@ func TestTextAreaShowsThroughPadding(t *testing.T) {
 		t.Error("the paragraph above the view, in its padding, is not laid out")
 	}
 }
+
+// TestTextAreaInForm checks that a form lines a field's label up with
+// the first line of its text area.
+func TestTextAreaInForm(t *testing.T) {
+	bio := NewSignal("The first line")
+	tt := NewTester(func() {
+		Form(func() {
+			Field("About you", func() { TextArea(bio).Label("bio").Style(Style{Height: 110}) })
+		})
+	}, 500, 300)
+	label := textAt(t, tt, "About you", 0) // half way down its line
+	ed := editOf(t, tt, "bio")
+	r := box(t, tt, "bio")
+	_, top, _, _ := tt.e.style(ed.id).edges()
+	_, y, h := ed.caretXY(0)
+	if line := r.Y + top + y + h/2; abs32(label.Y-line) > 0.5 {
+		t.Errorf("the label's line is centered at %v, the first line of the text area at %v", label.Y, line)
+	}
+}

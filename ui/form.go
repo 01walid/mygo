@@ -410,7 +410,7 @@ func formLooks() *formLook {
 		return formLook{
 			formStyle:        Style{Gap: 12},
 			formFieldStyle:   Style{},
-			formRowStyle:     Style{Direction: style.Horizontal, Align: style.Center, Gap: 12},
+			formRowStyle:     Style{Direction: style.Horizontal, Align: style.Start, Gap: 12},
 			formLabelStyle:   Style{Direction: style.Horizontal, Justify: style.End, NoShrink: true},
 			formControlStyle: Style{Grow: 1, MinWidth: style.Px(0), Gap: 6},
 			formBelowStyle:   Style{Grow: 1, MinWidth: style.Px(0)},
@@ -454,6 +454,114 @@ func (l formLabel) measureContent(maxW, maxH float32) (float32, float32) {
 	return w, h
 }
 
+// formRow lines up a field's label with the first line of its control,
+// as it did before 1.0: laid out from the top of the row, the one whose
+// first line is higher moves down to the other's. A control without text,
+// as a switch or a row of swatches, takes the baseline of a line of the
+// label's text centered on it.
+type formRow struct {
+	e  *engine
+	id nodeID
+}
+
+func (r formRow) alignChildren() {
+	e := r.e
+	// The metrics of the label's line.
+	var asc, desc float32
+	if box := e.n(r.id).first; box != 0 {
+		if t := e.n(box).first; t != 0 {
+			asc, desc, _ = e.text.Metrics(e.textStyleOf(t).ts)
+		}
+	}
+	if asc == 0 {
+		return
+	}
+	var top float32
+	for c := e.firstKid(r.id); c != 0; c = e.nextKid(c, r.id) {
+		if b, _, ok := r.at(c, asc, desc); ok {
+			top = max(top, e.n(c).y+b)
+		}
+	}
+	for c := e.firstKid(r.id); c != 0; c = e.nextKid(c, r.id) {
+		if b, _, ok := r.at(c, asc, desc); ok {
+			e.place(c, e.n(c).x, top-b)
+		}
+	}
+}
+
+// at returns how far below the top of id the baseline its row
+// lines up on is: that of its first line of text, or, where a control
+// comes first, a line centered on it, so that a control without text
+// lines up with its label rather than with a description under it. In a
+// row, whose children sit side by side, text comes before what is drawn
+// beside it, as a status dot or an icon. text reports whether the
+// baseline is that of a text.
+func (r formRow) at(id nodeID, asc, desc float32) (b float32, text, ok bool) {
+	e := r.e
+	n := e.n(id)
+	if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).outOfFlow() {
+		return 0, false, false
+	}
+	if n.kind == kindText || n.flags&(flagFocusable|flagClickable|flagTextInput) != 0 || n.first == 0 {
+		if b, ok := r.textBaseline(id); ok {
+			return b, true, true
+		}
+		if h := n.h; h > 0 {
+			return h/2 + (asc-desc)/2, false, true
+		}
+		return 0, false, false
+	}
+	s := e.style(id)
+	row := s.Direction == style.Horizontal && !s.isGrid()
+	var first float32
+	found := false
+	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		cn := e.n(c)
+		b, text, ok := r.at(c, asc, desc)
+		if !ok {
+			continue
+		}
+		if text || !row {
+			return cn.y + b, text, true
+		}
+		if !found {
+			first, found = cn.y+b, true
+		}
+	}
+	return first, false, found
+}
+
+// textBaseline returns how far below the top of id the baseline of its
+// first line of text is, as laid out, and false for one without text.
+func (r formRow) textBaseline(id nodeID) (float32, bool) {
+	e := r.e
+	n := e.n(id)
+	if n.flags&(flagHidden|flagExiting) != 0 {
+		return 0, false
+	}
+	if n.kind == kindText {
+		l, _, rr, _ := e.style(id).edges()
+		if tl := e.shape(id, max(n.w-l-rr, 0)); tl == nil || len(tl.Lines) == 0 || tl.Lines[0].End == tl.Lines[0].Start {
+			return 0, false
+		}
+		return e.baselineOf(id)
+	}
+	if x := e.ext[id]; x != nil {
+		if b, ok := x.widget.(baseliner); ok {
+			return b.firstBaseline()
+		}
+	}
+	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		if e.style(c).outOfFlow() {
+			continue
+		}
+		if b, ok := r.textBaseline(c); ok {
+			return e.n(c).y + b, true
+		}
+	}
+	return 0, false
+}
+
 // relabel lays the form's labels out anew, as one comes or goes.
 func (f *formState) relabel() {
 	for _, b := range f.labels {
@@ -463,8 +571,9 @@ func (f *formState) relabel() {
 
 // Form returns a column of the fields fn makes (Field, Fieldset), whose
 // labels sit in a column of their own beside the controls, as in macOS's
-// forms: aligned to the end, as wide as the widest, and centered on their
-// control's first row. A Field's description and error go below its
+// forms: aligned to the end, as wide as the widest, and level with the
+// first line of their control, or centered on a control without text. A
+// Field's description and error go below its
 // control, in the controls' column.
 //
 //	ui.Form(func() {
@@ -523,7 +632,9 @@ func Field(label string, fn func()) *FieldElement {
 	if form := f.form; form != nil {
 		f.Element = c.add(kindBox).baseStyle(formLooks().formFieldStyle)
 		f.Children(func() {
-			Row().baseStyle(formLooks().formRowStyle).Children(func() {
+			row := Row().baseStyle(formLooks().formRowStyle)
+			e.x(row.id).widget = formRow{e, row.id}
+			row.Children(func() {
 				box := Row().baseStyle(formLooks().formLabelStyle)
 				e.x(box.id).widget = formLabel{form, box.id}
 				box.Children(func() { text = Text(label) })

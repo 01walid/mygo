@@ -531,6 +531,23 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	return 0, max(ed.height(), lh)
 }
 
+// firstBaseline returns how far below the top of the input its first
+// line's baseline is, as it draws it: inside its padding, a single line
+// centered in a taller input. A row aligned by its baselines lines it up
+// with a label beside it, as CSS does an input's.
+func (ed *textEdit) firstBaseline() (float32, bool) {
+	l := ed.layoutOf(0)
+	if len(l.Lines) == 0 {
+		return 0, false
+	}
+	_, t, _, b := ed.e.style(ed.id).edges()
+	y := t
+	if !ed.multi {
+		y += max((ed.e.n(ed.id).h-t-b-l.Height)/2, 0)
+	}
+	return y + l.Lines[0].Baseline, true
+}
+
 // caretRoom returns the width paragraphs wrap at in a box w wide: the
 // last cw stays for the caret.
 func caretRoom(w, cw float32) float32 {
