@@ -597,7 +597,7 @@ func (e *engine) transition(id nodeID, a, b *Style) {
 				e.startMoving(id, m)
 				return
 			}
-			e.animate(id, &from, b, tr)
+			e.animate(id, &from, b, tr.presence())
 		} else if moving {
 			e.animate(id, nil, b, tr)
 		}
@@ -931,7 +931,7 @@ func (e *engine) tick(now time.Time) {
 			m.held = false
 			if tr := transitionOf(e.style(r.id)); tr != nil {
 				from := m.from
-				e.animate(r.id, &from, e.style(r.id), tr)
+				e.animate(r.id, &from, e.style(r.id), tr.presence())
 			}
 		}
 		for prop, t := range m.tracks {
@@ -1128,7 +1128,7 @@ func (e *engine) startExit(id nodeID) bool {
 	to := e.styles.intern(st.With(exit))
 	n.flags |= flagExiting
 	n.rstyle = to
-	e.animateWith(id, st, e.styles.get(to), tr, tr.exitAnimation())
+	e.animateWith(id, st, e.styles.get(to), tr.presence(), tr.exitAnimation())
 	n = e.n(id)
 	if n.flags&flagMoving == 0 {
 		n.flags &^= flagExiting
@@ -1139,6 +1139,19 @@ func (e *engine) startExit(id nodeID) bool {
 		e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	}
 	return true
+}
+
+// presence returns t animating also what paints that it does not name:
+// an Enter or an Exit plays all it says, whatever t names for the other
+// changes, as a Transition of Colors coming in from an Enter's pose.
+func (t *Transition) presence() *Transition {
+	if t.Colors && t.Opacity && t.Radius && t.Shadow && t.ClipInset && t.Pose ||
+		!t.Colors && !t.Opacity && !t.Radius && !t.Shadow && !t.ClipInset && !t.Pose && !t.Position && !t.Size && !t.Width && !t.Height {
+		return t
+	}
+	p := *t
+	p.Colors, p.Opacity, p.Radius, p.Shadow, p.ClipInset, p.Pose = true, true, true, true, true, true
+	return &p
 }
 
 // exitAnimation returns how the Exit goes: as the other changes, or as
