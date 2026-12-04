@@ -137,6 +137,9 @@ type engine struct {
 	theme0  *Theme
 
 	hovered, pressed, focused nodeID
+	// spaceHeld is the button with the focus that Space holds down, which
+	// it clicks as it goes up (spaceDown).
+	spaceHeld nodeID
 	// hoverChain is the hovered node and its ancestors as setHover last
 	// entered them, innermost first, which the next move of the hover
 	// leaves; hoverNext the buffer of the next. hoverLost says the
@@ -1255,9 +1258,9 @@ func (el Element) OnHover(fn func(in bool)) Element {
 }
 
 // OnPress runs fn with true as a press of the primary button or a finger
-// on the element begins, and false as it ends, released or taken by a
-// drag or a scroll: a scrubber holding its media still while the pointer
-// holds it.
+// on the element begins, or Space held on it with the focus, and false as
+// it ends, released or taken by a drag or a scroll: a scrubber holding
+// its media still while the pointer holds it.
 //
 //	ui.Slider(at, 0, 1).OnPress(func(down bool) { held = down })
 func (el Element) OnPress(fn func(down bool)) Element {

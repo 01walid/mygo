@@ -334,6 +334,16 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		// Windows pastes once), nor Android's back close the app a
 		// Router went back in.
 		return took
+	case platform.KeyReleased:
+		took := Key(ev.Key) == KeySpace && e.spaceHeld != 0
+		if took {
+			e.spaceUp(true)
+		}
+		// What hears the keys let go of (KeyReleased) hears it too.
+		if fn := e.events[ev.Kind]; fn != nil && fn(ev) {
+			took = true
+		}
+		return took
 	case platform.RawKeyPressed:
 		return e.rawKey(KeyEvent{Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 	case platform.ModifiersChanged:
@@ -351,6 +361,8 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
 			e.setHover(0)
+			// Keys let go of elsewhere never come back up here.
+			e.spaceUp(false)
 		}
 		e.unfocused = !on
 		if e.activeFn != nil {
@@ -735,6 +747,38 @@ func (e *engine) activate(id nodeID) bool {
 	return false
 }
 
+// spaceDown presses id, the button with the focus, as Space goes down,
+// and reports whether it takes clicks: it clicks as Space goes up
+// (spaceUp), once however long Space is held, as a browser's, GTK's and
+// Windows' buttons do, unless the focus left it meanwhile (it was
+// disabled, the window lost the keyboard). Enter clicks as it goes down.
+func (e *engine) spaceDown(id nodeID, repeat bool) bool {
+	if x := e.ext[id]; e.disabledIn(id, 0) || x == nil || x.onClick == nil {
+		return false
+	}
+	if !repeat && e.spaceHeld == 0 {
+		e.spaceHeld = id
+		e.setState(id, statePressed, true)
+	}
+	return true
+}
+
+// spaceUp lets go of the button Space holds down, clicking it if click
+// and it still has the focus.
+func (e *engine) spaceUp(click bool) {
+	id := e.spaceHeld
+	if id == 0 {
+		return
+	}
+	e.spaceHeld = 0
+	if e.pressed != id {
+		e.setState(id, statePressed, false)
+	}
+	if click && id == e.focused {
+		e.activate(id)
+	}
+}
+
 // click runs what clicking a node does: what choosing it does as an
 // option of a popup (choose), then its OnClick.
 func (e *engine) click(x *nodeExt) {
@@ -770,6 +814,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	}
 	old := e.focused
 	e.focused, e.focusVisible = id, keyboard
+	// The button Space holds down clicks no more as it goes up, though
+	// the focus may come back before it does.
+	e.spaceUp(false)
 	if old != 0 && e.n(old).flags&flagRemoved == 0 {
 		if x := e.ext[old]; x != nil {
 			if ed, ok := x.widget.(textEditor); ok {
@@ -883,7 +930,8 @@ func (e *engine) key(k KeyEvent) bool {
 		// elsewhere.
 		x := e.ext[e.focused]
 		link := k.Key == KeySpace && x != nil && x.role == RoleLink
-		if e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused) {
+		if e.n(e.focused).flags&flagTextInput == 0 && !link &&
+			(k.Key == KeySpace && e.spaceDown(e.focused, k.Repeat) || k.Key == KeyEnter && e.activate(e.focused)) {
 			return true
 		}
 	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):

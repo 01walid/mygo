@@ -208,7 +208,8 @@ func TestObserveInput(t *testing.T) {
 	seen = nil
 	tt.Type("a")
 	tt.Key(0, KeyLeft)
-	if want := []string{"outer", "text a", "outer", "key true"}; !slices.Equal(seen, want) {
+	// The outer element sees the key go up too.
+	if want := []string{"outer", "text a", "outer", "key true", "outer"}; !slices.Equal(seen, want) {
 		t.Fatalf("typing saw %q, want %q", seen, want)
 	}
 	if text.Peek() != "a" {

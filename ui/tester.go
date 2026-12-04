@@ -505,9 +505,10 @@ func (t *Tester) Scroll(p Point, dx, dy float32) {
 	t.Frame()
 }
 
-// Key presses key with mods.
+// Key presses key with mods and lets go of it.
 func (t *Tester) Key(mods Modifiers, key Key) {
 	t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
 	t.Frame()
 }
 

@@ -84,15 +84,14 @@ func (t *tester) HoldModifiers(mods ui.Modifiers) {
 // Key presses key and lets go of it.
 func (t *tester) Key(mods ui.Modifiers, key ui.Key) {
 	t.Tester.Key(mods, key)
-	t.Tester.KeyUp(mods, key)
 	t.Frame()
 }
 
 // TypeKey presses key, which types text, and lets go of it.
 func (t *tester) TypeKey(mods ui.Modifiers, key ui.Key, text string) {
-	t.Tester.Key(mods, key)
+	t.Tester.KeyPress(mods, key)
 	t.Tester.Type(text)
-	t.Tester.KeyUp(mods, key)
+	t.Tester.KeyRelease(mods, key)
 	t.Frame()
 }
 

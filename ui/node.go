@@ -487,6 +487,9 @@ func (e *engine) retire(id nodeID) {
 	if e.pressed == id {
 		e.pressed = 0
 	}
+	if e.spaceHeld == id {
+		e.spaceHeld = 0
+	}
 	if e.under == id {
 		e.under = 0
 	}
