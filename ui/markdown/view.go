@@ -305,6 +305,18 @@ type viewState struct {
 	// EnableFrontmatter is otherwise hidden: the block after it has room
 	// above it only then.
 	fmShown *ui.Signal[bool]
+	// texts are the paragraphs, headings and cells the last update
+	// showed, and synced counts the updates, for an effect to follow
+	// what LinkColor, Resolve and CodeLink answer for them
+	// (followResolvers).
+	texts  []textRow
+	synced *ui.Signal[int]
+}
+
+// textRow is the row of a paragraph, a heading or a cell, and its block.
+type textRow struct {
+	r *blockRow
+	j int
 }
 
 // nestedView is a view sharing the selection of the view around it,
@@ -389,6 +401,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 			ui.For(st.footnotes.kids, rowKey, func(r *blockRow) { st.footnote(c, r) })
 		})
 	})
+	st.followResolvers()
 	// The text, whether it streams, and the reveal's ticks: each
 	// changes what shows, which update sets, writing the rows' signals.
 	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get()} }, func(in, _ viewInput) {
@@ -438,8 +451,12 @@ func (st *viewState) update(text string, streaming bool) {
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
+	st.texts = st.texts[:0]
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
+	if st.synced != nil {
+		st.synced.Set(st.pass)
+	}
 	if st.anchor != "" {
 		st.scrollToAnchor(st.anchor)
 	}
@@ -722,6 +739,9 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	d := st.doc
 	b := d.Block(j)
 	d.Inlines(j) // their revision
+	if st.synced != nil {
+		st.texts = append(st.texts, textRow{r, j})
+	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
 	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
 		return
@@ -915,6 +935,29 @@ func (o *Options) resolveInline(in parser.Inline) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// followResolvers makes the view follow what LinkColor, Resolve and CodeLink
+// answer for the text it shows, as signals they read change: a paragraph
+// whose links they color or make otherwise is made anew, as one whose
+// source changed.
+func (st *viewState) followResolvers() {
+	if st.o.LinkColor == nil && st.o.resolvers() == 0 {
+		return
+	}
+	st.synced = ui.NewSignal(st.pass)
+	ui.Effect(func() {
+		st.synced.Get()
+		for _, t := range st.texts {
+			if t.r.built && !st.sameResolved(t.j, &t.r.para) {
+				ui.Untrack(func() struct{} {
+					st.tick.Update(func(n int) int { return n + 1 })
+					return struct{}{}
+				})
+				return
+			}
+		}
+	})
 }
 
 // linkColor returns the color LinkColor gives a link to dest, or none.
