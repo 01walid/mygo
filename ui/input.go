@@ -347,6 +347,12 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.textEvent(ev)
 	case platform.TextComposition:
 		e.compositionEvent(ev)
+	case platform.SurfaceShown:
+		if e.held {
+			// What moves goes on from where the time puts it.
+			e.held = false
+			e.wake()
+		}
 	case platform.SurfaceBlur, platform.SurfaceFocus:
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
