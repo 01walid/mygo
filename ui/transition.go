@@ -263,6 +263,8 @@ type motionState struct {
 	// Collapse track has the node take, from 0 to 1, and cw, ch the part
 	// of its box that then shows, as last laid out.
 	collapse, cw, ch float32
+	// sizedAt is the time of the frame its Size track came to rest in.
+	sizedAt time.Time
 	// held says the node waits, unseen, for its siblings to leave before
 	// it comes in (Transition.AfterExits), from from.
 	held bool
@@ -952,6 +954,14 @@ func (e *engine) tick(now time.Time) {
 					// At rest where it went, which show, finding the track
 					// gone, would not put it.
 					m.drag.x, m.drag.y = float32(t.value[0]), float32(t.value[1])
+				}
+				if prop == propSize {
+					// At its size, which the next layout, finding the
+					// track gone, would otherwise take for a change from
+					// the size laid out last; what it holds goes there
+					// with it (glide).
+					n.w, n.h = float32(t.value[0]), float32(t.value[1])
+					m.sizedAt = now
 				}
 				m.tracks[prop] = nil
 			} else {
