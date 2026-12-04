@@ -619,28 +619,42 @@ func (in *inspector) cancelEdit() {
 	in.refresh()
 }
 
-// stepNumber adds step to the first number of s.
+// stepNumber adds step to the first number of s: not a digit of a
+// string, as a color's hex, nor of a name, as P3.
 func stepNumber(s string, step float64) (string, bool) {
-	i := strings.IndexAny(s, "-.0123456789")
-	for i >= 0 && s[i] == '.' && (i+1 >= len(s) || s[i+1] < '0' || s[i+1] > '9') {
-		j := strings.IndexAny(s[i+1:], "-.0123456789")
-		if j < 0 {
-			return s, false
+	digit := func(i int) bool { return i < len(s) && '0' <= s[i] && s[i] <= '9' }
+	i := 0
+	for i < len(s) {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\'' || c == '`':
+			// A string, to its end.
+			j := strings.IndexByte(s[i+1:], c)
+			if j < 0 {
+				return s, false
+			}
+			i += j + 2
+			continue
+		case c == '_' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z':
+			// A name, digits and all.
+			for i < len(s) && (s[i] == '_' || 'a' <= s[i] && s[i] <= 'z' || 'A' <= s[i] && s[i] <= 'Z' || digit(i)) {
+				i++
+			}
+			continue
+		case digit(i), c == '.' && digit(i+1), c == '-' && (digit(i+1) || i+2 < len(s) && s[i+1] == '.' && digit(i+2)):
+			j := i + 1
+			for j < len(s) && (s[j] == '.' || digit(j)) {
+				j++
+			}
+			v, err := strconv.ParseFloat(s[i:j], 64)
+			if err != nil {
+				return s, false
+			}
+			return s[:i] + fmtNum(float32(v+step)) + s[j:], true
 		}
-		i += 1 + j
+		i++
 	}
-	if i < 0 {
-		return s, false
-	}
-	j := i + 1
-	for j < len(s) && (s[j] == '.' || '0' <= s[j] && s[j] <= '9') {
-		j++
-	}
-	v, err := strconv.ParseFloat(s[i:j], 64)
-	if err != nil {
-		return s, false
-	}
-	return s[:i] + fmtNum(float32(v+step)) + s[j:], true
+	return s, false
 }
 
 // perfTab shows the work of the view's last frames.
