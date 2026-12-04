@@ -66,7 +66,14 @@ const (
 	// writable says a signal may be written in an owned scope
 	// (Signal.OwnedWrite).
 	writable
+	// blocking says a computation's loading boundary was told it waits
+	// for it (see hold).
+	blocking
 )
+
+// unsettled are the statuses of a computation that waited or failed,
+// which its boundaries are told the end of as it runs through.
+const unsettled = held | failed | blocking
 
 // kind tells what a node is.
 type kind uint8

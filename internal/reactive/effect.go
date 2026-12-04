@@ -44,7 +44,7 @@ func (e *Effect) compute() bool {
 	ok := false
 	defer func() {
 		end(&e.n, s, ok)
-		if ok && e.n.status&(held|failed) != 0 {
+		if ok && e.n.status&unsettled != 0 {
 			settled(&e.n)
 		}
 	}()

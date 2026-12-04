@@ -126,9 +126,13 @@ func (m *Memo[T]) compute() bool {
 // waits.
 func (m *Memo[T]) computed(v T, st status, first bool) bool {
 	if st != 0 {
-		// It read a value not ready, or failed: that is its value now.
+		// It read a value not ready, or failed: that is its value now,
+		// which its readers take, and a failure of its own is over.
 		err := rt.caught
 		rt.caught = nil
+		if m.n.status&failed != 0 {
+			settled(&m.n)
+		}
 		return setStatus(&m.n, st, err)
 	}
 	had := m.n.status&(notReady|errored) != 0

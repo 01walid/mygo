@@ -1,6 +1,7 @@
 package reactive
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
@@ -38,6 +39,78 @@ func TestMemoPanicOnFirstReadSubscribes(t *testing.T) {
 	}
 }
 
+func TestFailedThenNotReady(t *testing.T) {
+	a1, a2 := NewAsync[int](), NewAsync[int]()
+	a1.Reject(errors.New("boom"))
+	sel := NewSignal(1)
+	var eb, lb boundary
+	o := NewOwner()
+	t.Cleanup(o.Dispose)
+	eb.set(o)
+	o.Run(func() {
+		load := NewOwner()
+		load.SetBoundary(Boundary{Wait: func(Node) { lb.waits++ }, Ready: func(Node) { lb.readies++ }})
+		load.Run(func() {
+			NewEffect(func() {
+				if sel.Get() == 1 {
+					a1.Get()
+				} else {
+					a2.Get()
+				}
+			})
+		})
+	})
+	if len(eb.fails) != 1 || eb.recovers != 0 {
+		t.Fatalf("fails %d, recovers %d; want 1 and 0", len(eb.fails), eb.recovers)
+	}
+	// Failed into the error boundary outside it, the loading boundary
+	// waits for it already.
+	if lb.waits != 1 || lb.readies != 0 {
+		t.Fatalf("waits %d, readies %d after the failure; want 1 and 0", lb.waits, lb.readies)
+	}
+	sel.Set(2)
+	if eb.recovers != 1 || lb.waits != 1 || lb.readies != 0 {
+		t.Errorf("recovers %d, waits %d, readies %d; want 1, 1, 0", eb.recovers, lb.waits, lb.readies)
+	}
+	a2.Resolve(1)
+	if lb.readies != 1 || eb.recovers != 1 {
+		t.Errorf("once it landed: readies %d, recovers %d; want 1 and 1", lb.readies, eb.recovers)
+	}
+}
+
+func TestFailOutsideLoadingKeepsItWaiting(t *testing.T) {
+	for _, loadingOutside := range []bool{false, true} {
+		a := NewAsync[int]()
+		fails, waits, readies := 0, 0, 0
+		errs := Boundary{Fail: func(Node, any) { fails++ }}
+		load := Boundary{Wait: func(Node) { waits++ }, Ready: func(Node) { readies++ }}
+		outer, inner := errs, load
+		if loadingOutside {
+			outer, inner = load, errs
+		}
+		o := NewOwner()
+		o.SetBoundary(outer)
+		o.Run(func() {
+			in := NewOwner()
+			in.SetBoundary(inner)
+			in.Run(func() { NewEffect(func() { a.Get() }) })
+		})
+		a.Reject(errors.New("boom"))
+		want := 0
+		if loadingOutside {
+			want = 1
+		}
+		if fails != 1 || waits != 1 || readies != want {
+			t.Errorf("loading outside %v: fails %d, waits %d, readies %d; want 1, 1, %d", loadingOutside, fails, waits, readies, want)
+		}
+		a.Resolve(1)
+		if readies != 1 {
+			t.Errorf("loading outside %v: readies %d once a value landed, want 1", loadingOutside, readies)
+		}
+		o.Dispose()
+	}
+}
+
 func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	a := NewAsync[int]()
 	flip := NewSignal(false)
@@ -72,5 +145,36 @@ func TestStoppedRunDropsStaleDeps(t *testing.T) {
 	m.Peek()
 	if rt.stats.Memos != before {
 		t.Error("a write to a signal the memo no longer reads computed it")
+	}
+}
+
+func TestFailureUnderGoingBoundaryDropped(t *testing.T) {
+	a := NewSignal(0)
+	var b boundary
+	o := NewOwner()
+	b.set(o)
+	o.Run(func() {
+		inner := NewRoot()
+		inner.Run(func() {
+			NewEffect(func() {
+				if a.Get() == 1 {
+					panic("late")
+				}
+			})
+		})
+		// Cleanups run last made first: the write, then the row going.
+		OnCleanup(inner.Dispose)
+		OnCleanup(func() { a.Set(1) })
+	})
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("the failure went on: %v", r)
+			}
+		}()
+		o.Dispose()
+	}()
+	if len(b.fails) != 0 {
+		t.Errorf("a boundary that went was told of %v", b.fails)
 	}
 }
