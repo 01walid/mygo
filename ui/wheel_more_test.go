@@ -263,6 +263,54 @@ func TestPointerScrollConsumed(t *testing.T) {
 	})
 }
 
+// What a scroll that may be a touchpad's swipe between pages reports:
+// whether the content took it sideways, so that a swipe over a list that
+// scrolls down still goes back, and one over what scrolls sideways stays
+// a scroll.
+func TestPointerScrollSwipe(t *testing.T) {
+	swipe := func(tt *Tester, dx, dy float64) bool {
+		return tt.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 50, Y: 50, DX: dx, DY: dy, Precise: true, Swipe: true})
+	}
+	t.Run("down", func(t *testing.T) {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			ScrollView().TrackScroll(s).Style(Style{Width: style.Px(100), Height: style.Px(100)}).Children(func() {
+				Box().Style(Style{Height: style.Px(500), NoShrink: true})
+			})
+		}, 200, 200)
+		if swipe(tt, -40, 10) {
+			t.Error("a swipe that scrolled a list down reported taken sideways")
+		}
+		tt.Frame()
+		if s.Y() != 10 {
+			t.Errorf("the list scrolled to %v, want 10", s.Y())
+		}
+		if !tt.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 50, Y: 50, DX: -40, DY: 10, Precise: true}) {
+			t.Error("a scroll that moved the list reported not taken")
+		}
+	})
+	t.Run("sideways", func(t *testing.T) {
+		tt := NewTester(func() {
+			Row().Style(Style{Width: style.Px(100), Height: style.Px(100), Overflow: style.ScrollX}).Children(func() {
+				Box().Style(Style{Width: style.Px(500), Height: style.Px(20), NoShrink: true})
+			})
+		}, 200, 200)
+		if swipe(tt, -40, 0) {
+			t.Error("a swipe toward the start of a row at its start reported taken")
+		}
+		if !swipe(tt, 40, 0) {
+			t.Error("a swipe that scrolled a row reported not taken")
+		}
+	})
+	t.Run("handler", func(t *testing.T) {
+		tt := NewTester(func() {
+			Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ScrollEvent) bool { return true })
+		}, 200, 200)
+		if !swipe(tt, -40, 0) {
+			t.Error("a swipe a handler took reported not taken")
+		}
+	})
+}
 
 // A pointer resting over a scroll container's content, which takes no
 // hover, shows its bars and asks for no frame once they show.
