@@ -669,6 +669,10 @@ func (e *engine) restyle(id nodeID) {
 		e.updateCursor()
 	}
 	d := styleDiff(a, b)
+	if a.ZIndex != b.ZIndex {
+		// What paints over the web views changed: they look again.
+		e.moved++
+	}
 	if a.Opacity != b.Opacity || a.Pose != b.Pose {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
