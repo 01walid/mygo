@@ -666,14 +666,11 @@ func (tn *textNode) focus(in bool) {
 // the Selectable container it is in while the container has it.
 func (tn *textNode) selShown() (int, int, bool) {
 	e := tn.e
-	if e.unfocused {
-		return 0, 0, false
-	}
 	if tn.selectable {
 		a, b := tn.sel()
-		return a, b, e.focused == tn.id
+		return a, b, e.showsSelection(tn.id)
 	}
-	if tn.scope == 0 || e.focused != tn.scope {
+	if tn.scope == 0 || !e.showsSelection(tn.scope) {
 		return 0, 0, false
 	}
 	n := utf8.RuneCountInString(e.texts[tn.id])

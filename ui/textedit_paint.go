@@ -115,7 +115,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	ed.setWidth(caretRoom(w, caretW))
 	ed.place(w, h, caretW)
 	caret := e.caretShown(ed.id) && !ed.readOnly
-	selected := e.focused == ed.id && !e.unfocused
+	selected := e.showsSelection(ed.id)
 	cx, cy, ch := ed.caretXY(ed.caret)
 	bw := st.BorderWidth
 	color, sel := ts.color, ts.selectionColor()
