@@ -122,8 +122,12 @@ func intoView(r, n, at, size float32, a style.Align) float32 {
 
 // shownBox returns the box id shows in, in window DIPs: where the layout
 // put it, as the poses of it and its ancestors move it.
-func (e *engine) shownBox(id nodeID) Rect {
-	r := e.absRect(id)
+func (e *engine) shownBox(id nodeID) Rect { return e.posedRect(id, e.absRect(id)) }
+
+// posedRect returns r, a rectangle of the window where the layout put
+// what id paints, where the poses of id and its ancestors show it: the
+// box bounding it. A caret or a range of a posed text shows there.
+func (e *engine) posedRect(id nodeID, r Rect) Rect {
 	for a := id; a != 0; a = e.n(a).parent {
 		if e.n(a).flags&(flagPosed|flagMoving) == 0 || e.n(a).kind == kindGroup {
 			continue
