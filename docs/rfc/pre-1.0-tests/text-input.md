@@ -37,7 +37,7 @@ are gone, as docs/ui/migration.md records.
 - TestListChangedInSplit (ui/eager_input_test.go): ported → TestListChangedInSplit (ui/list_input_test.go), the selection's changes counted by a Watch in place of Changed
 - TestListClickThenTypeInOneFrame (ui/eager_input_test.go): ported → TestListClickThenTypeInOneFrame (ui/list_input_test.go)
 - TestCodeEditorScrollbarThemeWidth (ui/editor/editor_test.go): regression fixed → TestCodeEditorScrollbarThemeWidth (ui/editor/editor_test.go): the editor's bars ignored the theme's ScrollbarStyle and ScrollbarWidth (porting.md's reason, a Theme without them, no longer held)
-- TestWidgetBidiSelectionCopyReplaceAndUndo (ui/editor_input_test.go): regression, fixed in BIDI_PR: the arrow keys moved the caret in the text's order through right-to-left words, not as they show, and a selection across directions selected the runes between its ends in the text's order, not those it covers
+- TestWidgetBidiSelectionCopyReplaceAndUndo (ui/editor_input_test.go): regression fixed in #2833 → TestTextInputBidiSelection (ui/textedit_bidi_test.go): the arrow keys moved the caret in the text's order through right-to-left words, not as they show, and a selection across directions selected the runes between its ends in the text's order, not those it covers
 - TestWidgetCompositionCancel (ui/editor_input_test.go): renamed → TestInputCompositionCancel (ui/textinput_ime_test.go)
 - TestWidgetCompositionCancelLeavesNoUndoStep (ui/editor_input_test.go): ported → TestWidgetCompositionCancelLeavesNoUndoStep (ui/textinput_client_test.go); its second half, Undo disabled after a cancelled composition alone, is in TestInputCompositionCancel
 - TestWidgetCompositionHasOneUndoTransaction (ui/editor_input_test.go): renamed → TestInputCompositionHasOneUndoStep (ui/textinput_ime_test.go)
@@ -117,13 +117,13 @@ are gone, as docs/ui/migration.md records.
 - TestDisabledFocusedHandlerDoesNotTakeKeys (ui/text_view_keys_test.go): ported → TestDisabledFocusedHandlerDoesNotTakeKeys (ui/textclient_test.go)
 - TestKeyViewKeysHandled (ui/text_view_keys_test.go): renamed → TestTextClientTakenKeysType (ui/textclient_keys_test.go), its element without a TextClient
 - TestTextViewKeysNotHandled (ui/text_view_keys_test.go): renamed → TestTextClientTakenKeysType (ui/textclient_keys_test.go)
-- TestTextAreaNoWrapCaretInView (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapDrag (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapEditsExtent (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapKeepsLines (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapRTL (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapStateless (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
-- TestTextAreaNoWrapWheel (ui/textarea_nowrap_test.go): regression, fixed in NOWRAP_PR: a TextArea's NoWrap (`Style.NoWrap`), which keeps its lines whole and scrolls it sideways, was not ported
+- TestTextAreaNoWrapCaretInView (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapCaretInView (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapDrag (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapDrag (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapEditsExtent (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapEditsExtent (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapKeepsLines (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapKeepsLines (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapRTL (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapRTL (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapStateless (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapBuffer (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
+- TestTextAreaNoWrapWheel (ui/textarea_nowrap_test.go): regression fixed in #2832 → TestTextAreaNoWrapWheel (ui/textarea_nowrap_test.go): a TextArea's NoWrap (`Style.NoWrap`) wrapped its lines anyway, with no sideways scrolling
 - TestBufferEdits (ui/textarea_test.go): renamed → TestTextMatchesString (internal/rope/rope_test.go): the text area's buffer is rope.Text, edited at random there against a string
 - TestBufferGraphemes (ui/textarea_test.go): regression fixed → TestTextEditGraphemes (ui/textedit_buffer_test.go): a caret stopped between a CR and its newline
 - TestBufferSetUTF8 (ui/textarea_test.go): ported → TestTextEditParagraphsOfUTF8 (ui/textedit_buffer_test.go)
