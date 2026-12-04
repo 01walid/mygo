@@ -118,7 +118,14 @@ func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInp
 		}
 		return all
 	})
-	// The choice changed elsewhere shows in the field.
-	Watch(selected.Get, func(s, _ string) { cb.setText(s) })
+	// The choice changed elsewhere shows in the field, unless the user is
+	// typing in it to filter, whose text stays until the field loses the
+	// focus.
+	Watch(selected.Get, func(s, _ string) {
+		if cb.typed.Peek() && c.e.focused == input.id {
+			return
+		}
+		cb.setText(s)
+	})
 	return input
 }

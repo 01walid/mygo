@@ -191,6 +191,7 @@ func wantFocus(t *testing.T, tt *Tester, s string) {
 }
 
 func TestPopoverMenuKeyboard(t *testing.T) {
+	reachUnavailable(t, false) // skipping Delete, as macOS's and Linux's menus do
 	a := &menuApp{drawn: true}
 	tt := NewTester(a.view, 400, 400)
 	tt.Click("Report.pdf")
@@ -303,7 +304,7 @@ func TestPopoverMenuPointer(t *testing.T) {
 	if !slices.Equal(a.chosen, []string{"Move to Desktop"}) || tt.HasText("Open") {
 		t.Errorf("chose %q, menu shows %v", a.chosen, tt.HasText("Open"))
 	}
-	// A press outside closes it, and goes no further.
+	// A press outside closes it, and goes on to what it is on.
 	tt.RightClick("Report.pdf")
 	tt.Click("plain")
 	if tt.HasText("Open") {

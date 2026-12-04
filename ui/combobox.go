@@ -24,6 +24,9 @@ type ComboboxParts struct {
 	items   map[nodeID]string
 	count   *Signal[int]
 	changes *Signal[int]
+	// empties counts the Empty rows the popup makes, which it shows
+	// without options.
+	empties *Signal[int]
 	// first highlights the first option as the user types, for Enter to
 	// choose (Combobox's); start is where the highlight goes as the
 	// options next show: 1 the first, -1 the last, 0 none.
@@ -82,12 +85,12 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 		Input: in, c: c, e: e, text: text, open: NewSignal(false), typed: NewSignal(false),
 		// The box writes these as options are made and highlighted.
 		hi: NewSignal[nodeID](0).OwnedWrite(), items: map[nodeID]string{}, count: NewSignal(0).OwnedWrite(),
-		changes: NewSignal(0).OwnedWrite(),
+		changes: NewSignal(0).OwnedWrite(), empties: NewSignal(0).OwnedWrite(),
 	}
 	cb.sel = NewSelector[nodeID](cb.hi)
 	cb.l = layer{flags: layerOutside | layerEscape | layerKeepFocus, place: Placement{Offset: 4}, dismiss: cb.Close}
 	in.Role(RoleComboBox)
-	expands(in.Element, cb.shows)
+	expands(in.Element, func() bool { return cb.shows() && !cb.blank() })
 	id := in.id
 	// What is typed shows the options.
 	Watch(text.Get, func(v, _ string) {
@@ -162,6 +165,13 @@ func (cb *ComboboxParts) shows() bool {
 	return cb.open.Get() && (cb.has == nil || cb.has())
 }
 
+// blank reports whether the popup has nothing to show, neither options
+// nor a row saying there are none (Empty): it hides, the options still
+// made as the text changes.
+func (cb *ComboboxParts) blank() bool {
+	return cb.has == nil && cb.count.Get() == 0 && cb.empties.Get() == 0
+}
+
 // anchorTo shows the options below el, at least as wide.
 func (cb *ComboboxParts) anchorTo(el Element) { cb.l.anchor = el.id }
 
@@ -176,7 +186,7 @@ func (cb *ComboboxParts) Popup(fn func(panel Element), place ...Placement) {
 	e := cb.e
 	cb.c.showLayer(cb.shows, &cb.l, func(panel Element) {
 		cb.panel = panel.id
-		panel.Role(RoleListBox).baseStyle(Style{MinWidth: style.Px(e.n(cb.l.anchor).w)})
+		panel.Role(RoleListBox).baseStyle(Style{MinWidth: style.Px(e.n(cb.l.anchor).w)}).Hidden(cb.blank)
 		// The input controls the options, for assistive technology.
 		in := e.x(cb.Input.id)
 		in.controls = []Element{panel}
@@ -228,6 +238,8 @@ func (cb *ComboboxParts) Item(value string) Element {
 //	cb.Empty(func() { ui.Text("No fonts match").Style(muted) })
 func (cb *ComboboxParts) Empty(fn func()) {
 	c := here()
+	cb.empties.Set(cb.empties.Peek() + 1)
+	OnCleanup(func() { cb.empties.Set(cb.empties.Peek() - 1) })
 	Show(func() bool { return cb.count.Get() == 0 }, func() {
 		box := c.add(kindBox)
 		box.Children(fn)

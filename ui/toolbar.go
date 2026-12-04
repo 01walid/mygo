@@ -34,7 +34,8 @@ func toolbarLooksOf() *toolbarLooks {
 
 // Toolbar returns a row of the controls that fn makes, as along the top
 // of a window: the buttons and split buttons in it take no face of their
-// own until hovered. It is one stop of Tab, and Left and Right move the
+// own until hovered. It is one stop of Tab, entered at the control the
+// focus left it from, or else at its first, and Left and Right move the
 // focus among its controls, Home and End to the first and the last;
 // assistive technology sees a toolbar, which Label names. Spacer pushes
 // those after it to the end.
@@ -54,7 +55,9 @@ func Toolbar(fn func()) Element {
 	c := cur()
 	e := c.e
 	l := toolbarLooksOf()
-	el := c.add(kindBox).baseStyle(l.toolbarStyle).Role(RoleToolbar)
+	// One stop of Tab, entered where it was left, or at its first
+	// control: the groups inside it are part of it.
+	el := c.add(kindBox).baseStyle(l.toolbarStyle).Role(RoleToolbar).FocusGroup(Horizontal)
 	id := el.id
 	tb := &toolbar{e: e, id: id}
 	el.Children(func() {

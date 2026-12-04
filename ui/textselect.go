@@ -508,7 +508,8 @@ func (sc *selScope) Command(name string, run bool) bool {
 		return true
 	case "selectAll":
 		list := sc.list()
-		if len(list) == 0 {
+		if len(list) == 0 || len(list) == 1 && sc.runes(list[0]) == 0 {
+			// Nothing to select: no text, nor a line between two.
 			return false
 		}
 		if run {

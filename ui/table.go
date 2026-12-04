@@ -623,8 +623,9 @@ func (tb *TableElement[T, K]) OnActivate(fn func(item T)) *TableElement[T, K] {
 }
 
 // RowHeight gives every row the height h, 32 by default; 0 measures them,
-// each as high as its tallest cell and at least 32. Cells of rows of a
-// height given hold their content in their middle, without the padding
+// each as high as its tallest cell and at least 32, the text of their
+// cells wrapping to the column's width. Cells of rows of a height given
+// hold their content on one line in their middle, without the padding
 // above and below that would keep short rows from shrinking.
 func (tb *TableElement[T, K]) RowHeight(h float32) *TableElement[T, K] {
 	tb.Rows.RowHeight(h)

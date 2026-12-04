@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -42,6 +43,12 @@ type popupBase struct {
 	parent, sub *popupBase
 	last        Point
 	aimCancel   func()
+	// round makes Up and Down go round from one end to the other, as a
+	// menu's do; a select's stop at its ends.
+	round bool
+	// tabMoves says Tab, closing the popup, moves on from its trigger, as
+	// from a select's; a menu's gives the focus back to its button.
+	tabMoves bool
 }
 
 type popupItem struct {
@@ -53,7 +60,9 @@ type popupItem struct {
 
 func newPopup(c *Context, open *Signal[bool]) *popupBase {
 	p := &popupBase{c: c, e: c.e, open: open}
-	p.l = layer{flags: layerOutside | layerSwallow | layerEscape, dismiss: func() { open.Set(false) }}
+	// A press outside closes it and goes on to what it is on, as a press
+	// outside a menu did before 1.0.
+	p.l = layer{flags: layerOutside | layerEscape, dismiss: func() { open.Set(false) }}
 	return p
 }
 
@@ -116,6 +125,17 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		p.items, p.unsorted = p.items[:0], false
 		p.typed, p.rest, p.last = "", e.pointer, e.pointer
 		panel.Role(role).Focusable().OnKey(p.key)
+		if trig := p.trigger; trig != 0 && p.parent != nil {
+			// A submenu is named to assistive technology by its item,
+			// unless the app names it.
+			panel.Access(func(n *platform.AccessNode) {
+				if n.Label == "" && e.n(trig).flags&flagRemoved == 0 {
+					if n.Label = e.x(trig).label; n.Label == "" {
+						n.Label = e.innerText(trig)
+					}
+				}
+			})
+		}
 		fn(panel)
 		p.panel = panel.id
 		OnCleanup(func() {
@@ -132,6 +152,11 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 					to = it.id
 				}
 			}
+		}
+		if to != 0 && e.n(to).flags&flagDisabled != 0 {
+			// The choice can't be chosen: the first that can takes the
+			// focus.
+			to = p.step(-1, 1)
 		}
 		switch {
 		case to != 0:
@@ -358,21 +383,24 @@ func (p *popupBase) key(k KeyEvent) bool {
 	}
 	switch k.Key {
 	case KeyDown:
-		if to = p.step(at, 1); to == 0 && at < 0 {
+		if to = p.step(at, 1); to == 0 && (at < 0 || p.round) {
 			to = p.step(-1, 1)
 		}
 	case KeyUp:
 		if at < 0 {
 			at = len(p.items)
 		}
-		to = p.step(at, -1)
+		if to = p.step(at, -1); to == 0 && p.round {
+			to = p.step(len(p.items), -1)
+		}
 	case KeyHome, KeyPageUp:
 		to = p.step(-1, 1)
 	case KeyEnd, KeyPageDown:
 		to = p.step(len(p.items), -1)
 	case KeyTab:
 		p.closeAll()
-		return true
+		// A select's moves on from the trigger, the focus back on it.
+		return !p.tabMoves
 	case KeyRight, KeyEnter, KeySpace:
 		// An item opening a submenu opens it, on its first item: right to
 		// left, Left does, as the submenu opens on the left.
@@ -492,6 +520,7 @@ type MenuParts struct {
 func MenuBase(open *Signal[bool]) *MenuParts {
 	c := cur()
 	p := newPopup(c, open)
+	p.round = true
 	trigger := buttonBase(c).Role(RoleMenuButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}
@@ -506,6 +535,7 @@ func MenuBase(open *Signal[bool]) *MenuParts {
 func ContextMenuBase(target Element, open *Signal[bool]) *MenuParts {
 	c := cur()
 	p := newPopup(c, open)
+	p.round = true
 	m := &MenuParts{Trigger: target, p: p}
 	id := target.node()
 	if id == 0 {
@@ -580,12 +610,15 @@ func (m *MenuParts) Close() { m.p.open.Set(false) }
 func (m *MenuParts) Submenu() *MenuParts {
 	p := m.p
 	sp := newPopup(p.c, NewSignal(false))
-	sp.parent = p
+	sp.parent, sp.round = p, true
 	sp.l.flags = layerOutside | layerEscape
 	sp.l.place = Placement{Side: SideRight, Offset: 2}
 	trigger := p.item(RoleMenuItem, nil)
 	p.items[p.indexOf(trigger.id)].sub = sp
 	sp.trigger, sp.l.anchor = trigger.id, trigger.id
+	// It expands, and expanded while its submenu shows, as assistive
+	// technology reads the item of a submenu.
+	p.e.x(trigger.id).states |= platform.AccessExpandable
 	expands(trigger, sp.open.Get)
 	return &MenuParts{Trigger: trigger, p: sp}
 }
@@ -630,8 +663,9 @@ type SelectParts[T comparable] struct {
 // one highlighted (the Focused style), and the one chosen is Checked.
 // The pointer moving onto an option, Up, Down, Home, End and the first
 // letters of an option's label move the focus; Enter, Space or a click
-// choose the option, closing the options; Escape, Tab and a press outside
-// close them. Assistive technology sees a pop-up button and a list box of
+// choose the option, closing the options; Escape and a press outside
+// close them, and Tab, which moves on from the trigger, choosing nothing.
+// Assistive technology sees a pop-up button and a list box of
 // options, the one chosen selected. Select is SelectBase with the theme's
 // look.
 func SelectBase[T comparable](selected *Signal[T]) *SelectParts[T] {
@@ -649,6 +683,10 @@ func SelectBaseOpen[T comparable](selected *Signal[T], open *Signal[bool]) *Sele
 
 func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool]) *SelectParts[T] {
 	p := newPopup(c, open)
+	// A select's options take the press outside them that closes them,
+	// as its backdrop did.
+	p.l.flags |= layerSwallow
+	p.tabMoves = true
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}

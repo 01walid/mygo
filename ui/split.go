@@ -181,9 +181,13 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		div.Access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
 			if room := s.total(); room != s.room {
-				// The range assistive technology reads is the room's.
+				// The range assistive technology reads is the room's, and
+				// a pane by percentage keeps its least in it.
 				s.room = room
 				e.mark(s.div, dirtyAccess)
+				if percent {
+					s.layout()
+				}
 			}
 			if !s.gapSet || s.gap > 0 && s.lineShown() {
 				c := style.Palette.Border
@@ -284,8 +288,16 @@ func (s *splitState) layout() {
 	switch {
 	case s.percent:
 		// The panes grow in proportion, from nothing: a minimum would be
-		// where they grow from.
+		// where they grow from. Where the share would leave a pane less
+		// than it keeps in the room as last laid out, the panes share it
+		// as the divider shows (the divider's painting lays them out
+		// again as the room changes).
 		share := min(max(v, 0), 100) / 100
+		if total := s.total(); total > s.gap && e.n(s.div).laid {
+			if at := s.shown(); at != share*(total-s.gap) {
+				share = at / (total - s.gap)
+			}
+		}
 		a = s.along(style.Px(0), 0, px(l.FirstMax))
 		a.Grow = max(share, 1e-6)
 		b = s.along(style.Px(0), 0, px(l.SecondMax))

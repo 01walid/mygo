@@ -170,6 +170,13 @@ func (t *TokenFieldElement) Placeholder(s string) *TokenFieldElement {
 // Focus gives the input the keyboard focus.
 func (t *TokenFieldElement) Focus() { t.input.Focus() }
 
+// AutoFocus gives the field's input the keyboard focus as the frame that
+// first shows it lays out, as Element.AutoFocus does.
+func (t *TokenFieldElement) AutoFocus(options ...FocusOptions) *TokenFieldElement {
+	t.input.AutoFocus(options...)
+	return t
+}
+
 // Query binds q to the text being typed in the field's input, for an app
 // that looks suggestions up as the user types, as a mail's recipients in
 // an address book: q follows typing, and what an input method composes

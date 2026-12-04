@@ -58,7 +58,7 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 		set(v)
 		text.Set(format(v))
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, NoShrink: true}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -171,7 +171,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 		}
 		return sign < 0 && d.min != nil && v.Cmp(d.min) <= 0 || sign > 0 && d.max != nil && v.Cmp(d.max) >= 0
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, NoShrink: true}).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:

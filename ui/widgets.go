@@ -51,7 +51,7 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 // off.
 func Checkbox(checked *Signal[bool], label string) Element {
 	c := here()
-	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
 		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
@@ -71,7 +71,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 // (CheckboxStateBase).
 func CheckboxState(state *Signal[CheckState], label string) Element {
 	c := here()
-	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
 		Label(label)
 	checkboxLook(c, el, state.Get, label)
 	return el
@@ -121,7 +121,7 @@ func paintCheck(p *Painter, r Rect, mixed bool) {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).Label(label)
+	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, NoShrink: true}).Label(label)
 	el.Children(func() {
 		// A track of 36 by 20 and a knob that slides across it in 140
 		// ms, painted as one: on at the end, the left right to left, as
@@ -223,10 +223,12 @@ func fromEnd(e *engine, id nodeID) bool {
 // only while the bar shows and costs only its painting: the window paints
 // it again at the display's rate without running a binding or laying
 // anything out. It fills from its start, the right right to left, or
-// from its end with a Style's Reverse.
+// from its end with Reverse in its style. It fills in its TextColor, the
+// accent's unless the app gives it one, as a quota bar in a product's own
+// color, over a track in its Background, the theme's Border.
 func ProgressBar[V FloatValue](value V) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40}).
+	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40, TextColor: style.Palette.Accent}).
 		Role(RoleProgress)
 	e := c.e
 	id := el.id
@@ -240,7 +242,8 @@ func ProgressBar[V FloatValue](value V) Element {
 			if fromEnd(e, id) {
 				x = r.X + r.W - (r.W+w)*phase
 			}
-			p.Clip(r, r.H/2, func() { p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2) })
+			fill := e.textStyleOf(id).color
+			p.Clip(r, r.H/2, func() { p.Fill(Rect{x, r.Y, w, r.H}, fill, r.H/2) })
 			return
 		}
 		f := float32(max(0, min(v, 1)))
@@ -251,7 +254,7 @@ func ProgressBar[V FloatValue](value V) Element {
 				// Right to left, or reversed, it fills from the right.
 				x = r.X + r.W - w
 			}
-			p.Fill(Rect{x, r.Y, w, r.H}, style.Palette.Accent, r.H/2)
+			p.Fill(Rect{x, r.Y, w, r.H}, e.textStyleOf(id).color, r.H/2)
 		}
 	})
 	bindFloat(value, func(f float64) {

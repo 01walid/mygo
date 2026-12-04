@@ -58,9 +58,11 @@ type layer struct {
 	ret    nodeID
 	retGen uint32
 	// from is the element the layer was opened from, whose theme it
-	// takes (Themed) when it has no anchor.
+	// takes (Themed) when it has no anchor; byFrom says the layer goes
+	// with it, as a context menu does as its page goes.
 	from    nodeID
 	fromGen uint32
+	byFrom  bool
 	open    bool
 	// ghost says the layer is what a closed one left while its elements
 	// go to their Exit (transition.go): it takes no input, and goes once
@@ -166,6 +168,9 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	}
 	e.layers = slices.Insert(e.layers, at, l)
 	e.restack = true
+	if e.tips != nil {
+		e.tips.layerOpened(l)
+	}
 	e.wake()
 	l.owner = reactive.NewRoot()
 	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}
@@ -409,6 +414,21 @@ func (e *engine) layoutLayer(l *layer) {
 			y = a.Y - gap - h
 		}
 		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
+		if l.anchor == 0 && a.W == 0 {
+			// At a point, as a context menu: after it, or before it
+			// right to left, and on the other side where the window has
+			// no room, as the system's menus open.
+			room := e.layerWidth(l) - margin
+			after, before := room-a.X, a.X-margin
+			if fits := rtl && w <= before || !rtl && w <= after; !fits && (rtl && after > before || !rtl && before > after) {
+				rtl = !rtl
+			}
+			x = a.X
+			if rtl {
+				x = a.X - w
+			}
+			x = max(min(x, room-w), margin)
+		}
 	default:
 		right := e.layerWidth(l) - margin - (a.X + a.W + gap)
 		left := a.X - gap - margin
@@ -462,10 +482,7 @@ func (e *engine) layerHeight(l *layer) float32 {
 // anchorRect returns the box l is placed by. When its anchor went, l is
 // dismissed, and keeps its place until it closes.
 func (e *engine) anchorRect(l *layer) (Rect, bool) {
-	if l.anchor == 0 {
-		return l.at, true
-	}
-	if !e.alive(l.anchor, l.anchorGen) || !e.anchorShown(l.anchor) {
+	gone := func() {
 		if !l.gone {
 			l.gone = true
 			if l.dismiss != nil {
@@ -473,6 +490,15 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 				e.host.post(func() { e.handle(dismiss) })
 			}
 		}
+	}
+	if l.anchor == 0 {
+		if l.byFrom && (!e.alive(l.from, l.fromGen) || !e.shown(l.from) || e.goingAway(l.from)) {
+			gone()
+		}
+		return l.at, true
+	}
+	if !e.alive(l.anchor, l.anchorGen) || !e.anchorShown(l.anchor) {
+		gone()
 		// Where the anchor was when last seen.
 		return l.at, e.n(l.root).laid
 	}
@@ -487,6 +513,17 @@ func (e *engine) anchorShown(id nodeID) bool {
 		return e.runShown(id) && e.shown(n.parent)
 	}
 	return e.shown(id)
+}
+
+// goingAway reports whether id is in an element going away while it
+// shows, as a page a Router replaces (inertRoots).
+func (e *engine) goingAway(id nodeID) bool {
+	for ; id != 0 && len(e.inertRoots) > 0; id = e.n(id).parent {
+		if slices.Contains(e.inertRoots, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // inPanel reports whether p is in l's panel.

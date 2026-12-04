@@ -234,6 +234,12 @@ func TimeInput(tm *Signal[time.Time]) Element {
 					if r < '0' || r > '9' {
 						return false
 					}
+					if digits != nil && digits.on && !digits.inserting {
+						// With the keyboard's digits up, a hardware
+						// keyboard's key types by its text, which comes
+						// after it: typed here too, it would type twice.
+						return true
+					}
 					// Digits typed: the first sets the segment, a second makes
 					// two digits of them, or starts anew past the top; both
 					// typed, or one that can't begin two, go on to the minutes.
@@ -302,20 +308,39 @@ type digitsEditor struct {
 	on    bool
 	shows uint32
 	key   func(KeyEvent) bool
+	// inserting says the keys come from the text typed (insert).
+	inserting bool
 }
 
 // insert types the digits of s into the segment with the focus, which
-// goes on from the hours to the minutes as they are typed.
+// goes on from the hours to the minutes as they are typed: the digits of
+// every script, as Arabic's keyboard types ٠ to ٩.
 func (d *digitsEditor) insert(s string, replace bool, from, to int) {
 	for _, r := range s {
 		ed, ok := d.e.editor().(*digitsEditor)
 		if !ok {
 			return
 		}
-		if r >= '0' && r <= '9' {
-			ed.key(KeyEvent{Key: Key0 + Key(r-'0')})
+		if v, ok := digitValue(r); ok {
+			ed.inserting = true
+			ed.key(KeyEvent{Key: Key0 + Key(v)})
+			ed.inserting = false
 		}
 	}
+}
+
+// digitValue returns the value of r, a decimal digit of any script: the
+// digits of a script run from 0 to 9 in a row of code points, and those
+// of a few, as the mathematical ones, follow each other.
+func digitValue(r rune) (int, bool) {
+	if !unicode.IsDigit(r) {
+		return 0, false
+	}
+	start := r
+	for unicode.IsDigit(start - 1) {
+		start--
+	}
+	return int(r-start) % 10, true
 }
 
 func (d *digitsEditor) compose(string, int, bool, int, int) {}

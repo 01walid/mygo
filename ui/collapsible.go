@@ -102,7 +102,7 @@ func disclosurePath(r Rect, deg float32, rtl bool) *Path {
 // disclosureBase makes the trigger of a collapsible without a look.
 func disclosureBase(c *Context, open *Signal[bool], acc nodeID) Element {
 	e := c.e
-	tr := c.add(kindBox).Focusable().Role(RoleDisclosure)
+	tr := c.add(kindBox).baseStyle(keptRow).Focusable().Role(RoleDisclosure)
 	id := tr.id
 	e.x(id).widget = &disclosure{open: open, acc: acc}
 	tr.OnClick(func() {
@@ -128,7 +128,7 @@ type CollapsibleParts struct {
 }
 
 // CollapsibleBase returns a collapsible without a look, open while open
-// is true: Trigger opens and closes it as a click, Enter or Space
+// is true: Trigger, a row, opens and closes it as a click, Enter or Space
 // activates it, and assistive technology sees it as a disclosure,
 // expanded while open; Panel shows what it makes while open. Collapsible
 // is CollapsibleBase with the theme's look: an arrow beside a label.
@@ -146,7 +146,7 @@ func CollapsibleBase(open *Signal[bool]) *CollapsibleParts {
 // closes. Make it after Trigger, in the same parent.
 func (p *CollapsibleParts) Panel(fn func(panel Element)) {
 	Show(p.open, func() {
-		panel := Column()
+		panel := Column().baseStyle(Style{NoShrink: true})
 		panel.Children(func() { fn(panel) })
 	})
 }

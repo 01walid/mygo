@@ -379,11 +379,68 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	default:
 		// What a feature the view uses handles (platform.go): files and
 		// data dragged over, web views' keys, fingers.
-		if fn := e.events[ev.Kind]; fn != nil {
-			return fn(ev)
+		if fn := e.events[ev.Kind]; fn != nil && fn(ev) {
+			return true
+		}
+		if ev.Kind == platform.SurfaceCommand || ev.Kind == platform.SurfaceCommandEnabled {
+			return e.commandShortcut(ev.Text, ev.Kind == platform.SurfaceCommand)
 		}
 	}
 	return false
+}
+
+// shortcutFor returns the shortcut taking key with mods now, nil for none.
+func (e *engine) shortcutFor(mods Modifiers, key Key) *shortcut {
+	for i := len(e.shortcuts) - 1; i >= 0; i-- {
+		s := e.shortcuts[i]
+		if s.key == key && s.mods == mods && !e.shortcutHeld(s.at) && s.takes() {
+			return s
+		}
+	}
+	return nil
+}
+
+// commandShortcut has an Edit menu's command that the focus does not take
+// go to the shortcut of its key, if any, on a Mac, reporting whether one
+// does (run false asks, for the menu to enable its item): the Edit menu
+// takes Command+C and the others before the window sees the key, so a
+// list's Cmd+C or a window's Cmd+V would otherwise be a disabled item,
+// whose choice does nothing. An editable text input keeps its commands.
+func (e *engine) commandShortcut(name string, run bool) bool {
+	if !platform.MacKeys {
+		return false
+	}
+	mods, key := Cmd, Key(0)
+	switch name {
+	case "copy":
+		key = KeyC
+	case "cut":
+		key = KeyX
+	case "paste":
+		key = KeyV
+	case "selectAll":
+		key = KeyA
+	case "undo":
+		key = KeyZ
+	case "redo":
+		mods, key = Cmd|Shift, KeyZ
+	default:
+		return false
+	}
+	if f := e.focused; f != 0 && e.n(f).flags&flagTextInput != 0 {
+		x := e.ext[f]
+		if x == nil {
+			return false
+		}
+		if ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {
+			return false
+		}
+	}
+	s := e.shortcutFor(mods, key)
+	if s != nil && run {
+		e.handle(s.fn)
+	}
+	return s != nil
 }
 
 // pointerMoved follows the pointer: hover, and a press's moves.
@@ -914,19 +971,28 @@ func (e *engine) key(k KeyEvent) bool {
 				return true
 			}
 		}
+		// At the element's start: its right, right to left.
 		r := e.absRect(e.focused)
-		if e.contextMenu(e.focused, Point{r.X, r.Y + min(r.H, 32)}, true) {
+		x := r.X
+		if e.rtlAt(e.focused) {
+			x += r.W
+		}
+		if e.contextMenu(e.focused, Point{x, r.Y + min(r.H, 32)}, true) {
 			return true
 		}
 	}
-	for i := len(e.shortcuts) - 1; i >= 0; i-- {
-		s := e.shortcuts[i]
-		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
-			e.repeat = k.Repeat
-			e.handle(s.fn)
-			e.repeat = false
-			return true
-		}
+	// A focused button takes Space and Enter before the window's
+	// shortcuts, as a dialog's default button's Enter; a toggle takes
+	// Space before them and Enter after, as a form's Enter submits.
+	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
+		e.activateKey(k) {
+		return true
+	}
+	if s := e.shortcutFor(k.Mods, k.Key); s != nil {
+		e.repeat = k.Repeat
+		e.handle(s.fn)
+		e.repeat = false
+		return true
 	}
 	// A text input pages with the keys it left to shortcuts, none taking
 	// them. An interface, so that an app without text inputs links none.
@@ -938,11 +1004,7 @@ func (e *engine) key(k KeyEvent) bool {
 		e.moveFocus(k.Mods&Shift != 0)
 		return true
 	case (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0:
-		// A link takes Enter alone, as in a web page: Space scrolls, as
-		// elsewhere.
-		x := e.ext[e.focused]
-		link := k.Key == KeySpace && x != nil && x.role == RoleLink
-		if e.n(e.focused).flags&flagTextInput == 0 && !link && e.activate(e.focused) {
+		if e.activateKey(k) {
 			return true
 		}
 	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):
@@ -961,6 +1023,37 @@ func (e *engine) key(k KeyEvent) bool {
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.
 	return e.scrollKey(k)
+}
+
+// activateKey clicks the element with the focus for Space or Enter, and
+// reports whether it took the key. A link takes Enter alone, as in a web
+// page: Space scrolls, as elsewhere.
+func (e *engine) activateKey(k KeyEvent) bool {
+	x := e.ext[e.focused]
+	link := k.Key == KeySpace && x != nil && x.role == RoleLink
+	id := e.focused
+	if e.n(id).flags&flagTextInput != 0 || link || !e.activate(id) {
+		return false
+	}
+	// A click by the keys hides the tip, as one by the pointer does.
+	if e.tips != nil {
+		e.tips.keyed(id)
+	}
+	return true
+}
+
+// isToggle reports whether id is a control Space toggles, as a check box,
+// which leaves Enter to the window.
+func (e *engine) isToggle(id nodeID) bool {
+	x := e.ext[id]
+	if x == nil {
+		return false
+	}
+	switch x.role {
+	case RoleCheckBox, RoleSwitch, RoleRadio, RoleToggleButton:
+		return true
+	}
+	return false
 }
 
 // typingKey reports whether k is one that types a character, as a

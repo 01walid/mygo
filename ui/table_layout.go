@@ -296,9 +296,13 @@ func (t *tableCore) cellStyle(j int) Style {
 	return tableCellStyle.With(Style{Justify: justify})
 }
 
-// rowCellStyle returns the style of the rows' cells of column j.
+// rowCellStyle returns the style of the rows' cells of column j: on one
+// line in rows of a height given, wrapping in rows as high as their
+// cells.
 func (t *tableCore) rowCellStyle(j int) Style {
-	return t.cellStyle(j).With(Style{Padding: style.Pad(t.padY, 10)})
+	s := t.cellStyle(j).With(Style{Padding: style.Pad(t.padY, 10)})
+	s.NoWrap = t.padY == 0
+	return s
 }
 
 // cellMade notes cell id, made for column j in strip s.
