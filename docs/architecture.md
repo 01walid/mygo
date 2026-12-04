@@ -529,9 +529,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   graphics offload, and passes the pointer through (`contains`) where a
   page shows (`webViewAt`). Tab hands the keyboard to a page and back
   through the clip's `focus`.
-- Native UI is not exposed to assistive technology on Linux yet: GTK 4
-  replaced ATK, which the GTK 3 backend implemented, with `GtkAccessible`
-  (`surface_access.go` is a stub).
+- Native UI reaches assistive technology through `GtkAccessible`
+  (`surface_access.go`): its elements are objects of GObject types of
+  MyGo's, implementing `GtkAccessible`, `GtkAccessibleText` and
+  `GtkAccessibleRange`, below the content's widget, whose first
+  accessible child is the first of them; GTK bridges them to AT-SPI (see
+  "Assistive technology" under "Native UI").
 - GTK 4 draws windows with its GSK renderer, Vulkan or OpenGL, where there
   is a GPU; without one, or with `MYGO_GPU=0`, `gpu.go` picks GSK's Cairo
   renderer and turns GDK's GL and Vulkan off before GTK starts, so that
@@ -655,9 +658,12 @@ What GTK 4 dropped the backend does itself:
   models in popovers, items actions.
 
 What it costs, for now: GTK 4.14 or later (Ubuntu 24.04, Debian 13,
-Fedora 40), no fallback to the WebKitGTK 4.0 of older distributions, and no
-accessibility of native UI until it implements `GtkAccessible` (with
-`GtkAccessibleText`, GTK 4.14). Tray icons need no GTK: the backend
+Fedora 40), no fallback to the WebKitGTK 4.0 of older distributions, and,
+in native
+UI, no actions of assistive technology but setting a range's value and,
+from GTK 4.22, moving a text's caret and selection: GTK gives objects
+that are not widgets no AT-SPI Action, EditableText nor Selection. Tray
+icons need no GTK: the backend
 serves StatusNotifierItem and dbusmenu over D-Bus itself.
 
 ### Windows (`internal/windows`)
@@ -3269,13 +3275,48 @@ closed window is retained.
   `UpdateAccessibility`. Backends keep a native object per node ID and
   tell the system what changed between trees: subclasses of
   `NSAccessibilityElement` and AppKit's notifications on macOS; on Linux
-  nothing yet: GTK 4 replaced ATK, whose objects the GTK 3 backend
-  registered through purego below its widget's accessible (and which the
-  ATK names below are), with `GtkAccessible`; on Windows, UI Automation
+  objects implementing `GtkAccessible`, each with its `GtkATContext`,
+  which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
+  where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
   with UI Automation's events.
-  What assistive technology does comes back as `AccessAction` events,
+    What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
+  On Linux, the elements are objects of three GObject types registered
+  as assistive technology first asks for the content (MyGoAccessible,
+  and MyGoAccessibleText and MyGoAccessibleRange implementing
+  `GtkAccessibleText`, GTK 4.14, and `GtkAccessibleRange`), with
+  functions written into the interfaces' structures, those of later
+  GTKs only where GTK's version has them, purego's callbacks made once;
+  the content's widget overrides `get_first_accessible_child` to return
+  the first. An element is kept by node ID while its type, role and
+  parent stay (a `GtkATContext`'s role is fixed), and only the states,
+  properties and relations that changed go to GTK, through
+  `gtk_accessible_update_*_value`, as purego calls no variadic function.
+  Elements are linked with `gtk_accessible_set_accessible_parent`, which
+  realizes their contexts (not
+  `gtk_accessible_update_next_accessible_sibling`, which drops a
+  reference of the parent it does not hold, up to GTK 4.24); GTK tells
+  of an element added or removed as its hidden state changes, which the
+  first of an added subtree turns off as it is linked and the first of a
+  removed one turns on as it goes. Text changes are GTK's
+  `update_contents`, read before and after the text changes, caret and
+  selection moves `update_caret_position` and `update_selection_bound`;
+  a range of text's place on screen comes from GTK 4.16; the focus is
+  the focused platform state (`gtk_accessible_update_platform_state`,
+  GTK 4.18: before, the focus moving raises no event); assistive
+  technology moves a caret or a selection from GTK 4.22. GTK gives
+  objects that are not widgets no AT-SPI Action, EditableText,
+  Selection nor Table, so assistive technology presses, focuses and
+  types through the keyboard, and the object attributes it passes on
+  are its own few (`level`, `posinset`, `setsize`, `keyshortcuts`,
+  `placeholder-text`, `valuetext`). GTK names no generic element, as
+  ARIA prohibits, so that a group with a name is GTK's group. A web
+  view's page is inside the element standing for it: its WebKitWebView
+  is the element's child (`gtk_accessible_set_accessible_parent`), and
+  the `GtkFixed` of web views is hidden. The tests read the tree over
+  AT-SPI, from a connection of their own to the accessibility bus, as
+  Orca does.
   An element may add nodes of its own inside its node
   (`AccessChildren`, internal to the module as `Access` is), after its
   node and before the elements inside it, as the lines of a diff, built
@@ -3310,15 +3351,15 @@ closed window is retained.
   field of the node and of its inherited state too) keeps
   `flagDisabled` off, and so its hits, its stop of Tab and its look,
   but its node is `AccessDisabled`, which the backends already map
-  (`AXEnabled`, ATK's enabled and sensitive states, UI Automation's
+  (`AXEnabled`, GTK's disabled state, AT-SPI's sensitive, UI Automation's
   `IsEnabled`), still `AccessFocusable`, with no actions but the focus
   and scrolling into view, and its state drops the others; UI
   Automation's `SetFocus` reaches a disabled element that offers the
   focus, as Chromium's does one aria-disabled.
   `AccessTree.Announcements` are texts to read out once
   (`Context.Announce`, toasts, routers): `AXAnnouncementRequested` posted
-  on the application with a medium priority on macOS, AtkObject's
-  `announcement` signal (ATK 2.46), which AT-SPI carries as
+  on the application with a medium priority on macOS,
+  `gtk_accessible_announce` (GTK 4.14), which AT-SPI carries as
   `Object:Announcement`, on Linux, and on Windows a polite live region at
   the end of the tree holding the text, raising `LiveRegionChanged`, as
   Flutter's alerts: `UiaRaiseNotificationEvent` returned `S_OK` but its
@@ -3337,17 +3378,18 @@ closed window is retained.
   count those built, but not over a List's rows, whose place among all
   its rows also places them in their table on macOS and Windows. `Busy`
   (`AccessBusy`, ARIA's aria-busy) is WebKit's `AXElementBusy`, with `AXElementBusyChanged`, on
-  macOS, ATK's busy state, and `busy=true` in UI Automation's
+  macOS, GTK's busy state, and `busy=true` in UI Automation's
   AriaProperties; `Current` (`AccessNode.Current`, aria-current's
-  kinds) is WebKit's `AXARIACurrent`, ATK's `current` attribute with the
-  active state, as Chromium's, and `current=page` in AriaProperties. Both
+  kinds) is WebKit's `AXARIACurrent`, the active state on Linux, as
+  Chromium's (GTK has no attribute of its kind), and `current=page` in
+  AriaProperties. Both
   bring a generic element into the tree as a group, as ARIA's global
   states do. `AutoComplete` (`AccessNode.AutoComplete`,
   aria-autocomplete's inline, list and both; none writes nothing) is
   WebKit's `AXAutocompleteValue`, answered through
-  `accessibilityAttributeValue:`, ATK's `autocomplete` object attribute
-  with the supports-autocompletion state, as Core-AAM maps it (and as
-  IAccessible2's object attribute and state), and `autocomplete=list`
+  `accessibilityAttributeValue:`, GTK's autocomplete property, which
+  AT-SPI shows as the supports-autocompletion state alone, and
+  `autocomplete=list`
   in AriaProperties, which UI Automation has for ARIA's properties
   without one of its own: Core-AAM maps nothing in UI Automation nor in
   AX API, and Chromium nothing in UI Automation; `Combobox`,
@@ -3355,112 +3397,118 @@ closed window is retained.
   to list.
   `RoleDescription` (`AccessNode.RoleDescription`,
   aria-roledescription) is AppKit's `accessibilityRoleDescription`,
-  which elements override, ATK's `roledescription` attribute and UIA's
+  which elements override, GTK's role-description property (which GTK 4.24
+  does not pass on) and UIA's
   LocalizedControlType; `Controls` (`AccessNode.Controls`, the IDs of
-  the elements, aria-controls) is `AXLinkedUIElements`, ATK's
-  `controller-for` relation and `controlled-by` back, from the nodes'
-  `ref_relation_set`, and UIA's ControllerFor; `DescribedBy`
+  the elements, aria-controls) is `AXLinkedUIElements`, GTK's controls
+  relation, AT-SPI's `controller-for` with `controlled-by` back, and UIA's
+  ControllerFor; `DescribedBy`
   (`AccessNode.DescribedBy`, aria-describedby) adds the text of the
   elements to `Description` (their Label, else the texts inside them,
-  hidden or not, joined by spaces, after the element's own), and is
-  ATK's `described-by` relation with `description-for` back, and UIA's
-  DescribedBy beside FullDescription; AX API has no relation for it,
+  hidden or not, joined by spaces, after the element's own), and is UIA's
+  DescribedBy beside FullDescription, and no relation on Linux, where GTK
+  would describe the element with the descriptions of those elements
+  rather than their text; AX API has no relation for it,
   only the text in `AXHelp`. `ErrorMessage` (`AccessNode.ErrorMessage`,
   aria-errormessage) is given only while the element is invalid
   (`Invalid` sets `AccessInvalid` alone, or `Error`), puts the text
   first in `Description`, as `Error` does its message, and is WebKit's
-  `AXErrorMessageElements`, answered as `AXInvalid` is, ATK's
+  `AXErrorMessageElements`, answered as `AXInvalid` is, GTK's
   `error-message` relation with `error-for` back, and UIA's
   ControllerFor, as Core-AAM maps it; UIA also raises
   IsDataValidForForm and FullDescription changing, as a field turns
   invalid as it blurs. `Orientation` (aria-orientation) sets
   `AccessVertical` or `AccessHorizontal` on any element: `AXOrientation`,
-  ATK's vertical or horizontal state and UIA's Orientation, a slider and
+  GTK's orientation, AT-SPI's vertical or horizontal state, and UIA's
+  Orientation, a slider and
   a separator across unless told, others without one. `Search` on a
-  text input sets `AccessSearch`: `AXSearchField`, ATK's
-  `xml-roles:searchbox` and `text-input-type:search`, UIA's Edit with
+  text input sets `AccessSearch`: `AXSearchField`, GTK's search box
+  (AT-SPI's entry), UIA's Edit with
   "search box" and the searchbox AriaRole. `RoleDeletion` and
   `RoleInsertion` (ARIA's deletion and insertion) are `AXGroup` with
-  `AXDeleteStyleGroup` and `AXInsertStyleGroup`, ATK's content deletion
-  and content insertion with `xml-roles`, and UIA's Text named
+  `AXDeleteStyleGroup` and `AXInsertStyleGroup`, GTK's labels, as GTK has
+  no roles of them, and UIA's Text named
   "deletion" and "insertion". `RoleTabPanel` (ARIA's tabpanel, the
   content a tab's `Controls` points to) is `AXGroup` with the role
-  description "tab panel", ATK's scroll pane with
-  `xml-roles:tabpanel`, and UIA's Pane with "tab panel" and the
+  description "tab panel", GTK's tab panel (AT-SPI's panel), and UIA's
+  Pane with "tab panel" and the
   tabpanel AriaRole; `HasPopup`
   (`AccessNode.HasPopup`, aria-haspopup) is `AXPopupValue`, answered as
-  `AXInvalid` is, with `AXShowMenu` pressing the element, ATK's
-  has-popup state and `haspopup` attribute, and UIA's ExpandCollapse
+  `AXInvalid` is, with `AXShowMenu` pressing the element, GTK's has-popup
+  property (the has-popup state, of no kind), and UIA's ExpandCollapse
   with `haspopup=` in AriaProperties; `Sort` sets a header's
   `AccessSortAscending`, `AccessSortDescending` or `AccessSortOther`
-  (ATK's `sort:other`, UIA's ItemStatus and `sort=` in AriaProperties,
+  (GTK's sort property, which GTK 4.24 does not pass on, UIA's ItemStatus
+  and `sort=` in AriaProperties,
   AppKit's unknown direction). A cell (`RoleCell` or a header) that
   `Checked` or `Selected` marks is `AccessSelectable`, chosen while
   `AccessChecked`, as ARIA's gridcells with aria-selected, and the
   table around it `AccessSelectable` too: `AXSelected` and the table's
-  `AXSelectedCells` (with `AXSelectedCellsChanged`), ATK's selectable
-  and selected states rather than checked, UIA's SelectionItem in the
+  `AXSelectedCells` (with `AXSelectedCellsChanged`), GTK's selected state
+  (selectable and selected) rather than checked, UIA's SelectionItem in
+  the
   table's Selection. `RoleNavigation`, a landmark (`Breadcrumbs`), is
-  `AXGroup` with the subrole `AXLandmarkNavigation`, ATK's landmark with
-  `xml-roles:navigation`, and UI Automation's Group with the navigation
+  `AXGroup` with the subrole `AXLandmarkNavigation`, GTK's navigation
+  (AT-SPI's filler), and UI Automation's Group with the navigation
   LandmarkType and AriaRole. Native UI in browsers has no accessibility
   tree yet (`UpdateAccessibility` is empty in `internal/web`), so there
   is no ARIA to map them to. The other landmarks, live regions and rules
   map as WAI-ARIA's Core Accessibility API Mappings do: `RoleRegion` is
-  one only with a name (a group without), `AXLandmarkRegion`, ATK's
-  landmark with `xml-roles:region`, and UIA's custom LandmarkType;
+  one only with a name (a group without), `AXLandmarkRegion`, GTK's region
+  (a filler), and UIA's custom LandmarkType;
   `RoleForm` is one only with a name likewise (a group without),
-  `AXGroup` with `AXLandmarkForm`, ATK's landmark with
-  `xml-roles:form`, and UIA's Group with the form LandmarkType;
-  `RoleSearch` is `AXGroup` with `AXLandmarkSearch`, ATK's landmark
-  with `xml-roles:search`, and UIA's Group with the search LandmarkType;
+  `AXGroup` with `AXLandmarkForm`, GTK's form, and UIA's Group with the
+  form LandmarkType;
+  `RoleSearch` is `AXGroup` with `AXLandmarkSearch`, GTK's search (a
+  form), and UIA's Group with the search LandmarkType;
   `RoleMain`, `RoleBanner`, `RoleContentInfo` and `RoleComplementary`
   are `AXGroup` with `AXLandmarkMain`, `AXLandmarkBanner`,
-  `AXLandmarkContentInfo` and `AXLandmarkComplementary`, ATK's landmark
-  with `xml-roles` main, banner, contentinfo and complementary, and UIA's
+  `AXLandmarkContentInfo` and `AXLandmarkComplementary`, GTK's main and
+  banner (fillers) and groups, as GTK has no roles of the other two, and
+  UIA's
   Group with the main LandmarkType, or the custom one named "banner",
   "content information" and "complementary";
-  `RoleArticle`, no landmark, is `AXGroup` with `AXDocumentArticle`,
-  ATK's article, and UIA's Group named "article";
+  `RoleArticle`, no landmark, is `AXGroup` with `AXDocumentArticle`, GTK's
+  article, and UIA's Group named "article";
   `RoleLog`, `RoleTimer` and `RoleAlert` are `AXGroup` with
   `AXApplicationLog`, `AXApplicationTimer` and `AXApplicationAlert`,
-  ATK's log, timer and notification, and UIA's Group named "log",
-  "timer" and "alert"; `RoleSeparator` is `AXSplitter`, ATK's separator
+  GTK's log, timer and alert, and UIA's Group named "log",
+  "timer" and "alert"; `RoleSeparator` is `AXSplitter`, GTK's separator
   and UIA's Separator, vertical when taller than wide (`AccessVertical`,
-  with `AXOrientation`, ATK's vertical state and UIA's Orientation);
-  `RoleRowHeader` is `AXCell`, ATK's row header and UIA's HeaderItem,
+  with `AXOrientation`, GTK's vertical orientation and UIA's Orientation);
+  `RoleRowHeader` is `AXCell`, GTK's row header and UIA's HeaderItem,
   named by its content but keeping what is inside it, as a cell does
   (ARIA's rowheader is not children-presentational).
   Live regions (`AccessRole.Live`) say how they are read: `AXARIALive`,
-  `AXARIAAtomic` and `AXARIARelevant`, answered as `AXInvalid` is; ATK's
-  `live`, `atomic` and `relevant` attributes, with their `container-`
-  forms on what is inside them; UIA's LiveSetting. Screen readers read
+  `AXARIAAtomic` and `AXARIARelevant`, answered as `AXInvalid` is; UIA's
+  LiveSetting; nothing on Linux, as GTK has no attributes of live regions.
+  Screen readers read
   the platforms' live regions in web content alone (WebKit's and
   Chromium's `AXLiveRegionChanged`, Orca's web scripts), so the engine
   reads them out itself (`ui/access_live.go`): it compares each frame's
   tree with the last, announces what a log that showed gained, joined
   for each log, and puts the text an alert shows that no alert showed
   in the last tree into `AccessTree.Alerts`, which interrupt:
-  `AXAnnouncementRequested` with a high priority, ATK's `notification`
-  signal with `ATK_LIVE_ASSERTIVE` (ATK 2.50, else an announcement), and
+  `AXAnnouncementRequested` with a high priority, GTK's announcements with
+  a high priority, and
   an assertive live region beside the announcements' on Windows. Alerts
   are told apart by their text, as an element's ID shifts when others
   appear before it; the tree assistive technology first gets, and a log
   first showing, read nothing out. Menus drawn in the window are AppKit's `AXMenu`,
   `AXMenuBar` and `AXMenuItem`, whose choice shows as
   `AXMenuItemMarkChar` (answered through `accessibilityAttributeValue:`,
-  as `AXInvalid` is), ATK's menu, menu bar, menu item, check menu item and
-  radio menu item, and UI Automation's Menu, MenuBar and MenuItem, with
+  as `AXInvalid` is), GTK's menu, menu bar, menu item, and menu items with
+  a check box and a radio, and UI Automation's Menu, MenuBar and MenuItem,
+  with
   Toggle for the items showing a choice; headings are WebKit's
-  `AXHeading`, whose value is their level, ATK's heading with the `level`
+  `AXHeading`, whose value is their level, GTK's heading with the `level`
   attribute, and UI Automation's Text with `HeadingLevel`. A vertical
-  slider says so (`AccessVertical`: `AXOrientation`, ATK's vertical state,
+  slider says so (`AccessVertical`: `AXOrientation`, GTK's vertical orientation,
   UI Automation's Orientation). A range's step, how far the keys move
   its value (`AccessNode.Step`), is UI Automation's SmallChange (and
-  LargeChange at least as much) and ATK's minimum increment, through
-  `get_minimum_increment`, as purego's callbacks return no floats for
-  `get_increment`; AppKit has none, and its increments go through the
-  keys. A read-only text input is
+  LargeChange at least as much); GTK and AppKit have none: a value set
+  through GTK's `GtkAccessibleRange` moves the range a step toward it, and
+  AppKit's increments go through the keys. A read-only text input is
   `AccessReadOnly`, without `ActionSetValue`; a text box of your own (`Role(RoleTextField)`
   with no editor of MyGo's) says so through `ReadOnly` and `Multiline`
   (aria-readonly, aria-multiline). `ReadOnly` is reported by the roles
@@ -3470,8 +3518,9 @@ closed window is retained.
   tree grid (`reportsReadOnly`, the nearest `tabular` ancestor decides; a
   table's cells do not have it). Such a node has no `ActionSetValue`,
   `ActionIncrement`, `ActionDecrement` (nor `ActionPress` on a check box
-  or switch); ATK adds `read-only` to the states of any role with
-  `AccessReadOnly`, UI Automation's `IsReadOnly` follows the state, and
+  or switch); GTK's read-only property is AT-SPI's read-only state on any
+  role with `AccessReadOnly`, UI Automation's `IsReadOnly` follows the
+  state, and
   AppKit's `AXValue` is not settable. AppKit finds an element's
   value settable when its class overrides the setter, whatever
   `isAccessibilitySelectorAllowed:` says, so elements answer the older
@@ -3482,8 +3531,9 @@ closed window is retained.
   (`shortcutText`) as the view builds, so that an app not giving any
   links no formatting, and reach the backends as one string
   (`AccessNode.KeyShortcuts`): WebKit's `AXKeyShortcutsValue`, answered
-  through `accessibilityAttributeValue:`, ATK's `keyshortcuts` object
-  attribute and UI Automation's `AcceleratorKey`, as Chromium's.
+  through `accessibilityAttributeValue:`, GTK's key-shortcuts property,
+  the `keyshortcuts` object attribute, and UI Automation's
+  `AcceleratorKey`, as Chromium's.
   The rows of a `List` (list items) and a `Table` (rows) are named by
   their content and say which of all the rows they are (`PosInSet`,
   `SetSize`, the list giving its total), as only those in view are built;
@@ -3499,13 +3549,14 @@ closed window is retained.
   list without a `SetSize` or `RowCount` of its own counting as many rows as its
   items' `SetSize` says, if more than it holds), and
   `AXScrollToVisible`, an action of AppKit's older API, which elements
-  then answer for all their actions; on Linux, a list choosing rows is a
-  list box with `AtkSelection` and `selection-changed`, rows carry the
-  `posinset` and `setsize` object attributes (as any item's), and `AtkComponent`'s
-  `scroll_to` (ATK 2.30) scrolls; on Windows, rows have `PositionInSet`,
+  then answer for all their actions; on Linux, a list choosing rows is
+  GTK's list box, its rows selectable and selected and carrying the
+  `posinset` and `setsize` object attributes (as any item's), without
+  AT-SPI's Selection nor scrolling, which GTK gives no object that is not
+  a widget; on Windows, rows have `PositionInSet`,
   `SizeOfSet`, `IsOffscreen`, `SelectionItem` (raising `ElementSelected`)
   in their list's `Selection`, and `ScrollItem`. A list choosing several
-  rows is `AccessMultiselectable` (ATK's `multiselectable`, UIA's
+  rows is `AccessMultiselectable` (GTK's multi-selectable property, UIA's
   `CanSelectMultiple`, rows then raising `ElementAddedToSelection` and
   `ElementRemovedFromSelection` unless chosen alone), and its focus is on
   the row last chosen. `RoleListBox` and `RoleOption`, a list box of an
@@ -3528,8 +3579,9 @@ closed window is retained.
   `ColCount`, `RowIndex`, `ColIndex`, ARIA's aria-rowcount and the like)
   go to WebKit's `AXARIARowCount` and the like, and the rows' `AXIndex`
   and the table's `AXRowCount` where `PosInSet` and `SetSize` say
-  nothing; to ATK's `rowcount`, `colcount`, `rowindex` and `colindex`
-  attributes beside `xml-roles` `grid` or `treegrid`, as Chromium's; and
+  nothing; to GTK's row and column counts and indexes, which GTK 4.24 does
+  not pass on to AT-SPI (it gives objects that are not widgets no Table);
+  and
   to UI Automation's `Grid`, `GridItem`, `Table` and `TableItem`
   patterns of tables and their cells (`uia_grid.go`), which count from 0
   as the app gave them, else as rows say which of all they are after the
@@ -3539,8 +3591,9 @@ closed window is retained.
   `gridCell`, whether or not its row is a grid) are `AccessNode.ColSpan`
   and `RowSpan` (aria-colspan, aria-rowspan): the lengths of its
   `AXColumnIndexRange` and `AXRowIndexRange` (`placeCells`, which puts
-  the next cell after the columns it covers), ATK's `colspan` and
-  `rowspan` attributes, and `GridItem`'s `ColumnSpan` and `RowSpan`,
+  the next cell after the columns it covers), GTK's col-span and row-span
+  relations (not passed on either), and `GridItem`'s `ColumnSpan` and
+  `RowSpan`,
   `Grid.GetItem` finding the cell at each place it covers.
 - **The connection.** `content.go` attaches the content to its window
   through `internal/surface.Conn`, which carries the surface and, as
@@ -5798,7 +5851,7 @@ Native library and shader generation commands are listed in [AGENTS.md](../AGENT
 | runtime | `bun run test` | the injected runtime, `mygo-runtime` and the plugins' packages (against a fake Go side on the real runtime, `plugins/fake-go.ts`) |
 | plugins | `go test ./plugins/...` | the fetch plugin against `httptest` servers, the WebSocket client against a test server (ordering, fragments, pings, closing handshakes); the terminal's binding of libghostty-vt (layouts, rendering, encoders, selections), its pseudo-terminals, and its view through `Tester` with real shells: typing, keys as programs ask, input methods, mouse reports, selecting and copying, pasting, scrollback, exits (the library is downloaded, or named by `MYGO_GHOSTTY_VT`; `-short` skips them); the automation plugin's protocol (requests, errors, elements as JSON, input events) against a fake app, and its socket (mode, stale and taken paths); `mygo-automation` (`go test ./internal/automationcli ./plugins/automation/cmd/...`): lines, refs and their staleness, diffs, sessions, and its commands against a fake socket; `skills` printing `SKILL.md` as it is |
 | native UI | `go test ./ui ./internal/text ./internal/scene ./internal/raster ./internal/svg ./internal/gpu/...` | the GPU renderers against the CPU renderer (Direct3D on Windows, Metal on macOS, OpenGL on Linux); views through `Tester`: input, focus, editing, lists, overlays, frames that fill the glyph atlas; text layout and caret geometry; atlas zones and repacking; the CPU renderer against its formulas; SVG parsing and drawing, with `FuzzParse`; `go test -run '^$' -bench . ./ui` times a frame |
-| GUI | `MYGO_E2E=1 go test ./internal/e2e` | the real backend: an app driven from another process through `plugins/automation`, and with `mygo-automation`'s commands, IPC, channels, protocol, Eval, geometry, capture, menus, window.open, native UI (frames, clicks, input methods replacing typed text, file drops, assistive technology reading and acting; on macOS typing, skipped while an input method is selected, and composing; on Linux, assistive technology skipped until native UI implements `GtkAccessible`); on Windows too (a GitHub Actions `windows-latest` runner has WebView2) |
+| GUI | `MYGO_E2E=1 go test ./internal/e2e` | the real backend: an app driven from another process through `plugins/automation`, and with `mygo-automation`'s commands, IPC, channels, protocol, Eval, geometry, capture, menus, window.open, native UI (frames, clicks, input methods replacing typed text, file drops, assistive technology reading and acting; on macOS typing, skipped while an input method is selected, and composing; on Linux, assistive technology reading over AT-SPI and setting a range's value, as GTK lets it act on nothing else); on Windows too (a GitHub Actions `windows-latest` runner has WebView2) |
 
 Browsers run the `js` tests of the renderer, the text engine and package
 ui: `GOOS=js GOARCH=wasm go test -c` builds a test binary, which a page
@@ -5825,6 +5878,13 @@ docker run --rm -v "$PWD:/work" -w /work -e MYGO_E2E=1 \
   <image with libwebkit2gtk-4.1-0, xvfb, dbus> \
   dbus-run-session -- xvfb-run -a ./e2e.test
 ```
+
+The tests of assistive technology read native UI over AT-SPI, as Orca
+does, and skip without an accessibility bus: the image needs
+`at-spi2-core`, whose launcher starts the bus and its registry. A
+session bus of dbus-broker activates services only through systemd, so
+that there `/usr/lib/at-spi2-registryd` (`/usr/libexec/` on some
+distributions) is started before the tests.
 
 `TestGlobalShortcutPortal` binds global shortcuts through the desktop portal
 as on Wayland, and skips without one. KDE's portal works on X11, so an image
