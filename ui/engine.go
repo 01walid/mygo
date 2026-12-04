@@ -143,6 +143,8 @@ type engine struct {
 	// hovered node went (retire), which the frame's end leaves.
 	hoverChain, hoverNext []movingRef
 	hoverLost             bool
+	// hoverMoved is moved as the hover was last found anew (rehover).
+	hoverMoved uint32
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
@@ -693,6 +695,13 @@ func (e *engine) frame(now time.Time) {
 		}
 	}
 	e.instant = false
+	if e.moved != e.hoverMoved {
+		// What moved, as a list scrolling, brought another element under
+		// the pointer: the frame paints it hovering, not the one it left.
+		// What that changes, as a button showing on the row, lays out.
+		e.rehover()
+		e.layout()
+	}
 	e.paint()
 	if e.closing {
 		return
