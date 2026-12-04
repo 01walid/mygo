@@ -841,13 +841,17 @@ func (t *Tester) Image() *image.RGBA {
 
 // SetFocused gives the window the keyboard or takes it away, as when the
 // user switches to another window: the element with the focus loses it,
-// and has it again as the window does.
+// and has it again as the window does, and the modifiers HoldModifiers
+// holds go up.
 func (t *Tester) SetFocused(on bool) {
 	e := t.e
 	if on {
 		e.event(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
 	} else {
 		e.event(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+	}
+	if !on {
+		t.held = 0 // let go of elsewhere
 	}
 	if !on && e.focused != 0 {
 		t.blurred = e.focused

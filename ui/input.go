@@ -351,6 +351,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		on := ev.Kind == platform.SurfaceFocus
 		if !on {
 			e.setHover(0)
+			// The keys held go up elsewhere: Cmd+Tab away leaves no Cmd
+			// held here.
+			e.setMods(0)
 		}
 		e.unfocused = !on
 		if e.activeFn != nil {

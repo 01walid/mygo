@@ -458,7 +458,8 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // Modifiers returns the modifier keys held, as of the last input event:
 // for a PointerCursor or an OnPointerMove that shows otherwise with them,
 // which hear them change while the pointer rests. A binding, memo or
-// effect reading them runs again when they change.
+// effect reading them runs again when they change. The window lets go of
+// them as it loses the keyboard.
 func (c *Context) Modifiers() Modifiers {
 	readChanges(&c.e.modsSig)
 	return c.e.mods
