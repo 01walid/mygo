@@ -32,10 +32,13 @@ func buttonBase(c *Context) Element {
 
 // The bases of what holds a label beside an icon, a check mark or a
 // chevron are rows, as they were before 1.0, and a button's centers what
-// it holds: a Style the app gives merges over these.
+// it holds; the controls among them keep their size where the room is
+// short, as a button, a check box or a tab (keptRow): a Style the app
+// gives merges over these.
 var (
 	rowBase     = Style{Direction: style.Horizontal, Align: style.Center}
-	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center}
+	keptRow     = Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true}
+	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center, NoShrink: true}
 )
 
 // CheckboxBase returns a check box without a look: an element that takes
@@ -49,7 +52,7 @@ var (
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(checked)
+	el := here().add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -75,7 +78,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {
