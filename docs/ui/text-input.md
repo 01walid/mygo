@@ -99,7 +99,10 @@ Text inputs follow platform editing conventions:
   (Ctrl+arrows elsewhere) by word, Home/End (and Cmd+Left/Right on macOS)
   to the ends of the line, and Cmd+Up/Down (Ctrl+Home/End elsewhere) to
   the ends of the text. Add Shift to select. In a `TextArea`, Up, Down,
-  Page Up and Page Down move by wrapped lines and pages.
+  Page Up and Page Down move by wrapped lines and pages. On macOS the
+  Control keys of Emacs work as in the system's text fields: Control-A
+  and -E to the ends of the paragraph, -K deletes to its end, -B, -F,
+  -P and -N move, -H and -D delete a character.
 - Clipboard and history: Cmd+A, C, X, V, Z and Shift+Cmd+Z (plus Ctrl+Y on
   Windows and Linux) select all, copy, cut, paste, undo and redo. A
   `TextInput` replaces line breaks in pasted text with spaces.
