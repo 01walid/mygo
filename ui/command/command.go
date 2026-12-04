@@ -70,9 +70,9 @@ func NewState() *State {
 func Palette[V ui.ListValue[Item]](s *State, items V, choose func(id string)) {
 	c := ui.Current()
 	read := reader[Item](items)
-	ui.Effect(func() {
-		if !s.Open.Get() {
-			ui.Untrack(func() struct{} { s.Query.Set(""); return struct{}{} })
+	ui.Watch(s.Open.Get, func(open, _ bool) {
+		if !open {
+			s.Query.Set("")
 		}
 	})
 	ui.Dialog(s.Open, func(panel ui.Element) { palette(c, s, read, panel, choose) })
@@ -119,8 +119,9 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	// r searches the items; shown are the items matching the query, in
 	// order, and chosen the ID of the one the keys choose.
 	r := &results{}
-	shown := ui.NewSignalFunc[[]Item](nil, nil)
-	chosen := ui.NewSignal("")
+	// The palette writes these as the matches change.
+	shown := ui.NewSignalFunc[[]Item](nil, nil).OwnedWrite()
+	chosen := ui.NewSignal("").OwnedWrite()
 	var list *ui.ListElement[Item, string]
 	first := true
 	sync := func() {

@@ -645,7 +645,7 @@ func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool
 	trigger := buttonBase(c).Role(RolePopUpButton)
 	p.triggeredBy(trigger)
 	p.l.place = Placement{Offset: 4}
-	s := &SelectParts[T]{Trigger: trigger, p: p, selected: selected, items: map[nodeID]T{}, hi: NewSignal[nodeID](0)}
+	s := &SelectParts[T]{Trigger: trigger, p: p, selected: selected, items: map[nodeID]T{}, hi: NewSignal[nodeID](0).OwnedWrite()}
 	p.chosen = func(id nodeID) bool {
 		v, ok := s.items[id]
 		return ok && v == selected.Peek()

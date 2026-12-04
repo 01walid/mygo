@@ -222,8 +222,8 @@ func init() {
 	demo("badge", func() {
 		mailbox, unread := ui.NewSignal("drafts"), ui.NewSignal(3)
 		// Opening the inbox reads its messages.
-		ui.Effect(func() {
-			if mailbox.Get() == "inbox" {
+		ui.Watch(mailbox.Get, func(m, _ string) {
+			if m == "inbox" {
 				unread.Set(0)
 			}
 		})

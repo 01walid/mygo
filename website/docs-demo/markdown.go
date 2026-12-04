@@ -68,7 +68,7 @@ func init() {
 						}
 						cancel = c.After(35*time.Millisecond, step)
 					}
-					ui.Untrack(func() struct{} { step(); return struct{}{} })
+					cancel = c.After(0, step)
 					markdown.Stream(text, done, &opts)
 				})
 			})

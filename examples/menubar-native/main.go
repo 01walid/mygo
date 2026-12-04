@@ -56,10 +56,7 @@ func (s *notes) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyW, s.hide)
 	ui.Shortcut(ui.Cmd, ui.KeyQ, mygo.App.Quit)
 	// Editing the note clears what the last action said.
-	ui.Effect(func() {
-		s.text.Get()
-		s.status.Set("")
-	})
+	ui.Watch(s.text.Get, func(string, string) { s.status.Set("") })
 	empty := func() bool { return s.text.Get() == "" }
 	ui.Column().Style(page).Children(func() {
 		ui.Row().Style(row).Children(func() {

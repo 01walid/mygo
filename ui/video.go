@@ -171,8 +171,8 @@ type videoFrame struct {
 func newVideoPlayer(bmp *Bitmap) *VideoPlayer {
 	return &VideoPlayer{
 		bmp: bmp, rate: 1, volume: 1,
-		status: reactive.NewSignalFunc(videoStatus{}, func(a, b videoStatus) bool { return a == b }),
-		pos:    reactive.NewSignal(time.Duration(0)),
+		status: reactive.NewSignalFunc(videoStatus{}, func(a, b videoStatus) bool { return a == b }).OwnedWrite(),
+		pos:    reactive.NewSignal(time.Duration(0)).OwnedWrite(),
 	}
 }
 

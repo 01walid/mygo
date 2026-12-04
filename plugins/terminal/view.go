@@ -843,8 +843,8 @@ func (v *view) prompt() {
 	}
 	tx := l10n.In(v.c.Locale())
 	open := ui.NewSignal(true)
-	ui.Effect(func() {
-		if !open.Get() {
+	ui.Watch(open.Get, func(o, _ bool) {
+		if !o {
 			v.finishPrompt(r, false)
 		}
 	})

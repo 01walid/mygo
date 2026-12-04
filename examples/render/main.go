@@ -91,10 +91,10 @@ func scene(f render.Frame, pluck *render.Sound) {
 	// The widgets take signals, which follow the frame.
 	on := ui.NewSignal(false)
 	level := ui.NewSignal(0.0)
-	ui.Effect(func() {
-		on.Set(f.Index() >= 30)
-		level.Set(f.Interpolate([]float64{8, 50}, []float64{0.1, 0.85}, render.Interpolation{Easing: ui.EaseInOut}))
-	})
+	ui.Watch(func() bool { return f.Index() >= 30 }, func(v, _ bool) { on.Set(v) })
+	ui.Watch(func() float64 {
+		return f.Interpolate([]float64{8, 50}, []float64{0.1, 0.85}, render.Interpolation{Easing: ui.EaseInOut})
+	}, func(v, _ float64) { level.Set(v) })
 	ui.Column().Style(func() ui.Style {
 		return centered.With(ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
 	}).Children(func() {
@@ -232,9 +232,9 @@ func previewView(p *ui.VideoPlayer) {
 				}
 			})
 			// The slider follows the video, and seeks it as it is dragged.
-			ui.Effect(func() { seek.Set(p.Position().Seconds()) })
-			ui.Effect(func() {
-				if v := seek.Get(); ui.Untrack(func() bool { return math.Abs(v-p.Position().Seconds()) > 0.3 }) {
+			ui.Watch(func() float64 { return p.Position().Seconds() }, func(v, _ float64) { seek.Set(v) })
+			ui.Watch(seek.Get, func(v, _ float64) {
+				if math.Abs(v-p.Position().Seconds()) > 0.3 {
 					p.Seek(time.Duration(v * float64(time.Second)))
 				}
 			})

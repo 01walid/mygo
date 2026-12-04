@@ -154,9 +154,9 @@ func (a *app) trailerView(p *ui.VideoPlayer) {
 				}
 			})
 			// The slider follows the video, and seeks it as it is dragged.
-			ui.Effect(func() { a.seek.Set(p.Position().Seconds()) })
-			ui.Effect(func() {
-				if v := a.seek.Get(); ui.Untrack(func() bool { return abs(v-p.Position().Seconds()) > 0.3 }) {
+			ui.Watch(func() float64 { return p.Position().Seconds() }, func(v, _ float64) { a.seek.Set(v) })
+			ui.Watch(a.seek.Get, func(v, _ float64) {
+				if abs(v-p.Position().Seconds()) > 0.3 {
 					p.Seek(time.Duration(v * float64(time.Second)))
 				}
 			})

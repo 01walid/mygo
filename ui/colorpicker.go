@@ -251,8 +251,8 @@ func ColorPicker(color *Signal[style.Color]) Element {
 			text := NewSignal(hexOf(color.Peek()))
 			in := TextInput(text)
 			in.Label(func() string { return f.texts().Hex() }).Style(Style{Grow: 1})
-			Effect(func() {
-				if v, err := style.ParseHex(text.Get()); err == nil && v != color.Peek() {
+			Watch(text.Get, func(s, _ string) {
+				if v, err := style.ParseHex(s); err == nil && v != color.Peek() {
 					typed = v
 					choose(toHSVA(v))
 				}

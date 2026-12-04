@@ -366,9 +366,9 @@ func TestListInDialogFollowsItems(t *testing.T) {
 			List(shown, func(s string) string { return s }, func(s string, r ListRow) {
 				Text("row " + s)
 			}).Style(Style{Height: style.Px(200)})
-			Effect(func() {
-				if x := q.Get(); x != "" {
-					Untrack(func() struct{} { shown.Set([]string{"x", "y"}); return struct{}{} })
+			Watch(q.Get, func(x, _ string) {
+				if x != "" {
+					shown.Set([]string{"x", "y"})
 				}
 			})
 		})

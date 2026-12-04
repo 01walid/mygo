@@ -175,7 +175,7 @@ func NewRouter(path string) *Router {
 // signal returns the signal that changes with the router.
 func (r *Router) signal() *reactive.Signal[uint64] {
 	if r.rev == nil {
-		r.rev = reactive.NewSignal[uint64](0)
+		r.rev = reactive.NewSignal[uint64](0).OwnedWrite()
 	}
 	return r.rev
 }
@@ -184,7 +184,7 @@ func (r *Router) signal() *reactive.Signal[uint64] {
 // dropped, which titles follow.
 func (r *Router) madeSignal() *reactive.Signal[uint64] {
 	if r.made == nil {
-		r.made = reactive.NewSignal[uint64](0)
+		r.made = reactive.NewSignal[uint64](0).OwnedWrite()
 	}
 	return r.made
 }
@@ -774,7 +774,7 @@ func (v *routeView) update() {
 func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
 	r, c, e := v.r, v.c, v.c.e
 	pg := &routePage{id: id, view: v, owner: reactive.NewRoot(),
-		loc: reactive.NewSignal(cur.loc), title: reactive.NewSignal("")}
+		loc: reactive.NewSignal(cur.loc).OwnedWrite(), title: reactive.NewSignal("").OwnedWrite()}
 	route := &Route{router: r, page: pg, view: v, level: v.level, rest: -1}
 	if p := v.parent; p != nil {
 		route.offset = p.offset + p.rest

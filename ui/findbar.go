@@ -52,9 +52,8 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 		bar := c.add(kindBox).baseStyle(findLooks().findBarStyle).Role(RoleToolbar).Label(func() string { return f.texts().Find() })
 		count := NewMemo(matches)
 		// current stays a match.
-		Effect(func() {
-			n := count.Get()
-			if i := current.Get(); i >= n && i > 0 || i < 0 {
+		Watch(func() [2]int { return [2]int{count.Get(), current.Get()} }, func(ni, _ [2]int) {
+			if n, i := ni[0], ni[1]; i >= n && i > 0 || i < 0 {
 				current.Set(max(0, min(i, n-1)))
 			}
 		})

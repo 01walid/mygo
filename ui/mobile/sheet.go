@@ -56,20 +56,17 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	shown := ui.NewSignal(false)
 	stop := func() {} // cancels the timer set, as the sheet goes
 	ui.OnCleanup(func() { stop() })
-	ui.Effect(func() {
-		if open.Get() {
-			ui.Untrack(func() struct{} {
-				shown.Set(true)
-				// From below the window, up to the first detent.
-				stop()
-				stop = c.After(time.Millisecond, func() {
-					if open.Peek() {
-						detent.Set(0)
-					}
-				})
-				return struct{}{}
+	ui.Watch(open.Get, func(o, _ bool) {
+		if o {
+			shown.Set(true)
+			// From below the window, up to the first detent.
+			stop()
+			stop = c.After(time.Millisecond, func() {
+				if open.Peek() {
+					detent.Set(0)
+				}
 			})
-		} else if ui.Untrack(shown.Peek) {
+		} else if shown.Peek() {
 			detent.Set(len(detents))
 			stop()
 			stop = c.After(closing, func() {

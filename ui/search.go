@@ -242,8 +242,9 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	c := cur()
 	e := c.e
 	l := tokenLooksOf()
-	text := NewSignal("")
-	given := NewSignal(false)
+	// Query, called as the field is made, writes these.
+	text := NewSignal("").OwnedWrite()
+	given := NewSignal(false).OwnedWrite()
 	field := c.add(kindBox).baseStyle(l.field)
 	t := &TokenFieldElement{Element: field, text: text, given: given}
 	add := func(s string) {

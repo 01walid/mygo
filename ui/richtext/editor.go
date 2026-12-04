@@ -257,7 +257,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	doc.unlock()
 	ed.text, ed.version, ed.selVersion = doc.text, doc.version, doc.selVersion
 	ed.anchor, ed.caret = doc.anchor, doc.caret
-	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false })
+	ed.items = ui.NewSignalFunc(ed.rowKeys(), func(a, b []rowKey) bool { return false }).OwnedWrite() // synced as the document changes
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
 		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
 		HoldRow(ed.heldLine).
@@ -335,7 +335,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if ed.opts.Space != nil {
 		// The room asked of the rows made, read in a binding: as what
 		// Space reads changes, the rows lay out again.
-		ed.rowsGen = ui.NewSignal(0)
+		ed.rowsGen = ui.NewSignal(0).OwnedWrite() // counted as rows mount
 		ui.Effect(func() {
 			ed.rowsGen.Get()
 			doc.track()

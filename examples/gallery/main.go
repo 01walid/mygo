@@ -384,7 +384,7 @@ func (g *gallery) listRow(r *ui.Route) {
 			})
 		}
 		starred := ui.NewSignal(g.starred.PeekHas(n))
-		ui.Effect(func() { g.starred.Set(n, starred.Get()) })
+		ui.Watch(starred.Get, func(on, _ bool) { g.starred.Set(n, on) })
 		ui.Checkbox(starred, "Starred")
 	}).Style(box)
 	// Links to paths go there in the router, relative to the page as on
@@ -412,9 +412,9 @@ var (
 // the router, as the history goes back and forth.
 func (g *gallery) sidebar() {
 	page := ui.NewSignal(pageOf(ui.Untrack(g.router.Path)))
-	ui.Effect(func() { page.Set(pageOf(g.router.Path())) })
-	ui.Effect(func() {
-		if p := page.Get(); p != "" && pageOf(ui.Untrack(g.router.Path)) != p {
+	ui.Watch(g.router.Path, func(path, _ string) { page.Set(pageOf(path)) })
+	ui.Watch(page.Get, func(p, _ string) {
+		if p != "" && pageOf(g.router.Path()) != p {
 			g.router.Push(pagePath(p))
 		}
 	})

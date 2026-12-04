@@ -320,7 +320,7 @@ func TestTextAreaUndoAppChanges(t *testing.T) {
 	s := NewSignal("")
 	tt := NewTester(func() {
 		TextArea(s).Label("area")
-		Effect(func() { s.Set(strings.ToUpper(s.Get())) })
+		Watch(s.Get, func(v, _ string) { s.Set(strings.ToUpper(v)) })
 	}, 400, 300)
 	tt.Focus("area")
 	tt.Type("ab")

@@ -83,16 +83,17 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 			}
 		})
 		e, id := c.e, in.id
-		Effect(func() {
-			s := strings.TrimSpace(text.Get())
+		// What is typed sets the value, and a value set shows: watches,
+		// which write in their apply.
+		Watch(text.Get, func(s, _ string) {
+			s = strings.TrimSpace(s)
 			if v, err := strconv.ParseFloat(s, 64); err == nil && v >= lo && v <= hi {
 				if v = fit(v); v != value.Peek() {
 					set(v)
 				}
 			}
 		})
-		Effect(func() {
-			v := value.Get()
+		Watch(value.Get, func(v, _ float64) {
 			x := e.x(id)
 			x.min, x.max, x.now = lo, hi, v
 			e.mark(id, dirtyAccess)
@@ -191,10 +192,16 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 		r := c.e.relOf(in.id)
 		r.label, r.labelOwn = row, true
 		r.check = NewSignal("")
-		Effect(func() {
+		type check struct {
+			f   decimalFault
+			msg string
+		}
+		Watch(func() check {
 			f := fault.Get()
-			r.setInvalid(invalidCheck, f != decimalFine)
-			r.check.Set(d.message(c.Locale(), f))
+			return check{f, d.message(c.Locale(), f)}
+		}, func(k, _ check) {
+			r.setInvalid(invalidCheck, k.f != decimalFine)
+			r.check.Set(k.msg)
 		})
 
 		in.OnFocus(func(in bool) {
@@ -205,8 +212,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 			}
 		})
 		e, id := c.e, in.id
-		Effect(func() {
-			s := text.Get()
+		Watch(text.Get, func(s, _ string) {
 			if strings.TrimSpace(s) == "" {
 				// Nothing yet: the value stays, and shows again once the
 				// focus goes.
@@ -222,8 +228,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 			}
 			fault.Set(f)
 		})
-		Effect(func() {
-			s := value.Get()
+		Watch(value.Get, func(s, _ string) {
 			x := e.x(id)
 			x.min, x.max = d.minF, d.maxF
 			if v, f := parseDecimal(s, d.scale); f == decimalFine {

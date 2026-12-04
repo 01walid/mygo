@@ -75,7 +75,7 @@ func Image(url string, o ...Options) ui.Element {
 	// came is when the picture came, for its fade; opacity how far in it
 	// is.
 	var came time.Time
-	opacity := ui.NewSignal(float32(1))
+	opacity := ui.NewSignal(float32(1)).OwnedWrite() // written as the image shows
 	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
 	// stop cancels the fade's next step, as the image goes.
 	stop := func() {}

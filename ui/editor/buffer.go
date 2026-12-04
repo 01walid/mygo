@@ -1254,7 +1254,7 @@ func publicChanges(cs []change) []Change {
 // Main thread only.
 func (b *Buffer) track() {
 	if b.tracked == nil {
-		b.tracked = reactive.NewSignal(b.Version())
+		b.tracked = reactive.NewSignal(b.Version()).OwnedWrite()
 	}
 	b.tracked.Get()
 }

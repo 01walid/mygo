@@ -56,7 +56,7 @@ func NewAnimated(v float32, a Animation) *Animated {
 	if c == &outside {
 		panic("ui.NewAnimated called outside a window: make animated values while a view is made or while the window's handlers and effects run")
 	}
-	x := &Animated{e: c.e, a: a, cur: a, val: NewSignal(v), rest: NewSignal(true)}
+	x := &Animated{e: c.e, a: a, cur: a, val: NewSignal(v).OwnedWrite(), rest: NewSignal(true).OwnedWrite()}
 	x.tr.jump([]float64{float64(v)}, c.e.time())
 	x.loop = newFrameLoop(c.e, x.step)
 	reactive.OnCleanup(x.loop.dispose)

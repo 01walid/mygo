@@ -150,8 +150,8 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	c := cur()
 	e := c.e
 	tb := &TableElement[T, K]{
-		sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b }),
-		by:   NewSignalFunc[*Signal[[]SortOrder]](nil, func(a, b *Signal[[]SortOrder]) bool { return a == b }),
+		sort: NewSignalFunc[*Signal[SortOrder]](nil, func(a, b *Signal[SortOrder]) bool { return a == b }).OwnedWrite(),
+		by:   NewSignalFunc[*Signal[[]SortOrder]](nil, func(a, b *Signal[[]SortOrder]) bool { return a == b }).OwnedWrite(),
 	}
 	t := newTableCore(c, slices.Clone(columns))
 	tb.t = t

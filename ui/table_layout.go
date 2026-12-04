@@ -87,7 +87,7 @@ type tableResize struct {
 }
 
 func newTableCore(c *Context, cols []TableColumn) *tableCore {
-	t := &tableCore{e: c.e, c: c, cols: cols, verSig: NewSignal(0), padY: 6, strips: map[nodeID]*tableStrip{}, ordVer: -1, gVer: -1}
+	t := &tableCore{e: c.e, c: c, cols: cols, verSig: NewSignal(0).OwnedWrite(), padY: 6, strips: map[nodeID]*tableStrip{}, ordVer: -1, gVer: -1}
 	for _, col := range cols {
 		t.frozen = t.frozen || col.Frozen
 	}

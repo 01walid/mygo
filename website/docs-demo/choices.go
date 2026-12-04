@@ -17,10 +17,7 @@ func init() {
 		sync, hidden, reloads := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(0)
 		mail, calendar, messages := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
 		// Showing hidden files reloads the list, as an app would.
-		ui.Effect(func() {
-			hidden.Get()
-			reloads.Update(inc)
-		})
+		ui.Watch(hidden.Get, func(bool, bool) { reloads.Update(inc) })
 		ui.Column().Style(column).Children(func() {
 			ui.Checkbox(sync, "Sync across devices")
 			ui.Checkbox(hidden, "Show hidden files")

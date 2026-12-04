@@ -100,13 +100,14 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 	l.OnKey(func(k KeyEvent) bool { return tb.cellKeys(k, keys) })
 	// The Cursor names a column shown that is not a RowHeader column, and
 	// the Anchor too.
-	Effect(func() {
+	WatchFunc(func() ColumnRange {
 		t.verSig.Get()
-		c := cells.Get()
-		if f := tb.fixCells(c); f != c {
+		return tb.fixCells(cells.Get())
+	}, func(f, _ ColumnRange) {
+		if f != cells.Peek() {
 			cells.Set(f)
 		}
-	})
+	}, nil)
 	return tb
 }
 

@@ -107,13 +107,13 @@ func (l *launcher) view() {
 	c := ui.Current()
 	l.results = ui.NewMemoFunc(func() []mygo.InstalledApp { return filter(l.apps.Get(), l.query.Get()) }, slices.Equal)
 	// The first result is chosen as the results change.
-	ui.Effect(func() {
-		if r := l.results.Get(); len(r) > 0 {
+	ui.WatchFunc(l.results.Get, func(r, _ []mygo.InstalledApp) {
+		if len(r) > 0 {
 			l.chosen.Set(r[0].Path)
 		} else {
 			l.chosen.Set("")
 		}
-	})
+	}, slices.Equal)
 	vibrant := c.Vibrancy()
 	c.Root().Style(func() ui.Style {
 		if vibrant.Get() {

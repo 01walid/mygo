@@ -385,10 +385,10 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 			ui.For(st.footnotes.kids, rowKey, func(r *blockRow) { st.footnote(c, r) })
 		})
 	})
-	ui.Effect(func() {
-		text, on := src(), streaming()
-		st.tick.Get()
-		ui.Untrack(func() struct{} { st.update(text, on); return struct{}{} })
+	// The text, whether it streams, and the reveal's ticks: each
+	// changes what shows, which update sets, writing the rows' signals.
+	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get()} }, func(in, _ viewInput) {
+		st.update(in.text, in.streaming)
 	})
 	if o.Anchor != nil {
 		ui.Watch(o.Anchor, func(name, _ string) {
@@ -401,6 +401,14 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 }
 
 var defaultOptions Options
+
+// viewInput is what the view shows: its text, whether it streams, and the
+// reveal's tick.
+type viewInput struct {
+	text      string
+	streaming bool
+	tick      int
+}
 
 // update shows text, being written while streaming: as much of it as the
 // reveal shows by now.
@@ -588,7 +596,7 @@ func (st *viewState) syncKids(r *blockRow, parent int, tight bool, base spanStyl
 			// Shown only if Block makes it.
 			fmHidden = true
 			if st.fmShown == nil {
-				st.fmShown = ui.NewSignal(false)
+				st.fmShown = ui.NewSignal(false).OwnedWrite() // as its block is made
 			}
 		}
 	}
@@ -902,7 +910,9 @@ func (st *viewState) block(c *ui.Context, r *blockRow) {
 // blockHook makes block r through Options.Block, asked as the block shows
 // and again as it changes, or as the view makes it where Block leaves it.
 func (st *viewState) blockHook(c *ui.Context, r *blockRow) {
-	claimed := ui.NewSignal(false)
+	// Written as the Dynamic makes the block, which tells whether Block
+	// made it.
+	claimed := ui.NewSignal(false).OwnedWrite()
 	ui.Dynamic(func() {
 		r.ver.Get()
 		made := false

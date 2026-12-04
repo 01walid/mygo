@@ -216,8 +216,8 @@ func containersAccordion() {
 		}
 		// Opening a section closes the others.
 		for i, s := range sections {
-			ui.Effect(func() {
-				if s.open.Get() {
+			ui.Watch(s.open.Get, func(open, _ bool) {
+				if open {
 					for j, o := range sections {
 						if j != i {
 							o.open.Set(false)

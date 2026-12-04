@@ -80,8 +80,9 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 	e := c.e
 	cb := &ComboboxParts{
 		Input: in, c: c, e: e, text: text, open: NewSignal(false), typed: NewSignal(false),
-		hi: NewSignal[nodeID](0), items: map[nodeID]string{}, count: NewSignal(0),
-		changes: NewSignal(0),
+		// The box writes these as options are made and highlighted.
+		hi: NewSignal[nodeID](0).OwnedWrite(), items: map[nodeID]string{}, count: NewSignal(0).OwnedWrite(),
+		changes: NewSignal(0).OwnedWrite(),
 	}
 	cb.sel = NewSelector[nodeID](cb.hi)
 	cb.l = layer{flags: layerOutside | layerEscape | layerKeepFocus, place: Placement{Offset: 4}, dismiss: cb.Close}

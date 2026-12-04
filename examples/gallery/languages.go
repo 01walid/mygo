@@ -68,8 +68,8 @@ func (g *gallery) languages() {
 			tags[languageName(tag)] = tag
 		}
 		chosen := ui.NewSignal(languageName(g.language.Peek()))
-		ui.Effect(func() {
-			tag := tags[chosen.Get()]
+		ui.Watch(chosen.Get, func(name, _ string) {
+			tag := tags[name]
 			g.language.Set(tag)
 			if g.win != nil {
 				mygo.App.SetLocale(tag)

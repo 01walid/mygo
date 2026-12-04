@@ -169,8 +169,8 @@ func spinner() {
 func liveTicker(d *dashboard) {
 	c := ui.Current()
 	const every = liveIntervalMs * time.Millisecond
-	ui.Effect(func() {
-		if !d.live.Get() {
+	ui.Watch(d.live.Get, func(live, _ bool) {
+		if !live {
 			d.tick.Set(0)
 			return
 		}

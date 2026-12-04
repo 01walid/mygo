@@ -69,6 +69,9 @@ func TestDemosBuild(t *testing.T) {
 			if u := tt.Untracked(); len(u) > 0 {
 				t.Errorf("signals read once, outside any binding, at %v", u)
 			}
+			if w := tt.OwnedWrites(); len(w) > 0 {
+				t.Errorf("signals written where writes are reported, at %v", w)
+			}
 		})
 	}
 }

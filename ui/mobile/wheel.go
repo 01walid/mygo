@@ -96,20 +96,16 @@ func numbers(lo, hi int, format string) []string {
 func TimePicker(value *ui.Signal[time.Time]) ui.Element {
 	c := ui.Current()
 	hour, minute := ui.NewSignal(value.Peek().Hour()), ui.NewSignal(value.Peek().Minute())
-	ui.Effect(func() {
-		v := value.Get()
+	ui.Watch(value.Get, func(v, _ time.Time) {
 		hour.Set(v.Hour())
 		minute.Set(v.Minute())
 	})
-	ui.Effect(func() {
-		h, m := hour.Get(), minute.Get()
-		ui.Untrack(func() struct{} {
-			v := value.Peek()
-			if v.Hour() != h || v.Minute() != m {
-				value.Set(time.Date(v.Year(), v.Month(), v.Day(), h, m, v.Second(), v.Nanosecond(), v.Location()))
-			}
-			return struct{}{}
-		})
+	ui.Watch(func() [2]int { return [2]int{hour.Get(), minute.Get()} }, func(hm, _ [2]int) {
+		h, m := hm[0], hm[1]
+		v := value.Peek()
+		if v.Hour() != h || v.Minute() != m {
+			value.Set(time.Date(v.Year(), v.Month(), v.Day(), h, m, v.Second(), v.Nanosecond(), v.Location()))
+		}
 	})
 	h12 := ui.NewMemo(func() bool { return twelveHours(c) })
 	return ui.Row().Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {
@@ -123,13 +119,12 @@ func TimePicker(value *ui.Signal[time.Time]) ui.Element {
 			// wheel's last.
 			half := ui.NewSignal((hour.Peek() + 11) % 12)
 			pm := ui.NewSignal(hour.Peek() / 12)
-			ui.Effect(func() {
-				h := hour.Get()
+			ui.Watch(hour.Get, func(h, _ int) {
 				half.Set((h + 11) % 12)
 				pm.Set(h / 12)
 			})
-			ui.Effect(func() {
-				hour.Set((half.Get()+1)%12 + 12*pm.Get())
+			ui.Watch(func() int { return (half.Get()+1)%12 + 12*pm.Get() }, func(h, _ int) {
+				hour.Set(h)
 			})
 			am, pmName := i18n.DayPeriods(locale(c), i18n.Abbreviated)
 			Wheel(half, numbers(1, 12, "%d")).Label("Hour")
@@ -168,23 +163,19 @@ func DatePicker(value *ui.Signal[time.Time]) ui.Element {
 	v0 := value.Peek()
 	year0 := v0.Year() - 100
 	month, day, year := ui.NewSignal(int(v0.Month())-1), ui.NewSignal(v0.Day()-1), ui.NewSignal(v0.Year()-year0)
-	ui.Effect(func() {
-		v := value.Get()
+	ui.Watch(value.Get, func(v, _ time.Time) {
 		month.Set(int(v.Month()) - 1)
 		day.Set(v.Day() - 1)
 		year.Set(v.Year() - year0)
 	})
-	ui.Effect(func() {
-		m, d, y := month.Get(), day.Get(), year.Get()
-		ui.Untrack(func() struct{} {
-			v := value.Peek()
-			yy, mm := year0+y, time.Month(m+1)
-			dd := min(d+1, time.Date(yy, mm+1, 0, 0, 0, 0, 0, v.Location()).Day())
-			if v.Year() != yy || v.Month() != mm || v.Day() != dd {
-				value.Set(time.Date(yy, mm, dd, v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), v.Location()))
-			}
-			return struct{}{}
-		})
+	ui.Watch(func() [3]int { return [3]int{month.Get(), day.Get(), year.Get()} }, func(mdy, _ [3]int) {
+		m, d, y := mdy[0], mdy[1], mdy[2]
+		v := value.Peek()
+		yy, mm := year0+y, time.Month(m+1)
+		dd := min(d+1, time.Date(yy, mm+1, 0, 0, 0, 0, 0, v.Location()).Day())
+		if v.Year() != yy || v.Month() != mm || v.Day() != dd {
+			value.Set(time.Date(yy, mm, dd, v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), v.Location()))
+		}
 	})
 	names := i18n.Months(c.Locale(), i18n.Wide, true)
 	return ui.Row().Style(ui.Style{Direction: style.Horizontal, Gap: 4}).Children(func() {

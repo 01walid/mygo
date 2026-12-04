@@ -122,12 +122,11 @@ func (a *app) view() {
 			// from where the intro goes on once it lets go.
 			scrub := ui.NewSignal(0.0)
 			held := false
-			ui.Effect(func() { scrub.Set(float64(tl.Progress())) })
-			ui.Effect(func() {
-				v := scrub.Get()
+			ui.Watch(func() float64 { return float64(tl.Progress()) }, func(v, _ float64) { scrub.Set(v) })
+			ui.Watch(scrub.Get, func(v, _ float64) {
 				// The playhead moving the scrubber comes back here
 				// within rounding: only a move of the user's seeks.
-				if at := time.Duration(v * float64(tl.Duration())); (at - ui.Untrack(tl.Time)).Abs() > time.Millisecond {
+				if at := time.Duration(v * float64(tl.Duration())); (at - tl.Time()).Abs() > time.Millisecond {
 					tl.Seek(at)
 					if held {
 						tl.Pause()

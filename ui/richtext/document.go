@@ -105,7 +105,7 @@ func (d *Document) lock() {
 		d.version = 1 // the zero value is an empty document
 	}
 	if d.sig == nil {
-		d.sig = reactive.NewSignal(uint64(0))
+		d.sig = reactive.NewSignal(uint64(0)).OwnedWrite()
 	}
 	if d.depth == 0 {
 		d.at = d.state()

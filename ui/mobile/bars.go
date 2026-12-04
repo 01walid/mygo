@@ -166,15 +166,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	shown := ui.NewSignal(false)
 	stop := func() {} // cancels the timer set, as the drawer goes
 	ui.OnCleanup(func() { stop() })
-	ui.Effect(func() {
-		if open.Get() {
-			ui.Untrack(func() struct{} {
-				shown.Set(true)
-				stop()
-				stop = c.After(0, func() { in.Set(open.Peek()) })
-				return struct{}{}
-			})
-		} else if ui.Untrack(shown.Peek) {
+	ui.Watch(open.Get, func(o, _ bool) {
+		if o {
+			shown.Set(true)
+			stop()
+			stop = c.After(0, func() { in.Set(open.Peek()) })
+		} else if shown.Peek() {
 			in.Set(false)
 			stop()
 			stop = c.After(closing, func() {
