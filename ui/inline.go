@@ -324,7 +324,49 @@ func (e *engine) shownText(c nodeID) string {
 }
 
 func (ic inlineCode) label(id nodeID) string {
-	return ic.text(id, 0, -1, ic.e.inlineName)
+	e := ic.e
+	if x := e.ext[id]; x != nil {
+		if tn, ok := x.widget.(*textNode); ok && tn.composed {
+			// Made of its elements: its runs hidden from assistive
+			// technology (AccessHidden) give nothing to its name, as
+			// aria-hidden's give nothing to a name (accname 1.2, 2A).
+			var b strings.Builder
+			e.runsLabel(id, &b)
+			return b.String()
+		}
+	}
+	return ic.text(id, 0, -1, e.inlineName)
+}
+
+// runsLabel writes what assistive technology reads of the elements in a
+// RichText made of them, under p: the words of its runs, but those
+// hidden from it, and the name of each other element, in order, as
+// compose lays them out.
+func (e *engine) runsLabel(p nodeID, b *strings.Builder) {
+	for c := e.n(p).first; c != 0; c = e.n(c).next {
+		n := e.n(c)
+		x := e.ext[c]
+		switch {
+		case n.flags&flagRemoved != 0, n.kind == kindRun && n.flags&flagExiting != 0:
+		case n.kind == kindGroup:
+			if n.flags&flagHidden == 0 || e.overHidden(c) {
+				e.runsLabel(c, b)
+			}
+		case n.kind == kindRun:
+			if x != nil && (x.accessHidden || x.run != nil && x.run.off) {
+				continue
+			}
+			if x != nil && x.run != nil && x.run.spans {
+				for _, sp := range x.run.list {
+					b.WriteString(sp.Text)
+				}
+			} else {
+				b.WriteString(e.texts[c])
+			}
+		default:
+			b.WriteString(e.inlineName(c))
+		}
+	}
 }
 
 func (ic inlineCode) plain(id nodeID, a, b int) string {
