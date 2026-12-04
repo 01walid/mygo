@@ -59,7 +59,10 @@ type device struct {
 	// dmabuf tells that the device exports images as DMA-BUFs with DRM
 	// format modifiers.
 	dmabuf    bool
-	semaphore bool // VK_KHR_external_semaphore_fd, which nothing uses yet
+	semaphore bool // VK_KHR_external_semaphore_fd
+	// syncFile tells that semaphores export and import sync files, with
+	// which a window's DMA-BUFs carry the GPU's fences (syncfile.go).
+	syncFile bool
 	// foreign tells that images go to the toolkit through
 	// VK_QUEUE_FAMILY_FOREIGN_EXT, rather than VK_QUEUE_FAMILY_EXTERNAL.
 	foreign bool
@@ -445,6 +448,7 @@ func (d *device) create(c *candidate) error {
 		return err
 	}
 	d.dmabuf = len(c.dmabufExts) > 0 && d.vk.getMemoryFd != 0 && d.vk.getImageDrmFormatModifierProperties != 0
+	d.syncFile = d.dmabuf && d.semaphore && d.syncFiles(c.phys)
 	call(d.vk.getDeviceQueue, d.dev, uintptr(d.family), 0, uintptr(unsafe.Pointer(&d.queue)))
 	return nil
 }
@@ -611,9 +615,17 @@ func (d *device) saveCache() {
 }
 
 // submit submits command buffer cb to the queue, signaling fence once the
-// GPU finished it.
-func (d *device) submit(cb, fence uintptr) error {
+// GPU finished it; unless 0, cb waits on the semaphore wait before it
+// starts, and the semaphore signal is signaled with fence.
+func (d *device) submit(cb, fence, wait, signal uintptr) error {
 	si := submitInfo{sType: stSubmitInfo, cbCount: 1, cbs: unsafe.Pointer(&cb)}
+	stage := uint32(pipelineStageAllCommands)
+	if wait != 0 {
+		si.waitCount, si.waitSemaphores, si.waitStages = 1, unsafe.Pointer(&wait), unsafe.Pointer(&stage)
+	}
+	if signal != 0 {
+		si.signalCount, si.signalSemaphores = 1, unsafe.Pointer(&signal)
+	}
 	d.queueMu.Lock()
 	r := call(d.vk.queueSubmit, d.queue, 1, uintptr(unsafe.Pointer(&si)), fence)
 	d.queueMu.Unlock()

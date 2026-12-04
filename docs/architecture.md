@@ -5019,9 +5019,19 @@ closed window is retained.
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since
-    that buffer was drawn (`gpu.Ages`), waits for the frame's fence and
-    hands it to the surface (`platform.DMABUFPresenter`, `PresentDMABUF`),
-    which GTK composites, or the compositor scans out, without a copy.
+    that buffer was drawn (`gpu.Ages`), and hands it to the surface
+    (`platform.DMABUFPresenter`, `PresentDMABUF`), which GTK composites,
+    or the compositor scans out, without a copy. Neither the CPU nor the
+    main thread waits for the GPU (`syncfile.go`): the frame signals a
+    semaphore whose sync file the DMA-BUF takes as its write fence
+    (`DMA_BUF_IOCTL_IMPORT_SYNC_FILE`), which GTK and the compositor wait
+    on, and a frame drawing into a buffer the toolkit released waits on
+    the GPU for those still reading it, the buffer's fences exported as a
+    sync file (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`) into a semaphore it waits
+    on. Both ioctls are Linux 6.0's; before, or with
+    `MYGO_VULKAN_SYNC_FILE=0`, the renderer waits for the frame's fence
+    before it presents, which took 7 ms of each frame on a Radeon 780M
+    where presenting with sync files takes half a millisecond.
     Between frames the images belong to the external queue family. Where
     GDK takes no DMA-BUF the device makes, the renderer draws into an
     image of its own and copies what changed into memory the surface shows

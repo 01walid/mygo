@@ -265,12 +265,46 @@ func (o *dmabufOutput) frame(s *scene.Scene) error {
 		r.redrew = redrewNothing
 		return nil
 	}
-	if err := r.drawFrame(s, damage, known, sl.im, nil); err != nil {
+	// With sync files the frame waits on the GPU for those still reading
+	// the buffer, and the buffer carries the frame's fence to the toolkit
+	// (syncfile.go).
+	sync := r.d.syncFile && !r.noSync
+	if sync {
+		fd, err := dmabufFences(sl.fd)
+		if err != nil {
+			r.noSync, sync = true, false // a kernel before 6.0
+		} else {
+			r.syncIn, r.syncOut = fd, true
+		}
+	}
+	err = r.drawFrame(s, damage, known, sl.im, nil)
+	r.syncOut = false
+	if r.syncIn >= 0 { // the frame was not submitted
+		syscall.Close(r.syncIn)
+		r.syncIn = -1
+	}
+	out := r.syncOutFd
+	r.syncOutFd = -1
+	if err != nil {
+		if out >= 0 {
+			syscall.Close(out)
+		}
 		return err
 	}
-	// The toolkit reads the buffer at once: the GPU draws it first.
-	if err := r.waitSlot(r.inUse); err != nil {
-		return err
+	if sync && out >= 0 {
+		err = setDMABUFFence(sl.fd, out)
+		syscall.Close(out)
+		if err != nil {
+			r.noSync, sync = true, false
+		}
+	} else {
+		sync = false
+	}
+	if !sync {
+		// The toolkit reads the buffer at once: the GPU draws it first.
+		if err := r.waitSlot(r.inUse); err != nil {
+			return err
+		}
 	}
 	shown := r.damage
 	if !r.known {

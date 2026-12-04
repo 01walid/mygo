@@ -48,6 +48,7 @@ import (
 	"image"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 	"weak"
@@ -66,6 +67,10 @@ const ringSize = 2
 type frameSlot struct {
 	pool, cb, fence uintptr
 	busy            bool
+	// wait and signal are the frame's semaphores of sync files
+	// (syncfile.go), made the first time it needs them: wait imports the
+	// fences of the DMA-BUF it draws into, signal exports its own.
+	wait, signal uintptr
 	descPools       []uintptr
 	descPool        int // the pool sets are allocated from
 	host            []*hostBuffer
@@ -143,6 +148,12 @@ type Renderer struct {
 
 	slots       [ringSize]frameSlot
 	slot, inUse int
+	// syncIn, unless -1, is a sync file the next frame submitted waits
+	// on; with syncOut, it signals a semaphore whose sync file end puts
+	// in syncOutFd, or -1 where it could not. noSync tells that sync
+	// files failed: frames wait on the CPU (syncfile.go).
+	syncIn, syncOutFd int
+	syncOut, noSync   bool
 	// recording tells that a frame's command buffer, cb, is being
 	// recorded.
 	recording bool
@@ -230,7 +241,7 @@ func newRenderer(software bool) (*Renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Renderer{d: d, images: map[uint64]*texture{}, canvases: map[uint64]*canvasTexture{}}
+	r := &Renderer{d: d, images: map[uint64]*texture{}, canvases: map[uint64]*canvasTexture{}, syncIn: -1, syncOutFd: -1}
 	r.mem.d = d
 	r.formats[0].format = formatB8G8R8A8Unorm
 	r.formats[1].format = formatR16G16B16A16Float
@@ -375,12 +386,59 @@ func (r *Renderer) end() error {
 		r.err = err
 		return err
 	}
-	if err := d.submit(s.cb, s.fence); err != nil {
+	wait, signal := r.frameSemaphores(s)
+	if err := d.submit(s.cb, s.fence, wait, signal); err != nil {
 		r.err = err
 		return err
 	}
 	s.busy = true
+	if signal != 0 {
+		fd, err := d.exportSyncFile(signal)
+		if err != nil {
+			// The semaphore stays signaled: the frame is waited for,
+			// and the semaphore made anew, as later frames wait on the CPU.
+			r.noSync = true
+			r.waitSlot(r.inUse)
+			call(d.vk.destroySemaphore, d.dev, signal, 0)
+			s.signal = 0
+			fd = -1
+		}
+		r.syncOutFd = fd
+	}
 	return nil
+}
+
+// frameSemaphores returns the semaphores the frame of slot s waits on and
+// signals, 0 for none, importing syncIn into the first.
+func (r *Renderer) frameSemaphores(s *frameSlot) (wait, signal uintptr) {
+	d := r.d
+	if fd := r.syncIn; fd >= 0 {
+		r.syncIn = -1
+		var err error
+		if s.wait == 0 {
+			s.wait, err = d.newSemaphore()
+		}
+		if err == nil {
+			// s's last frame is done (begin), as importing asks.
+			err = d.importSyncFile(s.wait, fd)
+		}
+		if err == nil {
+			wait = s.wait
+		} else {
+			syscall.Close(fd)
+		}
+	}
+	if r.syncOut {
+		if s.signal == 0 {
+			var err error
+			if s.signal, err = d.newSemaphore(); err != nil {
+				s.signal = 0
+				r.noSync = true
+			}
+		}
+		signal = s.signal
+	}
+	return wait, signal
 }
 
 // descriptorSet allocates a descriptor set of layout from the slot's
@@ -1403,6 +1461,11 @@ func (r *Renderer) Release() {
 		s := &r.slots[i]
 		if s.fence != 0 {
 			call(r.d.vk.destroyFence, r.d.dev, s.fence, 0)
+		}
+		for _, sem := range []uintptr{s.wait, s.signal} {
+			if sem != 0 {
+				call(r.d.vk.destroySemaphore, r.d.dev, sem, 0)
+			}
 		}
 		if s.pool != 0 {
 			call(r.d.vk.destroyCommandPool, r.d.dev, s.pool, 0)

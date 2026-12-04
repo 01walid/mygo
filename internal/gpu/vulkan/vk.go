@@ -149,6 +149,8 @@ type instanceFuncs struct {
 	getPhysicalDeviceFormatProperties2      uintptr
 	getPhysicalDeviceImageFormatProperties2 uintptr
 	enumerateDeviceExtensionProperties      uintptr
+	// Vulkan 1.1's, for sync files: 0 without it.
+	getPhysicalDeviceExternalSemaphoreProperties uintptr
 	createDevice                            uintptr
 	getDeviceProcAddr                       uintptr
 }
@@ -175,6 +177,7 @@ func (f *instanceFuncs) load(instance uintptr) error {
 			return fmt.Errorf("vulkan: the instance has no %s", p.name)
 		}
 	}
+	f.getPhysicalDeviceExternalSemaphoreProperties = instanceProc(instance, "vkGetPhysicalDeviceExternalSemaphoreProperties")
 	return nil
 }
 
@@ -203,6 +206,9 @@ type deviceFuncs struct {
 	// VK_KHR_external_memory_fd and VK_EXT_image_drm_format_modifier, for
 	// DMA-BUFs: 0 without them.
 	getMemoryFd, getImageDrmFormatModifierProperties uintptr
+	// Semaphores and VK_KHR_external_semaphore_fd, for sync files: 0
+	// without the extension.
+	createSemaphore, destroySemaphore, getSemaphoreFd, importSemaphoreFd uintptr
 }
 
 func (f *deviceFuncs) load(getDeviceProcAddr, device uintptr, core13 bool) error {
@@ -290,6 +296,10 @@ func (f *deviceFuncs) load(getDeviceProcAddr, device uintptr, core13 bool) error
 	}
 	f.getMemoryFd = proc("vkGetMemoryFdKHR")
 	f.getImageDrmFormatModifierProperties = proc("vkGetImageDrmFormatModifierPropertiesEXT")
+	f.createSemaphore = proc("vkCreateSemaphore")
+	f.destroySemaphore = proc("vkDestroySemaphore")
+	f.getSemaphoreFd = proc("vkGetSemaphoreFdKHR")
+	f.importSemaphoreFd = proc("vkImportSemaphoreFdKHR")
 	return nil
 }
 
@@ -306,6 +316,7 @@ const (
 	stMemoryAllocateInfo                = 5
 	stMappedMemoryRange                 = 6
 	stFenceCreateInfo                   = 8
+	stSemaphoreCreateInfo               = 9
 	stBufferCreateInfo                  = 12
 	stImageCreateInfo                   = 14
 	stImageViewCreateInfo               = 15
@@ -352,6 +363,20 @@ const (
 	stImageDrmFormatModifierListCreate  = 1000158003
 	stImageDrmFormatModifierExplicit    = 1000158004
 	stImageDrmFormatModifierProperties  = 1000158005
+	stPhysicalDeviceExternalSemaphore   = 1000076000
+	stExternalSemaphoreProperties       = 1000076001
+	stExportSemaphoreCreateInfo         = 1000077000
+	stImportSemaphoreFdInfo             = 1000079000
+	stSemaphoreGetFdInfo                = 1000079001
+
+	// externalSemaphoreSyncFd is
+	// VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT, and the features
+	// VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT and IMPORTABLE_BIT.
+	externalSemaphoreSyncFd     = 0x10
+	externalSemaphoreExportable = 1
+	externalSemaphoreImportable = 2
+	semaphoreImportTemporary    = 1
+	pipelineStageAllCommands    = 0x10000
 
 	physicalDeviceTypeIntegrated = 1
 	physicalDeviceTypeDiscrete   = 2
@@ -863,6 +888,42 @@ type (
 		cbs              unsafe.Pointer
 		signalCount      uint32
 		signalSemaphores unsafe.Pointer
+	}
+	semaphoreCreateInfo struct {
+		sType uint32
+		next  unsafe.Pointer
+		flags uint32
+	}
+	exportSemaphoreCreateInfo struct {
+		sType       uint32
+		next        unsafe.Pointer
+		handleTypes uint32
+	}
+	semaphoreGetFdInfo struct {
+		sType      uint32
+		next       unsafe.Pointer
+		semaphore  uintptr
+		handleType uint32
+	}
+	importSemaphoreFdInfo struct {
+		sType      uint32
+		next       unsafe.Pointer
+		semaphore  uintptr
+		flags      uint32
+		handleType uint32
+		fd         int32
+	}
+	physicalDeviceExternalSemaphoreInfo struct {
+		sType      uint32
+		next       unsafe.Pointer
+		handleType uint32
+	}
+	externalSemaphoreProperties struct {
+		sType                         uint32
+		next                          unsafe.Pointer
+		exportFromImportedHandleTypes uint32
+		compatibleHandleTypes         uint32
+		features                      uint32
 	}
 	fenceCreateInfo struct {
 		sType uint32

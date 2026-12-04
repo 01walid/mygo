@@ -204,6 +204,13 @@ func TestDMABUFFrames(t *testing.T) {
 			if !noPartial && partial < 24/3 {
 				t.Errorf("%d frames drawn in part", partial)
 			}
+			// With sync files the frames went to the toolkit with their
+			// fences, waiting on nothing.
+			if r.d.syncFile && r.noSync {
+				t.Error("sync files failed: the frames waited on the CPU")
+			} else if !r.d.syncFile {
+				t.Log("the device makes no sync file: frames wait on the CPU")
+			}
 			t.Log(r.FrameInfo())
 
 			// Idle: the DMA-BUF shown stays, alone; the next frame draws
