@@ -1157,8 +1157,12 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			}
 			e.setState(id, stateDisabled, on)
 			// What it draws may read it, and what reads the frames, as a
-			// selection holding its text, looks again.
+			// selection holding its text, looks again; a run's paragraph
+			// takes clicks on its words, or not.
 			e.mark(id, dirtyPaint|dirtyAccess)
+			if n.kind == kindRun && e.inline != nil {
+				e.inline.runChanged(id)
+			}
 		})
 	}
 	return el

@@ -28,7 +28,13 @@ func (tn *textNode) isLink(k int) bool {
 		return false
 	}
 	x := tn.e.ext[tn.runs[k]]
-	return x != nil && x.onClick != nil
+	return x != nil && x.onClick != nil && !tn.runDisabled(k)
+}
+
+// runDisabled reports whether run k, or a group around it in the text,
+// is disabled: it takes no click, and no focus.
+func (tn *textNode) runDisabled(k int) bool {
+	return tn.e.disabledIn(tn.runs[k], tn.id)
 }
 
 // active reports whether the pointer interacts with run k: a link, or a

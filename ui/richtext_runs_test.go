@@ -79,3 +79,33 @@ func TestInlineFade(t *testing.T) {
 		}
 	}
 }
+// A run that runs a function on a click, in a paragraph that can be
+// selected, is clicked by its words, and not while disabled; the
+// paragraph selects all of its text.
+func TestInlineInteraction(t *testing.T) {
+	clicks := 0
+	disabled := NewSignal(false)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Twelve files changed. ")
+			Text("Show all").OnClick(func() { clicks++ }).Disabled(disabled)
+		}).Label("para").Selectable()
+	}, 400, 100)
+	more := runBoxes(t, tt, "para", 1)[0]
+	at := Point{more.X + more.W/2, more.Y + more.H/2}
+	tt.ClickAt(at)
+	if clicks != 1 {
+		t.Fatalf("%d clicks on a run", clicks)
+	}
+	tt.Command("selectAll")
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "Twelve files changed. Show all" {
+		t.Errorf("the paragraph selects %q", got)
+	}
+	disabled.Set(true)
+	tt.Frame()
+	tt.ClickAt(at)
+	if clicks != 1 {
+		t.Error("a disabled run was clicked")
+	}
+}
