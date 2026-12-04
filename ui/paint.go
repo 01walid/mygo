@@ -195,6 +195,8 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		// Moved by whole device pixels, as the rows of a list or the
 		// lines of an editor scrolling: what it painted, translated.
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
+		// What is inside it moved along: painted where it is now.
+		e.shiftPainted(id, x-n.px, y-n.py)
 		n.px, n.py = x, y
 		e.stats.Moved++
 		return
@@ -264,6 +266,18 @@ func (p *Painter) copyMoved(n *node, prevBase [3]int32, dx, dy float32) bool {
 		g.Y += py
 	}
 	return true
+}
+
+// shiftPainted moves where what is inside id painted by (dx, dy) DIPs,
+// as copyMoved moved what they painted with id's. (What painted into a
+// layer inside it paints anew as the layer does.)
+func (e *engine) shiftPainted(id nodeID, dx, dy float32) {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		cn := e.n(c)
+		cn.px += dx
+		cn.py += dy
+		e.shiftPainted(c, dx, dy)
+	}
 }
 
 // copy appends what n painted in the last scene, its ops pointing at its

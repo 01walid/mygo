@@ -64,3 +64,56 @@ func TestCulledRowsPaintAnew(t *testing.T) {
 		t.Errorf("a text left out of view in part was replayed")
 	}
 }
+
+// A container whose paint moved, translated, takes its children along:
+// painted again later, with them as they are, they stay where they are,
+// as they do when it scrolls back.
+func TestMovedChildrenStayPut(t *testing.T) {
+	bg := NewSignal(gWhite)
+	view := func() {
+		ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
+			Box().Style(func() Style {
+				return Style{Height: style.Px(150), Background: bg.Get(), Padding: style.Pad(60, 0, 0, 10)}
+			}).Children(func() {
+				sized(50, 20, Style{Background: gRed})
+			})
+		})
+	}
+	tt := NewTester(view, 300, 200)
+	tt.SetScale(2)
+	before := tt.Stats()
+	tt.Scroll(Point{50, 50}, 0, 20)
+	if tt.Stats().Moved == before.Moved {
+		t.Fatalf("scrolling moved no paint")
+	}
+	check := func(when string, bgc style.Color, scrolls ...float32) {
+		t.Helper()
+		fresh := NewTester(func() {
+			ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
+				Box().Style(Style{Height: style.Px(150), Background: bgc, Padding: style.Pad(60, 0, 0, 10)}).Children(func() {
+					sized(50, 20, Style{Background: gRed})
+				})
+			})
+		}, 300, 200)
+		fresh.SetScale(2)
+		for _, d := range scrolls {
+			fresh.Scroll(Point{50, 50}, 0, d)
+		}
+		if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+			t.Errorf("%s: the frame differs from one painted anew", when)
+		}
+	}
+	check("scrolled", gWhite, 20)
+	// The container paints anew, its child as it was.
+	bg.Set(gBlue)
+	tt.Frame()
+	check("repainted", gBlue, 20)
+	// Scrolled back, the container moves again, then paints anew.
+	tt.Scroll(Point{50, 50}, 0, -20)
+	tt.Scroll(Point{50, 50}, 0, 20)
+	tt.Scroll(Point{50, 50}, 0, -20)
+	check("scrolled back", gBlue, 20, -20, 20, -20)
+	bg.Set(gWhite)
+	tt.Frame()
+	check("scrolled back and repainted", gWhite, 20, -20, 20, -20)
+}
