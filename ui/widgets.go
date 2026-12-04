@@ -51,7 +51,7 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 // off.
 func Checkbox(checked *Signal[bool], label string) Element {
 	c := here()
-	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
 		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
@@ -71,7 +71,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 // (CheckboxStateBase).
 func CheckboxState(state *Signal[CheckState], label string) Element {
 	c := here()
-	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
 		Label(label)
 	checkboxLook(c, el, state.Get, label)
 	return el
@@ -120,7 +120,7 @@ func paintCheck(p *Painter, r Rect, mixed bool) {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8}).Label(label)
+	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, NoShrink: true}).Label(label)
 	el.Children(func() {
 		// A track of 36 by 20 and a knob that slides across it in 140
 		// ms, painted as one: on at the end, the left right to left, as
