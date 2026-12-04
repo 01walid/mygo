@@ -112,7 +112,7 @@ func (d *demo) view() {
 		}
 		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.path in a *ui.Signal and pass it
-			ui.TextInput(&d.path).Style(ui.Style{Grow: 1}).Placeholder("Absolute file path")
+			ui.TextInput(&d.path).Placeholder("Absolute file path").Style(ui.Style{Grow: 1})
 			ui.Button("Copy file").OnClick(func() {
 				if err := mygo.Clipboard.WriteFiles(d.path); err != nil {
 					d.status = err.Error()
