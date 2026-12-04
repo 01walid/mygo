@@ -227,3 +227,42 @@ func TestTextHasNoChildren(t *testing.T) {
 		Text("y").Children(func() { Button("z") })
 	}, 200, 100)
 }
+
+// A RichText in a RichText continues its paragraph with the runs inside
+// it, its Style under theirs, and follows them as they change.
+func TestRichTextNested(t *testing.T) {
+	inner, shown := NewSignal("c"), NewSignal(false)
+	red := style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("a ")
+			RichText(func() {
+				Text("b ")
+				Text(inner).Style(Style{FontWeight: style.Bold})
+				Show(shown, func() { Text(" e") })
+			}).Style(Style{TextColor: red})
+			Text(" d")
+		}).Label("para").Selectable()
+	}, 300, 100)
+	for k, want := range []string{"cx", "cxx", "cxx e"} {
+		if k == 2 {
+			shown.Set(true)
+		} else {
+			inner.Set(inner.Peek() + "x")
+		}
+		tt.Frame()
+		if want := []string{"a b " + want + " d"}; !slices.Equal(tt.Texts(), want) {
+			t.Fatalf("change %d: texts %q, want %q", k, tt.Texts(), want)
+		}
+	}
+	tn := tt.e.textNode(tt.find("para"))
+	for _, sp := range tn.spans {
+		in := sp.Text != "a " && sp.Text != " d"
+		if (sp.Style.TextColor == red) != in {
+			t.Errorf("run %q colored %v", sp.Text, sp.Style.TextColor)
+		}
+		if bold := sp.Style.FontWeight == style.Bold; bold != strings.HasPrefix(sp.Text, "c") {
+			t.Errorf("run %q of weight %v", sp.Text, sp.Style.FontWeight)
+		}
+	}
+}

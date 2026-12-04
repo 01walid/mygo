@@ -144,6 +144,10 @@ opts.OnLink = func(url string) { openLink(url) }
 - `markdown.Slug(text)` returns GitHub's heading anchor slug for a heading's
   text.
 
+The view follows what `LinkColor`, `Resolve`, and `CodeLink` answer: when a
+signal they read changes, as the set of pages a reader has visited, the
+paragraphs whose links they color or make otherwise are made anew.
+
 A link shows a tooltip while the pointer rests on it, or as the keyboard's
 focus comes to it: its title, or its address where its text is not the
 address itself (an autolink shows none). `Preview` replaces the tip of every

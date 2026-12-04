@@ -223,3 +223,21 @@ func (t *chunkText) each(fn func(l *text.Layout, x, y float32, r0 int)) {
 		fn(c.l, 0, c.y, c.r0)
 	}
 }
+
+// directional reports whether s has a letter written right to left or a
+// control of direction. A chunk alone cannot tell the direction of the
+// paragraph its lines are in, nor reorder across another, so a long
+// paragraph with one is laid out whole, as before 1.0.
+func directional(s string) bool {
+	for _, r := range s {
+		switch {
+		case r < 0x0590:
+		case r <= 0x08ff, // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic
+			r == 0x200e, r == 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069,
+			r >= 0xfb1d && r <= 0xfdff, r >= 0xfe70 && r <= 0xfeff, // presentation forms
+			r >= 0x10800 && r <= 0x10fff, r >= 0x1e800 && r <= 0x1efff: // historic scripts, Adlam
+			return true
+		}
+	}
+	return false
+}

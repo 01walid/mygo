@@ -70,8 +70,9 @@ var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: t
 // the text. Its Hover style shows while the pointer is on it, and its
 // Tooltip and its ContextMenu are its own, by its words.
 //
-// Spans puts runs from data in it, as a highlighter's tokens. Any other
-// element, as a Button, a badge or an image, stands in the lines as one
+// Spans puts runs from data in it, as a highlighter's tokens, and a
+// RichText inside it continues its paragraph with the runs inside that,
+// its Style under theirs, as HTML's span does. Any other element, as a Button, a badge or an image, stands in the lines as one
 // box, as CSS's inline-block, wrapping with the words: as wide as it
 // measures within the text's width, standing on the baseline by its own
 // first baseline, or by its bottom when it has none, its margins around
@@ -82,6 +83,12 @@ func RichText(content func()) Element {
 	c := here()
 	el := c.add(kindText)
 	e, id := c.e, el.id
+	if e.n(id).kind == kindRun {
+		// Inside another: a run of runs.
+		e.x(id).runOf().nest = true
+		c.in(id, 0, content)
+		return el
+	}
 	if e.inline == nil {
 		e.inline = inlineCode{e}
 	}

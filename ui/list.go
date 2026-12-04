@@ -619,8 +619,11 @@ func (l *ListElement[T, K]) FollowEnd() *ListElement[T, K] {
 // FollowAnimation makes a list following its end (FollowEnd) glide to it
 // as rows are added or grow, as a says (Smooth, a spring or a curve),
 // rather than show it at once: what is added comes up from below, as chat
-// apps scroll. A glide on its way goes on from where it is as more comes,
-// and the user scrolling stops it. Where the desktop asks for less motion
+// apps scroll. The rows that stay show where they were in the frame the
+// rows change, and glide to their places from there, down as well as the
+// last row shrinks or goes, in a list its rows fit as Justify puts them.
+// A glide on its way goes on from where it is as more comes; the user
+// scrolling toward the end brings it nearer, and away stops it. Where the desktop asks for less motion
 // the end shows at once.
 func (l *ListElement[T, K]) FollowAnimation(a Animation) *ListElement[T, K] {
 	l.v.glide, l.v.glideFor = &a, 0
