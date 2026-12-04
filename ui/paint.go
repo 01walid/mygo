@@ -132,6 +132,9 @@ type Painter struct {
 	copying bool
 	// at is the element whose Draw function paints.
 	at nodeID
+	// ts is the text style of the text being painted, which painters of
+	// texts take by pointer: here rather than made each time.
+	ts textStyle
 	// pathPaint is the gradient a path fills with (FillPathGradient and
 	// the others), nil for its color.
 	pathPaint Gradient
@@ -912,18 +915,21 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	l2 := e.shape(id, max(n.w-l-r, 0))
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
-	ts := e.textStyleOf(id)
-	if cm, v, ok := e.contentMoving(id); ok && cm.paintText(p, id, v, l2, x, y, &ts) {
+	outer := p.ts
+	defer func() { p.ts = outer }()
+	p.ts = e.textStyleOf(id)
+	ts := &p.ts
+	if cm, v, ok := e.contentMoving(id); ok && cm.paintText(p, id, v, l2, x, y, ts) {
 		return
 	}
 	if xe := e.ext[id]; xe != nil {
 		if tp, ok := xe.widget.(textPainter); ok {
-			tp.paintText(p, l2, x, y, &ts)
+			tp.paintText(p, l2, x, y, ts)
 			return
 		}
 	}
 	if !ts.plain() {
-		p.styledText(l2, x, y, &ts)
+		p.styledText(l2, x, y, ts)
 		return
 	}
 	p.Text(l2, x, y, ts.color)
