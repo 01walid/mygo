@@ -93,7 +93,7 @@ func TestComposition(t *testing.T) {
 	// The focus leaving leaves what is composed in the text, as
 	// NSTextView does.
 	tt.Compose("x", 1)
-	tt.Key(0, ui.KeyEscape)
+	tt.SetFocused(false)
 	if got := doc.Text().String(); got != "a你好xb" {
 		t.Fatalf("the focus leaving left %q", got)
 	}
