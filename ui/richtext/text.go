@@ -640,11 +640,12 @@ func (t Text) Replace(start, end int, with Text) Text {
 		case f.n > 0:
 			style = f.style
 		}
+		id := last.id
 		style.ID = last.style.ID
 		if headN > 0 || f.n > 0 {
-			style.ID = first.style.ID
+			style.ID, id = first.style.ID, first.id
 		}
-		out = append(out, richPara{id: first.id, style: style, n: headN + f.n + tailN, runs: runs})
+		out = append(out, richPara{id: id, style: style, n: headN + f.n + tailN, runs: runs})
 	} else {
 		// Split at its start, the paragraph's text goes to the last part,
 		// with its ID.
@@ -658,7 +659,11 @@ func (t Text) Replace(start, end int, with Text) Text {
 		if moved {
 			style.ID = ""
 		}
-		out = append(out, richPara{id: first.id, style: style, n: headN + f.n, runs: cutRuns(head, f.runs, 0, f.n+1)})
+		firstID := first.id
+		if moved {
+			firstID = paraIDs.Add(1)
+		}
+		out = append(out, richPara{id: firstID, style: style, n: headN + f.n, runs: cutRuns(head, f.runs, 0, f.n+1)})
 		for _, f := range frag[1 : len(frag)-1] {
 			f.id = paraIDs.Add(1)
 			f.style.ID = ""
@@ -675,6 +680,7 @@ func (t Text) Replace(start, end int, with Text) Text {
 			id = last.id
 			style.ID = last.style.ID
 		case moved:
+			id = first.id
 			style.ID = first.style.ID
 		}
 		runs := cutRuns(nil, f.runs, 0, f.n)

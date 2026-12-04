@@ -108,6 +108,114 @@ func samePlaces(t *testing.T, what string, want, got map[string]float32) {
 	}
 }
 
+// What an edit puts right where the first paragraph in view starts goes
+// above the view, of one replacement or of several (as a paragraph moved
+// there from above): what's in view stays, as browsers' scroll anchoring
+// keeps the first node in view below what is added before it, and as
+// undoing such a move needs. Before 1.0, an edit of one replacement
+// showed it at the top of the view; 1.0 keeps the top of the view without
+// the keyboard (docs/ui/rich-text-editor.md). At the start of the caret's
+// paragraph, a Return moves the line being typed down.
+func TestWhatIsPutAtTheStartOfTheAnchor(t *testing.T) {
+	t.Run("one replacement", func(t *testing.T) {
+		doc := namedDoc(200)
+		tt, _, _ := anchorTester(t, doc, false)
+		doc.ScrollBy(13)
+		tt.Frame()
+		first := doc.VisibleParagraphs()[0]
+		before := placed(doc)
+		doc.Edit(func(e *Edit) {
+			e.ReplaceString(first.Start, first.Start, "Inserted, long enough to wrap in a window this narrow, and then some more.\n", Attributes{})
+		})
+		tt.Frame()
+		samePlaces(t, "a paragraph put at its start", before, placed(doc))
+	})
+	t.Run("several replacements", func(t *testing.T) {
+		doc := namedDoc(200)
+		tt, _, _ := anchorTester(t, doc, false)
+		doc.ScrollBy(13)
+		tt.Frame()
+		before := placed(doc)
+		text := doc.Text()
+		fs, fe := text.paraStart(10), text.paraStart(11)
+		moved := text.Slice(fs, fe)
+		at := doc.VisibleParagraphs()[0].Start
+		doc.Edit(func(e *Edit) {
+			e.Replace(fs, fe, Text{})
+			e.Replace(at-(fe-fs), at-(fe-fs), moved)
+		})
+		tt.Frame()
+		samePlaces(t, "a paragraph moved to its start", before, placed(doc))
+	})
+	t.Run("the caret's paragraph", func(t *testing.T) {
+		doc := namedDoc(200)
+		tt, _, _ := anchorTester(t, doc, true)
+		first := doc.VisibleParagraphs()[0]
+		caret := caretRect(t, doc)
+		tt.Key(0, ui.KeyEnter)
+		if got := caretRect(t, doc); got.Y <= caret.Y {
+			t.Fatalf("a Return at the start of the caret's line left it at %v from %v", got.Y, caret.Y)
+		}
+		if got := doc.VisibleParagraphs()[0]; got != first {
+			t.Fatalf("a Return moved the first paragraph in view from %+v to %+v", first, got)
+		}
+	})
+}
+
+// A step of undo keeps up to maxUndoParts replacements, and its undo
+// follows them, as the move's: the view comes back. Undoing a longer one
+// tells the editor of one region, from its first replacement to its last,
+// which before 1.0 sent the view to the region's start; the rows of 1.0's
+// list are its paragraphs', and the view comes back from it too.
+func TestALongStepUndoesAsARegion(t *testing.T) {
+	for _, parts := range []int{maxUndoParts, maxUndoParts + 1} {
+		t.Run(fmt.Sprint(parts, " replacements"), func(t *testing.T) {
+			doc := namedDoc(200)
+			tt, _, _ := anchorTester(t, doc, false)
+			doc.ScrollBy(13)
+			tt.Frame()
+			before := placed(doc)
+			boxes := doc.VisibleParagraphs()
+			text := doc.Text()
+			fs, fe := text.paraStart(10), text.paraStart(11)
+			moved := text.Slice(fs, fe)
+			to := text.paraStart(boxes[len(boxes)-2].Index)
+			s5 := text.paraStart(5)
+			doc.Edit(func(e *Edit) {
+				// A letter of paragraph 5 replaced by itself, then the
+				// move's two replacements.
+				for range parts - 2 {
+					e.ReplaceString(s5, s5+1, "P", Attributes{})
+				}
+				e.Replace(fs, fe, Text{})
+				e.Replace(to-(fe-fs), to-(fe-fs), moved)
+			})
+			tt.Frame()
+			if got := placed(doc)[paraName(50)]; !near(got, before[paraName(50)]) {
+				t.Fatalf("the edit, followed one by one, moved Paragraph 50 from %v to %v", before[paraName(50)], got)
+			}
+			doc.Undo()
+			tt.Frame()
+			if doc.Text().String() != text.String() {
+				t.Fatal("undo didn't bring the text back")
+			}
+			back := placed(doc)
+			came := len(back) == len(before)
+			for p, top := range before {
+				if g, ok := back[p]; !ok || !near(g, top) {
+					came = false
+				}
+			}
+			if !came {
+				t.Errorf("undone, the view did not come back (%d replacements, %d kept): %v, want %v", parts, maxUndoParts, back, before)
+			}
+			if _, ok := doc.CaretRect(); !ok {
+				t.Error("the caret undo put back is out of view")
+			}
+		})
+	}
+}
+
 // A paragraph scrolled partly out of the editor shows only what is inside
 // the editor's box: its lines above the box are not painted over what is
 // there. In an Editor, they are not painted over its border or out of its
@@ -171,5 +279,28 @@ func TestScrolledTextStaysInBox(t *testing.T) {
 				t.Fatalf("%d pixels of text outside the box", outside)
 			}
 		})
+	}
+}
+
+// A paragraph keeps its row as the paragraphs before it go whole or come
+// at its start: the rows of the editor's list are its paragraphs', and
+// the place in view goes by them, as a block's element is kept by them.
+func TestAParagraphKeepsItsRow(t *testing.T) {
+	doc, made := blockDoc(func(width float32) ui.Element {
+		return ui.Box().Style(ui.Style{Height: 40})
+	})
+	tt := blockTester(t, doc)
+	doc.Edit(func(e *Edit) { e.Replace(0, doc.Text().paraStart(1), Text{}) })
+	tt.Frame()
+	if *made != 1 {
+		t.Errorf("the paragraph before the block deleted whole, the block's element was made %d times", *made)
+	}
+	doc.Edit(func(e *Edit) { e.ReplaceString(0, 0, "New\n", Attributes{}) })
+	tt.Frame()
+	if *made != 1 {
+		t.Errorf("a paragraph put at the block's start, the block's element was made %d times", *made)
+	}
+	if got := doc.Text().String(); got != "New\n"+string(ObjectReplacement)+"\nAfter" {
+		t.Fatalf("the text is %q", got)
 	}
 }
