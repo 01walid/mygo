@@ -1070,8 +1070,21 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 	}
 	a, b := top+float64(y), top+float64(y+h)
 	switch {
+	case a < 0 && y >= 0:
+		v.anchor, v.off = i, float64(y)
 	case a < 0:
-		v.anchor, v.off = i, max(float64(y), 0)
+		// A part starting above the row's top: the rows above show down
+		// to it, measured as they come.
+		acc, j := float64(-y), i
+		for acc > 0 && j > 0 {
+			j--
+			if v.fixed > 0 {
+				acc -= float64(v.fixed) + gap
+			} else if row := v.row(j); row != nil {
+				acc -= float64(v.size(row)) + gap
+			}
+		}
+		v.anchor, v.off = j, max(-acc, 0)
 	case b > H:
 		// Its bottom at the view's, the rows above measured as they come.
 		acc := float64(y + h)

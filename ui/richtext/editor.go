@@ -885,8 +885,31 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 // style.Center in the middle, and 0 as little as shows it. It leaves the
 // caret where it is.
 func (d *Document) ScrollToParagraph(i int, align style.Align) {
-	if ed := d.shown; ed != nil {
-		ed.sync()
-		ed.list.ScrollTo(max(0, min(i, ed.text.ParagraphCount()-1)), align)
+	ed := d.shown
+	if ed == nil {
+		return
+	}
+	ed.sync()
+	i = max(0, min(i, ed.text.ParagraphCount()-1))
+	H := ed.el.Bounds().H - ed.padY
+	if ed.width <= 0 || H <= 0 {
+		ed.list.ScrollTo(i, align)
+		return
+	}
+	// Its lines, not the room around them, line up with the view: the
+	// part of its row they take, or one as high as the view placed
+	// around them.
+	pv := ed.view(i, ed.width)
+	lines := max(pv.h-pv.above-pv.below, 0)
+	switch align {
+	case style.Start:
+		ed.list.Reveal(i, pv.above, H)
+	case style.Center:
+		ed.list.Reveal(i, pv.above+lines/2-H/2, H)
+	case style.End:
+		ed.list.Reveal(i, pv.above+lines-H, H)
+	default:
+		// What is taller than the view shows from its start.
+		ed.list.Reveal(i, pv.above, max(min(lines, H), 1))
 	}
 }
