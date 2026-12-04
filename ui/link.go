@@ -14,8 +14,14 @@ var linkStyle = Style{TextColor: style.Palette.Accent, Cursor: style.CursorPoint
 //	ui.Link("Undo", "").OnClick(undo)
 //
 // A url that is a path, as "/notes/42" or "edit", goes to that page of
-// the Router showing the link. A link within a sentence is a run of a
-// RichText (Span.Link).
+// the Router showing the link. Inside a RichText, a link is one of the
+// sentence's runs, which wraps with its words:
+//
+//	ui.RichText(func() {
+//		ui.Text("Read ")
+//		ui.Link("the guide", "https://example.com/guide")
+//		ui.Text(" first.")
+//	})
 func Link[V StringValue](label V, url string) Element {
 	c := cur()
 	el := Text(label).baseStyle(linkStyle).Focusable().Role(RoleLink)
