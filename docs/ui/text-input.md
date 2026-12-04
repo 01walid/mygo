@@ -122,7 +122,9 @@ ui.TextArea(notes).ContextMenu(func(m *ui.Menu) {
 ```
 
 The caret blinks on the window's clock while the window has the
-keyboard, and stops, asking for no frames, while it does not.
+keyboard, and stops, asking for no frames, while it does not. It stays
+shown once it has blinked for 30 seconds without a key or a move of the
+caret, so that an idle window sleeps.
 
 The editor keeps its caret, selection and undo history itself. Setting the
 signal from the app updates the displayed text, clears any composition and

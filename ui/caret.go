@@ -6,6 +6,10 @@ import "time"
 // as it blinks: AppKit's.
 const blinkInterval = 530 * time.Millisecond
 
+// blinkFor is how long the caret blinks after a key typed, a move of the
+// caret or the focus coming: then it stays shown, and the window sleeps.
+const blinkFor = 30 * time.Second
+
 // caretBlink is the blinking of the caret of the text input with the
 // focus: on says it shows, cancel stops the timer of its next turn. It
 // blinks on the window's clock (Context.After's, as a Tester advances
@@ -15,6 +19,7 @@ type caretBlink struct {
 	id     nodeID
 	on     bool
 	cancel func()
+	since  time.Time // when it started blinking, for blinkFor
 }
 
 // restartBlink shows the caret of id, the input with the focus, for a
@@ -32,6 +37,7 @@ func (e *engine) restartBlink(id nodeID) {
 		b.id, b.on = id, true
 		e.mark(id, dirtyPaint)
 	}
+	b.since = e.clock()
 	if !e.unfocused {
 		b.cancel = e.schedule(blinkInterval, e.blinkTurn)
 	}
@@ -58,6 +64,15 @@ func (e *engine) blinkTurn() {
 	b.cancel = nil
 	if b.id == 0 || b.id != e.focused || e.unfocused || e.n(b.id).flags&flagRemoved != 0 {
 		b.id, b.on = 0, false
+		return
+	}
+	if e.clock().Sub(b.since) >= blinkFor {
+		// It has blinked long enough: it stays shown, asking for no
+		// frames until a key or a move starts it again.
+		if !b.on {
+			b.on = true
+			e.mark(b.id, dirtyPaint)
+		}
 		return
 	}
 	b.on = !b.on
