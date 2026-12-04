@@ -2,7 +2,7 @@
 
 Videos of [MyGo](https://github.com/egoist/mygo)'s native UI: a
 composition is a view of package `ui` that shows the frame it is at,
-following it as it follows signals, drawn on the GPU (Metal, Direct3D 11, OpenGL through EGL)
+following it as it follows signals, drawn on the GPU (Metal, Direct3D 11, Vulkan)
 or the CPU, and encoded with the system's encoders, with sound, into MP4,
 QuickTime or WebM; or into PNGs and JPEGs.
 

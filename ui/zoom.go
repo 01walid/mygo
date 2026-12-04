@@ -147,7 +147,7 @@ func (e *engine) pixels() (int, int) {
 	if e.zoomed() {
 		w, h, s = e.zoom.w, e.zoom.h, e.zoom.scale
 	}
-	return int(math.Ceil(float64(w * s))), int(math.Ceil(float64(h * s)))
+	return platform.FramePixels(w, h, s)
 }
 
 // fromWindow maps a surface event from the window's DIPs to the

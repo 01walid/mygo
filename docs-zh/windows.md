@@ -995,30 +995,28 @@ pid := win.Page().GPUProcessID()
 
 ## Linux 上的 GTK 样式
 
-在 Linux 上，GTK 会用桌面的 GTK 3 主题自己绘制窗口框架的一部分：桌面交给应用自行装饰的窗口，其标题栏和装饰（Wayland 上的 GNOME）、GTK 在 Wayland 上围绕无边框窗口或隐藏式标题栏绘制的阴影和边框，以及隐藏式标题栏的标题按钮；其菜单和对话框也是如此。`mygo.Theme.SetGTKCSS` 用应用自己的 GTK 3 样式表为它们设置样式，以获得与桌面其余部分匹配的框架，如 GTK 4 和 libadwaita 应用的扁平标题栏和圆形标题按钮：
+在 Linux 上，GTK 会用桌面的 GTK 4 主题自己绘制窗口框架的一部分：桌面交给应用自行装饰的窗口，其标题栏和装饰（Wayland 上的 GNOME）、GTK 在 Wayland 上围绕无边框窗口或隐藏式标题栏绘制的阴影和边框，以及隐藏式标题栏的标题按钮；其菜单和对话框也是如此。`mygo.Theme.SetGTKCSS` 用应用自己的 GTK 4 样式表为它们设置样式，以获得与桌面其余部分匹配的框架，如扁平的标题栏和圆形标题按钮：
 
 ```go
-const gtk4Frame = `
-decoration { border-radius: 12px; box-shadow: 0 3px 9px 1px rgba(0, 0, 0, .28); }
-.maximized decoration, .fullscreen decoration, .tiled decoration { border-radius: 0; }
-.csd.popup decoration, tooltip.csd decoration { border-radius: 5px; }
+const flatFrame = `
+window.csd { border-radius: 12px; box-shadow: 0 3px 9px 1px rgba(0, 0, 0, .28); }
 headerbar { min-height: 46px; padding: 0 6px; background-color: #f9fafb;
             background-image: none; border-width: 0; box-shadow: none; }
-button.titlebutton { min-width: 24px; min-height: 24px; margin: 0 3px; padding: 0;
-                     border: none; border-radius: 9999px; background-color: transparent; }
+windowcontrols button { min-width: 24px; min-height: 24px; margin: 0 3px; padding: 0;
+                        border: none; border-radius: 9999px; background-color: transparent; }
 `
 
-if err := mygo.Theme.SetGTKCSS(gtk4Frame); err != nil {
+if err := mygo.Theme.SetGTKCSS(flatFrame); err != nil {
 	log.Print(err) // the sheet does not parse
 }
 ```
 
-- GTK 以用户的优先级（`GTK_STYLE_PROVIDER_PRIORITY_USER`）采用该样式表：其规则胜过主题的、MyGo 自己的以及用户的 `~/.config/gtk-3.0/gtk.css` 的规则。
+- GTK 以用户的优先级（`GTK_STYLE_PROVIDER_PRIORITY_USER`）采用该样式表：其规则胜过主题的、MyGo 自己的以及用户的 `~/.config/gtk-4.0/gtk.css` 的规则。
 - 另一次调用会替换该样式表，如同切换应用主题，`""` 会移除它。无法解析的样式表会返回 GTK 的错误，并指出位置，先前设置的样式表会保留。
 - 可以从任何 goroutine 调用，也可以在 `App.Run` 之前调用：其他 goroutine 会等待 Run 加载样式表后再返回；主 goroutine 中设置的样式表则留待 Run 加载，由 Run 记录错误，因为届时原调用已经返回，无法再返回错误。
 - 页面和原生 UI 从不会看到它：MyGo 绘制它们，而页面有自己的 CSS。在 macOS、Windows 和浏览器中，它什么也不做并返回 nil。
 
-GTK 3 只给它所装饰窗口的上角加圆角，无论 `decoration` 的 `border-radius` 是多少：它把装饰裁切到该半径，而从不裁切窗口的内容，所以页面或原生 UI 会覆盖下角，下角保持方形。需要四个圆角的窗口自己绘制它们：一个 `Frameless`、`Transparent` 的窗口（GTK 不给它加装饰，也没有阴影），其页面或原生 UI 给自己的背景加圆角，在合成窗口管理器下或在 Wayland 上。
+需要用自己的形状给角加圆角的窗口自己绘制它们：一个 `Frameless`、`Transparent` 的窗口（GTK 不给它加装饰，也没有阴影），其页面或原生 UI 给自己的背景加圆角，在合成窗口管理器下或在 Wayland 上。
 
 ## 原生访问
 

@@ -571,3 +571,7 @@ func keyboardState() (state string, restore func()) { return "", func() {} }
 func pointerOnContent(w *mygo.Window, x, y float64) {
 	mygo.RunOnMain(func() { win.TestInputMove(w.NativeHandle(), x, y) })
 }
+
+// accessCan reports whether assistive technology can do an action: on
+// Windows, all the tests do.
+func accessCan(string) bool { return true }

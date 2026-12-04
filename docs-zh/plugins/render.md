@@ -61,7 +61,7 @@ View: func(f render.Frame) {
 
 渲染时同时绘制多帧，每帧在自己的工作者上绘制：共 `Options.Workers` 个，默认是核心数的一半，最多 4 个；没有运动模糊的视频例外，它一次只绘制一帧。*n* 个工作者中的第 *k* 个绘制第 *k*、*k*+*n*、*k*+2*n*……帧，这些帧按顺序交给编码器，写入同一个文件。每个工作者用自己的 `ui.Recorder` 构建最后一帧之前的每一帧，只绘制属于自己的那些，所以 `ui` 的动画处在单线程渲染时所在的位置，无论工作者有多少，帧都相同。构建一帧的开销只是绘制、读回和编码它的一小部分，而这些由工作者同时完成：在 Apple M5 上，带运动模糊或交给 `Frames` 时，每秒的帧数是原来的两倍。没有运动模糊的视频用一个工作者就能达到系统编码器接收帧的速度，内存只占四个工作者的四分之一，而且在 macOS 上 Metal 直接绘制进编码器的缓冲区。
 
-这样视图会同时在多个 goroutine 上运行。它读取的内容，`Sound`、图片、渲染前加载的数据，都不能修改。如果视图在帧与帧之间保存自己的状态，比如计数器、缓存、第一次绘制时才加载的图片，请设置 `Workers: 1`，在一个线程上构建并绘制每一帧。要发现视图意外共享的状态，可以在测试中用多个工作者渲染合成（通过 `render.Frames` 或 `render.Still`），并用 `go test -race` 运行。工作者多于一个时，Metal 不再直接绘制进编码器的缓冲区：帧会被读回，就像 Direct3D 和 OpenGL 那样。
+这样视图会同时在多个 goroutine 上运行。它读取的内容，`Sound`、图片、渲染前加载的数据，都不能修改。如果视图在帧与帧之间保存自己的状态，比如计数器、缓存、第一次绘制时才加载的图片，请设置 `Workers: 1`，在一个线程上构建并绘制每一帧。要发现视图意外共享的状态，可以在测试中用多个工作者渲染合成（通过 `render.Frames` 或 `render.Still`），并用 `go test -race` 运行。工作者多于一个时，Metal 不再直接绘制进编码器的缓冲区：帧会被读回，就像 Direct3D 和 Vulkan 那样。
 
 ## 静止的帧
 
@@ -103,7 +103,7 @@ f.Audio(music, render.AudioOptions{
 
 ## 编解码器与平台
 
-帧在 macOS 上由 Metal 绘制，在 Windows 上由 Direct3D 11 绘制，在 Linux 上由 OpenGL 通过不需要显示器的 EGL（Mesa 的 surfaceless 平台）绘制。在 macOS 上，Metal 把每一帧直接画进编码器接收的像素缓冲区，也就是一个 IOSurface：没有任何帧经过内存复制。没有 GPU、只有软件光栅化器的系统（Linux 上的 llvmpipe、Windows 上的 WARP），在 `Auto` 下用 MyGo 自己的 CPU 渲染器绘制，它只重绘帧与帧之间变化的部分，在这种情况下更快。
+帧在 macOS 上由 Metal 绘制，在 Windows 上由 Direct3D 11 绘制，在 Linux 上由 Vulkan 在没有窗口的情况下绘制。在 macOS 上，Metal 把每一帧直接画进编码器接收的像素缓冲区，也就是一个 IOSurface：没有任何帧经过内存复制。没有 GPU、只有软件光栅化器的系统（Linux 上的 lavapipe、Windows 上的 WARP），在 `Auto` 下用 MyGo 自己的 CPU 渲染器绘制，它只重绘帧与帧之间变化的部分，在这种情况下更快；`GPU` 则使用该光栅化器。
 
 | 编解码器 | macOS（AVFoundation） | Windows（Media Foundation） | Linux（GStreamer） |
 | --- | --- | --- | --- |

@@ -96,7 +96,7 @@ func (s *notes) view() {
 func (s *notes) show() {
 	anchor := s.tray.Bounds()
 	if anchor.Width == 0 || anchor.Height == 0 {
-		// AppIndicator reports no bounds. This also handles a Windows icon
+		// Linux's panels report no bounds. This also handles a Windows icon
 		// hidden in the notification area's overflow panel.
 		s.win.Center()
 	} else {
@@ -168,9 +168,11 @@ func (s *notes) ready() {
 		{Role: mygo.RoleQuit},
 	})
 	if runtime.GOOS == "linux" {
-		// AppIndicator only supports menus. Its Open action shows the
-		// same native window as a direct icon click on macOS/Windows.
+		// The panel opens the menu on a right click, and sends a left
+		// click to OnClick (GNOME's AppIndicator extension a double
+		// click), so the icon toggles the window as on macOS/Windows.
 		s.tray.SetMenu(menu)
+		s.tray.OnClick(s.toggle)
 	} else {
 		// A TrayOptions.Menu would consume the primary click on macOS.
 		// Leave it unset so the icon toggles our actual native window.

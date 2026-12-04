@@ -2,8 +2,8 @@
 
 MyGo draws on the GPU with Metal on macOS and iOS, with Direct3D 11 on
 Windows (or WARP, Windows' software renderer, where no GPU driver works),
-with OpenGL on Linux (in GTK's `GtkGLArea`) and Android, and with WebGL 2
-in [browsers](browsers.md), using the same shaders as Linux. Rounded
+with Vulkan on Linux, with OpenGL on Android, and with WebGL 2 in
+[browsers](browsers.md), using the same shaders as Android. Rounded
 rectangles, borders, gradients and shadows are computed analytically in
 shaders from the distance to their edges so they stay sharp at any scale,
 and text renders from glyph atlases that upload only new glyphs.
@@ -11,16 +11,24 @@ and text renders from glyph atlases that upload only new glyphs.
 ## GPU and CPU renderers
 
 Every window draws on the GPU when available. On Linux, the first native
-UI window loads OpenGL (Mesa takes roughly 50 MB of resident memory).
-Where OpenGL would not run on hardware — such as virtual machines or WSL
-without `GALLIUM_DRIVER=d3d12` — Linux falls back to the CPU renderer
-(`internal/raster`), which redraws only damaged regions across multiple
-cores and hands those dirty rectangles to the compositor.
+UI window loads Vulkan's driver (Mesa takes roughly 50 MB of resident
+memory), on another thread so the window shows without waiting, and
+hands its frames to GTK as DMA-BUFs, which GTK composites, or the
+compositor shows, without a copy. Where Vulkan has no GPU device — such
+as virtual machines without one, or WSL — Linux draws with the CPU
+renderer (`internal/raster`), which redraws only damaged regions across
+multiple cores and hands those dirty rectangles to the compositor; Mesa's
+lavapipe, which runs Vulkan on the CPU, is never used then, as it is
+slower than the CPU renderer.
 
 Environment variables:
 
 - `MYGO_GPU=0` forces the CPU renderer on every platform.
-- `MYGO_GPU=1` on Linux forces OpenGL even on software drivers.
+- `MYGO_GPU=1` on Linux takes Vulkan even on a software driver
+  (lavapipe).
+- `MYGO_GPU_DEVICE` on Linux picks one of several GPUs, by its index in
+  Vulkan's order or by part of its name; otherwise an integrated GPU comes
+  before a discrete one.
 
 ## Partial updates and idle windows
 
@@ -91,7 +99,7 @@ mygo: 2481 frames a second, uncapped: 0.40 ms a frame
 |---|---|
 | Windows | Allows tearing on the swap chain where supported (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`) and presents with sync interval 0 (falling back to paced presentation while the window is resizing so DWM does not stall). |
 | macOS | Disables `CAMetalLayer.displaySyncEnabled` and schedules the next frame on the next run-loop pass; the window server still composites once per refresh without tearing. |
-| Linux | Runs GTK's frame clock immediately and sets GLX swap interval 0 on X11 (Wayland EGL already swaps at 0). Compositors that pace windows still do. |
+| Linux | Ignored: GTK 4's frame clock paces frames to the compositor. |
 | Browsers | Ignored: `requestAnimationFrame` always paces to the display. |
 
 In [`plugins/game`](../plugins/game.md), `game.View` keeps its fixed

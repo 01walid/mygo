@@ -211,3 +211,34 @@ func TestZoomTellsTheWindowsCoordinates(t *testing.T) {
 		t.Errorf("maximize button at %v zoomed 2 times, %v unzoomed", b.max, a.max)
 	}
 }
+
+// The frames ui draws have the size in device pixels the backends show,
+// which both compute with platform.FramePixels from the surface's size, as
+// a surface reports it, at fractional scales too: a frame a pixel off is
+// drawn again on each of GTK's paints and stretched. In float64, 336
+// widths of 1 to 4000 DIPs at 1.2 would round up to another pixel.
+func TestFramePixelsMatchTheSurfaces(t *testing.T) {
+	e := newEngine(&testHost{native: true})
+	defer e.close()
+	for _, scale := range []float64{1, 1.2, 1.25, 1.5, 1.75, 2, 2.25, 2.4, 2.5, 3} {
+		var float64Rule int
+		for w := 1; w <= 4000; w++ {
+			h := 4001 - w
+			// What a surface's Size reports, as windowHost.size reads it.
+			e.setSize(float32(float64(w)), float32(float64(h)), float32(scale))
+			pw, ph := e.pixels()
+			if sw, sh := platform.FramePixels(float32(float64(w)), float32(float64(h)), float32(scale)); pw != sw || ph != sh {
+				t.Fatalf("%dx%d DIPs at %v: ui draws %dx%d device pixels, the surface shows %dx%d", w, h, scale, pw, ph, sw, sh)
+			}
+			if exact := float64(w) * scale; float64(pw) < exact-1e-3 || float64(pw) > exact+1+1e-3 {
+				t.Fatalf("%d DIPs at %v: %d device pixels", w, scale, pw)
+			}
+			if int(math.Ceil(float64(w)*scale)) != pw {
+				float64Rule++
+			}
+		}
+		if scale == 1.2 && float64Rule == 0 {
+			t.Error("at 1.2, rounding in float64 agrees with ui everywhere: the test no longer tells the rules apart")
+		}
+	}
+}

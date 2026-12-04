@@ -30,9 +30,9 @@ framework safely. Read it before changing anything under `internal/`.
   iOS and Android link with their own toolchains, with cgo (see
   [Phones](#phones-internalmobile)).
 - **Two kinds of windows.** Web pages show in the system webview:
-  WKWebView on macOS, WebKitGTK 4.1 (4.0 as a fallback) on Linux, WebView2
+  WKWebView on macOS, WebKitGTK 6.0 on Linux, WebView2
   on Windows (amd64 and arm64); no browser engine is bundled. Native UI is
-  drawn by MyGo itself, in Go, with Metal, Direct3D 11 or OpenGL, or on the
+  drawn by MyGo itself, in Go, with Metal, Direct3D 11, Vulkan or OpenGL, or on the
   CPU, and text from the system's own engines (see [Native UI](#native-ui-ui));
   an app whose windows all show it needs no webview at all, and runs in
   browsers too, compiled to WebAssembly, on canvases drawn with WebGL 2
@@ -82,7 +82,7 @@ framework safely. Read it before changing anything under `internal/`.
 ├── internal/
 │   ├── platform/       the contract every backend implements
 │   ├── darwin/         macOS: AppKit + WKWebView through the Objective-C runtime
-│   ├── linux/          Linux: GTK 3 + WebKitGTK through dlopen
+│   ├── linux/          Linux: GTK 4 + WebKitGTK through dlopen
 │   ├── windows/        Windows: Win32 + WebView2 through syscall and COM
 │   ├── schemehost/     maps custom scheme URLs to the http://*.localhost URLs WebView2 serves them at
 │   ├── schemestream/   the bounded pipe custom scheme bodies stream to WebView2 through, and media ranges narrowed
@@ -107,8 +107,9 @@ framework safely. Read it before changing anything under `internal/`.
 │   ├── gpu/d3d11/      the Direct3D 11 renderer of scenes, and device/ for its devices
 │   ├── gpu/metal/      the Metal renderer of scenes
 │   ├── gpu/gl/         the OpenGL and WebGL 2 renderer of scenes
+│   ├── gpu/vulkan/     the Vulkan renderer of scenes, on Linux's desktops
 │   ├── shader/         the compiler of shaders in Go's syntax, forked from Ebitengine's Kage
-│   ├── shaderir/       its IR; glsl/, hlsl/ and msl/ write it for the GPU renderers, interp/ runs it on the CPU
+│   ├── shaderir/       its IR; glsl/, hlsl/, msl/ and spirv/ write it for the GPU renderers, interp/ runs it on the CPU
 │   ├── svg/            SVG parsing and drawing, for icons and images
 │   ├── tsgen/          TypeScript client generator
 │   ├── nativegen/      native modules: reads their Go interfaces, writes their Go, Swift, Kotlin, Rust and Zig
@@ -372,21 +373,35 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 
 ### Linux (`internal/linux`)
 
-- `ffi.go` `dlopen`s GLib, GObject, GIO, GDK, GTK 3, cairo, GdkPixbuf
-  and, when installed, AppIndicator. WebKitGTK 4.1 (4.0), JavaScriptCore
-  and libsoup 3 (2.4), which only windows showing web pages need, load
-  with the first such window (`webKit`), or to clear browsing data: an app
-  that shows only native UI never maps them and the 75 or so libraries
-  they bring, some 7 MB and 20 ms of startup. Without them, `errWebKit`
-  says what to install when such a window is created. Symbols from newer
-  WebKitGTK versions are bound optionally and feature-detected
-  (`webkitWebViewCallAsyncJavascriptFunction != nil`).
-- Signals are connected with `g_signal_connect_data`, passing the window id as
-  user data; `Backend.window(data)` resolves it and ignores closed windows.
-  GDK event structs are read at fixed 64-bit offsets (`field[T]`).
+- `ffi.go` `dlopen`s GLib, GObject, GIO, GTK 4 (4.14 or later, which
+  holds GDK), cairo and GdkPixbuf. WebKitGTK 6.0, JavaScriptCore 6.0 and
+  libsoup 3, which only windows showing web pages need, load with the
+  first such window (`webKit`), or to clear browsing data: an app that
+  shows only native UI never maps them and the 75 or so libraries they
+  bring, some 7 MB and 20 ms of startup. Without them, `errWebKit` says
+  what to install when such a window is created. Symbols of later GTK
+  versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
+  feature-detected (`gdkMemoryBuilderNew != nil`).
+- Signals are connected with `g_signal_connect_data`, passing the window
+  id as user data; `Backend.window(data)` resolves it and ignores closed
+  windows. A callback must take the arguments the signal's C signature
+  passes in integer registers, or it reads one of them as its user data:
+  `GtkGestureClick`'s `pressed` (an int, then doubles) is `connectInt`'s.
+  Signals whose handlers need Go closures (`connectFunc`,
+  `connectInt`, `gtk4.go`) go through one callback per signature and a
+  registry of functions by key, which a `GClosureNotify` forgets as GLib
+  drops the handler with its instance, as do the `GAsyncReadyCallback`s of
+  GTK 4's asynchronous calls (`pending`, `cbAsyncReady`): purego's
+  callbacks are made once, at startup. GTK 4's events are opaque, read
+  with `gdk_event_get_*` and the event's accessors; input reaches windows
+  through event controllers (`GtkEventControllerLegacy` where a handler
+  sees every event first, as the web view's edges and native UI do).
 - The main thread is the one that called `gtk_init_check`; `IsMainThread`
   compares `gettid`. `Step` is `g_main_context_iteration(NULL, TRUE)` and
-  `Wake` is `g_main_context_wakeup`.
+  `Wake` is `g_main_context_wakeup`. GTK 4 runs dialogs, clipboard reads
+  and drops asynchronously: the calls of `platform` that return their
+  answer run the main loop until it comes (`runModal`, `awaitDialog`,
+  `await`), as GTK 3's `gtk_dialog_run` and wait functions did.
 - `Init` names the program after its executable (`g_set_prgname`) before
   `gtk_init_check`, which would name it after `argv[0]`: GTK names the
   class of the windows and the app id after the program, as the desktop
@@ -397,113 +412,182 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   its windows the reverse-DNS ID of its desktop entry, keeps its name:
   GLib leaves the name unset until `gtk_init_check`, so `Init` names the
   program only while `g_get_prgname` is `NULL`.
-- `Bounds` are those of the frame a reparenting X11 window manager puts
-  around the window (`gdk_window_get_frame_extents`): GTK positions the
-  frame (NORTH_WEST gravity) and sizes the window inside it, without the
-  frame. `ContentBounds` are where the content widget is
-  (`gdk_window_get_origin` plus its offset below the menu bar). The
-  frame's extents are known once the window manager framed the window
-  that shows, which its first synthetic configure report tells; until
-  then a window expects the frame it had, or the one seen last around a
-  decorated window that is resizable or not as it is (openbox: 1, 20, 1
-  and 5 px at the bottom, or 1). Wayland has no frame in `Bounds`.
-- GTK geometry changes are asynchronous: `SetBounds` remembers the requested
-  rectangle, within the sizes GTK gives the window (`constrain`), with the
-  frame it expects, as does a window about to show, which X has where GTK
-  created it, or where it was, until the window manager places it;
-  `Center` moves that rectangle along. `Bounds` reports that rectangle
-  until a configure event reports its size and, on X11, its position, or
-  the window manager's own (synthetic) report of the size comes, or
-  another size, which the window manager or the user chose. A window being
-  placed waits for the window manager's report: a reparenting one first
-  puts its frame where it created it. If the frame is not the one
-  expected, the rectangle grows with it around the size asked for inside
-  it (`SetContentBounds`, `UseContentSize`, a window that showed before),
-  or GTK is asked for the size inside the new frame. A report of the
-  previous size was sent before the window manager took the request
-  (openbox sends one when the size hints change); GTK would ask for that
-  size again from it, so the backend asks for the new one again.
-- On Wayland, the configure event that activates a window can carry the
-  size of the last buffer it drew, from before a resize GTK already took
-  (Mutter sends one when native UI drawing with GL resizes from its first
-  frames), and GTK goes back to that size. So a window drawing with GL
-  keeps the latest bounds asked for while it is not focused, and once it
-  is, an idle callback asks for them again if the window went back to the
-  size it had, unless it is maximized, full screen or tiled. GTK skips a
-  request for the size it asked for last: the callback first takes the
-  configure and asks for the size the window has.
-- A window the user cannot resize is never smaller than its default size,
-  which `SetBounds` sets too, and `SetResizable(false)` to the size it has,
-  or than its natural size, which GTK makes 200x200 when the window's child
-  has none, as the web view: the box around the web view asks for 1x1.
+- GTK 4 has no API for where windows are, nor for their hints. On X11
+  the backend asks Xlib and the window manager itself (`x11.go`, through
+  GDK's display): `Bounds` are those of the frame a reparenting window
+  manager puts around the window (`_NET_FRAME_EXTENTS`), the window's
+  origin from `XTranslateCoordinates`; `SetBounds` moves it with
+  `XMoveWindow` and sizes it with `gtk_window_set_default_size`;
+  always-on-top, skip-taskbar, utility windows, urgency, workspaces, the
+  maximum size and aspect ratio (`XSetWMNormalHints`, which GTK 4 sets
+  for its minimum only) and the input hint are EWMH and ICCCM properties
+  and messages. GDK writes `_NET_WM_STATE`, `_NET_WM_DESKTOP` and
+  `WM_HINTS` anew as a window maps, from the state it knows, with no
+  keeping above nor every workspace and with the input hint true, and
+  `WM_NORMAL_HINTS` each time it lays a window out or its scale changes:
+  the window's map handler adds the states again before any call that
+  waits on the server, so that the window manager reads them with the
+  map, and sends them as messages too (`x11Mapped`); the layout and
+  GDK's property notifies of `WM_HINTS` and `WM_NORMAL_HINTS` bring back
+  the input hint of a window that never takes the keyboard and the
+  maximum size and aspect ratio (`keepX11Input`, `keepX11SizeHints`).
+  A window shown without the keyboard (`ShowInactive`) maps with a
+  `_NET_WM_USER_TIME` of 0 (`mapsInactive`), which GDK keeps, as the
+  input hint can't say it then. The frame's extents are known once the window manager
+  framed the window that shows; until then a window expects the frame it
+  had, or the one seen last around a decorated window that is resizable
+  or not as it is. X's calls count the screen's pixels and GDK's its own,
+  the screen's divided by its one scale (`GDK_SCALE`, or the desktop's
+  `Gdk/WindowScalingFactor`), which GTK 3's `gtk_window_move` and
+  `gtk_window_get_position` applied: positions, frames, the pointer and the
+  maximum size go through `xScale`. Wayland tells no positions: a window
+  is where it was asked to be, and compositors place windows as they like.
+- GTK geometry changes are asynchronous: `SetBounds` remembers the
+  requested rectangle, within the sizes GTK gives the window
+  (`constrain`), with the frame it expects; `Bounds` reports it until the
+  window has that size, or another one the window manager or the user
+  chose. GTK computes a window's size in `GdkToplevel`'s `compute-size`
+  signal, which the backend bounds by the maximum size and aspect ratio
+  (`computeSize`); a window the user cannot resize is never smaller than
+  its default size, or than its natural size: the box around the content
+  asks for 1x1. GTK 4 also keeps a window within the bounds GDK hands the
+  signal, the work area on X11 and the compositor's suggestion on
+  Wayland, which GTK 3 left to the window manager: an emission hook,
+  which runs before GTK's handler, lifts them for the backend's windows
+  (`unboundSizes`), so that a window has the size it was asked for.
 - On Wayland, GTK decorates a frameless window, or one with a hidden title
-  bar, itself (`useCSD`): `gtk_window_set_titlebar` with a `GtkBox` that
-  never shows gives it client-side decorations without a title bar, so GTK
-  draws its shadow and border around the page, resizes the window from
-  them, and drops them while the window is maximized or in full screen.
-  GTK sizes the window without them (`gtk_window_get_size`, the default
-  size, the geometry hints), so the page keeps the size asked for, and
-  Wayland has no positions they would shift. A window with `DisableShadow`,
-  a transparent one (the decorations would outline the rectangle around a
-  page that shows its own shape; GTK draws them on an app-paintable window
-  too), panels and flyouts, a hidden title bar on a tiling compositor
-  that decorates windows itself, and every window on X11 stay undecorated
-  (`gtk_window_set_decorated`): an X11 window that decorates itself has
-  its shadow inside its X window, which the frame extents that `Bounds`
-  counts do not tell, and Mutter puts its own shadow around opaque
-  undecorated windows there. GTK styles the decorations once, so the
+  bar, itself (`useCSD`): `gtk_window_set_titlebar` with a box that never
+  shows gives it client-side decorations without a title bar, so GTK
+  draws its shadow and border around the content, resizes the window from
+  them, drops them while the window is maximized or in full screen, and
+  tells a compositor that speaks `org_kde_kwin_server_decoration` that the
+  window decorates itself. A window with `DisableShadow`, a transparent
+  one, panels and flyouts, a hidden title bar on a tiling compositor that
+  decorates windows itself, and every window on X11 stay undecorated
+  (`gtk_window_set_decorated`). GTK styles the decorations once, so the
   shadow comes with the window: `SetHasShadow` changes nothing on Linux.
 - GTK gives windows without decorations no resize borders, so the outer
-  5 px of the page of an undecorated frameless window, or one with a
-  hidden title bar, resize it (16 px along the edges from a corner resize the corner). The web view's `motion-notify-event` shows
-  a resize cursor there, keeping WebKit's cursor to restore, and its
-  `button-press-event` calls `gtk_window_begin_resize_drag` with the press,
-  as a Wayland compositor requires; neither event reaches WebKit. Nothing
+  5 px of the content of an undecorated frameless window, or one with a
+  hidden title bar, resize it (16 px along the edges from a corner resize
+  the corner): a capture-phase controller (`edgeEvent`) shows a resize
+  cursor there, and calls `gdk_toplevel_begin_resize` with the press, as a
+  Wayland compositor requires; neither event reaches the content. Nothing
   resizes a maximized or full screen window, and a tiled one only resizes
-  at the edges the window manager allows, as with GTK's own decorations.
-- `gtk_window_realize` announces server-side decorations to a Wayland
-  compositor that speaks `org_kde_kwin_server_decoration` (KWin, COSMIC,
-  Sway) for every window GTK does not decorate itself, one without
-  decorations too, and the compositor draws its title bar on it. A
-  frameless window GTK does not decorate itself, and one with a hidden
-  title bar outside a tiling compositor, is realized before it shows and
-  announced client-side
-  instead (`gdk_wayland_window_announce_csd`, looked up at startup): GDK
-  keeps that for the `GdkWindow` and requests it again whenever the window
-  maps or the compositor answers with another mode, so the window gets no
-  title bar unless the compositor decorates every window. Without the
-  protocol (Mutter), or on X11, which reads the hint of
-  `gtk_window_set_decorated`, nothing decorates the window anyway.
-- A hidden title bar (`titlebar.go`) is a window without decorations whose
-  web view is in a `GtkOverlay`, under a `GtkHeaderBar` for each side of
-  `gtk-decoration-layout` that names window buttons. Each bar shows only
-  that side's minimize, maximize and close (`decoration-layout`), and CSS
-  clears its background and, with `TitleBarHeight`, its minimum height.
-  GTK makes the buttons (they need the bar inside a `GtkWindow`) and hides
-  those the window cannot use, and they act as a header bar's: iconify,
-  toggle maximized, close. The bars are measured before the web view
-  exists, from their natural size, for the script that tells the first
-  page, then from their allocations; a change of the layout setting
-  rebuilds them. A tiling Wayland compositor that decorates windows itself
-  (`gdk_wayland_display_prefers_ssd`: the default mode of
-  `org_kde_kwin_server_decoration_manager`, server on Hyprland and Sway)
-  gets no bars: such a window keeps GTK's announcement of server-side
-  decorations, unlike a frameless one, so the compositor's lack of a title
-  bar stands for the buttons, whatever the layout says. KWin's default
-  mode is server too, but it draws title bars, and KDE keeps
-  `gtk-decoration-layout` in step with KWin's buttons: on KWin, which alone
-  offers `org_kde_kwin_server_decoration_palette_manager`
-  (`gdk_wayland_display_query_registry`), the window decorates itself and has the bars, as
-  on GNOME, instead of KWin's title bar over its page.
+  at the edges the window manager allows (`GdkToplevelState`).
+- A hidden title bar (`titlebar.go`) is a window without decorations
+  whose content is in a `GtkOverlay`, under a `GtkHeaderBar` for each side
+  of `gtk-decoration-layout` that names window buttons. Each bar shows only
+  that side's minimize, maximize and close (`decoration-layout`, through
+  its `GtkWindowControls`), its title taken out with an empty title
+  widget, and CSS clears its background and, with `TitleBarHeight`, its
+  minimum height. GTK hides the buttons the window cannot use, and they
+  act as a header bar's. The bars' room is their natural size
+  (`gtk_widget_measure`), which the overlay gives them in its corners,
+  measured again as the layout or the window's state changes. A tiling
+  Wayland compositor that decorates windows itself gets no bars: one that
+  decorates a probe window GTK realizes at startup (`serverDecorates`),
+  but KWin, which draws title bars, and which GNOME and KDE keep the
+  layout in step with.
+- Flyouts (`flyout.go`) are `GtkPopover`s of their parent's content: an
+  `xdg_popup` on Wayland, which the compositor places with its positioner
+  and which follows the parent by itself, and an override-redirect window
+  on X11, which GDK places the same way. A focusable flyout hides by itself
+  (`autohide`): it grabs the input and closes on a press outside it. A
+  tray's flyout has no parent: it is an undecorated toplevel window over
+  the others. Panels and overlays are layer surfaces of
+  `gtk4-layer-shell` where it is installed and the compositor speaks
+  wlr-layer-shell (`layer.go`), loaded before GTK, whose
+  libwayland-client functions it stands in for.
+- Menus (`menu.go`) are `GMenu` models: a window's menu bar a
+  `GtkPopoverMenuBar`, a context menu a `GtkPopoverMenu` over the content,
+  run until it closes. Each owner of items (a menu bar, a popup) has a
+  `GSimpleActionGroup` with an action for each item, inserted in the
+  window or the popover; an item is enabled as its action is, shows its
+  check as its action's state (a boolean, or `"on"` for a radio), hides
+  with it (`hidden-when` `action-missing`), and separators start sections.
+  Changing an item replaces its `GMenuItem`. The owner keeps its items'
+  actions and submenus until it is dropped (`dropOwner`), as its menu bar
+  is built anew, its popup closes or its window does. Accelerators are
+  `GtkShortcut`s of a `GtkShortcutController` of the window, in the
+  capture phase, but those of items with a role (Edit › Copy's Ctrl+C) in
+  a window of native UI, which are the content's keys first, in the bubble
+  phase. A menu bar that hides shows, and opens its first menu, at Alt
+  alone or F10 (`menuKey`), as GTK's own F10 does only for a bar that
+  shows. GTK 4 shows an item's icon only in place of its label: the
+  backend shows the image of the buttons of items with both (`showIcons`),
+  each time GTK builds them.
+- Dialogs (`dialog.go`) are `GtkFileDialog`s and, for message boxes,
+  `GtkMessageDialog`s, as `GtkAlertDialog` makes, with a checkbox and
+  destructive buttons: GTK destroys a dialog with its parent without a
+  response, which `GtkAlertDialog` then never answers, so that the box
+  also ends at the dialog's `destroy`. The clipboard (`clipboard.go`) is
+  the display's `GdkClipboard`, and drag and drop `GtkDropTargetAsync` and
+  `GdkDrag` (`surface_drop.go`); both offer data as `MyGoContentProvider`,
+  a `GdkContentProvider` subclass registered through purego whose
+  `write_mime_type_async` renders a MIME type only when another app reads
+  it, and read the data of others as streams (`gdkcontent.go`). The
+  provider's release runs as GDK lets go of it (a weak reference); a
+  rendering that fails ends the read without data, as GDK has no way to
+  refuse one. GDK offers MIME types alone, so a concealed write's
+  `x-kde-passwordManagerHint` is answered on X11 by an emission hook of
+  GDK's `xevent` signal, ahead of GDK's own handler, and is missing on
+  Wayland.
+- Web pages are WebKitGTK 6.0's: each data store is a
+  `WebKitNetworkSession` (persistent in the store's directories, or
+  ephemeral) with a `WebKitWebContext` of its own for the app's URI
+  schemes, and web views are made with both (`session.go`). Cookies,
+  downloads and TLS exceptions are the network session's.
+- Native UI (`surface.go`) draws in `MyGoWidget`, a `GtkWidget` subclass
+  registered through purego (`g_type_register_static_simple`, its
+  class's `snapshot`, `size_allocate`, `contains` and `focus` overridden),
+  in a `GtkGraphicsOffload`, which lets the compositor scan out its
+  frames where it can. Frames are driven by the widget's tick callback,
+  and the snapshot appends the last frame's texture: a `GdkMemoryTexture`
+  of the pixels drawn on the CPU (with `GdkMemoryTextureBuilder`'s update
+  region on GTK 4.16, so that GTK redraws only what changed), or a
+  `GdkDmabufTexture` of a buffer a GPU renderer drew (`PresentDMABUF`;
+  `platform.DMABUFPresenter`, the surface itself, offering the formats of
+  `gdk_display_get_dmabuf_formats`, asked for only when a renderer asks,
+  as GDK loads OpenGL and Vulkan to learn them). GTK tells it dropped a
+  DMA-BUF texture through its destroy notify, on any thread; the buffer's
+  `release` runs on the main thread, from an idle callback. Input methods
+  are a `GtkIMMulticontext`, input the widget's event controllers.
+- Web views over native UI (`webview.go`) go in a `GtkFixed` in an
+  overlay over the content, each in a clip widget that rounds its
+  corners; the content's widget is the overlay's top layer, out of the
+  graphics offload, and passes the pointer through (`contains`) where a
+  page shows (`webViewAt`). Tab hands the keyboard to a page and back
+  through the clip's `focus`.
+- Native UI reaches assistive technology through `GtkAccessible`
+  (`surface_access.go`): its elements are objects of GObject types of
+  MyGo's, implementing `GtkAccessible`, `GtkAccessibleText` and
+  `GtkAccessibleRange`, below the content's widget, whose first
+  accessible child is the first of them; GTK bridges them to AT-SPI (see
+  "Assistive technology" under "Native UI"). Only apps drawing native UI
+  link the bridge: package ui calls `linux.EnableAccessibility` as it
+  attaches content, which sets the functions the widget's interface and
+  the surface reach it through (`accessHooks`). They cannot be methods of
+  the surface: an app binding Go to its pages (`mygo.Bind`) reflects on
+  methods, so the linker keeps every exported method of the types stored
+  in interfaces, which put 78 KB of the bridge in `examples/hello`.
+- `gpu.go` sets GTK's renderer before GTK starts, unless the user set
+  `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
+  Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,
+  `GDK_DEBUG=gl-disable` before), so that an app loads one GPU API, the
+  one MyGo's renderer draws with, and neither libEGL's Mesa nor its
+  gallium driver; without a GPU, or with `MYGO_GPU=0`, GSK's Cairo
+  renderer with GL and Vulkan both off, so that Mesa does not draw them
+  on the CPU (lavapipe, llvmpipe), loading LLVM. Where there is a GPU it
+  also hides lavapipe from the Vulkan loader (`VK_LOADER_DRIVERS_DISABLE`,
+  unless the user picked drivers or set `MYGO_GPU=1`), which would
+  otherwise load as a second driver.
 - The app's GTK style sheet (`Theme.SetGTKCSS`, `style.go`) is a
-  `GtkCssProvider` of its own for the default screen, at
-  `GTK_STYLE_PROVIDER_PRIORITY_USER`: GTK 3 looks providers up from the
-  highest priority, and among equal ones from the last added, so it wins
-  over the theme, MyGo's own provider (600) and the user's `gtk.css`.
-  Each sheet loads into a new provider, which replaces the one before only
-  once it parsed (`gtk_css_provider_load_from_data` with a `GError`, which
-  takes GTK's first parse error instead of a warning). The core reaches it
-  through `platform.StyleBackend`, which only Linux and the fake backend
+  `GtkCssProvider` of its own for the default display, at
+  `GTK_STYLE_PROVIDER_PRIORITY_USER`, above the theme, MyGo's own sheets
+  (`styleOnce`) and the user's `gtk.css`. Each sheet loads into a new
+  provider, which replaces the one before only once it parsed (its
+  `parsing-error` signal). The core reaches it through
+  `platform.StyleBackend`, which only Linux and the fake backend
   implement, so apps that never set a sheet do not link it; one set on the
   main goroutine before `Run` waits in `pendingGTKCSS` until `Init`.
 - `WEBKIT_DISABLE_DMABUF_RENDERER=1` is set before GTK starts unless the
@@ -512,7 +596,7 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   (`AppOptions.DMABUFRenderer`) leaves it unset: always (`on`), or where
   `dmabufSafe` (`dmabuf.go`) finds Wayland and a GPU of Mesa's outside
   containers and virtual machines (`auto`, whose call links that probe in
-  with `LinkDMABUFProbe`).
+  with `LinkDMABUFProbe`). WebKitGTK 6.0 reads the variable as 4.1 did.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that
@@ -547,72 +631,84 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   there is no Wayland display to give it to, and GNOME does not take the
   token as an X11 window's startup id (`_NET_STARTUP_ID`): the window shows
   without the focus.
+- Tray icons (`tray.go`, `dbusmenu.go`) are StatusNotifierItems that the
+  backend serves on the session bus itself through GDBus, with no GTK and
+  no library of the panel's: `org.kde.StatusNotifierItem` at
+  `/StatusNotifierItem` and the menu as `com.canonical.dbusmenu` at
+  `/MenuBar`, which KDE Plasma, GNOME's AppIndicator extension, waybar and
+  quickshell read. Each icon opens a connection of its own to the bus,
+  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
+  (the connection's unique name, so that apps in containers, whose PIDs
+  two of them can share, take names of their own), the name a panel finds
+  those paths under, and registers it with the
+  `org.kde.StatusNotifierWatcher` the shell owns; a `NameOwnerChanged`
+  subscription registers every icon again when the watcher gets a new
+  owner, as when the shell restarts. `Destroy` closes the connection: the
+  bus releases the name and the watcher forgets the icon. The icon keeps
+  its state and announces changes (`NewIcon`, `NewTitle`, `NewToolTip`,
+  `XAyatanaNewLabel`, `LayoutUpdated`, `ItemsPropertiesUpdated`) whether a
+  watcher is there or not, since a panel reads the properties when it
+  shows the icon. The image goes as `IconPixmap`, ARGB32 in network byte
+  order, at its size (at most 256 pixels) and the smaller sizes panels
+  draw at, decoded and scaled in Go (a template turns white while the
+  desktop prefers dark); a name would be looked up in the panel's icon
+  theme first, which showed a theme's icon on KDE. The tooltip is the
+  `ToolTip`'s title and the `Title`, the title the `XAyatanaLabel` that
+  GNOME's extension shows beside the icon. The `Id` is the program's name
+  and the icon's ID (`trayName`), which panels keep their settings by.
+  An icon without an `OnClick` listener fails `Activate` with
+  `UnknownMethod` and says `ItemIsMenu`, so panels open its menu on a
+  click; with one, `Activate` reaches `TrayHandler.Clicked` (with the
+  token of `ProvideXdgActivationToken`, which lets a window it shows take
+  the focus on Wayland), and GNOME's extension sends it for a double
+  click. `ContextMenu` reaches `RightClicked`. The menu's items are the
+  snapshot's, numbered by the app's item IDs, which keep their number
+  across layouts; labels escape `_`, which marks mnemonics, check and
+  radio items are `toggle-type` with `toggle-state`, icons a PNG at most
+  twice `MenuIconSize` (`icon-data`), accelerators a `shortcut` of keysyms,
+  and a click comes back as a `clicked` event, which goes to
+  `AppHandler.MenuItemClicked`. `UpdateMenuItem` sends the properties that
+  changed, or a new layout when an item changed kind. Apps without a tray
+  link none of it: `NewTray` links `makeTray` (`LinkTrays`), and the icons
+  are a variable of the package, not a field of `Backend`, which every app
+  converts to an interface, keeping the methods of the types its fields
+  reach. A panel tells no position of its icons, so `Bounds` is empty and
+  `PopUpMenu` does nothing: the spec has no call to open a menu. Without
+  a watcher, as on GNOME without the extension, no icon shows: MyGo
+  serves no XEmbed icon.
 
-#### Why not GTK 4
+#### Why GTK 4
 
-The backend uses GTK 3 because a GTK 4 backend would do less, run on
-fewer systems and give apps nothing they lack on GTK 3, at the cost of
-rewriting most of `internal/linux`.
+The backend moved from GTK 3, WebKitGTK 4.1 and a `GtkGLArea` to GTK 4
+and WebKitGTK 6.0 for native UI's frames: GTK 4 composites textures, and
+`GdkDmabufTexture` lets a GPU renderer hand it buffers it drew (Vulkan's,
+see "Native UI"), which the compositor may scan out through
+`GtkGraphicsOffload`, where GTK 3 gave OpenGL a framebuffer of its own to
+copy from. WebKitGTK 6.0 is the same WebKit as 4.1, from the same
+releases, so pages render and behave the same; distributions that still
+ship WebKitGTK 4.1 ship 6.0 beside it.
 
-**It would do less.** Some of what MyGo's API promises has no GTK 4
-counterpart, not even a renamed one:
+What GTK 4 dropped the backend does itself:
 
-- **Window placement.** GTK 4 has no `gtk_window_move`,
-  `gtk_window_get_position`, `gtk_window_set_position` or
-  `gdk_window_get_frame_extents`, on X11 too: an app cannot put a window
-  anywhere or ask where it is. `Bounds`, `SetBounds`, `Center` and the
-  frame handling above rest on them, and flyouts are anchored to a
-  rectangle with `gdk_window_move_to_rect`, of a `GdkWindow` GTK 4 has no
-  more.
-- **Window hints.** `gtk_window_set_keep_above`,
-  `gtk_window_set_skip_taskbar_hint` and `gtk_window_set_type_hint` are
-  gone: no always on top, no windows kept out of the taskbar, no utility
-  or popup menu windows for flyouts and panels.
-- **Tray icons.** AppIndicator, which draws them, takes a `GtkMenu`,
-  which GTK 4 removed with `GtkMenuBar`, and has no GTK 4 version: the
-  backend would serve StatusNotifierItem and dbusmenu over D-Bus itself.
+- **Window placement and hints.** GTK 4 has no `gtk_window_move`,
+  `gtk_window_get_position`, keep-above, skip-taskbar or type hints. On
+  X11 the backend sets and reads them through Xlib and EWMH (`x11.go`);
+  Wayland gives no app positions, with GTK 3 or 4.
+- **Event structs.** GTK 4's events are opaque and reach widgets through
+  controllers; the backend reads them with their accessors.
+- **Synchronous dialogs and clipboard.** The calls that return an answer
+  run the main loop until GTK's asynchronous call gives it.
+- **Menus.** `GtkMenu` and `GtkMenuBar` are gone: menus are `GMenu`
+  models in popovers, items actions.
 
-Only X11 could get placement and hints back, through Xlib and EWMH beside
-GTK (`XMoveWindow`, `_NET_WM_STATE_ABOVE`, `_NET_WM_STATE_SKIP_TASKBAR`),
-and GTK 4.18 deprecated its X11 backend, to be removed in GTK 5: a
-GTK 4 backend would rest those features on what GTK is dropping. Wayland is no
-reason to move either: no GTK version places windows there.
-
-**It would run on fewer systems.** GTK 4 replaced ATK, which native UI's
-accessible tree implements (`surface_access.go`) and GTK 3 bridges to
-AT-SPI, with `GtkAccessible`, and only GTK 4.14 lets an app expose text it
-draws itself (`GtkAccessibleText`), which screen readers need to read
-native UI's text fields and editors. Ubuntu 22.04 ships GTK 4.6 and
-Debian 12 GTK 4.8, both still supported, where GTK 3 gives native UI the
-same accessibility as everywhere else. GTK 4 also means WebKitGTK 6.0,
-which replaces 4.1 and 4.0 rather than adding to them, so apps could no
-longer fall back to the WebKitGTK 4.0 of older distributions.
-
-**It would give apps nothing.** A MyGo window shows a web page or native
-UI, which MyGo draws itself; GTK's own widgets show only in title bar
-buttons, menus and dialogs. WebKitGTK 6.0 is the same WebKit as 4.1,
-built from the same releases, so pages render and behave the same.
-
-**And it would cost the rewrite.** Beyond the above, GTK 4 replaced the
-`button-press-event`, `motion-notify-event`, `key-press-event` and
-`configure-event` signals with event controllers and made `GdkEvent`
-opaque, where the backend reads its fields at fixed offsets (`field[T]`);
-removed `gtk_widget_event`, which hands Tab to the web view, and
-`GtkLayout`, which holds the web views over native UI; turned
-`GtkClipboard` and `gtk_drag_*` into `GdkClipboard` and
-`GtkDragSource`/`GtkDropTarget`; made menus `GMenuModel`s in popovers; and
-removed `gtk_dialog_run` and `gtk_native_dialog_run`, which run the main
-loop until a message or file dialog is answered so that the call that
-opened it returns the answer. The window manager quirks the bounds
-handling above works around would have to be found again on GTK 4, across
-the same X11 window managers and Wayland compositors.
-
-GTK 3 is still maintained, installed on every desktop MyGo targets, and
-what WebKitGTK 4.1, AppIndicator and gtk-layer-shell are built against.
-The trade turns once WebKitGTK stops releasing 4.1, GTK 3 leaves the
-distributions apps ship to, or those that are still supported all have
-GTK 4.14: then a GTK 4 backend loses nothing GTK 3 still gives, and the
-features GTK 4 lacks become X11-only code beside it.
+What it costs, for now: GTK 4.14 or later (Ubuntu 24.04, Debian 13,
+Fedora 40), no fallback to the WebKitGTK 4.0 of older distributions, and,
+in native
+UI, no actions of assistive technology but setting a range's value and,
+from GTK 4.22, moving a text's caret and selection: GTK gives objects
+that are not widgets no AT-SPI Action, EditableText nor Selection. Tray
+icons need no GTK: the backend
+serves StatusNotifierItem and dbusmenu over D-Bus itself.
 
 ### Windows (`internal/windows`)
 
@@ -935,7 +1031,7 @@ gained one field, `SurfaceNative.Canvas`.
   `visibilitychange` brings `SurfaceShown`, or `SurfaceHidden`.
 - **Drawing.** The canvas's WebGL 2 context (`gl.NewContext`: premultiplied
   alpha, no depth, stencil or antialiasing) is current while a frame is
-  handled, as a GtkGLArea's is in its render signal, and
+  handled, as the GL renderer expects of a context, and
   `SurfaceNative.Canvas` names it for `ui/gpu_js.go`. WebGL names its
   objects by JavaScript objects and GL by numbers: `load_js.go` numbers
   them (the number also a property of the object, which reads
@@ -2511,7 +2607,7 @@ as in Tauri:
   `Flyout.Tray` anchors one to a tray icon's `Bounds` instead, without a
   parent: the panel at `NSPopUpMenuWindowLevel` or an `NSPopover` shown
   from the status item's button (macOS), a topmost unowned popup
-  (Windows), and on Linux, whose AppIndicator tells no bounds, an
+  (Windows), and on Linux, whose panels tell no bounds, an
   undecorated utility toplevel in the middle of the work area, which a
   focusable one closes as it loses the keyboard. A press on the icon
   does not dismiss its flyout (`tray.pressed` on resigning key, the
@@ -2707,9 +2803,10 @@ releases remaining providers. Linux requires a clipboard manager for data
 to remain after exit; a failed provider prevents flushing its offer.
 
 macOS owns NSPasteboardItemDataProvider objects until AppKit finishes them,
-with eager NSPasteboardItems after flush. GTK uses application-owned selection
-get/clear callbacks and owner-change generation checks; clipboard-only apps
-bind selection primitives without requiring a surface. Windows shares the
+with eager NSPasteboardItems after flush. GTK 4 uses a content provider of the app's
+(`MyGoContentProvider`), which renders each format as it is read, and the
+clipboard's `changed` generation checks; clipboard-only apps bind the
+clipboard without requiring a surface. Windows shares the
 drag adapter's IDataObject, vtables, native conversions and reference-counted
 objects with OleSetClipboard/OleFlushClipboard; foreign reads hold a Win32
 clipboard lock. Callback signatures are allocated once and routed by native
@@ -3109,11 +3206,10 @@ closed window is retained.
 
 - **The surface.** With `platform.WindowOptions.Surface`, a backend creates
   a view MyGo draws in place of the webview: a layer-backed NSView on
-  macOS, a GtkGLArea on Linux (a GtkDrawingArea where OpenGL would not
-  run on a GPU), a child window of class `MyGoSurface` on Windows.
-  `platform.Surface` gives its native handles (for a swap chain, a layer,
-  or the GtkGLArea while its `render` signal draws a frame, with its
-  context current), size and scale, and the refresh rate of the display
+  macOS, a `MyGoWidget` in a `GtkGraphicsOffload` on Linux (frames as
+  GDK textures, see "Linux"), a child window of class `MyGoSurface` on
+  Windows. `platform.Surface` gives its native handles (for a swap chain,
+  a layer, or the widget and the DMA-BUF presenter), size and scale, and the refresh rate of the display
   showing it (`RefreshRate`: the screen's `maximumFramesPerSecond`, GDK's
   `gdk_monitor_get_refresh_rate`, the display mode's frequency from
   `EnumDisplaySettingsW`); asks for a frame (`RequestFrame`: a
@@ -3218,14 +3314,49 @@ closed window is retained.
   roles, names, values, ranges, states, bounds and actions, under
   `UpdateAccessibility`. Backends keep a native object per node ID and
   tell the system what changed between trees: subclasses of
-  `NSAccessibilityElement` and AppKit's notifications on macOS; on Linux,
-  ATK objects of GObject types registered through purego below the
-  accessible of a `GtkGLArea` or `GtkDrawingArea` subclass, with ATK's
-  signals, which GTK bridges to AT-SPI; on Windows, UI Automation
+  `NSAccessibilityElement` and AppKit's notifications on macOS; on Linux
+  objects implementing `GtkAccessible`, each with its `GtkATContext`,
+  which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
+  where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
   with UI Automation's events.
-  What assistive technology does comes back as `AccessAction` events,
+    What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
+  On Linux, the elements are objects of three GObject types registered
+  as assistive technology first asks for the content (MyGoAccessible,
+  and MyGoAccessibleText and MyGoAccessibleRange implementing
+  `GtkAccessibleText`, GTK 4.14, and `GtkAccessibleRange`), with
+  functions written into the interfaces' structures, those of later
+  GTKs only where GTK's version has them, purego's callbacks made once;
+  the content's widget overrides `get_first_accessible_child` to return
+  the first. An element is kept by node ID while its type, role and
+  parent stay (a `GtkATContext`'s role is fixed), and only the states,
+  properties and relations that changed go to GTK, through
+  `gtk_accessible_update_*_value`, as purego calls no variadic function.
+  Elements are linked with `gtk_accessible_set_accessible_parent`, which
+  realizes their contexts (not
+  `gtk_accessible_update_next_accessible_sibling`, which drops a
+  reference of the parent it does not hold, up to GTK 4.24); GTK tells
+  of an element added or removed as its hidden state changes, which the
+  first of an added subtree turns off as it is linked and the first of a
+  removed one turns on as it goes. Text changes are GTK's
+  `update_contents`, read before and after the text changes, caret and
+  selection moves `update_caret_position` and `update_selection_bound`;
+  a range of text's place on screen comes from GTK 4.16; the focus is
+  the focused platform state (`gtk_accessible_update_platform_state`,
+  GTK 4.18: before, the focus moving raises no event); assistive
+  technology moves a caret or a selection from GTK 4.22. GTK gives
+  objects that are not widgets no AT-SPI Action, EditableText,
+  Selection nor Table, so assistive technology presses, focuses and
+  types through the keyboard, and the object attributes it passes on
+  are its own few (`level`, `posinset`, `setsize`, `keyshortcuts`,
+  `placeholder-text`, `valuetext`). GTK names no generic element, as
+  ARIA prohibits, so that a group with a name is GTK's group. A web
+  view's page is inside the element standing for it: its WebKitWebView
+  is the element's child (`gtk_accessible_set_accessible_parent`), and
+  the `GtkFixed` of web views is hidden. The tests read the tree over
+  AT-SPI, from a connection of their own to the accessibility bus, as
+  Orca does.
   An element may add nodes of its own inside its node
   (`AccessChildren`, internal to the module as `Access` is), after its
   node and before the elements inside it, as the lines of a diff, built
@@ -3260,15 +3391,15 @@ closed window is retained.
   field of the node and of its inherited state too) keeps
   `flagDisabled` off, and so its hits, its stop of Tab and its look,
   but its node is `AccessDisabled`, which the backends already map
-  (`AXEnabled`, ATK's enabled and sensitive states, UI Automation's
+  (`AXEnabled`, GTK's disabled state, AT-SPI's sensitive, UI Automation's
   `IsEnabled`), still `AccessFocusable`, with no actions but the focus
   and scrolling into view, and its state drops the others; UI
   Automation's `SetFocus` reaches a disabled element that offers the
   focus, as Chromium's does one aria-disabled.
   `AccessTree.Announcements` are texts to read out once
   (`Context.Announce`, toasts, routers): `AXAnnouncementRequested` posted
-  on the application with a medium priority on macOS, AtkObject's
-  `announcement` signal (ATK 2.46), which AT-SPI carries as
+  on the application with a medium priority on macOS,
+  `gtk_accessible_announce` (GTK 4.14), which AT-SPI carries as
   `Object:Announcement`, on Linux, and on Windows a polite live region at
   the end of the tree holding the text, raising `LiveRegionChanged`, as
   Flutter's alerts: `UiaRaiseNotificationEvent` returned `S_OK` but its
@@ -3287,17 +3418,18 @@ closed window is retained.
   count those built, but not over a List's rows, whose place among all
   its rows also places them in their table on macOS and Windows. `Busy`
   (`AccessBusy`, ARIA's aria-busy) is WebKit's `AXElementBusy`, with `AXElementBusyChanged`, on
-  macOS, ATK's busy state, and `busy=true` in UI Automation's
+  macOS, GTK's busy state, and `busy=true` in UI Automation's
   AriaProperties; `Current` (`AccessNode.Current`, aria-current's
-  kinds) is WebKit's `AXARIACurrent`, ATK's `current` attribute with the
-  active state, as Chromium's, and `current=page` in AriaProperties. Both
+  kinds) is WebKit's `AXARIACurrent`, the active state on Linux, as
+  Chromium's (GTK has no attribute of its kind), and `current=page` in
+  AriaProperties. Both
   bring a generic element into the tree as a group, as ARIA's global
   states do. `AutoComplete` (`AccessNode.AutoComplete`,
   aria-autocomplete's inline, list and both; none writes nothing) is
   WebKit's `AXAutocompleteValue`, answered through
-  `accessibilityAttributeValue:`, ATK's `autocomplete` object attribute
-  with the supports-autocompletion state, as Core-AAM maps it (and as
-  IAccessible2's object attribute and state), and `autocomplete=list`
+  `accessibilityAttributeValue:`, GTK's autocomplete property, which
+  AT-SPI shows as the supports-autocompletion state alone, and
+  `autocomplete=list`
   in AriaProperties, which UI Automation has for ARIA's properties
   without one of its own: Core-AAM maps nothing in UI Automation nor in
   AX API, and Chromium nothing in UI Automation; `Combobox`,
@@ -3305,112 +3437,118 @@ closed window is retained.
   to list.
   `RoleDescription` (`AccessNode.RoleDescription`,
   aria-roledescription) is AppKit's `accessibilityRoleDescription`,
-  which elements override, ATK's `roledescription` attribute and UIA's
+  which elements override, GTK's role-description property (which GTK 4.24
+  does not pass on) and UIA's
   LocalizedControlType; `Controls` (`AccessNode.Controls`, the IDs of
-  the elements, aria-controls) is `AXLinkedUIElements`, ATK's
-  `controller-for` relation and `controlled-by` back, from the nodes'
-  `ref_relation_set`, and UIA's ControllerFor; `DescribedBy`
+  the elements, aria-controls) is `AXLinkedUIElements`, GTK's controls
+  relation, AT-SPI's `controller-for` with `controlled-by` back, and UIA's
+  ControllerFor; `DescribedBy`
   (`AccessNode.DescribedBy`, aria-describedby) adds the text of the
   elements to `Description` (their Label, else the texts inside them,
-  hidden or not, joined by spaces, after the element's own), and is
-  ATK's `described-by` relation with `description-for` back, and UIA's
-  DescribedBy beside FullDescription; AX API has no relation for it,
+  hidden or not, joined by spaces, after the element's own), and is UIA's
+  DescribedBy beside FullDescription, and no relation on Linux, where GTK
+  would describe the element with the descriptions of those elements
+  rather than their text; AX API has no relation for it,
   only the text in `AXHelp`. `ErrorMessage` (`AccessNode.ErrorMessage`,
   aria-errormessage) is given only while the element is invalid
   (`Invalid` sets `AccessInvalid` alone, or `Error`), puts the text
   first in `Description`, as `Error` does its message, and is WebKit's
-  `AXErrorMessageElements`, answered as `AXInvalid` is, ATK's
+  `AXErrorMessageElements`, answered as `AXInvalid` is, GTK's
   `error-message` relation with `error-for` back, and UIA's
   ControllerFor, as Core-AAM maps it; UIA also raises
   IsDataValidForForm and FullDescription changing, as a field turns
   invalid as it blurs. `Orientation` (aria-orientation) sets
   `AccessVertical` or `AccessHorizontal` on any element: `AXOrientation`,
-  ATK's vertical or horizontal state and UIA's Orientation, a slider and
+  GTK's orientation, AT-SPI's vertical or horizontal state, and UIA's
+  Orientation, a slider and
   a separator across unless told, others without one. `Search` on a
-  text input sets `AccessSearch`: `AXSearchField`, ATK's
-  `xml-roles:searchbox` and `text-input-type:search`, UIA's Edit with
+  text input sets `AccessSearch`: `AXSearchField`, GTK's search box
+  (AT-SPI's entry), UIA's Edit with
   "search box" and the searchbox AriaRole. `RoleDeletion` and
   `RoleInsertion` (ARIA's deletion and insertion) are `AXGroup` with
-  `AXDeleteStyleGroup` and `AXInsertStyleGroup`, ATK's content deletion
-  and content insertion with `xml-roles`, and UIA's Text named
+  `AXDeleteStyleGroup` and `AXInsertStyleGroup`, GTK's labels, as GTK has
+  no roles of them, and UIA's Text named
   "deletion" and "insertion". `RoleTabPanel` (ARIA's tabpanel, the
   content a tab's `Controls` points to) is `AXGroup` with the role
-  description "tab panel", ATK's scroll pane with
-  `xml-roles:tabpanel`, and UIA's Pane with "tab panel" and the
+  description "tab panel", GTK's tab panel (AT-SPI's panel), and UIA's
+  Pane with "tab panel" and the
   tabpanel AriaRole; `HasPopup`
   (`AccessNode.HasPopup`, aria-haspopup) is `AXPopupValue`, answered as
-  `AXInvalid` is, with `AXShowMenu` pressing the element, ATK's
-  has-popup state and `haspopup` attribute, and UIA's ExpandCollapse
+  `AXInvalid` is, with `AXShowMenu` pressing the element, GTK's has-popup
+  property (the has-popup state, of no kind), and UIA's ExpandCollapse
   with `haspopup=` in AriaProperties; `Sort` sets a header's
   `AccessSortAscending`, `AccessSortDescending` or `AccessSortOther`
-  (ATK's `sort:other`, UIA's ItemStatus and `sort=` in AriaProperties,
+  (GTK's sort property, which GTK 4.24 does not pass on, UIA's ItemStatus
+  and `sort=` in AriaProperties,
   AppKit's unknown direction). A cell (`RoleCell` or a header) that
   `Checked` or `Selected` marks is `AccessSelectable`, chosen while
   `AccessChecked`, as ARIA's gridcells with aria-selected, and the
   table around it `AccessSelectable` too: `AXSelected` and the table's
-  `AXSelectedCells` (with `AXSelectedCellsChanged`), ATK's selectable
-  and selected states rather than checked, UIA's SelectionItem in the
+  `AXSelectedCells` (with `AXSelectedCellsChanged`), GTK's selected state
+  (selectable and selected) rather than checked, UIA's SelectionItem in
+  the
   table's Selection. `RoleNavigation`, a landmark (`Breadcrumbs`), is
-  `AXGroup` with the subrole `AXLandmarkNavigation`, ATK's landmark with
-  `xml-roles:navigation`, and UI Automation's Group with the navigation
+  `AXGroup` with the subrole `AXLandmarkNavigation`, GTK's navigation
+  (AT-SPI's filler), and UI Automation's Group with the navigation
   LandmarkType and AriaRole. Native UI in browsers has no accessibility
   tree yet (`UpdateAccessibility` is empty in `internal/web`), so there
   is no ARIA to map them to. The other landmarks, live regions and rules
   map as WAI-ARIA's Core Accessibility API Mappings do: `RoleRegion` is
-  one only with a name (a group without), `AXLandmarkRegion`, ATK's
-  landmark with `xml-roles:region`, and UIA's custom LandmarkType;
+  one only with a name (a group without), `AXLandmarkRegion`, GTK's region
+  (a filler), and UIA's custom LandmarkType;
   `RoleForm` is one only with a name likewise (a group without),
-  `AXGroup` with `AXLandmarkForm`, ATK's landmark with
-  `xml-roles:form`, and UIA's Group with the form LandmarkType;
-  `RoleSearch` is `AXGroup` with `AXLandmarkSearch`, ATK's landmark
-  with `xml-roles:search`, and UIA's Group with the search LandmarkType;
+  `AXGroup` with `AXLandmarkForm`, GTK's form, and UIA's Group with the
+  form LandmarkType;
+  `RoleSearch` is `AXGroup` with `AXLandmarkSearch`, GTK's search (a
+  form), and UIA's Group with the search LandmarkType;
   `RoleMain`, `RoleBanner`, `RoleContentInfo` and `RoleComplementary`
   are `AXGroup` with `AXLandmarkMain`, `AXLandmarkBanner`,
-  `AXLandmarkContentInfo` and `AXLandmarkComplementary`, ATK's landmark
-  with `xml-roles` main, banner, contentinfo and complementary, and UIA's
+  `AXLandmarkContentInfo` and `AXLandmarkComplementary`, GTK's main and
+  banner (fillers) and groups, as GTK has no roles of the other two, and
+  UIA's
   Group with the main LandmarkType, or the custom one named "banner",
   "content information" and "complementary";
-  `RoleArticle`, no landmark, is `AXGroup` with `AXDocumentArticle`,
-  ATK's article, and UIA's Group named "article";
+  `RoleArticle`, no landmark, is `AXGroup` with `AXDocumentArticle`, GTK's
+  article, and UIA's Group named "article";
   `RoleLog`, `RoleTimer` and `RoleAlert` are `AXGroup` with
   `AXApplicationLog`, `AXApplicationTimer` and `AXApplicationAlert`,
-  ATK's log, timer and notification, and UIA's Group named "log",
-  "timer" and "alert"; `RoleSeparator` is `AXSplitter`, ATK's separator
+  GTK's log, timer and alert, and UIA's Group named "log",
+  "timer" and "alert"; `RoleSeparator` is `AXSplitter`, GTK's separator
   and UIA's Separator, vertical when taller than wide (`AccessVertical`,
-  with `AXOrientation`, ATK's vertical state and UIA's Orientation);
-  `RoleRowHeader` is `AXCell`, ATK's row header and UIA's HeaderItem,
+  with `AXOrientation`, GTK's vertical orientation and UIA's Orientation);
+  `RoleRowHeader` is `AXCell`, GTK's row header and UIA's HeaderItem,
   named by its content but keeping what is inside it, as a cell does
   (ARIA's rowheader is not children-presentational).
   Live regions (`AccessRole.Live`) say how they are read: `AXARIALive`,
-  `AXARIAAtomic` and `AXARIARelevant`, answered as `AXInvalid` is; ATK's
-  `live`, `atomic` and `relevant` attributes, with their `container-`
-  forms on what is inside them; UIA's LiveSetting. Screen readers read
+  `AXARIAAtomic` and `AXARIARelevant`, answered as `AXInvalid` is; UIA's
+  LiveSetting; nothing on Linux, as GTK has no attributes of live regions.
+  Screen readers read
   the platforms' live regions in web content alone (WebKit's and
   Chromium's `AXLiveRegionChanged`, Orca's web scripts), so the engine
   reads them out itself (`ui/access_live.go`): it compares each frame's
   tree with the last, announces what a log that showed gained, joined
   for each log, and puts the text an alert shows that no alert showed
   in the last tree into `AccessTree.Alerts`, which interrupt:
-  `AXAnnouncementRequested` with a high priority, ATK's `notification`
-  signal with `ATK_LIVE_ASSERTIVE` (ATK 2.50, else an announcement), and
+  `AXAnnouncementRequested` with a high priority, GTK's announcements with
+  a high priority, and
   an assertive live region beside the announcements' on Windows. Alerts
   are told apart by their text, as an element's ID shifts when others
   appear before it; the tree assistive technology first gets, and a log
   first showing, read nothing out. Menus drawn in the window are AppKit's `AXMenu`,
   `AXMenuBar` and `AXMenuItem`, whose choice shows as
   `AXMenuItemMarkChar` (answered through `accessibilityAttributeValue:`,
-  as `AXInvalid` is), ATK's menu, menu bar, menu item, check menu item and
-  radio menu item, and UI Automation's Menu, MenuBar and MenuItem, with
+  as `AXInvalid` is), GTK's menu, menu bar, menu item, and menu items with
+  a check box and a radio, and UI Automation's Menu, MenuBar and MenuItem,
+  with
   Toggle for the items showing a choice; headings are WebKit's
-  `AXHeading`, whose value is their level, ATK's heading with the `level`
+  `AXHeading`, whose value is their level, GTK's heading with the `level`
   attribute, and UI Automation's Text with `HeadingLevel`. A vertical
-  slider says so (`AccessVertical`: `AXOrientation`, ATK's vertical state,
+  slider says so (`AccessVertical`: `AXOrientation`, GTK's vertical orientation,
   UI Automation's Orientation). A range's step, how far the keys move
   its value (`AccessNode.Step`), is UI Automation's SmallChange (and
-  LargeChange at least as much) and ATK's minimum increment, through
-  `get_minimum_increment`, as purego's callbacks return no floats for
-  `get_increment`; AppKit has none, and its increments go through the
-  keys. A read-only text input is
+  LargeChange at least as much); GTK and AppKit have none: a value set
+  through GTK's `GtkAccessibleRange` moves the range a step toward it, and
+  AppKit's increments go through the keys. A read-only text input is
   `AccessReadOnly`, without `ActionSetValue`; a text box of your own (`Role(RoleTextField)`
   with no editor of MyGo's) says so through `ReadOnly` and `Multiline`
   (aria-readonly, aria-multiline). `ReadOnly` is reported by the roles
@@ -3420,8 +3558,9 @@ closed window is retained.
   tree grid (`reportsReadOnly`, the nearest `tabular` ancestor decides; a
   table's cells do not have it). Such a node has no `ActionSetValue`,
   `ActionIncrement`, `ActionDecrement` (nor `ActionPress` on a check box
-  or switch); ATK adds `read-only` to the states of any role with
-  `AccessReadOnly`, UI Automation's `IsReadOnly` follows the state, and
+  or switch); GTK's read-only property is AT-SPI's read-only state on any
+  role with `AccessReadOnly`, UI Automation's `IsReadOnly` follows the
+  state, and
   AppKit's `AXValue` is not settable. AppKit finds an element's
   value settable when its class overrides the setter, whatever
   `isAccessibilitySelectorAllowed:` says, so elements answer the older
@@ -3432,8 +3571,9 @@ closed window is retained.
   (`shortcutText`) as the view builds, so that an app not giving any
   links no formatting, and reach the backends as one string
   (`AccessNode.KeyShortcuts`): WebKit's `AXKeyShortcutsValue`, answered
-  through `accessibilityAttributeValue:`, ATK's `keyshortcuts` object
-  attribute and UI Automation's `AcceleratorKey`, as Chromium's.
+  through `accessibilityAttributeValue:`, GTK's key-shortcuts property,
+  the `keyshortcuts` object attribute, and UI Automation's
+  `AcceleratorKey`, as Chromium's.
   The rows of a `List` (list items) and a `Table` (rows) are named by
   their content and say which of all the rows they are (`PosInSet`,
   `SetSize`, the list giving its total), as only those in view are built;
@@ -3449,13 +3589,14 @@ closed window is retained.
   list without a `SetSize` or `RowCount` of its own counting as many rows as its
   items' `SetSize` says, if more than it holds), and
   `AXScrollToVisible`, an action of AppKit's older API, which elements
-  then answer for all their actions; on Linux, a list choosing rows is a
-  list box with `AtkSelection` and `selection-changed`, rows carry the
-  `posinset` and `setsize` object attributes (as any item's), and `AtkComponent`'s
-  `scroll_to` (ATK 2.30) scrolls; on Windows, rows have `PositionInSet`,
+  then answer for all their actions; on Linux, a list choosing rows is
+  GTK's list box, its rows selectable and selected and carrying the
+  `posinset` and `setsize` object attributes (as any item's), without
+  AT-SPI's Selection nor scrolling, which GTK gives no object that is not
+  a widget; on Windows, rows have `PositionInSet`,
   `SizeOfSet`, `IsOffscreen`, `SelectionItem` (raising `ElementSelected`)
   in their list's `Selection`, and `ScrollItem`. A list choosing several
-  rows is `AccessMultiselectable` (ATK's `multiselectable`, UIA's
+  rows is `AccessMultiselectable` (GTK's multi-selectable property, UIA's
   `CanSelectMultiple`, rows then raising `ElementAddedToSelection` and
   `ElementRemovedFromSelection` unless chosen alone), and its focus is on
   the row last chosen. `RoleListBox` and `RoleOption`, a list box of an
@@ -3478,8 +3619,9 @@ closed window is retained.
   `ColCount`, `RowIndex`, `ColIndex`, ARIA's aria-rowcount and the like)
   go to WebKit's `AXARIARowCount` and the like, and the rows' `AXIndex`
   and the table's `AXRowCount` where `PosInSet` and `SetSize` say
-  nothing; to ATK's `rowcount`, `colcount`, `rowindex` and `colindex`
-  attributes beside `xml-roles` `grid` or `treegrid`, as Chromium's; and
+  nothing; to GTK's row and column counts and indexes, which GTK 4.24 does
+  not pass on to AT-SPI (it gives objects that are not widgets no Table);
+  and
   to UI Automation's `Grid`, `GridItem`, `Table` and `TableItem`
   patterns of tables and their cells (`uia_grid.go`), which count from 0
   as the app gave them, else as rows say which of all they are after the
@@ -3489,8 +3631,9 @@ closed window is retained.
   `gridCell`, whether or not its row is a grid) are `AccessNode.ColSpan`
   and `RowSpan` (aria-colspan, aria-rowspan): the lengths of its
   `AXColumnIndexRange` and `AXRowIndexRange` (`placeCells`, which puts
-  the next cell after the columns it covers), ATK's `colspan` and
-  `rowspan` attributes, and `GridItem`'s `ColumnSpan` and `RowSpan`,
+  the next cell after the columns it covers), GTK's col-span and row-span
+  relations (not passed on either), and `GridItem`'s `ColumnSpan` and
+  `RowSpan`,
   `Grid.GetItem` finding the cell at each place it covers.
 - **The connection.** `content.go` attaches the content to its window
   through `internal/surface.Conn`, which carries the surface and, as
@@ -3946,39 +4089,38 @@ closed window is retained.
     no responder took the command, and the `NSPanel` of a flyout takes
     it, so `MyGoClipView` takes `cancelOperation:` itself and sends
     `WebViewKey` with Escape (`unhandledCommand`).
-  - Linux: the first web view puts the surface's area in a `GtkOverlay`,
-    over a `GtkLayout` holding the WebKitWebViews (which, unlike a
-    `GtkFixed`, asks for no size), as an overlay, which GTK realizes again
-    with a new GL context (the GL renderer makes its objects again). The
-    GtkGLArea has an alpha channel from then on, and frames drawn in
-    memory paint over the web views (`CAIRO_OPERATOR_OVER`). An input
-    shape on the overlay's window of the area
-    (`gdk_window_input_shape_combine_region`) lets the pointer through to
-    the pages, whose windows then set the cursor; a web view's own
-    `button-press-event` tells the content. WebKitGTK focuses no element
-    as a view takes the focus, so `TabInto` blurs the page's and passes the
-    Tab being handled on to the view (`gtk_widget_event`); WebKit moves the
-    focus out as Tab leaves the page through GTK's `focus` signal, which
-    the view's handler turns into `WebViewTabOut`. The page's node lists
-    the view's accessible, an `AtkSocket` the web process's tree is
-    embedded in; the overlay is a subclass whose accessible lists the
-    surface's alone. With `ScrollToContainer`, a handler of the view's
-    `scroll-event`, which runs before WebKit's class handler, converts the
-    event as the area's does (`scrollEvent`, moved by the view's
-    allocation), sends it to the content and stops the signal. A scaled
-    page's view is as large as it shows, and WebKit zooms it by the scale
-    over the page's own zoom (`pageScale`), so that it lays out at the same
-    width in CSS pixels. GTK runs each handler of `draw` with a clip of its
-    own, and GDK draws WebKit's frames with OpenGL within a clip's
-    rectangles alone: the view's handler of `draw` clips to the page's
-    corners on whole pixels and calls WebKit's class handler itself
-    (`GtkWidgetClass.draw`), and the region shaping the area keeps the
-    pixels the corners cut off. WebKitGTK dispatches a key the page did not
-    handle again once its web process says so, and its class handler of
-    `key-press-event` then passes it on: a handler connected after it
-    (`cbWebViewKey`) gets those keys alone and sends them as `WebViewKey`,
-    but Tab, modifier keys on their own and the shortcuts of menu items with
-    a role, which go on to the menu (`cbMenuKey`).
+  - Linux: the first web view takes the surface's widget out of its
+    `GtkGraphicsOffload` and puts it in a `GtkOverlay`, over a `GtkFixed`
+    holding the WebKitWebViews, each in a clip widget (a `MyGoWidget`
+    with a `GtkBinLayout`) as large as the page shows (`makeLayers`). Until
+    GTK lays the widget out again, the surface keeps the size it had
+    (`Size`), which GTK gives it back without a resize to tell. The widget
+    lets the pointer through (its `contains`) where a page shows and no
+    native UI covers it (`webViewAt`), so that the pages set their cursor
+    and take their presses; a press on a view tells the content. A frame
+    drawn in the snapshot, as the first may be, places the views once GTK
+    painted (`cbPlaceLater`): GTK forgets the size requests and redraws
+    queued while it paints, and WebKit, which renders the page's next
+    frame once GTK drew the last, would wait forever. WebKitGTK focuses no
+    element as a view takes the focus, so `TabInto` blurs the page's,
+    gives the view the keyboard and queues the Tab being handled again
+    (`gdk_display_put_event`, as WebKit does the keys a page leaves),
+    which the page takes; Tab past the page's ends comes to the clip's
+    `focus`, which sends `WebViewTabOut`. With `ScrollToContainer`, a
+    legacy controller of the view in the capture phase converts the wheel
+    as the widget's does (`scrollEvent`; GDK's X11 backend gives the
+    wheel's clicks no place, which is then where the pointer is) and sends
+    it to the content. A scaled page's view is as large as it shows, and
+    WebKit zooms it by the scale over the page's own zoom (`pageScale`),
+    so that it lays out at the same width in CSS pixels; the clip's
+    `snapshot` pushes a rounded clip of the page's corners. WebKitGTK
+    dispatches a key the page did not handle again once its web process
+    says so, which then goes up to the clip: its key controller
+    (`cbWebViewKey`) sends those keys as `WebViewKey`, but Tab, modifier
+    keys on their own and the shortcuts of menu items with a role, which
+    go on to the menu. GTK takes a window's children apart before its
+    `destroy` signal: a clip closes its web view as it is disposed, so
+    that no view outlives its parent.
   - Windows: WebView2 in visual hosting, a composition controller
     (`ICoreWebView2Environment3`) whose visual is in a DirectComposition
     target of the surface's window that is not topmost (a window has one
@@ -4075,11 +4217,15 @@ closed window is retained.
   loops that need no constant bounds) compiles one to the IR of
   `internal/shaderir`, whose backends write it as a function for the
   renderer's code to call (`Fragment` of `msl`, `hlsl` and `glsl`; only
-  the platform's renderer's backend is linked), and whose interpreter
+  the platform's renderer's backend is linked), or, for Vulkan, as SPIR-V
+  words spliced into the renderer's stub module in place of its function
+  `effect` (`spirv.Effect`, in pure Go: the driver compiles nothing but
+  SPIR-V), and whose interpreter
   (`interp`) is the CPU twin. A shader's effect (`Effect.Shader`) tells
   where the words of its uniforms go in the buffer its code reads: Metal's
   struct (buffer 2), HLSL's cbuffer (b2) or a std140 uniform block
-  (binding point 0); the op carries the words and up to four images,
+  (binding point 0; in Vulkan, set 1's binding 0, with the images at
+  bindings 1 to 4); the op carries the words and up to four images,
   bitmaps or canvases (`EffectOp.Uniforms`, `Images`), bound to textures 5
   to 8 (t6 to t9 in Direct3D). GLSL and HLSL read them as globals, so a
   shader goes between the effects' head and tail; Metal has no globals,
@@ -4098,7 +4244,7 @@ closed window is retained.
   the op into one op a quad (`raster.instancer`), readying each alone,
   as a `Draw` of it. The shader reads them from the bridge's
   `__instance` uniform, which the backends read from a variable the
-  renderer's code sets (`Options.Instance` of `glsl`, a static global in
+  renderer's code sets (`Options.Instance` of `glsl` and `spirv`, a static global in
   `hlsl`, a parameter of every function in `msl`) and the interpreter
   from the words `ui/shader` writes for the quad readied. A shader filling text,
   paths and icons (`ShaderFill`) turns the glyph ops its function painted,
@@ -4925,7 +5071,7 @@ closed window is retained.
     into with a 16-bit index (`Op.Wide`, in room the op's other fields
     leave); their `Color`, `Color2` and `BorderColor` hold the nearest
     sRGB colors, found as CSS Color 4 does (`internal/gamut`), which the
-    CPU, OpenGL and Direct3D renderers draw, as `gpu.Builder` does unless
+    CPU, OpenGL, Vulkan and Direct3D renderers draw, as `gpu.Builder` does unless
     `Wide`. The window host decides when a window draws them
     (`wideHold`): on a screen showing more than sRGB
     (`platform.WideGamutSurface`, `canRepresentDisplayGamut:` on macOS),
@@ -4941,65 +5087,87 @@ closed window is retained.
     then keep what their mix has outside sRGB, and effects read it as
     `e.wide`, as the glass does to take its tint in extended sRGB
     (`ui.Painter.EffectColor`);
+  - `internal/gpu/vulkan` on Linux's desktops, with the shader in GLSL
+    (`shader.glsl`, and `effect.glsl` for effects) compiled to SPIR-V
+    ahead of time by `go generate` with glslangValidator
+    (`shaders_gen.go`, guarded by `gpu.SourceSum` as Metal's and Direct3D's
+    are), so apps carry no shader compiler; the modules are not optimized,
+    since drivers optimize SPIR-V as they make pipelines, and the batches'
+    classes are specialization constants of one module. Vulkan is called
+    through purego (`vk.go`). Renderers share one device
+    (`shared.go`), with the shader modules, layouts, sampler and pipeline
+    cache, as Direct3D's do; each keeps a ring of frames in flight, each
+    with its command buffer, fence, descriptors and host buffers, so the
+    CPU records a frame while the GPU draws the one before. Vulkan draws on
+    a GPU only: where `internal/linux` finds no GPU device, the Vulkan
+    loader is not loaded at all, and a device Vulkan says is a CPU
+    (lavapipe) is refused, unless `MYGO_GPU=1`: lavapipe draws slower than
+    `internal/raster` and costs as much memory as a driver.
+    `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
+    otherwise an integrated GPU comes before a discrete one. A window's
+    frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
+    once, of a DRM format and modifier both GDK and the device take, draws
+    a frame into one the toolkit released, only where it changed since
+    that buffer was drawn (`gpu.Ages`), and hands it to the surface
+    (`platform.DMABUFPresenter`, `PresentDMABUF`), which GTK composites,
+    or the compositor scans out, without a copy. Neither the CPU nor the
+    main thread waits for the GPU (`syncfile.go`): the frame signals a
+    semaphore whose sync file the DMA-BUF takes as its write fence
+    (`DMA_BUF_IOCTL_IMPORT_SYNC_FILE`), which GTK and the compositor wait
+    on, and a frame drawing into a buffer the toolkit released waits on
+    the GPU for those still reading it, the buffer's fences exported as a
+    sync file (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`) into a semaphore it waits
+    on. Both ioctls are Linux 6.0's; before, or with
+    `MYGO_VULKAN_SYNC_FILE=0`, the renderer waits for the frame's fence
+    before it presents, which took 7 ms of each frame on a Radeon 780M
+    where presenting with sync files takes half a millisecond.
+    Between frames the images belong to the external queue family. Where
+    GDK takes no DMA-BUF the device makes, the renderer draws into an
+    image of its own and copies what changed into memory the surface shows
+    (`platform.DamageSurface`). Loading the driver and making the device
+    take tens of milliseconds, so `Prepare` makes the device on another
+    goroutine as the first content window is made, and its first frame
+    draws on the CPU if the device is not ready yet. `Offscreen` and
+    `Frames` draw without a window, for tests and for the render plugin's
+    videos. Effects draw with their SPIR-V module (`Effect.SPIRV`):
+    compiled ahead of time by the effect's package from `EffectSource`,
+    or, for a shader of package `ui/shader`, translated from its
+    `shaderir` program at run time by `internal/shaderir/spirv` (pure Go,
+    no compiler) into the renderer's stub module (`ShaderEffectStub`),
+    whose function `effect` it replaces by name. A module compiled from an
+    older `shader.glsl` does not draw on the GPU: the window draws on the
+    CPU, with the effect's twin. `SetWide` draws into `RGBA16Float`
+    targets, which no Linux window asks for yet: GDK tells nothing of a
+    screen's gamut (`WideGamut` is false), and composites in sRGB;
   - `internal/gpu/gl` with the shader in GLSL 3.30 or GLSL ES 3.00, which
     the driver compiles when the renderer starts, since these versions
     have no compiled form every driver takes, and drivers keep what they
-    compiled between launches, as Mesa and NVIDIA's do. It draws into
-    the framebuffer of the GtkGLArea, which GTK shows. GL functions come
-    from libepoxy, as GTK's do. Instances draw from per-instance
-    attributes, pointed at each batch's first since OpenGL ES 3.0 has no
-    base instance. The area's `create-context` asks GDK for OpenGL 3.3,
-    else OpenGL ES 3.0, as GPUs with OpenGL ES alone have, and so does
-    the probe below (`glContext`). In browsers the same renderer draws
-    with WebGL 2, which is OpenGL ES 3.0 (see
-    [Browsers](#browsers-internalweb)): only where its functions come from
-    differs, `load_linux.go` or `load_js.go`. A frame draws only what
-    changed since the last (`Renderer.Partial`, with `scene.Differ` and
-    `gpu.Pipelines`, as Metal's), into a framebuffer that keeps what was
-    drawn, so there is no buffer age to track: it clears the rectangles of
-    the area with the scissor test on, which `glClear` keeps to, and
-    draws the batches scissored to each. GTK keeps the GtkGLArea's framebuffer from render to
-    render, but makes its buffers anew, holding nothing defined, whenever
-    it allocates the area, at the same size too: a `SurfaceResize` has the
-    next frame draw whole (`Invalidate`). Once the area has a context, GTK
-    composites the whole window with OpenGL and tells EGL what each paint
-    changed (`eglSwapBuffersWithDamageEXT`) in the window's coordinates
-    unscaled, where EGL takes the buffer's pixels from the bottom left: at
-    a scale of 2, Mesa told a compositor that a change at the top of the
-    window was in its lower half, at half its size. A compositor that
-    redraws only what it is told changed (Mesa's llvmpipe tells it whole
-    frames changed, a GPU's buffers what GTK said) then showed title
-    buttons the pointer hovered flickering or gone, and a shadow missing on
-    some sides (#1071). At a scale of 2 or more on Wayland, the toplevel's
-    `draw` signal adds what GTK repaints (cairo's clip) as
-    `wl_surface.damage`, in the surface's coordinates, to the commit of the
-    swap that follows (`damageGLPaint`); `TestGLDamageWayland` checks it
-    under `weston --scale=2`. A canvas's WebGL 2 context keeps
+    compiled between launches, as Mesa and NVIDIA's do. It draws in
+    browsers, with WebGL 2, which is OpenGL ES 3.0 (see
+    [Browsers](#browsers-internalweb)), and on Android. Linux's desktops
+    draw with Vulkan, so the GL renderer draws there only in its own tests
+    (`ui/gpu_linux.go` makes no GL renderer). Instances draw from per-instance attributes,
+    pointed at each batch's first since OpenGL ES 3.0 has no base
+    instance. A frame draws only what changed since the last
+    (`Renderer.Partial`, with `scene.Differ` and `gpu.Pipelines`, as
+    Metal's), into a drawing buffer that keeps what was drawn, so there is
+    no buffer age to track: it clears the rectangles of the area with the
+    scissor test on, which `glClear` keeps to, and draws the batches
+    scissored to each. A canvas's WebGL 2 context keeps
     its drawing buffer (`preserveDrawingBuffer`), which browsers then copy
     as they composite each frame drawn; in Chrome on an M5 a caret blinking
     still took a quarter of the GPU's time it took drawn whole, and a frame
     that changed nothing leaves the canvas alone. On Mesa's llvmpipe a
     caret blink in a window of 1280×760 pixels took a sixth of the time.
 
-  Linux draws with OpenGL only where it runs on a GPU. A GL context loads
-  Mesa for good: some 50 MB of libraries (LLVM, which distributions' Mesa
-  links, takes 19 MB as it loads), its threads and heap, as much as the
-  rest of a small app; the first window of native UI loads it.
-  Before a surface has one, the backend makes one context, on a window
-  that never shows, and reads its renderer. A software
-  renderer such as Mesa's llvmpipe (in virtual machines, in WSL without
-  `GALLIUM_DRIVER=d3d12`) redraws every pixel of every frame on the CPU,
-  ten times the CPU renderer's work on an animated page; and once a window
-  has a GL context GTK composites it with OpenGL, so the choice is made
-  before any surface has one; `MYGO_GPU=1` skips it and draws with OpenGL
-  wherever GDK makes a context and libepoxy loads, from the first frame,
-  as the GUI tests of CI do on llvmpipe. The devices answer first where they can: no GtkGLArea
-  without NVIDIA's devices or a render node of a DRM driver with 3D
-  (simpledrm, bochs, VirtualBox's or Hyper-V's only show what the CPU
-  drew), nor on WSL's device without `GALLIUM_DRIVER=d3d12`. A GtkGLArea shows only
-  what OpenGL draws into it: when its GL renderer fails all the same, the
-  frames drawn in memory go through OpenGL too (`gl.Presenter` uploads
-  them and blits them into the area's framebuffer).
+  On Linux, GTK 4 composites windows with Vulkan where there is a GPU,
+  the API MyGo's renderer draws with, and with Cairo where there is none
+  (`gpu.go`, see [Linux](#linux-internallinux)): a GL or Vulkan driver
+  loads Mesa for good, some 50 MB of libraries (LLVM, which
+  distributions' Mesa links, takes 19 MB as it loads), so an app drawing
+  on the CPU without a GPU loads neither, an app with one loads Vulkan's
+  driver alone, and the DMA-BUF formats a GPU renderer needs are asked
+  of GDK only when one asks.
 
   `internal/raster` draws the same scene with the same formulas on the CPU,
   solid spans inside shapes and only the edges of shadows computed, and
@@ -5009,11 +5177,9 @@ closed window is retained.
   `scene.Differ`, which compares the operations of two scenes from both
   ends), with the effects reading their backdrops that meets and those
   backdrops, in rectangles apart from each other (`AddBackdrops`): it is
-  the renderer of tests, of `MYGO_GPU=0` and of Linux where OpenGL would not
-  run on a GPU, and the one a window falls back to when its GPU renderer
-  fails.
-  Frames that are not the surface's (a capture before the first frame) are
-  kept, not drawn: OpenGL's context is current only in the surface's. An
+  the renderer of tests, of `MYGO_GPU=0` and of Linux where Vulkan has no
+  GPU device, and the one a window falls back to when its GPU renderer
+  fails. An
   area drawn goes through the operations whose bounds (those the damage is
   found from) it meets; a large one is drawn on up to eight cores, in
   bands of 64 rows that each takes in turn, as rows differ in how much
@@ -5029,44 +5195,23 @@ closed window is retained.
   0.7 ms rather than 3.2 on a Ryzen 7 8745HS: memory bandwidth and the
   lower clock of all cores keep it from scaling further.
 
-  On Linux, `RequestFrame` of a surface drawing in memory adds a tick
-  callback to the area, which GTK's frame clock runs in its update phase,
-  before painting: the frame is drawn there, and `PresentDamage` keeps its
-  pixels and asks GTK to repaint what changed (`gtk_widget_queue_draw_area`),
-  which the `draw` signal paints from them in the same frame. GTK keeps
-  the rest of its buffer, copying it from the last one into a new buffer
-  when the compositor still holds the last, and tells the compositor
-  only that changed: a digit of the counter copies 24 KB of pixels instead
-  of 15 MB for half of a 4K display, in 0.01 ms instead of 1. A draw GTK
-  asks for by itself, as a resize does, draws a frame in the `draw`
-  signal, and repaints in the next frame what it changed outside GTK's
-  clip. GTK neither paints a window that does not show nor runs its
-  frame clock: until its first frame reached the surface
-  (`platform.FirstFrameSurface`), `RequestFrame` of a window made hidden
-  also adds an idle callback, which realizes the window, giving the area
-  the size it will show at, and draws that frame in memory, showing it
-  nowhere (`drawHidden`), which makes the window ready to show. A
-  GtkGLArea has no context until it shows: the frame is followed by
-  `SurfaceRenew`, so that the first in its `render` signal makes the GPU
-  renderer, which the hidden one could not.
-
-  GTK's frame clock waits, after each frame, the refresh interval of that
-  frame's timings, and 1/60 s while none has one. GDK fills it in only
-  from the compositor: on Wayland in the frame callback of a paint it
-  commits itself, which it never asks for when it composites the window
-  with OpenGL (`eglSwapBuffers` commits, with a swap interval of 0), and
-  on X11 from a compositor sending `_NET_WM_FRAME_TIMINGS`. A GtkGLArea
-  drew 60 frames a second on a 165 Hz display under Niri (#1219). The
-  surface writes the interval of the monitor showing the window
-  (`gdk_monitor_get_refresh_rate`, asked again each frame, so it follows
-  the window to another monitor) into the timings of each frame it draws
-  (`paceFrameClock`), unless they have one. `GdkFrameTimings` is private,
-  and GTK 3.24.24 moved its `refresh_interval`: the offset is the one
-  `gdk_frame_timings_get_refresh_interval` reads the write back from. A
-  monitor of unknown rate, as Xvfb's, keeps 60 Hz, and a compositor's
-  interval arriving later replaces the surface's. The clock still runs
-  only while frames are asked for. On Wayland these frames follow a timer
-  at the display's rate, not its refreshes.
+  On Linux, `RequestFrame` adds a tick callback to the surface's widget,
+  which GTK's frame clock runs in its update phase, before painting: the
+  frame is drawn there, and the widget's `snapshot` appends its texture.
+  A frame drawn in memory is a `GdkMemoryTexture`, made by
+  `GdkMemoryTextureBuilder` on GTK 4.16 with the frame's damage as its
+  update region, so that GTK and the compositor redraw only what changed;
+  one a GPU renderer drew is a `GdkDmabufTexture` of its buffer, with its
+  damage too. A snapshot GTK asks for by itself, as a resize does, draws
+  a frame there when the last is of another size. GTK neither paints a
+  window that does not show nor runs its frame clock: until its first
+  frame reached the surface (`platform.FirstFrameSurface`), `RequestFrame`
+  of a window made hidden also adds an idle callback, which realizes the
+  window, giving the widget the size it will show at, and draws that frame,
+  showing it nowhere (`drawHidden`), which makes the window ready to show.
+  GTK 4 paces its frame clock by the compositor's frame callbacks on
+  Wayland, and by the monitor's refresh rate elsewhere: the clock runs
+  only while frames are asked for.
 
   On Windows, `RequestFrame` invalidates the surface's window, whose
   `WM_PAINT` comes as soon as the message queue is empty, and frames drawn
@@ -5121,9 +5266,11 @@ closed window is retained.
   surface lets core tests drive content windows through `package mygo`.
   The GPU renderers' tests draw `gputest.Scene` and compare it with the
   CPU renderer's drawing: on Windows in a hidden window, on macOS into an
-  offscreen texture, on Linux into a framebuffer of a context EGL makes
-  without a window (Mesa's surfaceless platform, llvmpipe without a GPU),
-  once with OpenGL 3.3 and once with OpenGL ES 3.0.
+  offscreen texture, on Linux into Vulkan's offscreen images
+  (`vulkan.Offscreen`, on lavapipe without a GPU) and, for the GL
+  renderer, into a framebuffer of a context EGL makes without a window
+  (Mesa's surfaceless platform, llvmpipe without a GPU), once with OpenGL
+  3.3 and once with OpenGL ES 3.0.
 
 A new widget composes retained elements (`ui/widgets.go`), sets a base
 `ui.Style` with `style.Palette` tokens (`baseStyle`, or `Element.BaseStyle`
@@ -5808,7 +5955,7 @@ Native library and shader generation commands are listed in [AGENTS.md](../AGENT
 | runtime | `bun run test` | the injected runtime, `mygo-runtime` and the plugins' packages (against a fake Go side on the real runtime, `plugins/fake-go.ts`) |
 | plugins | `go test ./plugins/...` | the fetch plugin against `httptest` servers, the WebSocket client against a test server (ordering, fragments, pings, closing handshakes); the terminal's binding of libghostty-vt (layouts, rendering, encoders, selections), its pseudo-terminals, and its view through `Tester` with real shells: typing, keys as programs ask, input methods, mouse reports, selecting and copying, pasting, scrollback, exits (the library is downloaded, or named by `MYGO_GHOSTTY_VT`; `-short` skips them); the automation plugin's protocol (requests, errors, elements as JSON, input events) against a fake app, and its socket (mode, stale and taken paths); `mygo-automation` (`go test ./internal/automationcli ./plugins/automation/cmd/...`): lines, refs and their staleness, diffs, sessions, and its commands against a fake socket; `skills` printing `SKILL.md` as it is |
 | native UI | `go test ./ui ./internal/text ./internal/scene ./internal/raster ./internal/svg ./internal/gpu/...` | the GPU renderers against the CPU renderer (Direct3D on Windows, Metal on macOS, OpenGL on Linux); views through `Tester`: input, focus, editing, lists, overlays, frames that fill the glyph atlas; text layout and caret geometry; atlas zones and repacking; the CPU renderer against its formulas; SVG parsing and drawing, with `FuzzParse`; `go test -run '^$' -bench . ./ui` times a frame |
-| GUI | `MYGO_E2E=1 go test ./internal/e2e` | the real backend: an app driven from another process through `plugins/automation`, and with `mygo-automation`'s commands, IPC, channels, protocol, Eval, geometry, capture, menus, window.open, native UI (frames, clicks, input methods replacing typed text, file drops, assistive technology reading and acting; on macOS typing, skipped while an input method is selected, and composing; on Linux with `MYGO_GPU=1`, what OpenGL drew in the GtkGLArea, from the first frame and once a window drawing in memory asks for the GPU); on Windows too (a GitHub Actions `windows-latest` runner has WebView2) |
+| GUI | `MYGO_E2E=1 go test ./internal/e2e` | the real backend: an app driven from another process through `plugins/automation`, and with `mygo-automation`'s commands, IPC, channels, protocol, Eval, geometry, capture, menus, window.open, native UI (frames, clicks, input methods replacing typed text, file drops, assistive technology reading and acting; on macOS typing, skipped while an input method is selected, and composing; on Linux, assistive technology reading over AT-SPI and setting a range's value, as GTK lets it act on nothing else); on Windows too (a GitHub Actions `windows-latest` runner has WebView2) |
 
 Browsers run the `js` tests of the renderer, the text engine and package
 ui: `GOOS=js GOARCH=wasm go test -c` builds a test binary, which a page
@@ -5835,6 +5982,13 @@ docker run --rm -v "$PWD:/work" -w /work -e MYGO_E2E=1 \
   <image with libwebkit2gtk-4.1-0, xvfb, dbus> \
   dbus-run-session -- xvfb-run -a ./e2e.test
 ```
+
+The tests of assistive technology read native UI over AT-SPI, as Orca
+does, and skip without an accessibility bus: the image needs
+`at-spi2-core`, whose launcher starts the bus and its registry. A
+session bus of dbus-broker activates services only through systemd, so
+that there `/usr/lib/at-spi2-registryd` (`/usr/libexec/` on some
+distributions) is started before the tests.
 
 `TestGlobalShortcutPortal` binds global shortcuts through the desktop portal
 as on Wayland, and skips without one. KDE's portal works on X11, so an image
@@ -6207,15 +6361,15 @@ which npm allows only for packages that exist: the first release uses an
 |---|---|---|---|
 | watching files | FSEvents, one stream per tree, no descriptor per file | inotify, per directory | `ReadDirectoryChangesW`, one for a recursive tree, and the parent to see the directory renamed |
 | menu bar | application menu bar, default menu installed | per-window GTK menu bar, none by default | per-window Win32 menu bar, none by default |
-| menu item icons | `NSMenuItem` image, 16 pt, template images tinted | a `GtkBox` of a `GtkImage` (a cairo surface at the widget's scale) and the label; none on the bar's own items; tray menus' items get `icon-data` over DBusMenu (`dbusmenu_gtk_parse_get_cached_item`) | Windows 11: drawn by MyGo in a column after the checks' (premultiplied BGRA, `internal/menuicon`); Windows 10: `hbmpItem`, a 32-bit premultiplied DIB section freed with its menu; none on the bar's own items |
+| menu item icons | `NSMenuItem` image, 16 pt, template images tinted | a `GMenuItem`'s icon, a `GBytesIcon` of the PNG, whose image in the popover's `GtkModelButton` MyGo shows beside the label (`showIcons`), 16 px; none on the bar's own items; tray menus' items get `icon-data` over dbusmenu, a PNG (`dbusmenu.go`) | Windows 11: drawn by MyGo in a column after the checks' (premultiplied BGRA, `internal/menuicon`); Windows 10: `hbmpItem`, a 32-bit premultiplied DIB section freed with its menu; none on the bar's own items |
 | menu item subtitles | `NSMenuItem` `subtitle` from macOS 14; before, after the title (`Label — Subtitle`) | after the label | after the label, with its ampersands escaped |
 | auto-hide menu bar | ignored | the bar widget hides; `can-activate-accel` keeps its shortcuts; Alt alone or F10 show it and open its first menu until it deactivates | the menu is attached only for the `SC_KEYMENU` menu loop that Alt alone or F10 start; shortcuts come from the webview |
-| tray | NSStatusItem, click events (a Control-click a right-click) | AppIndicator: a menu, and activation (a double click) for an icon with an `OnClick` listener | notification area icon, click events |
+| tray | NSStatusItem, click events (a Control-click a right-click) | StatusNotifierItem and dbusmenu over D-Bus, served by MyGo: a menu, and activation (`Activate`) for an icon with an `OnClick` listener | notification area icon, click events |
 | global shortcuts | Carbon hot keys | X11: `XGrabKey` on the root window (with Caps/Num Lock variants), key presses from a GDK filter. Wayland, and XWayland where the desktop offers it: the XDG `GlobalShortcuts` portal (see [Linux](#linux-internallinux)) | `RegisterHotKey` |
 | notifications | UserNotifications, packaged apps only; `Group` is the `threadIdentifier`; `Image` a `UNNotificationAttachment` of a temporary file named for its format, which the system moves into its store; optional `Sender` uses communication notifications with the signed capability; the delegate is attached at launch, for the click that launched the app | org.freedesktop.Notifications over D-Bus; `Image` is the `image-data` hint, decoded by GdkPixbuf and fit to 256 pixels; ignores `Group` and `Sender` | notification-area balloons (toasts); `Image` is the balloon's large icon (`hBalloonIcon`, `NIIF_LARGE_ICON`), decoded by WIC, twice `SM_CXICON`; ignores `Group` and `Sender` |
 | notification removal | `removeDeliveredNotificationsWithIdentifiers:`; `ClearNotifications` removes all, earlier runs' too | `CloseNotification` on the bus, for those of this run | hides the balloon, which goes away by itself anyway |
 | a web view scaled and rounded with native UI (`WebViewPlacement`) | the pane's bounds scale it, its layer's corners cut it | WebKitGTK zooms the page to its view's size, which `resize`s it at the same width; `draw` clipped to the corners on whole pixels | the visual's transform scales it, a rectangle clip cuts it |
-| WebViewAvailable (any goroutine, before `Run` too) | `WKWebView` is there, which macOS always has | WebKitGTK 4.1 (or 4.0), JavaScriptCore and libsoup load, as `webKit` loads them for a window showing a page | `internal/webview2` finds a runtime, or a `WebView2Loader.dll` next to the executable exports what `createEnvironment` calls; once an environment was made, whether that worked. A runtime whose files are there but whose browser is not passes, and fails later, making the web view |
+| WebViewAvailable (any goroutine, before `Run` too) | `WKWebView` is there, which macOS always has | WebKitGTK 6.0, JavaScriptCore 6.0 and libsoup 3 load, as `webKit` loads them for a window showing a page | `internal/webview2` finds a runtime, or a `WebView2Loader.dll` next to the executable exports what `createEnvironment` calls; once an environment was made, whether that worked. A runtime whose files are there but whose browser is not passes, and fails later, making the web view |
 | secrets | Security.framework generic passwords in the login keychain (`SecItem*`), service and account as keytar | libsecret's `org.freedesktop.Secret.Generic` schema (attributes `service`, `account`), loaded on first use, libsecret 0.19 or later; no libsecret, no session bus (`g_bus_get_sync`) or no Secret Service on it (`G_DBUS_ERROR_SERVICE_UNKNOWN`, `NAME_HAS_NO_OWNER`, `NO_SERVER`) is `ErrUnsupported` | Credential Manager generic credentials (`CredWriteW`), target `service/account` |
 | vibrancy | all materials, behind pages and native UI; Liquid Glass (`NSGlassEffectView`) from macOS 26, the popover and HUD materials before, with a `tintColor` and the native UI's `Glass{Native}` placed over web views; frameless windows cut to `CornerRadius`; `SetActiveAppearance` through AppKit's private `_setForceMainAppearance:` | ignored | Windows 11 22H2 Mica, Acrylic, Tabbed, behind pages and native UI, in windows created with a material, which have no menu bar; Liquid Glass as Acrylic; frameless windows given a `CornerRadius` rounded by DWM |
 | active windows | the core's state, from key windows; materials follow AppKit's (`NSVisualEffectStateFollowsWindowActiveState`), but panels', flyouts' and kept ones' (`NSVisualEffectStateActive`) | the core's state, from GDK's focus; GTK's own title bar goes `:backdrop` as a focusable flyout takes the keyboard | the core's state, from `WM_ACTIVATE`; DWM's Mica and Acrylic follow the frame, kept active while the window's focusable flyout is (`WM_NCACTIVATE`) |
@@ -6243,7 +6397,7 @@ which npm allows only for packages that exist: the first release uses an
 | URL schemes | Info.plist (`urlSchemes`); `RegisterURLScheme` makes the app the default handler | desktop entry + `mimeapps.list` | `HKCU\Software\Classes` |
 | downloads | `shouldPerformDownload`, non-displayable or attachment responses → `WKDownload` delegate | `download-started` / `decide-destination` on the web context; response policy for attachments | `DownloadStarting` (`ICoreWebView2_4`), replacing WebView2's download UI |
 | download controls (`ControlDownload`, linked by the first call: `LinkDownloadControls`) | progress by KVO of the `WKDownload`'s `progress`, held (retained) from then on; `cancel:`, whose end the backend reports; no pause (`ErrUnsupported`) | progress from `notify::estimated-progress`, received bytes of the response's content length; `webkit_download_cancel`; no pause | the `ICoreWebView2DownloadOperation` kept from then on: `BytesReceivedChanged`, `Pause` (interrupted as user-paused), `Resume`, `Cancel` |
-| Cookies | the session's `WKWebsiteDataStore`'s `WKHTTPCookieStore`, URLs matched in Go (`platform.CookieMatchesURL`), `Set` through `NSHTTPCookie`'s parser with a stand-in name and value; `Clear` with `removeDataOfTypes:` | the session's web context's `WebKitCookieManager` (2.42+; `get_cookies` for a URL), kept in `cookies.sqlite` of the user data directory, or of a persistent session's directory (`set_persistent_storage`, as WebKitGTK keeps them in memory otherwise); libsoup 3 or 2.4 to match WebKitGTK 4.1 or 4.0; `Clear` with `webkit_website_data_manager_clear` | `ICoreWebView2CookieManager` (`ICoreWebView2_2`) of a web view of the session's profile showing a page, a window's or one in native UI, or while there is none of a hidden web view of the profile in the app window, closed once one shows a page, once an ephemeral session's store closes, or once no call needed it for 5 s and closing it loses no cookie (a `GetCookies` finds no session cookie, nor any of an InPrivate profile, which go with WebView2's processes); a window's first navigation waits for the calls under way; `ClearBrowsingData` goes the same way; changes are polled with `GetCookies` until they show, failing after 2 s; `GetCookies(uri)`, `DeleteAllCookies`; `put_Expires` called with `comCallFloat` |
+| Cookies | the session's `WKWebsiteDataStore`'s `WKHTTPCookieStore`, URLs matched in Go (`platform.CookieMatchesURL`), `Set` through `NSHTTPCookie`'s parser with a stand-in name and value; `Clear` with `removeDataOfTypes:` | the session's `WebKitNetworkSession`'s `WebKitCookieManager` (`get_cookies` for a URL), kept in `cookies.sqlite` of the user data directory, or of a persistent session's directory (`set_persistent_storage`, as WebKitGTK keeps them in memory otherwise); libsoup 3; `Clear` with `webkit_website_data_manager_clear` | `ICoreWebView2CookieManager` (`ICoreWebView2_2`) of a web view of the session's profile showing a page, a window's or one in native UI, or while there is none of a hidden web view of the profile in the app window, closed once one shows a page, once an ephemeral session's store closes, or once no call needed it for 5 s and closing it loses no cookie (a `GetCookies` finds no session cookie, nor any of an InPrivate profile, which go with WebView2's processes); a window's first navigation waits for the calls under way; `ClearBrowsingData` goes the same way; changes are polled with `GetCookies` until they show, failing after 2 s; `GetCookies(uri)`, `DeleteAllCookies`; `put_Expires` called with `comCallFloat` |
 | content rules | the default `WKContentRuleListStore`, which keeps compiled lists under an identifier of the id and a hash of the rules (looked up first, the id's others removed), on each window's `WKUserContentController`; the store's reason for a failure is in `NSHelpAnchorErrorKey` | a `WebKitUserContentFilterStore` in `content-rules` of the user data directory (2.24+), on each window's `WebKitUserContentManager` | matched in Go (`internal/contentrules`, indexed by the domains of `url-filter`s and four bytes of their literals) from `WebResourceRequested` with a `*` filter, blocked pages answered with an empty 403 and other blocked requests with a redirect to `data:`, which Chromium fails as a network error; WebSocket handshakes never reach it; `css-display-none` rules as a style sheet a document-creation script adopts, kept when the page sets `adoptedStyleSheets`; parsed on a goroutine, nothing kept |
 | `FitContent` | the bridge, as elsewhere; WebKit's private `_setSizeToContentAutoSizeMaximumSize:` is not used; native UI measures itself (`ui/fit.go`) | the bridge; native UI measures itself | the bridge; native UI measures itself |
 | `Page.ThemeColor` | the bridge, as elsewhere; WKWebView's `themeColor` (macOS 12+) is not used | the bridge | the bridge |
@@ -6291,11 +6445,11 @@ which npm allows only for packages that exist: the first release uses an
 | `LoadHTML` documents | a reload loads the base URL (`about:blank` without one), so the core cancels it (`Navigation.Reload`) and loads the HTML again; not in the history | as macOS | as macOS, but in the history: going back to one with a base URL loads that URL |
 | window.open | keeps the opener | independent window | keeps the opener: the new window's web view, set up, becomes the popup (`put_NewWindow`, under a deferral) |
 | keys held (`Context.KeyDown`) | `keyDown:` and `keyUp:`; a local monitor of key ups hands the surface those let go of while Command is held, which `sendEvent:` keeps from the key window; resigning first responder or key window lets go of all | key presses and releases, and a release the input method filters (`HeldKeys.Lift`): IBus and Fcitx hand back those they leave, which `HeldKeys` keeps from the content | `WM_KEYUP` and `WM_SYSKEYUP`; a `VK_PROCESSKEY` release lets go of the key at its scancode; `WM_ENTERMENULOOP` lets go of all (`HeldKeys.LiftAll`), whose releases the menu's loop takes; `WM_KILLFOCUS` all |
-| native UI surface | layer-backed NSView, frames from `CADisplayLink` (a timer at the display's rate before macOS 14), input methods through NSTextInputClient | GtkGLArea (GtkDrawingArea without a GPU), GtkIMMulticontext | `MyGoSurface` child window, IMM32 |
+| native UI surface | layer-backed NSView, frames from `CADisplayLink` (a timer at the display's rate before macOS 14), input methods through NSTextInputClient | `MyGoWidget` (a `GtkWidget` subclass) in a `GtkGraphicsOffload`, frames from its tick callback, GtkIMMulticontext | `MyGoSurface` child window, IMM32 |
 | native UI data drags | NSDraggingSession, NSPasteboardItemDataProvider, NSDraggingDestination | GTK drag contexts, MIME selections, text/uri-list | OLE IDataObject, IDropSource, IDropTarget, Shell drag images |
-| concealed clipboard writes (`ClipboardOptions.Concealed`) | `org.nspasteboard.ConcealedType` on every item, `prepareForNewContentsWithOptions:` with `NSPasteboardContentsCurrentHostOnly` | the `x-kde-passwordManagerHint` target, `secret` | the `ExcludeClipboardContentFromMonitorProcessing` format |
-| native UI accessibility | `NSAccessibilityElement` subclasses | ATK objects (GObject types registered through purego), bridged to AT-SPI by GTK | UI Automation fragments (COM objects; assembly thunks for the methods taking doubles) |
-| native UI rendering | Metal, into a CAMetalLayer presenting as soon as drawn, or with the Core Animation transaction for frames that resize it or show web views | OpenGL 3.3 or ES 3.0 in the GtkGLArea's render signal; on the CPU, painted with cairo, where OpenGL runs on the CPU | Direct3D 11 (WARP without a GPU), flip-model swap chain presenting dirty rectangles |
-| web views in native UI | WKWebView in a clip view under the surface; `hitTest:` lets the pointer through | WebKitWebView in a `GtkLayout` under the area in a `GtkOverlay`; an input shape lets the pointer through | WebView2 composition controller in a DirectComposition target under the frames'; the surface sends it the mouse |
+| concealed clipboard writes (`ClipboardOptions.Concealed`) | `org.nspasteboard.ConcealedType` on every item, `prepareForNewContentsWithOptions:` with `NSPasteboardContentsCurrentHostOnly` | the `x-kde-passwordManagerHint` target, `secret` (X11 only: GDK offers MIME types alone) | the `ExcludeClipboardContentFromMonitorProcessing` format |
+| native UI accessibility | `NSAccessibilityElement` subclasses | none yet (GTK 4's `GtkAccessible` to come) | UI Automation fragments (COM objects; assembly thunks for the methods taking doubles) |
+| native UI rendering | Metal, into a CAMetalLayer presenting as soon as drawn, or with the Core Animation transaction for frames that resize it or show web views | on the CPU, shown as a `GdkMemoryTexture` (its update region on GTK 4.16); a GPU renderer's DMA-BUFs as `GdkDmabufTexture`s (`platform.DMABUFPresenter`) | Direct3D 11 (WARP without a GPU), flip-model swap chain presenting dirty rectangles |
+| web views in native UI | WKWebView in a clip view under the surface; `hitTest:` lets the pointer through | WebKitWebView in a clip widget in a `GtkFixed` under the surface's widget in a `GtkOverlay`; the widget's `contains` lets the pointer through | WebView2 composition controller in a DirectComposition target under the frames'; the surface sends it the mouse |
 | audio output | Audio Queue on the default output | PulseAudio simple API (PipeWire too), else ALSA `default` | WASAPI shared mode, reopened when the default output changes |
 | gamepads | GameController.framework, extended gamepad profile | evdev, the kernel's gamepad layout, Xbox's X and Y swapped back | XInput, four slots, Guide by `XInputGetStateEx` |

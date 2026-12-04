@@ -51,7 +51,10 @@ Language, HLSL and GLSL (`glass.metal`, `glass.hlsl`, `glass.glsl`, and
 which must draw the same pixels; the tests compare each GPU's drawing
 with the CPU's.
 `go generate` compiles the shaders ahead of time where it can: the Metal
-library on macOS, with Xcode (`shaders_darwin.go`), and the Direct3D
-bytecode on Windows (`shaders_windows.go`). Renderers compile the source
+library on macOS, with Xcode (`shaders_darwin.go`), the Direct3D
+bytecode on Windows (`shaders_windows.go`), and the SPIR-V of the Vulkan
+renderer on Linux, from the GLSL, with glslangValidator
+(`shaders_linux.go`). Metal's and Direct3D's renderers compile the source
 when the code compiled ahead of time is older than it or than their own
-part of the shader.
+part of the shader; Vulkan's compiles none, and draws the glass on the CPU
+then.
