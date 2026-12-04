@@ -74,6 +74,14 @@ type Transition struct {
 	// Enter once they are gone, so that its parent shows one at a time,
 	// as a panel finishing leaving before the next appears.
 	AfterExits bool
+	// Flip, for the panel of an overlay attached to an element (AttachTo,
+	// Popover, a menu), mirrors the X and XPercent of its Enter and Exit
+	// poses where the layout put it on the other side of its anchor from
+	// the one asked for (left and right), and their Y and YPercent the
+	// other way (above and below), from the frame it appears: a menu asked
+	// below its button, coming down from Y: -8, comes up from 8 where it
+	// opens above it, and goes as it came.
+	Flip bool
 	// Match gives the element an identity it shares with another, as a
 	// photo's thumbnail in a grid and the photo in its detail view: an
 	// element with a Match appearing where one with an equal Match
@@ -138,6 +146,9 @@ type motionEngine interface {
 	blur(p *Painter, id nodeID, x, y float32) bool
 	// revive brings back id, leaving: a row whose key came back.
 	revive(e *engine, id nodeID)
+	// placed mirrors the Enter of the panel of l, laid out for the first
+	// time, where the layout flipped it (Transition.Flip).
+	placed(e *engine, l *layer)
 	// matrix is matrixOf for id, which has a motion state: moved by its
 	// Draggable and its Position track, scaled by its Size track.
 	matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool)
@@ -161,6 +172,7 @@ func (motionCode) leaveLayer(e *engine, l *layer) bool { return e.leaveLayer(l) 
 
 func (motionCode) blur(p *Painter, id nodeID, x, y float32) bool { return p.paintBlur(id, x, y) }
 func (motionCode) revive(e *engine, id nodeID)                   { e.revive(id) }
+func (motionCode) placed(e *engine, l *layer)                    { e.flipEnter(l) }
 
 func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {
 	return e.movingMatrix(id, r)
@@ -1192,6 +1204,9 @@ func (e *engine) startExit(id nodeID) bool {
 			}
 		}
 	}
+	if tr.Flip {
+		exit.Pose = e.flipPose(id, exit.Pose)
+	}
 	if e.reduceMotion {
 		// Without motion it fades where it is, as an Enter comes.
 		exit.Pose = st.Pose
@@ -1210,6 +1225,77 @@ func (e *engine) startExit(id nodeID) bool {
 		e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	}
 	return true
+}
+
+// flipPose returns p mirrored where the layout put the attached panel id
+// on the other side of its anchor from the one asked for (Flip).
+func (e *engine) flipPose(id nodeID, p style.Pose) style.Pose {
+	for _, l := range e.layers {
+		if l.root != id {
+			continue
+		}
+		across, down := l.flipped()
+		if across {
+			p.X, p.XPercent = -p.X, -p.XPercent
+		}
+		if down {
+			p.Y, p.YPercent = -p.Y, -p.YPercent
+		}
+		break
+	}
+	return p
+}
+
+// flipEnter mirrors the Enter of the panel of l, coming in as it is laid
+// out for the first time, where the layout flipped it (Flip): its pose
+// goes from the other side of where it rests, as it was.
+func (e *engine) flipEnter(l *layer) {
+	id := l.root
+	tr := transitionOf(e.style(id))
+	x := e.ext[id]
+	if tr == nil || !tr.Flip || e.n(id).flags&flagEntering == 0 || x == nil || x.motion == nil {
+		return
+	}
+	// Laid out more than once in its first frame: only what changed.
+	across, down := l.flipped()
+	across, down = across != l.mirrored[0], down != l.mirrored[1]
+	if !across && !down {
+		return
+	}
+	l.mirrored[0], l.mirrored[1] = l.mirrored[0] != across, l.mirrored[1] != down
+	m := x.motion
+	if m.held {
+		// It comes in later, from the other side of where it rests.
+		rest, f := e.style(id).Pose, &m.from.Pose
+		if across {
+			f.X, f.XPercent = 2*rest.X-f.X, 2*rest.XPercent-f.XPercent
+		}
+		if down {
+			f.Y, f.YPercent = 2*rest.Y-f.Y, 2*rest.YPercent-f.YPercent
+		}
+		return
+	}
+	t := m.tracks[propPose]
+	if t == nil {
+		return
+	}
+	g := *t.goal()
+	mirror := func(c int) {
+		t.value[c] = 2*g[c] - t.value[c]
+		t.from[c] = 2*g[c] - t.from[c]
+		t.target[c] = 2*g[c] - t.target[c]
+		t.velocity[c] = -t.velocity[c]
+	}
+	if across {
+		mirror(0) // X
+		mirror(2) // XPercent
+	}
+	if down {
+		mirror(1) // Y
+		mirror(3) // YPercent
+	}
+	m.show(e.style(id))
+	e.mark(id, dirtyPaint)
 }
 
 // presence returns t animating also what paints that it does not name:

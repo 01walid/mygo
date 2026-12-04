@@ -44,6 +44,9 @@ type layer struct {
 	side   Side
 	placed *Signal[Placement]
 	gone   bool
+	// mirrored is the Enter's mirroring (Transition.Flip) done: across
+	// and down, as flipped says.
+	mirrored [2]bool
 	// waits says its anchor went before it was ever laid out: it asks
 	// for no frame, and lays out as the view does once its anchor shows.
 	waits bool
@@ -429,10 +432,27 @@ func (e *engine) layoutLayer(l *layer) {
 			e.host.post(func() { e.handle(func() { placed.Set(pl) }) })
 		}
 	}
+	if !n.laid && e.motion != nil {
+		e.motion.placed(e, l)
+	}
 	if n.x != x || n.y != y {
 		e.place(l.root, x, y)
 	}
 	e.arrange(l.root, w, h)
+}
+
+// flipped reports whether the layout put l's panel on the other side of
+// its anchor from the one asked for: left and right (across), or above
+// and below (down).
+func (l *layer) flipped() (across, down bool) {
+	asked := l.place.Side
+	if asked == 0 {
+		asked = SideBottom
+	}
+	if l.side == 0 || l.side == asked {
+		return false, false
+	}
+	return asked >= SideRight, asked <= SideTop
 }
 
 // layerWidth returns the width l is laid out in: the window's, less the

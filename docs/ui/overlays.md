@@ -60,7 +60,10 @@ there.
 went as the window laid it out: its `Placement`, with the `Side` it
 flipped to, as Floating UI's placement, for an arrow pointing at the
 anchor or motion coming from it. A binding reading it follows it, after
-the frame that laid the panel out; `Draw` reads that frame's. A panel
+the frame that laid the panel out; `Draw` reads that frame's. A
+`Transition` with `Flip` mirrors the panel's `Enter` and `Exit` poses
+to the side it went to from the frame it appears, so that a menu
+coming down from `Y: -8` below its button comes up from `8` above it. A panel
 that scales or turns (its style's `Pose`) does so around the middle of
 its edge facing the anchor, unless its style sets `OriginX` or
 `OriginY`, so that it grows out of the element it is attached to.
