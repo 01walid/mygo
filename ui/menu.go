@@ -1099,6 +1099,10 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 		dm.tell(old, false)
 		dm.tell(i, true)
 	}
+	if keys && dm.sub != nil && dm.subOf != i {
+		// The keys leaving the item of the submenu open close it.
+		dm.sub.close()
+	}
 	dm.stopAim()
 	if i < 0 || i >= len(dm.rows) || dm.rows[i] == 0 {
 		return
