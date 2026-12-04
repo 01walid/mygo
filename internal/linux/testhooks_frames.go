@@ -4,7 +4,10 @@ package linux
 
 // TestSurfaceOnScreen returns, as a PNG, what GTK draws of the content of
 // a window showing native UI: its frames, and the pages of its web views,
-// rendered by the window's renderer as it renders them to the screen.
+// rendered by the window's renderer as it renders them to the screen, in
+// the screen's pixels, as GTK 3's gdk_pixbuf_get_from_window read them. A
+// renderer renders a texture at scale 1: the widget's paintable, drawn at
+// its size in device pixels, scales its frames up to theirs.
 func TestSurfaceOnScreen(handle uintptr) []byte {
 	w := windowByHandle(handle)
 	if w == nil || w.surface == nil {
@@ -25,7 +28,8 @@ func TestSurfaceOnScreen(handle uintptr) []byte {
 	}
 	content := w.contentWidget()
 	renderer := getRenderer(w.win)
-	width, height := float64(gtkWidgetGetWidth(content)), float64(gtkWidgetGetHeight(content))
+	scale := w.surface.scale()
+	width, height := float64(gtkWidgetGetWidth(content))*scale, float64(gtkWidgetGetHeight(content))*scale
 	if renderer == 0 || width <= 0 || height <= 0 {
 		return nil
 	}
