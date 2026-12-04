@@ -113,7 +113,8 @@ type Painter struct {
 	imageGray  bool
 	// clip is what shows of the window, in the DIPs the painter paints
 	// in, before its pose (xf): elements outside it are left out. Posed,
-	// it starts unbounded, and the clips inside the pose narrow it.
+	// it starts as the bounds of what the pose shows of the clip around
+	// it (posedClip), and the clips inside the pose narrow it.
 	clip  Rect
 	reuse bool
 	// culls counts what was left out of the scene for being out of view,
@@ -141,6 +142,37 @@ type Painter struct {
 // unbounded is a clip that leaves nothing out, under a pose, which moves
 // what it paints elsewhere than its box.
 var unbounded = Rect{-inf, -inf, 2 * inf, 2 * inf}
+
+// posedClip returns clip, in the DIPs painted in before the pose m (in
+// DIPs), in those after it: the bounds of the part of that space m shows
+// in clip, so that an element zoomed in paints what shows of it, not all
+// of it (Painter.Visible). A turn in perspective, whose bounds may lie
+// behind the viewer, leaves nothing out.
+func posedClip(clip Rect, m scene.Affine) Rect {
+	if clip == unbounded || m.Perspective() || !finiteRect(clip) {
+		return unbounded
+	}
+	inv, ok := m.Inverse()
+	if !ok {
+		return unbounded
+	}
+	b := inv.Bounds(scene.Rect{X: clip.X, Y: clip.Y, W: clip.W, H: clip.H})
+	if r := (Rect{b.X, b.Y, b.W, b.H}); finiteRect(r) {
+		return r
+	}
+	return unbounded
+}
+
+// finiteRect reports whether r's edges are finite and within the
+// unbounded clip.
+func finiteRect(r Rect) bool {
+	for _, v := range [4]float32{r.X, r.Y, r.W, r.H} {
+		if math.IsNaN(float64(v)) || math.Abs(float64(v)) >= float64(inf) {
+			return false
+		}
+	}
+	return true
+}
 
 // paintMark is a mark made while painting (engine.paintMarks).
 type paintMark struct {
@@ -361,7 +393,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		}
 		if m, ok := e.matrixOf(id, box); ok {
 			p.xf = p.xf.Mul(m.Pixels(p.scale))
-			p.clip = unbounded
+			p.clip = posedClip(p.clip, m)
 		}
 		if cr, ok := e.visiblePart(id, box); ok {
 			// Its back turned, nothing; collapsing, the part of it that
