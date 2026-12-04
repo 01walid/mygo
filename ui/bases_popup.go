@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -119,6 +120,17 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		p.items, p.unsorted = p.items[:0], false
 		p.typed, p.rest, p.last = "", e.pointer, e.pointer
 		panel.Role(role).Focusable().OnKey(p.key)
+		if trig := p.trigger; trig != 0 && p.parent != nil {
+			// A submenu is named to assistive technology by its item,
+			// unless the app names it.
+			panel.Access(func(n *platform.AccessNode) {
+				if n.Label == "" && e.n(trig).flags&flagRemoved == 0 {
+					if n.Label = e.x(trig).label; n.Label == "" {
+						n.Label = e.innerText(trig)
+					}
+				}
+			})
+		}
 		fn(panel)
 		p.panel = panel.id
 		OnCleanup(func() {
@@ -593,6 +605,9 @@ func (m *MenuParts) Submenu() *MenuParts {
 	trigger := p.item(RoleMenuItem, nil)
 	p.items[p.indexOf(trigger.id)].sub = sp
 	sp.trigger, sp.l.anchor = trigger.id, trigger.id
+	// It expands, and expanded while its submenu shows, as assistive
+	// technology reads the item of a submenu.
+	p.e.x(trigger.id).states |= platform.AccessExpandable
 	expands(trigger, sp.open.Get)
 	return &MenuParts{Trigger: trigger, p: sp}
 }
