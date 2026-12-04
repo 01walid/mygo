@@ -156,6 +156,16 @@ func (s *Style) edges() (l, t, r, b float32) {
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
 }
 
+// padAlong returns the room padding and border take along a row's
+// direction or a column's.
+func (s *Style) padAlong(row bool) float32 {
+	l, t, r, b := s.edges()
+	if row {
+		return l + r
+	}
+	return t + b
+}
+
 // borders returns the widths of the border's sides: its Borders', or
 // BorderWidth on each.
 func (s *Style) borders() (t, r, b, l float32) {
@@ -273,7 +283,7 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 		} else if m := e.measurer(id); m != nil {
 			cw, ch = m.measureContent(iw, ih)
 		} else {
-			cw, ch = e.content(id, s, iw, ih)
+			cw, ch = e.content(id, s, iw, ih, hasH)
 		}
 	}
 	if !hasW {
@@ -295,8 +305,10 @@ func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
 	if sy && maxH < inf && !hasH {
 		h = min(h, maxH)
 	}
-	w = clampSize(w, s.MinWidth, s.MaxWidth, maxW)
-	h = clampSize(h, s.MinHeight, s.MaxHeight, maxH)
+	// No smaller than its padding and border, whatever its size says, as
+	// in CSS.
+	w = max(clampSize(w, s.MinWidth, s.MaxWidth, maxW), l+r)
+	h = max(clampSize(h, s.MinHeight, s.MaxHeight, maxH), t+b)
 	n = e.n(id)
 	if n.mpass == e.pass || !layoutDirty(n) {
 		// The last measure stays good beside this one.
@@ -332,8 +344,9 @@ func (e *engine) measurer(id nodeID) contentMeasurer {
 }
 
 // content returns the size of the children of id laid out in its content
-// box of iw×ih.
-func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32) {
+// box of iw×ih: a height that is not definite (its Height not set) is
+// only room, which the children's percentage heights are not of.
+func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (float32, float32) {
 	if e.n(id).flags&flagVirtual != 0 {
 		// What a virtual container holds is as high as its rows, known or
 		// estimated: it does not measure them.
@@ -373,7 +386,13 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		if cs.outOfFlow() {
 			continue
 		}
-		cw, ch := e.measure(c, iw, ih)
+		kh := ih
+		if !definite && cs.percentHeight() {
+			// Its height is a percentage of one not known yet: it is
+			// as high as its content, as in CSS.
+			kh = inf
+		}
+		cw, ch := e.measure(c, iw, kh)
 		if w, h, ok := stretchedRatio(s, cs, iw, ih); ok {
 			cw, ch = w, h
 		}
@@ -440,7 +459,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			if !cs.NoShrink {
 				k.main = clampSize(k.main, cs.MinWidth, cs.MaxWidth, iw)
 				if k.main != k.basis {
-					_, k.cross = e.measure(k.id, k.main, ih)
+					kh := ih
+					if !definite && cs.percentHeight() {
+						kh = inf
+					}
+					_, k.cross = e.measure(k.id, k.main, kh)
 				}
 			}
 			if i > 0 {
@@ -454,6 +477,15 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 		return main, cross
 	}
 	return cross, main
+}
+
+// percentHeight reports whether the style's height, or its minimum or
+// maximum, is a percentage of its container's.
+func (s *Style) percentHeight() bool {
+	_, h := s.Height.Percent()
+	_, mn := s.MinHeight.Percent()
+	_, mx := s.MaxHeight.Percent()
+	return h || mn || mx
 }
 
 // isGrid reports whether the style lays its children out in a grid.
@@ -783,7 +815,8 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if row {
 				k.natural = max(k.main, 1)
 			}
-			k.main = 0
+			// None but its padding and border, as in CSS.
+			k.main = cs.padAlong(row)
 		}
 		k.margins(cs, row, flipMain, flipCross)
 		if f := e.collapsed(c); f < 1 {
@@ -1089,29 +1122,37 @@ func sizedAlong(s *Style, row bool, main float32) bool {
 }
 
 // shrinkKids shrinks kids by over along the direction, in proportion to
-// their sizes, but those that keep theirs (NoShrink): the children of a
-// row no narrower than minWidth, as CSS's flexible lengths, one reaching
-// it staying there as the others shrink by the rest. A column's shrink
-// to nothing, as what scrolls in them does. pw is the row's width.
+// their sizes less their padding and border (CSS flexbox §9.7), but those
+// that keep theirs (NoShrink): the children of a row no narrower than
+// minWidth, as CSS's flexible lengths, one reaching it staying there as
+// the others shrink by the rest. A column's shrink to their padding, as
+// what scrolls in them does. No child goes below its padding and border.
+// pw is the row's width.
 func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
+	// Two numbers a child: the narrowest it goes (-1 when it keeps its
+	// size), then the room of its own it shrinks in proportion to.
 	fl := e.floors[:0]
 	for i := range kids {
 		k := &kids[i]
-		f := float32(-1) // kept as it is
-		if !e.style(k.id).NoShrink && !k.sizing {
+		cs := e.style(k.id)
+		f, own := float32(-1), float32(0)
+		if !cs.NoShrink && !k.sizing {
+			pad := cs.padAlong(row)
 			f = 0
 			if row {
 				f = min(e.minWidth(k.id, pw), k.basis)
 			}
+			f = max(f, min(pad, k.basis))
+			own = max(k.basis-pad, 0)
 		}
-		fl = append(fl, f)
+		fl = append(fl, f, own)
 	}
 	e.floors = fl
 	for over > 0.001 {
 		var sum float32
 		for i := range kids {
-			if fl[i] >= 0 {
-				sum += kids[i].basis
+			if fl[2*i] >= 0 {
+				sum += fl[2*i+1]
 			}
 		}
 		if sum <= 0 {
@@ -1120,16 +1161,16 @@ func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
 		clamped := false
 		for i := range kids {
 			k := &kids[i]
-			if fl[i] >= 0 && k.basis-over*k.basis/sum < fl[i] {
+			if f := fl[2*i]; f >= 0 && k.basis-over*fl[2*i+1]/sum < f {
 				clamped = true
-				over -= k.basis - fl[i]
-				k.main, fl[i] = fl[i], -1
+				over -= k.basis - f
+				k.main, fl[2*i] = f, -1
 			}
 		}
 		if !clamped {
 			for i := range kids {
-				if k := &kids[i]; fl[i] >= 0 {
-					k.main = max(k.basis-over*k.basis/sum, 0)
+				if k := &kids[i]; fl[2*i] >= 0 {
+					k.main = max(k.basis-over*fl[2*i+1]/sum, 0)
 				}
 			}
 			return
