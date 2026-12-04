@@ -28,7 +28,9 @@ func (e *engine) textEvent(ev platform.SurfaceEvent) {
 // left (macOS), rather than compose the next key with it.
 func (e *engine) compositionEvent(ev platform.SurfaceEvent) bool {
 	ed := e.editor()
-	if ed == nil {
+	if ed == nil || e.unfocused && ev.Text != "" {
+		// No composition starts in a window without the keyboard,
+		// where text still comes, as the Character Viewer's.
 		return false
 	}
 	if c, ok := ed.(textClient); ok && ev.Text != "" {
@@ -56,10 +58,11 @@ func (e *engine) editor() textEditor {
 	return ed
 }
 
-// updateTextInput tells the input method where the focused editor is.
+// updateTextInput tells the input method where the focused editor is:
+// nowhere while the window does not have the keyboard.
 func (e *engine) updateTextInput() {
 	ed := e.editor()
-	if ed == nil {
+	if ed == nil || e.unfocused {
 		if e.textInput != 0 {
 			e.textInput = 0
 			e.host.setTextInput(platform.TextInputState{})

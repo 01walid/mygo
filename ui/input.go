@@ -336,6 +336,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.setHover(0)
 		}
 		e.unfocused = !on
+		e.updateTextInput()
 		if e.activeFn != nil {
 			e.activeFn(on)
 		}

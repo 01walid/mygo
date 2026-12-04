@@ -495,6 +495,87 @@ func TestTextInputClientEditMenu(t *testing.T) {
 	}
 }
 
+// Text inserted while the window is not key, as macOS's Character Viewer
+// does after windowDidResignKey:, still reaches the focused element, while
+// the focus moving to another element or the element disabled blocks it.
+func TestTextInputInsertWhileWindowBlurred(t *testing.T) {
+	c := &primitiveClient{text: "hi", selection: TextInputSelection{Range: TextInputRange{Start: 2, End: 2}}}
+	disabled := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Box().Style(Style{Width: 200, Height: 40}).TextInputClient(c).Disabled(disabled).AutoFocus()
+			Button("Other")
+		})
+	}, 250, 100)
+	client := tt.TextInputState().Client
+	if client == nil {
+		t.Fatal("no client")
+	}
+	blur := func(tt *Tester, on bool) {
+		kind := platform.SurfaceFocus
+		if !on {
+			kind = platform.SurfaceBlur
+		}
+		tt.e.event(platform.SurfaceEvent{Kind: kind})
+	}
+	blur(tt, false)
+	tt.Frame()
+	if tt.TextInputState().Active {
+		t.Fatal("input methods stay on in a window without the keyboard")
+	}
+	// Queries and edits of the client still work while its element keeps
+	// the window's focus.
+	if got := client.Selection().Range; got != (TextInputRange{Start: 2, End: 2}) {
+		t.Fatalf("the selection while blurred is %+v, want {2 2}", got)
+	}
+	client.ReplaceText(nil, "😀")
+	if c.text != "hi😀" {
+		t.Fatalf("ReplaceText while blurred made %q", c.text)
+	}
+	// So does text typed as an event.
+	tt.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: "🎉"})
+	if c.text != "hi😀🎉" {
+		t.Fatalf("text typed while blurred made %q", c.text)
+	}
+	// No composition starts while it is.
+	tt.e.event(platform.SurfaceEvent{Kind: platform.TextComposition, Text: "ni", Caret: 2})
+	if c.mark != nil {
+		t.Fatalf("a composition while blurred marked %+v", c.mark)
+	}
+	// Disabling the element blocks them.
+	disabled.Set(true)
+	tt.Frame()
+	client.ReplaceText(nil, "x")
+	tt.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: "y"})
+	if c.text != "hi😀🎉" {
+		t.Fatalf("a disabled element was edited while blurred: %q", c.text)
+	}
+	// So does the focus moving elsewhere.
+	disabled.Set(false)
+	tt.Frame()
+	blur(tt, true)
+	if err := tt.Click("Other"); err != nil {
+		t.Fatal(err)
+	}
+	blur(tt, false)
+	client.ReplaceText(nil, "z")
+	if c.text != "hi😀🎉" {
+		t.Fatalf("an element without the focus was edited while blurred: %q", c.text)
+	}
+
+	// An element taking text itself (TextClient), as a terminal, also
+	// hears text typed while blurred.
+	typed := &typedClient{}
+	term := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 40}).TextClient(typed).AutoFocus()
+	}, 250, 60)
+	blur(term, false)
+	term.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: "🚀"})
+	if typed.text != "🚀" {
+		t.Fatalf("a TextClient heard %q while blurred", typed.text)
+	}
+}
+
 // An on-screen keyboard moves the selection that Shift and the arrows
 // made: typing then goes where the keyboard put the caret, not over the
 // old selection.
