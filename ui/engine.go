@@ -802,6 +802,7 @@ func (e *engine) setTheme(t *Theme) {
 	e.lit = t
 	if t = e.drawnTheme(t); t != e.theme {
 		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
+		spaced := t.Space(1) != e.theme.Space(1)
 		old := e.theme
 		e.theme = t
 		if e.motion != nil {
@@ -810,6 +811,11 @@ func (e *engine) setTheme(t *Theme) {
 		bits := dirtyPaint
 		if text {
 			bits |= dirtyText | dirtyLayout
+		}
+		if spaced {
+			// The widgets' metrics follow the Spacing (composeStyle).
+			e.restyleAll()
+			bits |= dirtyLayout
 		}
 		e.markAll(bits)
 	}
@@ -1132,6 +1138,8 @@ func (el Element) baseStyle(s Style) Element {
 // widget's: for a component outside package ui that makes an element its
 // caller styles, as a chart's plot and its area. It replaces the base
 // style set before it, and stays under what Style sets, before or after.
+// As a widget's, its paddings, gaps and sizes are made for a Spacing of 4
+// and scale with the window's theme's (Theme.Spacing).
 func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with

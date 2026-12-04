@@ -73,7 +73,9 @@ type Theme struct {
 	Font     string
 	// Spacing is the unit of room that Space measures in, to size the
 	// paddings and gaps of an app's own elements in step: 4 by default,
-	// 3 compact, 5 roomy; 0 is 4.
+	// 3 compact, 5 roomy; 0 is 4. The built-in widgets' paddings, gaps
+	// and sizes, made for 4, scale with the window's theme's, as do the
+	// base styles of an app's components (Element.BaseStyle).
 	Spacing float32
 	// TooltipDelay is how long the pointer rests on an element before its
 	// tooltip shows: 0 is 0.6 seconds, and a negative delay shows it at
