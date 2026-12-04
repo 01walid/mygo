@@ -150,6 +150,68 @@ func TestFrameTimeoutDrawsInMemory(t *testing.T) {
 	}
 }
 
+// A renderer drawing in software takes the place of a GPU gone, and the
+// window tries for the GPU again from time to time until it is back.
+func TestSoftwareUntilTheGPUIsBack(t *testing.T) {
+	onGPU := true
+	var gpus []*testGPU
+	var soft *softGPU
+	h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		if onGPU {
+			g := &testGPU{}
+			gpus = append(gpus, g)
+			return g, nil
+		}
+		soft = &softGPU{}
+		return soft, nil
+	})
+	frame()
+	onGPU = false
+	gpus[0].fail = true
+	frame()
+	if soft == nil || soft.frames != 1 || s.pixels != 0 || !h.degraded || h.retryAt.IsZero() {
+		t.Fatalf("after the loss: software %v, %d frames in memory, degraded %v", soft != nil, s.pixels, h.degraded)
+	}
+	first := soft
+	h.retryAt = time.Now()
+	frame()
+	if first.released != 1 || soft == first || soft.frames != 1 || h.backoff != 2*time.Second {
+		t.Fatalf("trying again: released %d, wait %v", first.released, h.backoff)
+	}
+	onGPU = true
+	h.retryAt = time.Now()
+	frame()
+	if soft.released != 1 || len(gpus) != 2 || gpus[1].frames != 1 || h.degraded || !h.retryAt.IsZero() {
+		t.Errorf("once back: software released %d, %d GPU renderers, degraded %v", soft.released, len(gpus), h.degraded)
+	}
+}
+
+// A window that has no GPU renderer for its first frame draws in memory
+// for good, and one whose renderer draws in software from the start keeps
+// it.
+func TestNoGPUFromTheStart(t *testing.T) {
+	tries := 0
+	h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		tries++
+		return nil, errors.New("no device")
+	})
+	frame()
+	frame()
+	if tries != 1 || s.pixels != 2 || !h.retryAt.IsZero() {
+		t.Errorf("%d tries, %d frames in memory, retry at %v", tries, s.pixels, h.retryAt)
+	}
+	tries = 0
+	h, s, frame = windowGPUHost(t, nil, func() (gpuRenderer, error) {
+		tries++
+		return &softGPU{}, nil
+	})
+	frame()
+	frame()
+	if tries != 1 || s.pixels != 0 || h.degraded || !h.retryAt.IsZero() {
+		t.Errorf("software from the start: %d tries, degraded %v, retry at %v", tries, h.degraded, h.retryAt)
+	}
+}
+
 // backgroundSurface is a test surface that records the backgrounds it is
 // told (platform.BackgroundSurface).
 type backgroundSurface struct {

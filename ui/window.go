@@ -246,6 +246,10 @@ type windowHost struct {
 	// one tries again, and backoff how long the next failure waits.
 	gpuTried bool
 	gpuSince time.Time
+	// onGPU tells that the first frame's renderer drew on a GPU, and
+	// degraded that one drawing in software took its place since, which
+	// tries for the GPU again from time to time.
+	onGPU, degraded bool
 	// gpuWaiting tells that frames draw in memory while what the GPU
 	// renderer needs is made off the main thread (prepareGPU), and
 	// gpuAsked that a frame asked for it, which one does once.
@@ -458,7 +462,16 @@ func (h *windowHost) present(s *scene.Scene) {
 		return
 	}
 	h.unshown = false
-	if !h.waitGPU() && (!h.gpuTried || h.gpu == nil && !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)) {
+	due := !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)
+	switch {
+	case h.waitGPU():
+		// Drawn in memory, and shown, while the device is made.
+	case !h.gpuTried || h.gpu == nil && due:
+		h.makeGPU()
+	case due && h.degraded:
+		// Drawing in software since the GPU went away: is it back?
+		h.gpu.Release()
+		h.gpu = nil
 		h.makeGPU()
 	}
 	defer h.ready()
@@ -612,7 +625,9 @@ func (h *windowHost) retryLater() {
 
 // makeGPU makes the surface's GPU renderer: for the first frame, after one
 // failed, and when the wait after a failure is over. Where the first frame
-// cannot have one, the window draws in memory for good.
+// cannot have one, the window draws in memory for good, and where it had a
+// GPU, a renderer drawing in software in its place tries for the GPU
+// again from time to time.
 func (h *windowHost) makeGPU() {
 	retry := h.gpuTried
 	h.gpuTried, h.retryAt = true, time.Time{}
@@ -629,8 +644,22 @@ func (h *windowHost) makeGPU() {
 		}
 		return
 	}
-	if r == nil {
+	switch {
+	case r == nil:
 		return
+	case !retry:
+		h.onGPU = !software(r)
+	case h.onGPU && software(r):
+		if !h.degraded {
+			log.Print("mygo: drawing in software until the GPU is back")
+		}
+		h.degraded = true
+		h.retryLater()
+	default:
+		if h.degraded {
+			log.Print("mygo: drawing with the GPU again")
+		}
+		h.degraded = false
 	}
 	h.gpu, h.gpuSince = r, time.Now()
 	h.wide = false // the renderer draws sRGB until told otherwise
