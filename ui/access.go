@@ -143,7 +143,8 @@ func (e *engine) accessTree() *platform.AccessTree {
 	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool)
 	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
+		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
+			// Nor is what is going, as a page a Router leaves.
 			return
 		}
 		// What is in a disabled element is too.

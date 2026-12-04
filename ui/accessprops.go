@@ -5,6 +5,7 @@ import (
 	"log"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -170,6 +171,13 @@ func (e *engine) inert(id nodeID) bool {
 	return false
 }
 
+// inertRoot reports whether id is an element in sight that is going, as
+// a page a Router leaves (engine.inertRoots): it takes no input, and
+// assistive technology neither reads it nor names anything by it.
+func (e *engine) inertRoot(id nodeID) bool {
+	return len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id)
+}
+
 // unread reports whether id is hidden from assistive technology
 // (AccessHidden), or unavailable to it (AccessDisabled).
 func (e *engine) unread(id nodeID) (hidden, disabled bool) {
@@ -210,7 +218,7 @@ func (e *engine) innerText(id nodeID) string {
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 {
+		if n.flags&(flagHidden|flagExiting) != 0 || e.inertRoot(id) {
 			return
 		}
 		x := e.ext[id]
