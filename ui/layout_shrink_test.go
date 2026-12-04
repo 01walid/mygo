@@ -77,3 +77,33 @@ func TestRowWordWiderThanRow(t *testing.T) {
 		t.Errorf("the word is on %d lines, %+v", n, word.Bounds())
 	}
 }
+
+// A button keeps its label whole on one line beside text that wraps, as
+// native buttons do; given a MinWidth, it shrinks to it, its label cut.
+func TestButtonKeepsItsLabel(t *testing.T) {
+	label := "Show picked"
+	var free, kept, cut Element
+	var truncated Reader[bool]
+	tt := NewTester(func() {
+		Row().Children(func() { free = Button(label) })
+		Row().Style(Style{Width: s(200), Gap: 8}).Children(func() {
+			Text("Only the rows in view are made; pick one with a click.").Style(Style{Grow: 1})
+			kept = Button(label)
+		})
+		Row().Style(Style{Width: s(200), Gap: 8}).Children(func() {
+			Text("Only the rows in view are made; pick one with a click.").Style(Style{Grow: 1})
+			cut = Button(label).Style(Style{MinWidth: s(40)})
+			truncated = cut.Truncated()
+		})
+	}, 400, 300)
+	tt.Frame()
+	if n := linesOf(tt, label); n != 1 {
+		t.Errorf("the label is on %d lines", n)
+	}
+	if b, w := kept.Bounds(), free.Bounds(); b.W != w.W {
+		t.Errorf("beside the text the button is %v wide, %v by itself", b.W, w.W)
+	}
+	if b := cut.Bounds(); b.W >= kept.Bounds().W || !truncated.Peek() {
+		t.Errorf("with a MinWidth, the button is %v wide (truncated %v), not cut", b.W, truncated.Peek())
+	}
+}

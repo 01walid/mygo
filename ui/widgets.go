@@ -9,8 +9,11 @@ import (
 
 // The widgets' own styles, under the app's.
 var (
+	// A button keeps its content whole, as native ones do: it does not
+	// shrink below it, unless the app gives it a MinWidth, and a label
+	// stays on one line, ending in "…" in a button the app made narrower.
 	buttonStyle = Style{
-		Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6,
+		Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6, NoShrink: true,
 		Padding: style.Pad(6, 14), MinHeight: 28, Radius: 6,
 		Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
 		Hover:    &Style{Background: style.Palette.SurfaceHover},
@@ -39,7 +42,7 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 	el := buttonBase(c).baseStyle(st)
 	// Button("") holds what its children make instead.
 	if s, ok := any(label).(string); !ok || s != "" {
-		el.Children(func() { Text(label) })
+		el.Children(func() { Text(label).baseStyle(Style{NoWrap: true, MaxLines: 1}) })
 	}
 	return el.Label(label)
 }

@@ -457,7 +457,7 @@ func menuButton(label string) Element {
 	b := buttonBase(c).baseStyle(buttonStyle).Label(label)
 	b.Children(func() {
 		if label != "" {
-			Text(label).Style(Style{NoWrap: true})
+			Text(label).baseStyle(Style{NoWrap: true, MaxLines: 1})
 		}
 		dropArrow(c)
 	})
