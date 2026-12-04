@@ -202,6 +202,13 @@ func (h *recordHost) takePosted() []func() {
 	return p
 }
 
+// pending reports whether functions were posted for the next frame.
+func (h *recordHost) pending() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.posted) > 0
+}
+
 // recordEpoch is the time of a Recorder's first frame: the same for every
 // recording, for the same frames.
 var recordEpoch = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
@@ -299,7 +306,7 @@ func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 		e.runTimers(r.now)
 		h.asked = false
 		e.frame(r.now)
-		if e.settled() && len(h.posted) == 0 && !e.timerDue(r.now) {
+		if e.settled() && !h.pending() && !e.timerDue(r.now) {
 			break
 		}
 	}
@@ -307,14 +314,14 @@ func (r *Recorder) frame(at time.Duration, fn func()) *scene.Scene {
 }
 
 // settled reports whether the last frame laid out and painted every
-// change but what moves with time.
+// change but what moves with time: no node has work a frame does
+// (workBits), as a virtual container's rows to place again.
 func (e *engine) settled() bool {
-	const bits = dirtyLayout | dirtyPaint | (dirtyLayout|dirtyPaint)<<16
-	if e.restack || e.n(e.root).dirty&bits != 0 {
+	if e.restack || e.n(e.root).dirty&workBits != 0 {
 		return false
 	}
 	for _, l := range e.layers {
-		if e.n(l.root).dirty&bits != 0 {
+		if e.n(l.root).dirty&workBits != 0 {
 			return false
 		}
 	}

@@ -124,3 +124,30 @@ func TestRecorderClose(t *testing.T) {
 	}()
 	r.Frame(time.Second, nil)
 }
+
+// TestRecorderPostFromGoroutine makes frames while a goroutine posts to
+// the view, which the frames run: what was posted is read under its lock
+// (go test -race).
+func TestRecorderPostFromGoroutine(t *testing.T) {
+	const posts = 200
+	n := NewSignal(0)
+	var ctx *Context
+	r := NewRecorder(func() {
+		ctx = Current()
+		Textf("%d", n)
+	}, RecorderOptions{Width: 50, Height: 50})
+	defer r.Close()
+	go func() {
+		for range posts {
+			ctx.Post(func() { n.Set(n.Peek() + 1) })
+		}
+	}()
+	for at := time.Duration(0); ; at += time.Millisecond {
+		r.Frame(at, nil)
+		var got int
+		r.Do(func() { got = n.Peek() })
+		if got == posts {
+			break
+		}
+	}
+}
