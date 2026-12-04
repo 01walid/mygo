@@ -270,6 +270,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 				// them, as a toast's button or a header's sort button.
 				an.Label = e.innerText(id)
 			}
+			if (an.Role == platform.RoleRegion || an.Role == platform.RoleForm) && an.Label == "" {
+				// Only a region or a form with a name is a landmark.
+				an.Role = platform.RoleGroup
+			}
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
