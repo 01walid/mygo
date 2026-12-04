@@ -455,9 +455,8 @@ type SurfaceNative struct {
 	Composed bool
 	// View is the surface's NSView and Layer its layer (macOS).
 	View, Layer uintptr
-	// Widget is the surface's GtkWidget (Linux). GLArea is the GtkGLArea
-	// of the GTK 3 backend, which goes with it.
-	Widget, GLArea uintptr
+	// Widget is the surface's GtkWidget (Linux).
+	Widget uintptr
 	// DMABUF shows the frames a GPU renderer draws into DMA-BUFs, which
 	// the toolkit composites, or scans out, without copying them (Linux's
 	// GTK 4); nil where the surface takes frames in memory only.

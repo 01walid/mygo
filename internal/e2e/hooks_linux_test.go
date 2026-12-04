@@ -280,28 +280,28 @@ func accessPerform(w *mygo.Window, label, action, value string) (ok bool) {
 func clickAndType(*mygo.Window, float64, float64, string) bool { return false }
 func compose(*mygo.Window, string, int, bool) bool             { return false }
 
-// glSurface returns how the native UI of a window draws ("opengl",
-// "memory", "cairo") and, for a GtkGLArea, the pixels of its framebuffer,
-// premultiplied BGRA rows from the top.
-func glSurface(w *mygo.Window) (how string, pix []byte, width, height int, supported bool) {
-	mygo.RunOnMain(func() { how, pix, width, height = linux.TestSurfaceGL(w.NativeHandle()) })
-	return how, pix, width, height, true
-}
+// GTK 4 shows the frames of native UI as textures: no framebuffer of
+// OpenGL's to read.
+func glSurface(*mygo.Window) (string, []byte, int, int, bool) { return "", nil, 0, 0, false }
 
 // memoryUI has the windows of native UI created from now on draw in
-// memory, in a GtkDrawingArea, as without a GPU.
+// memory, as without a GPU.
 func memoryUI(t *testing.T) bool {
 	t.Setenv("MYGO_GPU", "0")
 	return true
 }
 
-// surfaceOnScreen returns, as a PNG, what the display shows of a window's
-// native UI.
 // Only Windows reads the screen over native UI.
 func screenColor(*mygo.Window, float64, float64) (uint8, uint8, uint8, bool) { return 0, 0, 0, false }
 
+// surfaceOnScreen returns, as a PNG, what the display shows of a window's
+// native UI. A window just shown has none until GTK 4 lays it out, at its
+// next frame: it waits for that.
 func surfaceOnScreen(w *mygo.Window) (png []byte, supported bool) {
-	mygo.RunOnMain(func() { png = linux.TestSurfaceOnScreen(w.NativeHandle()) })
+	wait.Poll(func() bool {
+		mygo.RunOnMain(func() { png = linux.TestSurfaceOnScreen(w.NativeHandle()) })
+		return png != nil
+	})
 	return png, true
 }
 

@@ -3757,6 +3757,9 @@ func TestContentWindowObserved(t *testing.T) {
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Observed", Width: 400, Height: 300, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := accessibility(w); !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
 	eventually(t, "the text field", func() bool {
 		nodes, _ := accessibility(w)
 		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleTextField })
@@ -3821,6 +3824,9 @@ func TestContentWindowValueText(t *testing.T) {
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Value text", Width: 400, Height: 200, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
+	if _, ok := accessibility(w); !ok {
+		t.Skip("accessibility automation not available on this platform")
+	}
 	eventually(t, "the sliders", func() bool {
 		nodes, _ := accessibility(w)
 		return slices.ContainsFunc(nodes, func(n accessNode) bool { return n.role == roleSlider && n.label == "Steps" })

@@ -43,8 +43,8 @@ func TestMenuHides(t *testing.T) {
 func TestDropOwnerForgetsRoles(t *testing.T) {
 	popup, bar := newOwner(), newOwner()
 	const once, shared = -1, -2 // no item of an app has such an ID
-	itemsByID[once] = []nativeItem{{owner: popup}}
-	itemsByID[shared] = []nativeItem{{owner: popup}, {owner: bar}}
+	itemsByID[once] = []*nativeItem{{owner: popup}}
+	itemsByID[shared] = []*nativeItem{{owner: popup}, {owner: bar}}
 	itemRoles[once], itemRoles[shared] = "copy", "paste"
 	t.Cleanup(func() {
 		for _, id := range []int{once, shared} {

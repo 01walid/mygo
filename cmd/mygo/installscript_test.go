@@ -253,7 +253,7 @@ func TestInstallScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(ffi), `"libwebkitgtk-6.0.so.4"`) {
+	if !strings.Contains(string(ffi), `open("libwebkitgtk-6.0.so.4")`) {
 		t.Error("install.sh looks for other WebKitGTK libraries than the app loads")
 	}
 

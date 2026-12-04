@@ -47,3 +47,35 @@ func TestGPUDevice(t *testing.T) {
 		})
 	}
 }
+
+func TestRendererEnv(t *testing.T) {
+	env := func(vars map[string]string) func(string) string {
+		return func(k string) string { return vars[k] }
+	}
+	for _, c := range []struct {
+		name  string
+		vars  map[string]string
+		gpu   bool
+		minor uint32
+		want  map[string]string
+	}{
+		{"a GPU", nil, true, 16, nil},
+		{"no GPU", nil, false, 16, map[string]string{"GSK_RENDERER": "cairo", "GDK_DISABLE": "gl,vulkan"}},
+		{"no GPU, GTK 4.14", nil, false, 14, map[string]string{"GSK_RENDERER": "cairo", "GDK_DEBUG": "gl-disable,vulkan-disable"}},
+		{"MYGO_GPU=0", map[string]string{"MYGO_GPU": "0"}, true, 18, map[string]string{"GSK_RENDERER": "cairo", "GDK_DISABLE": "gl,vulkan"}},
+		{"the user's renderer", map[string]string{"GSK_RENDERER": "ngl"}, false, 18, nil},
+		{"the user's GDK_DISABLE", map[string]string{"GDK_DISABLE": "vulkan"}, false, 18, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := rendererEnv(env(c.vars), c.gpu, c.minor)
+			if len(got) != len(c.want) {
+				t.Fatalf("rendererEnv = %v, want %v", got, c.want)
+			}
+			for k, v := range c.want {
+				if got[k] != v {
+					t.Errorf("rendererEnv = %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+}

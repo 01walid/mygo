@@ -10,8 +10,17 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/transfer"
 )
+
+// x11Clipboard reads the clipboard as an X client apart from GTK does: its
+// targets, and the bytes of target. GTK 4 reads only the targets that are
+// MIME types, which KDE's hint of concealed content, read by Klipper, is
+// not. ok is false off X11.
+func x11Clipboard(target string) (targets []string, value []byte, ok bool) {
+	return linux.TestX11Selection(target)
+}
 
 func TestUnifiedClipboardGTKForeignHTML(t *testing.T) {
 	xclip, err := exec.LookPath("xclip")

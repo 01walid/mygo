@@ -18,8 +18,10 @@ import (
 // five characters (GTK's MIN_TITLE_CHARS) whatever the title — and a bar
 // that held that phantom had the page keep a whole button's width clear of
 // the buttons it cannot see, over a strip that took the title bar's clicks
-// for its own. The bars carry an empty custom title, so the room, less the
-// buttons, is only spacing and the theme's padding.
+// for its own. GTK 4's center box asks as much room on the far side of a
+// title as on the side of the buttons, so the bars hold the buttons as
+// their title, and the room, less the buttons, is only spacing and the
+// theme's padding.
 func TestTitleBarRoomFollowsButtons(t *testing.T) {
 	var bar ui.Reader[ui.TitleBar] // main thread only
 	w := newWindow(t, mygo.WindowOptions{Width: 480, Height: 220,
@@ -45,13 +47,13 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 	read := func() bool {
 		ok := false
 		mygo.RunOnMain(func() {
-			buttons = linux.TestTitleButtonSizes(w.NativeHandle())
+			buttons = linux.TestTitleButtonBoxes(w.NativeHandle())
 			if bar != nil {
 				right = bar.Peek().Right
 			}
 			ok = len(buttons) > 0 && right > 0
 			for _, s := range buttons {
-				ok = ok && s[0] > 0
+				ok = ok && s[0] > 0 && s[1] > 0
 			}
 		})
 		return ok
