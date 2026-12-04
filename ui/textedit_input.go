@@ -31,10 +31,10 @@ type textHistory struct {
 }
 
 // textSnapshot is a text and its selection, as an edit found them: a
-// version of the rope, which shares what later edits did not change.
+// version of the rope, which shares what later edits did not change. It
+// keeps no string of the whole text, which a step would copy each.
 type textSnapshot struct {
 	doc           rope.Text
-	text          string
 	caret, anchor int
 }
 
@@ -112,7 +112,7 @@ func (ed *textEdit) pushHistory() {
 
 // snapshot returns the text and the selection, for the history.
 func (ed *textEdit) snapshot() textSnapshot {
-	return textSnapshot{doc: ed.doc, text: ed.text, caret: ed.caret, anchor: ed.anchor}
+	return textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
 }
 
 // commit gives the text the editor changed to the app: its value, or its
@@ -138,7 +138,7 @@ func (ed *textEdit) commit() {
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
 	if ed.buf == nil {
-		ed.setText(s.text)
+		ed.setText(s.doc.String())
 	} else {
 		ed.load(s.doc)
 	}
