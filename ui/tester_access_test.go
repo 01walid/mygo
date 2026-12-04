@@ -8,6 +8,31 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// TestTesterAccessRows checks a list's rows: where they are in the list,
+// and the one chosen.
+func TestTesterAccessRows(t *testing.T) {
+	fruit := []string{"Apples", "Pears", "Plums"}
+	sel := NewSignal("")
+	tt := NewTester(func() {
+		List(fruit, func(s string) string { return s }, func(s string, r ListRow) {
+			Text(s).Style(Style{Padding: style.Pad(6, 12)})
+		}).Select(sel).Label("Fruit").Style(Style{Grow: 1})
+	}, 300, 300)
+	if err := tt.Click("Pears"); err != nil {
+		t.Fatal(err)
+	}
+	if list := accessOf(t, tt, RoleList, "Fruit"); list.SetSize != 3 || !list.Selectable {
+		t.Errorf("Fruit: %+v", list)
+	}
+	pears := accessOf(t, tt, RoleListItem, "Pears")
+	if pears.PosInSet != 2 || pears.SetSize != 3 || !pears.Selected || pears.Checked {
+		t.Errorf("Pears: %+v", pears)
+	}
+	if plums := accessOf(t, tt, RoleListItem, "Plums"); plums.Selected {
+		t.Errorf("Plums: %+v", plums)
+	}
+}
+
 // TestTesterAccessStates checks the states built on the others: a role
 // description, a popup, what an element controls, a column's sort and a
 // grid's cell chosen without painting it.

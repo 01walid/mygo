@@ -176,14 +176,22 @@ func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
 	case on(platform.AccessSortOther):
 		sort = SortOther
 	}
+	// The choice among tabs, a tree's items, the rows of a list and the
+	// cells of a grid is AccessChecked as the platforms read it: it is
+	// Selected, not Checked.
+	chosen := false
+	switch n.Role {
+	case platform.RoleTab, platform.RoleTreeItem, platform.RoleRow, platform.RoleListItem, platform.RoleCell, platform.RoleColumnHeader, platform.RoleRowHeader:
+		chosen = on(platform.AccessChecked)
+	}
 	b := n.Bounds
 	return AccessInfo{
 		Role: n.Role, Name: n.Label, Value: n.Value, Description: n.Description, Placeholder: n.Placeholder,
 		RoleDescription: n.RoleDescription,
 		Bounds:          Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)},
-		Checked:         on(platform.AccessChecked), Mixed: on(platform.AccessMixed),
+		Checked:         on(platform.AccessChecked) && !chosen, Mixed: on(platform.AccessMixed),
 		Expanded: on(platform.AccessExpanded), Expandable: on(platform.AccessExpandable),
-		Selected: on(platform.AccessSelected), Selectable: on(platform.AccessSelectable),
+		Selected: on(platform.AccessSelected) || chosen, Selectable: on(platform.AccessSelectable),
 		Multiselectable: on(platform.AccessMultiselectable),
 		Busy:            on(platform.AccessBusy),
 		Disabled:        on(platform.AccessDisabled), Invalid: on(platform.AccessInvalid),
