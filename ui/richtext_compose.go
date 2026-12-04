@@ -15,9 +15,14 @@ package ui
 // runExt is what a run holds besides its text: its spans, for a Spans,
 // and whether the app hid it (Element.Hidden).
 type runExt struct {
+	// list is a Spans' runs.
 	list  []Span
 	spans bool
 	off   bool
+	// menu opens its context menu (Element.ContextMenu) at p, or for the
+	// keys, and reports whether it has items: a func, so that the type
+	// of every element's side table does not link menus.
+	menu func(p Point, keys bool) bool
 }
 
 func (x *nodeExt) runOf() *runExt {
@@ -101,7 +106,7 @@ func (tn *textNode) compose() {
 				}
 				if x != nil {
 					tips = tips || x.desc != "" || n.flags&flagTip != 0
-					menus = menus || x.onMenu != nil
+					menus = menus || x.run != nil && x.run.menu != nil
 				}
 			default:
 				// An element in the lines: one object.
@@ -150,8 +155,7 @@ func (tn *textNode) takeMenus() {
 			k = tn.linkAt(p.X-r.X, p.Y-r.Y)
 		}
 		if k >= 0 && k < len(tn.runs) && tn.runs[k] != 0 {
-			if rx := e.ext[tn.runs[k]]; rx != nil && rx.onMenu != nil {
-				rx.onMenu(p, keys)
+			if rx := e.ext[tn.runs[k]]; rx != nil && rx.run != nil && rx.run.menu != nil && rx.run.menu(p, keys) {
 				return
 			}
 		}

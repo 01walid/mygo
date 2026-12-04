@@ -38,7 +38,7 @@ func (tn *textNode) active(k int) bool {
 		return false
 	}
 	x := tn.e.ext[tn.runs[k]]
-	return x != nil && (x.onClick != nil || x.desc != "" || x.onMenu != nil || tn.e.n(tn.runs[k]).flags&flagTip != 0)
+	return x != nil && (x.onClick != nil || x.desc != "" || x.run != nil && x.run.menu != nil || tn.e.n(tn.runs[k]).flags&flagTip != 0)
 }
 
 // nextLink returns the link after run k, or before it (back), -1 for
@@ -159,11 +159,14 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 		}
 		b := linkBox(lay, box, l, top, start, end, false)
 		id := linkNodeID | uint64(k)<<32 | uint64(tn.id)
-		label := sp.Text
-		if x := e.ext[tn.runs[k]]; x != nil && x.label != "" {
-			label = x.label
+		label, value := sp.Text, ""
+		if x := e.ext[tn.runs[k]]; x != nil {
+			if x.label != "" {
+				label = x.label
+			}
+			value = x.value
 		}
-		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: label,
+		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: label, Value: value,
 			Bounds: rectF(b), States: platform.AccessFocusable, Actions: platform.ActionFocus | platform.ActionPress | platform.ActionScrollIntoView}
 		if x := e.ext[tn.runs[k]]; x != nil && x.desc != "" {
 			// What its tip says describes it.

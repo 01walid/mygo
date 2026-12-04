@@ -222,7 +222,9 @@ type Style struct {
 	// baseline, or lowers it when negative, as superscripts and
 	// subscripts with a smaller FontSize: footnote references, exponents,
 	// chemical formulas. The line makes room for it, and its underline
-	// and strikethrough go with it. It is not inherited.
+	// and strikethrough go with it. It moves an element in a RichText's
+	// lines as much, as CSS's vertical-align: a formula reaching below the
+	// baseline. It is not inherited.
 	BaselineShift float32
 	// TextBackground fills the lines of the text behind it, as a
 	// highlight.

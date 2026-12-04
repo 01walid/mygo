@@ -180,7 +180,10 @@ func (ic inlineCode) measure(k *inlineKid, width float32) {
 	if !ok {
 		b = ch
 	}
-	k.w, k.asc, k.desc = max(ml+cw+mr, minObject), mt+b, ch-b+mb
+	// Its BaselineShift raises it, or lowers it, as CSS's vertical-align
+	// does an inline-block: a formula reaching below the baseline.
+	sh := cs.BaselineShift
+	k.w, k.asc, k.desc = max(ml+cw+mr, minObject), mt+b+sh, ch-b+mb-sh
 	k.ml, k.mt, k.cw, k.ch = ml, mt, cw, ch
 	k.shown = true
 }

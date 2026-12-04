@@ -31,6 +31,9 @@ type Span struct {
 	// line makes room for it. In a RichText, an element is an inline
 	// object.
 	ObjectWidth, ObjectHeight, ObjectDescent float32
+
+	// Spans are not compared (==), so that apps link no equality of them.
+	_ [0]func()
 }
 
 // SpansValue is what Spans takes: runs, or a function, signal, memo or
