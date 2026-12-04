@@ -214,6 +214,125 @@ func TestSplitLimitsVerticalDrag(t *testing.T) {
 	tt.Release(Point{x, y - 100})
 }
 
+// Both panes keep within their limits as the window changes, and the size
+// as it was; assistive technology hears the size that shows and the range
+// the limits leave.
+func TestSplitLimitsResize(t *testing.T) {
+	size := NewSignal[float32](300)
+	tt := splitTester(1001, 200, Split, size, func(sp *SplitElement) {
+		sp.Limits(SplitLimits{FirstMin: 200, SecondMin: 250, SecondMax: 400})
+	})
+	for _, c := range []struct{ w, x, sw float32 }{{1001, 601, 400}, {601, 301, 300}, {501, 251, 250}} {
+		tt.Resize(c.w, 200)
+		if _, b := panes(tt); b.X != c.x || b.W != c.sw {
+			t.Errorf("%v DIPs of room: second at %v, %v wide, want at %v, %v wide", c.w-1, b.X, b.W, c.x, c.sw)
+		}
+	}
+	if now, lo, hi := divider(t, tt); now != 250 || lo != 200 || hi != 250 {
+		t.Errorf("the divider says %v from %v to %v, want 250 from 200 to 250", now, lo, hi)
+	}
+	tt.Resize(801, 200)
+	if _, b := panes(tt); b.X != 401 || b.W != 400 {
+		t.Errorf("800 DIPs of room: second at %v, %v wide, want at 401, 400 wide", b.X, b.W)
+	}
+	if size.Peek() != 300 {
+		t.Errorf("resizing the window changed the size to %v", size.Peek())
+	}
+}
+
+// The percent kinds' panes share the room in proportion within their
+// limits, in DIPs.
+func TestSplitLimitsPercent(t *testing.T) {
+	p := NewSignal[float32](50)
+	tt := splitTester(1001, 200, SplitPercent, p, func(sp *SplitElement) {
+		sp.Limits(SplitLimits{FirstMax: 300, SecondMin: 100})
+	})
+	if _, b := panes(tt); b.X != 301 || b.W != 700 {
+		t.Fatalf("half of 1000 past first's maximum: second at %v, %v wide, want at 301, 700 wide", b.X, b.W)
+	}
+	tt.Resize(401, 200)
+	if _, b := panes(tt); b.X != 201 || b.W != 200 {
+		t.Errorf("half of 400: second at %v, %v wide, want at 201, 200 wide", b.X, b.W)
+	}
+	if p.Peek() != 50 {
+		t.Errorf("resizing the window changed the percentage to %v", p.Peek())
+	}
+	x, y := float32(200.5), float32(100)
+	tt.Press(Point{x, y}, 0)
+	tt.MoveTo(Point{x + 200, y})
+	if p.Peek() != 75 {
+		t.Errorf("dragged past second's minimum, first takes %v%%, want 75", p.Peek())
+	}
+	tt.MoveTo(Point{x + 120, y})
+	if p.Peek() != 75 {
+		t.Errorf("80 DIPs back, still 20 past the divider, first takes %v%%", p.Peek())
+	}
+	tt.MoveTo(Point{x + 60, y})
+	if p.Peek() != 65 {
+		t.Errorf("60 more back, 40 over the divider, first takes %v%%, want 65", p.Peek())
+	}
+	tt.Release(Point{x + 60, y})
+	for range 5 {
+		tt.Key(0, KeyRight)
+	}
+	if p.Peek() != 75 {
+		t.Errorf("Right past second's minimum, first takes %v%%, want 75", p.Peek())
+	}
+
+	// A pane at no share of the room still takes what the other can't.
+	q := NewSignal[float32](0)
+	tt = splitTester(200, 501, SplitVerticalPercent, q, func(sp *SplitElement) { sp.Limits(SplitLimits{SecondMax: 300}) })
+	if _, b := panes(tt); b.Y != 201 || b.H != 300 {
+		t.Errorf("first at 0%%, second at most 300: second at %v, %v high, want at 201, 300 high", b.Y, b.H)
+	}
+	q.Set(100)
+	tt.Frame()
+	if _, b := panes(tt); b.Y != 461 || b.H != 40 {
+		t.Errorf("first at 100%%: second at %v, %v high, want at 461, 40 high", b.Y, b.H)
+	}
+}
+
+// Where the limits can't all hold, a minimum wins over a maximum and over
+// the room, and room beyond both maximums stays empty.
+func TestSplitLimitsConflict(t *testing.T) {
+	type pane struct{ x, w float32 }
+	for _, tc := range []struct {
+		name          string
+		percent       bool
+		limits        SplitLimits
+		width         float32
+		size          float32
+		first, second pane
+	}{
+		{"first's minimum over its maximum", false, SplitLimits{FirstMin: 300, FirstMax: 200}, 801, 100, pane{0, 300}, pane{301, 500}},
+		{"second's minimum over its maximum", false, SplitLimits{SecondMin: 300, SecondMax: 200}, 801, 600, pane{0, 500}, pane{501, 300}},
+		{"both minimums over the room", false, SplitLimits{FirstMin: 300, SecondMin: 300}, 401, 350, pane{0, 300}, pane{301, 300}},
+		{"both minimums over the room, in percent", true, SplitLimits{FirstMin: 300, SecondMin: 300}, 401, 50, pane{0, 300}, pane{301, 300}},
+		{"room beyond both maximums", false, SplitLimits{FirstMax: 200, SecondMax: 300}, 1001, 500, pane{0, 200}, pane{201, 300}},
+		{"room beyond both maximums, in percent", true, SplitLimits{FirstMax: 200, SecondMax: 300}, 1001, 50, pane{0, 200}, pane{201, 300}},
+	} {
+		mk := Split
+		if tc.percent {
+			mk = SplitPercent
+		}
+		tt := splitTester(tc.width, 200, mk, NewSignal(tc.size), func(sp *SplitElement) { sp.Limits(tc.limits) })
+		a, b := panes(tt)
+		if a.X != tc.first.x || a.W != tc.first.w {
+			t.Errorf("%s: first at %v, %v wide, want at %v, %v wide", tc.name, a.X, a.W, tc.first.x, tc.first.w)
+		}
+		if b.X != tc.second.x || b.W != tc.second.w {
+			t.Errorf("%s: second at %v, %v wide, want at %v, %v wide", tc.name, b.X, b.W, tc.second.x, tc.second.w)
+		}
+		// The divider doesn't move from there.
+		x := tc.second.x - 0.5
+		splitDrag(tt, Point{x, 100}, Point{x + 30, 100})
+		splitDrag(tt, Point{x, 100}, Point{x - 30, 100})
+		if _, b := panes(tt); b.X != tc.second.x {
+			t.Errorf("%s: dragged both ways, second is at %v, want %v", tc.name, b.X, tc.second.x)
+		}
+	}
+}
+
 // A double click puts first at Reset's size within its limits, which do
 // not depend on the room.
 func TestSplitLimitsReset(t *testing.T) {
@@ -322,6 +441,52 @@ func TestSplitLimitsSecond(t *testing.T) {
 		tt.Resize(700, 200)
 		if a, b := panes(tt); a.W != 360 || b.W != 332 || size.Peek() != 450 {
 			t.Errorf("%v: in 700 DIPs, panes %v and %v (size %v), want 360 and 332 wide", order, a, b, size.Peek())
+		}
+	}
+}
+
+// With Second and room larger than both maximums, the first pane stops at
+// its own and the second follows it: the divider is at the first's
+// maximum, for assistive technology too.
+func TestSplitLimitsSecondPastMaximums(t *testing.T) {
+	for _, percent := range []bool{false, true} {
+		size := NewSignal[float32](200)
+		mk := Split
+		if percent {
+			size.Set(20)
+			mk = SplitPercent
+		}
+		tt := splitTester(811, 200, mk, size, func(sp *SplitElement) {
+			sp.Second().Limits(SplitLimits{FirstMax: 350, SecondMax: 250})
+		})
+		if a, b := panes(tt); a.W != 350 || b.X != 351 || b.W != 250 {
+			t.Fatalf("percent %v: panes %v and %v, want 350 wide and the second at 351, 250 wide", percent, a, b)
+		}
+		if now, lo, hi := divider(t, tt); now != 350 || lo != 350 || hi != 350 {
+			t.Errorf("percent %v: the divider reads %v in %v..%v, want 350 in 350..350", percent, now, lo, hi)
+		}
+	}
+}
+
+// With Second and room smaller than both minimums, the first pane keeps
+// its own and the second overflows the split's end: the divider is at the
+// first's minimum, for assistive technology too.
+func TestSplitLimitsSecondUnderMinimums(t *testing.T) {
+	for _, percent := range []bool{false, true} {
+		size := NewSignal[float32](300)
+		mk := Split
+		if percent {
+			size.Set(50)
+			mk = SplitPercent
+		}
+		tt := splitTester(401, 200, mk, size, func(sp *SplitElement) {
+			sp.Second().Limits(SplitLimits{FirstMin: 300, SecondMin: 250})
+		})
+		if a, b := panes(tt); a.W != 300 || b.X != 301 || b.W != 250 {
+			t.Fatalf("percent %v: panes %v and %v, want 300 wide and the second at 301, 250 wide", percent, a, b)
+		}
+		if now, lo, hi := divider(t, tt); now != 300 || lo != 300 || hi != 300 {
+			t.Errorf("percent %v: the divider reads %v in %v..%v, want 300 in 300..300", percent, now, lo, hi)
 		}
 	}
 }

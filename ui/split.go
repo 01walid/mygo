@@ -164,6 +164,8 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 	s := &splitState{e: e, size: size, vertical: vertical, percent: percent, gap: 1, hovered: NewSignal(false)}
 	el := c.add(kindBox).baseStyle(Style{Direction: dir, Align: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	s.box = el.id
+	// It sizes its panes in the room it is given, as it is laid out.
+	e.x(el.id).widget = s
 	el.Children(func() {
 		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
@@ -219,8 +221,8 @@ func (s *splitState) access(n *platform.AccessNode) {
 	l, total, gap := s.limits(), s.total(), s.gap
 	at, lo, hi := s.shown(), l.fit(0, total, gap, splitMinPane), l.fit(total, total, gap, splitMinPane)
 	if s.second {
-		room := total - gap
-		at, lo, hi = room-at, room-hi, room-lo
+		// The first pane's, which takes what the second leaves.
+		at, lo, hi = s.rest(at, total), s.rest(hi, total), s.rest(lo, total)
 	}
 	n.Min, n.Max, n.Now = float64(lo), float64(hi), float64(at)
 	n.Value = strconv.FormatFloat(float64(at), 'f', 0, 64)
@@ -249,77 +251,82 @@ func (s *splitState) total() float32 {
 	return n.w - l - r
 }
 
-// along returns a style sizing a pane along the split.
-func (s *splitState) along(size, lo, hi style.Length) Style {
+// along returns a style sizing a box along the split at v DIPs, which
+// it neither grows past nor shrinks under.
+func (s *splitState) along(v float32) Style {
 	if s.vertical {
-		return Style{Height: size, MinHeight: lo, MaxHeight: hi}
+		return Style{Height: style.Px(v), NoShrink: true}
 	}
-	return Style{Width: size, MinWidth: lo, MaxWidth: hi}
+	return Style{Width: style.Px(v), NoShrink: true}
 }
 
-// px returns a length of v DIPs, 0 for none when v is 0 and zero is
-// false.
-func px(v float32) style.Length {
-	if v <= 0 {
-		return 0
-	}
-	return style.Px(v)
-}
-
-// layout sizes the panes from the size: the pane it measures at that size
-// or share, the other with the rest, both within their limits, so that
-// the layout shares the room as the divider is dragged and as the room
-// changes.
+// layout lays the split out anew for its size, limits or gap: its
+// panes are sized in the room it is given (fit).
 func (s *splitState) layout() {
 	e := s.e
+	e.setStyle(s.div, e.styles.intern(s.along(s.gap)))
+	e.mark(s.div, dirtyAccess)
+	s.placeGrip()
+	e.mark(s.box, dirtyLayout)
+}
+
+// fit sizes the panes in the room the split is given, inside its
+// padding, as it is laid out: the pane the size measures at that size or
+// share, the other with the rest, both within their limits (fit), a
+// minimum winning over the room, which they then overflow.
+func (s *splitState) fit(iw, ih float32) {
+	room := iw
+	if s.vertical {
+		room = ih
+	}
+	at := s.shownIn(room)
 	sized, rest := s.a, s.b
 	if s.second {
 		sized, rest = s.b, s.a
 	}
+	s.size1(sized, s.along(at))
+	s.size1(rest, s.along(s.rest(at, room)))
+}
+
+// size1 gives pane its style, a size along the split, as the split is
+// laid out, before the pane is: arranging it lays it out at that size,
+// and the split's ancestors, being laid out, lay out nothing anew.
+func (s *splitState) size1(pane nodeID, along Style) {
+	e := s.e
+	st := e.styles.intern(Style{Overflow: style.Clip}.With(along))
+	if inspectorBuilt && e.insp != nil {
+		st = e.insp.styled(pane, st)
+	}
+	n := e.n(pane)
+	if n.style == st {
+		return
+	}
+	n.style = st
+	n.rstyle = e.styles.resolve(st, n.state, e.styles.logical && e.rtlAt(pane))
+	n.dirty |= dirtyLayout
+	e.mark(pane, dirtyPaint)
+}
+
+// rest returns the size of the pane the size does not measure, the
+// other at DIPs, in room: what the other and the gap leave, within its
+// limits, a minimum winning over the room.
+func (s *splitState) rest(at, room float32) float32 {
 	l := s.limits()
-	firstMin, secondMin := max(l.FirstMin, splitMinPane), max(l.SecondMin, splitMinPane)
-	v := s.size.Peek()
-	var a, b Style
-	switch {
-	case s.percent:
-		// The panes grow in proportion, from nothing: a minimum would be
-		// where they grow from.
-		share := min(max(v, 0), 100) / 100
-		a = s.along(style.Px(0), 0, px(l.FirstMax))
-		a.Grow = max(share, 1e-6)
-		b = s.along(style.Px(0), 0, px(l.SecondMax))
-		b.Grow = max(1-share, 1e-6)
-	case l.SecondMax > 0 && l.FirstMax == 0:
-		// The other pane keeps to its maximum, this one taking the rest.
-		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), 0)
-		a.Grow, a.NoShrink = 1, true
-		b = s.along(style.Px(l.SecondMax), style.Px(secondMin), style.Px(max(l.SecondMax, secondMin)))
-	default:
-		// At its size, giving way to the other's minimum down to its own.
-		if l.FirstMax > 0 {
-			v = min(v, max(l.FirstMax, firstMin))
-		}
-		a = s.along(style.Px(max(v, firstMin)), style.Px(firstMin), px(l.FirstMax))
-		b = s.along(style.Px(secondMin), style.Px(secondMin), px(l.SecondMax))
-		b.Grow, b.NoShrink = 1, true
+	lo := max(l.SecondMin, splitMinPane)
+	v := max(room-s.gap-at, lo)
+	if l.SecondMax > 0 {
+		v = min(v, max(l.SecondMax, lo))
 	}
-	e.setStyle(sized, e.styles.intern(Style{Overflow: style.Clip}.With(a)))
-	e.setStyle(rest, e.styles.intern(Style{Overflow: style.Clip}.With(b)))
-	gap := s.gap
-	d := s.along(style.Px(gap), 0, 0)
-	d.NoShrink = true
-	if gap == 0 {
-		d = s.along(style.Px(0), 0, 0)
-	}
-	e.setStyle(s.div, e.styles.intern(d))
-	e.mark(s.div, dirtyAccess)
-	s.placeGrip()
+	return v
 }
 
 // shown returns the size of the pane the size measures, in DIPs, as the
 // room shows it.
-func (s *splitState) shown() float32 {
-	total := s.total()
+func (s *splitState) shown() float32 { return s.shownIn(s.total()) }
+
+// shownIn returns the size of the pane the size measures, in DIPs, in
+// total DIPs of room.
+func (s *splitState) shownIn(total float32) float32 {
 	v := s.size.Peek()
 	if s.percent {
 		if total <= s.gap {
