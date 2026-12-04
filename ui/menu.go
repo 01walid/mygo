@@ -496,7 +496,12 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	t := &menuTrigger{el: el, build: build, drawn: drawn, button: button, open: open}
 	reactive.OnCleanup(t.close)
 	if !button {
-		e.x(id).onMenu = t.openAt
+		x := e.x(id)
+		x.onMenu = t.openAt
+		if e.n(id).kind == kindRun {
+			// Its paragraph opens it where its words are (RichText).
+			x.runOf().menu = t
+		}
 		return t
 	}
 	el.Focusable()

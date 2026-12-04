@@ -18,6 +18,8 @@ type runExt struct {
 	list  []Span
 	spans bool
 	off   bool
+	// menu is its context menu (Element.ContextMenu).
+	menu *menuTrigger
 }
 
 func (x *nodeExt) runOf() *runExt {
@@ -101,7 +103,7 @@ func (tn *textNode) compose() {
 				}
 				if x != nil {
 					tips = tips || x.desc != "" || n.flags&flagTip != 0
-					menus = menus || x.onMenu != nil
+					menus = menus || x.run != nil && x.run.menu != nil
 				}
 			default:
 				// An element in the lines: one object.
@@ -150,9 +152,16 @@ func (tn *textNode) takeMenus() {
 			k = tn.linkAt(p.X-r.X, p.Y-r.Y)
 		}
 		if k >= 0 && k < len(tn.runs) && tn.runs[k] != 0 {
-			if rx := e.ext[tn.runs[k]]; rx != nil && rx.onMenu != nil {
-				rx.onMenu(p, keys)
-				return
+			if rx := e.ext[tn.runs[k]]; rx != nil && rx.run != nil && rx.run.menu != nil {
+				// Built to tell whether it has items, then again as it
+				// shows: an empty one leaves the menu around the text.
+				t := rx.run.menu
+				m := &Menu{e: e, owner: id}
+				Untrack(func() struct{} { t.build(m); return struct{}{} })
+				if len(m.items) > 0 {
+					t.openAt(p, keys)
+					return
+				}
 			}
 		}
 		if own != nil {
