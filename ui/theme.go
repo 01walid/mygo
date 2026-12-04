@@ -80,6 +80,16 @@ type Theme struct {
 	// once. Within two thirds of it after a tip went, the next one shows
 	// at once.
 	TooltipDelay time.Duration
+
+	// followed is what WithPreferences changed, nil where it has not.
+	followed *followedTheme
+}
+
+// followedTheme is a theme before and after following the desktop's
+// preferences.
+type followedTheme struct {
+	_        [0]func() // used by pointer, so there is no value equality to link
+	from, to Theme
 }
 
 // token returns the theme's color of a token.
@@ -265,10 +275,48 @@ func (t *Theme) setAccent(a style.Color) {
 // WithPreferences returns a copy of the theme following the desktop's
 // settings p as the default themes do: in p's accent (WithAccent), with
 // borders and secondary text stronger and the focus ring opaque under
-// HighContrast, and FontSize TextScale times larger.
+// HighContrast, and FontSize TextScale times larger. A theme that
+// followed them follows them again from what it was: the same settings
+// twice change nothing, and settings turned off go back, keeping what was
+// set since.
 //
 //	c.SetTheme(myTheme.WithPreferences(c.Preferences()))
 func (t *Theme) WithPreferences(p Preferences) *Theme {
+	from := *t
+	if f := from.followed; f != nil {
+		from.unfollow(f)
+		from.followed = nil
+	}
+	u := from.follow(p)
+	u.followed = &followedTheme{from: from, to: *u}
+	return u
+}
+
+// unfollow puts back what following f changed, keeping what was set
+// since. It covers each field follow changes.
+func (t *Theme) unfollow(f *followedTheme) {
+	back := func(c *style.Color, from, to style.Color) {
+		if *c == to {
+			*c = from
+		}
+	}
+	back(&t.Accent, f.from.Accent, f.to.Accent)
+	back(&t.AccentHover, f.from.AccentHover, f.to.AccentHover)
+	back(&t.AccentPressed, f.from.AccentPressed, f.to.AccentPressed)
+	back(&t.AccentText, f.from.AccentText, f.to.AccentText)
+	back(&t.Selection, f.from.Selection, f.to.Selection)
+	back(&t.Focus, f.from.Focus, f.to.Focus)
+	back(&t.Border, f.from.Border, f.to.Border)
+	back(&t.BorderStrong, f.from.BorderStrong, f.to.BorderStrong)
+	back(&t.TextMuted, f.from.TextMuted, f.to.TextMuted)
+	back(&t.Scrollbar, f.from.Scrollbar, f.to.Scrollbar)
+	if t.FontSize == f.to.FontSize {
+		t.FontSize = f.from.FontSize
+	}
+}
+
+// follow returns a copy of the theme following p.
+func (t *Theme) follow(p Preferences) *Theme {
 	u := t.WithAccent(p.Accent)
 	if p.HighContrast {
 		text := t.Resolve(t.Text)
