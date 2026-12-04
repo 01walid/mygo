@@ -1350,6 +1350,8 @@ func (st *viewState) checkBox(item *blockRow, checked bool) {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
 			cb.Focusable().OnClick(func() { onTask(item.line, !checked) })
+		} else {
+			cb.ReadOnly(true)
 		}
 	})
 }
