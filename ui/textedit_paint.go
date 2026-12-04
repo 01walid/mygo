@@ -170,8 +170,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 				}
 			}
 		}
-		if caret && (a == b || ed.composing != "") {
-			p.Fill(Rect{ox + cx, oy + cy, caretW, max(ch, 1)}, caretColor, 0)
+		if caret && caretW > 0 && (a == b || ed.composing != "") {
+			// On whole device pixels, as the system's fields draw it: a
+			// width rounded, of one pixel at least, at a pixel's edge.
+			sc := p.scale
+			x := round((ox+cx)*sc) / sc
+			p.Fill(Rect{x, oy + cy, max(round(caretW*sc), 1) / sc, max(ch, 1)}, caretColor, 0)
 		}
 	})
 	if ed.multi {

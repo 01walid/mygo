@@ -267,7 +267,8 @@ type Style struct {
 	SelectionColor, CaretColor, PlaceholderColor style.Color
 	// CaretWidth is how wide the caret of text inputs is, in DIPs, 1
 	// when 0: a terminal-like field's block or a thicker caret on a large
-	// font.
+	// font. It is painted on whole device pixels, one at least; a
+	// negative width hides the caret, as a field drawing its own does.
 	CaretWidth float32
 
 	// The styles merged over this one while the element is hovered,

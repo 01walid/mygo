@@ -532,10 +532,13 @@ func caretRoom(w, cw float32) float32 {
 }
 
 // caretWidth is the width of a text input's caret in the style: 1 by
-// default (Style.CaretWidth).
+// default, and none, hidden, when negative (Style.CaretWidth).
 func (ts *textStyle) caretWidth() float32 {
-	if ts.caretW > 0 {
+	switch {
+	case ts.caretW > 0:
 		return ts.caretW
+	case ts.caretW < 0:
+		return 0
 	}
 	return 1
 }
