@@ -1,5 +1,7 @@
 package ui
 
+import "strings"
+
 // A RichText is made of the elements inside it (RichText). A Text, Textf,
 // Link or Spans made there is a run (kindRun): a hidden node keeping its
 // text, its style and its handlers, following its signals as any
@@ -117,8 +119,18 @@ func (tn *textNode) compose() {
 		}
 	}
 	walk(tn.id)
-	tn.apply(spans, runs)
 	id := tn.id
+	if x := e.ext[id]; x != nil && x.content != nil {
+		// A content transition from what it shows (ContentTransition).
+		var b strings.Builder
+		for _, sp := range spans {
+			b.WriteString(sp.Text)
+		}
+		if str := b.String(); str != e.texts[id] {
+			x.content.changeText(e, id, str)
+		}
+	}
+	tn.apply(spans, runs)
 	if tips {
 		tn.tips = true
 		e.n(id).flags |= flagTip | flagHovers

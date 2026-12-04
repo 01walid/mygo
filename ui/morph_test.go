@@ -363,3 +363,32 @@ func TestMorphFadesWithLessMotion(t *testing.T) {
 		t.Errorf("with less motion, %d glyphs, %d faded", all, faded)
 	}
 }
+
+// A RichText morphs from the words it showed as a run's words change.
+func TestMorphComposedRichText(t *testing.T) {
+	word := NewSignal("deals")
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Daily ")
+			Text(word).Style(Style{TextColor: style.RGB(0, 0, 255)})
+		}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
+	}, 300, 100)
+	word.Set("news")
+	tt.Advance(34 * time.Millisecond)
+	s := tt.scene()
+	n := 0
+	for _, op := range s.Ops {
+		if op.Kind == scene.OpGlyphs {
+			n += int(op.End - op.Start)
+		}
+	}
+	// Halfway, the glyphs of both: "Daily " moving, "deals" fading out
+	// where "news" does not keep them, "news" fading in.
+	if n <= len("Daily news")-1 {
+		t.Errorf("halfway, %d glyphs paint: no morph", n)
+	}
+	tt.Advance(time.Second)
+	if got := tt.Texts(); len(got) != 1 || got[0] != "Daily news" {
+		t.Errorf("texts %q once there", got)
+	}
+}
