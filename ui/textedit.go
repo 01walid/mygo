@@ -183,7 +183,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		// log it appends to; what was undone can no longer be redone.
 		ed.composing = ""
 		ed.setText(s)
-		ed.hist.redo = ed.hist.redo[:0]
+		ed.hist.dropRedo()
 		ed.hist.last = editOther
 		n := ed.n()
 		ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)

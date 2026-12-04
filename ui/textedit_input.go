@@ -31,10 +31,10 @@ type textHistory struct {
 }
 
 // textSnapshot is a text and its selection, as an edit found them: a
-// version of the rope, which shares what later edits did not change.
+// version of the rope, which shares what later edits did not change,
+// and no copy of the whole text.
 type textSnapshot struct {
 	doc           rope.Text
-	text          string
 	caret, anchor int
 }
 
@@ -74,7 +74,7 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	} else if k == editOther || k == editComposing || k != h.last || ed.caret != h.at || ed.caret != ed.anchor {
 		ed.pushHistory()
 	}
-	h.redo = h.redo[:0]
+	h.dropRedo()
 	ed.replace(a, b, s)
 	caret := a + utf8.RuneCountInString(s)
 	ed.caret, ed.anchor = caret, caret
@@ -105,14 +105,21 @@ func (ed *textEdit) pushHistory() {
 	h := &ed.hist
 	h.undo = append(h.undo, ed.snapshot())
 	if len(h.undo) > maxUndo {
+		h.undo[0] = textSnapshot{}
 		h.undo = h.undo[1:]
 	}
+	h.dropRedo()
+}
+
+// dropRedo forgets what could be redone, and lets go of its texts.
+func (h *textHistory) dropRedo() {
+	clear(h.redo)
 	h.redo = h.redo[:0]
 }
 
 // snapshot returns the text and the selection, for the history.
 func (ed *textEdit) snapshot() textSnapshot {
-	return textSnapshot{doc: ed.doc, text: ed.text, caret: ed.caret, anchor: ed.anchor}
+	return textSnapshot{doc: ed.doc, caret: ed.caret, anchor: ed.anchor}
 }
 
 // commit gives the text the editor changed to the app: its value, or its
@@ -138,7 +145,7 @@ func (ed *textEdit) commit() {
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
 	if ed.buf == nil {
-		ed.setText(s.text)
+		ed.setText(s.doc.String())
 	} else {
 		ed.load(s.doc)
 	}
@@ -160,6 +167,7 @@ func (ed *textEdit) takeBack(redo bool) {
 		return
 	}
 	s := (*from)[len(*from)-1]
+	(*from)[len(*from)-1] = textSnapshot{}
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, ed.snapshot())
 	ed.composing = ""
