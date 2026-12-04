@@ -316,10 +316,10 @@ type engine struct {
 	// view reads it.
 	zoom    *zoomState
 	sizeSig *reactive.Signal[Size]
-	// themeSig, prefsSig, zoomSig, localeSig and modsSig are what the
-	// Context's getters of them read, so that a binding reading one
+	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
+	// the Context's getters of them read, so that a binding reading one
 	// follows its changes (tracked.go): nil until one is read.
-	themeSig, prefsSig, zoomSig, localeSig, modsSig changeSig
+	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
 
 	// dev is what the window keeps across mygo dev's restarts
 	// (devstate.go).
