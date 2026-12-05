@@ -651,10 +651,46 @@ func newEngine(h host) *engine {
 	return e
 }
 
-// mount makes the view's elements under the root.
+// mount makes the view's elements under the root, and makes them anew
+// as the window's language changes, so that what the view says in its
+// body, as a catalog's messages, says it in the new language: the view
+// runs once, as a view does, and again only then.
 func (e *engine) mount(view func()) {
 	e.owner = reactive.NewOwner()
-	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view() }) })
+	e.owner.Run(func() {
+		e.ctx.in(e.root, 0, func() {
+			c := here()
+			// What the view made goes, its cleanups running, before it
+			// runs again, as a window's view first runs: a widget whose
+			// state the app keeps (an editor's) mounts it anew.
+			var shown *reactive.Owner
+			reactive.OnCleanup(func() {
+				if shown != nil {
+					shown.Dispose()
+				}
+			})
+			lang := reactive.NewMemo(c.Locale)
+			reactive.NewEffect(func() {
+				lang.Get()
+				if shown != nil {
+					// A language changing is no motion: what goes and what
+					// comes, as a dialog shown, show at once.
+					e.instant = true
+					e.wake()
+					untracked(func() {
+						shown.Dispose()
+						for k := e.n(e.root).first; k != 0; {
+							next := e.n(k).next
+							e.remove(k)
+							k = next
+						}
+					})
+				}
+				shown = reactive.NewRoot()
+				shown.Run(func() { c.in(e.root, 0, view) })
+			})
+		})
+	})
 }
 
 // wake asks for a frame. During one, it only notes it: the frame asks
@@ -1244,8 +1280,10 @@ func (el Element) ID() uint64 {
 }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one. A Text has none; those of a
-// RichText go in its lines.
+// the elements it makes going into this one, after those it holds
+// already: called again, it adds more, and on a widget with content of
+// its own (a Button's label) its elements follow that content. A Text
+// has none; those of a RichText go in its lines.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)
