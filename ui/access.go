@@ -136,6 +136,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 		if !ok {
 			h, ok = x.virt.(activeHolder)
 		}
+		if !ok {
+			// A widget's, as a sidebar's item chosen.
+			h, ok = x.widget.(activeHolder)
+		}
 		if ok {
 			if id := h.activeNode(); id != 0 && e.shown(id) {
 				t.Focus = uint64(id)
@@ -192,10 +196,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
-				if x.role == platform.RoleTab || x.role == platform.RoleTreeItem {
+				if (x.role == platform.RoleTab || x.role == platform.RoleTreeItem) && !e.focusesAsRow(id) {
 					// A tab or an item of a tree told it is selected
 					// (AccessSelected) is, but is not chosen among others,
-					// as a row, a cell or an option is.
+					// as a row, a cell or an option is: but for the rows
+					// of a tree choosing them.
 					an.States &^= platform.AccessSelectable
 				}
 				for _, c := range x.controls {
@@ -305,8 +310,20 @@ func (e *engine) accessTree() *platform.AccessTree {
 				// Only a region or a form with a name is a landmark.
 				an.Role = platform.RoleGroup
 			}
-			t.Nodes = append(t.Nodes, an)
-			at = len(t.Nodes) - 1
+			if x != nil && x.accessFold && parent >= 0 {
+				// Its parent's node stands for it.
+				p := &t.Nodes[parent]
+				p.States |= an.States & (platform.AccessFocusable | platform.AccessSelectable | platform.AccessMultiselectable)
+				if p.SetSize == 0 {
+					p.SetSize = an.SetSize
+				}
+				if t.Focus == uint64(id) {
+					t.Focus = p.ID
+				}
+			} else {
+				t.Nodes = append(t.Nodes, an)
+				at = len(t.Nodes) - 1
+			}
 		}
 		if st := e.style(id); n.kind != kindGroup && st.clips() {
 			clip = clip.Intersect(st.clipTo(e.innerBox(id)))
@@ -683,6 +700,17 @@ type accessEditor interface {
 // whether it did.
 type accessFocuser interface {
 	accessFocus(e *engine, id nodeID) bool
+}
+
+// accessFolder is the widget of an element whose node stands for one
+// inside it that takes the focus (nodeExt.accessFold): assistive
+// technology focusing it focuses that one.
+type accessFolder struct{ inner nodeID }
+
+func (f accessFolder) accessFocus(e *engine, id nodeID) bool {
+	e.setFocus(f.inner, true)
+	e.reveal(id)
+	return true
 }
 
 // rowFocuser is a list whose rows assistive technology's focus chooses,
