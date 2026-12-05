@@ -205,6 +205,7 @@
   "codeCharacters": "{n}-character code",
   "desktopShortcut": "Create a desktop shortcut",
   "selected": "selected",
+  "listSeparator": ", ",
   "permissionAccessibility": "Accessibility",
   "permissionDeviceControlAndDataAccess": "Device Control and Data Access",
   "permissionScreenRecording": "Screen Recording",

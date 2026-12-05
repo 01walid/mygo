@@ -206,6 +206,7 @@
   "codeCharacters": "{n} 位验证码",
   "desktopShortcut": "创建桌面快捷方式",
   "selected": "已选择",
+  "listSeparator": "、",
   "permissionAccessibility": "辅助功能",
   "permissionDeviceControlAndDataAccess": "设备控制与数据访问",
   "permissionScreenRecording": "屏幕录制",

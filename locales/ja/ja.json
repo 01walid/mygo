@@ -206,6 +206,7 @@
   "codeCharacters": "{n} 文字のコード",
   "desktopShortcut": "デスクトップにショートカットを作成",
   "selected": "選択済み",
+  "listSeparator": "、",
   "permissionAccessibility": "アクセシビリティ",
   "permissionDeviceControlAndDataAccess": "デバイス制御とデータアクセス",
   "permissionScreenRecording": "画面収録",

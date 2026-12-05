@@ -182,3 +182,26 @@ func TestSetChanged(t *testing.T) {
 		t.Fatalf("angle %d, OnChange ran %q", angle.Peek(), ran)
 	}
 }
+
+// Each option the user adds to a MultiSelect or takes out runs its
+// OnChange; the app setting the values does not.
+func TestOnChangeMultiSelect(t *testing.T) {
+	tags := newStrings("Bug")
+	var changes int
+	tt := NewTester(func() {
+		Column().Style(style.Padding(20)).Children(func() {
+			MultiSelect(tags, []string{"Bug", "Docs", "Feature"}).Label("Tags").OnChange(func() { changes++ })
+		})
+	}, 400, 400)
+	tt.Click("Tags")
+	tt.Click("Feature")
+	tt.Click("Bug")
+	if got := tags.Peek(); len(got) != 1 || got[0] != "Feature" || changes != 2 {
+		t.Fatalf("tags %q, OnChange %d; want [Feature], 2", got, changes)
+	}
+	tags.Set([]string{"Docs"})
+	tt.Frame()
+	if changes != 2 {
+		t.Fatalf("the app setting the values ran OnChange: %d", changes)
+	}
+}
