@@ -257,6 +257,7 @@ func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
 	e.changed(e.localeSig)
+	e.tellLanguage(tag)
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }
@@ -313,7 +314,7 @@ func (e *engine) textWidest(id nodeID) float32 {
 	} else {
 		l = e.text.Layout(p)
 	}
-	key.w = float32(math.Ceil(float64(l.Width)))
+	key.w = l.Width
 	if e.widest == nil {
 		e.widest = map[nodeID]widestWord{}
 	}
