@@ -3,7 +3,7 @@
 视图是一个创建元素的 Go 函数。它在窗口打开时**只运行一次**，创建的元素与窗口同在。之后的变化都绑定到信号上：信号变化时，读取它的属性重新运行并设置各自的元素，MyGo 只布局和绘制它们改变的部分。
 
 ```go
-var list = ui.Style{Width: s.Fill, Padding: s.Pad(16), Gap: 8}
+var list = s.Of(s.Width(s.Fill), s.Padding(16), s.Gap(8))
 
 // todos is a component: a plain function making elements.
 func todos() {
@@ -41,7 +41,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "To-dos", Content: ui.View(todos)})
 `ui.Box`、`ui.Column`、`ui.Row`、`ui.Text` 和每个控件都会创建一个元素，并把它放进当前的父元素：正在运行其 `Children` 函数的元素，或视图开始时窗口的根元素。`Children` 立即运行它的函数，且只运行一次：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	ui.Text("Name")
 	ui.TextInput(name)
 })
@@ -51,8 +51,8 @@ ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 
 ```go
 func field(label string, value *ui.Signal[string]) {
-	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.TextInput(value).Label(label)
 	})
 }
@@ -152,15 +152,15 @@ ui.Button("Send").Disabled(func() bool { return draft.Get() == "" })
 
 绑定只跟随它上次运行时读取过的信号，因此根据 `c` 读取 `a` 或 `b` 的函数，跟随它实际读取的那一个。其中某个信号变化时，绑定重新运行，并把新值与上次的值比较：值不变就什么都不改；值变了则只标记它影响的部分，如重新塑形一段文本或重新绘制一个元素。
 
-样式也以同样的方式绑定：`Style` 接受一个 `ui.Style` 或给出它的函数，逐个字段比较，因此颜色变化只会重绘：
+样式也以同样的方式绑定：属性接受一个值或给出它的函数，每个一个绑定，因此颜色变化只会重绘；`s.Dynamic` 由再次运行的 Go 给出属性：
 
 ```go
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if online.Get() {
-		return dot.With(ui.Style{Background: s.Palette.Success})
+		return s.Of(dot, s.Background(s.Palette.Success))
 	}
 	return dot
-})
+}))
 ```
 
 ## 读取一次，还是跟随
@@ -234,14 +234,14 @@ ui.Dynamic(func() {
 	case "loading":
 		ui.Text("Loading…")
 	case "error":
-		ui.Text("Could not load").Style(ui.Style{TextColor: s.Palette.Danger})
+		ui.Text("Could not load").Style(s.TextColor(s.Palette.Danger))
 	default:
 		ui.Text("Ready")
 	}
 })
 ```
 
-让 `Dynamic` 保持精简：每次变化时，它创建的一切都会被移除并重新创建。它的函数读取的*每个*信号都算作变化，包括只为创建内部元素而读取的信号：为 `Enter` 姿态读取窗口大小，会在每次调整窗口大小时重建整个部分，而原先显示的内容会在新副本旁播放它的 `Exit`。在绑定中读取这类值（`.Style(func() ui.Style {...})`、`ui.Text(sig)`），或者使用 `ui.DynamicOn`，它只跟随一个键，并在键变化时重新创建其元素：
+让 `Dynamic` 保持精简：每次变化时，它创建的一切都会被移除并重新创建。它的函数读取的*每个*信号都算作变化，包括只为创建内部元素而读取的信号：为 `Enter` 姿态读取窗口大小，会在每次调整窗口大小时重建整个部分，而原先显示的内容会在新副本旁播放它的 `Exit`。在绑定中读取这类值（`s.Width(func() s.Length {...})`、`ui.Text(sig)`），或者使用 `ui.DynamicOn`，它只跟随一个键，并在键变化时重新创建其元素：
 
 ```go
 ui.DynamicOn(page.Get, func(p Page) {
@@ -301,12 +301,12 @@ ui.Effect(func() {
 selected := ui.NewSignal(0)
 isSelected := ui.NewSelector(selected)
 ui.For(rows, func(r Row) int { return r.ID }, func(r Row) {
-	ui.Text(r.Name).Style(func() ui.Style {
+	ui.Text(r.Name).Style(s.Dynamic(func() s.Attr {
 		if isSelected.Is(r.ID) {
 			return selectedRow
 		}
 		return plainRow
-	}).OnClick(func() { selected.Set(r.ID) })
+	})).OnClick(func() { selected.Set(r.ID) })
 })
 ```
 

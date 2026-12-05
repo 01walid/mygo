@@ -20,7 +20,7 @@ type nodeRules struct {
 type ruleDrawer interface {
 	// dividers draws the lines between the children of id, which paints
 	// in box.
-	dividers(p *Painter, id nodeID, box Rect, st *Style, d style.Rule)
+	dividers(p *Painter, id nodeID, box Rect, st *cstyle, d style.Rule)
 	// debug outlines id, painted at (x, y), and what is in it, unless an
 	// element around it does.
 	debug(p *Painter, id nodeID, x, y float32)
@@ -35,7 +35,7 @@ type ruleCode struct{}
 // wraps draws them between the children of each line, and a List below
 // each of its rows but the last:
 //
-//	ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
+//	ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 func (el Element) Dividers(r style.Rule) Element {
 	if id := el.node(); id != 0 {
 		el.rules(id).dividers = r
@@ -65,7 +65,7 @@ func (el Element) rules(id nodeID) *nodeRules {
 	return xe.rules
 }
 
-func (ruleCode) dividers(p *Painter, id nodeID, box Rect, st *Style, d style.Rule) {
+func (ruleCode) dividers(p *Painter, id nodeID, box Rect, st *cstyle, d style.Rule) {
 	if d.Width > 0 && d.Color.IsSet() {
 		p.dividers(id, box, st, d)
 	}
@@ -85,7 +85,7 @@ func (ruleCode) debug(p *Painter, id nodeID, x, y float32) {
 // in the middle of the room between each two: below each row of a
 // virtual container but its last, else between children next to each
 // other in the tree, on the same line. box is where id paints.
-func (p *Painter) dividers(id nodeID, box Rect, st *Style, d style.Rule) {
+func (p *Painter) dividers(id nodeID, box Rect, st *cstyle, d style.Rule) {
 	e := p.e
 	c := e.theme.Resolve(d.Color)
 	if c.A == 0 {

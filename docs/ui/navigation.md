@@ -25,7 +25,7 @@ func main() {
 }
 
 func (app *notesApp) view() {
-	ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 		app.sidebar()
 		app.router.View(func(r *ui.Route) {
 			switch {
@@ -76,7 +76,7 @@ func (app *notesApp) sidebar() {
 	ui.Sidebar(page, func() {
 		ui.SidebarItem("/notes", nil, "Notes")
 		ui.SidebarItem("/files", nil, "Files")
-	}).Style(ui.Style{Width: 220})
+	}).Style(s.Width(220))
 }
 ```
 
@@ -140,7 +140,7 @@ with a trailing `{name...}` wildcard and call `r.View`:
 
 ```go
 case r.Match("/settings/{section...}"):
-	ui.Row().Style(ui.Style{Grow: 1, Align: s.Stretch}).Children(func() {
+	ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
 		app.sectionList() // pushes "/settings/general", "/settings/fonts"
 		r.View(func(r *ui.Route) {
 			switch {
@@ -201,7 +201,7 @@ nothing:
 
 ```go
 app.router.SystemStack = true
-ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 	if !app.router.InSystemStack() {
 		ui.Row().Children(func() {
 			ui.BackButton(app.router)

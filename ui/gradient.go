@@ -21,7 +21,7 @@ type GradientStop struct {
 // as the styles of states are: make gradients once, as package variables.
 //
 //	var sunset = &ui.LinearGradient{From: s.Hex("#f97316"), To: s.Hex("#db2777"), Angle: 135, Oklab: true}
-//	ui.Box().Style(ui.Style{Height: 80, Radius: 12, Gradient: sunset})
+//	ui.Box().Style(s.Height(80), s.Radius(12), ui.GradientFill(sunset))
 type Gradient interface {
 	// paintOp sets the paint of op, across its rectangle, and returns its
 	// colors outside the sRGB gamut (Painter.wide), the zero Color for
@@ -32,22 +32,22 @@ type Gradient interface {
 	// paintBox paints the background and border of an element whose
 	// style has a gradient (Painter.gradientBox): a method, so that apps
 	// that make no gradient do not link it.
-	paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
+	paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle)
 }
 
-func (g *LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 

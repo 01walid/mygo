@@ -19,11 +19,13 @@ import (
 // reads them back as they are typed into its Styles tab. Everything that
 // names the package of the values is here: they are written qualified by
 // valuePkg (lengths, colors, alignments, the palette's tokens…), package
-// style as apps import it, and Style itself by stylePkg. The parser takes
+// style as apps import it, and the attributes of package ui by stylePkg
+// (ui.TextStroke, ui.Animate…). The parser takes
 // either qualifier.
 
 const (
-	// stylePkg qualifies Style; valuePkg the values of its fields.
+	// stylePkg qualifies ui's attributes; valuePkg style's attributes and
+	// values.
 	stylePkg = "ui."
 	valuePkg = "s."
 )
@@ -135,7 +137,7 @@ func fmtWeight(w style.Weight) string {
 	return valuePkg + "Weight(" + strconv.Itoa(int(w)) + ")"
 }
 
-func fmtShadow(s style.Shadow) string {
+func fmtShadow(s style.BoxShadow) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -152,25 +154,25 @@ func fmtShadow(s style.Shadow) string {
 	if s.Inset {
 		parts = append(parts, "Inset: true")
 	}
-	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
+	return valuePkg + "BoxShadow{" + strings.Join(parts, ", ") + "}"
 }
 
 // fmtTextStroke and fmtTextShadow write a text's stroke and shadow as the
 // calls making them.
-func fmtTextStroke(t TextStroke) string {
-	return stylePkg + "NewTextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
+func fmtTextStroke(t textStroke) string {
+	return stylePkg + "TextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
 }
 
-func fmtTextShadow(t TextShadow) string {
-	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
+func fmtTextShadow(t textShadow) string {
+	return stylePkg + "TextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
 }
 
-func fmtShadows(s *style.Shadows) string {
+func fmtShadows(s *[]style.BoxShadow) string {
 	parts := make([]string, len(*s))
 	for i, sh := range *s {
-		parts[i] = strings.TrimPrefix(fmtShadow(sh), valuePkg+"Shadow")
+		parts[i] = fmtShadow(sh)
 	}
-	return "&" + valuePkg + "Shadows{" + strings.Join(parts, ", ") + "}"
+	return strings.Join(parts, ", ")
 }
 
 func fmtCorners(c style.Corners) string {
@@ -214,7 +216,7 @@ func fmtGradient(g Gradient) string {
 	return "nil"
 }
 
-func fmtPose(p style.Pose) string {
+func fmtPose(p style.Transform) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -241,7 +243,7 @@ func fmtPose(p style.Pose) string {
 	if _, ok := p.OriginY.Value(); ok {
 		parts = append(parts, "OriginY: "+fmtFraction(p.OriginY))
 	}
-	return valuePkg + "Pose{" + strings.Join(parts, ", ") + "}"
+	return valuePkg + "Transform{" + strings.Join(parts, ", ") + "}"
 }
 
 func fmtTrack(t style.Track) string {
@@ -295,7 +297,7 @@ var (
 )
 
 // cursorNames names the cursors by value.
-var cursorNames = map[style.Cursor]string{
+var cursorNames = map[style.CursorShape]string{
 	style.CursorDefault: "CursorDefault", style.CursorPointer: "CursorPointer", style.CursorText: "CursorText",
 	style.CursorMove: "CursorMove", style.CursorResizeEW: "CursorResizeEW", style.CursorResizeNS: "CursorResizeNS",
 	style.CursorResizeNWSE: "CursorResizeNWSE", style.CursorResizeNESW: "CursorResizeNESW",
@@ -311,7 +313,7 @@ func fmtEnum(v uint8, names []string) string {
 	return strconv.Itoa(int(v))
 }
 
-func fmtCursor(c style.Cursor) string {
+func fmtCursor(c style.CursorShape) string {
 	if n, ok := cursorNames[c]; ok {
 		return valuePkg + n
 	}
@@ -771,7 +773,7 @@ func toWeight(x valExpr) (style.Weight, error) {
 	return 0, errValue
 }
 
-func toCursor(x valExpr) (style.Cursor, error) {
+func toCursor(x valExpr) (style.CursorShape, error) {
 	for c, n := range cursorNames {
 		if !x.call && (strings.EqualFold(n, x.name) || strings.EqualFold("Cursor"+x.name, n)) {
 			return c, nil
@@ -890,9 +892,9 @@ func setNums(fs map[string]valExpr, nums map[string]*float32) error {
 	return nil
 }
 
-func toShadow(x valExpr) (style.Shadow, error) {
-	var sh style.Shadow
-	fs, err := literal(x, "Shadow")
+func toShadow(x valExpr) (style.BoxShadow, error) {
+	var sh style.BoxShadow
+	fs, err := literal(x, "BoxShadow")
 	if err != nil {
 		return sh, err
 	}
@@ -918,7 +920,7 @@ func toShadow(x valExpr) (style.Shadow, error) {
 }
 
 // textCall reads the numbers and the last color of a call of name with n
-// arguments, as NewTextStroke(2, c).
+// arguments, as TextStroke(2, c).
 func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
 	if !x.call || !strings.EqualFold(x.name, name) || len(x.args) != n {
 		return nil, style.Color{}, errValue
@@ -935,25 +937,25 @@ func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
 	return nums, c, err
 }
 
-func toTextStroke(x valExpr) (TextStroke, error) {
-	v, c, err := textCall(x, "NewTextStroke", 2)
+func toTextStroke(x valExpr) (textStroke, error) {
+	v, c, err := textCall(x, "TextStroke", 2)
 	if err != nil {
-		return TextStroke{}, err
+		return textStroke{}, err
 	}
-	return NewTextStroke(v[0], c), nil
+	return textStroke{width: max(v[0], 0), color: c}, nil
 }
 
-func toTextShadow(x valExpr) (TextShadow, error) {
-	v, c, err := textCall(x, "NewTextShadow", 4)
+func toTextShadow(x valExpr) (textShadow, error) {
+	v, c, err := textCall(x, "TextShadow", 4)
 	if err != nil {
-		return TextShadow{}, err
+		return textShadow{}, err
 	}
-	return NewTextShadow(v[0], v[1], v[2], c), nil
+	return textShadow{x: v[0], y: v[1], blur: max(v[2], 0), color: c}, nil
 }
 
-func toPose(x valExpr) (style.Pose, error) {
-	var po style.Pose
-	fs, err := literal(x, "Pose")
+func toPose(x valExpr) (style.Transform, error) {
+	var po style.Transform
+	fs, err := literal(x, "Transform")
 	if err != nil {
 		return po, err
 	}

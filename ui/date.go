@@ -10,14 +10,14 @@ import (
 // dateLook is the look of calendars and date inputs, made as the first of them is
 // (lazy).
 type dateLook struct {
-	calendarStyle    Style
-	calendarHead     Style
-	calendarTitle    Style
-	calendarArrow    Style
-	calendarWeek     Style
-	calendarWeekday  Style
-	calendarDayStyle Style
-	dateInputStyle   Style
+	calendarStyle    style.Attr
+	calendarHead     style.Attr
+	calendarTitle    style.Attr
+	calendarArrow    style.Attr
+	calendarWeek     style.Attr
+	calendarWeekday  style.Attr
+	calendarDayStyle style.Attr
+	dateInputStyle   style.Attr
 }
 
 var dateLookOf lazy[dateLook]
@@ -25,17 +25,16 @@ var dateLookOf lazy[dateLook]
 func dateLooks() *dateLook {
 	return dateLookOf.get(func() dateLook {
 		return dateLook{
-			calendarStyle:   Style{Gap: 2, NoShrink: true, Radius: 6},
-			calendarHead:    Style{Direction: style.Horizontal, Align: style.Center, Justify: style.SpaceBetween, Gap: 4, Padding: style.Pad(0, 0, 4, 0)},
-			calendarTitle:   Style{FontWeight: style.Bold},
-			calendarArrow:   buttonStyle.With(Style{Padding: style.Pad(4, 10), MinHeight: 24}),
-			calendarWeek:    Style{Direction: style.Horizontal},
-			calendarWeekday: Style{Width: 32, TextAlign: style.Center, FontSize: 11, TextColor: style.Palette.TextMuted},
-			calendarDayStyle: Style{Width: 32, Height: 28, Radius: 6, Align: style.Center, Justify: style.Center,
-				Hover:   &Style{Background: style.Palette.SurfaceHover},
-				Checked: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
-			},
-			dateInputStyle: buttonStyle.With(Style{Justify: style.SpaceBetween, AlignSelf: style.Start, MinWidth: 130, Padding: style.Pad(5, 8, 5, 10)}),
+			calendarStyle:   style.Of(style.Gap(2), style.NoShrink(true), style.Radius(6)),
+			calendarHead:    style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(4), style.Padding(0, 0, 4, 0)),
+			calendarTitle:   style.FontWeight(style.Bold),
+			calendarArrow:   style.Of(buttonStyle.get(), style.Padding(4, 10), style.MinHeight(24)),
+			calendarWeek:    style.Direction(style.Horizontal),
+			calendarWeekday: style.Of(style.Width(32), style.TextAlign(style.Center), style.FontSize(11), style.TextColor(style.Palette.TextMuted)),
+			calendarDayStyle: style.Of(style.Width(32), style.Height(28), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
+				style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))),
+			dateInputStyle: style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(5, 8, 5, 10)),
 		}
 	})
 }
@@ -93,8 +92,8 @@ func (cal *CalendarElement) OnChoose(fn func(day time.Time)) *CalendarElement {
 }
 
 // Style sets the calendar's style, as Element.Style does.
-func (cal *CalendarElement) Style[V StyleValue](v V) *CalendarElement {
-	cal.Element.Style(v)
+func (cal *CalendarElement) Style(attrs ...style.Attr) *CalendarElement {
+	cal.Element.Style(attrs...)
 	return cal
 }
 
@@ -216,20 +215,20 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 						})
 					})
 					cell.Checked(func() bool { return chosen.Is(day()) })
-					cell.Style(func() Style {
+					cell.Style(style.Dynamic(func() style.Attr {
 						n := day()
-						var s Style
+						var s [3]style.Attr
 						if dayOf(n).Month() != firstOf(month.Get()).Month() {
-							s.TextColor = style.Palette.TextMuted
+							s[0] = style.TextColor(style.Palette.TextMuted)
 						}
 						if atCursor.Is(n) {
-							s.Background = style.Palette.SurfaceHover
+							s[1] = style.Background(style.Palette.SurfaceHover)
 						}
 						if n == today {
-							s.BorderWidth, s.BorderColor = 1, style.Palette.Accent
+							s[2] = style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Accent))
 						}
-						return s
-					})
+						return style.Of(s[:]...)
+					}))
 					cell.OnClick(func() { choose(dayOf(day())) })
 					cell.Children(func() {
 						Text(func() string {
@@ -265,7 +264,7 @@ func monthButton(c *Context, f *formats, back bool) Element {
 		return f.texts().NextMonth()
 	})
 	b.Children(func() {
-		Box().Style(Style{Width: 6, Height: 10, NoShrink: true}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(6), style.Height(10), style.NoShrink(true)).Draw(func(p *Painter, r Rect) {
 			tip, ends := float32(0.15), float32(0.85) // ‹
 			if !back {
 				tip, ends = ends, tip // ›
@@ -308,8 +307,8 @@ func DateInput(date *Signal[time.Time]) Element {
 		}
 	})
 	el.Children(func() {
-		Text(text).Style(Style{NoWrap: true})
-		Box().Style(Style{Width: 14, Height: 14, NoShrink: true}).Draw(func(p *Painter, r Rect) {
+		Text(text).Style(style.NoWrap(true))
+		Box().Style(style.Width(14), style.Height(14), style.NoShrink(true)).Draw(func(p *Painter, r Rect) {
 			// A calendar's page.
 			c := style.Palette.TextMuted
 			p.Border(Rect{r.X + 1, r.Y + 2, r.W - 2, r.H - 3}, c, 1.2, 2)

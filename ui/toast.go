@@ -133,8 +133,8 @@ func (ts *toaster) push() {
 			})
 			return
 		}
-		root.baseStyle(Style{Justify: style.End, Align: style.Center, Padding: style.Pad(16)})
-		Column().Style(Style{Gap: 8, Align: style.Center}).OnHover(func(in bool) {
+		root.baseStyle(style.Justify(style.End), style.Align(style.Center), style.Padding(16))
+		Column().Style(style.Gap(8), style.Align(style.Center)).OnHover(func(in bool) {
 			ts.hover = in
 			ts.timers()
 		}).Children(func() {
@@ -158,9 +158,9 @@ func (ts *toaster) shown() []*toastEntry {
 // ActionButton or a CloseButton.
 //
 //	ui.ToastViewportBase(func(v ui.Element) {
-//		v.Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12, Gap: 8})
+//		v.Style(s.Position(s.Absolute), s.Top(12), s.Right(12), s.Gap(8))
 //	}, func(t ui.ToastParts) {
-//		t.Root.Style(ui.Style{Padding: s.Pad(10), Radius: 10, Background: s.Palette.Surface})
+//		t.Root.Style(s.Padding(10), s.Radius(10), s.Background(s.Palette.Surface))
 //		ui.Text(t.Title)
 //		if t.Action != "" {
 //			t.ActionButton().Children(func() { ui.Text(t.Action) })
@@ -239,27 +239,24 @@ func (ts *toaster) custom(t *toastEntry) {
 
 // row makes a toast.
 func (ts *toaster) row(t *toastEntry) {
-	st := Style{
-		Direction: style.Horizontal, Align: style.Center, Gap: 12, Padding: style.Pad(8, 14), Radius: 8, MaxWidth: 480,
-		Background: style.Palette.Inverse, TextColor: style.Palette.InverseText,
-		Shadow: style.Shadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)},
-	}
+	var errorLook style.Attr
 	if t.Type == "error" {
-		st.Background = style.Palette.Danger
-		st.TextColor = style.Palette.AccentText
+		errorLook = style.Of(style.Background(style.Palette.Danger), style.TextColor(style.Palette.AccentText))
 	}
-	Row().Style(st).Role(RoleStatus).Label(t.Title).Children(func() {
-		Column().Style(Style{Grow: 1, Gap: 2}).Children(func() {
-			Text(t.Title).Style(Style{FontWeight: style.Medium})
+	Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(8, 14), style.Radius(8), style.MaxWidth(480),
+		style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
+		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}), errorLook).Role(RoleStatus).Label(t.Title).Children(func() {
+		Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+			Text(t.Title).Style(style.FontWeight(style.Medium))
 			if t.Description != "" {
-				Text(t.Description).Style(Style{Opacity: style.Frac(0.75)})
+				Text(t.Description).Style(style.Opacity(0.75))
 			}
 		})
 		if t.Action != "" {
-			b := Button(t.Action).Style(Style{
-				Background: style.RGBA(255, 255, 255, 0.15), BorderColor: style.RGBA(255, 255, 255, 0.3), TextColor: style.Palette.InverseText,
-				Hover: &Style{Background: style.RGBA(255, 255, 255, 0.25)}, Pressed: &Style{Background: style.RGBA(255, 255, 255, 0.3)},
-			})
+			b := Button(t.Action).Style(
+				style.Background(style.RGBA(255, 255, 255, 0.15)), style.BorderColor(style.RGBA(255, 255, 255, 0.3)), style.TextColor(style.Palette.InverseText),
+				style.Hover(style.Background(style.RGBA(255, 255, 255, 0.25))), style.Pressed(style.Background(style.RGBA(255, 255, 255, 0.3))),
+			)
 			b.OnClick(func() {
 				ts.close(t)
 				if t.OnAction != nil {

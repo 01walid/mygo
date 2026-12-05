@@ -27,11 +27,15 @@ func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
 
 // The look of lists' rows, under the app's RowStyle.
 var (
-	listStyle    = Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(4)}
-	listRowStyle = Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(4, 8), Radius: 5}
+	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(4)) }}
+	listRowStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(4, 8), style.Radius(5))
+	}}
 	// Chosen in a collection without the focus, and with it.
-	chosenDim   = Style{Background: style.Palette.SurfacePressed}
-	chosenFocus = Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}
+	chosenDim   = &lazyStyle{make: func() style.Attr { return style.Background(style.Palette.SurfacePressed) }}
+	chosenFocus = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+	}}
 )
 
 // ListRow is a row of a List, as its row function makes it: what it shows
@@ -71,7 +75,7 @@ type ListElement[T any, K comparable] struct {
 	// (KeepAccent).
 	keep     bool
 	styles   chosenStyles
-	rowStyle Style
+	rowStyle style.Attr
 	// selBg and selText color the rows chosen in place of the accent
 	// (SelectionColor, SelectionTextColor).
 	selBg, selText style.Color
@@ -177,7 +181,7 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 //	}).Select(app.chosen).RowLabel(func(f File) string { return f.Name })
 func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T, r ListRow)) *ListElement[T, K] {
 	c := cur()
-	l := newList(c, key, listStyle, listRowStyle)
+	l := newList(c, key, listStyle.get(), listRowStyle.get())
 	l.v.mount = func(r *vrow[T, K]) {
 		l.mountRow(r)
 		row(r.item, ListRow{r})
@@ -188,7 +192,7 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 }
 
 // newList makes a list without its rows' content.
-func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Style) *ListElement[T, K] {
+func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle style.Attr) *ListElement[T, K] {
 	key = hashableKey(key)
 	v, el := newVirtual(c, key, style)
 	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
@@ -297,10 +301,10 @@ func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
 }
 
 // setRowStyle sets the styles of the rows, chosen or not.
-func (l *ListElement[T, K]) setRowStyle(s Style) {
+func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
 	t := &l.c.e.styles
 	dim, focus := selectionStyles(l.selBg, l.selText)
-	l.styles = chosenStyles{t.pin(t.intern(s)), t.pin(t.intern(s.With(dim))), t.pin(t.intern(s.With(focus)))}
+	l.styles = chosenStyles{t.pin(t.styleID(s)), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
 	l.v.rowStyle = l.styles[0]
 }
 
@@ -493,8 +497,8 @@ func (l *ListElement[T, K]) MadeWhileShown(fn func(item T) bool) *ListElement[T,
 // RowStyle styles the rows, over the list's own row style. Chosen rows
 // show the theme's accent over it while the list has the focus, and a
 // gray otherwise. Set it before the list shows.
-func (l *ListElement[T, K]) RowStyle(s Style) *ListElement[T, K] {
-	l.setRowStyle(l.rowStyle.With(s))
+func (l *ListElement[T, K]) RowStyle(s style.Attr) *ListElement[T, K] {
+	l.setRowStyle(style.Of(l.rowStyle, s))
 	return l
 }
 
@@ -576,7 +580,7 @@ func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {
 // motion, it scrolls at once.
 //
 //	list.ScrollTo(0, s.Start, ui.Smooth) // back to the top
-func (l *ListElement[T, K]) ScrollTo(i int, align style.Align, a ...Animation) {
+func (l *ListElement[T, K]) ScrollTo(i int, align style.Alignment, a ...Animation) {
 	if l.Valid() {
 		l.v.glideTo(i, align, a)
 	}
@@ -750,8 +754,8 @@ func (l *ListElement[T, K]) Header(fn func(item T) bool) *ListElement[T, K] {
 func (l *ListElement[T, K]) Visible() (first, last int) { return l.v.first, l.v.last }
 
 // Style sets the list's style, as Element.Style does.
-func (l *ListElement[T, K]) Style[V StyleValue](v V) *ListElement[T, K] {
-	l.Element.Style(v)
+func (l *ListElement[T, K]) Style(attrs ...style.Attr) *ListElement[T, K] {
+	l.Element.Style(attrs...)
 	return l
 }
 

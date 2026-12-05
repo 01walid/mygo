@@ -277,7 +277,7 @@ func (p *popupBase) stopAim() {
 // makes it, and leaves the popup's items as it goes.
 func (p *popupBase) item(role AccessRole, choose func()) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(role).OnClick(func() {})
+	el := c.add(kindBox).baseStyle(rowBase.get()).Focusable().Role(role).OnClick(func() {})
 	id := el.id
 	e := p.e
 	if p.panel != 0 {
@@ -505,7 +505,7 @@ type MenuParts struct {
 //	m := ui.MenuBase(open)
 //	m.Trigger.Label("More").Children(func() { ui.Icon(dots) })
 //	m.Popup(func(panel ui.Element) {
-//		panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+//		panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 //		m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
 //	})
 //
@@ -706,7 +706,7 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 	s.p.popup(RoleListBox, func(panel Element) {
 		clear(s.items)
 		s.hi.Set(0)
-		panel.baseStyle(Style{MinWidth: style.Px(e.n(s.Trigger.id).w)})
+		panel.baseStyle(style.MinWidth(e.n(s.Trigger.id).w))
 		fn(panel)
 	}, place)
 }

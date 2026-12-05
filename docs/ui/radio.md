@@ -30,7 +30,7 @@ ui.RadioGroup(func() {
 	ui.Radio(align, s.Start, "Left")
 	ui.Radio(align, s.Center, "Center")
 	ui.Radio(align, s.End, "Right")
-}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+}).Label("Alignment").Style(s.Direction(s.Horizontal), s.Gap(16))
 ```
 
 Read the signal in a binding, `ui.Watch` or `ui.Effect` to follow the
@@ -67,7 +67,7 @@ ui.RadioGroup(func() {
 }).Label("Plan")
 ```
 
-Give it a `Checked` look in its `Style` (`Checked: &ui.Style{...}`) to show
+Give it a `Checked` look in its style (`s.Checked(…)`) to show
 the one chosen; see [custom widgets](custom-widgets.md).
 
 ## Accessibility

@@ -1,6 +1,6 @@
 # 样式与主题
 
-每个元素的视觉外观和布局都放在一个值 `ui.Style` 中，用 `Element.Style` 设置。其字段的取值位于 `style` 包（以 `s` 导入）：
+元素的外观和布局是**样式属性**，传给 `Element.Style`。`style` 包（以 `s` 导入）为每个属性提供一个函数：`s.Width`、`s.Padding`、`s.Background`……，`s.Of` 把它们打包成一个可以命名和共享的值：
 
 ```go
 import (
@@ -8,67 +8,90 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var card = ui.Style{
-	Padding:     s.Pad(18),
-	Gap:         12,
-	Radius:      10,
-	Background:  s.Palette.Background,
-	BorderWidth: 1,
-	BorderColor: s.Palette.Border,
-	Shadow:      s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)},
-}
+var card = s.Of(
+	s.Padding(18),
+	s.Gap(12),
+	s.Radius(10),
+	s.Background(s.Palette.Background),
+	s.BorderWidth(1),
+	s.BorderColor(s.Palette.Border),
+	s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}),
+)
 
 ui.Column().Style(card).Children(func() {
 	// ...
 })
 ```
 
-`ui.Style` 中每个字段的零值都表示**未设置**，因此样式字面量只需写出它要设置的字段。用 `Style.With(override)` 或 `ui.Styles(a, b, c)` 合并样式：
+- **后面的属性优先。** `s.Of(card, s.Radius(4))` 是圆角更小的卡片；列表中的属性包就是它的各个属性放在那个位置：`.Style(s.Width(10), card, s.Width(20))` 宽 20。
+- **零就是零。** 属性会设置它的值，零也一样：`s.Padding(0)` 去掉按钮的内边距，`s.Italic(false)` 让斜体中的文本保持正体，`s.Width(0)` 宽度为零。没有属性设置的值来自控件或布局。
+- **无类型常量会转换。** `s.Width(240)`、`s.Width(s.Fill)`、`s.Width(s.Percent(50))` 和 `s.Width(s.Auto)` 都是长度；`float32`、`float64` 或 `int` 类型的数值变量也会转换。
+- **常量没有开销。** 常量属性不分配内存，`s.Of` 只解码一次它的属性：在 M5 上挂载一个带属性包的元素约 60 ns，一千行共享它时每行也是如此（`BenchmarkStyleMountShared`）。
+
+属性包像列表一样合并到另一个之上：
 
 ```go
-var activeCard = card.With(ui.Style{BorderColor: s.Palette.Accent})
+var activeCard = s.Of(card, s.BorderColor(s.Palette.Accent))
 ```
 
 `Element.Style` 也这样合并：每次调用都合并到之前的调用之上，因此组件可以返回一个设好样式的元素，调用者再往上添加：
 
 ```go
-card("Sales", body).Style(ui.Style{Width: 340}) // 仍是卡片，宽 340
+card("Sales", body).Style(s.Width(340)) // 仍是卡片，宽 340
 ```
 
-动态样式（见下文）自成一层：它变化时，仍在之前的调用之上、之后的调用之下。
+会变化的属性（见下文）自成一层：它变化时，仍在之前的属性之上、之后的属性之下。
 
-每个窗口都会驻留不同的 `ui.Style` 值，因此使用同一样式的成千上万个元素共用一份。
+每个窗口都会驻留不同的样式，因此使用同一样式的成千上万个元素共用一份。
 
-## 动态样式
+## 会变化的属性
 
-`Element.Style` 接受一个 `ui.Style`，或 `func() ui.Style`、`*ui.Signal[ui.Style]` 或 `*ui.Memo[ui.Style]`。动态样式变化时，引擎逐个字段比较，只标记变化的部分：颜色变化只重绘，宽度变化会重新布局，字号变化会重新塑形文本。
+每个属性都接受一个值，或给出值的函数、`*ui.Signal` 或 `*ui.Memo`。元素用**一个绑定**跟随它，随读取的内容变化只写入这一个属性：
 
 ```go
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Width(func() s.Length { return s.Px(w.Get()) }), s.Background(tint))
+```
+
+`s.When(cond, attrs...)` 在 `cond` 为真时（一个 bool，或给出 bool 的函数、信号或 memo）启用一个属性包，只用一个绑定跟随条件；属性包只解码一次：
+
+```go
+ui.Text(t.Title).Style(title, s.When(t.Done, struck))
+```
+
+`s.Dynamic` 由再次运行的 Go 代码给出属性，适合用代码更容易表达的样式；它每次都解码返回的属性，所以优先使用传入函数的属性，以及配合预先创建的属性包的 `s.When`：
+
+```go
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if online.Get() {
-		return dot.With(ui.Style{Background: s.Palette.Success})
+		return s.Of(dot, s.Background(s.Palette.Success))
 	}
 	return dot
-})
+}))
 ```
+
+样式变化时，引擎逐个属性比较新旧样式，只做变化所需的工作：颜色变化只重绘，宽度变化会重新布局，字号变化会重新塑形文本（见[样式改动的开销](performance.md#样式改动的开销)）。
+
+动画值（`ui.NewAnimated`）在绘制时移动姿态或改变不透明度，完全不运行绑定：`ui.LivePose(ui.AnimatedPose{X: x})` 和 `ui.LiveOpacity(fade)`（见[动效](motion.md)）。
+
+状态、`s.Enter`、`s.Exit` 和 `s.When` 中的属性都是常量：状态中的状态，或状态中会变化的属性，会 panic，`mygo vet` 会报告它们。
 
 ## 盒子和文本属性
 
-- **背景和边框：** `Background`、`BorderWidth`、`BorderColor`、`Radius`（在 macOS 上以连续曲线绘制，其他平台为圆弧），或用 `Corners: s.Round(tl, tr, br, bl)` 分别设置各个角。边框位于元素尺寸之内（`border-box`）。
-- **每边宽度不同的边框：** `Borders: s.Pad(0, 0, 1, 0)`（标题下方的一条线）优先于 `BorderWidth`，如同四个值的 CSS `border-width`；宽度为 0 的一边不绘制。`BorderStyle: s.Dashed` 画出虚线，每段约为该边宽度的三倍，两端各有一段；`s.Solid` 是默认值。
-- **渐变：** `Gradient` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
-- **阴影：** `Shadow: s.Shadow{X, Y, Blur, Spread, Color, Inset}`，更多阴影写在 `Shadows: &s.Shadows{…}` 中，画在它之后。
-- **裁剪：** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
-- **不透明度：** `Opacity: s.Frac(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
-- **姿态：** `Pose: s.Pose{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY}` 在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。
-- **光标：** `Cursor` 接受任何 `s.Cursor...` 值（`s.CursorPointer`、`s.CursorText`、`s.CursorGrab`、`s.CursorGrabbing`、`s.CursorMove`、`s.CursorResizeEW`、`s.CursorResizeNS`、`s.CursorResizeColumn`、`s.CursorResizeRow`、`s.CursorNotAllowed`、`s.CursorCrosshair`、`s.CursorNone`、`s.CursorProgress`、`s.CursorWait`、`s.CursorHelp`、`s.CursorCell`、`s.CursorZoomIn`、`s.CursorZoomOut`、`s.CursorAllScroll`、`s.CursorNoDrop`……）。
-- **文本（由后代继承）：** `Font`、`FontSize`、`FontWeight`（`s.Thin` 100、`s.Light` 300、`s.Regular` 400、`s.Medium` 500、`s.Semibold` 600、`s.Bold` 700、`s.Black` 900）、`Italic`、`TextColor`、`LineHeight`（`FontSize` 的倍数）、`LetterSpacing`、`TextAlign`（`s.Start`、`s.Center`、`s.End`）、`NoWrap`、`Underline`、`Strikethrough`。`MaxLines` 以 `"…"` 截断单个文本元素，不被继承。
+- **背景和边框：** `s.Background`、`s.BorderWidth`、`s.BorderColor`、`s.Radius`（在 macOS 上以连续曲线绘制，其他平台为圆弧），或用 `s.Radius(tl, tr, br, bl)` 分别设置各个角。边框位于元素尺寸之内（`border-box`）。
+- **每边宽度不同的边框：** `s.BorderWidth(0, 0, 1, 0)`（标题下方的一条线），如同四个值的 CSS `border-width`；宽度为 0 的一边不绘制。`s.BorderStyle(s.Dashed)` 画出虚线，每段约为该边宽度的三倍，两端各有一段；`s.Solid` 是默认值。
+- **渐变：** `ui.GradientFill` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`ui.BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
+- **阴影：** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`，每个画在之前的之上。
+- **裁剪：** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
+- **不透明度：** `s.Opacity(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
+- **姿态：** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`，或它的一部分（`s.X`、`s.Y`、`s.Translate`、`s.Scale`、`s.Rotate`、`s.Origin`……），在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。
+- **光标：** `s.Cursor` 接受任何 `s.Cursor...` 值（`s.CursorPointer`、`s.CursorText`、`s.CursorGrab`、`s.CursorGrabbing`、`s.CursorMove`、`s.CursorResizeEW`、`s.CursorResizeNS`、`s.CursorResizeColumn`、`s.CursorResizeRow`、`s.CursorNotAllowed`、`s.CursorCrosshair`、`s.CursorNone`、`s.CursorProgress`、`s.CursorWait`、`s.CursorHelp`、`s.CursorCell`、`s.CursorZoomIn`、`s.CursorZoomOut`、`s.CursorAllScroll`、`s.CursorNoDrop`……）。
+- **文本（由后代继承）：** `s.Font`、`s.FontSize`、`s.FontWeight`（`s.Thin` 100、`s.Light` 300、`s.Regular` 400、`s.Medium` 500、`s.Semibold` 600、`s.Bold` 700、`s.Black` 900）、`s.Italic`、`s.TextColor`、`s.LineHeight`（`FontSize` 的倍数）、`s.LetterSpacing`、`s.TextAlign`（`s.Start`、`s.Center`、`s.End`）、`s.NoWrap`、`s.Underline`、`s.Strikethrough`。由设置它的最近的元素给出，`false` 和 `0` 也一样。`s.MaxLines` 以 `"…"` 截断单个文本元素，不被继承。
 
-布局属性（`Width`、`Height`、`Padding`、`Gap`、`Align`、`Justify`、`Overflow`、`Position`……）见[布局](layout.md)。
+布局属性（`s.Width`、`s.Height`、`s.Padding`、`s.Gap`、`s.Align`、`s.Justify`、`s.Overflow`、`s.Position`……）见[布局](layout.md)。
 
 ## 渐变、阴影和圆角
 
-渐变是独立的值，以指针持有：像状态样式那样，作为包变量只创建一次。`ui.Style` 保持为可比较的值，这样不变的样式不产生任何开销。
+渐变是独立的值，以指针持有：作为包变量只创建一次，这样不变的样式比较起来相同，不产生任何开销。
 
 ```go
 var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
@@ -76,20 +99,20 @@ var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientSto
 	{Color: s.Hex("#db2777"), At: 1},
 }}
 
-var card = ui.Style{
-	Gradient: sunset,
-	Corners:  s.Round(16, 16, 4, 4),
-	Shadows: &s.Shadows{
-		{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
-		{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
-		{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
-	},
-}
+var card = s.Of(
+	ui.GradientFill(sunset),
+	s.Radius(16, 16, 4, 4),
+	s.Shadow(
+		s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
+		s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
+		s.BoxShadow{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
+	),
+)
 ```
 
 - `ui.LinearGradient` 沿 `Angle`（同 CSS：0 向上，90 向右）从 `From` 到 `To` 延伸，或经过 `Stops`；`ui.RadialGradient` 从 `Center`（方框的比例位置）扩散到 `Radius` DIP，或扩散到最远的角；`ui.ConicGradient` 从 `Angle` 起围绕 `Center` 旋转。`Oklab: true` 在 Oklab 中混合它们的颜色，如 CSS 的 `in oklab`。
 - `ui.Stripes{Color, Width, Gap, Angle}` 在背景之上绘制条纹，如进度条的条纹。
-- `BorderGradient` 用渐变绘制边框，画在背景之上，背景保持不变。
+- `ui.BorderGradient` 用渐变绘制边框，画在背景之上，背景保持不变。
 - 外阴影画在背景之下，内阴影（`Inset: true`）画在背景之上、边框之内，每个阴影都画在之前的阴影之上。
 
 ## 遮罩、图层和模糊
@@ -107,48 +130,48 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 
 ## 交互状态
 
-交互状态是 `ui.Style` 上的字段，生效期间合并到基础样式之上：`FocusWithin`、`Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`，每个都在前面的之上。它们不需要绑定或事件处理器：
+交互状态是包含属性的属性，生效期间合并到元素的样式之上：`s.FocusWithin`、`s.Hover`、`s.Pressed`、`s.Focused`、`s.FocusVisible`、`s.Disabled`、`s.Checked`、`s.Invalid`，每个都在前面的之上。它们不需要绑定或事件处理器：
 
 ```go
-var pill = ui.Style{
-	Padding:    s.Pad(6, 14),
-	Radius:     999,
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Background: s.Palette.SurfaceHover},
-	Pressed:    &ui.Style{Background: s.Palette.SurfacePressed},
-	Disabled:   &ui.Style{Opacity: s.Frac(0.45)},
-}
+var pill = s.Of(
+	s.Padding(6, 14),
+	s.Radius(999),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+	s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	s.Disabled(s.Opacity(0.45)),
+)
 ```
 
 无论元素怎样获得焦点，`Focused` 都会生效；`FocusVisible` 只在键盘（或辅助技术）给它焦点时生效，如同 CSS 的 `:focus-visible`，合并在 `Focused` 之上。用它做按 Tab 到达元素时显示、点击时不显示的焦点环或高亮：
 
 ```go
-var swatch = ui.Style{
-	Radius:       6,
-	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
-}
+var swatch = s.Of(
+	s.Radius(6),
+	s.FocusVisible(s.BorderWidth(2), s.BorderColor(s.Palette.Focus)),
+)
 ```
 
 `FocusWithin` 在元素或其内部任何元素拥有焦点时生效，如同 CSS 的 `:focus-within`，无论焦点来自点击还是 Tab：例如输入框正在输入时点亮的字段边框。
 
 ### 分组状态
 
-要根据外层元素的状态来设置内层元素的样式，用 `Element.Group()` 把外层元素设为分组，再给内层元素设 `GroupHover`、`GroupPressed` 或 `GroupFocusWithin`，如同 Tailwind 的 `group` 和 `group-hover:`。例如，行被悬停或键盘焦点在行内时才显示的操作按钮：
+要根据外层元素的状态来设置内层元素的样式，用 `Element.Group()` 把外层元素设为分组，再给内层元素设 `s.GroupHover`、`s.GroupPressed` 或 `s.GroupFocusWithin`，如同 Tailwind 的 `group` 和 `group-hover:`。例如，行被悬停或键盘焦点在行内时才显示的操作按钮：
 
 ```go
 var (
-	row     = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8)}
-	actions = ui.Style{
-		Opacity:          s.Frac(0),
-		GroupHover:       &ui.Style{Opacity: s.Frac(1)},
-		GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
-		Transition:       &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}},
-	}
+	row     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 8))
+	actions = s.Of(
+		s.Opacity(0),
+		s.GroupHover(s.Opacity(1)),
+		s.GroupFocusWithin(s.Opacity(1)),
+		ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}),
+	)
 )
 
 ui.For(files, fileKey, func(f *File) {
 	ui.Row().Group().Style(row).Children(func() {
-		ui.Text(f.Name).Style(ui.Style{Grow: 1})
+		ui.Text(f.Name).Style(s.Grow(1))
 		ui.Row().Style(actions).Children(func() {
 			ui.Button("Rename").OnClick(func() { rename(f) })
 			ui.Button("Delete").OnClick(func() { remove(f) })
@@ -168,13 +191,26 @@ ui.For(files, fileKey, func(f *File) {
 
 内置控件在你的样式之下设置自己的基础样式，因此 `ui.Button("Save").Style(pill)` 会合并到按钮的默认样式之上。编写自己的可复用组件时，用 `Element.BaseStyle` 设置默认样式，让调用者可以用 `Element.Style` 覆盖它们。
 
-状态的样式也像基础字段一样逐字段合并，你的在控件的之上。`ui.Link` 悬停时带下划线；给它一个悬停颜色，下划线仍然保留：
+状态的样式也逐个属性合并，你的在控件的之上。`ui.Link` 悬停时带下划线；给它一个悬停颜色，下划线仍然保留：
 
 ```go
-ui.Link("Docs", url).Style(ui.Style{Hover: &ui.Style{TextColor: s.Palette.Text}})
+ui.Link("Docs", url).Style(s.Hover(s.TextColor(s.Palette.Text)))
 ```
 
-空的状态样式会去掉控件自己的：`Hover: &ui.Style{}` 让链接悬停时没有任何变化，`Enter: &ui.Style{}, Exit: &ui.Style{}` 让菜单打开和关闭时不移动。`Enter` 和 `Exit` 的合并方式与状态相同。
+空的状态会去掉控件自己的：`s.Hover()` 让链接悬停时没有任何变化，`s.Enter(), s.Exit()` 让菜单打开和关闭时不移动。`s.Enter` 和 `s.Exit` 的合并方式与状态相同。
+
+### 条件
+
+`s.When(cond, attrs...)` 是应用自己的状态：`cond` 为真时它的属性生效，其中可以包含状态。
+
+```go
+var (
+	selected = s.Of(s.Background(s.Palette.Selection), s.Hover(s.Background(s.Palette.Selection)))
+	row      = s.Of(s.Padding(4, 8), s.Hover(s.Background(s.Palette.SurfaceHover)))
+)
+
+ui.Row().Style(row, s.When(func() bool { return picked.Get() == id }, selected))
+```
 
 ## 颜色
 
@@ -199,7 +235,7 @@ var calloutBg = s.LightDark(s.Hex("#fef3c7"), s.Hex("#422006"))
 
 颜色对按两侧分别混合：`calloutBg.Mix(s.Hex("#ffffff"), 0.2)` 是另一个颜色对，由混合后的浅色和深色组成（同样只混合一次）；`Over` 把颜色对画在某个颜色之上，或把某个颜色画在颜色对之上，也按两侧分别计算。`s.Palette` 令牌本身没有可供混合的颜色：先解析它。
 
-`s.Palette` 令牌和 `s.LightDark` 颜色对在 `ui.Style` 和 `ui.Painter` 中都会自动解析。自定义代码需要具体的 RGBA 值时，调用 `theme.Resolve(c)`：
+`s.Palette` 令牌和 `s.LightDark` 颜色对在属性和 `ui.Painter` 中都会自动解析。自定义代码需要具体的 RGBA 值时，调用 `theme.Resolve(c)`：
 
 ```go
 rgba := c.Theme().Resolve(s.Palette.Accent)
@@ -234,8 +270,8 @@ c.SetTheme(&t)
 
 ```go
 t := ui.Current().Theme()
-ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
-ui.Icon(star).Style(ui.Style{Width: s.Px(t.Rem(1.25))})
+ui.Column().Style(s.Gap(t.Space(2)), s.Padding(t.Space(4)))
+ui.Icon(star).Style(s.Width(t.Rem(1.25)))
 ```
 
 - `ScrollbarStyle` 设置窗口中滚动条的样式（见[滚动视图](scroll.md#滚动条)）。
@@ -265,9 +301,9 @@ ui.Effect(func() {
 `ui.Themed(t)` 以主题 `t` 而不是窗口的主题显示它包含的内容：它是一个列，其中 `s.Palette` 的颜色按 `t` 解析，文本采用 `t` 的 `Font`、`FontSize` 和 `Text`，并绘制 `t` 的 `Background`，除非样式另有设置（`s.Transparent` 保留其后的内容）。创建其元素时 `c.Theme()` 返回 `t`，绘制时 `p.Theme()` 返回 `t`，从其中打开的浮层、菜单、工具提示、对话框和弹出框也采用 `t`。它接受 `*ui.Theme`，或给出主题的函数、信号或 memo，并跟随其变化；`nil` 沿用外围的主题。在不接收键盘输入的窗口中，它的强调色和窗口的一样淡化为 `t` 的 `InactiveAccent`（此时 `p.Theme()` 是淡化后的副本）。主题选择器可以并排预览两种外观：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
+ui.Row().Style(s.Gap(12)).Children(func() {
 	for _, t := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-		ui.Themed(t).Style(ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Radius: 8}).Children(func() {
+		ui.Themed(t).Style(s.Grow(1), s.Padding(16), s.Gap(8), s.Radius(8)).Children(func() {
 			ui.Text("Preview")
 			ui.Button("OK")
 		})

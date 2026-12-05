@@ -62,7 +62,7 @@ recognized by the engine:
   or marks the field read-only.
 - `PointerCursor(x, y float32) s.Cursor`: returns a cursor shape for the
   pointer's element-relative position (`0` falls back to the element's
-  `Style.Cursor`).
+  `s.Cursor`).
 - `Command(name string, run bool) bool`: handles Edit and Format menu
   commands (`"copy"`, `"cut"`, `"paste"`, `"selectAll"`, `"delete"`,
   etc.) while focused; returns whether the command is enabled, and runs
@@ -102,7 +102,7 @@ produces a `*text.Layout` using Core Text, DirectWrite or Pango. Positive
 paragraph or line and reshape only what an edit touches:
 
 ```go
-layout := ui.ShapeText(paragraph, ui.Style{FontSize: 16}, availableWidth)
+layout := ui.ShapeText(paragraph, s.FontSize(16), availableWidth)
 x, y, h := layout.Caret(runeIndex)
 idx := layout.IndexAt(pointerX, pointerY)
 rects := layout.Selection(startRune, endRune)
@@ -141,7 +141,7 @@ lays it out as the paragraphs of a rich text editor or of a book:
   break; `Balance` and `Pretty` wrap as `Style`'s do.
 
 ```go
-layout := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
+layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 	ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
 ```
 

@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -75,7 +76,7 @@ type spanSource interface {
 type textStyle struct {
 	ts        text.Style
 	color     style.Color
-	align     style.Align
+	align     style.Alignment
 	maxLines  int
 	noWrap    bool
 	lineH     float32
@@ -86,8 +87,8 @@ type textStyle struct {
 	// background fills its lines (TextBackground); stroke and shadow are
 	// its glyphs' (TextStroke, TextShadow).
 	background style.Color
-	stroke     TextStroke
-	shadow     TextShadow
+	stroke     textStroke
+	shadow     textShadow
 	// selection and caret are the colors of its selection and of a text
 	// input's caret, unset for the theme's; placeholder that of an empty
 	// input's placeholder, and caretW its caret's width, 0 for 1.
@@ -122,7 +123,10 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	var fam string
 	var size, lh, fixed, ls, tab float32
 	var weight style.Weight
+	// The nearest element whose style sets a property gives it, a zero
+	// an attribute gave too: s.Italic(false) inside italics is upright.
 	var italic, famSet, colorSet, alignSet, linesSet, wrapSet, lhSet, waveSet bool
+	var italicSet, underSet, strikeSet, lsSet, tabSet bool
 	var lang, features string
 	for p := id; p != 0; p = e.n(p).parent {
 		if lang == "" {
@@ -141,15 +145,17 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 		if weight == 0 {
 			weight = s.FontWeight
 		}
-		italic = italic || s.Italic
+		if !italicSet && s.has(sa.UItalic) {
+			italic, italicSet = s.Italic, true
+		}
 		if !colorSet && s.TextColor.IsSet() {
 			out.color, colorSet = s.TextColor, true
 		}
 		if !lhSet && (s.LineHeight != 0 || s.FixedLineHeight != 0) {
 			lh, fixed, lhSet = s.LineHeight, s.FixedLineHeight, true
 		}
-		if ls == 0 {
-			ls = s.LetterSpacing
+		if !lsSet && s.has(sa.ULetterSpacing) {
+			ls, lsSet = s.LetterSpacing, true
 		}
 		if !alignSet && s.TextAlign != 0 {
 			out.align, alignSet = s.TextAlign, true
@@ -160,17 +166,25 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 			}
 			out.balance, out.pretty, out.ellipsis = s.Balance, s.Pretty, s.Ellipsis
 		}
-		out.underline = out.underline || s.Underline
-		out.strike = out.strike || s.Strikethrough
-		if !wrapSet && s.NoWrap {
-			out.noWrap, wrapSet = true, true
+		if !underSet && s.has(sa.UUnderline) {
+			out.underline, underSet = s.Underline, true
+		}
+		if !strikeSet && s.has(sa.UStrikethrough) {
+			out.strike, strikeSet = s.Strikethrough, true
+		}
+		if !wrapSet && s.has(sa.UNoWrap) {
+			out.noWrap, wrapSet = s.NoWrap, true
 		}
 		e.inheritText(&out, s, &waveSet)
+		if !underSet && (s.WavyUnderline || s.DottedUnderline) {
+			// A wavy or dotted line is an underline.
+			out.underline, underSet = true, true
+		}
 		if features == "" {
 			features = s.FontFeatures
 		}
-		if tab == 0 {
-			tab = s.TabSize
+		if !tabSet && s.has(sa.UTabSize) {
+			tab, tabSet = s.TabSize, true
 		}
 	}
 	if fam == "" || size == 0 {
@@ -200,10 +214,9 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 
 // inheritText takes the rarer text properties of s that out has not
 // taken from an element nearer the text.
-func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
-	if !*waveSet && (s.WavyUnderline || s.DottedUnderline) {
+func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
+	if !*waveSet && (s.has(sa.UWavyUnderline) || s.has(sa.UDottedUnderline)) {
 		out.lines.wavy, out.lines.dotted, *waveSet = s.WavyUnderline, s.DottedUnderline, true
-		out.underline = true
 	}
 	if !out.lines.color.IsSet() {
 		out.lines.color = s.DecorationColor
@@ -217,10 +230,10 @@ func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
 	if !out.background.IsSet() {
 		out.background = s.TextBackground
 	}
-	if out.stroke == (TextStroke{}) {
+	if out.stroke == (textStroke{}) {
 		out.stroke = s.TextStroke
 	}
-	if out.shadow == (TextShadow{}) {
+	if out.shadow == (textShadow{}) {
 		out.shadow = s.TextShadow
 	}
 	if !out.selection.IsSet() {
@@ -350,7 +363,7 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 
 // textAlign returns where a text aligned a lays out its lines, in an
 // element laid out right to left or not.
-func textAlign(a style.Align, rtl bool) text.Align {
+func textAlign(a style.Alignment, rtl bool) text.Align {
 	switch {
 	case a == style.Center:
 		return text.Center

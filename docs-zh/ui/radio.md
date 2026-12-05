@@ -25,7 +25,7 @@ ui.RadioGroup(func() {
 	ui.Radio(align, s.Start, "Left")
 	ui.Radio(align, s.Center, "Center")
 	ui.Radio(align, s.End, "Right")
-}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+}).Label("Alignment").Style(s.Direction(s.Horizontal), s.Gap(16))
 ```
 
 要跟随选择，在绑定、`ui.Watch` 或 `ui.Effect` 中读取信号。要从许多项中选择，用[选择器](select.md)或[组合框](combobox.md)；要在视图之间切换，用[分段控件](segmented.md)。
@@ -56,7 +56,7 @@ ui.RadioGroup(func() {
 }).Label("Plan")
 ```
 
-在它的 `Style` 中给出 `Checked` 外观（`Checked: &ui.Style{...}`），以显示选中的那一个；见[自定义控件](custom-widgets.md)。
+在它的样式中给出 `Checked` 外观（`s.Checked(…)`），以显示选中的那一个；见[自定义控件](custom-widgets.md)。
 
 ## 辅助功能
 

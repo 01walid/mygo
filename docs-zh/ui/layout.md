@@ -1,53 +1,53 @@
 # 布局
 
-元素用 flexbox 以设备无关像素（DIP）布局它们的子元素。布局属性是 `ui.Style` 的字段，值的类型来自 `style` 包（导入为 `s`）：
+元素用 flexbox 以设备无关像素（DIP）布局它们的子元素。布局属性是 `style` 包（导入为 `s`）的样式属性：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8, Padding: s.Pad(12)}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 	ui.Icon(folder)
-	ui.Text("Documents").Style(ui.Style{Grow: 1})
-	ui.Text("12 items").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text("Documents").Style(s.Grow(1))
+	ui.Text("12 items").Style(s.TextColor(s.Palette.TextMuted))
 })
 ```
 
 ## 容器
 
-- `ui.Column()` 把子元素从上到下堆叠，并在宽度方向拉伸它们（`Direction: s.Vertical`、`Align: s.Stretch`）。`ui.Box()` 也是一列。
-- `ui.Row()` 把子元素并排放置，并在垂直方向居中（`Direction: s.Horizontal`、`Align: s.Center`）。
-- `ui.Spacer()` 沿父元素的方向占据空闲空间（`Grow: 1`），把兄弟元素推开。
+- `ui.Column()` 把子元素从上到下堆叠，并在宽度方向拉伸它们（`s.Direction(s.Vertical)`、`s.Align(s.Stretch)`）。`ui.Box()` 也是一列。
+- `ui.Row()` 把子元素并排放置，并在垂直方向居中（`s.Direction(s.Horizontal)`、`s.Align(s.Center)`）。
+- `ui.Spacer()` 沿父元素的方向占据空闲空间（`s.Grow(1)`），把兄弟元素推开。
 - `ui.Divider()` 横跨父元素的方向绘制一条 1 DIP 的线。
-- `ui.ScrollView()` 垂直滚动它的子元素（`Overflow: s.Scroll`、`Grow: 1`）。对于很长的集合，[`List`](list.md)、[`Table`](table.md)、[`Tree`](tree.md) 和 [`GridView`](grid-view.md) 只挂载视图中的行。
+- `ui.ScrollView()` 垂直滚动它的子元素（`s.Overflow(s.Scroll)`、`s.Grow(1)`）。对于很长的集合，[`List`](list.md)、[`Table`](table.md)、[`Tree`](tree.md) 和 [`GridView`](grid-view.md) 只挂载视图中的行。
 
-任何元素都可以在它的 `ui.Style` 中设置 `Direction: s.Horizontal` 或 `Direction: s.Vertical`。`Reverse: true` 让子元素反向排列：行从末端开始，列从底部开始，如同 CSS 的 `row-reverse` 和 `column-reverse`。此时 `Justify` 的 `s.Start` 是末端或底部。
+任何元素都可以在它的样式中设置 `s.Direction(s.Horizontal)` 或 `s.Direction(s.Vertical)`。`s.Reverse(true)` 让子元素反向排列：行从末端开始，列从底部开始，如同 CSS 的 `row-reverse` 和 `column-reverse`。此时 `Justify` 的 `s.Start` 是末端或底部。
 
 ## 尺寸
 
 尺寸字段（`Width`、`Height`、`MinWidth`、`MaxWidth`、`MinHeight`、`MaxHeight`）接收 `s.Length`：
 
-- 正数表示 DIP：`Width: 240`。
-- `s.Px(0)` 显式设置为 0 DIP（因为零值 `0` 表示“未设置”，这样 `Style.With` 才能合并样式）。
+- 正数表示 DIP：`s.Width(240)`。
+- `s.Width(0)` 设置为 0 DIP，与 `s.Px(0)` 相同。
 - `s.Percent(p)` 取父元素内容盒子（有界时）的百分比。
 - `s.Fill` 取父元素内容盒子的 100%。
 - `s.Auto` 按元素的内容确定尺寸（默认值）。
 
 ```go
-var card = ui.Style{
-	Width:    s.Fill,
-	MaxWidth: 540,
-	MinWidth: s.Px(0), // allows shrinking inside a flex row
-}
+var card = s.Of(
+	s.Width(s.Fill),
+	s.MaxWidth(540),
+	s.MinWidth(0),
+)
 ```
 
 - `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，类似 CSS 的 `flex-grow`。
-- `NoShrink: true` 防止元素在空间不足时缩到比自身尺寸更小（类似 `flex-shrink: 0`）。
-- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`MinWidth: s.Px(0)` 让元素可以缩到没有；不换行的文本（`NoWrap`、`MaxLines`、`Ellipsis`）在空间变少时被截断。
+- `s.NoShrink(true)` 防止元素在空间不足时缩到比自身尺寸更小（类似 `flex-shrink: 0`）。
+- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`s.MinWidth(0)` 让元素可以缩到没有；不换行的文本（`NoWrap`、`MaxLines`、`Ellipsis`）在空间变少时被截断。
 
 边框和内边距包含在元素的 `Width` 和 `Height` 之内（`box-sizing: border-box`）。
 
 `AspectRatio` 让高度等于宽度除以它；只知道高度时，宽度等于高度乘以它，如同 CSS 的 `aspect-ratio`：
 
 ```go
-ui.Image(poster).Style(ui.Style{Width: s.Fill, AspectRatio: 16.0 / 9})
+ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))
 ```
 
 ## 间距
@@ -57,24 +57,24 @@ ui.Image(poster).Style(ui.Style{Width: s.Fill, AspectRatio: 16.0 / 9})
 - `Margin`（`s.Edges`，同样用 `s.Pad` 构建）是元素边框以外的空间，父元素在它周围留出这片空间，与间距相加。某一边设为 `s.AutoMargin` 时，它占据这一边的剩余空间，如同 CSS 的 `margin: auto`：左外边距为 `s.AutoMargin` 时，元素和它之后的元素被推到行的末端。
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	ui.Text("Inbox")
-	ui.Button("Compose").Style(ui.Style{Margin: s.Pad(0, 0, 0, s.AutoMargin)})
+	ui.Button("Compose").Style(s.Margin(0, 0, 0, s.AutoMargin))
 })
 ```
 
 `Element.Dividers` 在行或列的每两个子元素之间画一条线，位于它们之间间距的中间（给它至少同样宽的 `Gap`），如同 CSS 的 `column-rule`；换行的行在每一行的子元素之间画线，[列表](list.md)在除最后一行外的每一行下方画线：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
+ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 ```
 
 ## 换行
 
-`Wrap: true` 在子元素沿方向放不下时把它们换到更多行上，就像标签和小块那样。每行与其中最高的子元素一样高，子元素（`Grow`）在自己所在行的剩余空间中增长，`AlignContent` 在交叉方向上放置各行：`s.Start`（默认值）、`s.Center`、`s.End`、`s.Stretch`（各行分享剩余空间）或各种间隔方式。[标记字段](token-field.md)的小块就是这样换行的。`WrapReverse: true` 让各行反向堆叠：行向上，列朝起始端。
+`s.Wrap(true)` 在子元素沿方向放不下时把它们换到更多行上，就像标签和小块那样。每行与其中最高的子元素一样高，子元素（`Grow`）在自己所在行的剩余空间中增长，`AlignContent` 在交叉方向上放置各行：`s.Start`（默认值）、`s.Center`、`s.End`、`s.Stretch`（各行分享剩余空间）或各种间隔方式。[标记字段](token-field.md)的小块就是这样换行的。`WrapReverse: true` 让各行反向堆叠：行向上，列朝起始端。
 
 ```go
-var tags = ui.Style{Direction: s.Horizontal, Wrap: true, GapX: 6, GapY: 4}
+var tags = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.GapX(6), s.GapY(4))
 
 ui.Row().Style(tags).Children(func() {
 	ui.For(app.tags, func(t string) string { return t }, func(t string) {
@@ -93,13 +93,13 @@ ui.Row().Style(tags).Children(func() {
 - **`s.Baseline`** 用作行或网格的 `Align` 或子元素的 `AlignSelf` 时，让子元素的第一行文本对齐，如同 CSS 的 `baseline`：大号数字旁的标签，或文本框旁的文本。没有文本的子元素用它第一个子元素的基线，或者它的底部。
 
 ```go
-ui.Column().Style(ui.Style{
-	Width:   s.Fill,
-	Height:  s.Fill,
-	Align:   s.Center,
-	Justify: s.Center,
-	Gap:     12,
-}).Children(func() {
+ui.Column().Style(
+	s.Width(s.Fill),
+	s.Height(s.Fill),
+	s.Align(s.Center),
+	s.Justify(s.Center),
+	s.Gap(12),
+).Children(func() {
 	ui.Text("Welcome")
 	ui.PrimaryButton("Continue").OnClick(next)
 })
@@ -107,12 +107,12 @@ ui.Column().Style(ui.Style{
 
 ## 定位
 
-`Position: s.Absolute` 让元素脱离父元素的流，按 `Top`、`Right`、`Bottom` 和 `Left`（`s.Length`，从父元素的边缘量起）放置：
+`s.Position(s.Absolute)` 让元素脱离父元素的流，按 `Top`、`Right`、`Bottom` 和 `Left`（`s.Length`，从父元素的边缘量起）放置：
 
 ```go
-ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Center}).Children(func() {
-	ui.Icon(bell).Style(ui.Style{FontSize: 24})
-	ui.Badge("3").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Right: s.Px(0)})
+ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	ui.Icon(bell).Style(s.FontSize(24))
+	ui.Badge("3").Style(s.Position(s.Absolute), s.Top(0), s.Right(0))
 })
 ```
 
@@ -124,16 +124,16 @@ ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Cente
 
 ```go
 // A badge centered on the top right corner of its parent.
-ui.Badge("3").Style(ui.Style{Attach: s.Attach(s.AnchorTopRight, s.AnchorCenter)})
+ui.Badge("3").Style(s.Attach(s.AnchorTopRight, s.AnchorCenter))
 ```
 
-`Position: s.Sticky` 让元素留在流中，并在父元素显示期间把它固定在外层滚动容器之内，如同 CSS 的 `position: sticky`：`Top`、`Right`、`Bottom` 和 `Left`（或 `Start` 和 `End`）表示它离容器边缘多远。分区的标题停在列表顶部，它的行从下面滚过，直到下一个标题把它推开。粘性元素绘制在滚动的内容之上。
+`s.Position(s.Sticky)` 让元素留在流中，并在父元素显示期间把它固定在外层滚动容器之内，如同 CSS 的 `position: sticky`：`Top`、`Right`、`Bottom` 和 `Left`（或 `Start` 和 `End`）表示它离容器边缘多远。分区的标题停在列表顶部，它的行从下面滚过，直到下一个标题把它推开。粘性元素绘制在滚动的内容之上。
 
 ```go
 ui.ScrollView().Children(func() {
 	for _, day := range days {
 		ui.Column().Children(func() {
-			ui.Text(day.Title).Style(ui.Style{Position: s.Sticky, Top: s.Px(0), Background: s.Palette.Background})
+			ui.Text(day.Title).Style(s.Position(s.Sticky), s.Top(0), s.Background(s.Palette.Background))
 			for _, ev := range day.Events {
 				eventRow(ev)
 			}
@@ -147,14 +147,14 @@ ui.ScrollView().Children(func() {
 ```go
 // Stacked avatars, the first on top.
 for i, u := range users {
-	ui.Image(u.Avatar).Style(ui.Style{ZIndex: int16(len(users) - i), Margin: s.Pad(0, 0, 0, -8)})
+	ui.Image(u.Avatar).Style(s.ZIndex(int16(len(users)-i)), s.Margin(0, 0, 0, -8))
 }
 ```
 
 ## 溢出和可见性
 
 - **`Overflow`** 控制超出盒子的子元素：`s.Visible`（默认值）、`s.Clip`（裁剪到盒子的圆角）、`s.Scroll`（垂直滚动）、`s.ScrollX`（水平滚动）和 `s.ScrollBoth`。
-- **`Invisible: true`** 隐藏元素及其子元素：它们保留空间，但不绘制，也不接收指针、焦点和辅助技术，如同 CSS 的 `visibility: hidden`。
+- **`s.Invisible(true)`** 隐藏元素及其子元素：它们保留空间，但不绘制，也不接收指针、焦点和辅助技术，如同 CSS 的 `visibility: hidden`。
 - **`Element.Hidden(v)`** 在 `v`（`bool`、信号、记忆值或函数）为 true 时隐藏元素及其子元素：它不占空间、不绘制、不接收输入，并对辅助技术隐藏，同时保留它的状态、滚动位置和信号，供再次显示时使用。相比之下，`ui.Show` 每次条件翻转时都会挂载和销毁其分支的元素。
 
 ```go
@@ -170,7 +170,7 @@ ui.Column().Hidden(func() bool { return !showDetails.Get() }).Children(func() {
 `Columns` 和 `Rows` 像 CSS grid 一样把子元素排成网格，轨道可以是 DIP、剩余空间的份额或内容：见[网格](grid.md)。
 
 ```go
-var cards = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
+var cards = s.Of(s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(12))
 ```
 
 ## 从右到左

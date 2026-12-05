@@ -12,8 +12,8 @@ elements are in the window.
   and side tables for strings and closures. Go's garbage collector does
   not scan the element tree.
 - **Interned styles.** Each window keeps one copy of every distinct
-  `ui.Style`: thousands of rows with the same style share one entry and a
-  4-byte ID.
+  style: thousands of rows with the same bundle share one entry and a
+  4-byte ID, which the bundle keeps.
 - **Hierarchical dirty bits.** Every node packs its own dirty flags in the
   low 16 bits and the union of its subtree's flags in the high 16 bits.
   Layout and paint skip clean subtrees by reading a single word.
@@ -33,8 +33,8 @@ the signals it read on its last run:
 | Pattern | Bindings created | Work on change |
 |---|---|---|
 | Plain values (`ui.Text("Save")`, `.Disabled(false)`, `.Style(card)`) | 0 | — |
-| `ui.Style` states (`Hover`, `Pressed`, `Focused`, `FocusWithin`, `Disabled`, `Checked`) | 0 | Repaints only the affected node (or lays out if size changed) |
-| Group states (`GroupHover`, `GroupPressed`, `GroupFocusWithin` under `Element.Group`) | 0 | Restyles only the group's elements that have group styles |
+| States (`s.Hover`, `s.Pressed`, `s.Focused`, `s.FocusWithin`, `s.Disabled`, `s.Checked`) | 0 | Repaints only the affected node (or lays out if size changed) |
+| Group states (`s.GroupHover`, `s.GroupPressed`, `s.GroupFocusWithin` under `Element.Group`) | 0 | Restyles only the group's elements that have group styles |
 | `s.Palette.X` and `s.LightDark(a, b)` colors | 0 | Theme change repaints without running bindings |
 | `ui.Text(sig)`, `ui.Textf("%d", sig)`, `.Disabled(fn)`, `.Style(fn)` | 1 | Runs only that binding; compares result before dirtying |
 | `ui.NewSelector(sig)` / `ui.NewSet` | 1 per row | Wakes only the 2 rows whose membership changed |
@@ -72,34 +72,36 @@ changes a palette color), the engine compares the old and new styles
 field by field (`styleDiff` in `ui/style.go`) and redoes only what the
 changed fields need. From cheapest to most expensive:
 
-| Cost | Fields | What runs again |
+| Cost | Attributes | What runs again |
 |---|---|---|
-| **Repaint** | `Background`, `BorderColor`, `BorderStyle`, `Radius`, `Corners`, `Gradient`, `BorderGradient`, `Shadow`, `Shadows`, `ClipInset`, `Cursor`, `BackfaceHidden`, `Blur`, `ZIndex` | The element paints again. Nothing lays out, and its children's ops are copied from the last frame. In a layer (`Cache`, `Blur`, `Effect`), the layer renders again. |
-| **Pose** | `Pose`, `Opacity` | The element and everything inside it paint again with the new pose or opacity; nothing lays out. In a layer, only the layer's bitmap moves or fades. Hit testing and web views follow the new pose. |
-| **Text paint** | `TextColor`, `Underline`, `Strikethrough`, `WavyUnderline`, `DottedUnderline`, `DecorationColor`, `DecorationThickness`, `UnderlineOffset`, `TextBackground`, `TextStroke`, `TextShadow`, `SelectionColor`, `CaretColor`, `PlaceholderColor`, `CaretWidth` | The element and the texts inside it that inherit the field paint again, keeping their shaping. Nothing lays out. |
-| **Layout** | `Direction`, `Reverse`, `Width`, `Height`, `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight`, `Padding`, `Margin`, `Gap`, `GapX`, `GapY`, `Wrap`, `WrapReverse`, `Grow`, `NoShrink`, `AspectRatio`, `Align`, `Justify`, `AlignSelf`, `AlignContent`, `Columns`, `Rows`, `JustifyItems`, `JustifySelf`, `ColumnStart`, `RowStart`, `ColumnSpan`, `RowSpan`, `Position`, `Top`, `Right`, `Bottom`, `Left`, `Start`, `End`, `Attach`, `Overflow`, `SnapAlign`, `SnapAlignX`, `SnapAlignY`, `BorderWidth`, `Borders`, `Collapse` | The element lays out again, and so do its ancestors as far as their sizes change; what moved paints again. Text keeps its shaping and only breaks lines again if its width changed. |
-| **Text layout** | `Font`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `LetterSpacing`, `TextAlign`, `MaxLines`, `NoWrap`, `FixedLineHeight`, `FontFeatures`, `TabSize`, `Balance`, `Pretty`, `Ellipsis`, `BaselineShift` | The texts inside that inherit the field shape again, then lay out as for Layout. Set on a container, it reshapes every text inside it. |
-| **Visibility** | `Invisible` | The element and what is inside it paint again (or stop painting), and assistive technology reads the window again. Nothing lays out: an invisible element keeps its room. |
-| **Resolved** | `Hover`, `Pressed`, `Focused`, `FocusVisible`, `Disabled`, `Checked`, `Invalid`, `FocusWithin`, `GroupHover`, `GroupPressed`, `GroupFocusWithin`, `Transition`, `Enter`, `Exit` | Nothing by themselves. While a state applies, the fields its style sets cost as listed above, and the change of state runs no binding. `Transition` animates the changed fields between the two styles. |
+| **Repaint** | `s.Background`, `s.BorderColor`, `s.BorderStyle`, `s.Radius`, `ui.GradientFill`, `ui.BorderGradient`, `s.Shadow`, `s.ClipInset`, `s.Cursor`, `s.BackfaceHidden`, `s.Blur`, `s.ZIndex` | The element paints again. Nothing lays out, and its children's ops are copied from the last frame. In a layer (`Cache`, `Blur`, `Effect`), the layer renders again. |
+| **Pose** | `s.Pose`, `s.X`, `s.Y`, `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Scale`, `s.ScaleX`, `s.ScaleY`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Skew`, `s.Origin`, `s.Perspective`, `s.Opacity` | The element and everything inside it paint again with the new pose or opacity; nothing lays out. In a layer, only the layer's bitmap moves or fades. Hit testing and web views follow the new pose. |
+| **Text paint** | `s.TextColor`, `s.Underline`, `s.Strikethrough`, `s.WavyUnderline`, `s.DottedUnderline`, `s.DecorationColor`, `s.DecorationThickness`, `s.UnderlineOffset`, `s.TextBackground`, `ui.TextStroke`, `ui.TextShadow`, `s.SelectionColor`, `s.CaretColor`, `s.PlaceholderColor`, `s.CaretWidth` | The element and the texts inside it that inherit the field paint again, keeping their shaping. Nothing lays out. |
+| **Layout** | `s.Direction`, `s.Reverse`, `s.Width`, `s.Height`, `s.MinWidth`, `s.MinHeight`, `s.MaxWidth`, `s.MaxHeight`, `s.Padding`, `s.PaddingTop`, `s.PaddingRight`, `s.PaddingBottom`, `s.PaddingLeft`, `s.PaddingX`, `s.PaddingY`, `s.PaddingStart`, `s.PaddingEnd`, `s.Margin`, `s.MarginTop`, `s.MarginRight`, `s.MarginBottom`, `s.MarginLeft`, `s.MarginX`, `s.MarginY`, `s.MarginStart`, `s.MarginEnd`, `s.Gap`, `s.GapX`, `s.GapY`, `s.Wrap`, `s.WrapReverse`, `s.Grow`, `s.NoShrink`, `s.AspectRatio`, `s.Align`, `s.Justify`, `s.AlignSelf`, `s.AlignContent`, `s.Columns`, `s.Rows`, `s.JustifyItems`, `s.JustifySelf`, `s.ColumnStart`, `s.RowStart`, `s.ColumnSpan`, `s.RowSpan`, `s.Position`, `s.Top`, `s.Right`, `s.Bottom`, `s.Left`, `s.InsetStart`, `s.InsetEnd`, `s.Attach`, `s.Overflow`, `s.SnapAlign`, `s.SnapAlignX`, `s.SnapAlignY`, `s.BorderWidth`, `s.Collapse` | The element lays out again, and so do its ancestors as far as their sizes change; what moved paints again. Text keeps its shaping and only breaks lines again if its width changed. |
+| **Text layout** | `s.Font`, `s.FontSize`, `s.FontWeight`, `s.Italic`, `s.LineHeight`, `s.LetterSpacing`, `s.TextAlign`, `s.MaxLines`, `s.NoWrap`, `s.FixedLineHeight`, `s.FontFeatures`, `s.TabSize`, `s.Balance`, `s.Pretty`, `s.Ellipsis`, `s.BaselineShift` | The texts inside that inherit the field shape again, then lay out as for Layout. Set on a container, it reshapes every text inside it. |
+| **Visibility** | `s.Invisible` | The element and what is inside it paint again (or stop painting), and assistive technology reads the window again. Nothing lays out: an invisible element keeps its room. |
+| **Resolved** | `s.Hover`, `s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`, `s.FocusWithin`, `s.GroupHover`, `s.GroupPressed`, `s.GroupFocusWithin`, `ui.Animate`, `s.Enter`, `s.Exit` | Nothing by themselves. While a state applies, the fields its style sets cost as listed above, and the change of state runs no binding. `ui.Animate` animates the changed properties between the two styles. |
 
 `TestStyleCostTable` in `ui/stylecost_test.go` checks this table against
 the engine, so it stays true as fields are added.
 
 Cheaper still is a pose or opacity given **at paint time**, apart from
-the style: `Element.Pose` and `Element.Opacity` with an animated value
-(`ui.NewAnimated`, `ui.LivePose`) write straight into what the element
-paints, with no style, no comparison and no binding. Measured on an
-Apple M5 with 1,000 boxes moving every frame (`ui/animated_bench_test.go`,
-`GOMAXPROCS=1`):
+the style: `ui.LivePose` and `ui.LiveOpacity` with an animated value
+(`ui.NewAnimated`, `ui.AnimatedPose`) write straight into what the
+element paints, with no style, no comparison and no binding. Measured on
+an Apple M5 with 1,000 boxes moving every frame
+(`ui/animated_bench_test.go`, `GOMAXPROCS=1`):
 
 | How the pose moves | Benchmark | Per frame | Bindings |
 |---|---|---|---|
-| `Element.Pose(ui.LivePose{…})`, animated values | `BenchmarkLivePose1000` | 0.22 ms | 0 |
-| `Element.Pose(func() s.Pose { … })` | `BenchmarkFuncPose1000` | 0.26 ms | 1,000 |
-| `Element.Style(func() ui.Style { … Pose … })` | `BenchmarkAnimatedPose1000` | 0.68 ms | 1,000 |
+| `ui.LivePose(ui.AnimatedPose{…})`, animated values | `BenchmarkLivePose1000` | 0.23 ms | 0 |
+| `s.X(func() float32 { … })` | `BenchmarkAttrPose1000` | 0.27 ms | 1,000 |
+| `s.Dynamic(func() s.Attr { return s.X(…) })` | `BenchmarkAnimatedPose1000` | 0.27 ms | 1,000 |
+| `ui.LivePose(func() s.Transform { … })` | `BenchmarkFuncPose1000` | 0.28 ms | 1,000 |
 
-A style binding builds, merges, interns and compares a whole `ui.Style`
-each time; a paint-time value does none of that.
+An attribute given a function runs a binding each frame, which interns
+and compares the element's style again; a paint-time value does none of
+that.
 
 Group states cost what the element's own states do. Over 3,000 rows
 whose actions show while the row is hovered (`ui/framecost_bench_test.go`):
@@ -107,20 +109,19 @@ whose actions show while the row is hovered (`ui/framecost_bench_test.go`):
 | How the actions follow the row's hover | Benchmark | Per move | Bindings | Restyled |
 |---|---|---|---|---|
 | `GroupHover` under `Row().Group()` | `BenchmarkRows3000GroupHover` | 0.12 ms | 0 | 2 |
-| `OnHover` sets a signal a style function reads | `BenchmarkRows3000OnHoverStyle` | 0.13 ms | 2 | 2 |
+| `OnHover` sets a signal a style function reads | `BenchmarkRows3000OnHoverStyle` | 0.12 ms | 2 | 2 |
 
 So, to keep changes cheap:
 
-- **Share styles.** Make styles package-level variables (`var card =
-  ui.Style{…}`) and pass the same pointers for states (`Hover: &hoverLook`):
-  shared styles are interned once and compare as one 4-byte ID. A style
-  built in a function each time is merged, hashed and compared field by
-  field.
+- **Share styles.** Make bundles package-level variables (`var card =
+  s.Of(…)`): a bundle is decoded once, interned once and compares as one
+  4-byte ID. A bundle made in a function each time is decoded, hashed and
+  compared again.
 - **Prefer states and group states to style functions.** `Hover`,
   `Pressed`, `FocusWithin`, `GroupHover` and the others are resolved by
   the engine with no binding and touch only the elements that have them.
 - **Animate with paint-time values.** For anything that moves every frame,
-  use `Element.Pose`/`Element.Opacity` with animated values, or a
+  use `ui.LivePose`/`ui.LiveOpacity` with animated values, or a
   `ui.Transition` between states, rather than a style function that
   returns a new pose each frame.
 - **Change the cheapest field that does the job.** Fade with `Opacity`
@@ -177,7 +178,7 @@ From the MyGo repository root:
 
 ```sh
 CGO_ENABLED=0 GOMAXPROCS=1 go test ./ui -run '^$' \
-  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|FuncPose1000$)' \
+  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|AttrPose1000$|FuncPose1000$)' \
   -benchmem -count=6 -benchtime=300ms
 ```
 

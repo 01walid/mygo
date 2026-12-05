@@ -46,8 +46,8 @@ func TestFadeReplayed(t *testing.T) {
 				continue
 			}
 			for _, sp := range n.row.para.spans {
-				a := sp.Style.TextColor.A
-				faded = faded || sp.Style.TextColor.IsSet() && a > 0 && a < 200
+				a := style.Resolve(sp.Style).TextColor().A
+				faded = faded || style.Resolve(sp.Style).TextColor().IsSet() && a > 0 && a < 200
 			}
 		}
 	}
@@ -79,10 +79,10 @@ func TestLegacyCodeSizeStillSetsInlineSize(t *testing.T) {
 				continue
 			}
 			found++
-			if sp.Style.FontSize != want || sp.Style.Font != th.CodeFont {
+			if style.Resolve(sp.Style).FontSize() != want || style.Resolve(sp.Style).Font() != th.CodeFont {
 				t.Errorf("dark %v: %q: %+v, want size %v in the code's font", dark, sp.Text, sp.Style, want)
 			}
-			if sp.Text == "安全设备统计.xlsx" && sp.Style.FontWeight != th.StrongWeight {
+			if sp.Text == "安全设备统计.xlsx" && style.Resolve(sp.Style).FontWeight() != th.StrongWeight {
 				t.Error("bold code lost weight")
 			}
 		}
@@ -107,8 +107,8 @@ func TestInlineCodeSizeWithoutTheme(t *testing.T) {
 		for _, sp := range spansOf(t, "run `go test`", o) {
 			if sp.Text == "go test" {
 				found = true
-				if want := th.em(0.875); sp.Style.FontSize != want {
-					t.Errorf("options %d: code span size %v, want %v", i, sp.Style.FontSize, want)
+				if want := th.em(0.875); style.Resolve(sp.Style).FontSize() != want {
+					t.Errorf("options %d: code span size %v, want %v", i, style.Resolve(sp.Style).FontSize(), want)
 				}
 			}
 		}
@@ -132,7 +132,7 @@ func TestViewOnLinkSetsAnchor(t *testing.T) {
 	source := "[Jump](#target) [File](next.md)\n\n" + strings.Repeat("A paragraph before the destination.\n\n", 30) + "# Target\n\nDestination.\n"
 	scroll := ui.NewScrollState()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			View(source, o)
 		})
 	}, 400, 160)

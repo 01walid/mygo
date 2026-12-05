@@ -5,7 +5,7 @@
 //
 //	loading.Arc()
 //	loading.Ring(loading.Options{Size: 32, Color: s.Palette.Accent, Easing: loading.EaseInOut})
-//	ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+//	ui.Row().Style(s.Gap(8)).Children(func() {
 //		loading.BouncingDots(loading.Options{Size: 12})
 //		ui.Text("Thinking")
 //	})
@@ -182,7 +182,7 @@ func show(c *ui.Context, s *spec, opts []Options) ui.Element {
 		cycle = o.Duration
 	}
 	// A progress indicator of unknown length.
-	e := ui.Box().BaseStyle(ui.Style{Width: style.Px(size * s.aspect), Height: style.Px(size), NoShrink: true}).Role(ui.RoleProgress)
+	e := ui.Box().BaseStyle(style.Width(size*s.aspect), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress)
 	k := &timer{start: c.Now()}
 	pause := false
 	if o.Paused != nil {

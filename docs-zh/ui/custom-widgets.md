@@ -1,25 +1,25 @@
 # 自定义控件
 
-在 MyGo 中，自定义控件就是一个普通的 Go 函数：它创建保留的元素，用信号保存自己的状态，用 `ui.Style` 和 `style` 包（导入为 `s`）设置样式，并通过回调处理输入。它在挂载时运行一次，因此不需要 `Local` 存储，也不用费心安排元素的键。
+在 MyGo 中，自定义控件就是一个普通的 Go 函数：它创建保留的元素，用信号保存自己的状态，用 `style` 包（导入为 `s`）的属性设置样式，并通过回调处理输入。它在挂载时运行一次，因此不需要 `Local` 存储，也不用费心安排元素的键。
 
 ```go
-var spoilerBase = ui.Style{
-	Padding: s.Pad(2, 6),
-	Radius:  4,
-	Cursor:  s.CursorPointer,
-}
+var spoilerBase = s.Of(
+	s.Padding(2, 6),
+	s.Radius(4),
+	s.Cursor(s.CursorPointer),
+)
 
 // Spoiler hides text until clicked, or pressed with Enter or Space.
 func Spoiler(text string) ui.Element {
 	shown := ui.NewSignal(false)
 	return ui.Box().
 		BaseStyle(spoilerBase).
-		Style(func() ui.Style {
+		Style(s.Dynamic(func() s.Attr {
 			if shown.Get() {
-				return ui.Style{Background: s.Palette.Surface}
+				return s.Background(s.Palette.Surface)
 			}
-			return ui.Style{Background: s.Palette.Text}
-		}).
+			return s.Background(s.Palette.Text)
+		})).
 		Focusable().
 		Role(ui.RoleButton).
 		Label("Reveal spoiler").
@@ -68,7 +68,7 @@ r ui.Rect))` 直接在元素的盒子中绘制。`Draw` 在绘制阶段运行，
 
 ```go
 func ProgressRing(progress *ui.Signal[float64]) ui.Element {
-	el := ui.Box().BaseStyle(ui.Style{Width: 32, Height: 32}).Role(ui.RoleProgress)
+	el := ui.Box().BaseStyle(s.Width(32), s.Height(32)).Role(ui.RoleProgress)
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		var ring ui.Path
 		ring.Circle(r.X+r.W/2, r.Y+r.H/2, min(r.W, r.H)/2-2)
@@ -131,7 +131,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
-以自己的外观（如边框）代替焦点环来表示键盘焦点的控件，关闭焦点环，并在样式中给出 `FocusVisible` 样式：`.FocusRing(false).Style(ui.Style{FocusVisible: &ui.Style{BorderColor: s.Palette.Focus}})`。
+以自己的外观（如边框）代替焦点环来表示键盘焦点的控件，关闭焦点环，并在样式中给出 `FocusVisible` 样式：`.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`。
 
 禁用的元素会淡化到其样式中 `Disabled` 的不透明度；`DimDisabled(false)` 让它保持不透明，供以自己的外观表示禁用的控件使用。
 
@@ -141,7 +141,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 
 ```go
 ui.ButtonBase().Label("Close").OnClick(close).
-	Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+	Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
 	Children(func() { ui.Icon(xmark) })
 ```
 

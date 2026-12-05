@@ -12,10 +12,10 @@ import (
 // copyView is a view whose tree has keys, labels, an element closed (the
 // Row inside the toolbar) and one empty.
 func copyView() {
-	Column().Key("app").Style(Style{Padding: style.Pad(20)}).Children(func() {
+	Column().Key("app").Style(style.Padding(20)).Children(func() {
 		Row().Key("toolbar").Children(func() {
 			Row().Children(func() { Text("Deep"); Text("Deeper") })
-			Box().Label("Spacer").Style(Style{Width: 8})
+			Box().Label("Spacer").Style(style.Width(8))
 		})
 		Text("Inside")
 	})
@@ -67,20 +67,20 @@ func TestInspectorRowMenuCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	styles := tt.Clipboard()
-	for _, s := range []string{"// Text", "ui.Style{\n", "}", "// Inherited\n", "// Box: "} {
+	for _, s := range []string{"// Text", "s.Of(\n", ")", "// Inherited\n", "// Box: "} {
 		if !strings.Contains(styles, s) {
 			t.Errorf("the styles lack %q:\n%s", s, styles)
 		}
 	}
 }
 
-// The styles copied write the fields the inspector turned off as comments,
-// in their place.
+// The styles copied write the attributes the inspector turned off as
+// comments, in their place.
 func TestInspectorCopiesStylesTurnedOffAsComments(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
 		Column().Children(func() {
-			box = Column().Key("box").Style(Style{Width: 100, Gap: 8, Padding: style.Pad(4)})
+			box = Column().Key("box").Style(style.Width(100), style.Gap(8), style.Padding(4))
 		})
 	})
 	openInspector(tt, in)
@@ -90,7 +90,7 @@ func TestInspectorCopiesStylesTurnedOffAsComments(t *testing.T) {
 	})
 	tt.Frame()
 	got := in.stylesText()
-	want := "ui.Style{\n\tWidth: 100,\n\tPadding: s.Pad(4),\n\t// Gap: 8,\n}"
+	want := "s.Of(\n\ts.Width(100),\n\ts.Padding(4),\n\t// s.Gap(8),\n)"
 	if !strings.Contains(got, want) {
 		t.Errorf("the styles copy as\n%s\nwithout\n%s", got, want)
 	}

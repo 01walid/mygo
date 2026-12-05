@@ -7,7 +7,7 @@ read it run again and set their elements, and MyGo lays out and paints
 only what they changed.
 
 ```go
-var list = ui.Style{Width: s.Fill, Padding: s.Pad(16), Gap: 8}
+var list = s.Of(s.Width(s.Fill), s.Padding(16), s.Gap(8))
 
 // todos is a component: a plain function making elements.
 func todos() {
@@ -53,7 +53,7 @@ function is running, or the window's root as the view starts. `Children`
 runs its function once, at once:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	ui.Text("Name")
 	ui.TextInput(name)
 })
@@ -64,8 +64,8 @@ go. It takes what it needs as arguments, and no context:
 
 ```go
 func field(label string, value *ui.Signal[string]) {
-	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.TextInput(value).Label(label)
 	})
 }
@@ -192,16 +192,17 @@ value with the last: an unchanged value changes nothing; a changed one
 marks only what it affects, as a text shaped again or an element painted
 again.
 
-Styles bind the same way: `Style` takes a `ui.Style` or a function giving
-one, compared field by field, so that a change of color only paints:
+Styles bind the same way: an attribute takes a value or a function giving
+one, one binding each, so that a change of color only paints; `s.Dynamic`
+gives attributes from Go that runs again:
 
 ```go
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if online.Get() {
-		return dot.With(ui.Style{Background: s.Palette.Success})
+		return s.Of(dot, s.Background(s.Palette.Success))
 	}
 	return dot
-})
+}))
 ```
 
 ## Read once, or followed
@@ -300,7 +301,7 @@ ui.Dynamic(func() {
 	case "loading":
 		ui.Text("Loading…")
 	case "error":
-		ui.Text("Could not load").Style(ui.Style{TextColor: s.Palette.Danger})
+		ui.Text("Could not load").Style(s.TextColor(s.Palette.Danger))
 	default:
 		ui.Text("Ready")
 	}
@@ -312,7 +313,7 @@ each change. *Every* signal its function reads is such a change, the
 ones read only to make the elements inside too: a window's size read for
 an `Enter` pose remakes the whole part on each resize, and what showed
 plays its `Exit` beside the new copy. Read such values in bindings
-(`.Style(func() ui.Style {...})`, `ui.Text(sig)`), or use
+(`s.Width(func() s.Length {...})`, `ui.Text(sig)`), or use
 `ui.DynamicOn`, which follows only a key and makes its elements anew when
 that changes:
 
@@ -393,12 +394,12 @@ whose answer changed:
 selected := ui.NewSignal(0)
 isSelected := ui.NewSelector(selected)
 ui.For(rows, func(r Row) int { return r.ID }, func(r Row) {
-	ui.Text(r.Name).Style(func() ui.Style {
+	ui.Text(r.Name).Style(s.Dynamic(func() s.Attr {
 		if isSelected.Is(r.ID) {
 			return selectedRow
 		}
 		return plainRow
-	}).OnClick(func() { selected.Set(r.ID) })
+	})).OnClick(func() { selected.Set(r.ID) })
 })
 ```
 

@@ -2,19 +2,19 @@
 
 <!-- preview grid 260 -->
 
-`ui.Style` 设置了 `Columns`（或 `Rows`）的元素会像 CSS grid 一样把子元素排成网格：子元素逐行填入单元格，网格按需添加行。`s.Repeat(3, s.Fr(1))` 创建三个等宽列；`s.Tracks` 逐个设置轨道，例如 `s.Fixed(220)` DIP、占其他轨道剩余空间一份的 `s.Fr(1)`，或与内容一样宽的 `s.FitContent()`：
+样式设置了 `s.Columns`（或 `s.Rows`）的元素会像 CSS grid 一样把子元素排成网格：子元素逐行填入单元格，网格按需添加行。`s.Repeat(3, s.Fr(1))` 创建三个等宽列；`s.Tracks` 逐个设置轨道，例如 `s.Fixed(220)` DIP、占其他轨道剩余空间一份的 `s.Fr(1)`，或与内容一样宽的 `s.FitContent()`：
 
 ```go
 var (
-	photos = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
-	form   = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1)), GapX: 16, GapY: 8}
-	title  = ui.Style{FontWeight: s.Bold, ColumnSpan: -1} // across every column
-	bioBox = ui.Style{RowSpan: 2}
+	photos = s.Of(s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(12))
+	form   = s.Of(s.Columns(s.Tracks(s.FitContent(), s.Fr(1))), s.GapX(16), s.GapY(8))
+	title  = s.Of(s.FontWeight(s.Bold), s.ColumnSpan(-1)) // across every column
+	bioBox = s.RowSpan(2)
 )
 
 ui.Box().Style(photos).Children(func() {
 	ui.For(app.photos, func(p Photo) int { return p.ID }, func(p Photo) {
-		ui.Image(p.Thumb).Style(ui.Style{Height: 96, Radius: 8})
+		ui.Image(p.Thumb).Style(s.Height(96), s.Radius(8))
 	})
 })
 
@@ -35,8 +35,8 @@ ui.Box().Style(form).Children(func() {
 
 ```go
 var (
-	panes   = ui.Style{Columns: s.Tracks(s.Fr(1).Min(240), s.Fixed(320))}
-	toolbar = ui.Style{Columns: s.Tracks(s.Fr(1).MinContent(), s.FitContent()), GapX: 8}
+	panes   = s.Columns(s.Tracks(s.Fr(1).Min(240), s.Fixed(320)))
+	toolbar = s.Of(s.Columns(s.Tracks(s.Fr(1).MinContent(), s.FitContent())), s.GapX(8))
 )
 ```
 
@@ -44,11 +44,11 @@ var (
 
 ## 放置子元素
 
-`ColumnSpan` 和 `RowSpan` 让子元素跨越轨道，负的跨度表示一直跨到最后一个轨道；`ColumnStart` 和 `RowStart` 把它放在指定的列和行中，从 1 开始计数。`Rows` 设置最前面的几行，`Fr` 让它们共享网格的高度；网格添加的行适应其内容。`Position: s.Absolute` 的子元素从网格的边缘定位，与在任何元素中一样。
+`ColumnSpan` 和 `RowSpan` 让子元素跨越轨道，负的跨度表示一直跨到最后一个轨道；`ColumnStart` 和 `RowStart` 把它放在指定的列和行中，从 1 开始计数。`Rows` 设置最前面的几行，`Fr` 让它们共享网格的高度；网格添加的行适应其内容。`s.Position(s.Absolute)` 的子元素从网格的边缘定位，与在任何元素中一样。
 
 ## 子元素的尺寸
 
-子元素的百分比，如 `Width: s.Fill` 和 `s.Percent(50)`，相对于它的单元格（即它跨越的轨道），而不是相对于网格，与 CSS 中一样。`s.FitContent()` 轨道会按这类子元素的内容确定尺寸，如同它没有设置尺寸；随后子元素取得该轨道中的一份空间。
+子元素的百分比，如 `s.Width(s.Fill)` 和 `s.Percent(50)`，相对于它的单元格（即它跨越的轨道），而不是相对于网格，与 CSS 中一样。`s.FitContent()` 轨道会按这类子元素的内容确定尺寸，如同它没有设置尺寸；随后子元素取得该轨道中的一份空间。
 
 ## 对齐
 
@@ -59,15 +59,15 @@ var (
 子元素的 `Margin` 让它与单元格的边缘保持距离，并计入适应内容的轨道。自动外边距（`s.AutoMargin`）像 CSS 一样，在对齐之前占据单元格中剩余的空间：两侧都是自动外边距时子元素居中，只有一侧时把它推到另一侧。
 
 ```go
-ui.Box().Style(ui.Style{Columns: s.Repeat(2, s.FitContent()), Align: s.Baseline, GapX: 8}).Children(func() {
-	ui.Text("42").Style(ui.Style{FontSize: 40})
-	ui.Text("points").Style(ui.Style{Margin: s.Pad(0, 0, 0, 4)})
+ui.Box().Style(s.Columns(s.Repeat(2, s.FitContent())), s.Align(s.Baseline), s.GapX(8)).Children(func() {
+	ui.Text("42").Style(s.FontSize(40))
+	ui.Text("points").Style(s.Margin(0, 0, 0, 4))
 })
 ```
 
 ## 网格自身的尺寸
 
-没有设置 `Height` 的网格与它的行一样高，行适应其内容，`Fr` 行则按内容所需。在行或列中测量时，有 `Fr` 列的网格取得给它的宽度，与 `Width: s.Fill` 的子元素一样；所有列都适应内容或都是 `Fixed` 时，则取各列的宽度之和。
+没有设置 `Height` 的网格与它的行一样高，行适应其内容，`Fr` 行则按内容所需。在行或列中测量时，有 `Fr` 列的网格取得给它的宽度，与 `s.Width(s.Fill)` 的子元素一样；所有列都适应内容或都是 `Fixed` 时，则取各列的宽度之和。
 
 网格中的变化只布局必要的部分：网格和变化的子元素，只有该子元素会重新测量；除非这个变化移动了轨道（适应内容的列变宽，它旁边的子元素会按新的宽度重新测量）。[检查器](inspector.md)的布局叠加层会显示网格的轨道（带编号）和间距。
 

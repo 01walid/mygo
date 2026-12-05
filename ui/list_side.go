@@ -191,7 +191,7 @@ func (r *endReach) check(e *engine, first, last, n int) {
 // as it. A header above the rows goes with them through ScrollWith. Table
 // does this for its columns.
 //
-//	head := ui.Row().Style(ui.Style{Overflow: s.Clip}).Children(titles)
+//	head := ui.Row().Style(s.Overflow(s.Clip)).Children(titles)
 //	ui.List(rows, Row.Key, row).RowWidth(600).ScrollWith(head)
 func (l *ListElement[T, K]) RowWidth[V FloatValue](w V) *ListElement[T, K] {
 	if l.v.side == nil {
@@ -303,17 +303,17 @@ func (l *ListElement[T, K]) SelectionTextColor(c style.Color) *ListElement[T, K]
 // selectionStyles returns the styles chosen rows add over theirs, without
 // the focus and with it: the accent, or the list's SelectionColor and
 // SelectionTextColor.
-func selectionStyles(bg, fg style.Color) (dim, focus Style) {
-	dim, focus = chosenDim, chosenFocus
+func selectionStyles(bg, fg style.Color) (dim, focus style.Attr) {
+	dim, focus = chosenDim.get(), chosenFocus.get()
 	switch {
 	case bg.IsSet():
 		if !fg.IsSet() {
 			fg = style.Palette.Text
 		}
-		dim = Style{Background: bg, TextColor: fg}
+		dim = style.Of(style.Background(bg), style.TextColor(fg))
 		focus = dim
 	case fg.IsSet():
-		focus = Style{Background: style.Palette.Accent, TextColor: fg}
+		focus = style.Of(style.Background(style.Palette.Accent), style.TextColor(fg))
 	}
 	return dim, focus
 }

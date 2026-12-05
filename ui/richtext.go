@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -21,7 +22,7 @@ type Span struct {
 	// BaselineShift), and Background, which highlights it. Padding pads
 	// the background, which then hugs its glyphs, and Radius rounds it,
 	// as CSS's inline boxes (see RichText).
-	Style Style
+	Style style.Attr
 	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
 	// rune of the run, an object replacement character (U+FFFC), an
 	// inline object of a layout shaped by ShapeRichText: a box of that
@@ -43,7 +44,9 @@ type SpansValue interface {
 }
 
 // linkSpan is the look of a run that is a link.
-var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: true}}
+var linkSpan = &lazyStyle{make: func() style.Attr {
+	return style.Of(style.TextColor(style.Palette.Accent), style.Hover(style.Underline(true)))
+}}
 
 // RichText returns a paragraph made of the elements content makes, as
 // HTML's inline elements make one: their words wrap together as one
@@ -52,8 +55,8 @@ var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: t
 //	ui.RichText(func() {
 //		ui.Text("Read ")
 //		ui.Link("the guide", "https://example.com/guide")
-//		ui.Text(" to start, ").Style(ui.Style{FontWeight: s.Bold})
-//		ui.Textf("%d drafts", drafts).Style(ui.Style{TextColor: s.Palette.Danger})
+//		ui.Text(" to start, ").Style(s.FontWeight(s.Bold))
+//		ui.Textf("%d drafts", drafts).Style(s.TextColor(s.Palette.Danger))
 //	})
 //
 // A Text, Textf or Link inside it is a run of its words: its Style goes
@@ -107,7 +110,7 @@ func RichText(content func()) Element {
 //
 //	ui.RichText(func() {
 //		ui.Text("Run ")
-//		ui.Spans(highlight(code)).Style(ui.Style{Font: "monospace"})
+//		ui.Spans(highlight(code)).Style(s.Font("monospace"))
 //	})
 func Spans[V SpansValue](spans V) Element {
 	c := here()
@@ -161,6 +164,9 @@ type textNode struct {
 	// spans are the runs, ends where each ends, in runes, and enc their
 	// fonts as text.EncodeSpans writes them.
 	spans []Span
+	// looks are the runs' styles resolved: their attributes, or those of
+	// the run elements of a RichText.
+	looks []cstyle
 	ends  []int
 	enc   string
 	links bool
@@ -239,7 +245,7 @@ func (tn *textNode) setSpans(s []Span) {
 			x.content.changeText(e, tn.id, str)
 		}
 	}
-	if tn.apply(s, nil) {
+	if tn.apply(s, nil, nil) {
 		e.mark(tn.id, dirtyText|dirtyLayout|dirtyPaint|dirtyAccess)
 	} else {
 		// The same text in the same fonts, as spans fading in: it paints
@@ -249,12 +255,20 @@ func (tn *textNode) setSpans(s []Span) {
 	}
 }
 
-// apply makes s the runs of the text, runs the element of each, and
-// reports whether its text or its fonts changed, which drops its shape,
-// its selection and the run the pointer is on. It marks nothing.
-func (tn *textNode) apply(s []Span, runs []nodeID) bool {
+// apply makes s the runs of the text, runs the element of each, looks
+// their styles (nil for those of the spans' attributes), and reports
+// whether its text or its fonts changed, which drops its shape, its
+// selection and the run the pointer is on. It marks nothing.
+func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 	e := tn.e
-	tn.spans, tn.runs = s, runs
+	if looks == nil {
+		looks = tn.looks[:0]
+		for i := range s {
+			looks = append(looks, cstyle{})
+			e.styles.decodeConst(&looks[i], s[i].Style)
+		}
+	}
+	tn.spans, tn.runs, tn.looks = s, runs, looks
 	tn.ends = tn.ends[:0]
 	var b strings.Builder
 	var rs []text.Span
@@ -265,8 +279,8 @@ func (tn *textNode) apply(s []Span, runs []nodeID) bool {
 		b.WriteString(sp.Text)
 		end += utf8.RuneCountInString(sp.Text)
 		tn.ends = append(tn.ends, end)
-		st := &sp.Style
-		run := sp.run(end)
+		st := &looks[i]
+		run := sp.run(st, end)
 		shadows = shadows || st.TextShadow.color.A > 0
 		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
 		if k := len(rs) - 1; k >= 0 && sameFont(rs[k], run) {
@@ -276,7 +290,7 @@ func (tn *textNode) apply(s []Span, runs []nodeID) bool {
 		} else {
 			rs = append(rs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0 ||
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.SpacingSet ||
 			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0
 	}
 	enc := ""
@@ -314,12 +328,12 @@ func (tn *textNode) apply(s []Span, runs []nodeID) bool {
 
 func (tn *textNode) spanParams() string { return tn.enc }
 
-// run returns the run of the text's layout the span ends at end, in
-// runes: its font, its objects, its shift and its padding.
-func (sp *Span) run(end int) text.Span {
-	st := &sp.Style
+// run returns the run of the text's layout the span, of the style st,
+// ends at end, in runes: its font, its objects, its shift and its
+// padding.
+func (sp *Span) run(st *cstyle, end int) text.Span {
 	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-		Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+		Italic: st.Italic, LetterSpacing: st.LetterSpacing, SpacingSet: st.has(sa.ULetterSpacing),
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
 		BaselineShift: st.BaselineShift}
 	r.PaddingX, r.PaddingStart = st.inlinePadding()
@@ -329,7 +343,7 @@ func (sp *Span) run(end int) text.Span {
 // inlinePadding returns how the left and right of the style's Padding pad
 // a run of text: as much at both ends of each line's piece of it, and
 // more at its start, where the larger of the two is.
-func (st *Style) inlinePadding() (x, start float32) {
+func (st *cstyle) inlinePadding() (x, start float32) {
 	if !st.Padding.IsSet() {
 		return 0, 0
 	}
@@ -354,13 +368,15 @@ func (tn *textNode) spanAt(i int) int {
 
 // spanStyle returns the look of run k: a link's, and its Hover's while
 // the pointer is on it.
-func (tn *textNode) spanStyle(k int) Style {
-	st := tn.spans[k].Style
+func (tn *textNode) spanStyle(k int) cstyle {
+	st := tn.looks[k]
 	if tn.isLink(k) {
-		st = linkSpan.With(st)
+		m := resolved(linkSpan.get())
+		tn.e.styles.merge(&m, &st)
+		st = m
 	}
 	if k == tn.hover && st.Hover != nil {
-		st = st.With(*st.Hover)
+		st.mergeOwn(st.Hover)
 	}
 	if a, ok := runFade(&st); ok {
 		st.TextColor = fadeColor(st.TextColor, a)
@@ -376,7 +392,7 @@ func (tn *textNode) spanStyle(k int) Style {
 // runFade returns how opaque a run's Opacity, or Invisible, leaves its
 // words, which keep their place, as CSS's opacity and visibility: hidden
 // do to an inline element; false for a run that sets neither.
-func runFade(st *Style) (float32, bool) {
+func runFade(st *cstyle) (float32, bool) {
 	if st.Invisible {
 		return 0, true
 	}
@@ -434,7 +450,7 @@ func (tn *textNode) linkAt(x, y float32) int {
 
 // pointerOver follows the pointer over the text: on a link, it is the
 // link's, which shows it so.
-func (tn *textNode) pointerOver(x, y float32) style.Cursor {
+func (tn *textNode) pointerOver(x, y float32) style.CursorShape {
 	k := tn.linkAt(x, y)
 	if k != tn.hover {
 		tn.hover = k
@@ -774,7 +790,7 @@ func (tn *textNode) colors(ts *textStyle) []style.Color {
 		colors[k] = ts.color
 		if c := tn.spanStyle(k).TextColor; c.IsSet() {
 			colors[k] = c
-		} else if a, ok := runFade(&tn.spans[k].Style); ok {
+		} else if a, ok := runFade(&tn.looks[k]); ok {
 			// The text's color, faded with the run.
 			colors[k] = ts.color.Alpha(a)
 		}
@@ -792,7 +808,14 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 			continue
 		}
 		st := tn.spanStyle(k)
-		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
+		// A span's own, false too, over the text's.
+		under, strike := ts.underline, ts.strike
+		if st.has(sa.UUnderline) {
+			under = st.Underline
+		}
+		if st.has(sa.UStrikethrough) {
+			strike = st.Strikethrough
+		}
 		if d := st.lines(ts.lines); d.fancy() {
 			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
 		} else {
@@ -848,9 +871,9 @@ func (el Element) Selectable() Element {
 	n := e.n(id)
 	n.flags |= flagClickable
 	// The text cursor, under the app's style.
-	cur := Style{Cursor: style.CursorText}
-	n.base = e.styles.intern(cur.With(*e.styles.get(n.base)))
-	e.setStyle(id, e.styles.intern(cur.With(*e.styles.get(n.style))))
+	cur := style.Cursor(style.CursorText)
+	n.base = e.styles.under(cur, n.base)
+	e.setStyle(id, e.styles.under(cur, n.style))
 	el.ContextMenu(func(m *Menu) { m.EditItems() })
 	open := x.onMenu
 	x.onMenu = func(p Point, keys bool) {

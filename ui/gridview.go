@@ -16,8 +16,12 @@ type gridChunk struct {
 
 // The look of grids.
 var (
-	gridStyle     = Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(8), Gap: 8}
-	gridCellStyle = Style{Grow: 1, Width: style.Px(0), Radius: 6, Padding: style.Pad(6), Align: style.Center, Justify: style.Center, Overflow: style.Clip}
+	gridStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(8), style.Gap(8))
+	}}
+	gridCellStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Grow(1), style.Width(0), style.Radius(6), style.Padding(6), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip))
+	}}
 )
 
 // GridElement is a GridView.
@@ -85,7 +89,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	key = hashableKey(key)
 	c := cur()
 	e := c.e
-	v, el := newVirtual(c, func(ch gridChunk) int { return ch.start }, gridStyle)
+	v, el := newVirtual(c, func(ch gridChunk) int { return ch.start }, gridStyle.get())
 	g := &GridElement[T, K]{Element: el, v: v, key: key, focus: NewSignal(false), cols: 1, minW: 120, cellH: 120, cells: map[K]*gridCellRow[T]{}}
 	same := sameItem[T]()
 	el.Role(RoleList)
@@ -93,9 +97,9 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	v.role = 0
 	v.same = func(a, b gridChunk) bool { return a == b }
 	v.at = func(i int) gridChunk { return gridChunk{i * g.cols, g.cols, g.gen} }
-	v.rowStyle = e.styles.pin(e.styles.intern(Style{Direction: style.Horizontal, Align: style.Stretch}))
+	v.rowStyle = e.styles.pin(e.styles.styleID(style.Direction(style.Horizontal), style.Align(style.Stretch)))
 	t := &e.styles
-	g.styles = chosenStyles{t.pin(t.intern(gridCellStyle)), t.pin(t.intern(gridCellStyle.With(chosenDim))), t.pin(t.intern(gridCellStyle.With(chosenFocus)))}
+	g.styles = chosenStyles{t.pin(t.styleID(gridCellStyle.get())), t.pin(t.styleID(gridCellStyle.get(), chosenDim.get())), t.pin(t.styleID(gridCellStyle.get(), chosenFocus.get()))}
 	v.sized = func(w float32) {
 		gap := e.style(el.id).Gap
 		cols := max(1, int(math.Floor(float64((w+gap)/(g.minW+gap)))))
@@ -109,12 +113,12 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		v.anchor, v.off, v.keyed = first/cols, 0, false
 	}
 	v.mount = func(r *vrow[gridChunk, int]) {
-		st := t.intern(Style{Direction: style.Horizontal, Align: style.Stretch, Gap: e.style(el.id).Gap})
+		st := t.styleID(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(e.style(el.id).Gap))
 		e.n(r.node).base = st
 		e.setStyle(r.node, st)
 		for j := r.item.start; j < r.item.start+r.item.cols; j++ {
 			if j >= len(g.items) {
-				Box().Style(Style{Grow: 1, Width: style.Px(0)})
+				Box().Style(style.Grow(1), style.Width(0))
 				continue
 			}
 			g.placeCell(c, r.node, j, same, cell)
@@ -261,7 +265,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 	e := c.e
 	item := cr.item
 	k := g.key(item)
-	el := c.add(kindBox).baseStyle(gridCellStyle).Role(RoleListItem)
+	el := c.add(kindBox).baseStyle(gridCellStyle.get()).Role(RoleListItem)
 	id := el.id
 	cr.node, cr.gen = id, e.n(id).gen
 	x := e.x(id)
@@ -461,15 +465,15 @@ func (g *GridElement[T, K]) ItemLabel(fn func(T) string) *GridElement[T, K] {
 
 // ScrollTo scrolls the grid to show the item of index i, as a List's
 // ScrollTo does a row, gliding there given an Animation.
-func (g *GridElement[T, K]) ScrollTo(i int, align style.Align, a ...Animation) {
+func (g *GridElement[T, K]) ScrollTo(i int, align style.Alignment, a ...Animation) {
 	if g.Valid() {
 		g.v.glideTo(i/max(g.cols, 1), align, a)
 	}
 }
 
 // Style sets the element's style, as Element.Style does.
-func (g *GridElement[T, K]) Style[V StyleValue](v V) *GridElement[T, K] {
-	g.Element.Style(v)
+func (g *GridElement[T, K]) Style(attrs ...style.Attr) *GridElement[T, K] {
+	g.Element.Style(attrs...)
 	return g
 }
 

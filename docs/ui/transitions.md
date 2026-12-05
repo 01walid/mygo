@@ -2,7 +2,7 @@
 
 <!-- preview transitions 230 -->
 
-`Style.Transition` animates changes to an element's resolved style —
+`ui.Animate` animates changes to an element's resolved style —
 whether driven by a reactive `Style` binding, an interaction state
 (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`), a theme change,
 or layout movement. Your view declares where things belong; the engine
@@ -10,19 +10,19 @@ retains animation tracks on the element and steps them on paint frames
 without re-running bindings or components.
 
 ```go
-var rowStyle = ui.Style{
-	Padding:    s.Pad(8),
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Background: s.Palette.SurfaceHover},
-	Transition: &ui.Transition{Animation: ui.Snappy, Position: true, Colors: true, Opacity: true, Pose: true},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: -8}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: 24}},
-}
+var rowStyle = s.Of(
+	s.Padding(8),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy, Position: true, Colors: true, Opacity: true, Pose: true}),
+	s.Enter(s.Opacity(0), s.Y(-8)),
+	s.Exit(s.Opacity(0), s.X(24)),
+)
 
-ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+ui.Column().Style(s.Gap(6)).Children(func() {
 	ui.For(items, func(it Item) int { return it.ID }, func(it Item) {
 		ui.Row().Style(rowStyle).Children(func() {
-			ui.Text(it.Title).Style(ui.Style{Grow: 1})
+			ui.Text(it.Title).Style(s.Grow(1))
 			ui.Button("Remove").OnClick(func() { remove(it.ID) })
 		})
 	})
@@ -105,34 +105,34 @@ var (
 	sidebarTr   = &ui.Transition{Animation: ui.Snappy, Size: true}
 )
 
-ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.Column().Style(func() ui.Style {
+ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
 		w := float32(56)
 		if sidebarOpen.Get() {
 			w = 240
 		}
-		return ui.Style{Width: s.Px(w), Overflow: s.Clip, Transition: sidebarTr}
-	}).Children(sidebar)
-	ui.Column().Style(ui.Style{Grow: 1}).Children(mainPane)
+		return s.Of(s.Width(w), s.Overflow(s.Clip), ui.Animate(sidebarTr))
+	})).Children(sidebar)
+	ui.Column().Style(s.Grow(1)).Children(mainPane)
 })
 ```
 
 ## Coming and going (`Enter` and `Exit`)
 
-`Style.Enter` is merged over the element's style as the starting state
-when it first appears, and `Style.Exit` is merged as the target state
+`s.Enter` is merged over the element's style as the starting state
+when it first appears, and `s.Exit` is merged as the target state
 when it leaves (`ui.Show`, `ui.For`, `ui.Dynamic`, or closing an overlay
 like `Dialog` or `Popover`):
 
 ```go
-var popupStyle = ui.Style{
-	Background: s.Palette.Surface,
-	Radius:     12,
-	Padding:    s.Pad(16),
-	Transition: &ui.Transition{Animation: ui.Snappy},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.95, Y: 6}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.95, Y: 6}},
-}
+var popupStyle = s.Of(
+	s.Background(s.Palette.Surface),
+	s.Radius(12),
+	s.Padding(16),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Y(6), s.Scale(0.95)),
+	s.Exit(s.Opacity(0), s.Y(6), s.Scale(0.95)),
+)
 ```
 
 An element animates from `Enter` only when its parent was already laid
@@ -159,24 +159,24 @@ The layout of what leaves:
   child without an `Exit` and a `Transition` goes at once under a
   `ChildExit` as elsewhere.
 
-- `Style.Collapse` in an `Enter` or `Exit` takes the element's room away
+- `s.Collapse` in an `Enter` or `Exit` takes the element's room away
   along its parent's direction, its content clipped rather than laid out
   smaller, so it grows in and collapses out, moving its siblings; as a
   style that changes, it opens and closes a panel.
-- `Style.Blur` blurs the element and what is inside it by that many
+- `s.Blur` blurs the element and what is inside it by that many
   DIPs, for an `Enter` or `Exit` crossing through a blur. The element
   renders into a layer, which is then drawn blurred with its `Pose` and
   `Opacity`, so it comes into focus as it fades in where its pose puts
   it:
 
   ```go
-  var toastStyle = ui.Style{
-  	Background: s.Palette.Surface,
-  	Padding:    s.Pad(12),
-  	Transition: &ui.Transition{Animation: ui.Smooth},
-  	Enter:      &ui.Style{Opacity: s.Frac(0), Blur: 8},
-  	Exit:       &ui.Style{Opacity: s.Frac(0), Blur: 8, Pose: s.Pose{YPercent: 20}},
-  }
+  var toastStyle = s.Of(
+  	s.Background(s.Palette.Surface),
+  	s.Padding(12),
+  	ui.Animate(&ui.Transition{Animation: ui.Smooth}),
+  	s.Enter(s.Opacity(0), s.Blur(8)),
+  	s.Exit(s.Opacity(0), s.Blur(8), s.TranslatePercent(0, 20)),
+  )
   ```
 - `ExitDuration`, `ExitEase` and `ExitDelay` time the way out apart from
   the way in (a negative `ExitDelay` does not wait for the animation's
@@ -188,9 +188,9 @@ The layout of what leaves:
   rather than to their own `Exit`, for a way out only known as they go:
 
 ```go
-ui.Box().ChildExit(func() ui.Style {
-	return ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -40 * dir.Get()}}
-}).Children(step)
+ui.Box().ChildExit(s.Dynamic(func() s.Attr {
+	return s.Of(s.Opacity(0), s.X(-40*dir.Get()))
+})).Children(step)
 ```
 
 A row of a `For` whose key comes back while it leaves comes back from
@@ -218,7 +218,7 @@ changed roll up or down while unchanged digits stay still:
 
 ```go
 ui.Textf("%d", count).
-	Style(ui.Style{FontSize: 32, FontWeight: s.Bold}).
+	Style(s.FontSize(32), s.FontWeight(s.Bold)).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 

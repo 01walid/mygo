@@ -6,8 +6,8 @@ formats arguments with `fmt.Sprintf` and automatically follows any signal
 or memo arguments:
 
 ```go
-ui.Text("Settings").Style(ui.Style{FontSize: 20, FontWeight: s.Bold})
-ui.Textf("%d files, %s", count, size).Style(ui.Style{TextColor: s.Palette.TextMuted})
+ui.Text("Settings").Style(s.FontSize(20), s.FontWeight(s.Bold))
+ui.Textf("%d files, %s", count, size).Style(s.TextColor(s.Palette.TextMuted))
 ```
 
 To format values computed from signals without passing the signal
@@ -21,26 +21,27 @@ ui.Text(func() string {
 
 ## Style
 
-Text properties live on `ui.Style` and are inherited by every text inside
-an element (except `MaxLines`, which applies to the text element itself):
+Text properties are style attributes, inherited by every text inside
+an element (except `MaxLines`, which applies to the text element itself);
+the nearest element that sets one gives it, `false` and `0` too:
 
-- `Font`: family name or comma-separated fallback list (e.g.
+- `s.Font`: family name or comma-separated fallback list (e.g.
   `"monospace"`, `"Inter, Noto Sans JP"`). Empty inherits, falling back
   to the theme's `Font` and then the system interface font.
-- `FontSize`: size in DIPs.
-- `FontWeight`: `s.Thin` (100), `s.Light` (300), `s.Regular` (400),
+- `s.FontSize`: size in DIPs.
+- `s.FontWeight`: `s.Thin` (100), `s.Light` (300), `s.Regular` (400),
   `s.Medium` (500), `s.Semibold` (600), `s.Bold` (700), `s.Black` (900).
-- `Italic`: italic face.
-- `TextColor`: a `style.Color` (`s.Palette.Text`, `s.Palette.TextMuted`,
+- `s.Italic`: italic face.
+- `s.TextColor`: a `style.Color` (`s.Palette.Text`, `s.Palette.TextMuted`,
   `s.LightDark`, `s.Hex`, etc.).
-- `LineHeight`: line height as a multiple of `FontSize` (0 keeps the
+- `s.LineHeight`: line height as a multiple of `FontSize` (0 keeps the
   font's default).
-- `LetterSpacing`: extra spacing between characters in DIPs.
-- `TextAlign`: `s.Start`, `s.Center` or `s.End`.
-- `Underline` and `Strikethrough`: text decorations, also usable in state
-  styles such as `Hover: &ui.Style{Underline: true}`.
-- `MaxLines`: limits wrapping to that many lines, truncating with `…`.
-- `NoWrap`: keeps text on a single line per paragraph, breaking only at
+- `s.LetterSpacing`: extra spacing between characters in DIPs.
+- `s.TextAlign`: `s.Start`, `s.Center` or `s.End`.
+- `s.Underline` and `s.Strikethrough`: text decorations, also usable in
+  states such as `s.Hover(s.Underline(true))`.
+- `s.MaxLines`: limits wrapping to that many lines, truncating with `…`.
+- `s.NoWrap`: keeps text on a single line per paragraph, breaking only at
   newlines.
 - `FixedLineHeight`: the height of a line in DIPs, whatever the font
   size, over `LineHeight`: rows of text that line up with a grid. A line
@@ -74,12 +75,12 @@ an element (except `MaxLines`, which applies to the text element itself):
   on it; `CaretColor`: the color of a text input's caret.
 
 ```go
-var heading = ui.Style{
-	FontSize:   24,
-	FontWeight: s.Bold,
-	LineHeight: 1.25,
-	MaxLines:   2,
-}
+var heading = s.Of(
+	s.FontSize(24),
+	s.FontWeight(s.Bold),
+	s.LineHeight(1.25),
+	s.MaxLines(2),
+)
 
 ui.Text("Everything you need to ship a desktop app").Style(heading)
 ```
@@ -96,7 +97,7 @@ text or let it fit, as a tooltip shows the whole name only when it is
 cut:
 
 ```go
-name := ui.Text(file.Name).Style(ui.Style{MaxLines: 1})
+name := ui.Text(file.Name).Style(s.MaxLines(1))
 cut := name.Truncated()
 ```
 
@@ -111,7 +112,7 @@ in, or past them, scrolls it, faster nearer, the selection following the
 text coming in. Its context menu has Copy and Select All:
 
 ```go
-ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
+ui.Text(apiKey).Style(s.Font("monospace")).Selectable()
 ```
 
 The selection highlight uses the theme's `Selection` color and clears
@@ -129,7 +130,7 @@ ui.Column().Selectable().Children(func() {
 	ui.Text("First paragraph.")
 	ui.RichText(func() {
 		ui.Text("A ")
-		ui.Text("styled").Style(ui.Style{FontWeight: s.Bold})
+		ui.Text("styled").Style(s.FontWeight(s.Bold))
 		ui.Text(" one.")
 	})
 	ui.Text("Posted 2 hours ago").Unselectable()
@@ -188,8 +189,8 @@ ui.RichText(func() {
 	ui.Text("Read ")
 	ui.Link("the guide", "https://example.com/guide")
 	ui.Text(", then run ")
-	ui.Text("go test").Style(ui.Style{Font: "monospace", Background: s.Palette.Surface})
-	ui.Textf(". %d drafts left.", drafts).Style(ui.Style{FontWeight: s.Bold})
+	ui.Text("go test").Style(s.Font("monospace"), s.Background(s.Palette.Surface))
+	ui.Textf(". %d drafts left.", drafts).Style(s.FontWeight(s.Bold))
 })
 ```
 
@@ -200,7 +201,7 @@ A `Text` alone has no elements inside it: `Children` on it panics.
 
 A run with `OnClick`, as a `ui.Link` or `ui.Text(…).OnClick(fn)`, is a
 link. It defaults to `s.Palette.Accent` and underlines on hover unless
-its `Style` says otherwise (`Style.Hover` included). Tab and Shift+Tab
+its `Style` says otherwise (`s.Hover` included). Tab and Shift+Tab
 stop at each link in turn, with the focus ring around its words on each
 line they take, and Enter or Space activates it; assistive technology
 reads each link as a link inside the text, a `ui.Link`'s URL as its
@@ -239,16 +240,16 @@ A run's `Style` also takes what only a run of words has:
   run alone.
 
 ```go
-keyCap := ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(2, 6)}
+keyCap := s.Of(s.Background(s.Palette.Surface), s.Radius(4), s.Padding(2, 6))
 
 ui.RichText(func() {
-	ui.Text("recieve").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
+	ui.Text("recieve").Style(s.WavyUnderline(true), s.DecorationColor(s.Palette.Danger))
 	ui.Text(" · press ")
 	ui.Text("⌘S").Style(keyCap)
 	ui.Text(" · E = mc")
-	ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+	ui.Text("2").Style(s.FontSize(9), s.BaselineShift(6))
 	ui.Text(" · ")
-	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
+	ui.Text("Sale").Style(ui.TextShadow(0, 2, 3, s.Palette.Accent))
 })
 ```
 
@@ -262,12 +263,12 @@ they make a paragraph of their own:
 ```go
 ui.RichText(func() {
 	ui.Text("Run ")
-	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(ui.Style{Font: "monospace"})
+	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(s.Font("monospace"))
 })
 
 ui.Spans([]ui.Span{
 	{Text: "3 matches in "},
-	{Text: "main.go", Style: ui.Style{FontWeight: s.Bold}},
+	{Text: "main.go", Style: s.FontWeight(s.Bold)},
 })
 ```
 
@@ -282,8 +283,8 @@ ui.RichText(func() {
 	ui.Text("Signed in as ")
 	ui.RichText(func() {
 		ui.Text(name)
-		ui.Text(" (admin)").Style(ui.Style{FontWeight: s.Bold})
-	}).Style(ui.Style{TextColor: s.Palette.Accent})
+		ui.Text(" (admin)").Style(s.FontWeight(s.Bold))
+	}).Style(s.TextColor(s.Palette.Accent))
 })
 ```
 
@@ -294,7 +295,7 @@ avatar or an image, stands among the words as one box, as CSS's
 `inline-block`, and wraps with them:
 
 ```go
-badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
+badge := s.Of(s.Background(s.Palette.Surface), s.Padding(2, 6), s.Radius(8), s.FontSize(12))
 
 ui.RichText(func() {
 	ui.Text("Press ")
@@ -314,7 +315,7 @@ CSS's `vertical-align` does: a formula reaching 4 DIPs below the
 baseline,
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h + 4), BaselineShift: -4}).
+ui.Box().Style(s.Width(w), s.Height(h+4), s.BaselineShift(-4)).
 	Draw(func(p *ui.Painter, r ui.Rect) { formula.Draw(p, r) })
 ```
 
@@ -333,7 +334,7 @@ elements: a `Box` around a `Text` makes one box that does not break.
 Text is laid out and drawn by the system's text engine (Core Text on
 macOS, DirectWrite on Windows, Pango on Linux) in the system interface
 font, falling back to system fonts for other scripts and emoji.
-`Font: "monospace"` selects the system's monospaced font, and
+`s.Font("monospace")` selects the system's monospaced font, and
 `ui.RegisterFont` registers embedded TrueType or OpenType fonts:
 
 ```go
@@ -348,7 +349,7 @@ func init() {
 ```
 
 Pass `""` as the family to keep the font's own family name, or a custom
-name to group specific faces under `Style{Font: "Inter"}` or
+name to group specific faces under `s.Font("Inter")` or
 `Theme.Font`.
 
 `ui.FontFamilies()` lists the font families text can use, as a font

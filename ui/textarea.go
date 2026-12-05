@@ -4,7 +4,7 @@ import "github.com/egoist/mygo/style"
 
 // textAreaStyle is the look of a TextArea: a text input's, with room for
 // a few lines.
-var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
+var textAreaStyle = &lazyStyle{make: func() style.Attr { return style.Of(inputStyle.get(), style.MinHeight(80), style.MinWidth(160)) }}
 
 // TextArea returns a field editing value over many lines, which wraps
 // them at its width. It grows with its text, from its MinHeight; give it a
@@ -29,7 +29,7 @@ var textAreaStyle = inputStyle.With(Style{MinHeight: 80, MinWidth: 160})
 // opens, scrolls and is typed in as fast as a short one.
 func TextArea(value *Signal[string]) *TextAreaElement {
 	t := TextAreaBase(value)
-	t.baseStyle(textAreaStyle)
+	t.baseStyle(textAreaStyle.get())
 	return t
 }
 
@@ -41,7 +41,7 @@ func TextAreaBuffer(buf *TextBuffer) *TextAreaElement {
 		panic("ui: TextAreaBuffer of a nil TextBuffer")
 	}
 	t := TextAreaBufferBase(buf)
-	t.baseStyle(textAreaStyle)
+	t.baseStyle(textAreaStyle.get())
 	return t
 }
 
@@ -52,7 +52,7 @@ func TextAreaBufferBase(buf *TextBuffer) *TextAreaElement {
 		panic("ui: TextAreaBufferBase of a nil TextBuffer")
 	}
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, nil, buf, true)
 	editMenu(el, ed)
 	return &TextAreaElement{Element: el, ed: ed}

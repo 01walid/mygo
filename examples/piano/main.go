@@ -217,10 +217,10 @@ func (p *piano) press(ev ui.PointerEvent) {
 }
 
 var (
-	page    = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 18, Padding: s.Pad(20)}
-	buttons = ui.Style{Direction: s.Horizontal, Gap: 8}
-	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	board   = ui.Style{Width: s.Fill, MaxWidth: s.Length(keyboardWidth), Radius: 4, Focused: &ui.Style{}}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(18), s.Padding(20))
+	buttons = s.Of(s.Direction(s.Horizontal), s.Gap(8))
+	small   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	board   = s.Of(s.Width(s.Fill), s.MaxWidth(s.Length(keyboardWidth)), s.Radius(4), s.Focused())
 )
 
 func (p *piano) view() {
@@ -319,15 +319,15 @@ func (p *piano) labels() map[int]string {
 	return m
 }
 
-// label paints s at (x, y) in size DIPs, shaped once per size.
-func (p *piano) label(pt *ui.Painter, s string, x, y, size float32, c s.Color) {
+// label paints str at (x, y) in size DIPs, shaped once per size.
+func (p *piano) label(pt *ui.Painter, str string, x, y, size float32, c s.Color) {
 	if p.shapedScale != p.scale || p.shaped == nil {
 		p.shaped, p.shapedScale = map[string]*text.Layout{}, p.scale
 	}
-	k := fmt.Sprint(s, "/", size)
+	k := fmt.Sprint(str, "/", size)
 	l := p.shaped[k]
 	if l == nil {
-		l = ui.ShapeText(s, ui.Style{FontSize: size}, 0)
+		l = ui.ShapeText(str, s.FontSize(size), 0)
 		p.shaped[k] = l
 	}
 	pt.Text(l, x, y, c)

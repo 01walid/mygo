@@ -2,13 +2,17 @@
 
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/style"
+)
 
 // TestInspectorDirection lays the window out right to left with the
 // inspector's toggle, and back, the panel staying left to right.
 func TestInspectorDirection(t *testing.T) {
 	tt, in := inspected(func() {
-		Row().Label("row").Style(Style{Width: 400}).Children(func() { Box().Label("box").Style(Style{Width: 50, Height: 20}) })
+		Row().Label("row").Style(style.Width(400)).Children(func() { Box().Label("box").Style(style.Width(50), style.Height(20)) })
 	})
 	openInspector(tt, in)
 	if err := tt.Click("RTL"); err != nil {

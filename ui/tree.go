@@ -19,8 +19,8 @@ type treeEntry[T any] struct {
 
 // The look of trees.
 var (
-	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(4, 8)})
-	treeArrowStyle = Style{Width: 16, Height: 16, NoShrink: true}
+	treeRowStyle   = &lazyStyle{make: func() style.Attr { return style.Of(listRowStyle.get(), style.Gap(4), style.Padding(4, 8)) }}
+	treeArrowStyle = &lazyStyle{make: func() style.Attr { return style.Of(style.Width(16), style.Height(16), style.NoShrink(true)) }}
 )
 
 // treeIndent is how far each level of a tree is indented by default.
@@ -156,11 +156,11 @@ func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
 		return
 	}
 	// The indentation and the arrow, apart from the row's gap.
-	Row().Style(Style{NoShrink: true}).Children(func() {
+	Row().Style(style.NoShrink(true)).Children(func() {
 		if d := r.item.depth; d > 0 {
-			Box().Style(Style{Width: style.Px(float32(d) * t.indent)})
+			Box().Style(style.Width(float32(d) * t.indent))
 		}
-		arrow := Box().Style(treeArrowStyle)
+		arrow := Box().Style(treeArrowStyle.get())
 		if r.item.kids {
 			t.drawArrow(r, arrow)
 		}
@@ -368,7 +368,7 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 // that calls Toggle, from Expanded and HasChildren (or with TreeRow.Arrow):
 //
 //	ui.TreeBase(roots, key, kids, func(n *Node, r ui.TreeRow) {
-//		ui.Row().Style(ui.Style{Padding: s.Pad(2, 0, 2, float32(r.Depth())*20)}).Children(func() {
+//		ui.Row().Style(s.Padding(2, 0, 2, float32(r.Depth())*20)).Children(func() {
 //			if r.HasChildren() {
 //				ui.ButtonBase().OnClick(r.Toggle).Children(func() { app.arrow(r) })
 //			}
@@ -381,9 +381,9 @@ func TreeBase[T any, K comparable, V ListValue[T]](roots V, key func(T) K, child
 
 func tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow), look bool) *TreeElement[T, K] {
 	key = hashableKey(key)
-	ls, rs := Style{}, Style{}
+	ls, rs := style.Attr{}, style.Attr{}
 	if look {
-		ls, rs = listStyle, treeRowStyle
+		ls, rs = listStyle.get(), treeRowStyle.get()
 	}
 	l := newList(c, func(en treeEntry[T]) K { return key(en.item) }, ls, rs)
 	l.Role(RoleTree)
@@ -444,8 +444,8 @@ func (t *TreeElement[T, K]) Indent(px float32) *TreeElement[T, K] {
 // assistive technology are the tree's. Set it as the tree is made.
 //
 //	tree.Prefix(func(r ui.TreeRow) {
-//		ui.Box().Style(ui.Style{Width: s.Px(16 * float32(r.Depth())), NoShrink: true})
-//		r.Arrow().Style(ui.Style{Width: 20, Height: 28}).Children(func() {
+//		ui.Box().Style(s.Width(16*float32(r.Depth())), s.NoShrink(true))
+//		r.Arrow().Style(s.Width(20), s.Height(28)).Children(func() {
 //			ui.Show(r.HasChildren(), func() { ui.Text(func() string { return chevron(r.Expanded()) }) })
 //		})
 //	})
@@ -453,9 +453,7 @@ func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
 	// The rows of a tree with a Prefix of its own, without a gap after
 	// it: With leaves a Gap of 0 unset.
-	s := listRowStyle
-	s.Gap, s.Padding = 0, style.Pad(0, 6, 0, 0)
-	t.setRowStyle(s)
+	t.setRowStyle(style.Of(listRowStyle.get(), style.Gap(0), style.Padding(0, 6, 0, 0)))
 	return t
 }
 
@@ -506,8 +504,8 @@ func (t *TreeElement[T, K]) RowHeight(h float32) *TreeElement[T, K] {
 }
 
 // Style sets the element's style, as Element.Style does.
-func (t *TreeElement[T, K]) Style[V StyleValue](v V) *TreeElement[T, K] {
-	t.ListElement.Style(v)
+func (t *TreeElement[T, K]) Style(attrs ...style.Attr) *TreeElement[T, K] {
+	t.ListElement.Style(attrs...)
 	return t
 }
 

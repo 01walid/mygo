@@ -31,7 +31,7 @@ func contentWidth(tt *Tester) float32 { return tt.e.n(tt.e.root).w }
 
 func TestInspectorOpensAndCloses(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Hello") })
+		Column().Style(style.Padding(20)).Children(func() { Text("Hello") })
 	})
 	tt.Key(0, KeyF12)
 	if !in.open {
@@ -109,7 +109,7 @@ func TestInspectorOnAPhone(t *testing.T) {
 	defer func() { inspectorOnPhone = false }()
 	clicks := 0
 	tt, in := inspected(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Button("Top").OnClick(func() { clicks++ })
 		})
 	})
@@ -150,7 +150,7 @@ func TestInspectorOnAPhone(t *testing.T) {
 func TestInspectorFollowsTheContent(t *testing.T) {
 	tt, in := inspected(func() {
 		n := NewSignal(0)
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8)).Children(func() {
 			Textf("Count %d", n)
 			Button("Add").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 		})
@@ -172,8 +172,8 @@ func TestInspectorFollowsTheContent(t *testing.T) {
 func TestInspectorPicksAndDescribes(t *testing.T) {
 	clicks := 0
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Button("Press").Style(Style{Width: 120}).OnClick(func() { clicks++ })
+		Column().Style(style.Padding(20)).Children(func() {
+			Button("Press").Style(style.Width(120)).OnClick(func() { clicks++ })
 		})
 	})
 	openInspector(tt, in)
@@ -206,7 +206,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 		t.Fatal("the click did not pick")
 	}
 	// The element is chosen in the tree, and its style shows as Go.
-	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "s.Pad(6, 14)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
+	for _, s := range []string{"Style", "Width:", "120", "Padding:", "s.Pad(6, 14)", "s.Hover", "Inherited", "Box", "role: Button"} {
 		if !tt.HasText(s) {
 			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
 		}
@@ -218,7 +218,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 
 func TestInspectorTree(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Row().Key("toolbar").Children(func() {
 				Row().Children(func() { Text("Deep"); Text("Deeper") })
 			})
@@ -262,8 +262,8 @@ func TestInspectorTree(t *testing.T) {
 func TestInspectorEditsStyles(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Box().Ref(&box).Key("box").Style(Style{Width: 120, Height: 40, Radius: 10, Background: style.Hex("#ffffff")})
+		Column().Style(style.Padding(20)).Children(func() {
+			Box().Ref(&box).Key("box").Style(style.Width(120), style.Height(40), style.Radius(10), style.Background(style.Hex("#ffffff")))
 		})
 	})
 	openInspector(tt, in)
@@ -345,7 +345,7 @@ func TestInspectorEditsStyles(t *testing.T) {
 	}
 	want := []string{
 		`// Column key="box"`,
-		`.Style(ui.Style{Width: 180, Background: s.Palette.Accent, Opacity: s.Frac(0.5)})`,
+		`.Style(s.Width(180), s.Background(s.Palette.Accent), s.Opacity(0.5))`,
 		`// Remove Radius (10)`,
 	}
 	for _, w := range want {
@@ -373,12 +373,12 @@ func TestInspectorEditsOutlastBindings(t *testing.T) {
 	var box Element
 	dark := NewSignal(false)
 	tt, in := inspected(func() {
-		Box().Ref(&box).Style(func() Style {
+		Box().Ref(&box).Style(style.Dynamic(func() style.Attr {
 			if dark.Get() {
-				return Style{Width: 100, Height: 20, Background: style.Hex("#000000")}
+				return style.Of(style.Width(100), style.Height(20), style.Background(style.Hex("#000000")))
 			}
-			return Style{Width: 100, Height: 20, Background: style.Hex("#ffffff")}
-		})
+			return style.Of(style.Width(100), style.Height(20), style.Background(style.Hex("#ffffff")))
+		}))
 	})
 	openInspector(tt, in)
 	handle(func() {
@@ -398,7 +398,7 @@ func TestInspectorForcesStates(t *testing.T) {
 	var b Element
 	tt, in := inspected(func() {
 		Row().Children(func() {
-			b = Button("Hover me").Style(Style{Hover: &Style{Background: style.Hex("#ff0000")}})
+			b = Button("Hover me").Style(style.Hover(style.Background(style.Hex("#ff0000"))))
 		})
 	})
 	openInspector(tt, in)
@@ -410,7 +410,7 @@ func TestInspectorForcesStates(t *testing.T) {
 	if bg := tt.e.style(b.id).Background; bg != style.Hex("#ff0000") {
 		t.Errorf("forced hover shows %v", bg)
 	}
-	if !tt.HasText("Hover: &ui.Style {  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
+	if !tt.HasText("s.Hover  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
 		t.Errorf("the forced state does not show: %q", tt.Texts())
 	}
 	tt.Click("Close")
@@ -422,10 +422,10 @@ func TestInspectorForcesStates(t *testing.T) {
 func TestInspectorLayoutOverlay(t *testing.T) {
 	var row Element
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			row = Row().Style(Style{Gap: 40, Height: 40}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 40})
-				Box().Style(Style{Width: 40, Height: 40})
+		Column().Style(style.Padding(20)).Children(func() {
+			row = Row().Style(style.Gap(40), style.Height(40)).Children(func() {
+				Box().Style(style.Width(40), style.Height(40))
+				Box().Style(style.Width(40), style.Height(40))
 			})
 		})
 	})
@@ -454,10 +454,10 @@ func TestInspectorLayoutOverlay(t *testing.T) {
 func TestInspectorGridOverlay(t *testing.T) {
 	var grid Element
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			grid = Box().Style(Style{Columns: style.Tracks(style.Fixed(40), style.Fr(1)), Gap: 30, Width: 200, Height: 80}).Children(func() {
-				Box().Style(Style{Height: 20})
-				Box().Style(Style{Height: 20})
+		Column().Style(style.Padding(20)).Children(func() {
+			grid = Box().Style(style.Columns(style.Tracks(style.Fixed(40), style.Fr(1))), style.Gap(30), style.Width(200), style.Height(80)).Children(func() {
+				Box().Style(style.Height(20))
+				Box().Style(style.Height(20))
 			})
 		})
 	})
@@ -612,19 +612,19 @@ func TestInspectorValues(t *testing.T) {
 		{"Wrap", "true", "true"},
 		{"GapY", "6", "6"},
 		{"JustifyItems", "s.Center", "s.Center"},
-		{"Shadow", "s.Shadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.Shadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
-		{"Shadow", "Shadow{Blur: 4}", "s.Shadow{Blur: 4}"},
-		{"Pose", "s.Pose{Y: -2, Scale: 1.05}", "s.Pose{Y: -2, Scale: 1.05}"},
-		{"Pose", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
+		{"Shadow", "s.BoxShadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.BoxShadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
+		{"Shadow", "BoxShadow{Blur: 4}", "s.BoxShadow{Blur: 4}"},
+		{"Pose", "s.Transform{Y: -2, Scale: 1.05}", "s.Transform{Y: -2, Scale: 1.05}"},
+		{"Pose", "s.Transform{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Transform{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
 	} {
 		i := fieldIndex(tc.field)
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc.typed}})
 		got, ok := styleFields[i].get(&s)
 		if bad[0] || !ok || got != tc.want {
 			t.Errorf("%s: %s reads as %s (%v, %v), want %s", tc.field, tc.typed, got, bad[0], ok, tc.want)
 		}
 		// What is written reads back the same.
-		s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		s2, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: got}})
 		if bad[0] || s2 != s {
 			t.Errorf("%s: %s does not read back", tc.field, got)
 		}
@@ -639,30 +639,34 @@ func TestInspectorValues(t *testing.T) {
 			"&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 1 * time.Second, Bounce: 0.2}}, Colors: true}"},
 	} {
 		i := fieldIndex("Transition")
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc.typed}})
 		got, ok := styleFields[i].get(&s)
 		if bad[0] || !ok || got != tc.want {
 			t.Errorf("Transition: %s reads as %s (%v, %v), want %s", tc.typed, got, bad[0], ok, tc.want)
 		}
-		s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		s2, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: got}})
 		if got2, _ := styleFields[i].get(&s2); bad[0] || got2 != got {
 			t.Errorf("Transition: %s does not read back", got)
 		}
 	}
 	for _, tc := range []struct{ field, typed string }{
 		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "s.Bold"}, {"Gap", "50%"},
-		{"Shadow", "s.Shadow{Depth: 2}"}, {"Shadow", "s.Pose{Y: 2}"}, {"Pose", "s.Pose{Y: wide}"}, {"Shadow", "s.Shadow{Y: 2, Y: 3}"},
+		{"Shadow", "s.BoxShadow{Depth: 2}"}, {"Shadow", "s.Transform{Y: 2}"}, {"Pose", "s.Transform{Y: wide}"}, {"Shadow", "s.BoxShadow{Y: 2, Y: 3}"},
 		{"Transition", "&ui.Transition{Colors: 1}"}, {"Transition", "&ui.Transition{Animation: ui.Animation{Duration: 200}}"},
 		{"Transition", "&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Bounce: 0.2, Stiffness: 100}}}"},
 	} {
 		i := fieldIndex(tc.field)
-		if _, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {
+		if _, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc.typed}}); !bad[0] {
 			t.Errorf("%s: %s reads", tc.field, tc.typed)
 		}
 	}
-	lit := styleLiteral(&Style{Width: style.Fill, Gap: 8, Hover: &Style{Background: style.Palette.SurfaceHover}})
-	if want := "ui.Style{Width: s.Fill, Gap: 8, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}"; lit != want {
-		t.Errorf("styleLiteral: %s", lit)
+	lit := styleAttrs(ptr(resolved(style.Width(style.Fill), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover)))))
+	if want := "s.Width(s.Fill), s.Gap(8), s.Hover(s.Background(s.Palette.SurfaceHover))"; lit != want {
+		t.Errorf("styleAttrs: %s", lit)
+	}
+	// Explicit zeros are attributes too.
+	if lit := styleAttrs(ptr(resolved(style.Width(0), style.Italic(false), style.Opacity(0)))); lit != "s.Width(s.Px(0)), s.Opacity(0), s.Italic(false)" {
+		t.Errorf("styleAttrs of zeros: %s", lit)
 	}
 	if v, ok := stepNumber("s.Pad(8, 16)", 1); !ok || v != "s.Pad(9, 16)" {
 		t.Errorf("stepNumber: %s", v)
@@ -678,10 +682,10 @@ func TestStyleTableBoundedWithInspector(t *testing.T) {
 	w := NewSignal(float32(0))
 	var box Element
 	tt, in := inspected(func() {
-		Box().Ref(&box).Style(Style{Width: 100, Height: 20, Background: style.Hex("#336699")})
-		Box().Style(func() Style {
-			return Style{Width: style.Px(w.Get()), Height: 10, Hover: &Style{Opacity: style.Frac(0.5)}}
-		})
+		Box().Ref(&box).Style(style.Width(100), style.Height(20), style.Background(style.Hex("#336699")))
+		Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(w.Get()), style.Height(10), style.Hover(style.Opacity(0.5)))
+		}))
 	})
 	handle(func() { in.edit(box.id, inspOwn, fieldIndex("Width"), "60", false) })
 	tt.Frame()

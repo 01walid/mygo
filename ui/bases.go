@@ -22,12 +22,12 @@ import (
 // children and a Style:
 //
 //	ui.ButtonBase().Label("Close").OnClick(close).
-//		Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+//		Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
 //		Children(func() { ui.Icon(xmark) })
 func ButtonBase() Element { return buttonBase(here()) }
 
 func buttonBase(c *Context) Element {
-	return c.add(kindBox).baseStyle(centeredRow).Focusable().Role(RoleButton)
+	return c.add(kindBox).baseStyle(centeredRow.get()).Focusable().Role(RoleButton)
 }
 
 // The bases of what holds a label beside an icon, a check mark or a
@@ -36,9 +36,13 @@ func buttonBase(c *Context) Element {
 // short, as a button, a check box or a tab (keptRow): a Style the app
 // gives merges over these.
 var (
-	rowBase     = Style{Direction: style.Horizontal, Align: style.Center}
-	keptRow     = Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true}
-	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center, NoShrink: true}
+	rowBase = &lazyStyle{make: func() style.Attr { return style.Of(style.Direction(style.Horizontal), style.Align(style.Center)) }}
+	keptRow = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true))
+	}}
+	centeredRow = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	}}
 )
 
 // CheckboxBase returns a check box without a look: an element that takes
@@ -47,12 +51,12 @@ var (
 // checked is true. It is a row. Draw its box from checked, and give it a
 // Label or a text.
 //
-//	ui.CheckboxBase(agree).Style(ui.Style{Gap: 6}).Children(func() {
+//	ui.CheckboxBase(agree).Style(s.Gap(6)).Children(func() {
 //		app.box(agree)
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(checked)
+	el := here().add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -78,7 +82,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {
@@ -121,14 +125,14 @@ func SwitchBase(on *Signal[bool]) Element {
 // slider follows; a value left outside a range that changed stays until
 // the slider sets it. Draw it from value, as with Draw:
 //
-//	sl := ui.SliderBase(volume, 0, 1).Style(ui.Style{Height: 20, Width: 160})
+//	sl := ui.SliderBase(volume, 0, 1).Style(s.Height(20), s.Width(160))
 //	sl.Draw(func(p *ui.Painter, r ui.Rect) { app.drawTrack(p, r, volume.Peek()) })
 //	ui.Effect(func() { volume.Get(); sl.Repaint() })
 //
 // options, at most one, make it vertical and give it steps:
 //
 //	ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
-//		Style(ui.Style{Width: 24, Height: 160})
+//		Style(s.Width(24), s.Height(160))
 func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...SliderOptions) Element {
 	if len(options) > 1 {
 		panic("ui: SliderBase takes at most one SliderOptions")
@@ -258,7 +262,7 @@ type SliderOptions struct {
 // styles.
 func TextInputBase(value *Signal[string]) *TextInputElement {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, nil, false)
 	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}
@@ -268,7 +272,7 @@ func TextInputBase(value *Signal[string]) *TextInputElement {
 // many lines as TextArea does.
 func TextAreaBase(value *Signal[string]) *TextAreaElement {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, nil, true)
 	editMenu(el, ed)
 	return &TextAreaElement{Element: el, ed: ed}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -19,8 +20,8 @@ import (
 // sets the text's color, the box's Ref set to box.
 func styledView(box *Element) func() {
 	return func() {
-		Column().Key("outer").Style(Style{Padding: style.Pad(20), TextColor: style.RGB(0, 128, 0)}).Children(func() {
-			Column().Ref(box).Key("box").Style(Style{Width: 100, Padding: style.Pad(4), Background: style.RGB(255, 0, 0)}).Children(func() {
+		Column().Key("outer").Style(style.Padding(20), style.TextColor(style.RGB(0, 128, 0))).Children(func() {
+			Column().Ref(box).Key("box").Style(style.Width(100), style.Padding(4), style.Background(style.RGB(255, 0, 0))).Children(func() {
 				Text("Inside")
 			})
 		})
@@ -125,7 +126,7 @@ func TestInspectorAddsDeclarations(t *testing.T) {
 	for _, d := range in.details.own {
 		marked = marked || d.name == "Nonsense" && d.bad
 	}
-	if !marked || !tt.HasText("⚠ not a field of ui.Style") {
+	if !marked || !tt.HasText("⚠ not a style property") {
 		t.Errorf("the unknown field is not marked: %+v %q", in.details.own, tt.Texts())
 	}
 }
@@ -156,7 +157,7 @@ func TestInspectorCopiesChangesAsGo(t *testing.T) {
 	got := tt.Clipboard()
 	for _, want := range []string{
 		`// Column key="box", in Root > Column (main.go:42)` + "\n",
-		`.Style(ui.Style{Padding: s.Pad(8, 12), Background: s.Hex("#fde68a")})` + "\n",
+		`.Style(s.Padding(8, 12), s.Background(s.Hex("#fde68a")))` + "\n",
 		"// Remove Width (100)\n",
 		"// Not understood: Opacity: lots\n",
 	} {
@@ -166,12 +167,11 @@ func TestInspectorCopiesChangesAsGo(t *testing.T) {
 	}
 }
 
-// What Copy as Go writes is Go of the API: fields of ui.Style, and names
-// package style declares.
+// What Copy as Go writes is Go of the API: attributes, and names package
+// style declares.
 func TestGoCallsAreElementMethods(t *testing.T) {
 	names := styleNames(t)
 	palette := reflect.TypeOf(style.Palette)
-	st := reflect.TypeFor[Style]()
 	for _, tc := range [][2]string{
 		{"Direction", "s.Horizontal"}, {"Reverse", "true"}, {"Width", "50%"}, {"Height", "s.Fill"}, {"MinWidth", "s.Px(0)"},
 		{"MaxHeight", "s.Auto"}, {"Padding", "1 2 3 4"}, {"Margin", "8"}, {"Gap", "8"}, {"GapX", "4"}, {"Wrap", "true"},
@@ -181,8 +181,8 @@ func TestGoCallsAreElementMethods(t *testing.T) {
 		{"ColumnSpan", "2"}, {"Position", "s.Absolute"}, {"Top", "1"}, {"Start", "50%"}, {"ZIndex", "3"},
 		{"Overflow", "s.Scroll"}, {"Invisible", "true"}, {"Background", "s.Palette.Accent.Alpha(0.5)"},
 		{"BorderWidth", "1"}, {"BorderStyle", "s.Dashed"}, {"BorderColor", `s.LightDark(s.Hex("#000"), s.Hex("#fff"))`},
-		{"Radius", "6"}, {"Shadow", "s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2), Inset: true}"},
-		{"Opacity", "0.5"}, {"Pose", "s.Pose{Y: -2, Scale: 1.05}"}, {"Cursor", "s.CursorPointer"}, {"Blur", "3"},
+		{"Radius", "6"}, {"Shadow", "s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2), Inset: true}"},
+		{"Opacity", "0.5"}, {"Pose", "s.Transform{Y: -2, Scale: 1.05}"}, {"Cursor", "s.CursorPointer"}, {"Blur", "3"},
 		{"Font", "Menlo"}, {"FontSize", "13"}, {"FontWeight", "s.Bold"}, {"Italic", "true"}, {"TextAlign", "s.Center"},
 		{"TextColor", "s.Oklch(0.7, 0.25, 145)"}, {"LineHeight", "1.5"}, {"FixedLineHeight", "18"}, {"MaxLines", "2"},
 		{"NoWrap", "true"}, {"Underline", "true"}, {"WavyUnderline", "true"}, {"DecorationColor", "#000"},
@@ -194,12 +194,12 @@ func TestGoCallsAreElementMethods(t *testing.T) {
 			t.Errorf("the Styles tab has no %s", tc[0])
 			continue
 		}
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		if bad[0] {
 			t.Errorf("%s: %s does not read", tc[0], tc[1])
 			continue
 		}
-		code := styleLiteral(&s)
+		code := styleAttrs(&s)
 		x, err := parser.ParseExpr(code)
 		if err != nil {
 			t.Errorf("%s: %s writes %s, which is not Go: %v", tc[0], tc[1], code, err)
@@ -207,12 +207,6 @@ func TestGoCallsAreElementMethods(t *testing.T) {
 		}
 		ast.Inspect(x, func(n ast.Node) bool {
 			switch n := n.(type) {
-			case *ast.KeyValueExpr:
-				if k, ok := n.Key.(*ast.Ident); ok && strings.HasPrefix(code, "ui.Style{"+k.Name) {
-					if _, ok := st.FieldByName(k.Name); !ok {
-						t.Errorf("%s: %s names the field %s, which ui.Style lacks", tc[0], code, k.Name)
-					}
-				}
 			case *ast.SelectorExpr:
 				pkg, ok := n.X.(*ast.Ident)
 				if ok && pkg.Name == "s" && !names[n.Sel.Name] {
@@ -280,14 +274,14 @@ func styleNames(t *testing.T) map[string]bool {
 	return names
 }
 
-// The Styles tab shows every field of ui.Style an element sets, and turns
+// The Styles tab shows every property an element's style sets, and turns
 // off each it shows.
 func TestStyleKnownCoversOwnStyles(t *testing.T) {
-	st := reflect.TypeFor[Style]()
 	subs := map[string]bool{}
 	for _, n := range subStyleNames[1:] {
 		subs[n] = true
 	}
+	st := reflect.TypeFor[cstyle]()
 	for i := range st.NumField() {
 		f := st.Field(i)
 		if !f.IsExported() || subs[f.Name] {
@@ -298,11 +292,14 @@ func TestStyleKnownCoversOwnStyles(t *testing.T) {
 			t.Errorf("the Styles tab does not show %s", f.Name)
 			continue
 		}
+		if len(fieldUnits(j)) == 0 {
+			t.Errorf("%s is made of no unit of the resolved style", f.Name)
+		}
 		if styleFields[j].unset == nil {
 			continue
 		}
 		// Set to something, it shows; unset, it does not.
-		var s Style
+		var s cstyle
 		v := reflect.ValueOf(&s).Elem().Field(i)
 		switch v.Kind() {
 		case reflect.Bool:
@@ -336,13 +333,13 @@ func TestStyleKnownCoversOwnStyles(t *testing.T) {
 		{"TabSize", "4"}, {"Balance", "true"}, {"Pretty", "true"}, {"Ellipsis", `"…"`},
 		{"SelectionColor", `s.Hex("#000000")`}, {"CaretColor", "s.Palette.Accent"}, {"PlaceholderColor", "s.Palette.TextMuted"},
 		{"CaretWidth", "2"}, {"Collapse", "true"},
-		{"TextShadow", `ui.NewTextShadow(0, 2, 3, s.Hex("#000000"))`}, {"TextStroke", `ui.NewTextStroke(2, s.Hex("#ffffff"))`},
+		{"TextShadow", `ui.TextShadow(0, 2, 3, s.Hex("#000000"))`}, {"TextStroke", `ui.TextStroke(2, s.Hex("#ffffff"))`},
 	} {
 		i := fieldIndex(tc[0])
 		if i < 0 {
 			continue // told above
 		}
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		got, ok := styleFields[i].get(&s)
 		if bad[0] || !ok || got != tc[1] {
 			t.Errorf("%s: %s reads as %s (%v, %v)", tc[0], tc[1], got, bad[0], ok)
@@ -360,12 +357,12 @@ func TestParseCSS(t *testing.T) {
 		{"Background", "s.Oklch(0.7, 0.25, 145).Alpha(0.5)", "s.Oklch(0.7, 0.25, 145).Alpha(0.5)"},
 	} {
 		i := fieldIndex(tc[0])
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		if got, _ := styleFields[i].get(&s); bad[0] || got != tc[2] {
 			t.Errorf("%s: %s reads as %s, want %s", tc[0], tc[1], got, tc[2])
 		}
 	}
-	if _, bad := applyEdits(Style{}, []inspEdit{{field: fieldIndex("Background"), value: "nope"}}); !bad[0] {
+	if _, bad := applyEdits(cstyle{}, []inspEdit{{field: fieldIndex("Background"), value: "nope"}}); !bad[0] {
 		t.Error("nope reads as a color")
 	}
 	for _, tc := range []struct {
@@ -376,7 +373,7 @@ func TestParseCSS(t *testing.T) {
 		{"8", 1, "9"},
 		{"s.Pad(8, 12)", -1, "s.Pad(7, 12)"},
 		{`s.Hex("#112233")`, 1, `s.Hex("#112233")`},
-		{`s.Shadow{Y: 2, Color: s.Hex("#112233")}`, 1, `s.Shadow{Y: 3, Color: s.Hex("#112233")}`},
+		{`s.BoxShadow{Y: 2, Color: s.Hex("#112233")}`, 1, `s.BoxShadow{Y: 3, Color: s.Hex("#112233")}`},
 		{"0.5", 0.1, "0.6"},
 		{"-2", 1, "-1"},
 		{"s.Auto", 1, "s.Auto"},
@@ -392,8 +389,8 @@ func TestParseCSS(t *testing.T) {
 func TestInspectorForcedFocusRings(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			box = Box().Key("box").Style(Style{Width: 40, Height: 40}).Focusable()
+		Column().Style(style.Padding(20)).Children(func() {
+			box = Box().Key("box").Style(style.Width(40), style.Height(40)).Focusable()
 		})
 	})
 	openInspector(tt, in)
@@ -428,9 +425,9 @@ func TestInspectorForcedFocusRings(t *testing.T) {
 func TestInspectorUnsetZIndex(t *testing.T) {
 	var a, b Element
 	tt, in := inspected(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Children(func() {
-			a = Box().Style(Style{Position: style.Absolute, Width: 50, Height: 50, ZIndex: 3, Background: style.RGB(255, 0, 0)})
-			b = Box().Style(Style{Position: style.Absolute, Width: 50, Height: 50, Background: style.RGB(0, 0, 255)})
+		Box().Style(style.Width(100), style.Height(100)).Children(func() {
+			a = Box().Style(style.Position(style.Absolute), style.Width(50), style.Height(50), style.ZIndex(3), style.Background(style.RGB(255, 0, 0)))
+			b = Box().Style(style.Position(style.Absolute), style.Width(50), style.Height(50), style.Background(style.RGB(0, 0, 255)))
 		})
 	})
 	openInspector(tt, in)
@@ -448,5 +445,48 @@ func TestInspectorUnsetZIndex(t *testing.T) {
 	}
 	if h := tt.e.hitAny(tt.e.root, at, 0, 0, true); h != b.id {
 		t.Errorf("ZIndex turned off, the pointer finds %d, not the second box %d", h, b.id)
+	}
+}
+
+// A field turned off is not set, as if no attribute gave it: a width
+// turned off is the layout's, not zero. A field typed is set, even to
+// zero.
+func TestInspectorEditsSetAndUnset(t *testing.T) {
+	var row Element
+	tt, in := inspected(func() {
+		row = Row().Key("row").Style(style.Width(300), style.Height(40), style.Gap(10), style.Padding(6)).Children(func() {
+			Box().Style(style.Width(20))
+			Box().Style(style.Width(20))
+		})
+	})
+	openInspector(tt, in)
+	handle(func() {
+		in.choose(row.id)
+		in.edit(row.id, inspOwn, fieldIndex("Width"), "300", true)
+		in.edit(row.id, inspOwn, fieldIndex("GapX"), "4", false)
+		in.edit(row.id, inspOwn, fieldIndex("Padding"), "0", false)
+	})
+	tt.Frame()
+	st := tt.e.style(row.id)
+	if st.has(sa.UWidth) {
+		t.Error("Width turned off is still set")
+	}
+	if w := row.LayoutBounds().W; w != contentWidth(tt) {
+		t.Errorf("with its width turned off, the row is %v wide, want the column's %v it stretches across", w, contentWidth(tt))
+	}
+	if x := tt.e.n(row.id).first; x != 0 {
+		if b := tt.e.n(tt.e.n(x).next); b.x != 24 {
+			t.Errorf("GapX typed as 4 with no padding: the second box is at %v, want 24", b.x)
+		}
+	}
+	if !st.has(sa.UPaddingTop) || st.Padding.Top != 0 {
+		t.Errorf("Padding typed as 0: %+v, set %v", st.Padding, st.has(sa.UPaddingTop))
+	}
+	var shown bool
+	for _, d := range declarations(st) {
+		shown = shown || d.name == "Padding" && d.value == "s.Pad(0)"
+	}
+	if !shown {
+		t.Errorf("Padding of 0 is not shown: %+v", declarations(st))
 	}
 }

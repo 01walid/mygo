@@ -1,29 +1,29 @@
 # Custom widgets
 
 A custom widget in MyGo is a plain Go function that makes retained
-elements, keeps its own state in signals, styles itself with `ui.Style`
-and package `style` (imported as `s`), and handles input through callbacks.
+elements, keeps its own state in signals, styles itself with the attributes
+of package `style` (imported as `s`), and handles input through callbacks.
 It runs once when mounted, so it needs no `Local` store or element key
 juggling.
 
 ```go
-var spoilerBase = ui.Style{
-	Padding: s.Pad(2, 6),
-	Radius:  4,
-	Cursor:  s.CursorPointer,
-}
+var spoilerBase = s.Of(
+	s.Padding(2, 6),
+	s.Radius(4),
+	s.Cursor(s.CursorPointer),
+)
 
 // Spoiler hides text until clicked, or pressed with Enter or Space.
 func Spoiler(text string) ui.Element {
 	shown := ui.NewSignal(false)
 	return ui.Box().
 		BaseStyle(spoilerBase).
-		Style(func() ui.Style {
+		Style(s.Dynamic(func() s.Attr {
 			if shown.Get() {
-				return ui.Style{Background: s.Palette.Surface}
+				return s.Background(s.Palette.Surface)
 			}
-			return ui.Style{Background: s.Palette.Text}
-		}).
+			return s.Background(s.Palette.Text)
+		})).
 		Focusable().
 		Role(ui.RoleButton).
 		Label("Reveal spoiler").
@@ -87,7 +87,7 @@ handler whenever what it paints changes:
 
 ```go
 func ProgressRing(progress *ui.Signal[float64]) ui.Element {
-	el := ui.Box().BaseStyle(ui.Style{Width: 32, Height: 32}).Role(ui.RoleProgress)
+	el := ui.Box().BaseStyle(s.Width(32), s.Height(32)).Role(ui.RoleProgress)
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		var ring ui.Path
 		ring.Circle(r.X+r.W/2, r.Y+r.H/2, min(r.W, r.H)/2-2)
@@ -185,8 +185,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 
 A widget that shows the keyboard's focus with a look of its own in place
 of a ring, as a border, turns the ring off and gives its style a
-`FocusVisible` style: `.FocusRing(false).Style(ui.Style{FocusVisible:
-&ui.Style{BorderColor: s.Palette.Focus}})`.
+`s.FocusVisible` style: `.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`.
 
 A disabled element fades to its style's `Disabled` opacity;
 `DimDisabled(false)` keeps it opaque, for a widget that shows it is
@@ -202,7 +201,7 @@ background, a border and a text:
 
 ```go
 ui.ButtonBase().Label("Close").OnClick(close).
-	Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+	Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
 	Children(func() { ui.Icon(xmark) })
 ```
 
@@ -229,7 +228,7 @@ A base that holds a label beside something is a row, as it was before
 1.0: `ButtonBase` (centering what it holds) and so a menu's or a select's
 `Trigger`, `CheckboxBase`, the `Item` of a menu, a select or a combobox,
 and the `List` and `Group` of tabs and segments and each `Tab()` and
-`Segment()`. A `Style` with `Direction: s.Vertical` makes one a column.
+`Segment()`. A `Style` with `s.Direction(s.Vertical)` makes one a column.
 
 States show through the style: `Checked` on a chosen tab, a checked box
 or an option chosen, `Focused` on the highlighted item of a menu or a

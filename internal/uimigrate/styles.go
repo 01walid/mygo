@@ -309,11 +309,11 @@ type sidePad struct {
 // lengths are the fields of ui.Style that are a style.Length.
 var lengths = set("Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left", "Start", "End")
 
-// zeros rewrites the fields given a zero, which in a 1.0 Style means
-// "not set": a length of 0 is s.Px(0), a zero color s.Transparent, and
-// a number of 0 (a radius, a border's width) cannot be set, which a TODO
-// says. It returns fields unchanged but for those, and an empty but
-// non-nil slice when nothing is left.
+// zeros rewrites the fields given a zero, which in a Style means "not
+// set": a length of 0 is s.Px(0), a zero color s.Transparent, and a
+// number of 0 (a radius, a border's width) (0), which Attrs makes an
+// attribute of 0. It returns fields unchanged but for those, and an
+// empty but non-nil slice when nothing is left.
 func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
 	if fields == nil {
 		return nil
@@ -327,8 +327,9 @@ func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
 			if lengths[f.name] {
 				f.value = m.styleCall("Px", f.value)
 			} else {
-				m.todo(call, "a "+f.name+" of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own "+f.name+" stays")
-				continue
+				// (0): a zero set, which the attributes' pass (Attrs)
+				// keeps as one, where a Style's 0 is none.
+				f.value = &ast.ParenExpr{X: f.value}
 			}
 		}
 		out = append(out, f)
@@ -443,7 +444,7 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	}
 	for _, a := range call.Args {
 		if m.changing(a, 0) {
-			m.todo(call, "."+name+"("+exprString(a)+") became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals")
+			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s."+name+"(func() … {…}), or the style s.Dynamic(func() s.Attr {…})")
 			break
 		}
 	}

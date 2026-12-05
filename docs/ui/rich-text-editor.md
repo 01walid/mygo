@@ -33,7 +33,7 @@ doc := richtext.NewDocument(richtext.NewText("Hello"))
 richtext.Editor(doc, richtext.EditorOptions{
 	Label:    "Note",
 	OnChange: func() { save(doc.Text()) },
-}).Style(ui.Style{Grow: 1, Width: s.Fill})
+}).Style(s.Grow(1), s.Width(s.Fill))
 ```
 
 The [notes example](../../examples/notes) is a notes app with a formatting
@@ -98,15 +98,15 @@ stays in sync with the selection:
 
 ```go
 f := ui.NewMemoFunc(doc.Formatting, func(a, b richtext.Formatting) bool { return a == b })
-tool := ui.Style{Padding: s.Pad(4, 9)}
-toolOn := tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
+tool := s.Padding(4, 9)
+toolOn := s.Of(tool, s.Background(s.Palette.Accent.Alpha(0.18)))
 
-ui.Button("B").OnClick(doc.ToggleBold).Style(func() ui.Style {
+ui.Button("B").OnClick(doc.ToggleBold).Style(s.Dynamic(func() s.Attr {
 	if f.Get().Bold == richtext.FormatOn {
 		return toolOn
 	}
 	return tool
-})
+}))
 ```
 
 `Formatting` reports each character format as `FormatOff`, `FormatOn`, or
@@ -150,7 +150,7 @@ omits those for custom framing.
   `https`, and `mailto` URLs in the system browser;
 - `OnLinkCommand func()` — handles ⌘K / Ctrl+K (for example to open a link
   popover);
-- `TagStyle func(tag string) ui.Style` — styles runs carrying a `Tag`;
+- `TagStyle func(tag string) s.Attr` — styles runs carrying a `Tag`;
 - `Theme *richtext.Theme` — customizes colors, headings, lists, code, tables,
   and spacing;
 - `Menu func(m *ui.Menu)` — replaces the default context menu. A right-click
@@ -286,7 +286,7 @@ richtext.EditorBase(doc, richtext.EditorOptions{
 			h.Set(ch)
 		}
 	},
-}).Style(func() ui.Style { return ui.Style{Height: s.Px(h.Get())} })
+}).Style(s.Dynamic(func() s.Attr { return s.Height(h.Get()) }))
 ```
 
 ## Tables
@@ -321,7 +321,7 @@ card := &richtext.Attachment{
 	Name:   "Poll",
 	Height: 44,
 	Element: func(width float32) ui.Element {
-		return ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+		return ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button("Vote").OnClick(vote)
 		})
 	},

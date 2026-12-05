@@ -247,49 +247,49 @@ func entityAt(source string, i int, text string) int {
 // (exact when it is those bytes), in style s, alpha opaque.
 func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, alpha float32) {
 	th := sb.th
-	st := ui.Style{FontWeight: s.weight, Italic: s.italic, Strikethrough: s.strike, Underline: s.underline}
-	if s.size != 0 {
-		st.FontSize = s.size
-	}
-	if s.font != "" {
-		st.Font = s.font
-	}
+	weight, size, font := s.weight, s.size, s.font
+	var bg, color style.Color
 	if s.code {
-		st.Font = th.CodeFont
-		st.FontSize = sb.size(s) * th.InlineCodeSize
-		st.Background = th.CodeBackground
+		font = th.CodeFont
+		size = sb.size(s) * th.InlineCodeSize
+		bg = th.CodeBackground
 		if !s.inLink {
-			st.TextColor = th.Code
+			color = th.Code
 		}
 	}
-	if s.inLink && th.LinkWeight > st.FontWeight {
-		st.FontWeight = th.LinkWeight
+	if s.inLink && th.LinkWeight > weight {
+		weight = th.LinkWeight
 	}
 	if s.sub {
-		st.FontSize = sb.size(s) * 0.75
+		size = sb.size(s) * 0.75
 		if s.code {
-			st.FontSize *= th.InlineCodeSize
+			size *= th.InlineCodeSize
 		}
 	}
 	if s.mark {
-		st.Background = th.Mark
+		bg = th.Mark
 	}
 	if s.color.IsSet() {
-		st.TextColor = s.color
+		color = s.color
 	}
-	if s.inLink && !st.TextColor.IsSet() {
-		st.TextColor = th.Link
+	if s.inLink && !color.IsSet() {
+		color = th.Link
 	}
 	if alpha < 1 {
-		if !st.TextColor.IsSet() {
-			st.TextColor = th.Text
+		if !color.IsSet() {
+			color = th.Text
 		}
-		st.TextColor = st.TextColor.Alpha(alpha)
-		if st.Background.IsSet() {
-			st.Background = st.Background.Alpha(alpha)
+		color = color.Alpha(alpha)
+		if bg.IsSet() {
+			bg = bg.Alpha(alpha)
 		}
 		sb.p.fading = true
 	}
+	// What the span leaves unset it takes from the paragraph.
+	st := style.Of(opt(weight != 0, style.FontWeight(weight)), opt(s.italic, style.Italic(true)),
+		opt(s.strike, style.Strikethrough(true)), opt(s.underline, style.Underline(true)),
+		opt(size != 0, style.FontSize(size)), opt(font != "", style.Font(font)),
+		opt(bg.IsSet(), style.Background(bg)), opt(color.IsSet(), style.TextColor(color)))
 	p := sb.p
 	link := 0
 	if sb.note != "" {
@@ -528,7 +528,7 @@ func (sb *spanBuilder) addObject(o InlineObject, src, end int, s spanStyle, size
 	}
 	// The object's character, which the element it is takes in the
 	// text.
-	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: ui.Style{FontSize: size}})
+	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: style.FontSize(size)})
 	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end})
 	p.runes++
 	p.pieces = append(p.pieces, piece{end: len(p.spans), link: link, obj: len(p.objects)})
@@ -710,4 +710,12 @@ func (p *para) sourceAt(src string, r int, end bool) int {
 		off += w
 	}
 	return off
+}
+
+// opt returns a if ok, else no attribute.
+func opt(ok bool, a style.Attr) style.Attr {
+	if ok {
+		return a
+	}
+	return style.Attr{}
 }

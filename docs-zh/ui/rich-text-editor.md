@@ -25,7 +25,7 @@ doc := richtext.NewDocument(richtext.NewText("Hello"))
 richtext.Editor(doc, richtext.EditorOptions{
 	Label:    "Note",
 	OnChange: func() { save(doc.Text()) },
-}).Style(ui.Style{Grow: 1, Width: s.Fill})
+}).Style(s.Grow(1), s.Width(s.Fill))
 ```
 
 [notes 示例](../../examples/notes)是一个笔记应用，带有格式工具栏、链接浮层、“格式”菜单和 JSON 持久化。
@@ -71,15 +71,15 @@ doc.IdentifyParagraphs(func() string { return rand.Text() })
 
 ```go
 f := ui.NewMemoFunc(doc.Formatting, func(a, b richtext.Formatting) bool { return a == b })
-tool := ui.Style{Padding: s.Pad(4, 9)}
-toolOn := tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
+tool := s.Padding(4, 9)
+toolOn := s.Of(tool, s.Background(s.Palette.Accent.Alpha(0.18)))
 
-ui.Button("B").OnClick(doc.ToggleBold).Style(func() ui.Style {
+ui.Button("B").OnClick(doc.ToggleBold).Style(s.Dynamic(func() s.Attr {
 	if f.Get().Bold == richtext.FormatOn {
 		return toolOn
 	}
 	return tool
-})
+}))
 ```
 
 `Formatting` 以 `FormatOff`、`FormatOn` 或 `FormatMixed` 报告每种字符格式，同时报告 `Link`、`Paragraph` 和 `ParagraphsMixed`。
@@ -117,7 +117,7 @@ doc.Edit(func(e *richtext.Edit) {
 - `OnChange func()`：用户在编辑器中每次编辑后运行；
 - `OnLink func(url string)`：处理链接单击，而不是在系统浏览器中打开 `http`、`https` 和 `mailto` URL；
 - `OnLinkCommand func()`：处理 ⌘K / Ctrl+K（如打开链接浮层）；
-- `TagStyle func(tag string) ui.Style`：为带 `Tag` 的文本段设置样式；
+- `TagStyle func(tag string) s.Attr`：为带 `Tag` 的文本段设置样式；
 - `Theme *richtext.Theme`：自定义颜色、标题、列表、代码、表格和间距；
 - `Menu func(m *ui.Menu)`：替换默认的上下文菜单。在选区之外右击会先把光标放到点击处，编辑器获得焦点，于是菜单的命令作用在那里；
 - `OnCommand func(name string) bool`：拦截“编辑”和“格式”菜单命令（如 `"paste"`、`"copy"`、`"bold"`）；返回 true 表示接管该命令；
@@ -210,7 +210,7 @@ richtext.EditorBase(doc, richtext.EditorOptions{
 			h.Set(ch)
 		}
 	},
-}).Style(func() ui.Style { return ui.Style{Height: s.Px(h.Get())} })
+}).Style(s.Dynamic(func() s.Attr { return s.Height(h.Get()) }))
 ```
 
 ## 表格
@@ -235,7 +235,7 @@ card := &richtext.Attachment{
 	Name:   "Poll",
 	Height: 44,
 	Element: func(width float32) ui.Element {
-		return ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+		return ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button("Vote").OnClick(vote)
 		})
 	},

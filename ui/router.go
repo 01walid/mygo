@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -607,8 +608,8 @@ type routePage struct {
 }
 
 // pageStyle returns the style of the element holding a page.
-func pageStyle() Style {
-	return Style{Grow: 1, AlignSelf: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+func pageStyle() style.Attr {
+	return style.Of(style.Grow(1), style.AlignSelf(style.Stretch), style.MinWidth(0), style.MinHeight(0))
 }
 
 // View shows the page shown with fn, in a column taking the room it is
@@ -833,29 +834,30 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 	tr := &Transition{Animation: anim, Opacity: true, Pose: true}
 	page := pageStyle()
 	// A page over the other fills the stage, in front of it.
-	over := page.With(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)})
+	over := e.styles.resolveAttrs(page, style.Position(style.Absolute), style.Top(0), style.Right(0), style.Bottom(0), style.Left(0))
+	pageSt := e.styles.resolveAttrs(page)
 	front := func(pg *routePage) {
 		e.unlink(pg.frame.id)
 		e.insert(v.stage.id, pg.frame.id, 0)
 	}
-	move := func(pg *routePage, from, to Style) {
-		pg.frame.baseStyle(to)
+	move := func(pg *routePage, from, to cstyle) {
+		pg.frame.baseResolved(&to)
 		e.animateWith(pg.frame.id, &from, &to, tr, anim)
 	}
-	fade := func(s Style) Style { s.Opacity = style.Frac(0); return s }
+	fade := func(s cstyle) cstyle { s.Opacity = style.Frac(0); s.mark(sa.UOpacity); return s }
 	switch {
 	case r.Transition == PageMatch && swiped < 0:
 		// The page going away fades out under the one coming, whose
 		// elements of a Match come from its own.
 		front(pg)
 		move(old, over, fade(over))
-		move(pg, fade(page), page)
+		move(pg, fade(pageSt), pageSt)
 		// Kept, its elements come from the other's as those made do.
 		e.rematch(pg.frame.id)
 	case dir == 0:
 		// Across, the page fades in in place of the other, which goes at
 		// once: the two would blur into each other.
-		move(pg, fade(page), page)
+		move(pg, fade(pageSt), pageSt)
 		return false
 	default:
 		// The page going away and the one coming: the one in front in
@@ -887,18 +889,18 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 // the styles of the page above and the one below, and a function posing
 // one of them x percent of its width toward the end the pages come from:
 // the right, or the left right to left.
-func (v *routeView) slide() (upper, lower Style, at func(Style, float32) Style) {
+func (v *routeView) slide() (upper, lower cstyle, at func(cstyle, float32) cstyle) {
 	e := v.c.e
 	page := pageStyle()
-	v.stage.baseStyle(page.With(Style{Overflow: style.Clip}))
-	over := page.With(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)})
-	upper = over.With(Style{Background: style.Palette.Background, Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}})
-	lower = page.With(Style{Background: style.Palette.Background})
+	v.stage.baseStyle(page, style.Overflow(style.Clip))
+	upper = e.styles.resolveAttrs(page, style.Position(style.Absolute), style.Top(0), style.Right(0), style.Bottom(0), style.Left(0),
+		style.Background(style.Palette.Background), style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.15)}))
+	lower = e.styles.resolveAttrs(page, style.Background(style.Palette.Background))
 	side := float32(1)
 	if e.rtlAt(v.stage.id) {
 		side = -1
 	}
-	return upper, lower, func(s Style, x float32) Style { s.Pose.XPercent = x * side; return s }
+	return upper, lower, func(s cstyle, x float32) cstyle { s.Pose.XPercent = x * side; s.mark(sa.UPoseXPercent); return s }
 }
 
 // done ends the transition going on, if any: the page going away hides,
@@ -1099,10 +1101,10 @@ func historyButton(c *Context, r *Router, d int) Element {
 	if d > 0 {
 		label, can, dir = "Forward", r.CanGoForward, chevronRight
 	}
-	b := c.add(kindBox).baseStyle(buttonStyle.With(Style{Padding: style.Pad(6, 8)})).Focusable().Role(RoleButton).Label(label).Tooltip(label)
+	b := c.add(kindBox).baseStyle(buttonStyle.get(), style.Padding(6, 8)).Focusable().Role(RoleButton).Label(label).Tooltip(label)
 	b.Disabled(func() bool { return !can() })
 	b.OnClick(func() { r.Go(d) })
-	b.Children(func() { chevron(c, dir).Style(Style{Width: 16, Height: 16}) })
+	b.Children(func() { chevron(c, dir).Style(style.Width(16), style.Height(16)) })
 	b.ContextMenu(func(m *Menu) {
 		// The 15 pages nearest, the nearest first.
 		for i, n := r.at+d, 1; i >= 0 && i < len(r.entries) && n <= 15; i, n = i+d, n+1 {

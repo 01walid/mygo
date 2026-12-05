@@ -10,14 +10,14 @@ color, a little higher than the theme's font size.
 loading := ui.NewSignal(true)
 
 ui.Show(loading, func() {
-	ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}).Children(func() {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Spinner().Label("Loading")
 		ui.Text("Loading messages…")
 	})
 })
 ```
 
-`Style` sizes it, as `Width: 32, Height: 32` in an empty view, and colors
+`Style` sizes it, as `s.Width(32), s.Height(32)` in an empty view, and colors
 it with `TextColor`. It goes on turning when the desktop asks for less
 motion, as the system's spinners do: it shows that something is going on.
 

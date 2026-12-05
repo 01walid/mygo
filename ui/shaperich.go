@@ -38,7 +38,7 @@ type TextShape struct {
 	Width float32
 	// Align aligns the lines within Width: Start (the default), Center or
 	// End.
-	Align style.Align
+	Align style.Alignment
 	// RTL lays the text out as in an element laid out right to left:
 	// lines start at the right, and paragraphs without a strongly
 	// directional character, as an empty one, read right to left. The
@@ -69,16 +69,16 @@ type TextShape struct {
 // with its inline objects and its baseline shift, for a control that
 // paints rich text of its own: a rich text editor's paragraphs. Paint it
 // with Painter.TextColored, its spans' colors by rune.
-func ShapeRichText(spans []Span, st Style, width float32) *text.Layout {
+func ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
 	return ShapeRichTextWith(spans, st, TextShape{Width: width})
 }
 
 // ShapeRichTextWith lays spans out as ShapeRichText does, as shape says:
 // justified, indented, aligned, as the paragraphs of a book.
 //
-//	l := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
+//	l := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 //		ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
-func ShapeRichTextWith(spans []Span, st Style, shape TextShape) *text.Layout {
+func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layout {
 	var b strings.Builder
 	var runs []text.Span
 	end := 0
@@ -86,15 +86,17 @@ func ShapeRichTextWith(spans []Span, st Style, shape TextShape) *text.Layout {
 		sp := &spans[i]
 		b.WriteString(sp.Text)
 		end += utf8.RuneCountInString(sp.Text)
-		run := sp.run(end)
+		look := resolved(sp.Style)
+		run := sp.run(&look, end)
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
 			runs[k].End = end
 		} else {
 			runs = append(runs, run)
 		}
 	}
-	ts := text.Style{Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight), Italic: st.Italic,
-		LineHeight: st.LineHeight, LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
+	look := resolved(st)
+	ts := text.Style{Family: look.Font, Size: look.FontSize, Weight: int(look.FontWeight), Italic: look.Italic,
+		LineHeight: look.LineHeight, LetterSpacing: look.LetterSpacing, Features: look.FontFeatures}
 	if ts.Size == 0 {
 		ts.Size = defaultFontSize()
 	}

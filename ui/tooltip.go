@@ -65,8 +65,8 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 // element or of the texts inside it, as a button's label, which assistive
 // technology reads whole already:
 //
-//	ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
-//	ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true}).TooltipTruncated()
+//	ui.Text(file.Name).Style(s.MaxLines(1)).TooltipTruncated()
+//	ui.Button(title).Style(s.MaxWidth(160), s.NoWrap(true)).TooltipTruncated()
 func (el Element) TooltipTruncated() Element {
 	id := el.node()
 	if id == 0 {
@@ -130,9 +130,9 @@ func (e *engine) fullText(id nodeID) string {
 // TooltipBase with the theme's look, a dark box around the text:
 //
 //	ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
-//		tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
+//		tip.Style(s.Direction(s.Horizontal), s.Gap(6), s.Padding(4, 8), s.Radius(8), s.Background(s.Palette.Surface))
 //		ui.Text("Save")
-//		ui.Text("⌘S").Style(ui.Style{TextColor: s.Palette.TextMuted})
+//		ui.Text("⌘S").Style(s.TextColor(s.Palette.TextMuted))
 //	})
 func TooltipBase[V StringValue](anchor Element, text V, fn func(tip Element)) {
 	id := anchor.node()
@@ -189,7 +189,7 @@ type tipState struct {
 	// looks make the tips of TooltipBase, by their anchors; style is the
 	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
-	style Style
+	style style.Attr
 }
 
 // delay returns how long the pointer rests on id before its tip shows,
@@ -400,12 +400,12 @@ func (t *tipState) show(id nodeID, link int) {
 				return
 			}
 		}
-		tip.baseStyle(Style{
-			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,
-			Background: style.Palette.Inverse, TextColor: style.Palette.InverseText,
-			FontSize: e.themeOf(id).FontSize - 1,
-			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
-		}.With(overlayMotion()).With(t.style)).Role(RoleTooltip)
+		tip.baseStyle(
+			style.MaxWidth(320), style.Padding(4, 8), style.Radius(5),
+			style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
+			style.FontSize(e.themeOf(id).FontSize-1),
+			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), overlayMotion(), t.style,
+		).Role(RoleTooltip)
 		Text(t.text)
 	})
 }
@@ -430,8 +430,8 @@ func (t *tipState) hide() {
 // styles turn off the theme's fade). TooltipBase's tips are styled by
 // their own function.
 //
-//	c.SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
-func (c *Context) SetTooltipStyle(st Style) {
+//	c.SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))
+func (c *Context) SetTooltipStyle(st style.Attr) {
 	e := c.e
 	t, _ := e.tips.(*tipState)
 	if t == nil {
