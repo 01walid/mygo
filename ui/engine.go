@@ -180,6 +180,11 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// scopeFocus is the Selectable container whose text has the focus,
+	// which a press on the text gave it (selScope.pointer): the focus
+	// goes back to it as the text goes, is disabled or hidden.
+	scopeFocus    nodeID
+	scopeFocusGen uint32
 	// withinChain is the node with the focus and its ancestors, which
 	// have stateFocusWithin, as moveWithin last set it, innermost first;
 	// withinNext the buffer of the next.
@@ -256,7 +261,10 @@ type engine struct {
 	// keyboard (byPosition), which their releases stand for too.
 	byPos    []Key
 	activeFn func(on bool)
-	blink    caretBlink
+	// scopesHooked says a Selectable container follows the focus moving
+	// to and from its texts (selectableBox).
+	scopesHooked bool
+	blink        caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
@@ -940,10 +948,25 @@ func (e *engine) frame(now time.Time) {
 // since the last frame, unless the focus moved on since: it is nowhere.
 // The elements around it do not hear it leave them (OnFocusLeave), as a
 // list's row may go as it changes while the list keeps the keyboard.
+// focusOutside returns where the focus goes as id, holding it, is
+// disabled or hidden: back to the Selectable container whose text had it
+// (scopeFocus), outside id, else nowhere.
+func (e *engine) focusOutside(id nodeID) nodeID {
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) && !e.within(s, id) {
+		return s
+	}
+	return 0
+}
+
 func (e *engine) focusGone() {
 	e.focusLost = false
 	if e.focused != 0 {
 		return
+	}
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) {
+		if e.setFocus(s, false); e.focused != 0 {
+			return
+		}
 	}
 	e.moveWithin(0)
 	if e.tips != nil {
@@ -1021,6 +1044,14 @@ func (e *engine) setTheme(t *Theme) {
 		bits := dirtyPaint
 		if text {
 			bits |= dirtyText | dirtyLayout
+		}
+		if t.DisableAutoDimming != old.DisableAutoDimming {
+			// The opacity of what is disabled follows it (dimDisabled).
+			for i := 1; i < len(e.nodes); i++ {
+				if e.nodes[i].flags&(flagDisabled|flagRemoved) == flagDisabled {
+					e.restyle(nodeID(i))
+				}
+			}
 		}
 		if spaced {
 			// The widgets' metrics follow the Spacing (composeStyle).
@@ -1316,8 +1347,12 @@ func (el Element) Label[V StringValue](v V) Element {
 	return el
 }
 
-// Disabled turns the element off: it takes no input, and shows its
-// Disabled style.
+// Disabled turns the element off while v is true, with what is inside
+// it: they take no input and no focus, assistive technology reads them
+// as disabled, and their Disabled styles apply. The element shows at half
+// its opacity with what is inside it, unless its Disabled style sets an
+// opacity, DimDisabled(false) keeps it, or the theme's
+// DisableAutoDimming.
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -1329,12 +1364,15 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			if on {
 				n.flags |= flagDisabled
 				if e.within(e.focused, id) {
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagDisabled
 			}
-			e.setState(id, stateDisabled, on)
+			// Its state, and that of what is inside it, as before 1.0's
+			// IsDisabled; its dimming, its own.
+			e.inheritDisabled(id)
+			e.restyle(id)
 			e.disabledRead(id)
 			// What it draws may read it, and what reads the frames, as a
 			// selection holding its text, looks again; a run's paragraph
@@ -1378,7 +1416,7 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 				n.flags |= flagHidden
 				if e.focused != 0 && e.within(e.focused, id) {
 					// As the web's display: none, the focus goes.
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagHidden
@@ -1407,6 +1445,28 @@ func (el Element) Checked[V BoolValue](v V) Element {
 	}
 	return el
 }
+
+// Selected shows the element as chosen among its siblings while v is
+// true, as a row of a list: in the accent color, faded in a window not
+// drawn as active. It tells assistive technology so as Checked does. The
+// look is the element's own, under its style: a Checked style the app
+// gives draws over it.
+//
+//	ui.Row().Selected(func() bool { return current.Get() == id })
+func (el Element) Selected[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		n := e.n(id)
+		n.base = e.styles.over(n.base, selectedLook.get())
+		e.setStyle(id, e.composeStyle(id))
+	}
+	return el.Checked(v)
+}
+
+// selectedLook is the look of Selected: the accent while checked.
+var selectedLook = &lazyStyle{make: func() style.Attr {
+	return style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+}}
 
 // OnClick runs fn when the element is clicked, or activated from the
 // keyboard or by assistive technology. It runs between frames, with the
