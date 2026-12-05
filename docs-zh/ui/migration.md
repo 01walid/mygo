@@ -225,13 +225,11 @@ func appView() {
 | `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`，或 `ev.Button == 1` 的 `.OnPointer` |
 | `ui.Local`、`ui.Handle`、`OnUnmount` | 组件中的 `ui.NewSignal`、带 `.Ref(&el)` 的 `ui.Element`、`ui.OnCleanup` |
 | `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`：`toast` 得到每条提示的 `ToastParts`；用 `c.AddToast` 添加提示 |
-| `TextInput(…).TextRanges(…)`（文本输入中带样式的片段） | [`ui/richtext`](rich-text-editor.md) 的编辑器，或代码用 [`ui/editor`](code-editor.md) 的高亮 |
-| `TextArea(…).TrackLines(&lines)`、`ui.TextLines` | [`ui/editor`](code-editor.md) 的 `View`，它有行号和边栏 |
 | `p.MeasureText(width, spans…)`、`c.MeasureText` | `ui.ShapeText(s, style, width)`（在 `Draw` 中用 `p.ShapeText`），以及排版结果的 `Width` 和 `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `s.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
 
-下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
+下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；文本输入和文本区域的 `TextRanges` 接收列表 `.TextRanges([]ui.TextRange{r1, r2})`，或给出它的函数、信号或 memo，并随文本变化而跟随；文本区域的 `TrackLines()` 返回 `ui.Reader[ui.TextLines]`，有同样的 `Count`、`Top`、`Height`、`At` 和 `Rows`，以及文本框的 `Origin` 和 `ScrollY`：在 `Draw` 中读取它，并在它变化时重绘（`ui.Effect(func() { lines.Get(); gutter.Repaint() })`）；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
 
 ## 按领域的变化
 
@@ -490,7 +488,7 @@ folder.OnDrop(func(v File, at ui.Point) { app.move(v) })
 | `el.Jump`、`Velocity`、`Settled`、`Arrived` | `(*ui.Animated).Jump`、`.Velocity()`、`.Settled()` |
 | `el.Timeline(key, ui.TimelineOptions{Run, Reverse, Seek, Progress})` | `tl := ui.NewTimeline(opts)`，并在处理器中调用 `tl.Restart()`、`tl.Reverse()`、`tl.Seek(d)`、`tl.SeekProgress(p)` |
 | `tl.Tween(tw, at…)` 返回 `float32`；`tl.Arrived()` | 一个 `*ui.Memo[float32]`，位置用 `ui.TweenPlacement`；`tl.Playing()`、`tl.Settled()` |
-| `el.Translate`、`TranslatePercent`、`TranslateZ`、`Rotate`、`RotateX`、`RotateY`、`Scale`、`Skew`、`Perspective`、`TransformOrigin`、`Transform(t)`、`AnimatePose(pose, a)` | 属性 `s.Translate`、`s.TranslatePercent`、`s.TranslateZ`、`s.Rotate`、`s.RotateX`、`s.RotateY`、`s.Scale`、`s.Skew`、`s.Perspective`、`s.Origin`，或 `s.Pose(s.Transform{…})`，由 `ui.Animate` 添加动画；`ui.LivePose` 在绘制时移动它 |
+| `el.Translate`、`TranslatePercent`、`TranslateZ`、`Rotate`、`RotateX`、`RotateY`、`Scale`、`Skew`、`Perspective`、`TransformOrigin`、`Transform(t)`、`AnimatePose(pose, a)` | 属性 `s.Translate`、`s.TranslatePercent`、`s.TranslateZ`、`s.Rotate`、`s.RotateX`、`s.RotateY`、`s.Scale`、`s.Skew`、`s.Perspective`、`s.Origin`，或 `s.Pose(s.Transform{…})`，由 `ui.Animate` 添加动画；`ui.LivePose` 在绘制时移动它。姿态总是先平移，再旋转、斜切和缩放：要按调用的顺序变换，把它们按那个顺序交给 `ui.Transforms([]s.Transform{{…}, {…}})` |
 | `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
 | `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`：`s.Transform` 没有 `Fade` |
 | `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`（默认为哪些属性添加动画，见[静默的变化](#调用不变行为改变)） |
@@ -573,7 +571,7 @@ card := s.Of(
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`：**最后两个参数交换** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`，一个半径 |
 | `p.Transform(t, ox, oy, fn)`，接收 `ui.Transform` | `p.Transform(m.Around(ox, oy), fn)`，接收 `ui.Matrix` |
-| `ui.RotationX`、`RotationY`、`Translation3D`、`TranslationZ`、`Perspective` | 三维变换用元素的 `s.Pose` |
+| `ui.RotationX`、`RotationY`、`Translation3D`、`TranslationZ`、`Perspective` | 三维变换用元素的 `s.Pose`；用 `Then` 按自己的顺序组合的三维变换，用其 `ui.Transforms` |
 | `p.After(d)` | `p.RepaintAfter(d)`，由 `mygo migrate-ui` 改写；动画期间用 `p.RepaintNext()` |
 | `p.ImageRegion(b, src, dst, opts)` | 选项是可选的 |
 | `r.Contains(x, y)` | `r.Contains(ui.Point{X: x, Y: y})` |

@@ -143,6 +143,14 @@ type textEdit struct {
 	// code makes the input a OneTimeCodeInput's, its text shown a rune
 	// a box (onetimecode.go).
 	code *codeHooks
+	// tracked tells where a text area's lines are (TrackLines), nil
+	// until asked; geo counts the changes of their places.
+	tracked *Signal[TextLines]
+	geo     uint64
+	// tr are the TextRanges, nil until given; rangeStyle styles them,
+	// set with them, so that apps without ranges link none of it.
+	tr         *textRanges
+	rangeStyle func(ed *textEdit, start, end int, paint bool) (string, *rangePaint)
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -245,6 +253,7 @@ func (ed *textEdit) load(doc rope.Text) {
 	ed.laid = 0
 	ed.top, ed.topOff = 0, 0
 	ed.reindex()
+	ed.geo++
 }
 
 // setText makes s the text, from the app: the paragraphs that did not
@@ -386,6 +395,7 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	ed.geo++
 	if cap(ed.paras) > 2*len(ed.paras)+64 {
 		// A text that became much smaller lets go of the large one's.
 		ed.paras = slices.Clone(ed.paras)
@@ -439,6 +449,7 @@ func (ed *textEdit) setWidth(width float32) {
 		return
 	}
 	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap = ts, width, align, rtl, noWrap
+	ed.geo++
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
@@ -480,16 +491,28 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 		s = strings.Repeat("•", utf8.RuneCountInString(s))
 	}
 	p := ed.params(s)
-	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style {
+	if ed.rangeStyle != nil {
+		// The weights and padding of the TextRanges.
+		a, b := ed.edges(k)
+		p.Spans, _ = ed.rangeSpans(a, b, false)
+	}
+	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style && pa.l.Params.Spans == p.Spans && p.Spans == "" {
 		// The same text in the same font: only its lines break again.
 		pa.l = ed.e.text.LayoutFrom(pa.l, p)
 	} else {
 		if pa.l == nil {
 			ed.laid++
 		}
-		pa.l = ed.e.text.Layout(p)
+		if p.Spans != "" {
+			// Its own, as its carets take the ranges' padding.
+			pa.l = ed.e.text.Shape(p)
+			pa.l.EnablePaddedCarets()
+		} else {
+			pa.l = ed.e.text.Layout(p)
+		}
 	}
 	ed.e.stats.Shaped++
+	ed.geo++
 	pa.ok, pa.comp = true, comp
 	h := pa.l.Height
 	if len(pa.l.Lines) == 0 {
@@ -552,9 +575,14 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if !ed.multi {
 		return 0, lh
 	}
-	if maxW >= inf {
-		// Unwrapped: a line a paragraph, which takes no shaping.
-		return 0, lh * float32(len(ed.paras))
+	if maxW < inf {
+		// The width its lines wrap at, which its first baseline reads.
+		ed.setWidth(caretRoom(maxW, tst.caretWidth()))
+	}
+	if ed.lines[1] <= 0 {
+		// A line for each paragraph, three at least, however they wrap
+		// at that width: the text wrapping past it scrolls.
+		return 0, lh * float32(max(len(ed.paras), 3))
 	}
 	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	limit := maxH

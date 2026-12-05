@@ -411,8 +411,6 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 | `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`, or `.OnPointer` with `ev.Button == 1` |
 | `ui.Local`, `ui.Handle`, `OnUnmount` | `ui.NewSignal` in the component, `ui.Element` with `.Ref(&el)`, `ui.OnCleanup` |
 | `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`: `toast` gets each toast's `ToastParts`; add toasts with `c.AddToast` |
-| `TextInput(…).TextRanges(…)` (styled runs in a text input) | [`ui/richtext`](rich-text-editor.md)'s editor, or [`ui/editor`](code-editor.md)'s highlighting for code |
-| `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | [`ui/editor`](code-editor.md)'s `View`, which has line numbers and gutters |
 | `p.MeasureText(width, spans…)`, `c.MeasureText` | `ui.ShapeText(s, style, width)` (`p.ShapeText` in a `Draw`) and the layout's `Width` and `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `s.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
@@ -420,7 +418,14 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 These stay, in 1.0's shapes:
 `TruncateMiddle`, `TruncateStart` and `PreserveSpaces` are methods of
 `ui.Element`; `MaxLength` and `OnPaste` of text inputs and areas, with
-`Keyboard`, `ReturnKey` and `Autofill` on areas too; `PlaceholderColor`
+`Keyboard`, `ReturnKey` and `Autofill` on areas too; `TextRanges` of
+text inputs and areas takes a list, `.TextRanges([]ui.TextRange{r1,
+r2})`, or a function, signal or memo giving it, which it follows as the
+text changes; a text area's `TrackLines()` returns a
+`ui.Reader[ui.TextLines]`, with the same `Count`, `Top`, `Height`, `At`
+and `Rows` and the area's `Origin` and `ScrollY`: read it in a `Draw`
+and repaint as it changes (`ui.Effect(func() { lines.Get();
+gutter.Repaint() })`); `PlaceholderColor`
 and `CaretWidth` are style attributes; `CheckboxState`,
 `SelectBaseOpen` (with a `*ui.Signal[bool]`), `TextInputBufferBase`,
 `TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
@@ -775,7 +780,7 @@ and read with `Get` in a binding, which follows it frame by frame.
 | `el.Jump`, `Velocity`, `Settled`, `Arrived` | `(*ui.Animated).Jump`, `.Velocity()`, `.Settled()` |
 | `el.Timeline(key, ui.TimelineOptions{Run, Reverse, Seek, Progress})` | `tl := ui.NewTimeline(opts)`, and `tl.Restart()`, `tl.Reverse()`, `tl.Seek(d)`, `tl.SeekProgress(p)` from handlers |
 | `tl.Tween(tw, at…)` returning a `float32`; `tl.Arrived()` | a `*ui.Memo[float32]`, with `ui.TweenPlacement` positions; `tl.Playing()`, `tl.Settled()` |
-| `el.Translate`, `TranslatePercent`, `TranslateZ`, `Rotate`, `RotateX`, `RotateY`, `Scale`, `Skew`, `Perspective`, `TransformOrigin`, `Transform(t)`, `AnimatePose(pose, a)` | the attributes `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Scale`, `s.Skew`, `s.Perspective`, `s.Origin`, or `s.Pose(s.Transform{…})`, animated by `ui.Animate`; `ui.LivePose` moves it at paint time |
+| `el.Translate`, `TranslatePercent`, `TranslateZ`, `Rotate`, `RotateX`, `RotateY`, `Scale`, `Skew`, `Perspective`, `TransformOrigin`, `Transform(t)`, `AnimatePose(pose, a)` | the attributes `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Scale`, `s.Skew`, `s.Perspective`, `s.Origin`, or `s.Pose(s.Transform{…})`, animated by `ui.Animate`; `ui.LivePose` moves it at paint time. A pose always translates, then rotates, skews and scales: for transforms in the order they were called, give them in that order to `ui.Transforms([]s.Transform{{…}, {…}})` |
 | `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
 | `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`: `s.Transform` has no `Fade` |
 | `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})` (see [Silent changes](#same-call-new-behavior) for what it animates by default) |
@@ -859,7 +864,7 @@ migrate-ui` moves them. These are not:
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
 | `p.Transform(t, ox, oy, fn)` with a `ui.Transform` | `p.Transform(m.Around(ox, oy), fn)` with a `ui.Matrix` |
-| `ui.RotationX`, `RotationY`, `Translation3D`, `TranslationZ`, `Perspective` | 3D is an element's `s.Pose` |
+| `ui.RotationX`, `RotationY`, `Translation3D`, `TranslationZ`, `Perspective` | 3D is an element's `s.Pose`, or its `ui.Transforms` for 3D transforms composed with `Then` in an order of their own |
 | `p.After(d)` | `p.RepaintAfter(d)`, which `mygo migrate-ui` writes; `p.RepaintNext()` while it animates |
 | `p.ImageRegion(b, src, dst, opts)` | the options are optional |
 | `r.Contains(x, y)` | `r.Contains(ui.Point{X: x, Y: y})` |

@@ -388,6 +388,13 @@ type engine struct {
 	// *transitionings (transitioning.go), and sizes those telling their
 	// size, a *sizeWatches (elsize.go).
 	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
+	// spanPaint is what Painter.TextSpans paints a layout's runs with,
+	// kept from one call to the next: a *textNode, which a field of its
+	// type would link the painting of rich text into every app.
+	spanPaint any
+	// lineTracks are the text areas telling where their lines are, a
+	// *lineTracks (textlines.go).
+	lineTracks any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
