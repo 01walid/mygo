@@ -621,10 +621,10 @@ panel's function and an optional `ui.Placement`, returning nothing:
 - `MenuParts.CheckItem(checked bool)` is `CheckItem(*ui.Signal[bool])`,
   and `RadioItem(selected bool)` is `RadioItem(sig, value)`: the menu
   checks and sets them. `Submenu(item, fn)` and `SubmenuItem()` are
-  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group` and
-  `Open()` are gone (read your signal); `Close()` and `Separator()` are
-  new. `KeepOpen()` on an item is gone: choosing an item closes the
-  menu, then runs its `OnClick`.
+  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group(fn)`
+  gives its function the row as a `ui.Element`. `Open()` is gone (read
+  your signal); `Close()` and `Separator()` are new. An item's
+  `KeepOpen()` keeps it.
 - `MenuItem.Chosen()` and `Highlighted()` are `OnClick(fn)` and
   `OnHighlight(fn)`. `MenuItemContent.Highlighted` is a `Reader[bool]`;
   its `Context`, `Muted` and `Text` are gone.
@@ -681,8 +681,8 @@ t.List.Children(func() {
 | `el.Ref(&ref)` with a `ui.Ref` | `el.Ref(&el2)` with a `ui.Element` |
 | `el.Query(&q)` on a token field | `Query(sig)`, a method of `*ui.TokenFieldElement` |
 | `el.Browse()` on a calendar | a method of `*ui.CalendarElement` |
-| `el.Mixed()` on a check box | `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
-| `el.IsDisabled()` | gone: read your signal |
+| `el.Mixed()` | `el.AccessMixed(v)`, or `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
+| `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
 | `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
@@ -727,19 +727,20 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.OnShortcut(mods, key, fn)`, `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
-| `el.Clicks()`, `ClickModifiers()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
+| `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnShortcut(mods, key, fn)`, or `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
+| `el.ClickModifiers()` | `ui.Current().Modifiers()` in the element's `OnClick`: the keys held as the click's press went down, none for the keyboard |
+| `el.Clicks()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
 | `el.PointerPosition()` | `el.OnPointerMove(func(x, y float32))`, `el.OnHover(func(in bool))` |
 | `el.LongPressed()`, `el.Touches()` | `el.OnLongPress(fn)`, `el.OnTouch(func(ui.Touch))` |
-| `el.Dragged()`, `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
+| `el.Dragged()` | `el.OnPointer(fn)`: a press captures the pointer, whose moves come as `ui.PointerMove` events in the element's box |
+| `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
 | `ui.Drop[T](el)`, `ui.DragOver[T](el)` | `el.OnDrop(func(v T, at ui.Point))`, `el.OnDragOver(func(v T, over bool))` |
 | `ui.DropData(el, opts)`, `ui.DataDragOver(el, opts)`, `el.DroppedFiles()`, `el.FileDragOver()` | `el.OnDataDrop(opts, fn)`, `el.OnDataDragOver(fn)`, `el.OnFileDrop(fn)`, `el.OnFileDragOver(fn)` |
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |
-| `el.OnChange(fn)`, `el.SetChanged()` | `ui.Watch` or `ui.Effect` on the signal the widget writes |
+| `el.OnChange(fn)`, `el.SetChanged()` | the same, the user's edits alone; `ui.Watch` or `ui.Effect` on the signal follow the app's writes too |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`, `ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret`, `InputMethod(on)` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
 | `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` |
-| `el.KeepFocus()` | gone |
 
 ```go
 // Pre-1.0
