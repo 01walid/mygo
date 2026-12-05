@@ -98,3 +98,31 @@ func TestGridViewMenuKeyOpensChosenItemsMenu(t *testing.T) {
 		})
 	}
 }
+
+// After the items are reordered, which keeps each cell by its key and
+// moves it to the row showing its item, the menu key opens the menu of
+// the item chosen, below its cell where it went.
+func TestGridViewMenuKeyAfterAReorder(t *testing.T) {
+	items := NewSignalFunc([]int{0, 1, 2, 3, 4, 5, 6, 7}, nil)
+	menuOf := -1
+	tt := NewTester(func() {
+		GridView(items, self, func(i int, r ListRow) {
+			Textf("Cell %d", i)
+			r.Element().ContextMenu(func(m *Menu) {
+				menuOf = i
+				m.Item("Delete")
+			})
+		}).CellSize(100, 60).Style(Style{Padding: style.Pad(0)}).Select(NewSignal(-1))
+	}, 448, 300)
+	tt.Click("Cell 1")
+	items.Set([]int{7, 6, 5, 4, 3, 2, 1, 0})
+	tt.Frame()
+	tt.Key(0, KeyContextMenu)
+	if got := tt.Menu(); !slices.Equal(got, []string{"Delete"}) || menuOf != 1 {
+		t.Fatalf("the menu key opened %q for item %d, want Cell 1's", got, menuOf)
+	}
+	cell, _ := tt.Find("Cell 1")
+	if at := tt.h.menuAt; at.Y < cell.Y || at.Y > cell.Y+60+8 {
+		t.Errorf("the menu at %v, not below Cell 1 at %+v", at, cell)
+	}
+}
