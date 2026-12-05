@@ -11,9 +11,8 @@ and does not stretch (docs/ui/icon.md); anchors are a `Placement`, which
 moves a panel along to stay in the window; the highlighted option of a
 select is the focused one; OnTextKey sees Escape before a shortcut; the
 Tester's Advance makes one frame, and Frame moves its clock by 16 ms; an
-element paints again whole (`Element.Repaint`); the paths' spill into CPU
-layers is dropped, and a cached subtree drawn at its pose's scale is left
-to do (docs/rfc/porting.md).
+element paints again whole (`Element.Repaint`); a cached subtree drawn at
+its pose's scale is left to do (docs/rfc/porting.md).
 
 - TestDecodeBitmapOfWebPAndBMP (ui/bitmap_test.go): ported → TestDecodeBitmapOfWebPAndBMP (ui/bitmap_formats_test.go), with the decoders imported as docs/ui/image.md says
 - TestImageRegion (ui/bitmap_test.go): regression fixed → TestImageRegion (ui/bitmap_formats_test.go): an empty part drew nothing, not the whole bitmap
@@ -88,9 +87,9 @@ to do (docs/rfc/porting.md).
 - TestAnimatedPathShowsInEveryFrame (ui/paint_test.go): ported → TestAnimatedPathShowsInEveryFrame (ui/paint_frames_test.go)
 - TestFramesStayWholeWhenTheAtlasFills (ui/paint_test.go): ported → TestFramesStayWholeWhenTheAtlasFills (ui/paint_frames_test.go)
 - TestFramesRedrawOnlyWhatChanged (ui/paint_test.go): ported → TestFramesRedrawOnlyWhatChanged (ui/paint_frames_test.go), a small app in place of the old demo, drawn in parts by raster.Renderer
-- TestOpaqueUnderElements (ui/paint_test.go): not ported: a 1.0 regression left for a PR of its own: glyphs never draw in subpixels (ClearType, LCD) where text lies on an opaque background
+- TestOpaqueUnderElements (ui/paint_test.go): regression fixed → TestOpaqueUnderElements, TestCopiedTextFollowsTheBackgroundUnderIt (ui/opaque_test.go): glyphs never drew in subpixels (ClearType, LCD) where text lies on an opaque background (Painter.opaque, a node's lcd bit for what frames copy)
 - TestPaintCullMatches (ui/paintcull_test.go): regression fixed → TestPaintCullMatches (ui/paint_cull_test.go): edges at negative halves of pixels, replayed where they moved (copyMoved), landed a pixel off what painting anew draws; random trees compared with painting all anew, as 1.0 has no switch to paint without culling
-- TestPaintCullsScrolledRows (ui/paintcull_test.go): not ported: a 1.0 regression left for a PR of its own: only the children of a clipping element are culled, so the rows of a column in a ScrollView all paint, 403 nodes for a window showing 11 rows (pre-1.0 culled by ink bounds)
+- TestPaintCullsScrolledRows (ui/paintcull_test.go): regression fixed → TestPaintCullsScrolledRows (ui/paint_ink_test.go): only the children of a clipping element were culled, so the rows of a column in a ScrollView all painted, 803 nodes for a window showing 11 rows; painting leaves out what its ink shows nowhere again (paint_ink.go), and TestPaintCullMatches compares it with painting all
 - TestPainterTransformCulls (ui/painter_transform_test.go): regression fixed → TestPainterTransformCulls (ui/painter_transform_test.go): ImageRegion drew parts out of view
 - TestPainterVisibleTransformed (ui/painter_transform_test.go): regression fixed → TestPainterVisibleTransformed (ui/painter_transform_test.go): a posed painter's clip was unbounded, not what the pose shows of the window
 - TestPainterTransform (ui/painter_transform_test.go): ported → TestPainterTransform (ui/painter_transform_test.go)
@@ -103,9 +102,9 @@ to do (docs/rfc/porting.md).
 - TestAtlasGrowthKeepsTilesPacked (ui/path_growth_test.go): regression fixed → TestAtlasGrowthKeepsTilesPacked (ui/path_atlas_test.go): crowded paths drew nothing
 - TestAtlasGrowthReusesSharedLastingShelf (ui/path_growth_test.go): regression fixed → TestAtlasGrowthReusesSharedLastingShelf (ui/path_atlas_test.go): crowded paths drew nothing
 - TestPathsNotDrawnAreLogged (ui/path_spill_test.go): regression fixed → TestPathsNotDrawnAreLogged (ui/path_atlas_test.go): a path not drawn was no longer logged
-- TestEveryPathDrawsWhenTheAtlasIsFull (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
-- TestSpilledPathsMatchTheAtlas (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
-- TestSpilledPathsRepaintInParts (ui/path_spill_test.go): not ported: a 1.0 regression left for a PR of its own: paths past the atlas spill into no CPU layer (porting.md lists it as left, not as a decision)
+- TestEveryPathDrawsWhenTheAtlasIsFull (ui/path_spill_test.go): regression fixed → TestEveryPathDrawsWhenTheAtlasIsFull (ui/path_spill_test.go): paths past the atlas spilled into no CPU layer, and 850 of the 960 points along the wires were missing
+- TestSpilledPathsMatchTheAtlas (ui/path_spill_test.go): regression fixed → TestSpilledPathsMatchTheAtlas (ui/path_spill_test.go): no path drew on the CPU (spillEveryPath)
+- TestSpilledPathsRepaintInParts (ui/path_spill_test.go): regression fixed → TestSpilledPathsRepaintInParts (ui/path_spill_test.go): the wires of drawings that paint anew beside a bar the frame copies were missing; what drew into a layer now paints anew in every frame (node.fleeting)
 - TestCrowdedPathsDrawAsTilesForAWhile (ui/path_test.go): regression fixed → TestCrowdedPathsDrawAsTilesForAWhile (ui/path_atlas_test.go): no crowded mode
 - TestLongStrokesDrawWhenTheAtlasIsCrowded (ui/path_test.go): regression fixed → TestLongStrokesDrawWhenTheAtlasIsCrowded (ui/path_atlas_test.go): long strokes left out once the atlas was crowded
 - TestPathsTheAtlasHoldsDrawFromOneMask (ui/path_test.go): ported → TestPathsTheAtlasHoldsDrawFromOneMask (ui/path_atlas_test.go)

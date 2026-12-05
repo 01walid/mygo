@@ -25,6 +25,8 @@ type engine struct {
 	// node that left part of itself out for being out of view (not
 	// whole) copies what it painted only under the same clip.
 	clips []Rect
+	// inks are the nodes' inks, as paint found them (inkOf).
+	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
 	paints  uint64
@@ -142,6 +144,10 @@ type engine struct {
 	pictures map[pictureKey]*picture
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
+	// opaqueUnder and holes are the painter's, kept from one paint to the next
+	// (Painter.under).
+	opaqueUnder []opaqueBox
+	holes       []Rect
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
@@ -590,6 +596,7 @@ func newEngine(h host) *engine {
 	e.tcache = append(e.tcache, textCache{})
 	e.ext = append(e.ext, nil)
 	e.clips = append(e.clips, Rect{})
+	e.inks = append(e.inks, inkCache{})
 	e.root = e.alloc(kindBox)
 	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
 	e.n(e.root).base = root

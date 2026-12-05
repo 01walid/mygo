@@ -216,7 +216,12 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 	}
 	enableEffects()
 	start := len(p.s.Ops)
+	// Glyphs the shader fills are masks of their coverage, which subpixel
+	// glyphs, rasterized for the background under them, are not.
+	opaque := p.opaque
+	p.opaque = false
 	fn()
+	p.opaque = opaque
 	origin := p.snap(box)
 	at := p.xf
 	tail := append([]scene.Op(nil), p.s.Ops[start:]...)
@@ -438,6 +443,7 @@ func (e *engine) layer(id nodeID) *effectState {
 		return p.paintLayer(id, st.(*effectState), x, y)
 	}
 	layerDrawn = effectDrawn
+	layerReach = effectReach
 	st := &effectState{}
 	x.fx = st
 	return st
@@ -558,7 +564,10 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
 		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
-		st.atlases = atlases
+		// The atlases as the content left them: its first glyphs, as a
+		// window's first emoji or its subpixel ones (ClearType), size an
+		// empty atlas anew (System.alloc), which moves no glyph painted.
+		st.atlases = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 		e.stats.Layers++
 	}
 	if st.fx != nil {
@@ -579,6 +588,24 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 // content last painted into: set with paintEffect, by the first layer,
 // nil before, so that apps without layers do not link their type.
 var layerDrawn func(fx any) bool
+
+// layerReach returns how far beyond its box fx, a node's nodeExt.fx,
+// reaches, and how much its layer blurs (engine.reach): set with
+// paintEffect, nil before.
+var layerReach func(fx any) (margin, blur float32)
+
+// effectReach is layerReach.
+func effectReach(fx any) (margin, blur float32) {
+	st, ok := fx.(*effectState)
+	if !ok {
+		return 0, 0
+	}
+	if st.fx != nil {
+		m := st.fx.EffectMargin()
+		margin = max(m.X, m.Y)
+	}
+	return margin, st.blur
+}
 
 // effectDrawn is layerDrawn.
 func effectDrawn(fx any) bool {
