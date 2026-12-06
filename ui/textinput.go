@@ -222,6 +222,20 @@ func (t *TextInputElement) ReplaceText(start, end int, s string) *TextInputEleme
 	return t
 }
 
+// Composing reports whether an input method composes text in the input,
+// as Pinyin before a candidate is chosen: its value holds the text once
+// composed. Keys typed meanwhile are the input method's, as Enter
+// choosing a candidate: they submit nothing and press no shortcut. A
+// binding, memo or effect reading it runs again as composing starts or
+// ends.
+func (t *TextInputElement) Composing() bool { return t.ed.isComposing() }
+
+// isComposing reports whether an input method composes, tracked.
+func (ed *textEdit) isComposing() bool {
+	readChanges(&ed.composeSig)
+	return ed.composing != ""
+}
+
 // ReadOnly keeps the text from being changed while on is true: it can
 // still be selected and copied. It takes a bool, or a function, signal or
 // memo giving one.
@@ -257,7 +271,7 @@ func (ed *textEdit) setPassword[V BoolValue](v V) {
 			return
 		}
 		ed.password = on
-		ed.composing = ""
+		ed.setComposing("")
 		for k := range ed.paras {
 			// Bullets in place of the text, or the text again.
 			ed.paras[k].ok = false

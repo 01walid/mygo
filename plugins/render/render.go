@@ -385,6 +385,7 @@ func newSession(comp Composition) *session {
 	}, ui.RecorderOptions{
 		Width: comp.Width, Height: comp.Height, Scale: comp.Scale,
 		Dark: comp.Dark, Preferences: comp.Preferences, Locale: comp.Locale,
+		FrameRate: float64(s.num) / float64(s.den),
 	})
 	return s
 }

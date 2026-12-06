@@ -22,6 +22,10 @@ type app struct {
 
 var red = style.Hex("#f00")
 
+// TODO(mygo 1.0): ui.NewTextShadow(x, y, blur, color) is the attribute ui.TextShadow(x, y, blur, color) in 1.0, given to Style
+// glow is kept for later: a TODO says what it is now.
+var glow = ui.NewTextShadow(0, 0, 4, red)
+
 // header takes the context, as its callers give it.
 func header(title string) ui.Element {
 	return ui.Text(title).Style(style.FontSize(20), style.FontWeight(style.Bold))
@@ -29,8 +33,6 @@ func header(title string) ui.Element {
 
 // caption takes the old text styles, now Style's fields.
 func caption(text string) ui.Element {
-	// TODO(mygo 1.0): ui.NewTextShadow is not in 1.0: see docs/ui/migration.md
-	// TODO(mygo 1.0): ui.NewTextStroke is not in 1.0: see docs/ui/migration.md
 	return ui.Text(text).Style(style.WavyUnderline(true), style.DecorationColor(red), ui.TextShadow(0, 1, 2, red), ui.TextStroke(2, red), style.FontFeatures("tnum,liga=0"), style.Balance(true), style.Ellipsis("…"))
 }
 

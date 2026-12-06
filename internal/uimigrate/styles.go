@@ -153,6 +153,22 @@ func init() {
 		}
 		return []field{{"Columns", m.styleCall("Repeat", a[0], m.styleCall("Fr", &ast.BasicLit{Kind: token.INT, Value: "1"}))}}
 	}
+	styleMethods["GridRows"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		return []field{{"Rows", m.styleCall("Repeat", a[0], m.styleCall("Fr", &ast.BasicLit{Kind: token.INT, Value: "1"}))}}
+	}
+	styleMethods["Transition"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		t := m.elementTransition(a[0])
+		if t == nil {
+			return nil
+		}
+		return []field{{"Transition", &ast.UnaryExpr{Op: token.AND, X: t}}}
+	}
 	tracks := func(name string) func(*migration, []ast.Expr) []field {
 		return func(m *migration, a []ast.Expr) []field {
 			return []field{{name, m.styleCall("Tracks", a...)}}
@@ -227,8 +243,6 @@ func init() {
 				switch lit.Value {
 				case "0", "0.0":
 					return []field{{"NoShrink", ast.NewIdent("true")}}
-				case "1", "1.0":
-					return []field{} // elements shrink by default
 				}
 			}
 			return []field{{"Shrink", a[0]}}
@@ -925,4 +939,77 @@ func (m *migration) sliderOptions(call *ast.CallExpr) *ast.CompositeLit {
 	lit := &ast.CompositeLit{Type: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("SliderOptions")}, Lbrace: call.Rparen, Rbrace: call.Rparen}
 	call.Args = append(call.Args, lit)
 	return lit
+}
+
+// elementTransition returns the ui.Transition literal of an old
+// ui.ElementTransition literal, nil for another value or one whose Enter
+// or Exit (motions in 1.0's s.Enter and s.Exit) is left to do. It keeps
+// what the old one did: 200 ms easing out unless it says otherwise, and,
+// naming nothing, the element's position, size, colors and shadows.
+func (m *migration) elementTransition(e ast.Expr) *ast.CompositeLit {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok || !m.isUI(lit.Type, "ElementTransition") {
+		return nil
+	}
+	ui := func(name string) ast.Expr {
+		return &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent(name)}
+	}
+	var duration, ease, animation ast.Expr
+	var rest []ast.Expr
+	named := false
+	for _, el := range lit.Elts {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			return nil
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok {
+			return nil
+		}
+		switch key.Name {
+		case "Duration":
+			duration = kv.Value
+		case "Ease":
+			ease = kv.Value
+		case "Animation":
+			// A pointer: its value, or the literal it takes the address of.
+			if u, ok := kv.Value.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				animation = u.X
+			} else {
+				animation = &ast.StarExpr{X: kv.Value}
+			}
+		case "ExitDuration", "ExitEase", "ExitDelay":
+			rest = append(rest, &ast.KeyValueExpr{Key: ast.NewIdent(key.Name), Value: kv.Value})
+		case "Position", "Size", "Colors", "Width", "Height":
+			named = true
+			rest = append(rest, &ast.KeyValueExpr{Key: ast.NewIdent(key.Name), Value: kv.Value})
+		case "Shadows":
+			named = true
+			rest = append(rest, &ast.KeyValueExpr{Key: ast.NewIdent("Shadow"), Value: kv.Value})
+		default:
+			return nil // Enter, Exit
+		}
+	}
+	if animation == nil {
+		if duration == nil {
+			m.timeUsed = true
+			duration = &ast.BinaryExpr{X: &ast.BasicLit{Kind: token.INT, Value: "200"}, Op: token.MUL,
+				Y: &ast.SelectorExpr{X: ast.NewIdent("time"), Sel: ast.NewIdent("Millisecond")}}
+		}
+		if ease == nil {
+			ease = ui("EaseOut")
+		}
+		animation = &ast.CompositeLit{Type: ui("Animation"), Elts: []ast.Expr{
+			&ast.KeyValueExpr{Key: ast.NewIdent("Duration"), Value: duration},
+			&ast.KeyValueExpr{Key: ast.NewIdent("Ease"), Value: ease},
+		}}
+	}
+	out := &ast.CompositeLit{Type: ui("Transition"), Elts: []ast.Expr{&ast.KeyValueExpr{Key: ast.NewIdent("Animation"), Value: animation}}}
+	if !named {
+		for _, name := range []string{"Position", "Size", "Colors", "Shadow"} {
+			out.Elts = append(out.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: ast.NewIdent("true")})
+		}
+	}
+	out.Elts = append(out.Elts, rest...)
+	return out
 }

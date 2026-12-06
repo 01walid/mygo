@@ -121,3 +121,42 @@ func TestComposingEventsUndoOnce(t *testing.T) {
 		}
 	}
 }
+
+// Composing tells whether an input method composes in a text input or a
+// text area, and a binding reading it follows it, as composing starts and
+// as the input method commits.
+func TestComposingFollowed(t *testing.T) {
+	for _, area := range []bool{false, true} {
+		v := NewSignal("")
+		var composing func() bool
+		tt := NewTester(func() {
+			if area {
+				a := TextArea(v)
+				a.Label("field").AutoFocus()
+				composing = a.Composing
+			} else {
+				in := TextInput(v)
+				in.Label("field").AutoFocus()
+				composing = in.Composing
+			}
+			Text(func() string {
+				if composing() {
+					return "composing"
+				}
+				return "idle"
+			})
+		}, 400, 200)
+		tt.Frame()
+		if !tt.HasExactText("idle") || composing() {
+			t.Fatalf("area %v: composing before the input method", area)
+		}
+		tt.Compose("ni", 2)
+		if !tt.HasExactText("composing") || !composing() {
+			t.Fatalf("area %v: the binding does not show the composition", area)
+		}
+		tt.Type("你")
+		if !tt.HasExactText("idle") || composing() || v.Peek() != "你" {
+			t.Fatalf("area %v: once committed, composing %v, value %q", area, composing(), v.Peek())
+		}
+	}
+}

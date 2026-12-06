@@ -228,7 +228,9 @@ ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
 })
 ```
 
-While an input method composes, its keys are its own.
+While an input method composes, its keys are its own. `Composing()`
+reports whether one does, and a binding reading it follows it, as a
+hint that hides while the user picks a candidate.
 
 ## On-screen keyboards
 

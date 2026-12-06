@@ -60,15 +60,17 @@ router.Transition = ui.PageFade
 - **`Tab()` 和 `Segment()` 不接收索引。** `TabsParts.Tab(i)` 和 `SegmentedParts.Segment(i)` 变成了 `Tab()` 和 `Segment()`：第一次调用创建标签页 0，下一次创建标签页 1。按索引的顺序创建它们。
 - **`el.Focus()` 只给一次焦点。** 以前每帧调用它，焦点就一直留在元素上；现在它在调用时给一次焦点，不返回任何东西。在视图中用 `el.AutoFocus()`，它在元素首次显示时聚焦元素；在处理器中调用 `Focus()`。
 - **`TimelineOptions.Paused` 只让时间线以暂停状态开始。** 以前设置它时播放头停住不动；现在时间线一直停住，直到调用 `Play()`。在处理器中用 `tl.Pause()` 和 `tl.Play()` 暂停和播放它。
-- **`ui.Transition` 默认为更少的属性添加动画。** 旧的 `ElementTransition` 不指定属性时为所有属性添加动画，包括位置和尺寸；不指定属性的 `ui.Transition` 只为绘制的部分添加动画（颜色、不透明度、圆角半径、阴影、裁剪、姿态），位置和尺寸只在指定时才有动画（`Position: true`、`Size: true`）。它的零值 `Animation` 是 `ui.Smooth` 的弹簧，而不是 200 ms 的缓出。
+- **`ui.Transition` 默认为更少的属性添加动画。** 旧的 `ElementTransition` 不指定属性时为所有属性添加动画，包括位置和尺寸；不指定属性的 `ui.Transition` 只为绘制的部分添加动画（颜色、不透明度、圆角半径、阴影、裁剪、姿态），位置和尺寸只在指定时才有动画（`Position: true`、`Size: true`）。它的零值 `Animation` 是 `ui.Smooth` 的弹簧，而不是 200 ms 的缓出。`mygo migrate-ui` 会保留 `ElementTransition` 字面量原来的效果：字面量未指定属性时，它写上 `Position`、`Size`、`Colors` 和 `Shadow`；未设置 `Duration` 时，它写上 200 ms 的缓出。
 - **`ui.DecodeBitmap` 读取 PNG、JPEG 和 GIF。** WebP 和 BMP 返回错误（`DecodeImage` 和 `DecodeBitmapScaled` 也一样）：这些格式的 Markdown 图片显示替代文本，网络图片显示占位。
 - **`ui.TouchStationary` 已移除**，因此 `TouchEnded` 是 2，`TouchCanceled` 是 3：以数字保存的阶段含义变了。
 - **`ScrollIntoViewOptions` 只有一个 `Align`**，同时用于两个轴，取代 `Block` 和 `Inline`；零值只滚动到刚好显示出元素为止。
-- **窗口的值像信号一样读取。** `c.Theme()`、`c.Locale()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名：在绑定、记忆值或副作用中读取时会被跟随；在只运行一次的视图主体中读取，得到的是视图创建时的值。`c.Size()`、`c.SafeArea()`、`c.WindowActive()` 以及其他会变化的值返回 `ui.Reader`（见[窗口的上下文](#窗口的上下文)）。
+- **窗口的值像信号一样读取。** `c.Theme()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名：在绑定、记忆值或副作用中读取时会被跟随；在只运行一次的视图主体中读取，得到的是视图创建时的值。`c.Size()`、`c.SafeArea()`、`c.WindowActive()` 以及其他会变化的值返回 `ui.Reader`（见[窗口的上下文](#窗口的上下文)）。
+- **语言变化可能让视图重新创建。** 主体原样显示的消息（`ui.Text(locales.Title())`、按钮或复选框的标签）会就地跟随语言，就像以前视图每帧运行时每条消息那样。主体若用这种语言生成了别的文本（与其他文本拼接的消息、`fmt.Sprintf`、用 `c.Locale()` 格式化的日期），语言变化时就会重新创建：应用的信号和它交给控件的状态保持不变，但主体自己创建的信号和打开的菜单会重新开始。要保留它们，就在绑定中生成这样的文本（见[语言变化时](../i18n.md#语言变化时)）。
 - **布局给出的信息在视图主体中是空的。** `el.Bounds()`、`el.Shown()`、`el.InView(…)` 和 `el.Truncated()` 描述上一帧；视图在第一帧之前运行。在处理器、绑定或副作用中读取它们。`el.Bounds()` 只读取一次，不被跟随：要跟随元素尺寸的绑定读取 `el.Size()`，一个 `ui.Reader[ui.Size]`。
 - **行函数每行只运行一次。** `ListRow.Index()` 和 `Selected()` 在绑定中会被跟随；在行函数的主体中读取，得到的是行创建时的值。
 - **`Recorder.Frame(at, fn)` 不再构建视图。** 视图只运行一次；`fn` 在帧之前修改状态，什么也没改变的帧返回前一帧的场景。
 - **在读取信号之前因普通值而返回的 watch 再也不会运行。** 旧的视图每帧都运行，所以 `if !dragging { return }` 会在下一帧再次读取 `dragging`。`ui.Watch` 的 compute、`Effect` 或记忆值只跟随上一次运行读取过的信号：第一次运行就因普通 Go 值而返回的，什么信号也没读，什么也不依赖，之后再也不会运行，即使 `dragging` 变为 true 也不会。先读取信号，或把这个值放进信号（见[副作用](data.md#副作用以及信号在哪里写入)）。开发构建会记录这样的 `Watch` 或 `Effect` 及其创建位置，`Tester.StaticEffects()` 返回这些位置，`mygo vet` 会标出这种简单形式。
+- **并行的测试轮流运行。** 进程中的所有视图共享一张信号图，所以调用 `t.Parallel` 并使用 `Tester`、`Recorder` 或信号的测试，要先调用 `ui.TakeTurn(t)`；之后它会等待在它之前取得轮次的测试结束（见[测试](testing.md#tests-in-parallel)）。
 - **`Tester` 的时钟从一个固定时刻开始**：`time.Unix(1_000_000, 0)`，而不是当前时间，读取时间的代码（`c.Now`、`Painter.Now`）每次运行结果都相同。`TesterOptions.Now` 可以让它从别的时刻开始。每个发送输入的步骤都以一帧结束，把时钟推进 16 ms；`Advance(d)` 推进 `d` 再加上这一帧。
 
 在 `ui` 之外的包中（见 [`ui` 之外的包](#ui-之外的包)）：
@@ -86,7 +88,7 @@ router.Transition = ui.PageFade
 
 ## 用 `mygo migrate-ui` 迁移
 
-`mygo migrate-ui [dir]` 把目录（默认为当前目录）下的 Go 文件从旧 API 改写为 1.0 的写法。默认情况下，它只列出将要更改的文件和将要留下的 TODO；加上 `-write` 再运行一次才会应用更改，之后请审阅差异。它跳过 `vendor`、`node_modules`、`build`、`.mygo` 和 `testdata`，第二次运行不会再改动任何东西。
+`mygo migrate-ui [dir]` 把目录（默认为当前目录）下的 Go 文件从旧 API 改写为 1.0 的写法。默认情况下，它只列出将要更改的文件和将要留下的 TODO；加上 `-write` 再运行一次才会应用更改，之后请审阅差异。它跳过 `go build ./...` 不包含的内容（以 `.` 或 `_` 开头的目录、`testdata`，以及其他模块，例如放在应用之下的 worktree），以及 `vendor`、`node_modules` 和 `build`；第二次运行不会再改动任何东西。
 
 它改写机械性的部分：
 
@@ -102,6 +104,8 @@ router.Transition = ui.PageFade
 - 1.0 用于别的东西的名称换用新名称（`ui.ElementEffect`、`ui.AccessCurrent`、`ui.AccessRole`、`ui.PageTransition` 和 `ui.PageFade`……、`ui.Matrix`，其中 `ui.Transform{}` 变成 `ui.Identity`），其他改了名的也一样（`ui.KeyboardKind`……）。
 - `p.Stroke(r, c, radius, width)` 变成 `p.Border(r, c, width, radius)`，`p.Transform(t, ox, oy, fn)` 变成 `p.Transform(t.Around(ox, oy), fn)`。
 - `TabsBase` 和 `SegmentedBase` 去掉数量参数，`Tab(i)` 和 `Segment(i)` 去掉索引。
+- `.Shrink(0)` 变成 `s.NoShrink(true)`，其他系数变成 `s.Shrink(f)`：`s.Shrink(1)` 也一样，它让保持自身尺寸的控件（如复选框或标签页）可以收缩，就像 `.Shrink(1)` 以前那样。
+- `plugins/updater/native` 的 `Plugin` 和 `New` 变成 `plugins/updater` 的，它们显示更新器的窗口。
 - 其他包中：`doc.SetAlign(ui.Center)` 变成 `doc.SetAlign(richtext.AlignCenter)`，`richtext.DefaultTheme(t)` 变成 `richtext.DefaultTheme()`，`glass.NewGroup(c)` 变成 `glass.NewGroup(glass.Group{})`，以指针形式传入的可选颜色（`&t.Surface`）变成值。
 - 由 `ui.Span` 字面量组成的 `ui.RichText(c, spans…)` 变成由 `ui.Text` 文本段组成的 `ui.RichText(func() { … })`，它的 `.Children(fn)` 移入其中；以其他方式给出的文本段变成 `ui.Spans(…)`。每个 `ui.Span` 字面量的外观移入它的 `Style`（见[富文本](#富文本)）。
 
@@ -229,7 +233,7 @@ func appView() {
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `s.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
 
-下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；文本输入和文本区域的 `TextRanges` 接收列表 `.TextRanges([]ui.TextRange{r1, r2})`，或给出它的函数、信号或 memo，并随文本变化而跟随；文本区域的 `TrackLines()` 返回 `ui.Reader[ui.TextLines]`，有同样的 `Count`、`Top`、`Height`、`At` 和 `Rows`，以及文本框的 `Origin` 和 `ScrollY`：在 `Draw` 中读取它，并在它变化时重绘（`ui.Effect(func() { lines.Get(); gutter.Repaint() })`）；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
+下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；文本输入和文本区域的 `TextRanges` 接收列表 `.TextRanges([]ui.TextRange{r1, r2})`，或给出它的函数、信号或 memo，并随文本变化而跟随；文本区域的 `TrackLines()` 返回 `ui.Reader[ui.TextLines]`，有同样的 `Count`、`Top`、`Height`、`At` 和 `Rows`，以及文本区域的 `Origin` 和 `ScrollY`：在 `Draw` 中读取它，并在它变化时重绘（`ui.Effect(func() { lines.Get(); gutter.Repaint() })`）；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`el.Selected(v)`（强调色外观，它也可以跟随函数、信号或 memo）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
 
 ## 按领域的变化
 
@@ -266,17 +270,18 @@ ui.Text("Inbox").Style(s.Dynamic(func() s.Attr {
 }))
 ```
 
-`c.Theme()`、`c.Locale()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名，像信号一样读取：在绑定、记忆值和副作用中会被跟随；在只运行一次的视图主体中读取，得到的是读取时的值。用 `s.Palette` 设置样式，而不是主题的颜色：它无需绑定就会跟随主题。
+`c.Theme()`、`c.Locale()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名，像信号一样读取：在绑定、记忆值和副作用中会被跟随；在只运行一次的视图主体中读取，得到的是读取时的值（语言除外：读取它的主体会在语言变化时重新创建，见[静默的变化](#调用不变行为改变)）。用 `s.Palette` 设置样式，而不是主题的颜色：它无需绑定就会跟随主题。
 
 | 1.0 之前 | 1.0 |
 |---|---|
 | `c.After(d)`，请求稍后的一帧 | `c.After(d, fn)` 届时运行 `fn`，并返回取消它的函数 |
 | `c.AnimationFrame()`、`c.Invalidate()` | 修改信号；动画值（`ui.NewAnimated`、`ui.Spring`）或 `ui.OnFrame` 在变化期间请求帧；在 `Draw` 中用 `p.RepaintNext()` |
-| `c.ReadClipboard()` | `c.Clipboard().Text()`（其他格式用 `Data`；`WriteClipboard` 保留） |
+| `win.Invalidate()`（`*mygo.Window`），用来显示 goroutine 修改的状态 | 把状态放进信号，在 `c.Post` 或 `win.Update` 中设置它们：`Invalidate` 仍能编译，但只会重绘，不会再次运行任何视图（`migrate-ui` 会在每处调用留下 TODO） |
+| `c.Services()` 的 `ReadClipboard()`、`ClipboardFormats()`、`ReadClipboardData(formats…)` 和 `WriteClipboardData(data)` | `c.Clipboard().Text()`、`.Formats()`、`.Data(formats…)` 和 `.SetData(data)`；它的 `WriteClipboard` 和 `OpenURL` 变成上下文的方法 |
 | `c.OnShortcut(mods, key, fn)`、`c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`，它与创建它的组件存在得一样久 |
 | `c.Focused(h)`、`c.FocusWithin(h)`、`c.Resolve(h)` | 在 `ui.Element` 本身上：在绑定中读取 `el.Focused()`、`el.FocusWithin()` 和 `el.FocusVisible()`，焦点移动时绑定会重新运行，或用 `el.OnFocus(fn)`；用属性 `s.Focused` 和 `s.FocusVisible` 为焦点设置样式 |
 | `c.Router()` | 你创建的 `*ui.Router`，或页面函数得到的 `*ui.Route` |
-| `c.MenuPresentation()`、`c.Valid()`、`c.TextSystem()` | 已移除（`SetMenuPresentation` 保留） |
+| `c.MenuPresentation()`、`c.Valid()` | 已移除（`SetMenuPresentation` 和 `TextSystem` 保留） |
 
 ```go
 // Pre-1.0
@@ -296,7 +301,7 @@ ui.Button("Copy").OnClick(func() {
 
 ### 列表、表格、树和网格
 
-`ui.List`、`ui.Table`、`ui.OutlineTable`、`ui.Tree` 和 `ui.GridView` 与 `ui.For` 一样，接收条目本身（切片，或切片的函数、信号或记忆值）和一个键函数，取代 `ListState` 和行数。行函数得到条目。`ListState` 以前保存的东西变成了列表返回的元素的方法：`.Select(sig)` 和 `.SelectMany(set)`（键的 `*ui.Signal[K]` 和 `*ui.Set[K]`，取代 `ListState.Selection` 和 `ui.Selection[K]`）、`.FollowEnd()`、`.FollowAnimation(a)`、`.MoveAnimation(a)`、`.RowHeight(h)`、`.Reorder(fn)` 和 `.EndReached(fn)`。`el.ItemKey(fn)` 变成键函数，`el.Selection(sel)` 变成 `.Select` 或 `.SelectMany`，`RowWidth` 和 `ScrollWith` 是列表的方法。
+`ui.List`、`ui.Table`、`ui.OutlineTable`、`ui.Tree` 和 `ui.GridView` 与 `ui.For` 一样，接收条目本身（切片，或切片的函数、信号或记忆值）和一个键函数，取代 `ListState` 和行数。行函数得到条目。`ListState` 以前保存的东西变成了列表返回的元素的方法：`.Select(sig)` 和 `.SelectMany(set)`（键的 `*ui.Signal[K]` 和 `*ui.Set[K]`，取代 `ListState.Selection` 和 `ui.Selection[K]`）、`.FollowEnd()`、`.FollowAnimation(a)`、`.MoveAnimation(a)`、`.RowHeight(h)`、`.Reorder(fn)` 和 `.EndReached(fn)`。`el.ItemKey(fn)` 变成键函数，`el.Selection(sel)` 变成 `.Select` 或 `.SelectMany`，`RowWidth` 和 `ScrollWith` 是列表的方法，`ListState.Choose(row)` 变成对传给 `.Select` 的信号调用 `Set`。
 
 ```go
 // Pre-1.0
@@ -313,7 +318,7 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 }).SelectMany(chosen)
 ```
 
-`ListRow` 有 `Index()`、`Selected()` 和 `Element()`；在绑定中读取 `Index()` 和 `Selected()`。它的 `Hovered`、`Pressed`、`Emphasized`、`ListFocused` 和 `PointerPosition` 已移除：用列表的 `.RowStyle(s.Hover(…))` 设置行的样式。选中的行使用强调色，列表没有焦点时为灰色（`.SelectionColor` 可以改变它）。`RowClicked` 和 `RowDoubleClicked` 变成 `.OnActivate(func(item T))`，用于 Enter 和双击，或者在行的元素上加处理器。
+`ListRow` 有 `Index()`、`Selected()` 和 `Element()`；在绑定中读取 `Index()` 和 `Selected()`。它的 `Hovered`、`Pressed`、`Emphasized`、`ListFocused` 和 `PointerPosition` 已移除：用列表的 `.RowStyle(s.Hover(…))` 设置行的样式。选中的行使用强调色，列表没有焦点时为灰色（`.SelectionColor` 可以改变它；`ListState.KeepAccent` 变成 `.KeepAccent()`）。`RowClicked` 和 `RowDoubleClicked` 变成 `.OnActivate(func(item T))`，用于 Enter 和双击，或者在行的元素上加处理器。
 
 `ui.Table(c, &state, cols, n, func(row, col int))` 变成 `ui.Table(items, key, cols, func(item T, col int))`。`ui.OutlineTable` 和 `ui.Tree` 在键之后接收 `children func(T) []T`。由元素构建的树（`ui.Tree(c, fn)` 配合 `ui.TreeItem(c, label, &open, fn)`）和带 `OutlineState` 的 `ui.Outline` 都变成数据驱动的 `ui.Tree`；哪些条目展开由键的 `*ui.Set[K]` 表示（`.Expanded(set)`），默认是树自己的。`ui.TreeBase` 接收与 `ui.Tree` 相同的参数，但没有它的外观。
 
@@ -369,7 +374,7 @@ ui.Popover(more, open, func(panel ui.Element) {
 
 这些基础返回指针、接收信号，它们的 `Popup` 接收面板的函数和可选的 `ui.Placement`，不返回任何东西：
 
-- `MenuParts.CheckItem(checked bool)` 变成 `CheckItem(*ui.Signal[bool])`，`RadioItem(selected bool)` 变成 `RadioItem(sig, value)`：由菜单勾选和设置它们。`Submenu(item, fn)` 和 `SubmenuItem()` 变成 `Submenu()`，它返回子菜单自己的 `*MenuParts`。`Group` 和 `Open()` 已移除（读取你的信号）；`Close()` 和 `Separator()` 是新增的。菜单项上的 `KeepOpen()` 已移除：选择菜单项会关闭菜单，然后运行它的 `OnClick`。
+- `MenuParts.CheckItem(checked bool)` 变成 `CheckItem(*ui.Signal[bool])`，`RadioItem(selected bool)` 变成 `RadioItem(sig, value)`：由菜单勾选和设置它们。`Submenu(item, fn)` 和 `SubmenuItem()` 变成 `Submenu()`，它返回子菜单自己的 `*MenuParts`。`Group(fn)` 把这一行作为 `ui.Element` 交给它的函数。`Open()` 已移除（读取你的信号）；`Close()` 和 `Separator()` 是新增的。菜单项的 `KeepOpen()` 保留。
 - `MenuItem.Chosen()` 和 `Highlighted()` 变成 `OnClick(fn)` 和 `OnHighlight(fn)`。`MenuItemContent.Highlighted` 是 `Reader[bool]`；它的 `Context`、`Muted` 和 `Text` 已移除。
 - `el.PopoverMenu(build, opts)` 不接收选项：用 `m.Style(…)` 设置菜单的样式。`PopoverMenuButtonOptions.Panel` 和 `Item` 是属性，`Open` 是 `*ui.Signal[bool]`，`At` 和 `Self` 合为一个 `Placement`。
 - `SelectParts.Highlight` 和 `SetOpen` 已移除（用 `Close()`，自己的打开信号用 `SelectBaseOpen`）。`ComboboxParts.Chosen()` 变成 `Highlighted()`，它的 `Input` 是 `*ui.TextInputElement`，`Filter()` 和 `Empty(fn)` 是新增的。
@@ -412,10 +417,11 @@ t.List.Children(func() {
 | `el.Ref(&ref)`，接收 `ui.Ref` | `el.Ref(&el2)`，接收 `ui.Element` |
 | 标记字段上的 `el.Query(&q)` | `Query(sig)`，`*ui.TokenFieldElement` 的方法 |
 | 日历上的 `el.Browse()` | `*ui.CalendarElement` 的方法 |
-| 复选框上的 `el.Mixed()` | `ui.CheckboxState(sig, label)` 配合 `ui.CheckMixed` |
-| `el.IsDisabled()` | 已移除：读取你的信号 |
+| `el.Mixed()` | `el.AccessMixed(v)`，或 `ui.CheckboxState(sig, label)` 配合 `ui.CheckMixed` |
+| `el.IsDisabled()` | 在 `Draw` 中用 `p.Disabled()`，它也考虑包含该元素的各层元素 |
 | `el.PassThrough()` | `el.PassThrough(true)`，或像 `IgnoreInput` 一样跟随的函数、信号或 memo |
-| `el.ReplaceText(…)`、`el.Composing()` | 已移除：通过 `*ui.TextBuffer`（`TextInputBuffer`）编辑 |
+| `el.ReplaceText(start, end, s)` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法：在 `ui.TextInput` 返回的元素上调用它，用 `.Ref` 或变量保存该元素 |
+| `el.Composing()` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法，绑定会跟随它 |
 | `ui.KeyboardType`、`ui.ReturnKeyType`、`ui.Capitalization` | `ui.KeyboardKind`、`ui.ReturnKeyKind`、`ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
@@ -441,19 +447,20 @@ ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 
 | 1.0 之前 | 1.0 |
 |---|---|
-| `el.OnShortcut(mods, key, fn)`、`el.Shortcut(mods, key)`（焦点在元素内时的按键） | `el.OnKey(func(ev ui.KeyEvent) bool { … })`，返回它是否处理了这个键 |
-| `el.Clicks()`、`ClickModifiers()`、`PressedButton()`、`PressedPointer()`、`PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`：`ev.Clicks`、`ev.Mods`、`ev.Button`、`ev.Pointer`、`ev.Pressure`、`ev.Kind == ui.PointerCancel` |
+| `el.Shortcut(mods, key)`（焦点在元素内时的按键） | `el.OnShortcut(mods, key, fn)`，或 `el.OnKey(func(ev ui.KeyEvent) bool { … })`，返回它是否处理了这个键 |
+| `el.ClickModifiers()` | 在元素的 `OnClick` 中调用 `ui.Current().Modifiers()`：点击按下时按住的键，键盘触发的点击则没有 |
+| `el.Clicks()`、`PressedButton()`、`PressedPointer()`、`PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`：`ev.Clicks`、`ev.Mods`、`ev.Button`、`ev.Pointer`、`ev.Pressure`、`ev.Kind == ui.PointerCancel` |
 | `el.PointerPosition()` | `el.OnPointerMove(func(x, y float32))`、`el.OnHover(func(in bool))` |
 | `el.LongPressed()`、`el.Touches()` | `el.OnLongPress(fn)`、`el.OnTouch(func(ui.Touch))` |
-| `el.Dragged()`、`DragOffset()`、`DragVelocity()`、`Dragging()`、`DragEnded()`、`DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`、`el.OnDragging(fn)`、`el.OnDragMissed(fn)` |
+| `el.Dragged()` | `el.OnPointer(fn)`：按下会捕获指针，指针的移动以元素框内的 `ui.PointerMove` 事件到来 |
+| `DragOffset()`、`DragVelocity()`、`Dragging()`、`DragEnded()`、`DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`、`el.OnDragging(fn)`、`el.OnDragMissed(fn)` |
 | `ui.Drop[T](el)`、`ui.DragOver[T](el)` | `el.OnDrop(func(v T, at ui.Point))`、`el.OnDragOver(func(v T, over bool))` |
 | `ui.DropData(el, opts)`、`ui.DataDragOver(el, opts)`、`el.DroppedFiles()`、`el.FileDragOver()` | `el.OnDataDrop(opts, fn)`、`el.OnDataDragOver(fn)`、`el.OnFileDrop(fn)`、`el.OnFileDragOver(fn)` |
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |
-| `el.OnChange(fn)`、`el.SetChanged()` | 对控件写入的信号使用 `ui.Watch` 或 `ui.Effect` |
+| `el.OnChange(fn)`、`el.SetChanged()` | 不变，只针对用户的编辑；对信号使用 `ui.Watch` 或 `ui.Effect`，也会跟随应用的写入 |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`、`ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`、`HandleTextInput(client)`、`TextCaret(r)`、`TextAnchorCaret`、`InputMethod(on)` | `OnPointer`、`OnKey`、`OnScroll`、`OnPinch`、`OnTouch`；`el.TextInputClient(client)`、`el.TextClient(tc)` |
 | `InputEvent` 的 `DX`、`DY`、`Momentum`、`Precise`、`Scale`、`Rotation`、`PhysicalKey` | `ui.ScrollEvent`（`OnScroll`）、`ui.Pinch`（`OnPinch`）、`KeyEvent.Physical` |
-| `el.KeepFocus()` | 已移除 |
 
 ```go
 // Pre-1.0
@@ -490,8 +497,8 @@ folder.OnDrop(func(v File, at ui.Point) { app.move(v) })
 | `el.Translate`、`TranslatePercent`、`TranslateZ`、`Rotate`、`RotateX`、`RotateY`、`Scale`、`Skew`、`Perspective`、`TransformOrigin`、`Transform(t)`、`AnimatePose(pose, a)` | 属性 `s.Translate`、`s.TranslatePercent`、`s.TranslateZ`、`s.Rotate`、`s.RotateX`、`s.RotateY`、`s.Scale`、`s.Skew`、`s.Perspective`、`s.Origin`，或 `s.Pose(s.Transform{…})`，由 `ui.Animate` 添加动画；`ui.LivePose` 在绘制时移动它。姿态总是先平移，再旋转、斜切和缩放：要按调用的顺序变换，把它们按那个顺序交给 `ui.Transforms([]s.Transform{{…}, {…}})` |
 | `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
 | `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`：`s.Transform` 没有 `Fade` |
-| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`（默认为哪些属性添加动画，见[静默的变化](#调用不变行为改变)） |
-| `ui.Motion{…}`（`Enter`、`Exit`） | `s.Enter(…)` 和 `s.Exit(…)`；`ChildExit` 接收属性 |
+| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`，对于没有 `Enter` 或 `Exit` 的字面量，`mygo migrate-ui` 会写出它，并指定原来添加动画的属性（`Transition` 默认为哪些属性添加动画，见[静默的变化](#调用不变行为改变)） |
+| `ui.Motion{…}`（`Enter`、`Exit`） | `s.Enter(…)` 和 `s.Exit(…)`；`ChildExit` 接收属性；`Motion.Flip` 变成 `Transition.Flip` |
 | `ContentTransition{Numeric: true, Down: true}` | `ContentTransition{Numeric: true}` 随数字变大或变小向上或向下滚动；`Animation` 是值，不是指针 |
 | `CollapsibleParts.Progress()` | 已移除 |
 | `el.Transitioning()` 返回 `bool` | 一个 `Reader[bool]` |
@@ -544,7 +551,14 @@ card := s.Of(
 
 | 1.0 之前 | 1.0 |
 |---|---|
-| `el.BasisPercent(p)` | `s.Basis(s.Percent(p))` |
+| `el.WidthPercent(p)`、`BasisPercent`、`LeftPercent` 以及其他 `…Percent` | `s.Width(s.Percent(p))`、`s.Basis(s.Percent(p))`…… |
+| `el.Fill()`、`FillWidth()`、`FillHeight()` | `s.Width(s.Fill)`、`s.Height(s.Fill)` |
+| `el.Size(w, h)` | `s.Width(w), s.Height(h)`（`el.Size()` 读取元素的尺寸） |
+| `el.AlignItems(a)`、`el.Center()` | `s.Align(a)`；`s.Align(s.Center), s.Justify(s.Center)` |
+| `el.Bold()` | `s.FontWeight(s.Bold)` |
+| `el.Clip()`、`Absolute()`、`Sticky()` | `s.Overflow(s.Clip)`、`s.Position(s.Absolute)`、`s.Position(s.Sticky)` |
+| `el.Border(w, c)` | `s.BorderWidth(w), s.BorderColor(c)` |
+| `el.GridRows(n)` | `s.Rows(s.Repeat(n, s.Fr(1)))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`、`ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
 | `el.ClipX()`、`el.ClipY()` | `s.Overflow` |
@@ -553,10 +567,10 @@ card := s.Of(
 | `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `ui.BorderGradient` |
 | `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: ui.LinearGradient{…}` |
+| `el.Masks(layers…)`、`MaskLinearGradient(…)`、`MaskRadialGradient(…)`、`MaskConicGradient(…)`；`ui.MaskImage` | `el.Mask(layers…)`，其中 `Mask.Image` 是渐变：`ui.LinearGradient{…}`、`ui.RadialGradient{…}`、`ui.ConicGradient{…}` |
+| `el.TextShadow(x, y, blur, c)`、`TextStroke(w, c)`；`ui.NewTextShadow`、`ui.NewTextStroke` | 属性 `ui.TextShadow(x, y, blur, c)` 和 `ui.TextStroke(w, c)` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
 | 文本区域上的 `el.Lines(min, max)` | `ui.TextArea(draft).Lines(min, max)`，在 `Style` 之前调用 |
-| `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `s.Checked` 样式 |
 | `el.FocusRingColor(c)` | 不变，接收 `style.Color` |
 
 ### 绘制
@@ -565,7 +579,7 @@ card := s.Of(
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`，然后 `p.Text(l, x, y, color)` |
 | `ui.ShapeText(s, font, w)`、`ui.ShapeRichText(spans, font, w)`、`Font.LineHeight` | `ui.ShapeText(str, st, w)` 和 `ui.ShapeRichText(spans, st, w)`，接收一个属性或属性包（`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`），`mygo migrate-ui` 会把 `ui.Font{…}` 改写成它；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
-| `p.TextLayout(…)`、`ui.TextLayout` | 已移除：用 `ShapeText`，以及 `p.Text` 或 `p.TextColored` |
+| `p.TextLayout(…)`、`ui.TextLayout` | `ShapeText`，以及 `p.Text` 或 `p.TextColored`；它的排版结果有 `CaretAt`、`IndexAt`、`PositionAt`、`MoveCaret`、`SelectionRanges`、`PreviousBoundary` 和 `NextBoundary`，`SelectionRects` 则用 `Selection(start, end)`，以 rune 计数，而不是 UTF-16 单元（`TextBuffer` 的 `UTF16Offset` 和 `RuneOffset` 可以换算） |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`：**最后两个参数交换** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`，一个半径 |
@@ -608,12 +622,12 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.Press(x, y)`、`PressButton(b, x, y)`、`ReleaseButton(b, x, y)` | `tt.Press(p, mods)`、`PressButton(p, button, clicks)`、`ReleaseButton(p, button)` |
 | `tt.Move(x, y)` | `tt.MoveTo(p)`，或 `tt.Hover("text")` |
 | `tt.Scroll(x, y, dx, dy)`、`tt.Wheel(x, y, dx, dy)`、`tt.Pinch(x, y, s)` | `tt.Scroll(p, dx, dy)`、`tt.Wheel(p, dx, dy, precise, mods)`、`tt.Pinch(p, s)` |
-| `tt.KeyDown(k)`、`tt.KeyUp(k)`、`KeyRepeat`、`KeyAt`、`TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`、`tt.KeyRelease(mods, k)`、`tt.Key(mods, k)`、`tt.Type(text)` |
+| `tt.KeyDown(k)`、`tt.KeyUp(k)`、`KeyRepeat`、`KeyAt`、`TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`、`tt.KeyUp(mods, k)` 或 `tt.KeyRelease(mods, k)`、`tt.Key(mods, k)`、`tt.Type(text)` |
 | `tt.TouchDown`、`TouchMove`、`TouchUp`、`TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
-| `tt.ClickWith(mods, s)`、`ClickAtWith`、`CancelPress` | `tt.Press(p, mods)` 和 `tt.Release(p)` |
+| `tt.ClickWith(mods, s)`、`ClickAtWith` | `tt.Press(p, mods)` 和 `tt.Release(p)`（`CancelPress` 保留） |
 | `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
-| `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态；`RecorderOptions.Direction` 和 `FrameRate` 已移除 |
+| `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态 |
 
 ### `ui` 之外的包
 
@@ -882,7 +896,7 @@ ui.Spans(tokens)
 
 ### 6. 取代 `ui.Handle` 和 `ui.Local`
 
-- `ui.Element` 不再在一帧之后失效：直接保存它，或用 `.Ref(&el)` 获取它，以便在处理器中调用 `el.Focus()` 或 `el.Bounds()`。
+- `ui.Element` 不再在一帧之后失效：直接保存它，或用 `.Ref(&el)` 获取它，以便在处理器中调用 `el.Focus()` 或 `el.Bounds()`。句柄的 `Focus` 和 `RequestFocus` 变成 `el.Focus()`，`FocusWith(opts)` 变成 `el.Focus(opts)`，`SelectAll()` 变成 `el.Focus()` 再对文本输入调用 `SetTextSelection(0, math.MaxInt)`；`CancelFocus` 已移除，因为焦点会立即给出。
 - 用组件内部的局部 `ui.NewSignal` 值取代 `ui.Local`，用 `ui.OnCleanup` 取代 `io.Closer` / `OnUnmount`。
 
 ## 常见陷阱

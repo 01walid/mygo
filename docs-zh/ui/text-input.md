@@ -139,7 +139,7 @@ ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
 })
 ```
 
-输入法组合期间，按键归输入法处理。
+输入法组合期间，按键归输入法处理。`Composing()` 报告输入法是否正在组合，读取它的绑定会跟随它，例如在用户挑选候选词时隐藏的提示。
 
 ## 屏幕键盘
 

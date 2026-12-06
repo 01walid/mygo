@@ -934,7 +934,8 @@ var basisEval = sa.Op{Name: "Basis", Kind: sa.KindReactive, Bind: sa.BindEval, U
 // Shrink is the element's share of what the children give up
 // along the parent's direction where the room is short, in proportion to
 // its size, as CSS's flex-shrink: 1 unless set; 0 keeps its size, as
-// NoShrink.
+// NoShrink. Set by the app, it also lets a widget that keeps its size, as
+// a check box, shrink.
 func Shrink[V NumberValue](v V) Attr {
 	if x, ok := numOf(&shrinkOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
