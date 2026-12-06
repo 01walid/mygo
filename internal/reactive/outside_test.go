@@ -72,3 +72,71 @@ func TestOutsideUntrackAndBodies(t *testing.T) {
 		t.Errorf("ran again: Untrack's reader %d times, the body's maker %d", untracked, maker)
 	}
 }
+
+// A body made in no other, entered with EnterBody, as a Show's branch
+// made as its condition changes, counts its reads of the outside value
+// as one Owner.Run runs does; one entered in an effect leaves them to the
+// effect, which runs again.
+func TestOutsideEnteredBodies(t *testing.T) {
+	read, change, bodies := useOutside(t)
+	o := NewRoot()
+	o.Within(func() {
+		b := EnterBody()
+		read()
+		ExitBody(b)
+	})
+	if len(*bodies) != 1 || (*bodies)[0] != o {
+		t.Errorf("a body entered in no other was told of: %v", *bodies)
+	}
+	*bodies = nil
+	runs := 0
+	NewEffect(func() {
+		runs++
+		b := EnterBody()
+		read()
+		ExitBody(b)
+	})
+	change()
+	if len(*bodies) != 0 || runs != 2 {
+		t.Errorf("a body entered in an effect: told of %d times, the effect ran %d times", len(*bodies), runs)
+	}
+}
+
+// A body's read it bound (BindOutside) is no reason to make it anew, one
+// it did not bind is, and a read made before it is none of its own.
+func TestOutsideBoundReads(t *testing.T) {
+	read, _, bodies := useOutside(t)
+	reads := func() uint64 { return rt.outReads.Load() }
+	o := NewRoot()
+	o.Run(func() {
+		read()
+		if !BindOutside(reads()) {
+			t.Error("the body's read was not bound")
+		}
+		if BindOutside(reads()) {
+			t.Error("one read was bound twice")
+		}
+	})
+	if len(*bodies) != 0 {
+		t.Errorf("a body that bound its read was told of: %v", *bodies)
+	}
+	o.Run(func() {
+		read()
+		read()
+		BindOutside(reads())
+	})
+	if len(*bodies) != 1 {
+		t.Errorf("a body with a read it did not bind was told of %d times", len(*bodies))
+	}
+	read()
+	before := reads()
+	o.Run(func() {
+		if BindOutside(before) {
+			t.Error("a read made before the body was bound as its own")
+		}
+	})
+	if BindOutside(reads()) {
+		t.Error("a read outside any body was bound")
+	}
+
+}
