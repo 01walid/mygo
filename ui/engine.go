@@ -105,6 +105,12 @@ type engine struct {
 	stickies   []stickyRef
 	stuckMoved uint32
 	zBuf       []nodeID
+	// layersDue are the elements whose layers bindings set in the flush
+	// running, which merge as it ends (queueLayer): through mergeDue,
+	// mergeQueued, registered with the flush once (layersAfter).
+	layersDue   []queuedLayers
+	layersAfter bool
+	mergeDue    func()
 	// barDrag is the scroll bar's thumb the pointer drags, barOver the
 	// scroll container whose bar it is over and which (scrollbar.go).
 	barDrag     barDrag
