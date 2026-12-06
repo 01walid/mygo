@@ -153,6 +153,12 @@ func init() {
 		}
 		return []field{{"Columns", m.styleCall("Repeat", a[0], m.styleCall("Fr", &ast.BasicLit{Kind: token.INT, Value: "1"}))}}
 	}
+	styleMethods["GridRows"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 1 {
+			return nil
+		}
+		return []field{{"Rows", m.styleCall("Repeat", a[0], m.styleCall("Fr", &ast.BasicLit{Kind: token.INT, Value: "1"}))}}
+	}
 	tracks := func(name string) func(*migration, []ast.Expr) []field {
 		return func(m *migration, a []ast.Expr) []field {
 			return []field{{name, m.styleCall("Tracks", a...)}}
@@ -227,8 +233,6 @@ func init() {
 				switch lit.Value {
 				case "0", "0.0":
 					return []field{{"NoShrink", ast.NewIdent("true")}}
-				case "1", "1.0":
-					return []field{} // elements shrink by default
 				}
 			}
 			return []field{{"Shrink", a[0]}}

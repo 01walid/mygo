@@ -95,13 +95,23 @@ These compile as they are, or nearly, and do something else:
   `TouchCanceled` 3: phases stored as numbers change meaning.
 - **`ScrollIntoViewOptions` has one `Align`** for both axes, in place of
   `Block` and `Inline`; zero scrolls as little as shows the element.
-- **Window values are read like signals.** `c.Theme()`, `c.Locale()`,
-  `c.Preferences()`, `c.Zoom()`, `c.Modifiers()` and `c.Direction()` keep their
-  signatures: read in a binding, a memo or an effect, they are followed;
-  read in a view's body, which runs once, they are what they were as the
-  view was made. `c.Size()`, `c.SafeArea()`, `c.WindowActive()` and the
-  others that change return a `ui.Reader` (see [The window's
+- **Window values are read like signals.** `c.Theme()`,
+  `c.Preferences()`, `c.Zoom()`, `c.Modifiers()` and `c.Direction()` keep
+  their signatures: read in a binding, a memo or an effect, they are
+  followed; read in a view's body, which runs once, they are what they
+  were as the view was made. `c.Size()`, `c.SafeArea()`, `c.WindowActive()`
+  and the others that change return a `ui.Reader` (see [The window's
   context](#the-windows-context)).
+- **A language change can make a view anew.** A message the body shows
+  as it said it (`ui.Text(locales.Title())`, a button's or a check box's
+  label) follows the language in place, as every message did when the
+  view ran each frame. A body that made other text of the language (a
+  message joined with other text, `fmt.Sprintf`, a date formatted with
+  `c.Locale()`) is made again as the language changes: the app's signals
+  and the state it gives widgets stay, but the signals the body made
+  itself and an open menu start again. Make such text in a binding to
+  keep them (see [When the language
+  changes](../i18n.md#when-the-language-changes)).
 - **What the layout tells is empty in a view's body.** `el.Bounds()`,
   `el.Shown()`, `el.InView(…)` and `el.Truncated()` describe the last
   frame; a view runs before the first one. Read them in handlers,
@@ -222,8 +232,9 @@ It rewrites what is mechanical:
   and `p.Transform(t, ox, oy, fn)` `p.Transform(t.Around(ox, oy), fn)`.
 - `TabsBase` and `SegmentedBase` lose their count, and `Tab(i)` and
   `Segment(i)` their index.
-- `.Shrink(1)` goes, as elements shrink by default, `.Shrink(0)`
-  becomes `s.NoShrink(true)`, and another factor `s.Shrink(f)`.
+- `.Shrink(0)` becomes `s.NoShrink(true)`, and another factor
+  `s.Shrink(f)`: `s.Shrink(1)` too, which lets a widget that keeps its
+  size, as a check box or a tab, shrink, as `.Shrink(1)` did.
 - `plugins/updater/native`'s `Plugin` and `New` become
   `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes
@@ -427,7 +438,9 @@ and `Rows` and the area's `Origin` and `ScrollY`: read it in a `Draw`
 and repaint as it changes (`ui.Effect(func() { lines.Get();
 gutter.Repaint() })`); `PlaceholderColor`
 and `CaretWidth` are style attributes; `CheckboxState`,
-`SelectBaseOpen` (with a `*ui.Signal[bool]`), `TextInputBufferBase`,
+`SelectBaseOpen` (with a `*ui.Signal[bool]`), `el.Selected(v)` (the
+accent look, which also follows a function, signal or memo),
+`TextInputBufferBase`,
 `TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
 and `Painter.StrokePathConicGradient` keep their names.
 
@@ -474,7 +487,9 @@ ui.Text("Inbox").Style(s.Dynamic(func() s.Attr {
 `c.Theme()`, `c.Locale()`, `c.Preferences()`, `c.Zoom()`,
 `c.Modifiers()` and `c.Direction()` keep their signatures and are read like signals:
 followed in bindings, memos and effects, and what they are now when read
-in a view's body, which runs once. Style with `s.Palette` rather than
+in a view's body, which runs once (but the language: a body that reads it
+is made anew as it changes, see [Silent
+changes](#same-call-new-behavior)). Style with `s.Palette` rather than
 the theme's colors, which follows the theme without a binding.
 
 | Pre-1.0 | 1.0 |
@@ -482,11 +497,11 @@ the theme's colors, which follows the theme without a binding.
 | `c.After(d)`, asking for a frame later | `c.After(d, fn)` runs `fn` then, and returns a function cancelling it |
 | `c.AnimationFrame()`, `c.Invalidate()` | change a signal; an animated value (`ui.NewAnimated`, `ui.Spring`) or `ui.OnFrame` asks for frames while it moves; `p.RepaintNext()` in a `Draw` |
 | `win.Invalidate()` (`*mygo.Window`) to show state a goroutine changed | keep the state in signals and set them in `c.Post` or `win.Update`: `Invalidate` still compiles, but only repaints, and runs no view again (`migrate-ui` leaves a TODO at each call) |
-| `c.ReadClipboard()` | `c.Clipboard().Text()` (`Data` for other formats; `WriteClipboard` stays) |
+| `c.Services()`'s `ReadClipboard()`, `ClipboardFormats()`, `ReadClipboardData(formats…)` and `WriteClipboardData(data)` | `c.Clipboard().Text()`, `.Formats()`, `.Data(formats…)` and `.SetData(data)`; its `WriteClipboard` and `OpenURL` are the context's |
 | `c.OnShortcut(mods, key, fn)`, `c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`, which lasts as long as the component making it |
 | `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()`, `el.FocusWithin()` and `el.FocusVisible()` in a binding, which they run again as the focus moves, or `el.OnFocus(fn)`, on the `ui.Element` itself; the attributes `s.Focused` and `s.FocusVisible` to style it |
 | `c.Router()` | the `*ui.Router` you made, or the `*ui.Route` a page's function gets |
-| `c.MenuPresentation()`, `c.Valid()`, `c.TextSystem()` | gone (`SetMenuPresentation` stays) |
+| `c.MenuPresentation()`, `c.Valid()` | gone (`SetMenuPresentation` and `TextSystem` stay) |
 
 ```go
 // Pre-1.0
@@ -516,7 +531,8 @@ place of `ListState.Selection` and `ui.Selection[K]`), `.FollowEnd()`,
 `.FollowAnimation(a)`, `.MoveAnimation(a)`, `.RowHeight(h)`,
 `.Reorder(fn)` and `.EndReached(fn)`. `el.ItemKey(fn)` is the key
 function, `el.Selection(sel)` is `.Select` or `.SelectMany`, and
-`RowWidth` and `ScrollWith` are methods of the list.
+`RowWidth` and `ScrollWith` are methods of the list, and
+`ListState.Choose(row)` is a `Set` of the signal given to `.Select`.
 
 ```go
 // Pre-1.0
@@ -688,7 +704,8 @@ t.List.Children(func() {
 | `el.Mixed()` | `el.AccessMixed(v)`, or `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
 | `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
-| `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
+| `el.ReplaceText(start, end, s)` | the same, a method of `*ui.TextInputElement` and `*ui.TextAreaElement`: call it on what `ui.TextInput` returns, kept with `.Ref` or in a variable |
+| `el.Composing()` | gone; a text control of its own (`el.TextInputClient`) sees what an input method composes in its `SetMarkedText` |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
@@ -837,7 +854,14 @@ migrate-ui` moves them. These are not:
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.BasisPercent(p)` | `s.Basis(s.Percent(p))` |
+| `el.WidthPercent(p)`, `BasisPercent`, `LeftPercent` and the other `…Percent` | `s.Width(s.Percent(p))`, `s.Basis(s.Percent(p))`… |
+| `el.Fill()`, `FillWidth()`, `FillHeight()` | `s.Width(s.Fill)`, `s.Height(s.Fill)` |
+| `el.Size(w, h)` | `s.Width(w), s.Height(h)` (`el.Size()` reads the element's size) |
+| `el.AlignItems(a)`, `el.Center()` | `s.Align(a)`; `s.Align(s.Center), s.Justify(s.Center)` |
+| `el.Bold()` | `s.FontWeight(s.Bold)` |
+| `el.Clip()`, `Absolute()`, `Sticky()` | `s.Overflow(s.Clip)`, `s.Position(s.Absolute)`, `s.Position(s.Sticky)` |
+| `el.Border(w, c)` | `s.BorderWidth(w), s.BorderColor(c)` |
+| `el.GridRows(n)` | `s.Rows(s.Repeat(n, s.Fr(1)))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`, `ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
 | `el.ClipX()`, `el.ClipY()` | `s.Overflow` |
@@ -846,10 +870,10 @@ migrate-ui` moves them. These are not:
 | `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `ui.BorderGradient` |
 | `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: ui.LinearGradient{…}` |
+| `el.Masks(layers…)`, `MaskLinearGradient(…)`, `MaskRadialGradient(…)`, `MaskConicGradient(…)`; `ui.MaskImage` | `el.Mask(layers…)`, with `Mask.Image` a gradient: `ui.LinearGradient{…}`, `ui.RadialGradient{…}`, `ui.ConicGradient{…}` |
+| `el.TextShadow(x, y, blur, c)`, `TextStroke(w, c)`; `ui.NewTextShadow`, `ui.NewTextStroke` | the attributes `ui.TextShadow(x, y, blur, c)` and `ui.TextStroke(w, c)` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
 | `el.Lines(min, max)` on a text area | `ui.TextArea(draft).Lines(min, max)`, before `Style` |
-| `el.Selected(on)`, the accent look and `aria-selected` | `el.AccessSelected(v)` and an `s.Checked` style |
 | `el.FocusRingColor(c)` | the same, with a `style.Color` |
 
 ### Painting
@@ -858,7 +882,7 @@ migrate-ui` moves them. These are not:
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`, then `p.Text(l, x, y, color)` |
 | `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)` and `ui.ShapeRichText(spans, st, w)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
-| `p.TextLayout(…)`, `ui.TextLayout` | gone: `ShapeText`, and `p.Text` or `p.TextColored` |
+| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout has `CaretAt`, `IndexAt`, `PositionAt`, `MoveCaret` and `SelectionRanges`, and `Selection(start, end)` for `SelectionRects` |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
@@ -911,9 +935,9 @@ the window's:
 | `tt.Press(x, y)`, `PressButton(b, x, y)`, `ReleaseButton(b, x, y)` | `tt.Press(p, mods)`, `PressButton(p, button, clicks)`, `ReleaseButton(p, button)` |
 | `tt.Move(x, y)` | `tt.MoveTo(p)`, or `tt.Hover("text")` |
 | `tt.Scroll(x, y, dx, dy)`, `tt.Wheel(x, y, dx, dy)`, `tt.Pinch(x, y, s)` | `tt.Scroll(p, dx, dy)`, `tt.Wheel(p, dx, dy, precise, mods)`, `tt.Pinch(p, s)` |
-| `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyRepeat`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
+| `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyRepeat`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyUp(mods, k)` or `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
 | `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
-| `tt.ClickWith(mods, s)`, `ClickAtWith`, `CancelPress` | `tt.Press(p, mods)` and `tt.Release(p)` |
+| `tt.ClickWith(mods, s)`, `ClickAtWith` | `tt.Press(p, mods)` and `tt.Release(p)` (`CancelPress` stays) |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
 | `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |
@@ -1311,7 +1335,10 @@ inside a handler/effect. Capture `c` before launching a goroutine.
 
 - `ui.Element` no longer expires after one frame: store it directly or
   capture it with `.Ref(&el)` to call `el.Focus()` or `el.Bounds()` from
-  handlers.
+  handlers. A handle's `Focus` and `RequestFocus` are `el.Focus()`,
+  `FocusWith(opts)` is `el.Focus(opts)`, and `SelectAll()` is
+  `el.Focus()` with `SetTextSelection(0, math.MaxInt)` on the text
+  input; `CancelFocus` is gone, as a focus is given at once.
 - Replace `ui.Local` with local `ui.NewSignal` values inside the
   component, and replace `io.Closer` / `OnUnmount` with `ui.OnCleanup`.
 

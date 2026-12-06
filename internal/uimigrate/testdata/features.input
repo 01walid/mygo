@@ -19,6 +19,9 @@ type app struct {
 
 var red = ui.Hex("#f00")
 
+// glow is kept for later: a TODO says what it is now.
+var glow = ui.NewTextShadow(0, 0, 4, red)
+
 // header takes the context, as its callers give it.
 func header(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(20).Bold()

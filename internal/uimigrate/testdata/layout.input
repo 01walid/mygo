@@ -9,7 +9,7 @@ import (
 var blue = ui.Hex("#00f")
 
 func gallery(c *ui.Context, n int, photos []string) ui.Element {
-	return ui.Grid(c).Columns(3).GapX(12).GapY(8).Children(func() {
+	return ui.Grid(c).Columns(3).GridRows(2).GapX(12).GapY(8).Children(func() {
 		for _, p := range photos {
 			ui.Text(c, p).ColumnSpan(2).RowStart(n).Wrap()
 		}

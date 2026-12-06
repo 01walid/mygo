@@ -23,7 +23,6 @@ func (a *app) view() {
 	})
 	ui.RichText(func() {
 		ui.Text("⌘").Style(s.Background(s.Palette.Surface), s.Radius(4), s.Padding(1, 5))
-		// TODO(mygo 1.0): ui.NewTextShadow is not in 1.0: see docs/ui/migration.md
 		ui.Text("2").Style(s.FontSize(9), s.BaselineShift(6), ui.TextShadow(0, 1, 2, s.Palette.Accent))
 	})
 	ui.RichText(func() {

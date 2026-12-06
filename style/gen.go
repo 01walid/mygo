@@ -160,7 +160,9 @@ from its Width or Height there, or its content's size, and from none
 when it grows.`},
 	{"Shrink", "Shrink", "num", `is the element's share of what the children give up along the
 parent's direction where the room is short, in proportion to its size,
-as CSS's flex-shrink: 1 unless set; 0 keeps its size, as NoShrink.`},
+as CSS's flex-shrink: 1 unless set; 0 keeps its size, as NoShrink. Set
+by the app, it also lets a widget that keeps its size, as a check box,
+shrink.`},
 	{"AspectRatio", "AspectRatio", "num", `makes the element's height its width divided by it, as CSS's
 aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its width to
 its content, as a column does, a Height it sets gives its width.`},

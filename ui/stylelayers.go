@@ -159,9 +159,10 @@ func (e *engine) compose(base, app uint32, f float32) uint32 {
 			m.Height = 0
 		}
 	}
-	if m.NoShrink && s.has(sa.UMinWidth) {
+	if m.NoShrink && (s.has(sa.UMinWidth) || s.has(sa.UShrink)) {
 		// And its NoShrink to a least width the app sets, as a
-		// button's that keeps its label whole.
+		// button's that keeps its label whole, or to a Shrink, as the
+		// app's Shrink(1) over a widget's Shrink(0) before 1.0.
 		m.NoShrink = false
 	}
 	e.styles.merge(&m, s)

@@ -449,6 +449,32 @@ func (m *migration) todoOnce(n ast.Node, text string) {
 	m.todo(n, text)
 }
 
+// textEffectRewritten reports whether x, a ui.NewTextShadow or
+// ui.NewTextStroke, is one the migration turns into the attribute
+// ui.TextShadow or ui.TextStroke: the value of a style method it moved,
+// or the Shadow or Stroke of a Span literal.
+func (m *migration) textEffectRewritten(x *ast.SelectorExpr) bool {
+	if x.Sel.Name != "NewTextShadow" && x.Sel.Name != "NewTextStroke" {
+		return false
+	}
+	call, ok := m.parents[x].(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	kv, ok := m.parents[call].(*ast.KeyValueExpr)
+	if !ok {
+		return false
+	}
+	key, ok := kv.Key.(*ast.Ident)
+	switch {
+	case !ok:
+		return false
+	case key.Name == "Shadow", key.Name == "Stroke":
+		return true // a Span's
+	}
+	return key.Name == "TextShadow" || key.Name == "TextStroke" // a style method's
+}
+
 // declTODO leaves a TODO in the doc comment of the declaration of the
 // top level holding n.
 func (m *migration) declTODO(n ast.Node, text string) {
@@ -898,6 +924,8 @@ var goneHints = map[string]string{
 	"DragOver":            "ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })",
 	"TextLayout":          "ui.TextLayout is gone: lay text out with ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and paint it with p.Text(l, x, y, color)",
 	"MaskImage":           "ui.MaskImage is gone: a Mask's Image is a Gradient (ui.LinearGradient{…})",
+	"NewTextShadow":       "ui.NewTextShadow(x, y, blur, color) is the attribute ui.TextShadow(x, y, blur, color) in 1.0, given to Style",
+	"NewTextStroke":       "ui.NewTextStroke(width, color) is the attribute ui.TextStroke(width, color) in 1.0, given to Style",
 	"MaterialBuilder":     "ui.MaterialBuilder is gone: el.MaterialFunc(fn)",
 	"NativeGlassMaterial": "ui.NativeGlassMaterial is gone: el.NativeGlass(spec)",
 	"RotationX":           "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
@@ -992,6 +1020,8 @@ var methodHints = map[string]string{
 	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a ui.Gradient (ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: ui.LinearGradient{…}}) in 1.0",
+	"MaskRadialGradient":   "masks are el.Mask(ui.Mask{Image: ui.RadialGradient{…}}) in 1.0",
+	"MaskConicGradient":    "masks are el.Mask(ui.Mask{Image: ui.ConicGradient{…}}) in 1.0",
 	"Mixed":                "Mixed is .AccessMixed(v); a check box of three states is ui.CheckboxState(sig, label) with ui.CheckMixed",
 	"IsDisabled":           "IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled",
 	"Shortcut":             "an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
@@ -1589,7 +1619,7 @@ func (m *migration) leftovers() {
 					m.todoOnce(x, "ui.Placement places popovers and menus in 1.0 (Side, Align, Offset); where a timeline's tween starts (ui.AtTime, ui.AfterPrevious…) is a ui.TweenPlacement")
 				}
 			}
-			if m.isUI(x, "") && !uiNames[x.Sel.Name] {
+			if m.isUI(x, "") && !uiNames[x.Sel.Name] && !m.textEffectRewritten(x) {
 				hint := goneHints[x.Sel.Name]
 				if hint == "" && strings.HasPrefix(x.Sel.Name, "Input") {
 					hint = goneHints["InputEvent"]
