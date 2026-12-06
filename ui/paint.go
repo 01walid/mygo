@@ -356,6 +356,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		p.culls++
 		return
 	}
+	if n.deferred {
+		e.realize(id)
+		n = e.n(id)
+	}
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	// Left out in part for being out of view, it copies what it painted
 	// only under the clip it painted under: one grown shows more of it.
@@ -396,8 +400,34 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	childPrevOK := prevOK && n.painted
 	e.stats.Painted++
 	if n.kind == kindGroup {
-		for c := n.first; c != 0; c = e.n(c).next {
-			p.node(c, ox, oy, childPrev, start, childPrevOK)
+		if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
+			fi := xe.flow
+			var lo, hi float32
+			if fi.row {
+				lo, hi = p.clip.X-ox-fi.pad, p.clip.X+p.clip.W-ox+fi.pad
+			} else {
+				lo, hi = p.clip.Y-oy-fi.pad, p.clip.Y+p.clip.H-oy+fi.pad
+			}
+			visA, visB := flowRange(fi.spans, lo, hi)
+			if fi.visA < fi.visB {
+				if fi.visA < visA {
+					e.clearFlowRange(fi, fi.visA, min(fi.visB, visA))
+				}
+				if fi.visB > visB {
+					e.clearFlowRange(fi, max(fi.visA, visB), fi.visB)
+				}
+			}
+			fi.visA, fi.visB = visA, visB
+			if visA > 0 || visB < len(fi.spans) {
+				p.culls++
+			}
+			for i := visA; i < visB; i++ {
+				p.node(fi.spans[i].id, ox, oy, childPrev, start, childPrevOK)
+			}
+		} else {
+			for c := n.first; c != 0; c = e.n(c).next {
+				p.node(c, ox, oy, childPrev, start, childPrevOK)
+			}
 		}
 	} else {
 		p.self(id, x, y, childPrev, start, childPrevOK)
@@ -756,6 +786,34 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			p.child(e.zBuf[i], ox, oy, clips, childPrev, start, prevOK)
 		}
 		e.zBuf = e.zBuf[:base]
+	} else if xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
+		fi := xe.flow
+		pad := fi.pad
+		if clips {
+			pad = 0
+		}
+		var lo, hi float32
+		if fi.row {
+			lo, hi = p.clip.X-ox-pad, p.clip.X+p.clip.W-ox+pad
+		} else {
+			lo, hi = p.clip.Y-oy-pad, p.clip.Y+p.clip.H-oy+pad
+		}
+		visA, visB := flowRange(fi.spans, lo, hi)
+		if fi.visA < fi.visB {
+			if fi.visA < visA {
+				e.clearFlowRange(fi, fi.visA, min(fi.visB, visA))
+			}
+			if fi.visB > visB {
+				e.clearFlowRange(fi, max(fi.visA, visB), fi.visB)
+			}
+		}
+		fi.visA, fi.visB = visA, visB
+		if visA > 0 || visB < len(fi.spans) {
+			p.culls++
+		}
+		for i := visA; i < visB; i++ {
+			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
+		}
 	} else {
 		for c := n.first; c != 0; c = e.n(c).next {
 			p.child(c, ox, oy, clips, childPrev, start, prevOK)
@@ -1185,6 +1243,10 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	l, _, r, _ := st.edges()
 	cw := max(n.w-l-r, 0)
 	l2 := e.shape(id, cw)
+	if tc := &e.tcache[id]; tc.ok && tc.tsGen == e.textStyleGen && tc.plain && !e.themed && e.motion == nil && e.ext[id] == nil {
+		p.Text(l2, x, y, tc.color)
+		return
+	}
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
 	outer := p.ts
@@ -1259,6 +1321,15 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 	gw := p.wide(c.Alpha(p.opacity), style.Color{}, style.Color{})
 	base, baseShade, baseWide := gc, shade, gw
 	lcd := p.lcd()
+	if colorAt == nil {
+		var culls int
+		p.s.Glyphs, culls = sys.AppendGlyphs(p.s.Glyphs, l, x, y, s, gs.dx, gs.dy, p.clip.Y, p.clip.Y+p.clip.H, shade, lcd, gs.hint(), gc, gw)
+		p.culls += culls
+		if end := int32(len(p.s.Glyphs)); end > start {
+			gs.op(p, start, end)
+		}
+		return
+	}
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {

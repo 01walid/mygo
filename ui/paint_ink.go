@@ -106,6 +106,12 @@ func (e *engine) ink(id nodeID) (Rect, bool) {
 		// What is inside it shows only in its box.
 		return r, true
 	}
+	if n.deferred {
+		return r, false
+	}
+	if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid {
+		return union(r, xe.flow.inkRect()), true
+	}
 	keep := true
 	for c := n.first; c != 0; c = e.n(c).next {
 		cn := e.n(c)
