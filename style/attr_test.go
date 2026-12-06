@@ -108,8 +108,9 @@ func TestConstantsDoNotAllocate(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() {
 		sink = Shadow(BoxShadow{Y: 2, Blur: 8, Color: RGBA(0, 0, 0, 0.2)})
 		sink = Pose(Transform{X: 4, Scale: 1})
-	}); n != 2 {
-		t.Errorf("Shadow and Pose allocated %v times, want once each", n)
+	}); n != 1 {
+		// A shadow given before is taken from the lists kept (shadowCache).
+		t.Errorf("Shadow and Pose allocated %v times, want once, Pose's", n)
 	}
 	_ = sink
 	if n := testing.AllocsPerRun(100, func() { _ = Resolve(Width(10), Gap(4), hover) }); n != 0 {

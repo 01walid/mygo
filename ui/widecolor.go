@@ -73,6 +73,16 @@ func wideRGBA(c style.Color) ([4]float32, bool) {
 // resolved, the zero Color for those it does not draw (see scene.Op.Wide):
 // 0 when none is outside the sRGB gamut.
 func (p *Painter) wide(c, c2, border style.Color) uint16 {
+	if !c.IsWide() && !c2.IsWide() && !border.IsWide() {
+		// Most colors, inline: a Color goes through memory to a call,
+		// and a wide one makes wideOn.
+		return 0
+	}
+	return p.wideOf(c, c2, border)
+}
+
+// wideOf is wide for colors of which one is outside the sRGB gamut.
+func (p *Painter) wideOf(c, c2, border style.Color) uint16 {
 	if w := wideOn.Load(); w != nil {
 		return w.paint(p, c, c2, border)
 	}

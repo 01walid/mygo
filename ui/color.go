@@ -10,6 +10,15 @@ import (
 // that takes colors whole, as a bitmap tinted in the text's color.
 func (t *Theme) Resolve(c style.Color) style.Color { return t.resolve(c, 0) }
 
+// shown is Resolve inline for colors the theme does not decide, as most
+// are, for what every box paints: a Color goes to a call through memory.
+func (t *Theme) shown(c style.Color) style.Color {
+	if !c.Themed() {
+		return c
+	}
+	return t.resolve(c, 0)
+}
+
 // resolve is Resolve, depth deep in colors of the theme naming others,
 // as a Surface set to a LightDark pair or to Palette.Background: a
 // cycle of them (Surface set to Palette.Surface) is the zero color.

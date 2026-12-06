@@ -116,10 +116,16 @@ func (h *styleHost) BindEval(id, gen uint32, x style.Attr) {
 	k := el.c.e.addLayer(el.id, true)
 	op := sa.OpOf(&x)
 	reactive.Bind(func() restyled {
-		t := &el.c.e.styles
+		e := el.c.e
+		t := &e.styles
 		m := t.take()
 		op.Eval(m.p(), x)
-		v := t.internp(m)
+		// The style of the value before, if the same; else one of its own
+		// (fresh), as a value changing each frame is no other's.
+		v := e.boundStyle(el, k)
+		if v == 0 || !t.valid(v) || !t.get(v).equal(m) {
+			v = t.fresh(m)
+		}
 		t.give()
 		return el.setBound(k, v)
 	}, restyleTo)
@@ -147,7 +153,8 @@ func (h *styleHost) BindDynamic(id, gen uint32, x style.Attr) {
 	k := el.c.e.addLayer(el.id, true)
 	src, _, fn := sa.Words(x)
 	reactive.Bind(func() restyled {
-		return el.setBound(k, el.c.e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn)))
+		e := el.c.e
+		return el.setBound(k, e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn), e.boundStyle(el, k)))
 	}, restyleTo)
 }
 
@@ -224,10 +231,26 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 // dynamicID returns the id of the style of x, given by a Dynamic's
 // function, read now: a bundle of constants made once is interned once,
 // as its id is kept in it.
-func (t *styleTable) dynamicID(x style.Attr) uint32 {
+func (t *styleTable) dynamicID(x style.Attr, prev uint32) uint32 {
 	if op := sa.OpOf(&x); op != nil && op.Kind == sa.KindBundle {
-		if _, _, p := sa.Words(x); (*sa.Bundle)(p).Parts == nil {
-			return t.bundleID((*sa.Bundle)(p))
+		_, _, p := sa.Words(x)
+		if b := (*sa.Bundle)(p); b.Parts == nil {
+			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c>>32 == t.serial && t.valid(uint32(c)) {
+				return t.bundleID(b)
+			}
+			// A bundle made as the function ran, as s.Of in it makes one
+			// each time: decoded in the slot a style of its own would take
+			// (fresh), not looked for among the others, and kept as the
+			// style before it if the same.
+			slot := t.reserve()
+			m := &t.list[slot]
+			sa.DecodeConsts(m.p(), b.Consts)
+			if prev != 0 && t.valid(prev) && t.get(prev).equal(m) {
+				t.unreserve(slot)
+				return prev
+			}
+			t.canonStates(m)
+			return t.commit(slot, 0)
 		}
 	}
 	m := t.take()

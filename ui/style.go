@@ -411,6 +411,8 @@ type styleTable struct {
 	// serial tells this table from all others, for the ids bundles keep
 	// (bundleID): the low 32 bits of a count.
 	serial uint64
+	// sweepLive and sweepFree are sweep's, kept from sweep to sweep.
+	sweepLive, sweepFree []bool
 	// ids finds styles by their hash (Style.hash): it maps a hash to the
 	// last id with it, plus one, and same, by slot, to the id before it
 	// with the same hash, plus one, 0 for none. A map keyed by Style
@@ -419,6 +421,12 @@ type styleTable struct {
 	ids  map[uint64]uint32
 	same []uint32
 	list []cstyle
+	// hashes are the hashes of the slots' styles, once hashed is
+	// hashKnown: sweeps hash a style once. A style fresh made is hashed by
+	// the second sweep that keeps it (hashYoung, then hashOld): one made
+	// each frame, as a Dynamic's that moves, is gone before.
+	hashes []uint64
+	hashed []uint8
 	// gens are the generations of the slots; free are the slots swept.
 	gens []uint16
 	free []uint32
@@ -490,7 +498,7 @@ var styleTables atomic.Uint64
 func newStyleTable() styleTable {
 	var empty cstyle
 	return styleTable{serial: styleTables.Add(1) & (1<<32 - 1), ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []cstyle{empty},
-		gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}, pairs: new([256]stylePair), composedAt: 1}
+		hashes: []uint64{empty.hash()}, hashed: []uint8{hashKnown}, gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}, pairs: new([256]stylePair), composedAt: 1}
 }
 
 // merge copies the units o sets over s, the styles of its states joined
@@ -630,28 +638,76 @@ func (t *styleTable) find(s *cstyle) uint32 {
 			return i - 1
 		}
 	}
-	if !t.logical && s.anyLogical() {
-		t.logical = true
-	}
-	var id uint32
+	id := t.add(s, t.ids[h])
+	t.ids[h] = id + 1
+	t.hashes[id&styleSlotMask], t.hashed[id&styleSlotMask] = h, hashKnown
+	return id
+}
+
+// How far a slot's style is hashed (styleTable.hashed).
+const (
+	hashYoung uint8 = iota // made since the last sweep, by fresh
+	hashOld                // kept by a sweep, not hashed
+	hashKnown              // in hashes
+)
+
+// add puts *s in a slot of its own and returns its id, linked to same,
+// the id plus one of the last style with its hash (0 for none, for one
+// that no hash finds).
+func (t *styleTable) add(s *cstyle, same uint32) uint32 {
+	slot := t.reserve()
+	t.list[slot] = *s
+	return t.commit(slot, same)
+}
+
+// reserve returns a slot for a style, empty, which commit makes the
+// style's or unreserve frees again.
+func (t *styleTable) reserve() uint32 {
 	if n := len(t.free); n > 0 {
 		slot := t.free[n-1]
 		t.free = t.free[:n-1]
-		id = slot | uint32(t.gens[slot])<<styleSlotBits
-		t.list[slot], t.same[slot], t.pinned[slot] = *s, t.ids[h], false
-	} else {
-		id = uint32(len(t.list))
-		if id > styleSlotMask {
-			panic("ui: more than 4M distinct styles in a window")
-		}
-		t.list = append(t.list, *s)
-		t.same = append(t.same, t.ids[h])
-		t.gens = append(t.gens, 0)
-		t.pinned = append(t.pinned, false)
+		// Swept slots are empty (sweep).
+		return slot
 	}
-	t.ids[h] = id + 1
+	slot := uint32(len(t.list))
+	if slot > styleSlotMask {
+		panic("ui: more than 4M distinct styles in a window")
+	}
+	t.list = append(t.list, cstyle{})
+	t.same = append(t.same, 0)
+	t.hashes = append(t.hashes, 0)
+	t.hashed = append(t.hashed, hashYoung)
+	t.gens = append(t.gens, 0)
+	t.pinned = append(t.pinned, false)
+	return slot
+}
+
+// unreserve frees a slot reserve returned, which held no style: no id
+// of it was given out.
+func (t *styleTable) unreserve(slot uint32) {
+	t.list[slot] = cstyle{}
+	t.free = append(t.free, slot)
+}
+
+// commit returns the id of the style in the slot reserve returned, linked
+// to same as add links it.
+func (t *styleTable) commit(slot, same uint32) uint32 {
+	if !t.logical && t.list[slot].anyLogical() {
+		t.logical = true
+	}
+	t.same[slot], t.pinned[slot], t.hashed[slot] = same, false, hashYoung
 	t.grown++
-	return id
+	return slot | uint32(t.gens[slot])<<styleSlotBits
+}
+
+// fresh returns an id holding *s without looking for an equal style, for
+// a style made anew each time a binding runs (a Dynamic's, dynamicID),
+// which no other element has: its padding is zeroed once a sweep keeps
+// it, and it is hashed once a second does. Equal styles may then have two ids,
+// which restyling tells apart by what they hold (styleDiff).
+func (t *styleTable) fresh(s *cstyle) uint32 {
+	t.canonStates(s)
+	return t.add(s, 0)
 }
 
 // pin keeps the style of id through sweeps, for an id kept outside the
@@ -693,7 +749,8 @@ func (t *styleTable) due() bool { return t.grown > t.next }
 // table within twice the styles held, and the new styles made between
 // sweeps.
 func (t *styleTable) sweep(held func(keep func(id uint32))) {
-	live := make([]bool, len(t.list))
+	live := slices.Grow(t.sweepLive[:0], len(t.list))[:len(t.list)]
+	t.sweepLive = live
 	copy(live, t.pinned)
 	held(func(id uint32) {
 		if slot := id & styleSlotMask; slot < uint32(len(live)) && t.gens[slot] == uint16(id>>styleSlotBits) {
@@ -711,7 +768,9 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 			delete(t.resolved, k)
 		}
 	}
-	free := make([]bool, len(t.list))
+	free := slices.Grow(t.sweepFree[:0], len(t.list))[:len(t.list)]
+	t.sweepFree = free
+	clear(free)
 	for _, slot := range t.free {
 		free[slot] = true
 	}
@@ -735,7 +794,17 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 		}
 		n++
 		sa.EachState(t.list[slot].p(), func(at *unsafe.Pointer) { t.keepState((*cstyle)(*at)) })
-		h := t.list[slot].hash()
+		switch t.hashed[slot] {
+		case hashYoung:
+			// What fresh made, kept once: hashed if the next sweep keeps
+			// it too, its padding zeroed now.
+			t.list[slot].canon()
+			t.hashed[slot], t.same[slot] = hashOld, 0
+			continue
+		case hashOld:
+			t.hashes[slot], t.hashed[slot] = t.list[slot].hash(), hashKnown
+		}
+		h := t.hashes[slot]
 		t.same[slot] = t.ids[h]
 		t.ids[h] = uint32(slot) | uint32(t.gens[slot])<<styleSlotBits + 1
 	}
@@ -1100,28 +1169,17 @@ func styleDiff(a, b *cstyle) uint32 {
 		a.SnapAlignX != b.SnapAlignX || a.SnapAlignY != b.SnapAlignY {
 		d |= dirtyLayout | dirtyPaint
 	}
-	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
-		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
-		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap || a.SingleLine != b.SingleLine ||
-		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
-		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
-		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
+	// The units of text, side by side from Font to CaretWidth: the same
+	// bytes, as most changes leave them, are the same values.
+	if !sameRange(a, b, sa.OffFont, sa.OffHover) {
+		d |= textDiff(a, b)
 	}
-	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough ||
-		a.WavyUnderline != b.WavyUnderline || a.DottedUnderline != b.DottedUnderline ||
-		a.DecorationColor != b.DecorationColor || a.DecorationThickness != b.DecorationThickness ||
-		a.UnderlineOffset != b.UnderlineOffset || a.TextBackground != b.TextBackground ||
-		a.TextStroke != b.TextStroke || a.TextShadow != b.TextShadow ||
-		a.SelectionColor != b.SelectionColor || a.CaretColor != b.CaretColor ||
-		a.PlaceholderColor != b.PlaceholderColor || a.CaretWidth != b.CaretWidth {
-		d |= dirtyPaint | dirtyInherit
-	}
-	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
+	if d&dirtyPaint == 0 && (a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
 		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose || a.Transforms != b.Transforms ||
 		a.Corners != b.Corners || !sameValue(a.Gradient, b.Gradient) || !sameValue(a.BorderGradient, b.BorderGradient) ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
 		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||
-		a.ZIndex != b.ZIndex {
+		a.ZIndex != b.ZIndex) {
 		d |= dirtyPaint
 	}
 	if a.Invisible != b.Invisible {
@@ -1140,6 +1198,36 @@ func styleDiff(a, b *cstyle) uint32 {
 		d |= dirtyPaint | dirtyInherit
 	}
 	return d
+}
+
+// textDiff is styleDiff of the units of text.
+func textDiff(a, b *cstyle) uint32 {
+	var d uint32
+	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
+		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
+		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap || a.SingleLine != b.SingleLine ||
+		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
+		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
+		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
+	}
+	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough ||
+		a.WavyUnderline != b.WavyUnderline || a.DottedUnderline != b.DottedUnderline ||
+		a.DecorationColor != b.DecorationColor || a.DecorationThickness != b.DecorationThickness ||
+		a.UnderlineOffset != b.UnderlineOffset || a.TextBackground != b.TextBackground ||
+		a.TextStroke != b.TextStroke || a.TextShadow != b.TextShadow ||
+		a.SelectionColor != b.SelectionColor || a.CaretColor != b.CaretColor ||
+		a.PlaceholderColor != b.PlaceholderColor || a.CaretWidth != b.CaretWidth {
+		d |= dirtyPaint | dirtyInherit
+	}
+	return d
+}
+
+// sameRange reports whether a and b hold the same bytes from offset from
+// to offset to.
+func sameRange(a, b *cstyle, from, to uintptr) bool {
+	n := int(to - from)
+	return unsafe.String((*byte)(unsafe.Add(unsafe.Pointer(a), from)), n) ==
+		unsafe.String((*byte)(unsafe.Add(unsafe.Pointer(b), from)), n)
 }
 
 // The units read as set or not: by layout, by the texts inside when

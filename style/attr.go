@@ -36,38 +36,37 @@ type Attr = sa.Attr
 // attributes that change (a function, signal or memo, When, Dynamic)
 // keeps them in order, and each element given it binds them anew.
 func Of(attrs ...Attr) Attr {
-	n := 0
-	var only Attr
-	for _, x := range attrs {
-		if sa.OpOf(&x) != nil {
+	n, consts := 0, true
+	var only *Attr
+	for i := range attrs {
+		if x := &attrs[i]; sa.OpOf(x) != nil {
 			n++
 			only = x
+			consts = consts && static(x)
 		}
 	}
 	switch n {
 	case 0:
 		return Attr{}
 	case 1:
-		return only
+		return *only
 	}
-	for i := range attrs {
-		if !static(&attrs[i]) {
-			parts := make([]Attr, 0, n)
-			for _, x := range attrs {
-				if sa.OpOf(&x) != nil {
-					parts = append(parts, x)
-				}
+	if !consts {
+		parts := make([]Attr, 0, n)
+		for i := range attrs {
+			if sa.OpOf(&attrs[i]) != nil {
+				parts = append(parts, attrs[i])
 			}
-			return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Parts: parts}))
+		}
+		return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Parts: parts}))
+	}
+	b := sa.NewConsts(n)
+	for i := range attrs {
+		if sa.OpOf(&attrs[i]) != nil {
+			b.Consts = append(b.Consts, attrs[i])
 		}
 	}
-	consts := make([]Attr, 0, n)
-	for _, x := range attrs {
-		if sa.OpOf(&x) != nil {
-			consts = append(consts, x)
-		}
-	}
-	return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Consts: consts}))
+	return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(b))
 }
 
 func init() {

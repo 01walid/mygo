@@ -54,6 +54,22 @@ func (e *engine) addLayer(id nodeID, bound bool) int {
 	return len(x.layers) - 1
 }
 
+// boundStyle returns the style the binding of layer k of el's style gave
+// it last, 0 for none.
+func (e *engine) boundStyle(el Element, k int) uint32 {
+	id := el.node()
+	if id == 0 {
+		return 0
+	}
+	switch n := e.n(id); {
+	case n.styled == appBound:
+		return n.app
+	case n.styled == appLayers && k < len(e.ext[id].layers):
+		return uint32(e.ext[id].layers[k])
+	}
+	return 0
+}
+
 // styleLayer returns a new layer, bound or given.
 func styleLayer(bound bool) uint64 {
 	if bound {
@@ -82,13 +98,24 @@ func (e *engine) setLayer(id nodeID, k int, v uint32) uint32 {
 		v = t.merged(old, v)
 	}
 	*l = *l&layerBound | uint64(v)
-	var app uint32
+	// The layers merged in order, into one style made once: merging them
+	// two at a time made a style of each step, and the bindings of an
+	// element's properties, changing each frame, as many each.
+	m := t.take()
+	any := false
 	for _, l := range ls {
 		if uint32(l) != 0 {
-			app = t.merged(app, uint32(l))
+			t.merge(m, t.get(uint32(l)))
+			any = true
 		}
 	}
-	n.app = app
+	switch {
+	case !any:
+		n.app = 0
+	case n.app == 0 || !t.valid(n.app) || !t.get(n.app).equal(m):
+		n.app = t.fresh(m)
+	}
+	t.give()
 	return e.composeStyle(id)
 }
 

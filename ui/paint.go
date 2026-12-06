@@ -536,17 +536,13 @@ func holeRect(op scene.Op, scale float32) Rect {
 // self paints a box or a text at (x, y), then its children.
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
-	n := e.n(id)
-	st := e.paintStyle(id)
-	if st.Invisible {
-		// It keeps its room, and paints nothing.
-		return
-	}
-	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
 	savedOpaque, savedPin, under := p.opaque, p.pin, len(p.under)
 	// pushed counts the clips it pushed: its collapsing's, its own.
 	pushed := 0
+	// One defer and one return, which the compiler opens in place: in
+	// paintSelf, with its many returns, the defer of every element took
+	// the runtime's slow path.
 	defer func() {
 		for ; pushed > 0; pushed-- {
 			p.popClip()
@@ -554,6 +550,20 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 		p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
 		p.opaque, p.pin, p.under = savedOpaque, savedPin, p.under[:under]
 	}()
+	p.paintSelf(id, x, y, childPrev, start, prevOK, &pushed)
+}
+
+// paintSelf paints for self, counting in pushed the clips it pushes,
+// which self pops.
+func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool, pushed *int) {
+	e := p.e
+	n := e.n(id)
+	st := e.paintStyle(id)
+	if st.Invisible {
+		// It keeps its room, and paints nothing.
+		return
+	}
+	box := Rect{x, y, n.w, n.h}
 	p.id = id
 	xe := e.ext[id]
 	if xe != nil && xe.theme != nil {
@@ -597,10 +607,10 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 			p.pushClip(cr, 0)
 			p.clip = p.clip.Intersect(cr)
-			pushed++
+			*pushed++
 		}
 		if st.ClipInset.IsSet() || xe != nil && xe.mask != nil {
-			pushed++
+			*pushed++
 			if !p.clipSelf(id, box, st, xe) {
 				return // nothing of it shows
 			}
@@ -638,7 +648,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 		}
 	}
-	if bg := e.theme.Resolve(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
+	if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
 		// Painted whole, its background covers what lies under it.
 		p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
 	}
@@ -825,8 +835,25 @@ type sideBar interface {
 	barX() (off, content, view float64)
 }
 
-// add appends an op.
+// add appends an op. (Not inlined: appending an Op is large to make in
+// each caller.)
+//
+//go:noinline
 func (p *Painter) add(op scene.Op) {
+	p.s.Ops = append(p.s.Ops, op)
+	p.added(&p.s.Ops[len(p.s.Ops)-1])
+}
+
+// newOp appends an op, zero, for its painter to fill in place and then
+// end with added: as add, without copying it twice, for the ops every
+// box paints.
+func (p *Painter) newOp() *scene.Op {
+	p.s.Ops = append(p.s.Ops, scene.Op{})
+	return &p.s.Ops[len(p.s.Ops)-1]
+}
+
+// added poses and fades the op appended last as the painter does.
+func (p *Painter) added(op *scene.Op) {
 	if p.xf.Set {
 		op.Transform = p.xf.Mul(op.Transform)
 	}
@@ -837,7 +864,6 @@ func (p *Painter) add(op scene.Op) {
 			op.Opacity *= p.opacity
 		}
 	}
-	p.s.Ops = append(p.s.Ops, op)
 }
 
 // snap converts a rectangle to device pixels, its edges on whole pixels.
@@ -865,7 +891,8 @@ func (p *Painter) fill(r Rect, radius float32, bg style.Color, bw float32, bc st
 
 // fillRadii is fill with the corners' radii, in pixels.
 func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32, bc style.Color) {
-	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: radii, Continuous: continuousCorners, Color: sceneColor(bg)}
+	op := p.newOp()
+	op.Kind, op.Rect, op.Radii, op.Continuous, op.Color = scene.OpFill, p.snap(r), radii, continuousCorners, sceneColor(bg)
 	if bw > 0 && bc.A > 0 {
 		b := p.borderWidth(bw)
 		op.Border, op.BorderColor = [4]float32{b, b, b, b}, sceneColor(bc)
@@ -873,7 +900,7 @@ func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32
 		bc = style.Color{}
 	}
 	op.Wide = p.wide(bg, style.Color{}, bc)
-	p.add(op)
+	p.added(op)
 }
 
 // fillStyled is fillRadii with the border of the style st: its sides'
@@ -928,7 +955,7 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 	}
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
-	bc := t.Resolve(st.BorderColor)
+	bc := t.shown(st.BorderColor)
 	border := withBorder && st.bordered() && bc.A > 0
 	if xe != nil && xe.material != nil {
 		// The material in place of the background, under the border.
@@ -938,7 +965,7 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 		}
 		return
 	}
-	if bg := t.Resolve(st.Background); bg.A > 0 || border {
+	if bg := t.shown(st.Background); bg.A > 0 || border {
 		if !border {
 			bc = style.Color{}
 		}
@@ -1056,7 +1083,7 @@ func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c styl
 // boxShadow paints the shadow sh of box, rounded by radii in DIPs,
 // outside box, as CSS's box-shadow does.
 func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.BoxShadow) {
-	c := p.e.theme.Resolve(sh.Color)
+	c := p.e.theme.shown(sh.Color)
 	if c.A == 0 || sh.Blur <= 0 && sh.Spread <= 0 && sh.X == 0 && sh.Y == 0 {
 		return
 	}
@@ -1067,9 +1094,11 @@ func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.BoxShadow) {
 			grown[i] = max(grown[i]+sh.Spread, 0)
 		}
 	}
-	p.add(scene.Op{Kind: scene.OpShadow, Rect: p.snap(r), Radii: p.pixelRadii(grown), Continuous: continuousCorners,
-		Color: sceneColor(c), Wide: p.wide(c, style.Color{}, style.Color{}), Blur: max(sh.Blur, 0) * p.scale,
-		Cast: p.snap(box), CastRadii: p.pixelRadii(radii)})
+	op := p.newOp()
+	op.Kind, op.Rect, op.Radii, op.Continuous = scene.OpShadow, p.snap(r), p.pixelRadii(grown), continuousCorners
+	op.Color, op.Wide, op.Blur = sceneColor(c), p.wide(c, style.Color{}, style.Color{}), max(sh.Blur, 0)*p.scale
+	op.Cast, op.CastRadii = p.snap(box), p.pixelRadii(radii)
+	p.added(op)
 }
 
 // insetShadow paints the inner shadow sh of box, rounded by radii in

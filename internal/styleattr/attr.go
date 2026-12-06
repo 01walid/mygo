@@ -161,6 +161,44 @@ type Bundle struct {
 	Cache atomic.Uint64
 }
 
+// NewConsts returns a bundle of constants with room for n attributes in
+// its Consts: in the bundle's own memory, one allocation, for as many as
+// most hold.
+func NewConsts(n int) *Bundle {
+	switch {
+	case n <= 2:
+		cb := new(constsBundle2)
+		cb.Consts = cb.inline[:0:n]
+		return &cb.Bundle
+	case n <= 4:
+		cb := new(constsBundle4)
+		cb.Consts = cb.inline[:0:n]
+		return &cb.Bundle
+	case n <= 8:
+		cb := new(constsBundle8)
+		cb.Consts = cb.inline[:0:n]
+		return &cb.Bundle
+	}
+	return &Bundle{Consts: make([]Attr, 0, n)}
+}
+
+// constsBundle2, 4 and 8 are bundles with room for the attributes most
+// bundles of constants hold, which their Consts take.
+type (
+	constsBundle2 struct {
+		Bundle
+		inline [2]Attr
+	}
+	constsBundle4 struct {
+		Bundle
+		inline [4]Attr
+	}
+	constsBundle8 struct {
+		Bundle
+		inline [8]Attr
+	}
+)
+
 // When is attributes switched on while a condition holds.
 type When struct {
 	Src  Src

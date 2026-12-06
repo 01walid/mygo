@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unsafe"
 
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -295,5 +296,28 @@ func TestComposeOverNothing(t *testing.T) {
 		if got := e.compose(0, app, 1); got != app {
 			t.Errorf("%s over nothing is style %d, not the app's %d", describeAttr(a), got, app)
 		}
+	}
+}
+
+// TestTextDiffRange checks that the units textDiff compares lie where
+// styleDiff compares their bytes first, from Font to Hover.
+func TestTextDiffRange(t *testing.T) {
+	typ := reflect.TypeFor[cstyle]()
+	for _, name := range []string{"Font", "FontSize", "FontWeight", "Italic", "LineHeight", "LetterSpacing",
+		"TextAlign", "MaxLines", "NoWrap", "SingleLine", "FixedLineHeight", "FontFeatures", "TabSize",
+		"Balance", "Pretty", "Ellipsis", "BaselineShift", "TextColor", "Underline", "Strikethrough",
+		"WavyUnderline", "DottedUnderline", "DecorationColor", "DecorationThickness", "UnderlineOffset",
+		"TextBackground", "TextStroke", "TextShadow", "SelectionColor", "CaretColor", "PlaceholderColor", "CaretWidth"} {
+		f, ok := typ.FieldByName(name)
+		if !ok {
+			t.Fatalf("no field %s", name)
+		}
+		if f.Offset < sa.OffFont || f.Offset+f.Type.Size() > sa.OffHover {
+			t.Errorf("%s at %d..%d, outside %d..%d", name, f.Offset, f.Offset+f.Type.Size(), sa.OffFont, sa.OffHover)
+		}
+	}
+	a, b := resolved(style.TextColor(style.RGB(1, 2, 3))), resolved(style.TextColor(style.RGB(1, 2, 4)))
+	if d := styleDiff(&a, &b); d&dirtyPaint == 0 || d&dirtyInherit == 0 {
+		t.Errorf("a text color changed: %b, want paint and inherit", d)
 	}
 }
