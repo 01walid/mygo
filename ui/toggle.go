@@ -25,9 +25,9 @@ func toggleLooksOf() *toggleLooks {
 			dot: style.Of(
 				style.Width(16), style.Height(16), style.Radius(8), style.NoShrink(true),
 				style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
-				style.Hover(style.BorderColor(style.Palette.Accent)),
+				style.GroupHover(style.BorderColor(style.Palette.Accent)),
 			),
-			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent)),
+			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.GroupHover(style.BorderColor(style.Transparent))),
 			group:  style.Of(style.Gap(8), style.NoShrink(true)),
 			checks: style.Of(style.Gap(8), style.Padding(0, 0, 0, 24)),
 		}
@@ -222,7 +222,10 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 	c := cur()
 	l := toggleLooksOf()
 	el, on := radioBase(c, selected, value)
-	el.baseStyle(l.radio)
+	// The dot lights up as the pointer comes over the radio button, its
+	// label too, and rings its focus.
+	el.baseStyle(l.radio).Group().FocusRing(false)
+	id := el.id
 	el.Children(func() {
 		dot := c.add(kindBox).baseStyle(l.dot)
 		dot.Style(style.Dynamic(func() style.Attr {
@@ -237,7 +240,9 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 				const d = 6
 				p.Fill(Rect{r.X + (r.W-d)/2, r.Y + (r.H-d)/2, d, d}, style.Palette.AccentText, d/2)
 			}
+			p.partRing(id, r, 8)
 		})
+		Effect(func() { el.FocusVisible(); dot.Repaint() })
 		if label != "" {
 			// The radio button's baseline is its label's.
 			c.e.x(Text(label).id).baseline = true
@@ -308,13 +313,10 @@ func CheckboxGroup(label string, fn func()) Element {
 	g := c.add(kindBox).baseStyle(l.group)
 	g.Children(func() {
 		head := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault)).
-			Focusable().Role(RoleCheckBox).control().Label(label)
+			Focusable().Role(RoleCheckBox).control().Label(label).Group().FocusRing(false)
 		var box Element
 		head.Children(func() {
-			box = c.add(kindBox).baseStyle(
-				style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
-				style.Background(style.Palette.Background), style.NoShrink(true),
-			)
+			box = c.add(kindBox).baseStyle(checkBoxStyle.get())
 			Text(label)
 		})
 		list := c.add(kindBox).baseStyle(l.checks).Role(RoleGroup).Label(label)
@@ -346,16 +348,18 @@ func CheckboxGroup(label string, fn func()) Element {
 		head.Checked(func() bool { return state.Get() == 1 })
 		box.Style(style.Dynamic(func() style.Attr {
 			if state.Get() != 0 {
-				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
+				return checkedBoxStyle.get()
 			}
 			return style.Attr{}
 		}))
+		hid := head.id
 		box.Draw(func(p *Painter, r Rect) {
 			if s := state.Peek(); s != 0 {
 				paintCheck(p, r, s == 2)
 			}
+			p.partRing(hid, r, 4)
 		})
-		hid := head.id
+		Effect(func() { head.FocusVisible(); box.Repaint() })
 		e.x(hid).access = func(n *platform.AccessNode) {
 			if state.Peek() == 2 {
 				n.States |= platform.AccessMixed
