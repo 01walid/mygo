@@ -275,11 +275,13 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
 			slot := t.reserve()
 			m := &t.list[slot]
 			sa.DecodeConsts(m.p(), b.Consts)
+			if sa.HasStates(m.p()) {
+				t.canonStates(m)
+			}
 			if prev != 0 && t.valid(prev) && t.get(prev).equal(m) {
 				t.unreserve(slot)
 				return prev
 			}
-			t.canonStates(m)
 			return t.commit(slot, 0)
 		}
 	}

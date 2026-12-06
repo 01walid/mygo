@@ -415,7 +415,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		return owned
 	}
 	var l *text.Layout
-	if tc.l != nil && tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+	if tc.l != nil && !tc.owned && tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
 		// The same text in the same font: its shaping is kept, only its
 		// lines break again.
 		l = e.text.LayoutFrom(tc.l, p)
@@ -475,8 +475,15 @@ func (e *engine) textWidest(id nodeID) float32 {
 	}
 	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
 	tc := &e.tcache[id]
+	if tc.l != nil && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
+		tc.l.Params.Width == 0 && !tc.l.Truncated &&
+		tc.l.Params.Text == p.Text && tc.l.Params.Spans == "" && !tc.l.Params.RTL && !tc.l.Params.KeepSpaces && tc.l.Params.Style == p.Style {
+		if w, ok := widestPlainASCII(tc.l); ok {
+			return w
+		}
+	}
 	var l *text.Layout
-	if tc.l != nil && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.l.Params.Style == p.Style {
+	if tc.l != nil && !tc.owned && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.l.Params.Style == p.Style {
 		l = e.text.LayoutFrom(tc.l, p)
 	} else {
 		l = e.text.Layout(p)
@@ -495,6 +502,75 @@ type widestWord struct {
 	text, spans string
 	style       text.Style
 	w           float32
+}
+
+// widestPlainASCII returns the width of the widest word of l, an unwrapped
+// single-line layout of plain ASCII words separated by single spaces, without
+// shaping again. Returns ok=false for anything that could break inside a word
+// or differ from the text engine's NoBreakWords layout.
+func widestPlainASCII(l *text.Layout) (float32, bool) {
+	if len(l.Lines) != 1 || len(l.Runes) == 0 {
+		return 0, false
+	}
+	runes := l.Runes
+	glyphs := l.Lines[0].Glyphs
+	if len(glyphs) != len(runes) || runes[0] == ' ' {
+		return 0, false
+	}
+	n := len(runes)
+	var maxW float32
+	for i := 0; i < n; {
+		start := i
+		for i < n && runes[i] != ' ' {
+			r := runes[i]
+			if r < 0x20 || r > 0x7E || glyphs[i].Cluster != i {
+				return 0, false
+			}
+			i++
+		}
+		if !plainASCIIWord(runes[start:i]) {
+			return 0, false
+		}
+		if w := glyphs[i-1].X + glyphs[i-1].Advance - glyphs[start].X; w > maxW {
+			maxW = w
+		}
+		if i < n {
+			if glyphs[i].Cluster != i {
+				return 0, false
+			}
+			i++
+			if i < n && runes[i] == ' ' {
+				return 0, false
+			}
+		}
+	}
+	return maxW, true
+}
+
+// plainASCIIWord matches internal/text's plainWord for ASCII: optional opening
+// brackets/quotes, letters/digits/apostrophes, optional closing punctuation.
+func plainASCIIWord(word []rune) bool {
+	i, n := 0, len(word)
+	for i < n && (word[i] == '(' || word[i] == '[' || word[i] == '{' || word[i] == '"' || word[i] == '\'') {
+		i++
+	}
+	for n > i {
+		switch word[n-1] {
+		case '.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'':
+			n--
+			continue
+		}
+		break
+	}
+	if i == n {
+		return false
+	}
+	for _, r := range word[i:n] {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\'') {
+			return false
+		}
+	}
+	return true
 }
 
 // textParams returns the parameters of the layout of text id at width,

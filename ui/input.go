@@ -30,7 +30,7 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 					e.menuGone = false
 					for c := id; c != 0; c = e.n(c).parent {
 						if x := e.ext[c]; x != nil && x.menuPress != nil {
-							x.menuPress()
+							x.menuPress(id)
 						}
 					}
 					if e.menuGone {

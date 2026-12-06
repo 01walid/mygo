@@ -851,7 +851,11 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		// until the display's next refresh (AwaitRefresh).
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: !s.now})
 		s.paintDC = 0
-		callN(procEndPaint.Addr(), hwnd, uintptr(unsafe.Pointer(ps)))
+		if nested {
+			procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(ps)))
+		} else {
+			callN(procEndPaint.Addr(), hwnd, uintptr(unsafe.Pointer(ps)))
+		}
 		s.painting = nested
 		if s.cloaked && s.drawn {
 			s.reveal()

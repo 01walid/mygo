@@ -789,9 +789,6 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	} else if xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
 		fi := xe.flow
 		pad := fi.pad
-		if clips {
-			pad = 0
-		}
 		var lo, hi float32
 		if fi.row {
 			lo, hi = p.clip.X-ox-pad, p.clip.X+p.clip.W-ox+pad
@@ -854,14 +851,22 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 }
 
 // child paints the child c of a node whose children are at (ox, oy),
-// unless it clips them and c is out of view.
+// unless it clips them and c (with any shadow or blur) is out of view.
 func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [3]int32, prevOK bool) {
-	cn := p.e.n(c)
-	if clips && cn.kind != kindGroup && p.clip.Intersect(Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}).Empty() && !p.e.isSticky(c) {
-		// Out of view: it paints when it comes into it.
-		cn.painted = false
-		p.culls++
-		return
+	e := p.e
+	cn := e.n(c)
+	if clips && cn.kind != kindGroup && !e.isSticky(c) {
+		r := Rect{ox + cn.x, oy + cn.y, cn.w, cn.h}
+		if st := e.paintStyle(c); st.Shadow.Color.IsSet() || st.Shadows != nil || st.Blur > 0 {
+			m := e.reach(c, false) + 3*max(st.Blur, 0)
+			r = Rect{r.X - m, r.Y - m, r.W + 2*m, r.H + 2*m}
+		}
+		if p.clip.Intersect(r).Empty() {
+			// Out of view: it paints when it comes into it.
+			cn.painted = false
+			p.culls++
+			return
+		}
 	}
 	p.node(c, ox, oy, childPrev, start, prevOK)
 }

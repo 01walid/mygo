@@ -426,6 +426,9 @@ type Layout struct {
 	caretPadding  func(line *Line, at, next int) (left, right float32)
 	// Truncated reports that MaxLines cut the text.
 	Truncated bool
+	// owned marks layouts mutated in place by LayoutInto; LayoutFrom must
+	// never alias their backing storage into the shared layout cache.
+	owned bool
 	// gen is the system's Generation the layout was made in: LayoutFrom
 	// shapes anew from one made before, as in another language.
 	gen uint64
@@ -1225,6 +1228,7 @@ func (s *System) LayoutInto(dst *Layout, p Params) {
 	dst.boundaries = nil
 	dst.caretPadding = nil
 	dst.Truncated = false
+	dst.owned = true
 	dst.gen = s.gen
 	dst.Lines = dst.Lines[:0]
 	dst.glyphBuf = dst.glyphBuf[:0]
@@ -1244,6 +1248,9 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 	if c, ok := s.layouts[p]; ok {
 		s.useLayout(c)
 		return &c.layout
+	}
+	if l != nil && l.owned {
+		l = nil
 	}
 	prev := l
 	if l == nil || l.gen != s.gen || !alike(l, p) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
 
@@ -135,3 +136,179 @@ func TestFastArrangeSingleDirty(t *testing.T) {
 		t.Errorf("row 51 at y %v, want %v after row 50 grew", got, y51Before+(h50After-h50Before))
 	}
 }
+
+// TestFlowIndexGroupWithManySiblings verifies that when a container grows to
+// >= flowIndexMin direct children while holding a multi-child group (ui.For),
+// the group's flowIndex is rebuilt rather than left stale at old coordinates.
+func TestFlowIndexGroupWithManySiblings(t *testing.T) {
+	showHeaders := NewSignal(false)
+	items := ints(50)
+	clicked := -1
+	view := func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Show(showHeaders, func() {
+				for i := range 35 {
+					Box().Style(style.Height(40)).Children(func() {
+						Textf("Header %d", i)
+					})
+				}
+			})
+			For(items, self, func(i int) {
+				Row().Style(style.Height(40)).OnClick(func() { clicked = i }).Children(func() {
+					Textf("Item %d", i)
+				})
+			})
+		})
+	}
+	tt := NewTester(view, 400, 300)
+	// Initially the For group is at y=0..2000 (header Show is empty).
+	tt.ClickAt(Point{50, 20})
+	if clicked != 0 {
+		t.Fatalf("before headers: clicked %d, want 0", clicked)
+	}
+	// Adding 35 direct siblings pushes the For group down by 1400px (y=1400..3400).
+	showHeaders.Set(true)
+	tt.Frame()
+	// Scroll to y=2600 -> item (2600-1400)/40 = 30 is at viewport y=0..40 (well past old 2000px end).
+	tt.Scroll(Point{50, 150}, 0, 2600)
+	clicked = -1
+	tt.ClickAt(Point{50, 20})
+	if clicked != 30 {
+		t.Fatalf("after headers and scroll: clicked %d, want 30", clicked)
+	}
+}
+
+// TestFlowIndexShadowAtClipEdge verifies that flowIndex paint culling still
+// includes children whose shadows extend into a clipping scroll viewport even
+// when their layout box sits just outside the viewport edge.
+func TestFlowIndexShadowAtClipEdge(t *testing.T) {
+	view := func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			for i := range 40 {
+				Box().Style(
+					style.Height(40),
+					style.Shadow(style.BoxShadow{Y: 0, Blur: 20, Color: style.RGBA(0, 0, 0, 0.5)}),
+				).Children(func() {
+					Textf("Card %d", i)
+				})
+			}
+		})
+	}
+	// Viewport height is 198 -> cards 0..4 cover y=0..200, card 5 starts at y=200
+	// (2px below the 198px clip edge), so its 20px blur shadow reaches y=180..198.
+	tt := NewTester(view, 300, 198)
+	shadows := 0
+	for _, op := range tt.scene().Ops {
+		if op.Kind == scene.OpShadow {
+			shadows++
+		}
+	}
+	// Cards 0..4 (5 cards) are inside 0..198, and card 5 (y=200..240) reaches
+	// inside via its shadow blur.
+	if shadows < 6 {
+		t.Fatalf("emitted %d shadow ops, want >= 6 (including card 5 just outside clip)", shadows)
+	}
+}
+
+// TestTryArrangeSingleTextRespectsReverseAndRelative verifies that the
+// single-text-child fast path does not ignore s.Reverse, relative offsets,
+// or transitions.
+func TestTryArrangeSingleTextRespectsReverseAndRelative(t *testing.T) {
+	var revText, offText Element
+	view := func() {
+		Column().Style(style.Width(200), style.Height(200)).Children(func() {
+			Row().Style(style.Width(200), style.Height(40), style.Reverse(true)).Children(func() {
+				revText = Text("Hi").Style(style.NoWrap(true))
+			})
+			Box().Style(style.Width(200), style.Height(40)).Children(func() {
+				offText = Text("Shifted").Style(style.NoWrap(true), style.Left(25), style.Top(7))
+			})
+		})
+	}
+	tt := NewTester(view, 200, 200)
+	rb := revText.Bounds()
+	if rb.X < 150 {
+		t.Errorf("reversed row text at X=%v (W=%v), want near right edge of 200px row", rb.X, rb.W)
+	}
+	ob := offText.Bounds()
+	if ob.X != 25 || ob.Y != 47 {
+		t.Errorf("relative-offset text at (%v, %v), want (25, 47)", ob.X, ob.Y)
+	}
+	_ = tt
+}
+
+// TestRealizePropagatesOverflowAndResizePaint verifies that realizing a
+// deferred off-screen row propagates flagOverflows (invalidating its parent
+// flowIndex so overflowing badges remain clickable) and repaints after a
+// resize that occurred while deferred.
+func TestRealizePropagatesOverflowAndResizePaint(t *testing.T) {
+	badgeClicked := false
+	widthSig := NewSignal[float32](300)
+	var farBox Element
+	view := func() {
+		ScrollView().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(style.Length(widthSig.Get())), style.Height(200))
+		})).Children(func() {
+			for i := range 60 {
+				r := Box().Style(style.Height(40), style.Width(style.Fill)).Children(func() {
+					Textf("Row %d", i)
+					if i == 50 {
+						// Badge overflows 30px below row 50's box (into y=2040..2060).
+						Box().Style(
+							style.Position(style.Absolute),
+							style.Left(100), style.Top(50),
+							style.Width(60), style.Height(20),
+							style.Background(style.RGB(200, 50, 50)),
+						).OnClick(func() { badgeClicked = true })
+					}
+				})
+				if i == 50 {
+					farBox = r
+				}
+			}
+		})
+	}
+	tt := NewTester(view, 500, 200)
+	if !tt.e.n(farBox.node()).deferred {
+		t.Fatal("row 50 was not deferred initially")
+	}
+	// Resize while row 50 is deferred, then scroll row 50 into view.
+	widthSig.Set(420)
+	tt.Frame()
+	tt.Scroll(Point{50, 100}, 0, 2000)
+	if got := farBox.Bounds().W; got != 420 {
+		t.Fatalf("realized row 50 width = %v, want 420", got)
+	}
+	// Click the overflowing badge at row50.Y + 55 (below row 50's 40px box).
+	tt.ClickAt(Point{120, 55})
+	if !badgeClicked {
+		t.Fatal("clicking overflowing badge of realized row did not fire")
+	}
+}
+
+// TestDynamicBundleWithStatesNoSpuriousRestyle verifies that s.Dynamic
+// returning a fresh s.Of bundle containing states (e.g. s.Hover) with
+// unchanged values reuses the previous style ID without restyling.
+func TestDynamicBundleWithStatesNoSpuriousRestyle(t *testing.T) {
+	tick := NewSignal(0)
+	var box Element
+	view := func() {
+		box = Box().Style(style.Dynamic(func() style.Attr {
+			_ = tick.Get()
+			return style.Of(
+				style.Width(100), style.Height(40),
+				style.Background(style.RGB(200, 200, 200)),
+				style.Hover(style.Background(style.RGB(180, 180, 255))),
+			)
+		}))
+	}
+	tt := NewTester(view, 200, 100)
+	idBefore := tt.e.n(box.node()).app
+	tick.Set(1)
+	tt.Frame()
+	idAfter := tt.e.n(box.node()).app
+	if idAfter != idBefore {
+		t.Fatalf("unchanged dynamic bundle with Hover restyled: style ID %d -> %d", idBefore, idAfter)
+	}
+}
+

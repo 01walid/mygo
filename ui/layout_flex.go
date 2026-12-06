@@ -1115,8 +1115,14 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 					if off && e.canDefer(k.id) {
 						kn := e.n(k.id)
 						if !kn.laid || kn.w != w || kn.h != h || layoutDirty(kn) {
+							resized := kn.laid && (kn.w != w || kn.h != h)
 							kn.w, kn.h, kn.laid, kn.deferred = w, h, true, true
 							kn.dirty |= dirtyLayout
+							if resized {
+								e.moved++
+								kn.painted = false
+								e.mark(k.id, dirtyPaint)
+							}
 						}
 					} else {
 						e.layClip.X -= px
@@ -1262,6 +1268,9 @@ func (e *engine) realize(id nodeID) {
 	e.painting = wasPainting
 	e.layClipped = wasClip
 	n = e.n(id)
+	if n.flags&flagOverflows != 0 {
+		e.overflowUp(id)
+	}
 	if n.hpass == 0 {
 		n.hpass = hpass
 	}
@@ -1368,15 +1377,15 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		return false
 	}
 	cn := e.n(c)
-	if cn.next != 0 || cn.kind != kindText || cn.first != 0 ||
-		cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
+	if cn.next != 0 || cn.kind != kindText || cn.first != 0 || e.motion != nil ||
+		cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing|flagPosed) != 0 {
 		return false
 	}
 	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
 		return false
 	}
 	s := e.style(id)
-	if s.isGrid() || s.Align == style.Baseline || s.Wrap || s.WrapReverse {
+	if s.isGrid() || s.Align == style.Baseline || s.Wrap || s.WrapReverse || s.Reverse {
 		return false
 	}
 	if sx, sy := s.scrolls(); sx || sy {
@@ -1386,7 +1395,8 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		return false
 	}
 	cs := e.style(c)
-	if cs.outOfFlow() || cs.Collapse || cs.AlignSelf != 0 || cs.Margin.IsSet() ||
+	if cs.Position != 0 || cs.outOfFlow() || cs.Collapse || cs.AlignSelf != 0 || cs.Margin.IsSet() ||
+		cs.Left != 0 || cs.Right != 0 || cs.Top != 0 || cs.Bottom != 0 || cs.Start != 0 || cs.End != 0 ||
 		cs.Width != 0 || cs.Height != 0 || cs.MinWidth != 0 || cs.MinHeight != 0 ||
 		cs.MaxWidth != 0 || cs.MaxHeight != 0 || cs.AspectRatio != 0 ||
 		cs.Grow != 0 || cs.Basis != 0 || cs.NoShrink || cs.Shrink != 0 {
@@ -1460,14 +1470,18 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		}
 	}
 	cn = e.n(c)
-	moved := !cn.laid || cn.x != x || cn.y != y || cn.w != cw || cn.h != ch
+	posChanged := !cn.laid || cn.x != x || cn.y != y
+	resized := !cn.laid || cn.w != cw || cn.h != ch
 	cn.x, cn.y, cn.w, cn.h, cn.laid = x, y, cw, ch, true
 	cn.dirty &^= dirtyLayout | dirtyLayout<<16 | dirtyText
 	cn.dirtyKid = 0
 	cn.hpass, cn.hpass2, cn.ipass = 0, 0, 0
-	if moved {
-		cn.dirty |= dirtyPaint
-		e.n(id).dirty |= dirtyPaint << 16
+	if posChanged || resized {
+		e.moved++
+		if posChanged {
+			e.mark(id, dirtyPaint)
+		}
+		e.mark(c, dirtyPaint)
 	}
 	return true
 }

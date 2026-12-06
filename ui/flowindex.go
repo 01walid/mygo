@@ -93,9 +93,19 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 	}
 	if count >= flowIndexMin {
 		e.buildFlowIndex(id, row)
-		return
-	}
-	if x := e.ext[id]; x != nil && x.flow != nil {
+		if x := e.ext[id]; x != nil && x.flow != nil && x.flow.valid {
+			if hasGroup {
+				for c := e.n(id).first; c != 0; c = e.n(c).next {
+					if e.n(c).kind == kindGroup {
+						if cx := e.ext[c]; cx != nil && cx.flow != nil {
+							cx.flow.valid = false
+						}
+					}
+				}
+			}
+			return
+		}
+	} else if x := e.ext[id]; x != nil && x.flow != nil {
 		x.flow.valid = false
 	}
 	if !hasGroup {
