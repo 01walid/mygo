@@ -70,6 +70,9 @@ type textEdit struct {
 	composing  string
 	composeAt  int
 	composeSel TextInputRange
+	// composeSig tells those reading Composing that composing started
+	// or ended.
+	composeSig changeSig
 	// imeBase is the start of the paragraph input methods last read.
 	imeBase int
 
@@ -205,7 +208,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 				// The app changed the buffer: the text is its, and the
 				// history of edits goes with the text it was of.
 				snap := buf.Snapshot()
-				ed.composing = ""
+				ed.setComposing("")
 				ed.load(rope.TextOf(snap.root))
 				ed.bver = snap.version
 				ed.hist = textHistory{}
@@ -226,7 +229,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 		// The app set the value. It joins the last edit in the history,
 		// which undo takes back with it, as a text the app transforms or a
 		// log it appends to; what was undone can no longer be redone.
-		ed.composing = ""
+		ed.setComposing("")
 		ed.setText(s)
 		ed.hist.dropRedo()
 		ed.hist.last = editOther

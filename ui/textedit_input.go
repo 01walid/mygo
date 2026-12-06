@@ -117,7 +117,7 @@ func (ed *textEdit) edited(caret int, k editKind) {
 // the caret at its end: a suggestion chosen, a field cleared.
 func (ed *textEdit) replaceAll(s string) {
 	if ed.composing != "" {
-		ed.composing = ""
+		ed.setComposing("")
 		ed.changed()
 	}
 	if s == ed.doc.String() {
@@ -217,7 +217,7 @@ func (ed *textEdit) takeBack(redo bool) {
 	(*from)[len(*from)-1] = textSnapshot{}
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, ed.snapshot())
-	ed.composing = ""
+	ed.setComposing("")
 	ed.restore(s)
 	ed.hist.last = editOther
 }
@@ -227,7 +227,7 @@ func (ed *textEdit) takeBack(redo bool) {
 
 func (ed *textEdit) insert(s string, replace bool, from, to int) {
 	rs := ed.ranges()
-	ed.composing = ""
+	ed.setComposing("")
 	replace = replace && !ed.password // it told the input method no text
 	a, b := ed.sel()
 	if replace {
@@ -270,7 +270,7 @@ func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	} else if a, b := ed.sel(); a != b {
 		ed.editSelection("", editComposing)
 	}
-	ed.composing = ed.clean(s)
+	ed.setComposing(ed.clean(s))
 	if ed.composing == "" && !ed.txStep {
 		// Given up having changed nothing: no step.
 		ed.tx = false
@@ -286,7 +286,7 @@ func (ed *textEdit) blur() {
 	// is typed next is a step of its own.
 	ed.tx, ed.txStep = false, false
 	if ed.composing != "" {
-		ed.composing = ""
+		ed.setComposing("")
 		ed.changed()
 	}
 }
@@ -333,7 +333,7 @@ func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
 	case platform.AccessSelectText:
 		n := ed.n()
 		ed.anchor, ed.caret = max(0, min(ev.From, n)), max(0, min(ev.To, n))
-		ed.composing = ""
+		ed.setComposing("")
 		ed.moved()
 	case platform.AccessSetValue:
 		ed.anchor, ed.caret = 0, ed.n()
@@ -369,7 +369,7 @@ func (k TextKey) Text() string { return k.valid().whole() }
 // last message back.
 func (k TextKey) SetText(s string) {
 	ed := k.valid()
-	ed.composing = ""
+	ed.setComposing("")
 	if ed.buf != nil {
 		ed.buf.Set(s)
 		return
@@ -645,7 +645,7 @@ func (ed *textEdit) Command(name string, run bool) bool {
 			return false
 		}
 		if run && (ed.onPaste == nil || !ed.onPaste(s)) && s != "" {
-			ed.composing = ""
+			ed.setComposing("")
 			// Over the selection as it is now: OnPaste may have moved it.
 			ed.editSelection(ed.clean(s), editOther)
 		}
@@ -654,7 +654,7 @@ func (ed *textEdit) Command(name string, run bool) bool {
 			return false
 		}
 		if run {
-			ed.composing = ""
+			ed.setComposing("")
 			ed.anchor, ed.caret = 0, n
 			ed.moved()
 		}
@@ -774,7 +774,7 @@ func (ed *textEdit) replaceText(start, end int, s string) {
 		return
 	}
 	if ed.composing != "" {
-		ed.composing = ""
+		ed.setComposing("")
 		ed.composeAt, ed.composeSel = 0, TextInputRange{}
 	}
 	ed.tx, ed.txStep = false, false
@@ -816,7 +816,7 @@ func (ed *textEdit) menuAt(p Point, keys bool) {
 	}
 	i := ed.indexAt(x, y)
 	if a, b := ed.sel(); i < a || i > b || a == b {
-		ed.composing = ""
+		ed.setComposing("")
 		ed.caret, ed.anchor = i, i
 		ed.moved()
 	}

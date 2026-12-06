@@ -67,7 +67,7 @@ func (ed *textEdit) commitComposition() {
 		return
 	}
 	s := ed.composing
-	ed.composing = ""
+	ed.setComposing("")
 	ed.composeAt, ed.composeSel = 0, TextInputRange{}
 	ed.edit(ed.caret, ed.caret, s, editComposing)
 }
@@ -129,7 +129,7 @@ func (ed *textEdit) ReplaceText(r *TextInputRange, s string) {
 	switch {
 	case r == nil && ed.composing != "":
 		// What was composed, committed as s.
-		ed.composing = ""
+		ed.setComposing("")
 		ed.composeAt, ed.composeSel = 0, TextInputRange{}
 		ed.edit(ed.caret, ed.caret, s, editComposing)
 	case r == nil && ed.tx:
@@ -348,5 +348,15 @@ func (ed *textEdit) describe(an *platform.AccessNode) {
 		}
 		an.LineBoxes = append(an.LineBoxes, platform.AccessLineBox{Line: k,
 			Bounds: rectF(Rect{box.X, box.Y + t + py - ed.scrollY, box.W, ed.paras[k].h})})
+	}
+}
+
+// setComposing sets what the input method composes, telling those
+// reading Composing as composing starts or ends.
+func (ed *textEdit) setComposing(s string) {
+	was := ed.composing != ""
+	ed.composing = s
+	if was != (s != "") {
+		ed.e.changed(ed.composeSig)
 	}
 }

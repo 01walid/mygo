@@ -86,7 +86,10 @@ These compile as they are, or nearly, and do something else:
   and size included; a `ui.Transition` with none named animates what
   paints (colors, opacity, radius, shadows, clip, pose), and position and
   size only when named (`Position: true`, `Size: true`). Its zero
-  `Animation` is `ui.Smooth`'s spring, not 200 ms easing out.
+  `Animation` is `ui.Smooth`'s spring, not 200 ms easing out. `mygo
+  migrate-ui` keeps what an `ElementTransition` literal did: it names
+  `Position`, `Size`, `Colors` and `Shadow` where the literal named
+  nothing, and writes the 200 ms easing out where it set no `Duration`.
 - **`ui.DecodeBitmap` reads PNG, JPEG and GIF.** WebP and BMP return an
   error (so do `DecodeImage` and `DecodeBitmapScaled`): markdown images
   in those formats show their alternative text, and network images their
@@ -235,6 +238,10 @@ It rewrites what is mechanical:
 - `.Shrink(0)` becomes `s.NoShrink(true)`, and another factor
   `s.Shrink(f)`: `s.Shrink(1)` too, which lets a widget that keeps its
   size, as a check box or a tab, shrink, as `.Shrink(1)` did.
+- `.Transition(ui.ElementTransition{…})` becomes
+  `ui.Animate(&ui.Transition{…})` animating what it did (see [Silent
+  changes](#same-call-new-behavior)); one with an `Enter` or an `Exit`
+  gets a TODO, as they are the attributes `s.Enter` and `s.Exit`.
 - `plugins/updater/native`'s `Plugin` and `New` become
   `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes
@@ -705,7 +712,7 @@ t.List.Children(func() {
 | `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
 | `el.ReplaceText(start, end, s)` | the same, a method of `*ui.TextInputElement` and `*ui.TextAreaElement`: call it on what `ui.TextInput` returns, kept with `.Ref` or in a variable |
-| `el.Composing()` | gone; a text control of its own (`el.TextInputClient`) sees what an input method composes in its `SetMarkedText` |
+| `el.Composing()` | the same, a method of `*ui.TextInputElement` and `*ui.TextAreaElement`, which a binding follows |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
@@ -799,7 +806,7 @@ and read with `Get` in a binding, which follows it frame by frame.
 | `el.Translate`, `TranslatePercent`, `TranslateZ`, `Rotate`, `RotateX`, `RotateY`, `Scale`, `Skew`, `Perspective`, `TransformOrigin`, `Transform(t)`, `AnimatePose(pose, a)` | the attributes `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Scale`, `s.Skew`, `s.Perspective`, `s.Origin`, or `s.Pose(s.Transform{…})`, animated by `ui.Animate`; `ui.LivePose` moves it at paint time. A pose always translates, then rotates, skews and scales: for transforms in the order they were called, give them in that order to `ui.Transforms([]s.Transform{{…}, {…}})` |
 | `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
 | `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`: `s.Transform` has no `Fade` |
-| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})` (see [Silent changes](#same-call-new-behavior) for what it animates by default) |
+| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`, which `mygo migrate-ui` writes of a literal without `Enter` or `Exit`, naming what it animated (see [Silent changes](#same-call-new-behavior) for what a `Transition` animates by default) |
 | `ui.Motion{…}` (`Enter`, `Exit`) | `s.Enter(…)` and `s.Exit(…)`; `ChildExit` takes attributes; `Motion.Flip` is `Transition.Flip` |
 | `ContentTransition{Numeric: true, Down: true}` | `ContentTransition{Numeric: true}` rolls up or down as the number grows or shrinks; `Animation` is a value, not a pointer |
 | `CollapsibleParts.Progress()` | gone |
@@ -882,7 +889,7 @@ migrate-ui` moves them. These are not:
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`, then `p.Text(l, x, y, color)` |
 | `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)` and `ui.ShapeRichText(spans, st, w)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
-| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout has `CaretAt`, `IndexAt`, `PositionAt`, `MoveCaret` and `SelectionRanges`, and `Selection(start, end)` for `SelectionRects` |
+| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout has `CaretAt`, `IndexAt`, `PositionAt`, `MoveCaret`, `SelectionRanges`, `PreviousBoundary` and `NextBoundary`, and `Selection(start, end)` for `SelectionRects`, counting runes, not UTF-16 units (a `TextBuffer`'s `UTF16Offset` and `RuneOffset` convert) |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
@@ -940,7 +947,7 @@ the window's:
 | `tt.ClickWith(mods, s)`, `ClickAtWith` | `tt.Press(p, mods)` and `tt.Release(p)` (`CancelPress` stays) |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
-| `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |
+| `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first |
 
 ### Packages beyond `ui`
 

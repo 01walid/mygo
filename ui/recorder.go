@@ -56,8 +56,14 @@ type RecorderOptions struct {
 	Dark        bool
 	Preferences Preferences
 	// Locale is the language the view shows (Context.Locale), "" for the
-	// system's default.
-	Locale string
+	// system's default, and Direction lays the view out right to left
+	// when it is RightToLeft.
+	Locale    string
+	Direction Direction
+	// FrameRate is how many frames a second the Recorder is asked for,
+	// which the view reads as the display's refresh rate
+	// (Painter.AnimationFrameRate): 60 when zero.
+	FrameRate float64
 }
 
 // recording is the lock Recorders make their frames under: the signals'
@@ -171,6 +177,7 @@ type recordHost struct {
 	clock  time.Time
 	asked  bool
 	lang   string
+	hz     float32
 	mu     sync.Mutex
 	posted []func()
 	clip   testClipboard
@@ -185,6 +192,8 @@ func (h *recordHost) clipboard() clipboard                     { return &h.clip 
 func (h *recordHost) now() time.Time                           { return h.clock }
 func (h *recordHost) wakeAt(time.Time)                         {}
 func (h *recordHost) locale() string                           { return h.lang }
+func (h *recordHost) refreshRate() float32                     { return h.hz }
+func (h *recordHost) setFrameRate(float32)                     {}
 func (h *recordHost) popupMenu(*platform.Menu, float32, float32, func(int)) bool {
 	return false
 }
@@ -226,7 +235,11 @@ func NewRecorder(view func(), o RecorderOptions) *Recorder {
 	if !(scale > 0) || math.IsInf(float64(scale), 0) {
 		panic("ui: a Recorder's Scale must be positive")
 	}
-	h := &recordHost{clock: recordEpoch, lang: o.Locale}
+	hz := float32(o.FrameRate)
+	if !(hz > 0) {
+		hz = 60
+	}
+	h := &recordHost{clock: recordEpoch, lang: o.Locale, hz: hz}
 	e := newEngine(h)
 	// A text system of its own: Recorders draw at once, each with its
 	// glyph atlases.
@@ -240,6 +253,8 @@ func NewRecorder(view func(), o RecorderOptions) *Recorder {
 	if o.Dark {
 		e.setTheme(DarkTheme())
 	}
+	// The view is made in its direction, before anything reads it.
+	e.rtl = o.Direction == RightToLeft
 	r := &Recorder{e: e, h: h, start: recordEpoch, now: recordEpoch}
 	onGraph(func() { reactive.Batch(func() { e.mount(view) }) })
 	return r

@@ -26,6 +26,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -288,6 +289,13 @@ type migration struct {
 	// it is first needed.
 	style     string
 	styleUsed bool
+	// timeUsed is set when the migration wrote package time's names
+	// (an old transition's 200 ms).
+	timeUsed bool
+	// timeAlone is set when time's import went into a declaration with
+	// no import of the standard library: print gives it a group of its
+	// own.
+	timeAlone bool
 	// ctx are the objects of the context parameters removed, and
 	// current the functions whose bodies still use theirs, which then
 	// take it with ui.Current().
@@ -900,7 +908,7 @@ var goneHints = map[string]string{
 	"ToastBase":           "ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one",
 	"Modal":               "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
 	"InputEvent":          "ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch",
-	"ElementTransition":   "an element's transition is the attribute ui.Animate(&ui.Transition{…}) (naming what animates: Colors, Opacity, Pose…), with s.Enter(…) and s.Exit(…) in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)",
+	"ElementTransition":   "an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)",
 	"Motion":              "ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)",
 	"GridState":           "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with s.Columns(…)",
 	"Batch":               "ui.Batch is gone: an event handler's writes apply together as it returns; call ui.Flush() where what follows needs them applied",
@@ -1649,7 +1657,7 @@ func (m *migration) leftovers() {
 				m.todo(x, hint)
 				return true
 			}
-			if _, ok := styleMethods[name]; ok {
+			if _, ok := styleMethods[name]; ok && methodHints[name] == "" {
 				m.todo(x, "."+name+" is an attribute now: put s."+name+"(…) in the element's Style, given a signal or a function of the state")
 				return true
 			}
@@ -2110,6 +2118,26 @@ func (m *migration) fixImports() {
 			gd.Lparen, gd.Rparen = gd.Pos(), gd.End()
 		}
 	}
+	if m.timeUsed && importName(m.f, "time") == "" && first != nil {
+		// Among the first declaration's imports, the standard library's
+		// as a rule: the formatting sorts it in.
+		spec := &ast.ImportSpec{Path: &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote("time")}}
+		if len(first.Specs) > 0 {
+			spec.Path.ValuePos = first.Specs[0].Pos()
+		} else {
+			spec.Path.ValuePos = first.TokPos
+		}
+		m.timeAlone = true
+		for _, s := range first.Specs {
+			if p, _ := strconv.Unquote(s.(*ast.ImportSpec).Path.Value); !strings.Contains(p, ".") {
+				m.timeAlone = false
+			}
+		}
+		first.Specs = append([]ast.Spec{spec}, first.Specs...)
+		if first.Lparen == token.NoPos && len(first.Specs) > 1 {
+			first.Lparen, first.Rparen = first.Pos(), first.End()
+		}
+	}
 	// Remove the empty declarations (ui's, when style's did not go in).
 	decls = m.f.Decls[:0]
 	m.f.Imports = nil
@@ -2161,6 +2189,9 @@ func (m *migration) print() ([]byte, []string, error) {
 		return nil, nil, err
 	}
 	lines := strings.Split(string(src), "\n")
+	if m.timeAlone {
+		lines = groupTime(lines)
+	}
 	var kept []string
 	for i, line := range lines {
 		g := sentinelLine.FindStringSubmatch(line)
@@ -2295,4 +2326,21 @@ func (m *migration) declComments(src []byte) ([]byte, error) {
 		lines = append(lines[:in.line:in.line], append(in.texts, lines[in.line:]...)...)
 	}
 	return []byte(strings.Join(lines, "\n")), nil
+}
+
+// groupTime moves the import of time, sorted among other modules', to a
+// group of its own before them, as gofmt's users keep the standard
+// library's.
+func groupTime(lines []string) []string {
+	start := slices.Index(lines, "import (")
+	if start < 0 {
+		return lines
+	}
+	for i := start + 1; i < len(lines) && lines[i] != ")"; i++ {
+		if lines[i] == "\t\"time\"" {
+			out := slices.Concat(lines[:start+1], []string{lines[i], ""}, lines[start+1:i], lines[i+1:])
+			return out
+		}
+	}
+	return lines
 }

@@ -60,7 +60,7 @@ router.Transition = ui.PageFade
 - **`Tab()` 和 `Segment()` 不接收索引。** `TabsParts.Tab(i)` 和 `SegmentedParts.Segment(i)` 变成了 `Tab()` 和 `Segment()`：第一次调用创建标签页 0，下一次创建标签页 1。按索引的顺序创建它们。
 - **`el.Focus()` 只给一次焦点。** 以前每帧调用它，焦点就一直留在元素上；现在它在调用时给一次焦点，不返回任何东西。在视图中用 `el.AutoFocus()`，它在元素首次显示时聚焦元素；在处理器中调用 `Focus()`。
 - **`TimelineOptions.Paused` 只让时间线以暂停状态开始。** 以前设置它时播放头停住不动；现在时间线一直停住，直到调用 `Play()`。在处理器中用 `tl.Pause()` 和 `tl.Play()` 暂停和播放它。
-- **`ui.Transition` 默认为更少的属性添加动画。** 旧的 `ElementTransition` 不指定属性时为所有属性添加动画，包括位置和尺寸；不指定属性的 `ui.Transition` 只为绘制的部分添加动画（颜色、不透明度、圆角半径、阴影、裁剪、姿态），位置和尺寸只在指定时才有动画（`Position: true`、`Size: true`）。它的零值 `Animation` 是 `ui.Smooth` 的弹簧，而不是 200 ms 的缓出。
+- **`ui.Transition` 默认为更少的属性添加动画。** 旧的 `ElementTransition` 不指定属性时为所有属性添加动画，包括位置和尺寸；不指定属性的 `ui.Transition` 只为绘制的部分添加动画（颜色、不透明度、圆角半径、阴影、裁剪、姿态），位置和尺寸只在指定时才有动画（`Position: true`、`Size: true`）。它的零值 `Animation` 是 `ui.Smooth` 的弹簧，而不是 200 ms 的缓出。`mygo migrate-ui` 会保留 `ElementTransition` 字面量原来的效果：字面量未指定属性时，它写上 `Position`、`Size`、`Colors` 和 `Shadow`；未设置 `Duration` 时，它写上 200 ms 的缓出。
 - **`ui.DecodeBitmap` 读取 PNG、JPEG 和 GIF。** WebP 和 BMP 返回错误（`DecodeImage` 和 `DecodeBitmapScaled` 也一样）：这些格式的 Markdown 图片显示替代文本，网络图片显示占位。
 - **`ui.TouchStationary` 已移除**，因此 `TouchEnded` 是 2，`TouchCanceled` 是 3：以数字保存的阶段含义变了。
 - **`ScrollIntoViewOptions` 只有一个 `Align`**，同时用于两个轴，取代 `Block` 和 `Inline`；零值只滚动到刚好显示出元素为止。
@@ -421,7 +421,7 @@ t.List.Children(func() {
 | `el.IsDisabled()` | 在 `Draw` 中用 `p.Disabled()`，它也考虑包含该元素的各层元素 |
 | `el.PassThrough()` | `el.PassThrough(true)`，或像 `IgnoreInput` 一样跟随的函数、信号或 memo |
 | `el.ReplaceText(start, end, s)` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法：在 `ui.TextInput` 返回的元素上调用它，用 `.Ref` 或变量保存该元素 |
-| `el.Composing()` | 已移除；自己实现的文本控件（`el.TextInputClient`）在它的 `SetMarkedText` 中看到输入法正在组合的内容 |
+| `el.Composing()` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法，绑定会跟随它 |
 | `ui.KeyboardType`、`ui.ReturnKeyType`、`ui.Capitalization` | `ui.KeyboardKind`、`ui.ReturnKeyKind`、`ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
@@ -497,7 +497,7 @@ folder.OnDrop(func(v File, at ui.Point) { app.move(v) })
 | `el.Translate`、`TranslatePercent`、`TranslateZ`、`Rotate`、`RotateX`、`RotateY`、`Scale`、`Skew`、`Perspective`、`TransformOrigin`、`Transform(t)`、`AnimatePose(pose, a)` | 属性 `s.Translate`、`s.TranslatePercent`、`s.TranslateZ`、`s.Rotate`、`s.RotateX`、`s.RotateY`、`s.Scale`、`s.Skew`、`s.Perspective`、`s.Origin`，或 `s.Pose(s.Transform{…})`，由 `ui.Animate` 添加动画；`ui.LivePose` 在绘制时移动它。姿态总是先平移，再旋转、斜切和缩放：要按调用的顺序变换，把它们按那个顺序交给 `ui.Transforms([]s.Transform{{…}, {…}})` |
 | `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
 | `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`：`s.Transform` 没有 `Fade` |
-| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`（默认为哪些属性添加动画，见[静默的变化](#调用不变行为改变)） |
+| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})`，对于没有 `Enter` 或 `Exit` 的字面量，`mygo migrate-ui` 会写出它，并指定原来添加动画的属性（`Transition` 默认为哪些属性添加动画，见[静默的变化](#调用不变行为改变)） |
 | `ui.Motion{…}`（`Enter`、`Exit`） | `s.Enter(…)` 和 `s.Exit(…)`；`ChildExit` 接收属性；`Motion.Flip` 变成 `Transition.Flip` |
 | `ContentTransition{Numeric: true, Down: true}` | `ContentTransition{Numeric: true}` 随数字变大或变小向上或向下滚动；`Animation` 是值，不是指针 |
 | `CollapsibleParts.Progress()` | 已移除 |
@@ -579,7 +579,7 @@ card := s.Of(
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`，然后 `p.Text(l, x, y, color)` |
 | `ui.ShapeText(s, font, w)`、`ui.ShapeRichText(spans, font, w)`、`Font.LineHeight` | `ui.ShapeText(str, st, w)` 和 `ui.ShapeRichText(spans, st, w)`，接收一个属性或属性包（`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`），`mygo migrate-ui` 会把 `ui.Font{…}` 改写成它；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
-| `p.TextLayout(…)`、`ui.TextLayout` | `ShapeText`，以及 `p.Text` 或 `p.TextColored`；它的排版结果有 `CaretAt`、`IndexAt`、`PositionAt`、`MoveCaret` 和 `SelectionRanges`，`SelectionRects` 则用 `Selection(start, end)` |
+| `p.TextLayout(…)`、`ui.TextLayout` | `ShapeText`，以及 `p.Text` 或 `p.TextColored`；它的排版结果有 `CaretAt`、`IndexAt`、`PositionAt`、`MoveCaret`、`SelectionRanges`、`PreviousBoundary` 和 `NextBoundary`，`SelectionRects` 则用 `Selection(start, end)`，以 rune 计数，而不是 UTF-16 单元（`TextBuffer` 的 `UTF16Offset` 和 `RuneOffset` 可以换算） |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`：**最后两个参数交换** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`，一个半径 |
@@ -627,7 +627,7 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.ClickWith(mods, s)`、`ClickAtWith` | `tt.Press(p, mods)` 和 `tt.Release(p)`（`CancelPress` 保留） |
 | `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
-| `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态；`RecorderOptions.Direction` 和 `FrameRate` 已移除 |
+| `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态 |
 
 ### `ui` 之外的包
 

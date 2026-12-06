@@ -175,3 +175,49 @@ func TestSpringProgress(t *testing.T) {
 		t.Errorf("a bouncy spring does not overshoot: %v", peak)
 	}
 }
+
+// TestRecorderDirection lays the view out right to left when its options
+// say so, as a Tester's SetDirection does.
+func TestRecorderDirection(t *testing.T) {
+	for _, dir := range []Direction{LeftToRight, RightToLeft} {
+		var first Element
+		var read Direction
+		r := NewRecorder(func() {
+			read = Current().Direction()
+			Row().Style(style.Width(style.Fill)).Children(func() {
+				first = Box().Style(style.Width(10), style.Height(10))
+				Box().Style(style.Width(10), style.Height(10))
+			})
+		}, RecorderOptions{Width: 100, Height: 50, Direction: dir})
+		r.Frame(0, nil)
+		var x float32
+		r.Do(func() { x = first.Bounds().X })
+		r.Close()
+		if read != dir {
+			t.Errorf("%v: the view read %v", dir, read)
+		}
+		if right := x > 50; right != (dir == RightToLeft) {
+			t.Errorf("%v: the first box at x %v", dir, x)
+		}
+	}
+}
+
+// TestRecorderFrameRate tells the view the display's refresh rate it
+// asks for: a drawing at 30 frames a second on a display of 50 refreshes
+// paints at each of them (AnimationFrameRate rounds to whole refreshes).
+func TestRecorderFrameRate(t *testing.T) {
+	paints := 0
+	r := NewRecorder(func() {
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, rc Rect) {
+			paints++
+			p.AnimationFrameRate(30)
+		})
+	}, RecorderOptions{Width: 100, Height: 50, FrameRate: 50})
+	defer r.Close()
+	for i := 0; i <= 10; i++ {
+		r.Frame(time.Duration(i)*time.Second/50, nil)
+	}
+	if paints != 11 {
+		t.Errorf("painted %d times in 11 frames of a 50 Hz display", paints)
+	}
+}
