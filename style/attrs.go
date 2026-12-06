@@ -3,6 +3,8 @@ package style
 //go:generate go run gen.go
 
 import (
+	"math"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -555,12 +557,32 @@ func Shadow[V ShadowValue](v V, more ...BoxShadow) Attr {
 
 // shadowsOf returns the attribute of constant shadows: first, then more.
 func shadowsOf(first BoxShadow, more []BoxShadow) Attr {
-	l := &shadowList{first: first}
-	if len(more) > 0 {
-		rest := append([]BoxShadow(nil), more...)
-		l.rest = &rest
+	if len(more) == 0 {
+		return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(oneShadow(first)))
 	}
+	l := &shadowList{first: first}
+	rest := append([]BoxShadow(nil), more...)
+	l.rest = &rest
 	return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(l))
+}
+
+// shadowCache keeps the lists of one shadow made last, by a hash of it:
+// a list never changes, and the decoder copies the shadow out of it, so
+// the same shadow given each time a function runs, as a Dynamic's, takes
+// the list made before rather than allocate one.
+var shadowCache [256]atomic.Pointer[shadowList]
+
+// oneShadow returns a list of the shadow s alone.
+func oneShadow(s BoxShadow) *shadowList {
+	h := math.Float32bits(s.X)*0x9e3779b1 ^ math.Float32bits(s.Y)*0x85ebca77 ^ math.Float32bits(s.Blur)*0xc2b2ae3d ^
+		math.Float32bits(s.Spread)*0x27d4eb2f ^ uint32(s.Color.R)<<24 ^ uint32(s.Color.G)<<16 ^ uint32(s.Color.B)<<8 ^ uint32(s.Color.A)
+	slot := &shadowCache[(h^h>>16)&255]
+	if l := slot.Load(); l != nil && l.first == s {
+		return l
+	}
+	l := &shadowList{first: s}
+	slot.Store(l)
+	return l
 }
 
 // TransformValue is what Pose takes: a transform, or a function, signal

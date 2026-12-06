@@ -100,6 +100,9 @@ func (c Color) SRGB() Color {
 	return c
 }
 
+// IsWide reports whether c is outside the sRGB gamut (Wide).
+func (c Color) IsWide() bool { return c.wide.ok() }
+
 // Wide returns the red, green and blue of a color outside the sRGB gamut,
 // sRGB-encoded and beyond 0 to 1 (extended sRGB), as a renderer drawing a
 // wide gamut takes them, and whether c is one: R, G and B hold its

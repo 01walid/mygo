@@ -151,6 +151,10 @@ func (c Color) Over(base Color) Color {
 	return o
 }
 
+// Themed reports whether the theme decides c: a color of Palette or a
+// pair of LightDark.
+func (c Color) Themed() bool { return c.token != 0 }
+
 // Token returns which color of Palette c is: its field's index in
 // Colors plus one, 0 when c is not one. The theme shows that field's
 // color, its alpha multiplied by c.A/255.

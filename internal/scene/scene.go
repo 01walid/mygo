@@ -489,8 +489,15 @@ func (s *Scene) Reset(width, height int, color Color) {
 	s.Width, s.Height, s.Clear = width, height, color
 	s.Drawn = image.Point{}
 	// Ops and effects can keep images and effect resources alive beyond
-	// the end of the shorter list the next frame paints.
-	clear(s.Ops)
+	// the end of the shorter list the next frame paints. An op's Image is
+	// its one pointer (TestOpPointers): let go of rather than all of the
+	// ops cleared, most of which hold none, and which the next frame
+	// paints over.
+	for i := range s.Ops {
+		if s.Ops[i].Image != nil {
+			s.Ops[i].Image = nil
+		}
+	}
 	s.Ops = s.Ops[:0]
 	s.Glyphs = s.Glyphs[:0]
 	s.Stops = s.Stops[:0]

@@ -346,6 +346,17 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		return
 	}
 	e.stats.Arranged++
+	if n.first == 0 && n.flags&flagVirtual == 0 {
+		// Nothing inside it to lay out, as most boxes: nor anything for
+		// a widget to choose, a scroll to reach or a grid to draw.
+		if x := e.ext[id]; x == nil || x.widget == nil {
+			if s := e.style(id); !s.isGrid() {
+				if sx, sy := s.scrolls(); !sx && !sy {
+					return
+				}
+			}
+		}
+	}
 	outer := e.arranging
 	e.arranging = id
 	defer func() { e.arranging = outer }()
@@ -431,7 +442,6 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		if !cs.outOfFlow() {
 			continue
 		}
-		cw, ch := e.measure(c, pw, ph)
 		left, hasL := cs.Left.Resolve(pw)
 		right, hasR := cs.Right.Resolve(pw)
 		top, hasT := cs.Top.Resolve(ph)
@@ -443,6 +453,7 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		if at, self, ok := cs.Attach.Anchors(); ok {
 			// Its point self on the point at of the padding box, moved by
 			// its insets.
+			cw, ch := e.measure(c, pw, ph)
 			ax, ay := at.Physical(rtl).Fractions()
 			fx, fy := self.Physical(rtl).Fractions()
 			x := bl + ax*pw - fx*cw + left - right + ml - mr
@@ -453,6 +464,7 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		}
 		// As wide as it says, as the room between its insets on both
 		// sides, or as its content, and as high.
+		var cw, ch float32
 		if v, ok := cs.Width.Resolve(pw); ok {
 			cw = clampW(cs, v, pw)
 		} else if hasL && hasR {
