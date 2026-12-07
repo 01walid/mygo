@@ -164,7 +164,12 @@ ui.Errored(func(err error, reset func()) {
 | 发布版二进制体积 | 9.8 MB | **3.7 MB** | 10.2 MB | 18.2 MB |
 <!-- repository-only:end -->
 
-在实时仪表盘场景中——每个单元格的背景色与数字每帧都会变化——MyGo 每帧仅消耗 **3.67 ms** CPU 时间，比 GPUI（14.0 ms）、zgui（17.2 ms）和 nsh（17.7 ms）低 **3.8 倍至 4.8 倍**。在文稿重排场景中，MyGo 以每帧 **1.75 ms** 领先；在 10 万行列表场景中，即便支持逐行测量可变行高，MyGo（**1.42 ms**）依然快于另外两个 GPU 框架，仅次于基于原生 AppKit 的 nsh（1.01 ms）。空闲时，MyGo 内存与 GPUI 相当（**34.8 MB** 对比 34.2 MB），CPU 占用仅 **0.02%**（对比 GPUI 的 0.36%）；而 GPUI 的二进制体积更小（3.7 MB），nsh 在原生 AppKit 上内存占用最低。完整数据与测试方法请参阅[全部基准测试结果](/zh/benchmarks)和[测试应用说明](../../benchmarks/README.md)。
+- **实时仪表盘与文稿重排。** 每帧更新全部 600 个单元格时，MyGo 仅消耗 **3.67 ms** CPU 时间，比 GPUI（14.0 ms）、zgui（17.2 ms）和 nsh（17.7 ms）低 **3.8 倍至 4.8 倍**；2 万字符文稿随宽度持续换行时也以每帧 **1.75 ms** 领先。
+- **10 万行列表。** 滚动每帧耗时 **1.42 ms**，即便支持逐行测量可变行高，仍快于另外两个 GPU 框架（zgui 1.89 ms、GPUI 2.18 ms），仅次于基于原生 AppKit 的 nsh（1.01 ms）。
+- **空闲占用与体积。** MyGo 空闲内存与 GPUI 相当（**34.8 MB** 对比 34.2 MB），CPU 占用仅 **0.02%**（对比 GPUI 的 0.36%）；GPUI 的二进制体积更小（3.7 MB 对比 9.8 MB），nsh 在原生 AppKit 上内存占用最低（24.3 MB）。
+- **为什么峰值内存高于 nsh。** 在 60 fps 实时仪表盘场景下（MyGo 129 MB，nsh 61.7 MB，GPUI 107 MB，zgui 195 MB），约有 **78 MB** 来自 Metal 渲染栈——约 55 MB 为苹果驱动内存池，22 MB 为 3 块 Retina `CAMetalLayer` 缓冲区——使用 AppKit 的 nsh 不需要这部分开销。其余为约 18 MB Go 堆内存（活跃堆约 7 MB）和约 28 MB macOS 基础开销。停止动画 2 秒后，MyGo 会自动回收多余的 GPU 资源，内存回落至约 **54 MB**。
+
+完整数据与测试方法请参阅[全部基准测试结果](/zh/benchmarks)和[测试应用说明](../../benchmarks/README.md)。
 
 ## Linux 迁移至 GTK 4 与 Vulkan
 

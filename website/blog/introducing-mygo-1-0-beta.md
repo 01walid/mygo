@@ -224,15 +224,26 @@ on the same Apple M5 Mac over five runs of 600 frames taking turns.
 | Release binary size | 9.8 MB | **3.7 MB** | 10.2 MB | 18.2 MB |
 <!-- repository-only:end -->
 
-On the live dashboard—where every cell's color and number changes on every
-frame—MyGo uses **3.67 ms** of CPU per frame, **3.8× to 4.8× less** than
-GPUI (14.0 ms), zgui (17.2 ms) and nsh (17.7 ms). On document reflow it
-leads at **1.75 ms** per frame, and on the 100,000-row list (**1.42 ms**)
-it stays ahead of both GPU frameworks even while measuring variable-height
-rows, behind AppKit-backed nsh (1.01 ms). At rest, MyGo matches GPUI's
-memory (**34.8 MB** vs 34.2 MB) with **0.02% CPU** (vs 0.36%), while GPUI
-ships a smaller binary (3.7 MB) and nsh keeps the lowest memory footprint
-on native AppKit. See [all benchmark results](/benchmarks) and
+- **Live dashboard & document reflow.** Updating all 600 cells every frame
+  takes **3.67 ms** of CPU in MyGo—**3.8× to 4.8× less** than GPUI
+  (14.0 ms), zgui (17.2 ms) and nsh (17.7 ms). Wrapping 20,000 characters
+  leads at **1.75 ms** per frame.
+- **100,000-row list.** Scrolling takes **1.42 ms** per frame, ahead of
+  both GPU frameworks (zgui at 1.89 ms, GPUI at 2.18 ms) even while
+  measuring variable-height rows, behind AppKit-backed nsh (1.01 ms).
+- **At rest & binary size.** MyGo matches GPUI's idle memory (**34.8 MB**
+  vs 34.2 MB) with **0.02% CPU** (vs 0.36%). GPUI ships a smaller binary
+  (3.7 MB vs 9.8 MB), and nsh uses the least memory on native AppKit
+  (24.3 MB).
+- **Why peak memory is higher than nsh.** During 60 fps animation on the
+  live dashboard (129 MB vs nsh's 61.7 MB, with GPUI at 107 MB and zgui at
+  195 MB), roughly **78 MB** sits in the Metal stack—about 55 MB in Apple's
+  driver pools and 22 MB in three Retina `CAMetalLayer` drawables—which
+  AppKit-based nsh does not pay. The rest is ~18 MB for the Go heap (~7 MB
+  live) and ~28 MB of macOS baseline. Once animation stops, MyGo trims its
+  spare GPU resources after two seconds and drops back to **~54 MB**.
+
+See [all benchmark results](/benchmarks) and
 [the apps and methodology](../../benchmarks/README.md) for the full
 breakdown.
 
