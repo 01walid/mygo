@@ -3,7 +3,6 @@ import { ArrowRightIcon, PlusIcon } from "lucide-react"
 
 import { CodeWindow } from "@/components/home/code-window"
 import { PageNav } from "@/components/home/page-nav"
-import { FrameBand } from "@/components/home/frame-band"
 import { InstallCommand } from "@/components/install-command"
 import { SponsorBanner } from "@/components/sponsor-banner"
 import { getHome, type SnippetId } from "@/lib/home"
@@ -323,24 +322,24 @@ function Home() {
         </div>
       </section>
 
-      <FrameBand />
-
       <Stats />
 
-      <section aria-labelledby="sponsors-title" className={cn(gutter, "flex flex-col gap-5 border-t py-8 lg:flex-row lg:items-center lg:gap-10")}>
-        <h2 id="sponsors-title" className="label shrink-0 lg:w-40">
-          {t("Sponsored by")}
-        </h2>
-        <ul className="grid min-w-0 flex-1 gap-4">
+      <section aria-labelledby="sponsors-title" className={cn(gutter, "flex flex-col gap-4 border-t py-8")}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 id="sponsors-title" className="label">
+            {t("Sponsored by")}
+          </h2>
+          <Link to="/{-$lang}/sponsors" params={lp} className="text-sm font-medium text-muted-foreground hover:text-foreground">
+            {t("Become a sponsor")} <ArrowRightIcon className="inline size-3.5" />
+          </Link>
+        </div>
+        <ul className="grid gap-4">
           {sponsors.map((sponsor) => (
             <li key={sponsor.url}>
               <SponsorBanner sponsor={sponsor} />
             </li>
           ))}
         </ul>
-        <Link to="/{-$lang}/sponsors" params={lp} className="shrink-0 text-sm font-medium text-muted-foreground hover:text-foreground">
-          {t("Become a sponsor")} <ArrowRightIcon className="inline size-3.5" />
-        </Link>
       </section>
 
       <div className="border-t xl:grid xl:grid-cols-[14rem_minmax(0,1fr)]">
