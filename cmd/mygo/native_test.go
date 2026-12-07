@@ -434,6 +434,11 @@ func TestSwiftResourceBundles(t *testing.T) {
 		t.Errorf("resources %q", got)
 	}
 
+	if runtime.GOOS != "darwin" {
+		// Apps with Swift modules are built on macOS, where ditto copies
+		// frameworks and bundles; elsewhere copyPath copies a file.
+		return
+	}
 	app := filepath.Join(t.TempDir(), "My App.app")
 	c := &Config{native: &nativeApp{builds: []nativeBuild{{name: "Speech", dylib: dylib, frameworks: frameworks, resources: resources}}}}
 	if err := installNative(c, app); err != nil {
