@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeftIcon, CheckIcon, LinkIcon } from "lucide-react"
 import * as React from "react"
 
+import { release10Embeds } from "@/components/blog/release-1-0"
 import { useActiveHeading } from "@/components/docs/toc"
 import { DocContent } from "@/components/docs/doc-content"
 import { XIcon } from "@/components/icons"
@@ -83,7 +84,7 @@ function PostPage({ post }: { post: Post }) {
         <article className={cn(gutter, "min-w-0 pt-12 pb-20 lg:border-r")}>
           <div className="max-w-[46rem]">
             {post.lang !== lang && <p className="mb-8 rounded-md border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">{t("This post has not been translated yet.")}</p>}
-            <DocContent html={post.html} className="prose-blog" />
+            <DocContent html={post.html} className="prose-blog" embeds={release10Embeds} />
             <footer className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t pt-6 text-sm">
               <Link to="/{-$lang}/blog" params={lp} className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground">
                 <ArrowLeftIcon className="size-3.5" /> {t("All posts")}

@@ -117,20 +117,32 @@ function transform(tree: Root, out: RenderedMarkdown, shiki: Highlighter, file: 
 }
 
 const preview = /^<!--\s*(preview|app)\s+([\w-]+)\s+(\d+)\s*-->$/
+const viz = /^<!--\s*viz\s+([\w-]+)\s*-->$/
 
 /**
  * A comment `<!-- preview button 140 -->`, which GitHub does not show,
  * becomes a frame of the demo of that name (website/docs-demo), as high
  * as it says, in a window of macOS titled as the page. `<!-- app mayoi
  * 480 -->` runs the example app of that name (examples/mayoi, one of
- * docs-demo.ts's apps), in a window titled as the app.
+ * docs-demo.ts's apps), in a window titled as the app. `<!-- viz name -->`
+ * becomes a placeholder replaced by a React component in DocContent.
  */
 function previews(tree: MdRoot) {
   const heading = tree.children.find((node) => node.type === "heading" && node.depth === 1)
   const pageTitle = heading ? mdToString(heading) : ""
   visit(tree, "html", (node, index, parent) => {
-    const m = preview.exec(node.value.trim())
-    if (!m || !parent || index === undefined) return
+    if (!parent || index === undefined) return
+    const trimmed = node.value.trim()
+    const v = viz.exec(trimmed)
+    if (v) {
+      parent.children[index] = {
+        type: "uiViz",
+        data: { hName: "div", hProperties: { dataViz: v[1] }, hChildren: [] },
+      } as unknown as (typeof parent.children)[number]
+      return
+    }
+    const m = preview.exec(trimmed)
+    if (!m) return
     const [, kind, name, height] = m
     const isApp = kind === "app"
     const title = isApp ? name[0].toUpperCase() + name.slice(1) : pageTitle

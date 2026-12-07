@@ -6,8 +6,19 @@ import { useLanguage } from "@/lib/i18n"
 import { localePath } from "@/lib/locale"
 import { cn } from "@/lib/utils"
 
+const vizSplit = /(<div data-viz="[\w-]+"><\/div>)/g
+const vizName = /^<div data-viz="([\w-]+)"><\/div>$/
+
 /** A page rendered from markdown: its links navigate within the site, and its code blocks copy. */
-export function DocContent({ html, className }: { html: string; className?: string }) {
+export function DocContent({
+  html,
+  className,
+  embeds,
+}: {
+  html: string
+  className?: string
+  embeds?: Record<string, React.ReactNode>
+}) {
   const ref = React.useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const lang = useLanguage()
@@ -34,5 +45,36 @@ export function DocContent({ html, className }: { html: string; className?: stri
     return () => el.removeEventListener("click", onClick)
   }, [navigate, lang])
 
-  return <div ref={ref} className={cn("prose-docs", className)} dangerouslySetInnerHTML={{ __html: html }} />
+  const parts = React.useMemo(() => (embeds ? html.split(vizSplit) : null), [html, embeds])
+
+  if (!parts || parts.length === 1) {
+    return <div ref={ref} className={cn("prose-docs", className)} dangerouslySetInnerHTML={{ __html: html }} />
+  }
+
+  let seenChunk = false
+  return (
+    <div ref={ref}>
+      {parts.map((part, i) => {
+        const match = vizName.exec(part)
+        if (match) {
+          const node = embeds?.[match[1]!]
+          return node ? (
+            <div key={`viz-${match[1]}-${i}`} className="my-8">
+              {node}
+            </div>
+          ) : null
+        }
+        if (!part.trim()) return null
+        const isFirst = !seenChunk
+        seenChunk = true
+        return (
+          <div
+            key={`chunk-${i}`}
+            className={cn("prose-docs", className, !isFirst && "prose-cont")}
+            dangerouslySetInnerHTML={{ __html: part }}
+          />
+        )
+      })}
+    </div>
+  )
 }

@@ -14,8 +14,7 @@ desktop apps in Go: one small binary for macOS, Windows and Linux, whose
 windows show either a web page in the webview the system already has, or
 native UI that MyGo draws itself on the GPU, from Go alone.
 
-1.0 is the release where the second half of that sentence grows up. The
-native UI toolkit, package `ui`, has a new engine: views run once, state
+The native UI toolkit, package `ui`, has a new engine: views run once, state
 lives in signals, and a change updates only the properties that read it.
 The result is faster at almost everything a window does, often by several
 times. Around it, Linux moves to GTK 4 with a Vulkan renderer, and
@@ -43,6 +42,8 @@ makes elements that last as long as they are shown. What changes is bound
 to signals, and when a signal changes, only the properties that read it
 run again; only what they change is laid out and painted. A window at rest
 does no work at all.
+
+<!-- viz engine-comparison -->
 
 ## Views that run once
 
@@ -161,7 +162,7 @@ changes, the old value stays on screen until the new one lands, and
 `ui.IsPending` says that one is on its way. To learn more, check out the
 [data guide](../../docs/ui/data.md).
 
-<!-- preview data 220 -->
+<!-- viz data-demo -->
 
 ## Performance: 0.11 and 1.0
 
@@ -170,6 +171,9 @@ These are frames of the same scenes, written for each version's API and
 built, laid out and painted without a window, on an Apple M5. Each number
 is the median of six runs of Go's benchmarks.
 
+<!-- viz perf-1-0 -->
+
+<!-- repository-only:start -->
 | A frame of | 0.11 | 1.0 | |
 |---|---:|---:|---:|
 | 1,000 labels, none of which changed | 239 µs | 2.0 µs | 117× faster |
@@ -186,6 +190,7 @@ is the median of six runs of Go's benchmarks.
 | a dashboard updating live | 161 µs | 35 µs | 4.6× faster |
 | 300 labels, every one changing | 298 µs | 189 µs | 1.6× faster |
 | a chart of 15,000 points streaming | 2.00 ms | 1.33 ms | 1.5× faster |
+<!-- repository-only:end -->
 
 Opening a window costs less too. A window of 1,000 labels takes its first
 frame in 0.66 ms instead of 1.43, allocating 0.96 MB instead of 5.5, and
@@ -193,6 +198,43 @@ once it is open the Go heap it keeps is **0.28 MB instead of 10.3 MB**.
 The counter of this post, built for release, is **9.4 MB** on macOS,
 down from 10.2 MB in 0.11. An app with web pages alone is the same size
 as before, as it links none of `ui`.
+
+<!-- viz footprint-1-0 -->
+
+## Compared with GPUI, nsh and zgui
+
+We also run the same four small apps—a counter at rest, a 100,000-row
+virtualized list, a 600-cell live dashboard and a 20,000-character document
+wrapping as its width changes—in MyGo 1.0, [GPUI](https://www.gpui.rs),
+[nsh](https://github.com/longbridge/nsh) (pure Rust on its native macOS
+AppKit/CoreText backend) and [zgui](https://github.com/zortax/zgui), measured
+on the same Apple M5 Mac over five runs of 600 frames taking turns.
+
+<!-- viz frameworks-1-0 -->
+
+<!-- repository-only:start -->
+| Scene / measure | MyGo 1.0 | GPUI | nsh | zgui |
+|---|---:|---:|---:|---:|
+| Live dashboard (600 cells) · CPU / frame | **3.67 ms** | 14.0 ms | 17.7 ms | 17.2 ms |
+| Resizing document (20k chars) · CPU / frame | **1.75 ms** | 2.54 ms | 5.92 ms | 2.97 ms |
+| 100k-row list · CPU / frame | 1.42 ms | 2.18 ms | **1.01 ms** | 1.89 ms |
+| Counter · memory at rest | 34.8 MB | 34.2 MB | **24.3 MB** | 42.0 MB |
+| Counter · CPU at rest | 0.02% | 0.36% | 0.01% | **0.01%** |
+| Counter · startup to first frame | 164 ms | **150 ms** | 182 ms | 171 ms |
+| Release binary size | 9.8 MB | **3.7 MB** | 10.2 MB | 18.2 MB |
+<!-- repository-only:end -->
+
+On the live dashboard—where every cell's color and number changes on every
+frame—MyGo uses **3.67 ms** of CPU per frame, **3.8× to 4.8× less** than
+GPUI (14.0 ms), zgui (17.2 ms) and nsh (17.7 ms). On document reflow it
+leads at **1.75 ms** per frame, and on the 100,000-row list (**1.42 ms**)
+it stays ahead of both GPU frameworks even while measuring variable-height
+rows, behind AppKit-backed nsh (1.01 ms). At rest, MyGo matches GPUI's
+memory (**34.8 MB** vs 34.2 MB) with **0.02% CPU** (vs 0.36%), while GPUI
+ships a smaller binary (3.7 MB) and nsh keeps the lowest memory footprint
+on native AppKit. See [all benchmark results](/benchmarks) and
+[the apps and methodology](../../benchmarks/README.md) for the full
+breakdown.
 
 ## Linux on GTK 4 and Vulkan
 
@@ -227,6 +269,9 @@ any machine.
 On a Radeon 780M at 4K and 60 Hz, compared with the GTK 3 backend it
 replaces:
 
+<!-- viz linux-vulkan-1-0 -->
+
+<!-- repository-only:start -->
 | | GTK 3 | GTK 4 and Vulkan |
 |---|---:|---:|
 | Memory of a native UI counter at rest | 56.5 MB | 47.7 MB |
@@ -234,6 +279,7 @@ replaces:
 | Memory of a web page, with WebKit's processes | 195.7 MB | 116.0 MB |
 | CPU during an animation at 60 fps | 11–17% | about 7% |
 | Opening a window of native UI | 17.7 ms | 3.1 ms |
+<!-- repository-only:end -->
 
 Apps now need GTK 4.14 or later, and WebKitGTK 6.0 for web pages
 (`sudo apt install libwebkitgtk-6.0-4` on Debian and Ubuntu). An app of
