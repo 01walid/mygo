@@ -6418,8 +6418,8 @@ matches the versions (`bun scripts/version.ts --check`) and runs
 `bun scripts/publish.ts --provenance`: it publishes mygo-runtime and the
 plugins' packages while it builds the CLI's binaries, each platform package
 once its binary is built, then mygo-cli once npm serves them to package
-managers, skipping versions already on npm, prereleases under the `next`
-dist-tag. npm serves a package minutes after accepting it ("Your package
+managers, skipping versions already on npm. Every release, betas too,
+becomes npm's `latest` dist-tag and GitHub's latest release. npm serves a package minutes after accepting it ("Your package
 is being processed"), and a package manager installs mygo-cli without a platform
 package it cannot fetch; bun then keeps that package out while its lockfile
 lacks it, even with `--force`. The workflow then asks the Go module proxy
