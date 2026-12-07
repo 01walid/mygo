@@ -45,15 +45,18 @@ export const zh: Record<string, string> = {
   // Pages that do not exist.
   "Page not found": "找不到页面",
   "This page does not exist": "页面不存在",
-  "It may have moved. The docs, or their search, will have what you are looking for.": "页面可能换了位置。你可以浏览或搜索文档，查找所需内容。",
+  "It may have moved. The docs, or their search, will have what you are looking for.":
+    "页面可能换了位置。你可以浏览或搜索文档，查找所需内容。",
   "Read the docs": "阅读文档",
   Home: "首页",
 
   // The home page.
-  "MyGo — Desktop apps in Go, with native UI or a web frontend": "MyGo — 用 Go 构建桌面应用，支持原生 UI 或 Web 前端",
+  "MyGo — Desktop apps in Go, with native UI or a web frontend":
+    "MyGo — 用 Go 构建桌面应用，支持原生 UI 或 Web 前端",
   "Desktop apps in Go.": "用 Go 构建桌面应用。",
   "Tiny, fast, fully typed.": "小巧、快速、一应俱全",
-  "A Go framework for desktop apps, with native UI or a web frontend.": "用 Go 构建桌面应用的框架，界面可选原生 UI 或 Web 前端。",
+  "A Go framework for desktop apps, with native UI or a web frontend.":
+    "用 Go 构建桌面应用的框架，界面可选原生 UI 或 Web 前端。",
   "One small binary for macOS, Windows and Linux, with typed IPC, installers and signed auto-updates built in, and the same app on iOS and Android.":
     "在 macOS、Windows 和 Linux 上都只需一个小巧的可执行文件，内置类型安全的 IPC、安装包和带签名的自动更新，同一个应用还能运行在 iOS 和 Android 上。",
   "Get started": "开始使用",
@@ -78,40 +81,55 @@ export const zh: Record<string, string> = {
   "Windows of native UI or web pages, the desktop's APIs, and all it takes to ship, in one Go module with no cgo.":
     "原生 UI 或网页窗口、桌面 API，以及发布所需的一切，都在一个无需 cgo 的 Go 模块中。",
   Interfaces: "界面",
-  "Views in Go, drawn on the GPU, with no webview at all.": "用 Go 编写视图，由 GPU 绘制，完全不需要 webview。",
+  "Views in Go, drawn on the GPU, with no webview at all.":
+    "用 Go 编写视图，由 GPU 绘制，完全不需要 webview。",
   "Web frontends": "Web 前端",
   "Web frontend": "Web 前端",
-  "Any web stack, in the webview the OS already has.": "前端技术栈不限，运行在系统自带的 webview 中。",
+  "Any web stack, in the webview the OS already has.":
+    "前端技术栈不限，运行在系统自带的 webview 中。",
   "Typed IPC": "类型安全的 IPC",
-  "Bound services, channels and events, with a generated client.": "绑定服务、通道和事件，客户端自动生成。",
+  "Bound services, channels and events, with a generated client.":
+    "绑定服务、通道和事件，客户端自动生成。",
   Plugins: "插件",
-  "SQLite, fetch, WebSockets, Liquid Glass, a terminal and more.": "SQLite、fetch、WebSocket、Liquid Glass、终端等。",
+  "SQLite, fetch, WebSockets, Liquid Glass, a terminal and more.":
+    "SQLite、fetch、WebSocket、Liquid Glass、终端等。",
   "The desktop": "桌面",
   Windows: "窗口",
-  "Pages or native UI, in panels, flyouts, child and modal windows.": "网页或原生 UI，可放在面板、浮出窗口、子窗口和模态窗口中。",
+  "Pages or native UI, in panels, flyouts, child and modal windows.":
+    "网页或原生 UI，可放在面板、浮出窗口、子窗口和模态窗口中。",
   "Menus and tray": "菜单与托盘",
-  "Menu bars, context menus, the Dock's menu and tray icons.": "菜单栏、右键菜单、Dock 菜单和托盘图标。",
+  "Menu bars, context menus, the Dock's menu and tray icons.":
+    "菜单栏、右键菜单、Dock 菜单和托盘图标。",
   "Desktop APIs": "桌面 API",
-  "Dialogs, notifications, the clipboard, global shortcuts, power and more.": "对话框、通知、剪贴板、全局快捷键、电源管理等。",
+  "Dialogs, notifications, the clipboard, global shortcuts, power and more.":
+    "对话框、通知、剪贴板、全局快捷键、电源管理等。",
   Documents: "文档",
-  "Document-based apps, with autosave and recovery, on every platform.": "在各平台上构建基于文档的应用，支持自动保存和恢复。",
+  "Document-based apps, with autosave and recovery, on every platform.":
+    "在各平台上构建基于文档的应用，支持自动保存和恢复。",
   "The toolkit": "UI 工具包",
   Layout: "布局",
-  "Rows, columns, flexbox and grids, from left or right.": "行、列、flexbox 和网格，支持从左到右或从右到左。",
+  "Rows, columns, flexbox and grids, from left or right.":
+    "行、列、flexbox 和网格，支持从左到右或从右到左。",
   "Text input": "文本输入",
-  "Text fields and editors, with input methods and on-screen keyboards.": "文本框和编辑器，支持输入法和屏幕键盘。",
+  "Text fields and editors, with input methods and on-screen keyboards.":
+    "文本框和编辑器，支持输入法和屏幕键盘。",
   Accessibility: "无障碍",
-  "VoiceOver, Narrator, NVDA and Orca read and act on native UI.": "VoiceOver、讲述人、NVDA 和 Orca 都能朗读并操作原生 UI。",
+  "VoiceOver, Narrator, NVDA and Orca read and act on native UI.":
+    "VoiceOver、讲述人、NVDA 和 Orca 都能朗读并操作原生 UI。",
   Testing: "测试",
   "Views run without a window, as fast as a unit test.": "视图无需窗口即可运行，和单元测试一样快。",
   Shipping: "发布",
   Distribution: "打包分发",
-  "App bundles, disk images, installers, Debian and RPM packages.": "应用包、磁盘映像、安装程序，以及 Debian 和 RPM 软件包。",
+  "App bundles, disk images, installers, Debian and RPM packages.":
+    "应用包、磁盘映像、安装程序，以及 Debian 和 RPM 软件包。",
   Updates: "更新",
-  "Signed auto-updates, delta updates and an update window.": "带签名的自动更新、增量更新和更新窗口。",
+  "Signed auto-updates, delta updates and an update window.":
+    "带签名的自动更新、增量更新和更新窗口。",
   "GitHub Actions": "GitHub Actions",
-  "Build, sign and release every platform when you push a tag.": "推送标签时，为各平台构建、签名并发布。",
-  "Catalogs of messages, a typed function each, with plural forms.": "消息目录，每条消息生成一个类型化函数，支持复数形式。",
+  "Build, sign and release every platform when you push a tag.":
+    "推送标签时，为各平台构建、签名并发布。",
+  "Catalogs of messages, a typed function each, with plural forms.":
+    "消息目录，每条消息生成一个类型化函数，支持复数形式。",
 
   // The home page's sections.
   "Native UI, drawn by MyGo.": "原生 UI，由 MyGo 绘制。",
@@ -129,7 +147,8 @@ export const zh: Record<string, string> = {
   "Build pages with any web tools, in the webview the OS already has: WKWebView, WebKitGTK, WebView2. No browser bundled, and no API to write: pages call your Go.":
     "用任意 Web 工具构建页面，运行在系统自带的 webview 中：WKWebView、WebKitGTK、WebView2。无需打包浏览器，也无需编写 API：页面直接调用你的 Go 代码。",
   "Bind a Go service.": "绑定 Go 服务。",
-  "Bind a value, and pages call its exported methods, with their errors and cancellation.": "绑定一个值，页面即可调用它的导出方法，并获得错误信息和取消能力。",
+  "Bind a value, and pages call its exported methods, with their errors and cancellation.":
+    "绑定一个值，页面即可调用它的导出方法，并获得错误信息和取消能力。",
   "Bindings docs": "绑定文档",
   "A client generated from your Go.": "从 Go 代码生成的客户端。",
   "The TypeScript client has the types of your structs and the docs of your methods, and follows your Go as you change it.":
@@ -140,7 +159,8 @@ export const zh: Record<string, string> = {
     "方法在运行时持续发送数据，页面用 for await 读取。带类型的事件可以发给单个窗口或所有窗口。",
   "Channels docs": "通道文档",
   "Typed on the page too.": "页面端同样类型安全。",
-  "Channels are async iterables, and events are typed from the Go struct they carry.": "通道是异步可迭代对象，事件的类型来自它所携带的 Go 结构体。",
+  "Channels are async iterables, and events are typed from the Go struct they carry.":
+    "通道是异步可迭代对象，事件的类型来自它所携带的 Go 结构体。",
   "Events docs": "事件文档",
   "The desktop, from Go.": "用 Go 掌控桌面。",
   "Windows, menus, tray icons, dialogs, notifications, global shortcuts, deep links and file associations, for windows of both kinds, and safe to call from any goroutine.":
@@ -161,7 +181,8 @@ export const zh: Record<string, string> = {
   "App bundles and disk images, Windows installers, Debian and RPM packages and PKGBUILDs, signed and notarized, with signed auto-updates.":
     "应用包和磁盘映像、Windows 安装程序、Debian 和 RPM 软件包以及 PKGBUILD，均可签名和公证，并支持带签名的自动更新。",
   "One config, every platform.": "一份配置，覆盖所有平台。",
-  "Name, identifier, version, signing, notarization and updates, typed, in mygo.config.ts.": "名称、标识符、版本、签名、公证和更新，都在带类型的 mygo.config.ts 中配置。",
+  "Name, identifier, version, signing, notarization and updates, typed, in mygo.config.ts.":
+    "名称、标识符、版本、签名、公证和更新，都在带类型的 mygo.config.ts 中配置。",
   "Distribution docs": "打包分发文档",
   "Signed auto-updates.": "带签名的自动更新。",
   "Updates signed with your key, from GitHub Releases, S3 or any server, with delta updates. Ask in your own UI, or show Sparkle's window.":
@@ -179,16 +200,19 @@ export const zh: Record<string, string> = {
     "页面运行在系统的 web view 中，原生 UI 由 GPU 绘制；可在模拟器或真机上实时重载，并构建用于 App Store 和 Google Play 的安装包。",
   "Phones docs": "手机文档",
   "Native UI in the browser.": "浏览器中的原生 UI。",
-  "Compiled to WebAssembly and drawn with WebGL 2 by the same renderer, with nothing changed in the app.": "编译为 WebAssembly，由同一个渲染器通过 WebGL 2 绘制，应用无需任何改动。",
+  "Compiled to WebAssembly and drawn with WebGL 2 by the same renderer, with nothing changed in the app.":
+    "编译为 WebAssembly，由同一个渲染器通过 WebGL 2 绘制，应用无需任何改动。",
   "Browsers docs": "浏览器文档",
   "Built for coding agents.": "为编程智能体而设计。",
   "New projects come with skills that teach agents MyGo's practices, and agents can drive the running app to see what they changed.":
     "新项目自带技能，让智能体了解 MyGo 的最佳实践；智能体还能操作运行中的应用，查看自己改动的效果。",
   "Skills in every project.": "每个项目都带有技能。",
-  "mygo init puts them in .agents/skills/, and mygo install-skills refreshes them when you upgrade.": "mygo init 会把它们放进 .agents/skills/，升级后用 mygo install-skills 刷新。",
+  "mygo init puts them in .agents/skills/, and mygo install-skills refreshes them when you upgrade.":
+    "mygo init 会把它们放进 .agents/skills/，升级后用 mygo install-skills 刷新。",
   "CLI docs": "CLI 文档",
   "Agents drive the app.": "智能体操作应用。",
-  "mygo-automation reads a window's elements and acts on them in short commands, printing what changed.": "mygo-automation 用简短的命令读取并操作窗口中的元素，并打印发生的变化。",
+  "mygo-automation reads a window's elements and acts on them in short commands, printing what changed.":
+    "mygo-automation 用简短的命令读取并操作窗口中的元素，并打印发生的变化。",
   "Automation docs": "自动化文档",
 
   // The home page's questions, and its end.
@@ -214,7 +238,8 @@ export const zh: Record<string, string> = {
   "Is MyGo open source?": "MyGo 开源吗？",
   "Yes, under the MIT license.": "是的，采用 MIT 许可证。",
   "Start building with MyGo.": "开始用 MyGo 构建应用。",
-  "Create a project with one command, and open its first window in minutes.": "一条命令创建项目，几分钟内打开第一个窗口。",
+  "Create a project with one command, and open its first window in minutes.":
+    "一条命令创建项目，几分钟内打开第一个窗口。",
   "Or native UI, with Go alone:": "或者只用 Go 创建原生 UI 项目：",
 
   // /benchmarks.
@@ -246,43 +271,56 @@ export const zh: Record<string, string> = {
   "{label}: {low} to {high} over {runs} runs": "{label}：{low} 至 {high}，共 {runs} 次运行",
   Measured: "测量时间",
   Machine: "测试设备",
-  "{cpu}, {cpus} CPUs, {memory} GB of memory, {display}": "{cpu}，{cpus} 个 CPU，{memory} GB 内存，{display}",
+  "{cpu}, {cpus} CPUs, {memory} GB of memory, {display}":
+    "{cpu}，{cpus} 个 CPU，{memory} GB 内存，{display}",
   Frameworks: "框架",
   Compilers: "编译器",
   Runs: "测试次数",
-  "{runs} of each scene, {frames} frames each, frameworks taking turns": "每个场景 {runs} 次，每次 {frames} 帧，各框架轮流运行",
+  "{runs} of each scene, {frames} frames each, frameworks taking turns":
+    "每个场景 {runs} 次，每次 {frames} 帧，各框架轮流运行",
   "Starting and resting": "启动与空闲",
   "A number and three buttons, then nothing to do: what an app costs before it does anything.":
     "界面只有一个数字和三个按钮，显示后保持空闲，用来测量应用尚未执行实际工作时的基础开销。",
   "App size": "应用体积",
   "A release build, with its symbols stripped.": "发布构建，已去除符号信息。",
   Startup: "启动时间",
-  "From starting the process until its first frame is drawn and its window is on screen.": "从进程启动，到绘制出第一帧且窗口显示在屏幕上为止。",
+  "From starting the process until its first frame is drawn and its window is on screen.":
+    "从进程启动，到绘制出第一帧且窗口显示在屏幕上为止。",
   "Memory at rest": "空闲时内存占用",
-  "The physical footprint of the process 5 seconds after its first frame.": "首帧之后 5 秒时进程的物理内存占用。",
+  "The physical footprint of the process 5 seconds after its first frame.":
+    "首帧之后 5 秒时进程的物理内存占用。",
   "CPU at rest": "空闲时 CPU 占用",
-  "The share of a core the process takes over the next 5 seconds, drawing nothing.": "随后 5 秒内进程的 CPU 占用率，以单个核心为基准，期间不进行绘制。",
+  "The share of a core the process takes over the next 5 seconds, drawing nothing.":
+    "随后 5 秒内进程的 CPU 占用率，以单个核心为基准，期间不进行绘制。",
   "Scrolling a long list": "滚动长列表",
-  "A log viewer: 100,000 virtualized rows of three texts each, scrolling 8 DIPs every frame.": "日志查看器：10 万行虚拟化列表，每行三段文本，每帧滚动 8 个 DIP。",
+  "A log viewer: 100,000 virtualized rows of three texts each, scrolling 8 DIPs every frame.":
+    "日志查看器：10 万行虚拟化列表，每行三段文本，每帧滚动 8 个 DIP。",
   "A live dashboard": "实时仪表盘",
-  "600 cells, each with its own background and a number that changes every frame.": "600 个单元格，每个都有独立背景，显示的数字每帧更新。",
+  "600 cells, each with its own background and a number that changes every frame.":
+    "600 个单元格，每个都有独立背景，显示的数字每帧更新。",
   "Resizing a document": "调整文档大小",
-  "40 paragraphs, about 20,000 characters, wrapped again to a width that changes every frame.": "40 个段落，约 20,000 个字符，每帧都按变化的宽度重新换行。",
+  "40 paragraphs, about 20,000 characters, wrapped again to a width that changes every frame.":
+    "40 个段落，约 20,000 个字符，每帧都按变化的宽度重新换行。",
   "CPU per frame": "每帧 CPU 时间",
-  "The time the whole process spent on the CPU, its threads and the graphics driver's, for each frame.": "绘制每帧时整个进程消耗的 CPU 时间，包括应用线程和图形驱动线程的耗时。",
+  "The time the whole process spent on the CPU, its threads and the graphics driver's, for each frame.":
+    "绘制每帧时整个进程消耗的 CPU 时间，包括应用线程和图形驱动线程的耗时。",
   "Frame rate": "帧率",
   "Frames a second. It stops at the display's refresh rate.": "每秒帧数，以显示器的刷新率为上限。",
   "Slowest frames": "最慢的帧",
-  "The 99th percentile of the time between frames: what the worst 1% of frames look like.": "帧间隔的第 99 百分位数，用于反映最慢 1% 帧的耗时。",
+  "The 99th percentile of the time between frames: what the worst 1% of frames look like.":
+    "帧间隔的第 99 百分位数，用于反映最慢 1% 帧的耗时。",
   "Peak memory": "峰值内存",
-  "The highest physical footprint of the process, as Activity Monitor shows it.": "进程的最高物理内存占用，与“活动监视器”显示的一致。",
+  "The highest physical footprint of the process, as Activity Monitor shows it.":
+    "进程的最高物理内存占用，与“活动监视器”显示的一致。",
 
   // /showcase.
   "Showcase · MyGo": "作品展示 · MyGo",
   "Built with MyGo.": "使用 MyGo 构建的应用。",
-  "Apps the community has made with MyGo, drawing native UI or showing a web frontend.": "社区使用 MyGo 开发的应用，既有原生 UI，也有 Web 前端。",
+  "Apps the community has made with MyGo, drawing native UI or showing a web frontend.":
+    "社区使用 MyGo 开发的应用，既有原生 UI，也有 Web 前端。",
   "Add your app": "添加你的应用",
-  "Built something with MyGo? Open a pull request that adds it to": "用 MyGo 做了应用？请提交一个 Pull Request，将它添加到",
+  "Built something with MyGo? Open a pull request that adds it to":
+    "用 MyGo 做了应用？请提交一个 Pull Request，将它添加到",
   "in egoist/mygo-showcase": "（位于 egoist/mygo-showcase 仓库）",
   "The apps could not be loaded. See them in": "应用列表加载失败，可以在这里查看：",
   ", with its name, a short description, a link, and whether it draws native UI or shows a web frontend. A screenshot is optional.":
@@ -297,9 +335,11 @@ export const zh: Record<string, string> = {
   "per month": "每月",
   Benefits: "权益",
   "Banner in the README": "README 中的横幅",
-  "Your banner in the Sponsored by section at the top of the README.": "你的横幅将显示在 README 顶部的“赞助商”部分。",
+  "Your banner in the Sponsored by section at the top of the README.":
+    "你的横幅将显示在 README 顶部的“赞助商”部分。",
   "Banner on the website": "网站上的横幅",
-  "Your banner in the Sponsors section of the home page, and on this page.": "你的横幅将显示在首页的“赞助商”部分以及本页面。",
+  "Your banner in the Sponsors section of the home page, and on this page.":
+    "你的横幅将显示在首页的“赞助商”部分以及本页面。",
   "Current sponsors": "当前赞助商",
   "To sponsor MyGo at $500 per month, email": "如需每月赞助 MyGo 500 美元，请发送邮件至",
 
@@ -308,63 +348,68 @@ export const zh: Record<string, string> = {
     "用 Go 构建桌面应用：使用 ui 包以纯 Go 编写原生 UI，由 MyGo 在 GPU 上绘制；或选择 Web 前端，在系统 webview 中运行，通过自动生成的 TypeScript 客户端调用 Go 代码。无需 cgo，每个应用仅几 MB。",
   "MyGo's native UI, GPUI, nsh and zgui on the same apps: startup, memory, scrolling a long list, a live dashboard and wrapping text, measured on the same machine.":
     "MyGo 的原生 UI、GPUI、nsh 和 zgui 运行同一批应用的对比：启动、内存、滚动长列表、实时仪表盘与文本换行，均在同一台机器上测量。",
-  "Apps built with MyGo by the community, with native UI or a web frontend.": "社区使用 MyGo 构建的应用，包括原生 UI 应用和 Web 前端应用。",
-  "Sponsor MyGo for $500 per month: your banner in the README and on the website.": "每月 500 美元赞助 MyGo：你的横幅将显示在 README 和网站上。",
+  "Apps built with MyGo by the community, with native UI or a web frontend.":
+    "社区使用 MyGo 构建的应用，包括原生 UI 应用和 Web 前端应用。",
+  "Sponsor MyGo for $500 per month: your banner in the README and on the website.":
+    "每月 500 美元赞助 MyGo：你的横幅将显示在 README 和网站上。",
 
   // The contributors page.
-  "Contributors": "贡献者",
+  Contributors: "贡献者",
   "Contributors · MyGo": "贡献者 · MyGo",
-  "Who builds MyGo, and where: the repository as a galaxy of its files, each area with the people who write it, from the first commit to the last.": "谁在构建 MyGo，又在哪里：把仓库画成一片由文件组成的星系，每个区域都标出编写它的人，从第一次提交到最近一次。",
+  "Who builds MyGo, and where: the repository as a galaxy of its files, each area with the people who write it, from the first commit to the last.":
+    "谁在构建 MyGo，又在哪里：把仓库画成一片由文件组成的星系，每个区域都标出编写它的人，从第一次提交到最近一次。",
   "Who builds MyGo, and where.": "谁在构建 MyGo，又在哪里。",
-  "Every file of the repository is a star, around the directory it is in, colored by its language or by who wrote the most of it. Pick an area to see who writes it, or a person to see where they work.": "仓库里的每个文件都是一颗星，环绕在它所在的目录周围，按语言或写得最多的人着色。选一个区域，看看是谁在写它；选一个人，看看他们在哪里工作。",
+  "Every file of the repository is a star, around the directory it is in, colored by its language or by who wrote the most of it. Pick an area to see who writes it, or a person to see where they work.":
+    "仓库里的每个文件都是一颗星，环绕在它所在的目录周围，按语言或写得最多的人着色。选一个区域，看看是谁在写它；选一个人，看看他们在哪里工作。",
   "How it is made": "如何生成",
   "The history could not be loaded. See it in": "无法加载提交历史。可在此查看：",
-  "commits": "次提交",
-  "contributors": "位贡献者",
-  "files": "个文件",
+  commits: "次提交",
+  contributors: "位贡献者",
+  files: "个文件",
   "lines added": "行新增",
   "lines removed": "行删除",
-  "days": "天",
-  "since": "始于",
+  days: "天",
+  since: "始于",
   "days active": "天有提交",
   "files mostly theirs": "个文件主要由其编写",
-  "Languages": "语言",
-  "Owners": "作者",
+  Languages: "语言",
+  Owners: "作者",
   "Pick a star or an area to see who writes it.": "选择一颗星或一个区域，查看是谁在编写它。",
   "Files by language": "按语言划分的文件",
   "Files by who wrote the most of them": "按主要作者划分的文件",
-  "Shaders": "着色器",
-  "Web": "网页",
-  "Data": "数据",
-  "Images": "图片与字体",
-  "Other": "其他",
-  "Pause": "暂停",
+  Shaders: "着色器",
+  Web: "网页",
+  Data: "数据",
+  Images: "图片与字体",
+  Other: "其他",
+  Pause: "暂停",
   "Replay the history": "重播历史",
-  "Date": "日期",
+  Date: "日期",
   "Mostly by {name}": "主要由 {name} 编写",
   "{files} files · {commits} commits": "{files} 个文件 · {commits} 次提交",
-  "Pick an area of the galaxy, or a person, to see who writes what.": "在星系中选一个区域或一个人，看看谁写了什么。",
-  "Areas": "区域",
+  "Pick an area of the galaxy, or a person, to see who writes what.":
+    "在星系中选一个区域或一个人，看看谁写了什么。",
+  Areas: "区域",
   "{n} commits": "{n} 次提交",
   "Most commits": "提交最多",
   "{n}% of the commits": "占全部提交的 {n}%",
   "Who writes it": "谁在编写",
-  "Inside": "其中",
+  Inside: "其中",
   "{n} files": "{n} 个文件",
   "Made of": "构成",
   "Where they work": "在哪里工作",
-  "Everyone": "所有人",
+  Everyone: "所有人",
   "Hold {key} and scroll to zoom": "按住 {key} 并滚动以缩放",
   "Drag to move": "拖动以移动",
   "Full screen": "全屏",
   "Exit full screen": "退出全屏",
-  "{n} people have committed to MyGo, the most commits first.": "共有 {n} 人向 MyGo 提交过代码，按提交数从多到少排列。",
+  "{n} people have committed to MyGo, the most commits first.":
+    "共有 {n} 人向 MyGo 提交过代码，按提交数从多到少排列。",
 
   // The blog.
   "Blog · MyGo": "博客 · MyGo",
   "MyGo blog": "MyGo 博客",
   "Releases, engineering notes and news from MyGo.": "MyGo 的版本发布、工程笔记与动态。",
-  "Releases, engineering notes and news from MyGo: what shipped, why, and how it was built.": "MyGo 的版本发布、工程笔记与动态：发布了什么、为什么，以及是怎样做出来的。",
   Categories: "分类",
   "All posts": "全部文章",
   "Featured posts": "精选文章",
@@ -388,13 +433,11 @@ export const zh: Record<string, string> = {
   News: "动态",
 
   // 1.0 blog post visualizations.
-  "What runs on a frame": "每一帧运行了什么",
+  "When n changes": "当 n 变化时",
   "Increment n ({count})": "增加 n（{count}）",
-  "At rest": "空闲时",
   "0.11 · Immediate": "0.11 · 立即模式",
   "6 / 6 nodes rebuild": "6 / 6 个节点全部重建",
   "1.0 · Signals": "1.0 · 信号",
-  "0 work": "0 开销",
   "2 properties update": "仅更新 2 个属性",
   "· Apple M5, median of 6 runs": "· Apple M5，6 次运行中位数",
   Relative: "相对比例",
@@ -428,9 +471,11 @@ export const zh: Record<string, string> = {
   "100k-row list": "10 万行列表",
   "Startup & rest": "启动与空闲",
   "600 cells updating every frame · lower is better": "600 个单元格每帧更新 · 越低越好",
-  "20,000 characters wrapping every frame · lower is better": "20,000 个字符每帧重新换行 · 越低越好",
+  "20,000 characters wrapping every frame · lower is better":
+    "20,000 个字符每帧重新换行 · 越低越好",
   "100,000 virtualized rows scrolling · lower is better": "100,000 行虚拟化列表滚动 · 越低越好",
-  "Counter app at launch and after 5 seconds idle · lower is better": "计数器应用启动时与空闲 5 秒后 · 越低越好",
+  "Counter app at launch and after 5 seconds idle · lower is better":
+    "计数器应用启动时与空闲 5 秒后 · 越低越好",
   "Binary size": "二进制体积",
   "16.67 ms (60 Hz)": "16.67 ms（60 Hz）",
   "{cpu} · median of {runs} runs": "{cpu} · {runs} 次运行中位数",
@@ -454,4 +499,4 @@ export const zh: Record<string, string> = {
   "Wrote the first program, for the Analytical Engine.": "为分析机编写了世界上第一个程序。",
   "Made the first compiler, and found the first bug.": "制作了第一个编译器，并发现了第一个 bug。",
   "Asked whether machines can think.": "提出了“机器能否思考”的问题。",
-}
+};

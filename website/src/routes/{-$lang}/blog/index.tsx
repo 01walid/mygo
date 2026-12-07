@@ -47,7 +47,7 @@ function Blog() {
           {t("MyGo blog")}
         </h1>
         <p className="mt-6 max-w-md text-[15px] leading-6 text-pretty text-muted-foreground">
-          {t("Releases, engineering notes and news from MyGo: what shipped, why, and how it was built.")}
+          {t("Releases, engineering notes and news from MyGo")}
         </p>
       </section>
 
