@@ -662,6 +662,8 @@ func TestWindowButtonPosition(handle, button uintptr) (x, y float64) {
 	return math.Min(a.X, b.X), msgRect(win, sel("frame")).Size.Height - math.Max(a.Y, b.Y)
 }
 
+// TestRelayoutTitlebar makes AppKit lay a window's title bar out again, as
+// starting or stopping a screen capture of it does.
 func TestRelayoutTitlebar(handle uintptr) {
 	win := id(handle)
 	send(win, "setTitleVisibility:", 0)
