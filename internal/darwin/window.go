@@ -152,6 +152,7 @@ type window struct {
 	sheet                  bool
 	trafficLights          *platform.Point
 	layingOutTrafficLights bool
+	trafficLightsAgain     bool
 	// trafficLightGap is how far apart AppKit puts the buttons, and
 	// trafficLightViews the buttons and their container, whose frames
 	// it watches to put them back when AppKit lays them out again.
@@ -1943,8 +1944,28 @@ func (w *window) Close() {
 // screen capture of it starts or stops, so this runs whenever AppKit moves
 // the buttons or their container (NSViewFrameDidChangeNotification).
 func (w *window) layoutTrafficLights() {
+	if w.layingOutTrafficLights {
+		// AppKit moved one as this moved another: once more after.
+		w.trafficLightsAgain = true
+		return
+	}
+	w.layingOutTrafficLights = true
+	defer func() { w.layingOutTrafficLights = false }()
+	// What it moves can have AppKit move the others again, which a few
+	// rounds settle.
+	for range 4 {
+		w.trafficLightsAgain = false
+		w.placeTrafficLights()
+		if !w.trafficLightsAgain {
+			return
+		}
+	}
+}
+
+// placeTrafficLights is a round of layoutTrafficLights.
+func (w *window) placeTrafficLights() {
 	p := w.trafficLights
-	if p == nil || w.closed || w.layingOutTrafficLights || w.IsFullScreen() {
+	if p == nil || w.closed || w.IsFullScreen() {
 		return
 	}
 	closeBtn := send(w.win, "standardWindowButton:", 0)
@@ -1955,8 +1976,6 @@ func (w *window) layoutTrafficLights() {
 	if container == 0 {
 		return
 	}
-	w.layingOutTrafficLights = true
-	defer func() { w.layingOutTrafficLights = false }()
 	views := [4]id{closeBtn, send(w.win, "standardWindowButton:", 1), send(w.win, "standardWindowButton:", 2), container}
 	if w.trafficLightGap == 0 {
 		// Where AppKit put them, before they moved.
