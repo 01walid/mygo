@@ -109,9 +109,8 @@ export interface Config {
   frontendDist?: string;
   /**
    * Precompile a TSX/TypeScript native UI app into binary moejs bytecode
-   * (`.moebc`) in both `mygo dev` (live-reloaded via `.mygo/mygo_tsx.moebc`)
-   * and `mygo build` (embedded via `-overlay`), without shipping or embedding
-   * raw TSX source files or the parser/compiler.
+   * (`.moebc`) in `mygo dev` (live-reloaded via `.mygo/mygo_tsx.moebc`)
+   * and `mygo build` (embedded via `-overlay`).
    */
   tsx?: TSXConfig;
 
