@@ -432,8 +432,8 @@ func runWebDev(ctx context.Context, c *Config, port int, open bool, locale strin
 		ch := make(chan struct{}, 1)
 		tsxChanges = ch
 		srcDir := tsxDir(c)
+		snap := snapshotTSXDir(srcDir)
 		go func() {
-			snap := snapshotTSXDir(srcDir)
 			ticker := time.NewTicker(200 * time.Millisecond)
 			defer ticker.Stop()
 			for {
