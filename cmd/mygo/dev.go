@@ -726,6 +726,17 @@ func (s *devSession) buildAndLaunch(ctx context.Context, t *task, running [32]by
 			logf("Wrote %s", cyan(relPathTo(c.root, c.path(c.Bindings))))
 		}
 	}
+	if c.TSX != nil {
+		t.set("generating TSX types")
+		out := tsxTypesPath(c)
+		changed, err := generateTSXTypes(c, bin, out)
+		if err != nil {
+			return nil, sum, err
+		}
+		if changed {
+			logf("Wrote %s", cyan(relPathTo(c.root, out)))
+		}
+	}
 	exe := filepath.Join(dir, name)
 	if runtime.GOOS == "darwin" {
 		t.set("signing")
