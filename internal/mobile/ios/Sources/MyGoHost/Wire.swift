@@ -18,6 +18,7 @@ public struct WireWriter {
     mutating func bytes(_ v: [UInt8]) { uvarint(UInt64(v.count)); buf.append(contentsOf: v) }
     mutating func strings(_ v: [String]) { uvarint(UInt64(v.count)); for s in v { string(s) } }
     mutating func floats(_ v: [Double]) { uvarint(UInt64(v.count)); for f in v { float(f) } }
+    mutating func bools(_ v: [Bool]) { uvarint(UInt64(v.count)); for b in v { bool(b) } }
 }
 
 /// Reads the values of a message; past its end they read as zero.
@@ -62,6 +63,12 @@ public struct WireReader {
         var f: [Double] = []
         for _ in 0..<min(n, (buf.count - at) / 8) { f.append(float()) }
         return f
+    }
+    mutating func bools() -> [Bool] {
+        let n = Int(uvarint())
+        var b: [Bool] = []
+        for _ in 0..<min(n, buf.count - at) { b.append(bool()) }
+        return b
     }
 }
 
@@ -177,6 +184,7 @@ public struct CreateWindowCall {
     public var swipeNavigation: Bool = false
     public var pinchZoom: Bool = false
     public var noBackgroundThrottling: Bool = false
+    public var scrollToContainer: Bool = false
     public var parent: Int = 0
     public var viewType: String = ""
     public var viewArgs: String = ""
@@ -198,6 +206,7 @@ public struct CreateWindowCall {
         swipeNavigation = r.bool()
         pinchZoom = r.bool()
         noBackgroundThrottling = r.bool()
+        scrollToContainer = r.bool()
         parent = r.int()
         viewType = r.string()
         viewArgs = r.string()
@@ -352,12 +361,14 @@ public struct PushWindowCall {
     public var child: Int = 0
     public var title: String = ""
     public var animated: Bool = false
+    public var hideTabs: Bool = false
     public init() {}
     init(_ r: inout WireReader) {
         parent = r.int()
         child = r.int()
         title = r.string()
         animated = r.bool()
+        hideTabs = r.bool()
     }
 }
 
@@ -375,11 +386,13 @@ public struct SetStackCall {
     public var id: Int = 0
     public var titles: [String] = []
     public var keys: [String] = []
+    public var hideTabs: [Bool] = []
     public init() {}
     init(_ r: inout WireReader) {
         id = r.int()
         titles = r.strings()
         keys = r.strings()
+        hideTabs = r.bools()
     }
 }
 
@@ -719,6 +732,7 @@ public struct NotifyCall {
     public var body: String = ""
     public var group: String = ""
     public var silent: Bool = false
+    public var level: Int = 0
     public init() {}
     init(_ r: inout WireReader) {
         req = r.int()
@@ -728,6 +742,7 @@ public struct NotifyCall {
         body = r.string()
         group = r.string()
         silent = r.bool()
+        level = r.int()
     }
 }
 
@@ -1269,6 +1284,60 @@ public struct SetTabTitleCall {
     }
 }
 
+public struct PresentSheetCall {
+    public var parent: Int = 0
+    public var child: Int = 0
+    public var detents: [Double] = []
+    public var noGrabber: Bool = false
+    public var noDismiss: Bool = false
+    public var cornerRadius: Double = 0
+    public var undimmedUpTo: Double = 0
+    public var animated: Bool = false
+    public init() {}
+    init(_ r: inout WireReader) {
+        parent = r.int()
+        child = r.int()
+        detents = r.floats()
+        noGrabber = r.bool()
+        noDismiss = r.bool()
+        cornerRadius = r.float()
+        undimmedUpTo = r.float()
+        animated = r.bool()
+    }
+}
+
+public struct DismissSheetCall {
+    public var id: Int = 0
+    public var animated: Bool = false
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        animated = r.bool()
+    }
+}
+
+public struct SetSheetDetentCall {
+    public var id: Int = 0
+    public var index: Int = 0
+    public var animated: Bool = false
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        index = r.int()
+        animated = r.bool()
+    }
+}
+
+public struct SetTitleScrollCall {
+    public var id: Int = 0
+    public var y: Double = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        y = r.float()
+    }
+}
+
 public struct NewDataStoreCall {
     public var id: String = ""
     public var ephemeral: Bool = false
@@ -1406,7 +1475,7 @@ public protocol HostCalls: AnyObject {
     /// shows Child over Parent in Parent's stack, under a bar with its Title and a back button
     func pushWindow(_ c: PushWindowCall)
     func popWindow(_ c: PopWindowCall)
-    /// a router's pages as the window's stack of screens, its first page and those deeper (Titles, told apart by Keys): the screens of the keys the stack shows stay, the others are pushed, popped or replaced; none take the stack away. Answered once the screen going out of sight holds what the surface shows, as the surface is about to show the page coming
+    /// a router's pages as the window's stack of screens, its first page and those deeper (Titles, told apart by Keys): the screens of the keys the stack shows stay, the others are pushed, popped or replaced; none take the stack away. HideTabs tells, per screen, that the bar of tabs hides while it shows. Answered once the screen going out of sight holds what the surface shows, as the surface is about to show the page coming
     func setStack(_ c: SetStackCall) -> SetStackReply
     /// the surface shows the page of the stack's last screen, after SetStack or StackPopped
     func stackShown(_ c: StackShownCall)
@@ -1510,6 +1579,14 @@ public protocol HostCalls: AnyObject {
     func setFrameRate(_ c: SetFrameRateCall)
     /// a tab's title, which the bar shows
     func setTabTitle(_ c: SetTabTitleCall)
+    /// shows Child modally over Parent as a native sheet, resting at Detents (fractions in (0, 1], opening at Detents[0])
+    func presentSheet(_ c: PresentSheetCall)
+    /// takes a window presented as a native sheet away; SheetDismissed answers
+    func dismissSheet(_ c: DismissSheetCall)
+    /// moves a presented sheet to Detents[Index]
+    func setSheetDetent(_ c: SetSheetDetentCall)
+    /// updates the host navigation bar's scroll offset for large title collapse
+    func setTitleScroll(_ c: SetTitleScrollCall)
     /// a website data store of a session: kept on disk under ID, a UUID, unless Ephemeral; Store numbers it, Error says why there is none
     func newDataStore(_ c: NewDataStoreCall) -> NewDataStoreReply
     /// the end of the app's use of a store, which goes once no web view uses it
@@ -1797,21 +1874,33 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         h.setTabTitle(SetTabTitleCall(&r))
         return nil
     case 90:
-        h.newDataStore(NewDataStoreCall(&r)).encode(&w)
-        return w.buf
+        h.presentSheet(PresentSheetCall(&r))
+        return nil
     case 91:
-        h.closeDataStore(CloseDataStoreCall(&r))
+        h.dismissSheet(DismissSheetCall(&r))
         return nil
     case 92:
-        h.listCookies(ListCookiesCall(&r))
+        h.setSheetDetent(SetSheetDetentCall(&r))
         return nil
     case 93:
-        h.setCookie(SetCookieCall(&r))
+        h.setTitleScroll(SetTitleScrollCall(&r))
         return nil
     case 94:
+        h.newDataStore(NewDataStoreCall(&r)).encode(&w)
+        return w.buf
+    case 95:
+        h.closeDataStore(CloseDataStoreCall(&r))
+        return nil
+    case 96:
+        h.listCookies(ListCookiesCall(&r))
+        return nil
+    case 97:
+        h.setCookie(SetCookieCall(&r))
+        return nil
+    case 98:
         h.deleteCookie(DeleteCookieCall(&r))
         return nil
-    case 95:
+    case 99:
         h.clearSiteData(ClearSiteDataCall(&r))
         return nil
     default:
@@ -2329,10 +2418,35 @@ public enum Event {
         w.string(action)
         return w.buf
     }
+    /// the sheet left the screen: dragged away, tapped outside, back, or DismissSheet
+    public static func sheetDismissed(id: Int) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(63)
+        w.int(id)
+        return w.buf
+    }
+    /// the user moved a sheet to Detents[Index]
+    public static func sheetDetent(id: Int, index: Int) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(64)
+        w.int(id)
+        w.int(index)
+        return w.buf
+    }
+    /// whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)
+    public static func scrollsAt(id: Int, x: Double, y: Double, dy: Double) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(65)
+        w.int(id)
+        w.float(x)
+        w.float(y)
+        w.float(dy)
+        return w.buf
+    }
     /// the answer to a call of a website data store: Cookies are ListCookies' lines; Unsupported tells the store cannot do what was asked
     public static func siteDataDone(req: Int, cookies: [String], error: String, unsupported: Bool) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(63)
+        w.uvarint(66)
         w.int(req)
         w.strings(cookies)
         w.string(error)
@@ -2516,5 +2630,13 @@ public struct AccessibilityActionReply {
     public init() {}
     init(_ r: inout WireReader) {
         handled = r.bool()
+    }
+}
+
+public struct ScrollsAtReply {
+    public var taken: Bool = false
+    public init() {}
+    init(_ r: inout WireReader) {
+        taken = r.bool()
     }
 }

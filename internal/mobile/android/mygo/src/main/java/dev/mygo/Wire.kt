@@ -35,6 +35,7 @@ class WireWriter {
     fun string(v: String) = bytes(v.toByteArray(Charsets.UTF_8))
     fun strings(v: List<String>) { uvarint(v.size.toLong()); for (s in v) string(s) }
     fun floats(v: DoubleArray) { uvarint(v.size.toLong()); for (f in v) float(f) }
+    fun bools(v: BooleanArray) { uvarint(v.size.toLong()); for (b in v) bool(b) }
     fun toByteArray(): ByteArray = buf.copyOf(size)
 }
 
@@ -83,6 +84,10 @@ class WireReader(private val buf: ByteArray) {
     fun floats(): DoubleArray {
         val n = minOf(uvarint().toInt(), (buf.size - at) / 8).coerceAtLeast(0)
         return DoubleArray(n) { float() }
+    }
+    fun bools(): BooleanArray {
+        val n = minOf(uvarint().toInt(), buf.size - at).coerceAtLeast(0)
+        return BooleanArray(n) { bool() }
     }
 }
 
@@ -198,6 +203,7 @@ class CreateWindowCall(
     @JvmField var swipeNavigation: Boolean = false,
     @JvmField var pinchZoom: Boolean = false,
     @JvmField var noBackgroundThrottling: Boolean = false,
+    @JvmField var scrollToContainer: Boolean = false,
     @JvmField var parent: Long = 0L,
     @JvmField var viewType: String = "",
     @JvmField var viewArgs: String = "",
@@ -219,6 +225,7 @@ class CreateWindowCall(
         swipeNavigation = r.bool()
         pinchZoom = r.bool()
         noBackgroundThrottling = r.bool()
+        scrollToContainer = r.bool()
         parent = r.int()
         viewType = r.string()
         viewArgs = r.string()
@@ -373,12 +380,14 @@ class PushWindowCall(
     @JvmField var child: Long = 0L,
     @JvmField var title: String = "",
     @JvmField var animated: Boolean = false,
+    @JvmField var hideTabs: Boolean = false,
 ) {
     constructor(r: WireReader) : this() {
         parent = r.int()
         child = r.int()
         title = r.string()
         animated = r.bool()
+        hideTabs = r.bool()
     }
 }
 
@@ -396,11 +405,13 @@ class SetStackCall(
     @JvmField var id: Long = 0L,
     @JvmField var titles: List<String> = emptyList(),
     @JvmField var keys: List<String> = emptyList(),
+    @JvmField var hideTabs: BooleanArray = BooleanArray(0),
 ) {
     constructor(r: WireReader) : this() {
         id = r.int()
         titles = r.strings()
         keys = r.strings()
+        hideTabs = r.bools()
     }
 }
 
@@ -739,6 +750,7 @@ class NotifyCall(
     @JvmField var body: String = "",
     @JvmField var group: String = "",
     @JvmField var silent: Boolean = false,
+    @JvmField var level: Long = 0L,
 ) {
     constructor(r: WireReader) : this() {
         req = r.int()
@@ -748,6 +760,7 @@ class NotifyCall(
         body = r.string()
         group = r.string()
         silent = r.bool()
+        level = r.int()
     }
 }
 
@@ -1288,6 +1301,60 @@ class SetTabTitleCall(
     }
 }
 
+class PresentSheetCall(
+    @JvmField var parent: Long = 0L,
+    @JvmField var child: Long = 0L,
+    @JvmField var detents: DoubleArray = DoubleArray(0),
+    @JvmField var noGrabber: Boolean = false,
+    @JvmField var noDismiss: Boolean = false,
+    @JvmField var cornerRadius: Double = 0.0,
+    @JvmField var undimmedUpTo: Double = 0.0,
+    @JvmField var animated: Boolean = false,
+) {
+    constructor(r: WireReader) : this() {
+        parent = r.int()
+        child = r.int()
+        detents = r.floats()
+        noGrabber = r.bool()
+        noDismiss = r.bool()
+        cornerRadius = r.float()
+        undimmedUpTo = r.float()
+        animated = r.bool()
+    }
+}
+
+class DismissSheetCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var animated: Boolean = false,
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        animated = r.bool()
+    }
+}
+
+class SetSheetDetentCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var index: Long = 0L,
+    @JvmField var animated: Boolean = false,
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        index = r.int()
+        animated = r.bool()
+    }
+}
+
+class SetTitleScrollCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var y: Double = 0.0,
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        y = r.float()
+    }
+}
+
 class NewDataStoreCall(
     @JvmField var id: String = "",
     @JvmField var ephemeral: Boolean = false,
@@ -1425,7 +1492,7 @@ interface HostCalls {
     /** shows Child over Parent in Parent's stack, under a bar with its Title and a back button */
     fun pushWindow(c: PushWindowCall)
     fun popWindow(c: PopWindowCall)
-    /** a router's pages as the window's stack of screens, its first page and those deeper (Titles, told apart by Keys): the screens of the keys the stack shows stay, the others are pushed, popped or replaced; none take the stack away. Answered once the screen going out of sight holds what the surface shows, as the surface is about to show the page coming */
+    /** a router's pages as the window's stack of screens, its first page and those deeper (Titles, told apart by Keys): the screens of the keys the stack shows stay, the others are pushed, popped or replaced; none take the stack away. HideTabs tells, per screen, that the bar of tabs hides while it shows. Answered once the screen going out of sight holds what the surface shows, as the surface is about to show the page coming */
     fun setStack(c: SetStackCall): SetStackReply
     /** the surface shows the page of the stack's last screen, after SetStack or StackPopped */
     fun stackShown(c: StackShownCall)
@@ -1529,6 +1596,14 @@ interface HostCalls {
     fun setFrameRate(c: SetFrameRateCall)
     /** a tab's title, which the bar shows */
     fun setTabTitle(c: SetTabTitleCall)
+    /** shows Child modally over Parent as a native sheet, resting at Detents (fractions in (0, 1], opening at Detents[0]) */
+    fun presentSheet(c: PresentSheetCall)
+    /** takes a window presented as a native sheet away; SheetDismissed answers */
+    fun dismissSheet(c: DismissSheetCall)
+    /** moves a presented sheet to Detents[Index] */
+    fun setSheetDetent(c: SetSheetDetentCall)
+    /** updates the host navigation bar's scroll offset for large title collapse */
+    fun setTitleScroll(c: SetTitleScrollCall)
     /** a website data store of a session: kept on disk under ID, a UUID, unless Ephemeral; Store numbers it, Error says why there is none */
     fun newDataStore(c: NewDataStoreCall): NewDataStoreReply
     /** the end of the app's use of a store, which goes once no web view uses it */
@@ -1637,12 +1712,16 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         87 -> { h.registerFont(RegisterFontCall(r)).encode(w); return w.toByteArray() }
         88 -> h.setFrameRate(SetFrameRateCall(r))
         89 -> h.setTabTitle(SetTabTitleCall(r))
-        90 -> { h.newDataStore(NewDataStoreCall(r)).encode(w); return w.toByteArray() }
-        91 -> h.closeDataStore(CloseDataStoreCall(r))
-        92 -> h.listCookies(ListCookiesCall(r))
-        93 -> h.setCookie(SetCookieCall(r))
-        94 -> h.deleteCookie(DeleteCookieCall(r))
-        95 -> h.clearSiteData(ClearSiteDataCall(r))
+        90 -> h.presentSheet(PresentSheetCall(r))
+        91 -> h.dismissSheet(DismissSheetCall(r))
+        92 -> h.setSheetDetent(SetSheetDetentCall(r))
+        93 -> h.setTitleScroll(SetTitleScrollCall(r))
+        94 -> { h.newDataStore(NewDataStoreCall(r)).encode(w); return w.toByteArray() }
+        95 -> h.closeDataStore(CloseDataStoreCall(r))
+        96 -> h.listCookies(ListCookiesCall(r))
+        97 -> h.setCookie(SetCookieCall(r))
+        98 -> h.deleteCookie(DeleteCookieCall(r))
+        99 -> h.clearSiteData(ClearSiteDataCall(r))
     }
     return null
 }
@@ -2157,10 +2236,35 @@ object Event {
         w.string(action)
         return w.toByteArray()
     }
+    /** the sheet left the screen: dragged away, tapped outside, back, or DismissSheet */
+    @JvmStatic fun sheetDismissed(id: Long): ByteArray {
+        val w = WireWriter()
+        w.uvarint(63)
+        w.int(id)
+        return w.toByteArray()
+    }
+    /** the user moved a sheet to Detents[Index] */
+    @JvmStatic fun sheetDetent(id: Long, index: Long): ByteArray {
+        val w = WireWriter()
+        w.uvarint(64)
+        w.int(id)
+        w.int(index)
+        return w.toByteArray()
+    }
+    /** whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up) */
+    @JvmStatic fun scrollsAt(id: Long, x: Double, y: Double, dy: Double): ByteArray {
+        val w = WireWriter()
+        w.uvarint(65)
+        w.int(id)
+        w.float(x)
+        w.float(y)
+        w.float(dy)
+        return w.toByteArray()
+    }
     /** the answer to a call of a website data store: Cookies are ListCookies' lines; Unsupported tells the store cannot do what was asked */
     @JvmStatic fun siteDataDone(req: Long, cookies: List<String>, error: String, unsupported: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(63)
+        w.uvarint(66)
         w.int(req)
         w.strings(cookies)
         w.string(error)
@@ -2335,5 +2439,13 @@ class AccessibilityActionReply(
 ) {
     constructor(r: WireReader) : this() {
         handled = r.bool()
+    }
+}
+
+class ScrollsAtReply(
+    @JvmField var taken: Boolean = false,
+) {
+    constructor(r: WireReader) : this() {
+        taken = r.bool()
     }
 }

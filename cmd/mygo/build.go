@@ -32,7 +32,8 @@ mygo.json, then compiles the app with the frontendDist files embedded, served
 at mygo://localhost/. macOS gets a signed .app bundle and a
 "<slug>-<version>-<arch>.dmg" disk image (slug in mygo.json, by default
 the name in lower case), without the arch for darwin/universal, whose
-window invites dragging the app to Applications; other platforms get an
+window invites dragging the app to Applications, and with "pkg" in
+macos.formats an installer package of it; other platforms get an
 executable. Linux also gets the app as
 <slug>-<version>-linux-<arch>.tar.gz with install.sh, which installs it
 for the user in ~/.local, where it can update itself, and the packages of
@@ -54,6 +55,8 @@ out.
 
 Set macos.signingIdentity in mygo.json (or -sign) to a Developer ID to ship
 outside the Mac App Store, and macos.notarize to notarize the app and the disk image.
+Off a Mac, macos.signCommand signs the app instead, e.g. with rcodesign,
+before the update files take it.
 
 With updates in mygo.json and the key of mygo keygen in
 MYGO_UPDATER_PRIVATE_KEY, each platform also gets a signed update archive,
@@ -64,7 +67,7 @@ The platform web (or js/wasm) builds an app of native UI for browsers into
 <out>/web: index.html, which loads the app, Go's wasm_exec.js and the app's
 WebAssembly, named by its content: a static site, to serve from anywhere.`)
 	platforms := flags.String("platform", runtime.GOOS+"/"+runtime.GOARCH, "comma separated GOOS/GOARCH targets, e.g. darwin/universal,linux/amd64,windows/amd64, or web for browsers")
-	debug := flags.Bool("debug", false, "keep development features such as the web inspector")
+	debug := flags.Bool("debug", false, "keep development features such as the web inspector, and make Android's APK debuggable")
 	skipBuildCommand := flags.Bool("skip-build-command", false, "do not run buildCommand")
 	skipDMG := flags.Bool("skip-dmg", false, "do not create a disk image for macOS")
 	skipNotarize := flags.Bool("skip-notarize", false, "do not notarize even when macos.notarize is set")
@@ -112,7 +115,7 @@ WebAssembly, named by its content: a static site, to serve from anywhere.`)
 	if c.MacOS.Notarize != nil && !opts.skipNotarize && opts.sign == "-" {
 		return fmt.Errorf("notarization needs a Developer ID signing identity: set macos.signingIdentity or pass -sign")
 	}
-	if c.MacOS.ProvisioningProfile != "" && opts.sign == "-" && slices.ContainsFunc(targets, func(p string) bool { return strings.HasPrefix(p, "darwin/") }) {
+	if c.MacOS.ProvisioningProfile != "" && c.MacOS.SignCommand == "" && opts.sign == "-" && slices.ContainsFunc(targets, func(p string) bool { return strings.HasPrefix(p, "darwin/") }) {
 		// Before building anything, as codesign would.
 		return errProfileAdHoc
 	}
@@ -156,6 +159,11 @@ WebAssembly, named by its content: a static site, to serve from anywhere.`)
 	}
 	if opts.overlay, err = frontendFiles(c, opts.pkg, work); err != nil {
 		return err
+	}
+	if !opts.debug {
+		if err := catalogOverlay(c, work, opts.overlay); err != nil {
+			return err
+		}
 	}
 
 	var built []string
@@ -354,16 +362,14 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 		if slices.ContainsFunc(res, inProject) {
 			logf("Made universal binaries of the code in %s and %s", filepath.Join(resourcesDir, "darwin-arm64"), filepath.Join(resourcesDir, "darwin-amd64"))
 		}
-		var t *task
-		if runtime.GOOS == "darwin" {
-			t = con.start("Signing " + filepath.Base(app))
-		}
-		if err := t.end(codesign(c, app, opts.sign, true), "Signed "+filepath.Base(app)); err != nil {
+		// Before the disk image and the update files, which take the
+		// bundle as signed.
+		if err := signApp(c, app, opts.sign); err != nil {
 			return nil, err
 		}
 		artifacts = append(artifacts, app)
 		switch {
-		case opts.skipDMG:
+		case opts.skipDMG || !c.MacOS.builds("dmg"):
 		case runtime.GOOS != "darwin":
 			warnf("Skipping the disk image: it needs macOS")
 		default:
@@ -372,6 +378,17 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 				return nil, err
 			}
 			artifacts = append(artifacts, dmg)
+		}
+		switch {
+		case !c.MacOS.builds("pkg"):
+		case runtime.GOOS != "darwin":
+			warnf("Skipping the installer package: it needs macOS")
+		default:
+			pkg, err := buildPkg(c, app, stage, goarch, opts)
+			if err != nil {
+				return nil, err
+			}
+			artifacts = append(artifacts, pkg)
 		}
 	case "windows":
 		exe := filepath.Join(stage, name+".exe")
