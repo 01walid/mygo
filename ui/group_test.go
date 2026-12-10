@@ -387,3 +387,40 @@ func TestOverlapping(t *testing.T) {
 		t.Error("boxes overlapping out of the clip overlap")
 	}
 }
+
+// A group's layer let go of, as its fade ends, is transient: renderers
+// free its texture once frames stop showing it, not once it is collected.
+func TestOpacityGroupLetsGoOfLayer(t *testing.T) {
+	red, white := style.RGB(255, 0, 0), style.RGB(255, 255, 255)
+	faded := NewSignal(true)
+	tt := NewTester(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(white)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				o := float32(1)
+				if faded.Get() {
+					o = 0.5
+				}
+				return style.Of(style.Width(80), style.Height(40), style.Background(red), style.Opacity(o))
+			})).Children(func() {
+				Box().Style(style.Width(20), style.Height(20), style.Background(white))
+			})
+		})
+	}, 100, 100)
+	var layer *scene.Image
+	for _, op := range tt.scene().Ops {
+		if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
+			layer = op.Image
+		}
+	}
+	if layer == nil {
+		t.Fatal("the faded group painted no layer")
+	}
+	if layer.Transient {
+		t.Fatal("the layer of a group fading is transient")
+	}
+	faded.Set(false)
+	tt.Frame()
+	if !layer.Transient {
+		t.Error("the layer of a group whose fade ended is not transient")
+	}
+}
