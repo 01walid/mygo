@@ -345,6 +345,12 @@ func (s *devSession) run(ctx context.Context, c *Config) error {
 		case restart:
 			running, title, verb = [32]byte{}, "Restarting ", "Restarted "
 		}
+		if !s.liveRunning() {
+			// None runs, or a build stopped it and then failed, which
+			// the loop may hear before the stopped one's exit: launch
+			// even an unchanged build.
+			running = [32]byte{}
+		}
 		// Why it builds: the step's title is plain, its line dims it.
 		why := ""
 		if len(changed) > 0 {
