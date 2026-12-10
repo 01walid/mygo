@@ -23,9 +23,9 @@ import (
 // to the main thread. The data package takes them as an
 // IIterable<IStorageItem>, which WinRT has no class for: storageList is one.
 
-// winrt is what sharing calls, which loadWinRT looks up on first use, so
+// shareRT is what sharing calls, which loadShareRT looks up on first use, so
 // that apps that never share neither link nor run any of it at init.
-var winrt struct {
+var shareRT struct {
 	once sync.Once
 	// combase.dll's functions, and ole32.dll's CoIncrementMTAUsage.
 	activationFactory, activateInstance      *syscall.LazyProc
@@ -40,30 +40,30 @@ var winrt struct {
 	iterable, iterator GUID
 }
 
-func loadWinRT() {
-	winrt.once.Do(func() {
+func loadShareRT() {
+	shareRT.once.Do(func() {
 		combase := systemDLL("combase.dll")
-		winrt.activationFactory = combase.NewProc("RoGetActivationFactory")
-		winrt.activateInstance = combase.NewProc("RoActivateInstance")
-		winrt.createString = combase.NewProc("WindowsCreateString")
-		winrt.deleteString = combase.NewProc("WindowsDeleteString")
-		winrt.stringBuffer = combase.NewProc("WindowsGetStringRawBuffer")
-		winrt.incrementMTA = ole32.NewProc("CoIncrementMTAUsage")
-		winrt.dataTransferManagerInterop = guid("3a3dcd6c-3eab-43dc-bcde-45671ce800c8")
-		winrt.dataTransferManager = guid("a5caee9b-8708-49d1-8d36-67d25a8da00c")
-		winrt.dataPackage2 = guid("041c1fe9-2409-45e1-a538-4c53eeee04a7")
-		winrt.uriFactory = guid("44a9796f-723e-4fdf-a218-033e75b0c084")
-		winrt.fileStatics = guid("5984c710-daf2-43c8-8bb4-a4d3eacfd03f")
-		winrt.folderStatics = guid("08f327ff-85d5-48b9-aee9-28511e339f9f")
-		winrt.asyncInfo = guid("00000036-0000-0000-c000-000000000046")
-		winrt.storageItem = guid("4207a996-ca2f-42f7-bde8-8b10457a7f30")
-		winrt.inspectable = guid("af86e2e0-b12d-4c6a-9c5a-d7aa65101e90")
-		winrt.iterable = guid("bb8b8418-65d1-544b-b083-6d172f568c73")
-		winrt.iterator = guid("05b487c2-3830-5d3c-98da-25fa11542dbd")
+		shareRT.activationFactory = combase.NewProc("RoGetActivationFactory")
+		shareRT.activateInstance = combase.NewProc("RoActivateInstance")
+		shareRT.createString = combase.NewProc("WindowsCreateString")
+		shareRT.deleteString = combase.NewProc("WindowsDeleteString")
+		shareRT.stringBuffer = combase.NewProc("WindowsGetStringRawBuffer")
+		shareRT.incrementMTA = ole32.NewProc("CoIncrementMTAUsage")
+		shareRT.dataTransferManagerInterop = guid("3a3dcd6c-3eab-43dc-bcde-45671ce800c8")
+		shareRT.dataTransferManager = guid("a5caee9b-8708-49d1-8d36-67d25a8da00c")
+		shareRT.dataPackage2 = guid("041c1fe9-2409-45e1-a538-4c53eeee04a7")
+		shareRT.uriFactory = guid("44a9796f-723e-4fdf-a218-033e75b0c084")
+		shareRT.fileStatics = guid("5984c710-daf2-43c8-8bb4-a4d3eacfd03f")
+		shareRT.folderStatics = guid("08f327ff-85d5-48b9-aee9-28511e339f9f")
+		shareRT.asyncInfo = guid("00000036-0000-0000-c000-000000000046")
+		shareRT.storageItem = guid("4207a996-ca2f-42f7-bde8-8b10457a7f30")
+		shareRT.inspectable = guid("af86e2e0-b12d-4c6a-9c5a-d7aa65101e90")
+		shareRT.iterable = guid("bb8b8418-65d1-544b-b083-6d172f568c73")
+		shareRT.iterator = guid("05b487c2-3830-5d3c-98da-25fa11542dbd")
 		// The MTA, which storageItems makes the storage items in, stays
 		// once the threads that made them leave it.
 		var cookie uintptr
-		winrt.incrementMTA.Call(uintptr(unsafe.Pointer(&cookie)))
+		shareRT.incrementMTA.Call(uintptr(unsafe.Pointer(&cookie)))
 	})
 }
 
@@ -146,7 +146,7 @@ func (w *window) showShare(s *sharing) error {
 		s.release()
 		return errDestroyed
 	}
-	interop, err := activationFactory("Windows.ApplicationModel.DataTransfer.DataTransferManager", &winrt.dataTransferManagerInterop)
+	interop, err := shareFactory("Windows.ApplicationModel.DataTransfer.DataTransferManager", &shareRT.dataTransferManagerInterop)
 	if err != nil {
 		s.release()
 		return err
@@ -154,7 +154,7 @@ func (w *window) showShare(s *sharing) error {
 	defer release(interop)
 	if w.shareCleanup == nil {
 		var dtm uintptr
-		if hr := comCall(interop, dtmiGetForWindow, w.hwnd, uintptr(unsafe.Pointer(&winrt.dataTransferManager)), uintptr(unsafe.Pointer(&dtm))); failed(hr) {
+		if hr := comCall(interop, dtmiGetForWindow, w.hwnd, uintptr(unsafe.Pointer(&shareRT.dataTransferManager)), uintptr(unsafe.Pointer(&dtm))); failed(hr) {
 			s.release()
 			return hresultError("IDataTransferManagerInterop::GetForWindow", hr)
 		}
@@ -201,7 +201,7 @@ func (w *window) dataRequested(args uintptr) {
 	}
 	defer release(data)
 	if err := fillDataPackage(data, s); err != nil {
-		withHString(err.Error(), func(h uintptr) uintptr { return comCall(req, drFailWithDisplayText, h) })
+		shareHString(err.Error(), func(h uintptr) uintptr { return comCall(req, drFailWithDisplayText, h) })
 	}
 }
 
@@ -210,13 +210,13 @@ func fillDataPackage(data uintptr, s *sharing) error {
 	if hr := comCall(data, dpGetProperties, uintptr(unsafe.Pointer(&props))); failed(hr) {
 		return hresultError("DataPackage.Properties", hr)
 	}
-	hr := withHString(s.items.Title, func(h uintptr) uintptr { return comCall(props, dppsPutTitle, h) })
+	hr := shareHString(s.items.Title, func(h uintptr) uintptr { return comCall(props, dppsPutTitle, h) })
 	release(props)
 	if failed(hr) {
 		return hresultError("DataPackagePropertySet.Title", hr)
 	}
 	if s.items.Text != "" {
-		if hr := withHString(s.items.Text, func(h uintptr) uintptr { return comCall(data, dpSetText, h) }); failed(hr) {
+		if hr := shareHString(s.items.Text, func(h uintptr) uintptr { return comCall(data, dpSetText, h) }); failed(hr) {
 			return hresultError("DataPackage.SetText", hr)
 		}
 	}
@@ -237,17 +237,17 @@ func fillDataPackage(data uintptr, s *sharing) error {
 }
 
 func setWebLink(data uintptr, link string) error {
-	factory, err := activationFactory("Windows.Foundation.Uri", &winrt.uriFactory)
+	factory, err := shareFactory("Windows.Foundation.Uri", &shareRT.uriFactory)
 	if err != nil {
 		return err
 	}
 	defer release(factory)
 	var uri uintptr
-	if hr := withHString(link, func(h uintptr) uintptr { return comCall(factory, uriCreateURI, h, uintptr(unsafe.Pointer(&uri))) }); failed(hr) {
+	if hr := shareHString(link, func(h uintptr) uintptr { return comCall(factory, uriCreateURI, h, uintptr(unsafe.Pointer(&uri))) }); failed(hr) {
 		return hresultError("Uri.CreateUri", hr)
 	}
 	defer release(uri)
-	dp2 := queryInterface(data, &winrt.dataPackage2)
+	dp2 := queryInterface(data, &shareRT.dataPackage2)
 	if dp2 == 0 {
 		return errors.New("mygo: the data package has no IDataPackage2")
 	}
@@ -261,7 +261,7 @@ func setWebLink(data uintptr, link string) error {
 // storageItems makes the StorageFile or StorageFolder of each path, as
 // IStorageItems, on a thread of the MTA.
 func storageItems(paths []string) ([]uintptr, error) {
-	loadWinRT()
+	loadShareRT()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if r, _, _ := procCoInitializeEx.Call(0, coinitMultithreaded); !failed(r) {
@@ -275,18 +275,18 @@ func storageItems(paths []string) ([]uintptr, error) {
 		return nil, err
 	}
 	for _, p := range paths {
-		class, iid, what := "Windows.Storage.StorageFile", &winrt.fileStatics, "StorageFile.GetFileFromPathAsync"
+		class, iid, what := "Windows.Storage.StorageFile", &shareRT.fileStatics, "StorageFile.GetFileFromPathAsync"
 		if fi, err := os.Stat(p); err != nil {
 			return fail(err)
 		} else if fi.IsDir() {
-			class, iid, what = "Windows.Storage.StorageFolder", &winrt.folderStatics, "StorageFolder.GetFolderFromPathAsync"
+			class, iid, what = "Windows.Storage.StorageFolder", &shareRT.folderStatics, "StorageFolder.GetFolderFromPathAsync"
 		}
-		statics, err := activationFactory(class, iid)
+		statics, err := shareFactory(class, iid)
 		if err != nil {
 			return fail(err)
 		}
 		var op uintptr
-		hr := withHString(p, func(h uintptr) uintptr {
+		hr := shareHString(p, func(h uintptr) uintptr {
 			return comCall(statics, storageFromPathAsync, h, uintptr(unsafe.Pointer(&op)))
 		})
 		release(statics)
@@ -307,7 +307,7 @@ func storageItems(paths []string) ([]uintptr, error) {
 // StorageFolder and returns its IStorageItem. The thread has nothing else
 // to do, so it polls the operation rather than making a completion handler.
 func storageResult(op uintptr, what string) (uintptr, error) {
-	info := queryInterface(op, &winrt.asyncInfo)
+	info := queryInterface(op, &shareRT.asyncInfo)
 	if info == 0 {
 		return 0, errors.New("mygo: " + what + " is not asynchronous")
 	}
@@ -334,7 +334,7 @@ func storageResult(op uintptr, what string) (uintptr, error) {
 		return 0, hresultError(what, hr)
 	}
 	defer release(res)
-	item := queryInterface(res, &winrt.storageItem)
+	item := queryInterface(res, &shareRT.storageItem)
 	if item == 0 {
 		return 0, errors.New("mygo: " + what + " gave no IStorageItem")
 	}
@@ -343,11 +343,11 @@ func storageResult(op uintptr, what string) (uintptr, error) {
 
 // activationFactory returns the iid interface of the activation factory of
 // a WinRT class.
-func activationFactory(class string, iid *GUID) (uintptr, error) {
-	loadWinRT()
+func shareFactory(class string, iid *GUID) (uintptr, error) {
+	loadShareRT()
 	var f uintptr
-	hr := withHString(class, func(h uintptr) uintptr {
-		r, _, _ := winrt.activationFactory.Call(h, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&f)))
+	hr := shareHString(class, func(h uintptr) uintptr {
+		r, _, _ := shareRT.activationFactory.Call(h, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&f)))
 		return r
 	})
 	if failed(hr) {
@@ -356,16 +356,16 @@ func activationFactory(class string, iid *GUID) (uintptr, error) {
 	return f, nil
 }
 
-// withHString calls call with an HSTRING of s, which WinRT methods copy
+// shareHString calls call with an HSTRING of s, which WinRT methods copy
 // when they keep it, and returns what it returns.
-func withHString(s string, call func(h uintptr) uintptr) uintptr {
-	loadWinRT()
+func shareHString(s string, call func(h uintptr) uintptr) uintptr {
+	loadShareRT()
 	u := utf16z(s)
 	var h uintptr
-	if hr, _, _ := winrt.createString.Call(uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&h))); failed(hr) {
+	if hr, _, _ := shareRT.createString.Call(uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&h))); failed(hr) {
 		return hr
 	}
-	defer winrt.deleteString.Call(h)
+	defer shareRT.deleteString.Call(h)
 	return call(h)
 }
 
@@ -399,7 +399,7 @@ func initStorageVtbl() {
 				o := storageObjects[this]
 				storageMu.Unlock()
 				iid := *(*GUID)(native(riid))
-				if o == nil || iid != iidIUnknown && iid != winrt.inspectable && iid != iidIAgileObject && iid != o.iid {
+				if o == nil || iid != iidIUnknown && iid != shareRT.inspectable && iid != iidIAgileObject && iid != o.iid {
 					*(*uintptr)(native(out)) = 0
 					return eNoInterface
 				}
@@ -420,7 +420,7 @@ func initStorageVtbl() {
 		copy(storageListVtbl[:], inspectable[:])
 		storageListVtbl[6] = syscall.NewCallback(func(this, out uintptr) uintptr { // First
 			addRef(this)
-			*(*uintptr)(native(out)) = newStorageObject(&storageIterVtbl[0], winrt.iterator, nil, this)
+			*(*uintptr)(native(out)) = newStorageObject(&storageIterVtbl[0], shareRT.iterator, nil, this)
 			return sOK
 		})
 		copy(storageIterVtbl[:], inspectable[:])
@@ -459,12 +459,12 @@ func initStorageVtbl() {
 // newStorageList returns a storage list of items, holding one reference,
 // and references of its own to the items.
 func newStorageList(items []uintptr) uintptr {
-	loadWinRT()
+	loadShareRT()
 	initStorageVtbl()
 	for _, it := range items {
 		addRef(it)
 	}
-	return newStorageObject(&storageListVtbl[0], winrt.iterable, items, 0)
+	return newStorageObject(&storageListVtbl[0], shareRT.iterable, items, 0)
 }
 
 func newStorageObject(vtbl *uintptr, iid GUID, items []uintptr, list uintptr) uintptr {

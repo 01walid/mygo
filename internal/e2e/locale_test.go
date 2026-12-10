@@ -6,12 +6,12 @@ import (
 	"bytes"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,10 +39,13 @@ mygo.on("mygo:locale", (p) => window.heard.push(p.locale + " " + p.dir));
 // hear of a language the page did not have only, not as it loads.
 func TestLocaleAtDocumentStart(t *testing.T) {
 	localeLanguages(t, "en", "ar", "ja")
-	start := mygo.App.Locale()
+	// SetLanguages queues its update. Choose the initial language on the
+	// main thread after it, rather than reading the previous locale or
+	// assuming the user's preferred language is written left to right.
+	mygo.RunOnMain(func() { mygo.App.SetLocale("en") })
 	w := newWindow(t, mygo.WindowOptions{Hidden: true})
 	w.Page().LoadHTML(localePage, "app://localhost/")
-	waitFor(t, w, `window.started === `+strconv.Quote(start+" ltr"))
+	waitFor(t, w, `window.started === "en ltr"`)
 
 	mygo.App.SetLocale("ar")
 	waitFor(t, w, `mygo.locale === "ar" && mygo.dir === "rtl" && window.heard.join() === "ar rtl"`)
@@ -73,19 +76,22 @@ func TestTextLanguage(t *testing.T) {
 	}
 	localeLanguages(t, "en", "ja", "zh-Hans")
 	var seen atomic.Value
-	var override atomic.Value
-	override.Store("")
-	view := func(c *ui.Context) {
-		seen.Store(c.Locale())
-		ui.Text(c, "直骨").FontSize(48).Lang(override.Load().(string))
+	var root ui.Element // main thread only
+	override := ui.NewSignal("")
+	view := func() {
+		c := ui.Current()
+		// A change of the locale paints the window again.
+		root = ui.Box().Draw(func(*ui.Painter, ui.Rect) { seen.Store(c.Locale()) }).Children(func() {
+			ui.Text("直骨").Style(s.FontSize(48)).Lang(override)
+		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Text language", Width: 200, Height: 100, Content: ui.View(view)})
 	capture := func(locale, lang string) []byte {
 		t.Helper()
-		override.Store(lang)
+		w.Update(func() { override.Set(lang) })
 		mygo.App.SetLocale(locale)
 		eventually(t, "the view in "+locale, func() bool { return seen.Load() == locale })
-		w.Update(func() {})
+		w.Update(func() { root.Repaint() })
 		time.Sleep(100 * time.Millisecond)
 		data, err := w.CapturePage()
 		if err != nil {

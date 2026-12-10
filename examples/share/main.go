@@ -12,60 +12,71 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+)
+
+var (
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(20))
+	muted = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 )
 
 type app struct {
 	win    *mygo.Window
-	text   string
+	text   *ui.Signal[string]
 	file   string // a file of the text, to share as a file
-	status string
+	status *ui.Signal[string]
 }
 
-func (a *app) view(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Center().Gap(12).Padding(20).Children(func() {
-		ui.TextInput(c.Key("text"), &a.text).Width(280)
-		ui.Row(c).Gap(8).Children(func() {
-			if b := ui.Button(c.Key("text-button"), "Share text"); b.Clicked() {
-				a.share(b.Bounds(), mygo.ShareOptions{Text: a.text})
-			}
-			if b := ui.Button(c.Key("link"), "Share link"); b.Clicked() {
-				a.share(b.Bounds(), mygo.ShareOptions{Title: "MyGo", URL: "https://github.com/egoist/mygo"})
-			}
-			if b := ui.PrimaryButton(c.Key("file"), "Share file"); b.Clicked() {
-				if err := os.WriteFile(a.file, []byte(a.text), 0o644); err != nil {
-					a.status = err.Error()
-				} else {
-					a.share(b.Bounds(), mygo.ShareOptions{Files: []string{a.file}})
+func (a *app) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.TextInput(a.text).Label("Text").Style(s.Width(280))
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			var text, link, file ui.Element
+			text = ui.Button("Share text").OnClick(func() {
+				a.share(text.Bounds(), mygo.ShareOptions{Text: a.text.Peek()})
+			})
+			link = ui.Button("Share link").OnClick(func() {
+				a.share(link.Bounds(), mygo.ShareOptions{Title: "MyGo", URL: "https://github.com/egoist/mygo"})
+			})
+			file = ui.PrimaryButton("Share file").OnClick(func() {
+				if err := os.WriteFile(a.file, []byte(a.text.Peek()), 0o644); err != nil {
+					a.status.Set(err.Error())
+					return
 				}
-			}
+				a.share(file.Bounds(), mygo.ShareOptions{Files: []string{a.file}})
+			})
 		})
-		ui.Text(c, a.status).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(a.status).Style(muted)
 	})
 }
 
 // share shows the share sheet from the button, on a goroutine: Share waits
 // until the sheet shows.
 func (a *app) share(button ui.Rect, opts mygo.ShareOptions) {
-	opts.Anchor = mygo.Rectangle{X: int(button.X), Y: int(button.Y), Width: int(button.W), Height: int(button.H)}
+	opts.X, opts.Y = float64(button.X), float64(button.Y)
+	opts.Width, opts.Height = float64(button.W), float64(button.H)
 	go func() {
 		err := a.win.Share(opts)
 		a.win.Update(func() {
 			switch {
 			case errors.Is(err, errors.ErrUnsupported):
-				a.status = "This system has no share sheet"
+				a.status.Set("This system has no share sheet")
 			case err != nil:
-				a.status = err.Error()
+				a.status.Set(err.Error())
 			default:
-				a.status = "Shown"
+				a.status.Set("Shown")
 			}
 		})
 	}()
 }
 
 func main() {
-	a := &app{text: "Hello from MyGo", file: filepath.Join(os.TempDir(), "mygo-share.txt")}
+	a := &app{
+		text:   ui.NewSignal("Hello from MyGo"),
+		status: ui.NewSignal(""),
+		file:   filepath.Join(os.TempDir(), "mygo-share.txt"),
+	}
 	mygo.App.WhenReady(func() {
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Share",

@@ -18,8 +18,8 @@ import (
 // this one shows now. The other terminal, as one whose Conn reads the
 // frames, then shows this one's screen and scrollback cell for cell, with
 // its cursor and the modes that change what it sends (the cursor keys',
-// the keyboard protocols', the mouse's, bracketed paste), and never lays
-// out a program's output itself: it cannot come to show something else,
+// the keyboard protocols', the mouse's, bracketed paste) and the rows of
+// a shell's prompt (OSC 133), and never lays out a program's output itself: it cannot come to show something else,
 // as a terminal fed the program's output from a snapshot can.
 //
 // Frames draw rows where they are, and rows that scroll off pass through
@@ -265,9 +265,16 @@ func scrolledPast(term *vt.Terminal, id vt.RowID, scrollback int) int {
 // restart starts the other terminal over: its scrollback and screen, then
 // this one's, row by row.
 func (m *Mirror) restart(out *bytes.Buffer, screen []line, alt bool, top int) {
-	// Both screens' images go too, which frames send again.
+	// Both screens' images go too, which frames send again: those sent by
+	// their ids, as deleting the placements that show (d=A) leaves those
+	// of the scrollback, which the other terminal keeps over its screen
+	// once the scrollback is cleared under them.
 	const noImages = "\x1b_Ga=d,d=A,q=2\x1b\\"
-	out.WriteString("\x1b[?1049h" + noImages + "\x1b[?1049l" + noImages + "\x1b[0m\x1b[H\x1b[2J\x1b[3J")
+	out.WriteString("\x1b[?1049h" + noImages)
+	m.deleteImages(out, &m.imgs[1])
+	out.WriteString("\x1b[?1049l" + noImages)
+	m.deleteImages(out, &m.imgs[0])
+	out.WriteString("\x1b[0m\x1b[H\x1b[2J\x1b[3J" + markOutput)
 	m.modes, m.cursor = "", ""
 	m.imgs = [2]mirroredImages{}
 	m.sent = make([][]byte, len(screen))
@@ -332,6 +339,19 @@ func readLines(term *vt.Terminal, from, to int) []line {
 func (m *Mirror) write(out *bytes.Buffer, lines []line) {
 	rows := len(m.sent)
 	screen := len(lines) - rows
+	// The first lines go over the other screen's rows, the others onto
+	// rows that scroll in, which have no mark.
+	was := func(i int) vt.RowPrompt {
+		if i < rows {
+			return keyPrompt(m.sent[i])
+		}
+		return vt.NoPrompt
+	}
+	for i := 1; i < min(rows, len(lines)); i++ {
+		if lines[i-1].wrap {
+			premark(out, i, lines[i], was(i))
+		}
+	}
 	out.WriteString("\x1b[H")
 	for i, l := range lines {
 		last := i == len(lines)-1
@@ -339,7 +359,7 @@ func (m *Mirror) write(out *bytes.Buffer, lines []line) {
 		if !last {
 			next = &lines[i+1]
 		}
-		k := m.row(out, l, next, i > 0 && lines[i-1].wrap)
+		k := m.row(out, l, next, i > 0 && lines[i-1].wrap, was(i))
 		if i >= screen {
 			m.sent[i-screen] = k
 		}
@@ -365,13 +385,16 @@ func (m *Mirror) redraw(out *bytes.Buffer, screen []line) {
 		for s > 0 && screen[s-1].wrap {
 			s--
 		}
+		for r := s + 1; r < rows && screen[r-1].wrap; r++ {
+			premark(out, r, screen[r], keyPrompt(m.sent[r]))
+		}
 		fmt.Fprintf(out, "\x1b[%dH", s+1)
 		for first := s; s < rows; s++ {
 			var next *line
 			if s+1 < rows && screen[s].wrap {
 				next = &screen[s+1]
 			}
-			m.sent[s] = m.row(out, screen[s], next, s > first)
+			m.sent[s] = m.row(out, screen[s], next, s > first, keyPrompt(m.sent[s]))
 			if next == nil {
 				break
 			}
@@ -385,23 +408,35 @@ func (m *Mirror) redraw(out *bytes.Buffer, screen []line) {
 // other terminal to wrap it too. A row is cleared before it is drawn, but
 // for one a soft wrap continues, cont, which starts with the cursor still
 // at the end of the row before, waiting to wrap, which a clear would clear
-// instead; with nothing on it, a blank wraps there first, and the clear
-// after takes it. It returns what identifies how it drew it.
-func (m *Mirror) row(out *bytes.Buffer, l line, next *line, cont bool) []byte {
+// instead; with nothing on it, or for its mark to change, a blank wraps
+// there first, which the row's text or the clear after takes. was is the
+// mark of a shell's prompt the other row has (see mark). It returns what
+// identifies how it drew it.
+func (m *Mirror) row(out *bytes.Buffer, l line, next *line, cont bool, was vt.RowPrompt) []byte {
 	cols := m.t.size.cols
 	if c, _ := m.t.term.Size(); c > 0 {
 		cols = c
 	}
 	out.WriteString("\x1b[0m")
+	marked, after := false, ""
 	switch {
 	case !cont:
 		// Cleared whole, which also undoes a wrap it had.
 		out.WriteString("\x1b[2K")
-	case len(l.vt) == 0:
-		// The blank wraps the row before into this one, then goes.
+		marked = mark(out, l.prompt, was)
+	case len(l.vt) == 0 || l.prompt != was && !l.startsWide:
+		// The blank wraps the row before into this one, then goes; the
+		// row is marked from its first column.
 		out.WriteString(" \r")
+		marked = mark(out, l.prompt, was)
+	case l.prompt != was && l.prompt != vt.NoPrompt:
+		// A wide character the row before left its last column for
+		// wraps, not a blank: the row is marked after its text, as the
+		// cursor's column takes no mark there (premark clears one).
+		after, marked = markAfter[l.prompt], true
 	}
 	out.Write(l.vt)
+	out.WriteString(after)
 	out.WriteString("\x1b[0m")
 	if l.wrap && next != nil {
 		// Out to the last column, which the next character wraps from;
@@ -417,7 +452,55 @@ func (m *Mirror) row(out *bytes.Buffer, l line, next *line, cont bool) []byte {
 	} else if l.end < cols {
 		out.WriteString("\x1b[K")
 	}
+	if marked {
+		out.WriteString(markEnd)
+	}
 	return l.key()
+}
+
+// The marks of a shell's prompt (OSC 133) that a Mirror writes for the
+// other terminal's rows to be marked as this one's are, for a click there
+// to move the shell's cursor (see clickToMove). The other terminal marks a
+// row a line feed or a soft wrap reaches while in a prompt as the prompt's
+// continuation, and keeps a row's mark as the row is cleared or drawn
+// over: each row a frame draws gets its mark, after which the other
+// terminal is out of the prompt again (markEnd), as it is from the start.
+const (
+	markPrompt       = "\x1b]133;A\a"
+	markContinuation = "\x1b]133;A;k=c\a"
+	markOutput       = "\x1b]133;C\a" // clears the row's mark at its first column
+	markEnd          = "\x1b]133;D\a" // out of the prompt, the row's mark kept
+)
+
+// markAfter are the marks of a row from a column after its first, where
+// markPrompt would start a line of its own.
+var markAfter = [...]string{
+	vt.PromptStart:        "\x1b]133;P\a",
+	vt.PromptContinuation: "\x1b]133;P;k=c\a",
+}
+
+// mark marks the other terminal's row, whose first column the cursor is
+// on, as a prompt's start or continuation, or clears the mark it has, was;
+// it reports whether the other terminal is in a prompt then.
+func mark(out *bytes.Buffer, p, was vt.RowPrompt) bool {
+	switch {
+	case p == vt.PromptStart:
+		out.WriteString(markPrompt)
+	case p == vt.PromptContinuation:
+		out.WriteString(markContinuation)
+	case was != vt.NoPrompt:
+		out.WriteString(markOutput)
+	}
+	return p != vt.NoPrompt
+}
+
+// premark clears the mark of row y of the other screen, was, from its
+// first column, before a soft wrap reaches it with a wide character, which
+// keeps the mark, and a row with none (row marks the others).
+func premark(out *bytes.Buffer, y int, l line, was vt.RowPrompt) {
+	if l.startsWide && len(l.vt) > 0 && l.prompt == vt.NoPrompt && was != vt.NoPrompt {
+		fmt.Fprintf(out, "\x1b[%dH%s", y+1, markOutput)
+	}
 }
 
 // line is a row of a terminal as a Mirror draws it.
@@ -432,22 +515,34 @@ type line struct {
 	// wide character that did not fit at its end went on to the next row;
 	// startsWide that it starts with a wide character.
 	wrap, spacerHead, startsWide bool
+	// prompt is how it belongs to a shell's prompt (OSC 133).
+	prompt vt.RowPrompt
 }
 
-// key identifies how the line shows.
+// key identifies how the line shows: whether it wraps, its prompt's mark,
+// then its cells.
 func (l line) key() []byte {
 	w := byte(0)
 	if l.wrap {
 		w = 1
 	}
-	return append([]byte{w}, l.vt...)
+	return append([]byte{w, byte(l.prompt)}, l.vt...)
+}
+
+// keyPrompt returns the prompt's mark of a line drawn as key, none for a
+// row not drawn.
+func keyPrompt(key []byte) vt.RowPrompt {
+	if len(key) < 2 {
+		return vt.NoPrompt
+	}
+	return vt.RowPrompt(key[1])
 }
 
 // readLine reads the row the render state's row iterator is on, row y of
 // the viewport.
 func readLine(term *vt.Terminal, rs *vt.RenderState, y int) line {
 	cells := rs.RowCells()
-	l := line{wrap: rs.RowWrapped()}
+	l := line{wrap: rs.RowWrapped(), prompt: rs.RowPrompt()}
 	for x, c := range cells {
 		if c.Codepoint != 0 || c.Grapheme || c.HasBackground || c.Style != 0 || c.Wide == vt.SpacerTail {
 			l.end = x + 1
@@ -529,9 +624,110 @@ func readLine(term *vt.Terminal, rs *vt.RenderState, y int) line {
 // X10's, as Ghostty does.
 var mirroredModes = []vt.Mode{
 	vt.ModeCursorKeys, 66, // DECCKM, DECNKM (the keypad's)
+	67, 1035, 1036, 1039, // DECBKM (Backspace's), NumLock's keypad, Alt's ESC
 	vt.ModeFocusEvent, vt.ModeAltScroll, vt.ModeBracketedPaste, vt.ModeGraphemes,
 	9, 1000, 1002, 1003, 1005, 1006, 1015, 1016, // the mouse's
 	5, // DECSCNM, the screen in reverse video
+}
+
+// mouseEvents and mouseFormats are the mouse's modes of each of its two
+// settings.
+var (
+	mouseEvents  = []vt.Mode{9, 1000, 1002, 1003}
+	mouseFormats = []vt.Mode{1005, 1006, 1015, 1016}
+)
+
+// mouseLast orders the modes on so that the mouse's in effect come last,
+// for the other terminal to take the events and the format the terminal
+// sends: the last of a setting's modes set picks it, and its others stay
+// set, so that crossterm's 1015 then 1006, as herdr sets them, are SGR's
+// and not URxvt's. off is a mode to reset after, when the modes on are
+// none in effect: a reset of one picks none or X10's again, and leaves the
+// others set. A mouse encoder tells which are in effect by what it sends.
+func mouseLast(term *vt.Terminal, on []vt.Mode) (_ []vt.Mode, off vt.Mode) {
+	var events, formats int
+	for _, md := range on {
+		if slices.Contains(mouseEvents, md) {
+			events++
+		} else if slices.Contains(mouseFormats, md) {
+			formats++
+		}
+	}
+	if events == 0 {
+		return on, 0 // no events, of which the format is the format
+	}
+	e, err := vt.NewMouseEncoder()
+	if err != nil {
+		return on, 0
+	}
+	defer e.Free()
+	// Cells of 10 by 10 pixels, 300 of them across: X10's coordinates go
+	// up to 223, past which UTF-8's take two bytes.
+	sends := func(pressed bool, action vt.MouseAction, button int, x float32) []byte {
+		e.Sync(term, 3000, 100, 10, 10, 0, 0, pressed)
+		return e.Encode(action, button, 0, x, 5)
+	}
+	var event vt.Mode
+	switch {
+	case len(sends(false, vt.MouseMotion, vt.ButtonNone, 5)) > 0:
+		event = 1003
+	case len(sends(true, vt.MouseMotion, vt.ButtonLeft, 15)) > 0:
+		event = 1002
+	case len(sends(false, vt.MouseRelease, vt.ButtonLeft, 5)) > 0:
+		event = 1000
+	case len(sends(false, vt.MousePress, vt.ButtonLeft, 5)) > 0:
+		event = 9
+	}
+	on = moveLast(on, event, mouseEvents)
+	if event == 0 {
+		return on, mouseEventsOn(on)
+	}
+	if formats == 0 {
+		return on, 0
+	}
+	var format vt.Mode
+	switch b := sends(false, vt.MousePress, vt.ButtonLeft, 1505); {
+	case bytes.HasPrefix(b, []byte("\x1b[<")):
+		format = 1006
+		if bytes.Contains(b, []byte(";1505;")) {
+			format = 1016
+		}
+	case bytes.HasPrefix(b, []byte("\x1b[M")):
+		if len(b) > 6 {
+			format = 1005
+		}
+	case len(b) > 0:
+		format = 1015
+	}
+	on = moveLast(on, format, mouseFormats)
+	if format == 0 {
+		for _, md := range on {
+			if slices.Contains(mouseFormats, md) {
+				off = md
+			}
+		}
+	}
+	return on, off
+}
+
+// moveLast moves md to the end of the modes on, when it's on, or else
+// none of the setting's modes.
+func moveLast(on []vt.Mode, md vt.Mode, setting []vt.Mode) []vt.Mode {
+	if md == 0 || !slices.Contains(on, md) {
+		return on
+	}
+	on = slices.DeleteFunc(slices.Clone(on), func(o vt.Mode) bool { return o == md })
+	return append(on, md)
+}
+
+// mouseEventsOn returns a mouse's event mode among those on.
+func mouseEventsOn(on []vt.Mode) vt.Mode {
+	for _, md := range on {
+		if slices.Contains(mouseEvents, md) {
+			return md
+		}
+	}
+	return 0
 }
 
 // programColors returns the sequences that set the colors programs set
@@ -573,17 +769,20 @@ func (m *Mirror) state(out *bytes.Buffer, c vt.Cursor) {
 	t := m.t
 	term := t.term
 	var modes bytes.Buffer
-	for _, on := range []bool{false, true} {
-		for _, md := range mirroredModes {
-			if term.Mode(md) != on {
-				continue
-			}
-			v := byte('l')
-			if on {
-				v = 'h'
-			}
-			fmt.Fprintf(&modes, "\x1b[?%d%c", md, v)
+	var on []vt.Mode
+	for _, md := range mirroredModes {
+		if term.Mode(md) {
+			on = append(on, md)
+		} else {
+			fmt.Fprintf(&modes, "\x1b[?%dl", md)
 		}
+	}
+	on, off := mouseLast(term, on)
+	for _, md := range on {
+		fmt.Fprintf(&modes, "\x1b[?%dh", md)
+	}
+	if off != 0 {
+		fmt.Fprintf(&modes, "\x1b[?%dl", off)
 	}
 	mok := 1
 	if term.ModifyOtherKeys() {

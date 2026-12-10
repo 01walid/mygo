@@ -5,7 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/internal/text"
 )
 
 // Reveal is how Stream shows text as it comes: rather than in the bursts
@@ -27,7 +27,9 @@ type Reveal struct {
 type RevealUnit uint8
 
 const (
-	// ByWord shows a word and the spaces after it at a time.
+	// ByWord shows a word and the spaces after it at a time. In Chinese
+	// and Japanese, written without spaces, each ideograph and kana is a
+	// word.
 	ByWord RevealUnit = iota
 	// ByCharacter shows a character at a time.
 	ByCharacter
@@ -69,11 +71,10 @@ type revealMark struct {
 
 // step returns how much of src shows this frame, and whether more is to
 // come in.
-func (rs *revealState) step(c *ui.Context, src string, streaming bool, r *Reveal) (int, bool) {
+func (rs *revealState) step(now time.Time, src string, streaming bool, r *Reveal) (int, bool) {
 	if r == nil {
 		r = &DefaultReveal
 	}
-	now := c.Now()
 	// Text a stream left to reveal still comes in once it is done; other
 	// text a finished view is given shows at once, as does an edit.
 	edited := rs.shown > len(src) || !strings.HasPrefix(src, rs.src[:rs.shown])
@@ -98,7 +99,7 @@ func (rs *revealState) step(c *ui.Context, src string, streaming bool, r *Reveal
 		}
 	}
 	if rs.shown >= target {
-		// Nothing to show until more text comes, which builds a frame.
+		// Nothing to show until more text comes.
 		rs.last = now
 		return rs.shown, false
 	}
@@ -134,9 +135,23 @@ func (rs *revealState) step(c *ui.Context, src string, streaming bool, r *Reveal
 func snap(src string, i, target int, u RevealUnit) int {
 	switch u {
 	case ByWord:
-		for i < target && src[i] != ' ' && src[i] != '\n' {
-			i++
+		// Up to a space, or to an ideograph or a kana, each a word: past
+		// the one i is at or inside, else up to the next.
+		at := i
+		for i > 0 && i < len(src) && !utf8.RuneStart(src[i]) {
+			i--
 		}
+		for i < target && src[i] != ' ' && src[i] != '\n' {
+			r, n := utf8.DecodeRuneInString(src[i:])
+			if text.StandsAlone(r) {
+				if i <= at {
+					i += n
+				}
+				break
+			}
+			i += n
+		}
+		i = min(i, target)
 		for i < target && (src[i] == ' ' || src[i] == '\n') {
 			i++
 		}
@@ -188,12 +203,6 @@ func unitEnd(src string, i, limit int, u RevealUnit) int {
 	return -1
 }
 
-// fader returns the opacity of text at a source offset as it fades in,
-// or nil when nothing fades.
-func (rs *revealState) fader(c *ui.Context, r *Reveal) func(src int) float32 {
-	return rs.fadeAt(c.Now(), c.Preferences().ReduceMotion, r)
-}
-
 func (rs *revealState) fadeAt(now time.Time, reduceMotion bool, r *Reveal) func(src int) float32 {
 	if r == nil {
 		r = &DefaultReveal
@@ -243,3 +252,6 @@ func easeOut(t float32) float32 {
 
 // fading reports whether text still fades in.
 func (rs *revealState) fading() bool { return len(rs.marks) > 0 }
+
+// revealed reports whether all of the source shows, done fading in.
+func (rs *revealState) revealed() bool { return rs.shown >= len(rs.src) && !rs.fading() }

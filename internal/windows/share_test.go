@@ -32,7 +32,7 @@ func winrtIID(signature string) GUID {
 }
 
 func TestWinRTIIDs(t *testing.T) {
-	loadWinRT()
+	loadShareRT()
 	const iterable, iterator, storageItem = "{faa585ea-6214-4217-afda-7f46de5869b3}", "{6a79e863-4300-459a-9966-cbb660963ee1}", "{4207a996-ca2f-42f7-bde8-8b10457a7f30}"
 	for _, c := range []struct {
 		signature string
@@ -41,8 +41,8 @@ func TestWinRTIIDs(t *testing.T) {
 		// IIterable<String>, which the SDK's headers name, checks the
 		// derivation.
 		{"pinterface(" + iterable + ";string)", guid("e2fcc7c1-3bfc-5a0b-b2b0-72e769d1cb7e")},
-		{"pinterface(" + iterable + ";" + storageItem + ")", winrt.iterable},
-		{"pinterface(" + iterator + ";" + storageItem + ")", winrt.iterator},
+		{"pinterface(" + iterable + ";" + storageItem + ")", shareRT.iterable},
+		{"pinterface(" + iterator + ";" + storageItem + ")", shareRT.iterator},
 	} {
 		if got := winrtIID(c.signature); got != c.want {
 			t.Errorf("IID of %s = %v, want %v", c.signature, got, c.want)
@@ -50,10 +50,10 @@ func TestWinRTIIDs(t *testing.T) {
 	}
 }
 
-// hstring reads an HSTRING.
-func hstring(h uintptr) string {
+// readHString reads an HSTRING.
+func readHString(h uintptr) string {
 	var n uint32
-	p, _, _ := winrt.stringBuffer.Call(h, uintptr(unsafe.Pointer(&n)))
+	p, _, _ := shareRT.stringBuffer.Call(h, uintptr(unsafe.Pointer(&n)))
 	if p == 0 || n == 0 {
 		return ""
 	}
@@ -103,10 +103,10 @@ func TestShareData(t *testing.T) {
 		if hr := comCall(storage[i], 12, uintptr(unsafe.Pointer(&h))); failed(hr) {
 			t.Fatal(hresultError("IStorageItem.Path", hr))
 		}
-		if got := hstring(h); got != longPath(t, want) {
+		if got := readHString(h); got != longPath(t, want) {
 			t.Errorf("storage item %d is %q, want %q", i, got, want)
 		}
-		winrt.deleteString.Call(h)
+		shareRT.deleteString.Call(h)
 	}
 	if _, err := storageItems([]string{filepath.Join(dir, "missing")}); err == nil {
 		t.Error("storageItems of a missing file did not fail")
@@ -115,8 +115,8 @@ func TestShareData(t *testing.T) {
 	s := &sharing{items: &platform.ShareItems{Title: "Note", Text: "Look", URL: "https://example.com/a", Files: []string{file, dir}}, storage: storage}
 	defer s.release()
 	var obj uintptr
-	hr := withHString("Windows.ApplicationModel.DataTransfer.DataPackage", func(h uintptr) uintptr {
-		r, _, _ := winrt.activateInstance.Call(h, uintptr(unsafe.Pointer(&obj)))
+	hr := shareHString("Windows.ApplicationModel.DataTransfer.DataPackage", func(h uintptr) uintptr {
+		r, _, _ := shareRT.activateInstance.Call(h, uintptr(unsafe.Pointer(&obj)))
 		return r
 	})
 	if failed(hr) {
@@ -140,10 +140,10 @@ func TestShareData(t *testing.T) {
 	if hr := comCall(props, dppsPutTitle-1, uintptr(unsafe.Pointer(&h))); failed(hr) {
 		t.Fatal(hresultError("DataPackagePropertySet.Title", hr))
 	}
-	if got := hstring(h); got != "Note" {
+	if got := readHString(h); got != "Note" {
 		t.Errorf("Title = %q, want Note", got)
 	}
-	winrt.deleteString.Call(h)
+	shareRT.deleteString.Call(h)
 }
 
 // TestStorageList walks a storage list as the data package does.
@@ -161,12 +161,12 @@ func TestStorageList(t *testing.T) {
 	for _, it := range storage {
 		release(it) // the list holds its own
 	}
-	if q := queryInterface(list, &winrt.iterable); q != list {
+	if q := queryInterface(list, &shareRT.iterable); q != list {
 		t.Fatalf("QueryInterface(IIterable<IStorageItem>) = %#x, want the list", q)
 	} else {
 		release(q)
 	}
-	if q := queryInterface(list, &winrt.iterator); q != 0 {
+	if q := queryInterface(list, &shareRT.iterator); q != 0 {
 		t.Error("the list says it is an iterator")
 	}
 	var it uintptr

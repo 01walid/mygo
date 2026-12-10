@@ -1,14 +1,27 @@
 // Entry point of the script MyGo injects at document start into every page.
 // The Go side wraps the bundle in a function that defines __MYGO_CONFIG__.
+import { contextTarget } from "./context-menu";
 import { find, stopFind } from "./find";
+import { type FitLimits, fitContent } from "./fit-content";
+import { fetchTransport, ipcURL } from "./ipc";
 import { createRuntime } from "./runtime";
+import { watchThemeColor } from "./theme-color";
 import type { BridgeConfig, ThemePreferences } from "./types";
+import { markWindowActive } from "./window-active";
 
 declare const __MYGO_CONFIG__: BridgeConfig;
 
 // Elements that keep receiving clicks inside a drag region.
 const INTERACTIVE =
   'input,textarea,select,button,a[href],summary,label,[contenteditable]:not([contenteditable="false"]),video[controls],audio[controls]';
+
+// MyGo's own style sheet, declared before the bridge starts, which sets it.
+/** The MyGo CSS variables of :root, kept from every source that sets one. */
+const rootVars: Record<string, string | null> = {};
+/** The rule of FitContent, which lays the root out at its content's size. */
+let fitCSS = "";
+let rootSheet: CSSStyleSheet | null = null;
+let rootStyle: HTMLStyleElement | null = null;
 
 (() => {
   const w = window as any;
@@ -18,9 +31,9 @@ const INTERACTIVE =
   if (!raw) return;
   // Only this closure knows the secret: the handler is also reachable from
   // iframes, whose messages Go must ignore.
-  const post = (m: string) => raw.post(__MYGO_CONFIG__.secret + m);
+  const post = (m: string, urgent?: boolean) => raw.post(__MYGO_CONFIG__.secret + m, urgent);
 
-  const { runtime, internal } = createRuntime(__MYGO_CONFIG__, post);
+  const { runtime, internal, restored } = createRuntime(__MYGO_CONFIG__, post);
   Object.defineProperty(w, "mygo", { value: runtime, enumerable: true });
   Object.defineProperty(w, "__mygo", { value: Object.freeze({ ...internal, find, stopFind }) });
 
@@ -31,6 +44,9 @@ const INTERACTIVE =
       "--mygo-titlebar-height": `${tb.height}px`,
       "--mygo-titlebar-inset-left": `${tb.left}px`,
       "--mygo-titlebar-inset-right": `${tb.right}px`,
+      "--mygo-titlebar-controls-bottom": `${tb.bottom}px`,
+      "--mygo-titlebar-controls-left": `${tb.controlsLeft}px`,
+      "--mygo-titlebar-controls-right": `${tb.controlsRight}px`,
     }),
   );
 
@@ -44,19 +60,74 @@ const INTERACTIVE =
     }),
   );
 
+  // A window that is not the one the user's input goes to marks its pages,
+  // for CSS to draw them as native apps draw such windows:
+  // `:root[data-mygo-window-inactive] .sidebar { … }`.
+  runtime.on<boolean>("mygo:window-active", (active) => markWindowActive(document.documentElement, active));
+
+  // What the user does, which Go acts on before the web view goes on, is
+  // told at once; dom-ready keeps its order with the page's calls.
   const notify = (t: "dom-ready" | "drag" | "dblclick" | "escape") => {
     try {
-      post(JSON.stringify({ t }));
+      post(JSON.stringify({ t }), t !== "dom-ready");
     } catch {
       // The page is being torn down.
     }
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => notify("dom-ready"), { once: true });
-  } else {
+  // The page's theme color, for Page.ThemeColor; told before dom-ready, so
+  // that Go knows it once the DOM is.
+  const themeColorReady = watchThemeColor((v) => {
+    try {
+      post(JSON.stringify({ t: "theme-color", v }));
+    } catch {
+      // The page is being torn down.
+    }
+  });
+  // A window that takes its content's size (FitContent): told before
+  // dom-ready too, so that a window that shows once its DOM is ready shows
+  // at its size.
+  const fit =
+    __MYGO_CONFIG__.fit &&
+    fitContent(__MYGO_CONFIG__.fit, setFitRule, (size) => {
+      try {
+        post(JSON.stringify({ t: "content-size", ...size }));
+      } catch {
+        // The page is being torn down.
+      }
+    });
+  if (fit) runtime.on<FitLimits>("mygo:fit-content", fit.setLimits);
+  const domReady = () => {
+    themeColorReady();
+    if (fit) fit.start();
     notify("dom-ready");
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", domReady, { once: true });
+  } else {
+    domReady();
   }
+  // A page the web view kept as it was left, and shows again on Back or
+  // Forward, runs no script again and fires no DOMContentLoaded, while Go
+  // took the navigation for a new page: it holds the page's events until
+  // its DOM is ready, and waits for its theme color and its size. So the
+  // page tells them again, whatever it told before.
+  w.addEventListener("pageshow", (e: PageTransitionEvent) => {
+    if (!e.persisted) return;
+    raw.show?.();
+    restored();
+    themeColorReady(true);
+    if (fit) fit.again();
+    notify("dom-ready");
+  });
+  // WebKit runs the microtasks that scripts queued once a listener of an
+  // event returns. An eval (Page.Eval) that runs in the page just as a
+  // navigation away commits can leave its continuation queued: with no
+  // listener of pagehide, nothing runs it before WebKit freezes the page
+  // in its back/forward cache, and the eval answers only if Back shows the
+  // page again. Listening has it run as the page is left. The listener
+  // also has the transport post at once what the page posts from then on.
+  w.addEventListener("pagehide", () => raw.hide?.());
 
   const nativeRegion = typeof CSS !== "undefined" && CSS.supports("-webkit-app-region", "drag");
   const appRegion = (el: Element): string => {
@@ -87,10 +158,10 @@ const INTERACTIVE =
       if (inPage || !files?.length) return;
       const m = __MYGO_CONFIG__.secret + JSON.stringify({ t: "drop", x: Math.round(e.clientX), y: Math.round(e.clientY) });
       try {
-        raw.postWithFiles ? raw.postWithFiles(m, files) : raw.post(m);
+        raw.postWithFiles ? raw.postWithFiles(m, files) : raw.post(m, true);
       } catch {
         try {
-          raw.post(m); // e.g. File objects not backed by a file
+          raw.post(m, true); // e.g. File objects not backed by a file
         } catch {
           // The page is being torn down.
         }
@@ -115,6 +186,24 @@ const INTERACTIVE =
     });
   });
 
+  // What a context menu opens on (Page.OnContextMenu), told as the event
+  // starts, ahead of the page's own handlers: Go hears it before the web
+  // view asks about its menu, which a handler that cancels the event
+  // keeps from opening. The element is the innermost, inside shadow roots.
+  w.addEventListener(
+    "contextmenu",
+    (e: MouseEvent) => {
+      const el = e.composedPath()[0];
+      const target = contextTarget(el instanceof Element ? el : null, getSelection()?.toString() ?? "");
+      try {
+        post(JSON.stringify({ t: "context-menu", x: e.clientX, y: e.clientY, ...target }), true);
+      } catch {
+        // The page is being torn down.
+      }
+    },
+    true,
+  );
+
   // Frameless windows: `--app-region: drag` (or `-webkit-app-region: drag`
   // where the engine supports it) turns an element into a window handle.
   w.addEventListener(
@@ -134,25 +223,31 @@ interface TitleBar {
   height: number;
   left: number;
   right: number;
+  bottom: number;
+  controlsLeft: number;
+  controlsRight: number;
 }
-
-/** The MyGo CSS variables of :root, kept from every source that sets one. */
-const rootVars: Record<string, string | null> = {};
 
 /** Sets MyGo's CSS variables of :root, keeping the ones already set. A null
  * value removes a variable, so a page's `var(--mygo-accent, AccentColor)`
  * fallback applies. */
 function setRootVars(vars: Record<string, string | null>): void {
   Object.assign(rootVars, vars);
+  updateRootStyle();
+}
+
+function setFitRule(css: string): void {
+  fitCSS = css;
+  updateRootStyle();
+}
+
+function updateRootStyle(): void {
   const decls = Object.entries(rootVars)
     .filter(([, v]) => v !== null)
     .map(([k, v]) => `${k}:${v}`)
     .join(";");
-  setRootStyle(decls ? `:root{${decls}}` : "");
+  setRootStyle((decls ? `:root{${decls}}` : "") + fitCSS);
 }
-
-let rootSheet: CSSStyleSheet | null = null;
-let rootStyle: HTMLStyleElement | null = null;
 
 /** Sets the rules of MyGo's own style sheet, which a Content Security Policy
  * allows as a constructed sheet. Engines without them get a style element. */
@@ -175,14 +270,26 @@ function setRootStyle(css: string): void {
 }
 
 interface Transport {
-  post(message: string): void;
+  /** Posts a message; an urgent one may overtake those waiting (ipc.ts). */
+  post(message: string, urgent?: boolean): void;
   /** Posts File objects along with a message (WebView2). */
   postWithFiles?(message: string, files: FileList): void;
+  /** The page is left, or shows again from the back-forward cache. */
+  hide?(): void;
+  show?(): void;
 }
 
 function transport(w: any): Transport | null {
   const handler = w.webkit?.messageHandlers?.mygo;
-  if (handler) return { post: (m) => handler.postMessage(m) };
+  if (handler) {
+    const post = (m: string) => handler.postMessage(m);
+    const ipc = __MYGO_CONFIG__.ipc;
+    const url = ipc && typeof fetch === "function" ? ipcURL(ipc, w.location) : null;
+    return url ? fetchTransport(url, post) : { post };
+  }
+  // Android's web view: the host's JavaScript interface.
+  const android = w.mygoAndroid;
+  if (android) return { post: (m) => android.postMessage(m) };
   const webview = w.chrome?.webview;
   if (!webview) return null;
   return {

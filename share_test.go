@@ -37,8 +37,8 @@ func TestShare(t *testing.T) {
 
 	// Without files the title is the URL, else the text; an anchor is
 	// passed as it is.
-	anchor := Rectangle{X: 10, Y: 20, Width: 30, Height: 24}
-	if err := w.Share(ShareOptions{URL: "https://example.com/a", Text: "Read", Anchor: anchor}); err != nil {
+	anchor := platform.Rect{X: 10, Y: 20, Width: 30, Height: 24}
+	if err := w.Share(ShareOptions{URL: "https://example.com/a", Text: "Read", X: 10, Y: 20, Width: 30, Height: 24}); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Share(ShareOptions{Text: "Hello"}); err != nil {
@@ -47,7 +47,7 @@ func TestShare(t *testing.T) {
 	if err := w.Share(ShareOptions{Text: "Hello", Title: "Greeting"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := fw.Shares[1]; got.Items.Title != "https://example.com/a" || got.Anchor != platform.Rect(anchor) {
+	if got := fw.Shares[1]; got.Items.Title != "https://example.com/a" || got.Anchor != anchor {
 		t.Errorf("share of a URL = %+v", got)
 	}
 	if got := fw.Shares[2].Items.Title; got != "Hello" {
