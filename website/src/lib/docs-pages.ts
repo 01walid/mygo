@@ -12,7 +12,7 @@ import remarkParse from "remark-parse"
 import { unified } from "unified"
 import { visit } from "unist-util-visit"
 
-import type { NavItem, NavSection } from "./docs.ts"
+import type { NavItem, NavSection } from "./nav.ts"
 import { omitRepositoryOnly, slugOf } from "./markdown-source.ts"
 
 /** The books of the docs: their README, and the slug of its page. */
