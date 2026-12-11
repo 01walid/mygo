@@ -75,3 +75,13 @@ func TestSurfaceLinkRunning(handle uintptr) (running, ok bool) {
 	}
 	return w.surface.linkRunning, true
 }
+
+// TestSurfaceLink returns the display link of a window's surface of native
+// UI, 0 without one, to tell when it was made anew.
+func TestSurfaceLink(handle uintptr) uintptr {
+	w := theBackend.byNSWindow[id(handle)]
+	if w == nil || w.surface == nil {
+		return 0
+	}
+	return uintptr(w.surface.link)
+}

@@ -2840,6 +2840,11 @@ func registerWindowClasses() {
 					inputRegionShown(w)
 				}
 				if w != nil && w.surface != nil {
+					if w.surface.visible() {
+						// Shown again: ordered in, uncovered, back from
+						// another space or from its display's sleep.
+						w.surface.relink()
+					}
 					if w.popover != 0 {
 						// Its popover's window, from the notification
 						// center (adoptPopoverWindow).

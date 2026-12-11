@@ -311,12 +311,16 @@ func (s *surface) newLink() {
 	}
 }
 
-// relink makes the surface's display link anew, as the window moved to
-// another display or displays were plugged in or out: the link of a
-// display unplugged can stay silent for good, and the frames asked for
-// with it would wait for its tick forever (#3393). GPUI and Chromium
-// remake their display links on these changes too. Frames that followed
-// each other go on with the new link.
+// relink makes the surface's display link anew, as the window shows
+// again, moved to another display or displays were plugged in or out:
+// AppKit can leave a view's link bound to a display it discarded, as one
+// unplugged, woken from sleep or reconnected with the same ID, and that
+// link stays silent for good, unpaused, so the frames asked for with it
+// would wait for its tick forever (#3393). A link made while the view had
+// no window, as a window's made anew once the app's last one closed, can
+// stay silent too. GPUI remakes its view's link whenever its window shows
+// again, as here, and Chromium its own as displays change. Frames that
+// followed each other go on with the new link.
 func (s *surface) relink() {
 	if s.link == 0 || s.w.closed {
 		return
