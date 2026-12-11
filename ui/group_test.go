@@ -645,3 +645,46 @@ func TestOpacityGroupNestedAndSharedCanvas(t *testing.T) {
 		}
 	})
 }
+
+// The layers of an element that leaves while it shows in them, as a page
+// fading out or one kept in a Cache, are transient: renderers free their
+// textures once frames stop showing them, not once they are collected.
+func TestLeavingElementLetsGoOfLayers(t *testing.T) {
+	red, white := style.RGB(255, 0, 0), style.RGB(255, 255, 255)
+	for _, kind := range []string{"group", "cache"} {
+		t.Run(kind, func(t *testing.T) {
+			open := NewSignal(true)
+			tt := NewTester(func() {
+				Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(white)).Children(func() {
+					Show(open.Get, func() {
+						b := Box().Style(style.Width(80), style.Height(40), style.Background(red)).Children(func() {
+							Box().Style(style.Width(20), style.Height(20), style.Background(white))
+						})
+						if kind == "group" {
+							b.Style(style.Opacity(0.5))
+						} else {
+							b.Cache()
+						}
+					})
+				})
+			}, 100, 100)
+			var layer *scene.Image
+			for _, op := range tt.scene().Ops {
+				if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
+					layer = op.Image
+				}
+			}
+			if layer == nil {
+				t.Fatal("the element painted no layer")
+			}
+			if layer.Transient {
+				t.Fatal("the layer of an element showing is transient")
+			}
+			open.Set(false)
+			tt.Frame()
+			if !layer.Transient {
+				t.Error("the layer of an element that left is not transient")
+			}
+		})
+	}
+}
