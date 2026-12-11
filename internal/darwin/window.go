@@ -2827,6 +2827,11 @@ func registerWindowClasses() {
 					w.h.Moved()
 				}
 			}),
+			method("windowDidChangeScreen:", func(self id, _ objc.SEL, n id) {
+				if w := b().windowFor(self); w != nil && w.surface != nil {
+					w.surface.relink()
+				}
+			}),
 			method("windowDidChangeOcclusionState:", func(self id, _ objc.SEL, n id) {
 				w := b().windowFor(self)
 				if w != nil && inputRegionShown != nil {

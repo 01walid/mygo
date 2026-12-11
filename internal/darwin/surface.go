@@ -144,6 +144,7 @@ type surface struct {
 	// the view changed size or scale since.
 	linkRunning bool
 	due         bool
+	fps         float64 // asked for with SetFrameRate, 0 for the display's
 	// deferred tells that the content left the last paced frame to draw
 	// later (FrameNow): the link keeps running meanwhile. soon tells that
 	// a frame waits for the backend's queue (drawSoon), asked for after
@@ -235,9 +236,7 @@ func (w *window) createSurface(content NSRect) {
 	s.tracking = msgInitTracking(send(class("NSTrackingArea"), "alloc"), sel("initWithRect:options:owner:userInfo:"), NSRect{}, options, s.view, 0)
 	send(s.view, "addTrackingArea:", uintptr(s.tracking))
 	if respondsTo(s.view, "displayLinkWithTarget:selector:") {
-		s.link = retain(send(s.view, "displayLinkWithTarget:selector:", uintptr(s.view), uintptr(sel("mygoTick:"))))
-		send(s.link, "setPaused:", 1)
-		send(s.link, "addToRunLoop:forMode:", uintptr(send(class("NSRunLoop"), "mainRunLoop")), kCFRunLoopCommonModes)
+		s.newLink()
 	}
 	// Files dragged from other apps.
 	send(s.view, "registerForDraggedTypes:", uintptr(nsArray(nsString("public.file-url"))))
@@ -298,6 +297,37 @@ func (s *surface) CaptureKeys(on bool) {
 		return 0
 	})
 	capturedKeys = retain(send(class("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", mask, uintptr(blk)))
+}
+
+// newLink makes the surface's display link, paused, at the rate the
+// content asked for (SetFrameRate).
+func (s *surface) newLink() {
+	s.link = retain(send(s.view, "displayLinkWithTarget:selector:", uintptr(s.view), uintptr(sel("mygoTick:"))))
+	send(s.link, "setPaused:", 1)
+	send(s.link, "addToRunLoop:forMode:", uintptr(send(class("NSRunLoop"), "mainRunLoop")), kCFRunLoopCommonModes)
+	s.linkRunning = false
+	if s.fps > 0 {
+		s.SetFrameRate(s.fps)
+	}
+}
+
+// relink makes the surface's display link anew, as the window moved to
+// another display or displays were plugged in or out: the link of a
+// display unplugged can stay silent for good, and the frames asked for
+// with it would wait for its tick forever (#3393). GPUI and Chromium
+// remake their display links on these changes too. Frames that followed
+// each other go on with the new link.
+func (s *surface) relink() {
+	if s.link == 0 || s.w.closed {
+		return
+	}
+	running := s.linkRunning
+	send(s.link, "invalidate")
+	release(s.link)
+	withPool(s.newLink)
+	if running {
+		s.RequestFrame()
+	}
 }
 
 func (s *surface) destroy() {
@@ -575,6 +605,7 @@ func (s *surface) drawSoon() {
 // link, the timer goes on at the display's rate, and package ui draws only
 // the frames due.
 func (s *surface) SetFrameRate(fps float64) {
+	s.fps = fps
 	if s.link == 0 {
 		return
 	}
