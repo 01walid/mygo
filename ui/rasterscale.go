@@ -238,7 +238,7 @@ func (gs *glyphSpace) settle(sys *text.System, y float32) {
 // them, they lie in the painter's pixels, at its scale, as they always
 // did.
 func (p *Painter) glyphSpace(l *text.Layout, x, y float32) glyphSpace {
-	if !p.xf.Set || l == nil {
+	if !p.xf.Set || l == nil || p.stretching {
 		return glyphSpace{scale: p.scale, q: 1}
 	}
 	return p.glyphSpaceAt(x+l.Width/2, y+l.Height/2, l.Params.Style.FontSize())
@@ -248,7 +248,7 @@ func (p *Painter) glyphSpace(l *text.Layout, x, y float32) glyphSpace {
 func (p *Painter) glyphSpaceAt(x, y, size float32) glyphSpace {
 	gs := glyphSpace{scale: p.scale, q: 1}
 	m := p.xf
-	if !m.Set {
+	if !m.Set || p.stretching {
 		return gs
 	}
 	k := transformScale(m, x*p.scale, y*p.scale)
@@ -332,7 +332,7 @@ const maxLayerScaled = 4096
 // then drawn on whole pixels (scaledLayerOp).
 func (p *Painter) layerScale(id nodeID, box Rect, side float32) (q float32, still bool) {
 	m := p.xf
-	if !m.Set {
+	if !m.Set || p.stretching {
 		return 1, false
 	}
 	s := p.scale
