@@ -305,20 +305,29 @@ func TestRouterPageSlide(t *testing.T) {
 	tt.Advance(slideTime)
 	tt.Frame()
 
-	// Replace fades instead of sliding.
-	r.Replace("/settings")
+	// Forward slides Settings in again, as Push did.
+	r.Forward()
+	tt.Advance(100 * time.Millisecond)
+	if x := shownX(tt, "Settings"); !(x > 0) || shownX(tt, "All notes") >= 0 {
+		t.Errorf("PageSlide Forward: Settings at %v, All notes at %v", x, shownX(tt, "All notes"))
+	}
+	tt.Advance(slideTime)
 	tt.Frame()
-	if tt.HasText("All notes") || shownX(tt, "Settings") != 0 {
-		t.Errorf("PageSlide Replace should fade in place: %q at %v", tt.Texts(), shownX(tt, "Settings"))
+
+	// Replace fades instead of sliding.
+	r.Replace("/notes")
+	tt.Frame()
+	if tt.HasText("Settings") || shownX(tt, "All notes") != 0 {
+		t.Errorf("PageSlide Replace should fade in place: %q at %v", tt.Texts(), shownX(tt, "All notes"))
 	}
 	tt.Advance(fadeTime)
 	tt.Frame()
 
 	// Reduced motion fades instead of sliding.
 	tt.SetReduceMotion(true)
-	r.Push("/notes")
+	r.Push("/settings")
 	tt.Frame()
-	if tt.HasText("Settings") || shownX(tt, "All notes") != 0 {
-		t.Errorf("PageSlide reduced motion should fade in place: %q at %v", tt.Texts(), shownX(tt, "All notes"))
+	if tt.HasText("All notes") || shownX(tt, "Settings") != 0 {
+		t.Errorf("PageSlide reduced motion should fade in place: %q at %v", tt.Texts(), shownX(tt, "Settings"))
 	}
 }

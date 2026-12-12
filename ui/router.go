@@ -113,8 +113,9 @@ type Router struct {
 	// itself; keyed counts the keys of entries in it.
 	stacked, stackMoves bool
 	keyed               uint64
-	// step is the direction of the latest navigation: >0 on Push/Forward,
-	// <0 on Back, 0 on Replace (read by PageSlide).
+	// step is the way the latest navigation went in the history, which
+	// PageSlide slides by: forward (Push, Forward) above 0, back below,
+	// and 0 in place (Replace).
 	step int
 }
 
@@ -137,10 +138,11 @@ const (
 	// a photo of a grid growing into the photo's own page. Only elements
 	// the page makes as it comes match: a page kept in the history fades.
 	PageMatch
-	// PageSlide slides a page in from the right on Push and Forward, and
-	// out to the right on Back (mirrored in right-to-left layouts),
-	// regardless of path segments; Replace fades in. Where the desktop
-	// asks for less motion, all transitions fade.
+	// PageSlide slides a page in from the right going forward in the
+	// history, whatever the paths, as from "/explore" to "/item/42", and
+	// out to the right going back, as a navigation stack does; a page
+	// replacing another fades in. Where the desktop asks for less motion,
+	// they all fade.
 	PageSlide
 )
 
