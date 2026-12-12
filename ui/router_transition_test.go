@@ -371,3 +371,26 @@ func TestRouterPageSlideFade(t *testing.T) {
 		t.Errorf("back at rest: %q", tt.Texts())
 	}
 }
+
+// TestRouterPageSlideFadeBackKey goes back with the fade when a gesture
+// starts and ends without moving, as Android's back key reports it.
+func TestRouterPageSlideFadeBackKey(t *testing.T) {
+	r := NewRouter("/notes")
+	r.Transition = PageSlideFade
+	tt := transitionTester(r)
+	r.Push("/settings")
+	tt.Frame()
+	tt.Advance(slideFadeTime)
+	tt.Frame()
+	v, prev := backView(r)
+	if v == nil {
+		t.Fatal("no gesture going back")
+	}
+	v.peekStart(prev)
+	r.Back()
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	if x := shownX(tt, "Settings"); !(x > 0 && x < 0.08*400) {
+		t.Errorf("the back key slides Settings to %v, not 8%% with a fade", x)
+	}
+}
