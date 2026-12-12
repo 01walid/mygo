@@ -457,8 +457,10 @@ type Renderer struct {
 	// is why they cannot.
 	wide, layerWide bool
 	layerReadable   bool
-	layerOpaque     bool
-	wideErr         error
+	// layerOpaque says the layer is marked opaque, and opaqueBefore that
+	// the last frame rendered could have been (setLayerOpaque).
+	layerOpaque, opaqueBefore bool
+	wideErr                   error
 	// layer is the CAMetalLayer in superlayer, the view's.
 	layer, superlayer id
 	w, h              int
@@ -799,10 +801,14 @@ func (r *Renderer) setLayerReadable(on bool) bool {
 	return true
 }
 
-// setLayerOpaque marks the CAMetalLayer opaque when the scene has an opaque
-// background and no holes for underlay views, enabling direct-to-display
-// scanout on iOS and avoiding compositor alpha blending.
+// setLayerOpaque marks the CAMetalLayer opaque while frames fill it with
+// an opaque background and have no holes for the views under it, so that
+// Core Animation neither blends it with what is under it nor keeps it from
+// being shown directly. A layer that was not opaque becomes so one such
+// frame later: until this frame presents, the last one, whose holes or
+// rounded corners showed what is under the layer, would show black there.
 func (r *Renderer) setLayerOpaque(on bool) {
+	on, r.opaqueBefore = on && r.opaqueBefore, on
 	if on == r.layerOpaque || r.layer == 0 {
 		return
 	}
