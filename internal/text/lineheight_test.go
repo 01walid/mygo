@@ -47,6 +47,20 @@ func TestExactLineHeight(t *testing.T) {
 		t.Errorf("an exact line 20 high with an object 10 above the ascent is %v high, want 30", l.Height)
 	}
 
+	// On a tight exact line an object stands inside the line, growing it
+	// by what it reaches past the part of the font's box the line holds;
+	// one within that part leaves it 15 high.
+	for _, c := range []struct{ object, height float32 }{{26.19, 26.19 + 1.285}, {14, 14 + 1.285}, {10, 15}} {
+		obj := []Span{{End: 1}, {End: 2, ObjectWidth: 8, ObjectHeight: c.object}}
+		l := lay(small, obj)
+		if !near(l.Height, c.height) {
+			t.Errorf("a tight exact line with an object %v high is %v high, want %v", c.object, l.Height, c.height)
+		}
+		if top := l.Baseline - c.object; top < l.Y-1e-3 {
+			t.Errorf("an object %v high on a tight exact line starts at %v, above the line at %v", c.object, top, l.Y)
+		}
+	}
+
 	minimum := Style{Size: 15, LineHeight: 20.0 / 15}
 	if l := lay(minimum, nil); !near(l.Height, 37.5) {
 		t.Errorf("a minimum line 20 high with a 37.5 fallback is %v high", l.Height)
