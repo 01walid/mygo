@@ -554,6 +554,11 @@ func TestOverscrollStretchKeepsGlyphScale(t *testing.T) {
 	withOverscroll(t, overscrollStretch)
 	var sv Element
 	tt := NewTester(func() {
+		// Transparent root avoids ClearType/LCD subpixel glyphs on Windows
+		// switching from ColorAtlas to MaskAtlas when the stretch transform
+		// starts (overscrollStretch only runs on Android, where text uses
+		// grayscale masks).
+		cur().Root().Style(style.Background(style.Transparent))
 		sv = ScrollView().Style(style.Width(240), style.Height(300)).Children(func() {
 			Column().Children(func() {
 				for i := range 20 {
@@ -596,6 +601,10 @@ func TestOverscrollStretchKeepsZoomScale(t *testing.T) {
 	withOverscroll(t, overscrollStretch)
 	var sv Element
 	tt := NewTester(func() {
+		// Transparent root avoids ClearType/LCD subpixel glyphs on Windows
+		// switching from ColorAtlas to MaskAtlas when the stretch transform
+		// starts.
+		cur().Root().Style(style.Background(style.Transparent))
 		sv = ScrollView().Style(style.Width(240), style.Height(300)).Children(func() {
 			Column().Children(func() {
 				Box().Style(style.Width(100), style.Height(40), style.Scale(2), style.Origin(0, 0)).Children(func() {
