@@ -744,6 +744,7 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			oklab = t.oklab
 		}
 		to := e.values(prop, b, &tbuf, oklab)
+		fresh := t == nil
 		if t == nil {
 			if a == nil {
 				continue
@@ -775,6 +776,9 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			t.jump(to, now)
 		} else {
 			t.to(to, anim, now)
+			if fresh && !e.inFrame {
+				t.latchStart(e.frameInterval())
+			}
 		}
 		started = true
 	}
@@ -844,6 +848,9 @@ func (e *engine) animateShadows(id nodeID, mp **motionState, a, b *cstyle, anim 
 	t.jump([]float64{0}, now)
 	m.tracks[propShadows] = t
 	t.to([]float64{1}, anim, now)
+	if !e.inFrame {
+		t.latchStart(e.frameInterval())
+	}
 	return true
 }
 
