@@ -257,52 +257,28 @@ func isScissorClip(sh *scene.ClipShape) bool {
 	return sh.Radii == [4]float32{} && !sh.Transform.Set && !sh.Masks() && integerClip(sh.Rect)
 }
 
-// shiftedShapes reports whether cur equals cached shifted by a single integer
-// pixel offset (dx, dy) in frame coordinates.
+// shiftedShapes reports whether cur are cached, or cached moved by a whole
+// number of frame pixels, (dx, dy): a mask of cached then holds cur's
+// coverage, moved as much. Only shapes no transform maps and no gradient
+// or image masks move so: a transformed shape's coverage, rasterized where
+// it moved to, differs from its moved coverage in the last bits.
 func shiftedShapes(cached, cur []scene.ClipShape) (dx, dy int, ok bool) {
 	if len(cached) != len(cur) || len(cached) == 0 {
 		return 0, 0, false
 	}
-	var fdx, fdy float32
-	switch {
-	case !cur[0].Transform.Set && !cached[0].Transform.Set:
-		fdx, fdy = cur[0].Rect.X-cached[0].Rect.X, cur[0].Rect.Y-cached[0].Rect.Y
-	case cur[0].Transform.Set && cached[0].Transform.Set && !cur[0].Transform.Perspective() && !cached[0].Transform.Perspective():
-		fdx, fdy = cur[0].Transform.X-cached[0].Transform.X, cur[0].Transform.Y-cached[0].Transform.Y
-	default:
-		return 0, 0, false
+	if slices.EqualFunc(cached, cur, func(a, b scene.ClipShape) bool { return a.Same(&b) }) {
+		return 0, 0, true
 	}
-	if fdx == 0 && fdy == 0 {
-		if slices.EqualFunc(cached, cur, func(a, b scene.ClipShape) bool { return a.Same(&b) }) {
-			return 0, 0, true
-		}
-		return 0, 0, false
-	}
-	if float64(fdx) != math.Floor(float64(fdx)) || float64(fdy) != math.Floor(float64(fdy)) ||
+	fdx, fdy := cur[0].Rect.X-cached[0].Rect.X, cur[0].Rect.Y-cached[0].Rect.Y
+	if float64(fdx) != math.Trunc(float64(fdx)) || float64(fdy) != math.Trunc(float64(fdy)) ||
 		math.Abs(float64(fdx)) > 1<<20 || math.Abs(float64(fdy)) > 1<<20 {
 		return 0, 0, false
 	}
 	for i := range cur {
 		a, b := &cached[i], &cur[i]
-		if a.Paint != scene.PaintSolid || b.Paint != scene.PaintSolid {
-			return 0, 0, false
-		}
-		if a.Radii != b.Radii || a.Continuous != b.Continuous ||
-			a.Mask != b.Mask || a.MaskSrc != b.MaskSrc || a.MaskVersion != b.MaskVersion {
-			return 0, 0, false
-		}
-		if !a.Transform.Set && !b.Transform.Set {
-			if b.Rect.W != a.Rect.W || b.Rect.H != a.Rect.H ||
-				b.Rect.X != a.Rect.X+fdx || b.Rect.Y != a.Rect.Y+fdy {
-				return 0, 0, false
-			}
-		} else if a.Transform.Set && b.Transform.Set && !a.Transform.Perspective() && !b.Transform.Perspective() {
-			if a.Rect != b.Rect || a.Transform.A != b.Transform.A || a.Transform.B != b.Transform.B ||
-				a.Transform.C != b.Transform.C || a.Transform.D != b.Transform.D ||
-				b.Transform.X != a.Transform.X+fdx || b.Transform.Y != a.Transform.Y+fdy {
-				return 0, 0, false
-			}
-		} else {
+		if a.Transform.Set || b.Transform.Set || a.Masks() || b.Masks() ||
+			a.Radii != b.Radii || a.Continuous != b.Continuous ||
+			b.Rect != (scene.Rect{X: a.Rect.X + fdx, Y: a.Rect.Y + fdy, W: a.Rect.W, H: a.Rect.H}) {
 			return 0, 0, false
 		}
 	}
@@ -360,10 +336,12 @@ func (b *Builder) clipTexture(c *clip, shapes []scene.ClipShape) uintptr {
 			eff = append(eff, shapes[i])
 		}
 	}
+	b.maskShapes = eff
 	if len(eff) == 0 {
+		// Not kept in maskShapes, which would then alias the clip stack's
+		// shapes the next call appends over.
 		eff = shapes
 	}
-	b.maskShapes = eff
 
 	// The mask of the same clip (exact or shifted by an integer pixel offset),
 	// in this frame or an earlier one; else the one the clip in its place had

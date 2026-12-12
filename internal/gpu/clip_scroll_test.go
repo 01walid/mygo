@@ -1,8 +1,11 @@
 package gpu
 
 import (
+	"image"
+	"math/rand"
 	"testing"
 
+	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
 )
 
@@ -53,6 +56,85 @@ func TestScrollingMaskedClipReusesMask(t *testing.T) {
 		if r[0] != r0[0] || r[1] != wantY || r[2] != r0[2] || r[3] != r0[3] {
 			t.Fatalf("y=%v: mask rect %v, want [%v %v %v %v]", y, r, r0[0], wantY, r0[2], r0[3])
 		}
+	}
+}
+
+// TestScrollingMaskedClipCoverage scrolls rounded cards holding rounded
+// clips, at fractional positions, with continuous corners, and with the
+// inner clip transformed, by whole pixels: inside the viewport, each
+// frame's mask, reused or not, holds exactly the coverage of every clip
+// rasterized anew where it is.
+func TestScrollingMaskedClipCoverage(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	reused := 0
+	for trial := range 60 {
+		var b Builder
+		b.NoCull, b.NoFold = true, true
+		frac := float32(rng.Intn(4)) / 4
+		if trial%3 == 0 {
+			frac = float32(rng.Intn(1000)) / 1000
+		}
+		cont := rng.Intn(2) == 0
+		r1 := float32(4 + rng.Intn(40))
+		r2 := [4]float32{float32(rng.Intn(50)), float32(rng.Intn(50)), float32(rng.Intn(20)), float32(rng.Intn(20))}
+		x := float32(10+rng.Intn(30)) + frac
+		cw, ch := float32(200+rng.Intn(150)), float32(150+rng.Intn(150))
+		var tr scene.Affine
+		if trial%5 == 1 {
+			tr = scene.Matrix(0.9, 0.2, -0.2, 0.9, 0, 0)
+		}
+		y := float32(650) + frac
+		var last uint64
+		for step := range 12 {
+			inner := scene.Rect{X: x + 16.5, Y: y + 16.25, W: 100, H: 120}
+			ops := []scene.Op{
+				{Kind: scene.OpPushClip, Rect: scene.Rect{X: 0, Y: 100, W: 400, H: 600}},
+				{Kind: scene.OpPushClip, Rect: scene.Rect{X: x, Y: y, W: cw, H: ch}, Radii: scene.Uniform(r1), Continuous: cont},
+				{Kind: scene.OpPushClip, Rect: inner, Radii: r2, Continuous: cont},
+				{Kind: scene.OpFill, Rect: inner, Color: scene.Color{R: 255, A: 255}},
+				{Kind: scene.OpPopClip}, {Kind: scene.OpPopClip}, {Kind: scene.OpPopClip},
+			}
+			if tr.Set {
+				m := tr
+				m.X, m.Y = x+16, y+16
+				ops[2].Rect, ops[2].Transform = scene.Rect{W: 100, H: 120}, m
+				ops[3].Rect, ops[3].Transform = ops[2].Rect, m
+			}
+			y -= float32(1 + rng.Intn(80))
+			var mask *scene.Image
+			b.Build(&scene.Scene{Width: 400, Height: 800, Ops: ops}, func(img *scene.Image) uintptr {
+				mask = img
+				return uintptr(img.ID())
+			})
+			if mask == nil || len(b.Instances) != 1 || b.Instances[0].Transform1[3] != 1 {
+				continue
+			}
+			if step > 0 && mask.Version() == last {
+				reused++
+			}
+			last = mask.Version()
+			c := b.Instances[0].Clip
+			area := image.Rect(int(c[0]), int(c[1]), int(c[0]+c[2]), int(c[1]+c[3]))
+			shapes := make([]scene.ClipShape, 3)
+			for i := range shapes {
+				shapes[i] = scene.ClipShapeOf(&ops[i], nil)
+			}
+			in := image.Rect(0, 100, 400, 700).Intersect(area)
+			want := raster.ClipMask(nil, shapes, in)
+			for py := in.Min.Y; py < in.Max.Y; py++ {
+				for px := in.Min.X; px < in.Max.X; px++ {
+					got := mask.Pix[((py-area.Min.Y)*mask.W+px-area.Min.X)*4:][:4]
+					w := want.Pix[((py-in.Min.Y)*want.W+px-in.Min.X)*4:][:4]
+					if [4]byte(got) != [4]byte(w) {
+						t.Fatalf("trial %d, step %d: pixel %d,%d covered %v, want %v", trial, step, px, py, got, w)
+					}
+				}
+			}
+		}
+		b.Release()
+	}
+	if reused == 0 {
+		t.Error("no mask was reused")
 	}
 }
 
