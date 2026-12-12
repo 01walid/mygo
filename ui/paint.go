@@ -199,11 +199,12 @@ type Painter struct {
 	// one a drag shows under the pointer; copies are the layers it paints
 	// into in place of the elements' own (copyLayer).
 	copying bool
-	// stretching says the painter is inside an Android overscroll stretch
-	// transform (fingers.stretch): transient elastic scale stretched on
-	// the GPU without re-rasterizing glyphs or cached layers at new scale
-	// buckets.
-	stretching bool
+	// stretch is how much the stretches of content past its end the
+	// painter is inside (fingers.stretch) scale it at most, multiplied, or
+	// 0 for none: what rasterizes under them takes the scale of its pose
+	// without them, the stretch drawn on the GPU, as Android's
+	// StretchEdgeEffect stretches the layer of what it shows.
+	stretch float32
 	copies  map[*effectState]*effectState
 	// at is the element whose Draw function paints.
 	at nodeID
@@ -790,7 +791,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		}
 		p.pushClipRadii(inner, innerRadii)
 	}
-	outer, outerXF, outerStretch := p.clip, p.xf, p.stretching
+	outer, outerXF, outerStretch := p.clip, p.xf, p.stretch
 	if clips {
 		p.clip = p.clip.Intersect(st.clipTo(box))
 		if xe := e.ext[id]; xe != nil {
@@ -801,7 +802,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			// Android's stretch of content past its end.
 			if m, ok := e.touch.stretch(id, box); ok {
 				p.xf = p.xf.Mul(m.Pixels(p.scale))
-				p.stretching = true
+				p.stretch = max(p.stretch, 1) * max(m.A, m.D)
 			}
 		}
 	}
@@ -836,7 +837,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if xe := e.ext[id]; xe != nil && xe.rules != nil {
 		e.rules.dividers(p, id, box, st, xe.rules.dividers)
 	}
-	p.clip, p.xf, p.stretching = outer, outerXF, outerStretch
+	p.clip, p.xf, p.stretch = outer, outerXF, outerStretch
 	if clips {
 		bars := float32(1)
 		if e.touch != nil {
