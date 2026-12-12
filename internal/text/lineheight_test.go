@@ -29,11 +29,16 @@ func TestExactLineHeight(t *testing.T) {
 		t.Errorf("exact line's baseline at %v, want %v from the style's font", l.Baseline, want)
 	}
 
-	// Smaller than the style's font's ascent and descent: as high as
-	// they are, as a line of LineHeight is.
+	// Smaller than the style's font's ascent and descent: still its own
+	// height, as CSS's line-height, the font's box centred on it (its ink
+	// reaches past the line by half the difference on each side).
 	small := Style{Size: 15, LineHeight: 1, ExactLineHeight: true}
-	if l := lay(small, nil); !near(l.Height, 16.19+3.76) {
+	l = lay(small, nil)
+	if !near(l.Height, 15) {
 		t.Errorf("an exact line 15 high in a font 19.95 high is %v high", l.Height)
+	}
+	if want := (15-16.19-3.76)/2 + 16.19; !near(l.Baseline, float32(want)) {
+		t.Errorf("tight exact line's baseline at %v, want %v", l.Baseline, want)
 	}
 
 	// An inline object still grows an exact line, by what it adds.

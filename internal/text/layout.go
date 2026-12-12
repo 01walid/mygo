@@ -30,9 +30,9 @@ type Style struct {
 	// LineHeight is the height of a line as a multiple of Size; 0 takes
 	// the font's own line spacing.
 	LineHeight float32
-	// ExactLineHeight keeps every line LineHeight high, or as high as the
-	// style's font's ascent and descent when that is more, with its
-	// baseline where that font puts it: a run in a taller font, as a
+	// ExactLineHeight keeps every line LineHeight high, even under the
+	// style's font's ascent and descent, as CSS's line-height does, with
+	// the font's box centred on the line: a run in a taller font, as a
 	// fallback's or a larger span's, doesn't grow the line, and its ink
 	// may reach past it. Inline objects and spans shifted off the
 	// baseline still grow it. Without it a run in a taller font grows the
@@ -1335,7 +1335,7 @@ func (s *System) MeasureHeight(l *Layout, p Params) (float32, bool) {
 	}
 	lh := max(m.lineHeight, ascent+descent)
 	if p.Style.ExactLineHeight && p.Style.LineHeight > 0 {
-		lh = max(m.lineHeight, m.ascent+m.descent)
+		lh = m.lineHeight
 	}
 	var y float32
 	for range lines {
@@ -2240,7 +2240,7 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	if exact {
 		// Only what an object or a shift adds to the style's own font
 		// grows an exact line.
-		line.Height = max(m.lineHeight, m.ascent+m.descent) + max(line.Ascent+line.Descent-m.ascent-m.descent, 0)
+		line.Height = m.lineHeight + max(line.Ascent+line.Descent-m.ascent-m.descent, 0)
 	} else {
 		line.Height = max(m.lineHeight, line.Ascent+line.Descent)
 	}
