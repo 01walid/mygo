@@ -476,10 +476,13 @@ func (e *engine) setSlideLayer(id nodeID, on, freeze bool) {
 	}
 	if x := e.ext[id]; x != nil {
 		if st, ok := x.fx.(*effectState); ok && st.slide {
-			st.slide = false
-			st.freeze = false
-			st.apart = false
+			st.slide, st.freeze, st.apart = false, false, false
 			e.dropLayer(id, st)
+			if x.fx == nil && st.img != nil {
+				// Its texture freed once frames stop drawing it, rather
+				// than once Go collects it, as each slide makes its own.
+				st.img.Transient = true
+			}
 			e.mark(id, dirtyPaint)
 		}
 	}
@@ -650,18 +653,12 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	return true
 }
 
-// hasLayerBlocker reports whether s contains a hole (a web view's) or an
-// effect reading its backdrop, which would not show through a layer.
+// hasLayerBlocker reports whether s holds what no layer shows
+// (blocksLayer): a slide's layer then paints flat.
 func hasLayerBlocker(s *scene.Scene) bool {
 	for i := range s.Ops {
-		op := &s.Ops[i]
-		switch op.Kind {
-		case scene.OpHole:
+		if blocksLayer(s, &s.Ops[i]) {
 			return true
-		case scene.OpEffect:
-			if int(op.Start) < len(s.Effects) && s.Effects[op.Start].Effect != nil && s.Effects[op.Start].Effect.Backdrop {
-				return true
-			}
 		}
 	}
 	return false

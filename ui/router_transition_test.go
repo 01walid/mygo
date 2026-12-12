@@ -327,6 +327,7 @@ func TestRouterSlideCachesLayers(t *testing.T) {
 	if layersAfterFirst != 2 {
 		t.Fatalf("first slide frame rendered %d layers, want 2", layersAfterFirst)
 	}
+	slid := slices.Clone(tt.scene().Canvases)
 	// Mutating a child inside the outgoing inert page (for example, a button's
 	// press-release animation) must not re-render its frozen slide snapshot.
 	tt.e.handle(func() {
@@ -343,10 +344,21 @@ func TestRouterSlideCachesLayers(t *testing.T) {
 	if layered(tt) {
 		t.Error("temporary slide layers were not dropped at rest")
 	}
+	for _, c := range slid {
+		if !c.Transient {
+			t.Error("a slide's layer keeps its texture at rest")
+		}
+	}
 
 	// A page containing a hole falls back to flat painting so the hole shows.
+	r.Back()
+	tt.Advance(slideTime)
+	tt.Frame()
 	r.Push("/home/hole")
 	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("pushing the page with a hole does not slide")
+	}
 	hasHole := false
 	for _, op := range tt.scene().Ops {
 		if op.Kind == scene.OpHole {
