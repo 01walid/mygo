@@ -301,11 +301,13 @@ func TestRouterSlideCachesLayers(t *testing.T) {
 		})
 	}
 	r := NewRouter("/home")
+	var homeChild Element
 	tt := NewTester(func() {
 		r.View(func(rt *Route) {
 			switch {
 			case rt.Match("/home"):
 				cards("Home")
+				homeChild = Box().Style(style.Width(40), style.Height(40), style.Background(style.RGB(50, 50, 200)))
 			case rt.Match("/home/detail"):
 				cards("Detail")
 			case rt.Match("/home/hole"):
@@ -325,6 +327,11 @@ func TestRouterSlideCachesLayers(t *testing.T) {
 	if layersAfterFirst != 2 {
 		t.Fatalf("first slide frame rendered %d layers, want 2", layersAfterFirst)
 	}
+	// Mutating a child inside the outgoing inert page (for example, a button's
+	// press-release animation) must not re-render its frozen slide snapshot.
+	tt.e.handle(func() {
+		homeChild.Style(style.Width(40), style.Height(40), style.Background(style.RGB(200, 50, 50)))
+	})
 	for range 10 {
 		tt.Advance(16 * time.Millisecond)
 	}

@@ -307,11 +307,13 @@ type effectState struct {
 	img *scene.Image
 	bmp *Bitmap
 	// cache keeps the layer as long as what it holds paints the same;
-	// slide keeps it while a router slide translates the page;
+	// slide keeps it while a router slide translates the page, and freeze
+	// skips child repaints of an outgoing inert page while it slides away;
 	// blur blurs it by so many DIPs.
-	cache bool
-	slide bool
-	blur  float32
+	cache  bool
+	slide  bool
+	freeze bool
+	blur   float32
 	// group says it fades as a group (s.Opacity, group.go), drawn
 	// at the element's opacity.
 	group bool
@@ -454,15 +456,18 @@ func (e *engine) layer(id nodeID) *effectState {
 }
 
 // setSlideLayer keeps id in a temporary GPU layer while a router slide
-// translates it, dropping the layer when on is false.
-func (e *engine) setSlideLayer(id nodeID, on bool) {
+// translates it, dropping the layer when on is false. When freeze is true
+// (an outgoing inert page), child repaints do not re-render the snapshot
+// while the slide runs.
+func (e *engine) setSlideLayer(id nodeID, on, freeze bool) {
 	if id == 0 {
 		return
 	}
 	if on {
 		st := e.layer(id)
-		if !st.slide {
+		if !st.slide || st.freeze != freeze {
 			st.slide = true
+			st.freeze = freeze
 			st.apart = false
 			e.mark(id, dirtyPaint)
 		}
@@ -471,6 +476,7 @@ func (e *engine) setSlideLayer(id nodeID, on bool) {
 	if x := e.ext[id]; x != nil {
 		if st, ok := x.fx.(*effectState); ok && st.slide {
 			st.slide = false
+			st.freeze = false
 			st.apart = false
 			e.dropLayer(id, st)
 			e.mark(id, dirtyPaint)
@@ -504,7 +510,7 @@ func (p *Painter) copyLayer(st *effectState) *effectState {
 		c = &effectState{}
 		p.copies[st] = c
 	}
-	c.fx, c.cache, c.slide, c.blur, c.group = st.fx, st.cache, st.slide, st.blur, st.group
+	c.fx, c.cache, c.slide, c.freeze, c.blur, c.group = st.fx, st.cache, st.slide, st.freeze, st.blur, st.group
 	return c
 }
 
@@ -571,8 +577,12 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	look.Pose, look.Transforms, look.Opacity, look.Blur = style.Transform{}, nil, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
 	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
-	if !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
-		!st.look.equal(&look) || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
+	redraw := !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
+		!st.look.equal(&look) || st.ring != ring || st.theme != e.theme
+	if !redraw && !st.freeze {
+		redraw = n.dirty&(dirtyPaint|dirtyPaint<<16) != 0
+	}
+	if redraw {
 		switch img := st.img; {
 		case img == nil:
 			st.img = scene.NewCanvas(layerSide(w), layerSide(h))
