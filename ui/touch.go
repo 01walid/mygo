@@ -486,6 +486,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			}
 			// The content moves slower than the finger, on the band.
 			f.startBounce(was.target, vx*o.bandSlope(0, f.e, was.target), vy*o.bandSlope(1, f.e, was.target))
+		} else if e.snap != nil && e.snap.lifted(was.target, vx, vy) {
+			// It snaps paged: it glides to its next place, not flung on.
 		} else if vx, vy, ok := flingSpeed(vx, vy); ok && !e.reduceMotion {
 			f.fl = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: f.now()}
 			if overscrollKind == overscrollStretch {
