@@ -295,6 +295,52 @@ ui.RichText(func() {
 })
 ```
 
+A run moves, fades and blurs on its own, as an element does, without
+moving the words around it: its `Pose` shows its words where it puts
+them, about the box around them, and takes clicks there, turning them
+in 3D as it turns an element (`RotateX`, `RotateY`, `Z`, `Perspective`,
+or `ui.Transforms`; see [Transforms](transforms.md)), with
+`s.BackfaceHidden` hiding them while their back is turned; its `Opacity`
+fades them and `Invisible` hides them, keeping their place; and
+`Element.Blur` blurs them, where they are or where the pose shows them,
+the words beside them crisp. Each letter a run of its own, a title
+comes in letter by letter:
+
+```go
+ui.RichText(func() {
+	for i, r := range "Welcome" {
+		// in(i) goes from 0 to 1 as letter i comes in.
+		ui.Text(string(r)).
+			Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Translate(0, 12*(1-in(i))), s.Opacity(in(i)))
+			})).
+			Blur(func() float64 { return 8 * float64(1-in(i)) })
+	}
+}).Style(s.FontSize(40))
+```
+
+Or each letter flips up into place about its horizontal axis, seen in
+perspective, and the letters of a word roll by on a drum, those turned
+past its edge hidden:
+
+```go
+ui.RichText(func() {
+	for i, r := range "Welcome" {
+		ui.Text(string(r)).Style(s.Pose(func() s.Transform {
+			return s.Transform{RotateX: -90 * (1 - in(i)), Perspective: 200}
+		}))
+	}
+})
+ui.RichText(func() {
+	// roll turns the drum, in degrees.
+	for i, r := range "Rolling" {
+		ui.Text(string(r)).Style(s.BackfaceHidden(true), s.Pose(func() s.Transform {
+			return s.Transform{RotateY: roll.Get() + float32(i)*30, Perspective: 120}
+		}))
+	}
+})
+```
+
 `ui.Spans` gives runs as data, `[]ui.Span`, or a function, signal, memo
 or `Async` of them, which it follows: the tokens of a highlighter, the
 words of a search result with the matches marked. Each `ui.Span` has its
