@@ -890,6 +890,9 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 	if d <= 0 {
 		d = anim.Spring.SettleTime()
 	}
+	startedAt := e.clock()
+	maxFirst := e.frameInterval()
+	latchSettle := !e.inFrame
 	v.settle = e.schedule(d+anim.Delay, v.done)
 	v.watch = newFrameLoop(e, func(Frame) bool {
 		if v.settle == nil {
@@ -898,6 +901,14 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		if r.Transition == PageNone || e.instant || e.reduceMotion && dir != 0 {
 			v.done()
 			return false
+		}
+		if latchSettle {
+			latchSettle = false
+			if excess := e.clock().Sub(startedAt) - maxFirst; excess > 0 {
+				v.settle()
+				rem := max(d+anim.Delay-maxFirst, 0)
+				v.settle = e.schedule(rem, v.done)
+			}
 		}
 		return true
 	})
