@@ -113,6 +113,9 @@ type Router struct {
 	// itself; keyed counts the keys of entries in it.
 	stacked, stackMoves bool
 	keyed               uint64
+	// step is the direction of the latest navigation: >0 on Push/Forward,
+	// <0 on Back, 0 on Replace (read by PageSlide).
+	step int
 }
 
 // PageTransition is how a Router's pages replace each other.
@@ -134,6 +137,11 @@ const (
 	// a photo of a grid growing into the photo's own page. Only elements
 	// the page makes as it comes match: a page kept in the history fades.
 	PageMatch
+	// PageSlide slides a page in from the right on Push and Forward, and
+	// out to the right on Back (mirrored in right-to-left layouts),
+	// regardless of path segments; Replace fades in. Where the desktop
+	// asks for less motion, all transitions fade.
+	PageSlide
 )
 
 // How long pages take to slide, to fade in, and to fade into each other.
@@ -289,6 +297,7 @@ func (r *Router) Push(target string) {
 		r.base += n
 	}
 	r.at = len(r.entries) - 1
+	r.step = 1
 	r.changed()
 	if browserHistory != nil {
 		browserHistory.pushed(r)
@@ -311,6 +320,7 @@ func (r *Router) Replace(target string) {
 		e.pages = r.shared(r.entries[r.at], p)
 		r.entries[r.at] = e
 	}
+	r.step = 0
 	r.changed()
 	if browserHistory != nil {
 		browserHistory.replaced(r)
@@ -329,6 +339,7 @@ func (r *Router) Go(n int) {
 	r.current()
 	at := max(0, min(r.at+n, len(r.entries)-1))
 	if at != r.at {
+		r.step = at - r.at
 		if browserHistory != nil {
 			browserHistory.went(r, at-r.at)
 		}
@@ -818,18 +829,28 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 	dir := 0
 	if swiped >= 0 {
 		dir = -1
-	} else if r.Transition == PageAuto && !e.reduceMotion {
-		offset := 0
-		if v.parent != nil {
-			offset = v.parent.offset + v.parent.rest
-		}
-		a, b := segmentsOf(from), segmentsOf(to)
-		a, b = a[min(offset, len(a)):], b[min(offset, len(b)):]
-		switch {
-		case len(b) > len(a) && slices.Equal(b[:len(a)], a):
-			dir = 1
-		case len(a) > len(b) && slices.Equal(a[:len(b)], b):
-			dir = -1
+	} else if !e.reduceMotion {
+		switch r.Transition {
+		case PageAuto:
+			offset := 0
+			if v.parent != nil {
+				offset = v.parent.offset + v.parent.rest
+			}
+			a, b := segmentsOf(from), segmentsOf(to)
+			a, b = a[min(offset, len(a)):], b[min(offset, len(b)):]
+			switch {
+			case len(b) > len(a) && slices.Equal(b[:len(a)], a):
+				dir = 1
+			case len(a) > len(b) && slices.Equal(a[:len(b)], b):
+				dir = -1
+			}
+		case PageSlide:
+			switch {
+			case r.step > 0:
+				dir = 1
+			case r.step < 0:
+				dir = -1
+			}
 		}
 	}
 	if e.motion == nil {
