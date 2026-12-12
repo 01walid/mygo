@@ -307,8 +307,10 @@ type effectState struct {
 	img *scene.Image
 	bmp *Bitmap
 	// cache keeps the layer as long as what it holds paints the same;
+	// slide keeps it while a router slide translates the page;
 	// blur blurs it by so many DIPs.
 	cache bool
+	slide bool
 	blur  float32
 	// group says it fades as a group (s.Opacity, group.go), drawn
 	// at the element's opacity.
@@ -451,9 +453,34 @@ func (e *engine) layer(id nodeID) *effectState {
 	return st
 }
 
+// setSlideLayer keeps id in a temporary GPU layer while a router slide
+// translates it, dropping the layer when on is false.
+func (e *engine) setSlideLayer(id nodeID, on bool) {
+	if id == 0 {
+		return
+	}
+	if on {
+		st := e.layer(id)
+		if !st.slide {
+			st.slide = true
+			st.apart = false
+			e.mark(id, dirtyPaint)
+		}
+		return
+	}
+	if x := e.ext[id]; x != nil {
+		if st, ok := x.fx.(*effectState); ok && st.slide {
+			st.slide = false
+			st.apart = false
+			e.dropLayer(id, st)
+			e.mark(id, dirtyPaint)
+		}
+	}
+}
+
 // dropLayer forgets id's layer once nothing asks for it.
 func (e *engine) dropLayer(id nodeID, st *effectState) {
-	if st.fx == nil && !st.cache && st.blur == 0 {
+	if st.fx == nil && !st.cache && !st.slide && st.blur == 0 {
 		e.x(id).fx = nil
 		if st.drawn {
 			// What is inside painted into the layer, whose scene its
@@ -477,7 +504,7 @@ func (p *Painter) copyLayer(st *effectState) *effectState {
 		c = &effectState{}
 		p.copies[st] = c
 	}
-	c.fx, c.cache, c.blur, c.group = st.fx, st.cache, st.blur, st.group
+	c.fx, c.cache, c.slide, c.blur, c.group = st.fx, st.cache, st.slide, st.blur, st.group
 	return c
 }
 
@@ -495,7 +522,11 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			e.forgetPaint(id)
 		}
 	}()
-	if st.fx == nil && !st.cache && st.blur <= 0 && !st.group {
+	if st.fx == nil && !st.cache && !st.slide && st.blur <= 0 && !st.group {
+		return false
+	}
+	slideOnly := st.slide && st.fx == nil && !st.cache && st.blur <= 0 && !st.group
+	if slideOnly && st.apart {
 		return false
 	}
 	n := e.n(id)
@@ -558,7 +589,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		// frames that leave it as it is draw elsewhere; one an effect or
 		// a blur draws anew is freed
 		// once frames stop drawing it.
-		st.img.Transient = !st.cache && !st.group || p.copying
+		st.img.Transient = !st.cache && !st.slide && !st.group || p.copying
 		ls := st.img.Scene
 		ls.Reset(st.img.W, st.img.H, scene.Color{})
 		part := st.img.W != w || st.img.H != h
@@ -579,6 +610,11 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			sp.Clip(sp.clip, 0, content)
 		} else {
 			content()
+		}
+		if slideOnly && hasLayerBlocker(ls) {
+			st.apart = true
+			p.flatten(id, st)
+			return false
 		}
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
@@ -601,6 +637,23 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	}
 	p.add(op)
 	return true
+}
+
+// hasLayerBlocker reports whether s contains a hole (a web view's) or an
+// effect reading its backdrop, which would not show through a layer.
+func hasLayerBlocker(s *scene.Scene) bool {
+	for i := range s.Ops {
+		op := &s.Ops[i]
+		switch op.Kind {
+		case scene.OpHole:
+			return true
+		case scene.OpEffect:
+			if int(op.Start) < len(s.Effects) && s.Effects[op.Start].Effect != nil && s.Effects[op.Start].Effect.Backdrop {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // layerDrawn reports whether fx, a node's nodeExt.fx, is a layer its

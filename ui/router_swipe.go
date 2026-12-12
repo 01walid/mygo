@@ -141,8 +141,10 @@ func (v *routeView) peekStart(prev *routeEntry) {
 	e.unlink(shown.frame.id)
 	e.insert(v.stage.id, shown.frame.id, 0)
 	// The page beneath takes neither the pointer nor the focus until it
-	// shows.
+	// shows. Cache both in temporary layers while the gesture moves them.
 	e.inertRoots = append(e.inertRoots, under.frame.id)
+	e.setSlideLayer(under.frame.id, true)
+	e.setSlideLayer(shown.frame.id, true)
 	p := &pagePeek{v: v, under: under, shown: shown}
 	v.peek, v.peekX, v.unpeek = p, 0, p.end
 	v.peekAt(0)
@@ -230,6 +232,7 @@ func (p *pagePeek) end(reset bool) {
 			continue
 		}
 		v.still(pg)
+		e.setSlideLayer(pg.frame.id, false)
 		pg.frame.baseStyle(pageStyle())
 		if pg.id != v.shown {
 			pg.frame.Hidden(true)

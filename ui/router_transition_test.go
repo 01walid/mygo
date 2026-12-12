@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/gpu"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
 
@@ -270,5 +272,134 @@ func TestRouterAnnouncesTitle(t *testing.T) {
 	tt.Click("Profile")
 	if a := tt.Access().Announcements; len(a) != 0 {
 		t.Errorf("the focus went into the page, which was announced: %q", a)
+	}
+}
+
+// TestRouterSlideCachesLayers checks that a router slide renders each moving
+// page into a temporary GPU layer once, reposes those layers without
+// re-rendering their contents on subsequent frames, drops the layers once
+// settled, and falls back to flat painting if a page contains a hole.
+func TestRouterSlideCachesLayers(t *testing.T) {
+	cards := func(prefix string) {
+		Column().Style(style.Gap(8), style.Padding(12)).Children(func() {
+			for i := range 6 {
+				Box().Style(
+					style.Width(360), style.Height(40),
+					style.Radius(16), style.Overflow(style.Clip),
+					style.Background(style.RGB(240, 240, 245)),
+				).Children(func() {
+					Box().Style(
+						style.Width(100), style.Height(32),
+						style.Radius(10), style.Overflow(style.Clip),
+						style.Background(style.RGB(30, 60, 120)),
+					).Children(func() {
+						Text(prefix)
+						_ = i
+					})
+				})
+			}
+		})
+	}
+	r := NewRouter("/home")
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			switch {
+			case rt.Match("/home"):
+				cards("Home")
+			case rt.Match("/home/detail"):
+				cards("Detail")
+			case rt.Match("/home/hole"):
+				Box().Style(style.Width(100), style.Height(100)).Draw(func(p *Painter, box Rect) {
+					p.s.Ops = append(p.s.Ops, scene.Op{Kind: scene.OpHole, Rect: p.snap(box)})
+				})
+			}
+		})
+	}, 400, 600)
+
+	r.Push("/home/detail")
+	tt.Frame()
+	if !layered(tt) {
+		t.Fatal("sliding pages should render through temporary GPU layers")
+	}
+	layersAfterFirst := tt.Stats().Layers
+	if layersAfterFirst != 2 {
+		t.Fatalf("first slide frame rendered %d layers, want 2", layersAfterFirst)
+	}
+	for range 10 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if got := tt.Stats().Layers; got != layersAfterFirst {
+		t.Errorf("sliding re-rendered layers %d times after the first frame", got-layersAfterFirst)
+	}
+	tt.Advance(slideTime)
+	tt.Frame()
+	if layered(tt) {
+		t.Error("temporary slide layers were not dropped at rest")
+	}
+
+	// A page containing a hole falls back to flat painting so the hole shows.
+	r.Push("/home/hole")
+	tt.Frame()
+	hasHole := false
+	for _, op := range tt.scene().Ops {
+		if op.Kind == scene.OpHole {
+			hasHole = true
+			break
+		}
+	}
+	if !hasHole {
+		t.Error("a sliding page with a hole must fall back to flat painting")
+	}
+	tt.Advance(slideTime)
+	tt.Frame()
+}
+
+func BenchmarkRouterSlide(b *testing.B) {
+	cards := func(prefix string) {
+		Column().Style(style.Gap(8), style.Padding(12)).Children(func() {
+			for range 8 {
+				Box().Style(
+					style.Width(360), style.Height(60),
+					style.Radius(20), style.Overflow(style.Clip),
+					style.Background(style.RGB(240, 240, 245)),
+				).Children(func() {
+					Box().Style(
+						style.Width(120), style.Height(48),
+						style.Radius(14), style.Overflow(style.Clip),
+						style.Background(style.RGB(30, 60, 120)),
+					).Children(func() {
+						Text(prefix)
+					})
+				})
+			}
+		})
+	}
+	r := NewRouter("/home")
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			switch {
+			case rt.Match("/home"):
+				cards("Home card")
+			case rt.Match("/home/detail"):
+				cards("Detail card")
+			}
+		})
+	}, 400, 800)
+	var gb gpu.Builder
+	gb.NoCull = true
+	b.ResetTimer()
+	for b.Loop() {
+		r.Push("/home/detail")
+		tt.Frame()
+		gb.Build(tt.scene(), func(img *scene.Image) uintptr { return uintptr(img.ID()) })
+		for range 15 {
+			tt.Advance(8 * time.Millisecond)
+			gb.Build(tt.scene(), func(img *scene.Image) uintptr { return uintptr(img.ID()) })
+		}
+		tt.Advance(slideTime)
+		tt.Frame()
+		r.Back()
+		tt.Advance(slideTime)
+		tt.Frame()
 	}
 }
