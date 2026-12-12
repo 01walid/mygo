@@ -113,8 +113,8 @@ type Router struct {
 	// itself; keyed counts the keys of entries in it.
 	stacked, stackMoves bool
 	keyed               uint64
-	// step is the direction of the latest navigation: >0 on Push/Forward,
-	// <0 on Back, 0 on Replace (read by PageSlide).
+	// step is the direction of the latest navigation: >0 on Push/Forward
+	// and ReplaceForward, <0 on Back, 0 on Replace (read by PageSlide).
 	step int
 }
 
@@ -139,7 +139,8 @@ const (
 	PageMatch
 	// PageSlide slides a page in from the right on Push and Forward, and
 	// out to the right on Back (mirrored in right-to-left layouts),
-	// regardless of path segments; Replace fades in. Where the desktop
+	// regardless of path segments; Replace fades in, ReplaceForward slides
+	// in as Push. Where the desktop
 	// asks for less motion, all transitions fade.
 	PageSlide
 )
@@ -308,7 +309,15 @@ func (r *Router) Push(target string) {
 // entry of the history, as after a page moved: Back does not return to
 // the page replaced. The same path with another query is the same page,
 // keeping its elements, as a search page following what is typed.
-func (r *Router) Replace(target string) {
+func (r *Router) Replace(target string) { r.replace(target, 0) }
+
+// ReplaceForward is Replace that a PageSlide router slides in from the
+// right, as Push does, with the page replaced sliding away under it: a
+// page the history should not return from, as the first page after a
+// splash or a sign-in. Other transitions show it as Replace does.
+func (r *Router) ReplaceForward(target string) { r.replace(target, 1) }
+
+func (r *Router) replace(target string, step int) {
 	loc, p, ok := r.resolve(target)
 	if !ok || len(r.entries) > 0 && r.entries[r.at].loc == loc {
 		return
@@ -320,7 +329,7 @@ func (r *Router) Replace(target string) {
 		e.pages = r.shared(r.entries[r.at], p)
 		r.entries[r.at] = e
 	}
-	r.step = 0
+	r.step = step
 	r.changed()
 	if browserHistory != nil {
 		browserHistory.replaced(r)
