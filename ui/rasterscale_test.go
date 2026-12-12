@@ -590,6 +590,50 @@ func TestOverscrollStretchKeepsGlyphScale(t *testing.T) {
 	}
 }
 
+// A zoom inside content stretched past its end keeps its own raster
+// scale: only the stretch is left to the GPU.
+func TestOverscrollStretchKeepsZoomScale(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	var sv Element
+	tt := NewTester(func() {
+		sv = ScrollView().Style(style.Width(240), style.Height(300)).Children(func() {
+			Column().Children(func() {
+				Box().Style(style.Width(100), style.Height(40), style.Scale(2), style.Origin(0, 0)).Children(func() {
+					Text("Zoomed").Style(style.FontSize(16))
+				})
+				for i := range 20 {
+					Textf("Row item %d", i).Style(style.Height(32), style.FontSize(16))
+				}
+			})
+		})
+	}, 240, 300)
+	defer tt.Close()
+	tt.Frame()
+	mask := tt.e.text.MaskAtlas.Version()
+
+	tt.FingerDown(Point{120, 150})
+	tt.Advance(time.Millisecond)
+	tt.FingerMove(Point{120, 160})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(Point{120, 280})
+	tt.Frame()
+	if o := tt.e.touch.(*fingers).overOf(sv.id); o == nil || o.over[1] >= 0 {
+		t.Fatalf("expected overscroll stretch, got %+v", o)
+	}
+	if got := tt.e.text.MaskAtlas.Version(); got != mask {
+		t.Errorf("MaskAtlas version advanced from %d to %d: the zoomed text rasterized again under the stretch", mask, got)
+	}
+	ops := glyphOps(tt.scene())
+	if len(ops) == 0 {
+		t.Fatal("no glyphs")
+	}
+	// The zoomed text's glyphs, rasterized at twice the scale, are drawn
+	// half as large under the stretched zoom: about 1 across.
+	if a := ops[0].Transform.A; abs32(a-1) > 0.05 {
+		t.Errorf("the zoomed text's glyphs are scaled by %.3f across under the stretch, want about 1 (rasterized at 2x)", a)
+	}
+}
+
 func BenchmarkOverscrollStretchText(b *testing.B) {
 	prev := overscrollKind
 	overscrollKind = overscrollStretch

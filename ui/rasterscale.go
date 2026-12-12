@@ -77,6 +77,19 @@ func transformScale(m scene.Affine, x, y float32) float32 {
 	return float32(k)
 }
 
+// poseScale is transformScale of the painter's transform m at (x, y)
+// without the stretches of content past its end it is inside
+// (Painter.stretch): one scrolled past its end stretches what is
+// rasterized already, rather than rasterizing it again at each step of
+// the stretch, while a zoom inside keeps its own scale.
+func (p *Painter) poseScale(m scene.Affine, x, y float32) float32 {
+	k := transformScale(m, x, y)
+	if p.stretch > 1 {
+		k /= p.stretch
+	}
+	return k
+}
+
 // scaleBucket returns the bucket of scale k: the step of scaleSteps an
 // octave at or just below it, within scaleSlack.
 func scaleBucket(k float32) float32 {
@@ -240,7 +253,7 @@ func (gs *glyphSpace) settle(sys *text.System, y float32) {
 // them, they lie in the painter's pixels, at its scale, as they always
 // did.
 func (p *Painter) glyphSpace(l *text.Layout, x, y float32) glyphSpace {
-	if !p.xf.Set || l == nil || p.stretching {
+	if !p.xf.Set || l == nil {
 		return glyphSpace{scale: p.scale, q: 1}
 	}
 	return p.glyphSpaceAt(x+l.Width/2, y+l.Height/2, l.Params.Style.FontSize())
@@ -250,10 +263,10 @@ func (p *Painter) glyphSpace(l *text.Layout, x, y float32) glyphSpace {
 func (p *Painter) glyphSpaceAt(x, y, size float32) glyphSpace {
 	gs := glyphSpace{scale: p.scale, q: 1}
 	m := p.xf
-	if !m.Set || p.stretching {
+	if !m.Set {
 		return gs
 	}
-	k := transformScale(m, x*p.scale, y*p.scale)
+	k := p.poseScale(m, x*p.scale, y*p.scale)
 	id := p.id
 	if unscaled(k) && (id == 0 || p.e.ext[id] == nil || p.e.ext[id].scales == nil) {
 		return gs // turned or moved, as ever: nothing to watch
@@ -343,11 +356,11 @@ const maxLayerScaled = 4096
 // then drawn on whole pixels (scaledLayerOp).
 func (p *Painter) layerScale(id nodeID, box Rect, side float32) (q float32, still bool) {
 	m := p.xf
-	if !m.Set || p.stretching {
+	if !m.Set {
 		return 1, false
 	}
 	s := p.scale
-	k := transformScale(m, (box.X+box.W/2)*s, (box.Y+box.H/2)*s)
+	k := p.poseScale(m, (box.X+box.W/2)*s, (box.Y+box.H/2)*s)
 	if unscaled(k) && (p.e.ext[id] == nil || p.e.ext[id].scales == nil) {
 		return 1, false
 	}
