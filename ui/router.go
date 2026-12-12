@@ -913,9 +913,10 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		e.setSlideLayer(old.frame.id, true, true)
 		e.setSlideLayer(pg.frame.id, true, false)
 		// How far the page in front and the one under it go, of their
-		// width; out of sight, the one in front fades.
+		// width; out of sight, the one in front fades. Android's back key
+		// comes as a gesture that never moved: it fades too.
 		far, under, out := float32(100), float32(-30), func(s cstyle) cstyle { return s }
-		if r.Transition == PageSlideFade && swiped < 0 {
+		if r.Transition == PageSlideFade && swiped <= 0 {
 			far, under, out = 8, -4, fade
 		}
 		if dir > 0 {
