@@ -130,8 +130,10 @@ const (
 	SnapProximity
 	// SnapPaged rests at a place as SnapMandatory does, and a finger
 	// lifted from it goes no further than one place on its way, however
-	// fast it flings: the next place for a quick flick, else the nearest,
-	// one page a swipe as a pager's.
+	// fast it flings: the next place for a flick, else the nearest, one
+	// page a swipe as a pager's (UIScrollView's isPagingEnabled,
+	// Android's PagerSnapHelper). Wheels and touchpads scroll it as
+	// SnapMandatory.
 	SnapPaged
 )
 

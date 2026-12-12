@@ -276,11 +276,10 @@ func (s *snapper) settled(id nodeID) {
 	s.glideTo(id, sn, tx, ty, [2]snapRef{rx, ry})
 }
 
-// pagedFlick is how fast, in DIPs a second, a finger lifts from a
-// container that snaps paged for it to go on to the next place rather
-// than the nearest.
-const pagedFlick = 600
-
+// lifted has a container that snaps paged go to the place the finger
+// threw it toward, as Android's PagerSnapHelper and Flutter's PageView
+// do: a finger lifted faster than a fling's least speed goes on to the
+// next place its way, and a slower one settles at the nearest.
 func (s *snapper) lifted(id nodeID, vx, vy float32) bool {
 	sn := s.of(id)
 	if sn == nil || !sn.paged {
@@ -289,9 +288,13 @@ func (s *snapper) lifted(id nodeID, vx, vy float32) bool {
 	e := s.e
 	sn.places(e, id)
 	sn.stopSettling()
+	flick := float32(androidMinFling)
+	if e.touchCfg.MinFling > 0 {
+		flick = float32(e.touchCfg.MinFling)
+	}
 	x, y := e.scrollPlace(id)
-	tx, rx := pagedPlace(sn.x, x, vx)
-	ty, ry := pagedPlace(sn.y, y, vy)
+	tx, rx := pagedPlace(sn.x, x, vx, flick)
+	ty, ry := pagedPlace(sn.y, y, vy, flick)
 	if abs32(tx-x) < snapEps && abs32(ty-y) < snapEps {
 		sn.rest = [2]snapRef{rx, ry}
 		return true
@@ -302,12 +305,12 @@ func (s *snapper) lifted(id nodeID, vx, vy float32) bool {
 
 // pagedPlace returns where on an axis with places areas a finger lifted
 // at offset at, going v DIPs a second, rests: the first place past at on
-// its way for a quick flick, else the nearest.
-func pagedPlace(areas []snapArea, at, v float32) (float32, snapRef) {
+// its way when it goes faster than flick, else the nearest.
+func pagedPlace(areas []snapArea, at, v, flick float32) (float32, snapRef) {
 	if len(areas) == 0 {
 		return at, snapRef{}
 	}
-	if v > pagedFlick || v < -pagedFlick {
+	if abs32(v) > flick {
 		dir := float32(math.Copysign(1, float64(v)))
 		if p, ref, ok := nearestSnap(areas, at, at+2*snapEps*dir, true); ok {
 			return p, ref
