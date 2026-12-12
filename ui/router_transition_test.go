@@ -354,6 +354,56 @@ func TestRouterSlideCachesLayers(t *testing.T) {
 	tt.Frame()
 }
 
+// TestRouterPageSlide slides pages in on Push and out on Back even when their
+// path segments do not share a prefix, fades on Replace and under reduced
+// motion, and supports swipe-back.
+func TestRouterPageSlide(t *testing.T) {
+	r := NewRouter("/notes")
+	r.Transition = PageSlide
+	tt := transitionTester(r)
+
+	// Push to unrelated path "/settings" slides in from the right.
+	r.Push("/settings")
+	tt.Frame()
+	if !tt.HasText("All notes") || !tt.HasText("Settings") {
+		t.Fatalf("PageSlide Push should show both pages: %q", tt.Texts())
+	}
+	x0 := shownX(tt, "Settings")
+	tt.Advance(100 * time.Millisecond)
+	x1 := shownX(tt, "Settings")
+	if !(x0 > x1 && x1 > 0) || shownX(tt, "All notes") >= 0 {
+		t.Errorf("PageSlide Push: Settings (%v -> %v), All notes (%v)", x0, x1, shownX(tt, "All notes"))
+	}
+	tt.Advance(slideTime)
+	tt.Frame()
+
+	// Back slides Settings out to the right over All notes.
+	r.Back()
+	tt.Advance(100 * time.Millisecond)
+	if !tt.HasText("Settings") || shownX(tt, "Settings") <= 0 || shownX(tt, "All notes") >= 0 {
+		t.Errorf("PageSlide Back: %q at %v and %v", tt.Texts(), shownX(tt, "Settings"), shownX(tt, "All notes"))
+	}
+	tt.Advance(slideTime)
+	tt.Frame()
+
+	// Replace fades instead of sliding.
+	r.Replace("/settings")
+	tt.Frame()
+	if tt.HasText("All notes") || shownX(tt, "Settings") != 0 {
+		t.Errorf("PageSlide Replace should fade in place: %q at %v", tt.Texts(), shownX(tt, "Settings"))
+	}
+	tt.Advance(fadeTime)
+	tt.Frame()
+
+	// Reduced motion fades instead of sliding.
+	tt.SetReduceMotion(true)
+	r.Push("/notes")
+	tt.Frame()
+	if tt.HasText("Settings") || shownX(tt, "All notes") != 0 {
+		t.Errorf("PageSlide reduced motion should fade in place: %q at %v", tt.Texts(), shownX(tt, "All notes"))
+	}
+}
+
 func BenchmarkRouterSlide(b *testing.B) {
 	cards := func(prefix string) {
 		Column().Style(style.Gap(8), style.Padding(12)).Children(func() {

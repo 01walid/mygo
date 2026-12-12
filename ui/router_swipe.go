@@ -53,7 +53,7 @@ func (f *fingers) backRouter() *Router {
 // before shows another of. nil where the pages do not slide, or the entry
 // before is the same page with another query.
 func backView(r *Router) (*routeView, *routeEntry) {
-	if r == nil || r.at == 0 || r.Transition != PageAuto || r.stackMoves {
+	if r == nil || r.at == 0 || (r.Transition != PageAuto && r.Transition != PageSlide) || r.stackMoves {
 		return nil, nil
 	}
 	cur, prev := r.entries[r.at], r.entries[r.at-1]
