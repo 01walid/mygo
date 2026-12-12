@@ -143,13 +143,19 @@ const (
 	// in as Push. Where the desktop
 	// asks for less motion, all transitions fade.
 	PageSlide
+	// PageSlideFade goes as PageSlide, the way Android's own pages do: the
+	// page in front comes in from 8% of its width away as it fades in, the
+	// page under it moving 4% the other way. A gesture going back slides
+	// as PageSlide.
+	PageSlideFade
 )
 
 // How long pages take to slide, to fade in, and to fade into each other.
 const (
-	slideTime = 250 * time.Millisecond
-	fadeTime  = 150 * time.Millisecond
-	matchTime = 300 * time.Millisecond
+	slideTime     = 250 * time.Millisecond
+	slideFadeTime = 280 * time.Millisecond
+	fadeTime      = 150 * time.Millisecond
+	matchTime     = 300 * time.Millisecond
 )
 
 // routeEntry is an entry of the history: a location of a page.
@@ -855,7 +861,7 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 			case len(a) > len(b) && slices.Equal(a[:len(b)], b):
 				dir = -1
 			}
-		case PageSlide:
+		case PageSlide, PageSlideFade:
 			switch {
 			case r.step > 0:
 				dir = 1
@@ -906,16 +912,22 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		upper, lower, at := v.slide()
 		e.setSlideLayer(old.frame.id, true, true)
 		e.setSlideLayer(pg.frame.id, true, false)
+		// How far the page in front and the one under it go, of their
+		// width; out of sight, the one in front fades.
+		far, under, out := float32(100), float32(-30), func(s cstyle) cstyle { return s }
+		if r.Transition == PageSlideFade && swiped < 0 {
+			far, under, out = 8, -4, fade
+		}
 		if dir > 0 {
 			front(pg)
-			move(old, lower, at(lower, -30))
-			move(pg, at(upper, 100), upper)
+			move(old, lower, at(lower, under))
+			move(pg, out(at(upper, far)), upper)
 		} else {
 			front(old)
 			// From where a gesture left them.
 			s := max(swiped, 0)
-			move(old, at(upper, 100*s), at(upper, 100))
-			move(pg, at(lower, -30*(1-s)), lower)
+			move(old, at(upper, far*s), out(at(upper, far)))
+			move(pg, at(lower, under*(1-s)), lower)
 		}
 	}
 	v.moving = pages
@@ -1012,6 +1024,9 @@ func (r *Router) animation(dir int) Animation {
 	}
 	if dir == 0 {
 		return Animation{Duration: fadeTime, Ease: EaseOut}
+	}
+	if r.Transition == PageSlideFade {
+		return Animation{Duration: slideFadeTime, Ease: EaseOut}
 	}
 	return Animation{Duration: slideTime, Ease: EaseOut}
 }

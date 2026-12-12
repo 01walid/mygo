@@ -492,3 +492,43 @@ func BenchmarkRouterSlide(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+// TestRouterPageSlideFade brings a page in from 8% of the width as it fades
+// in, the page under it moving at most 4% the other way, and takes it back
+// out the same way.
+func TestRouterPageSlideFade(t *testing.T) {
+	r := NewRouter("/notes")
+	r.Transition = PageSlideFade
+	tt := transitionTester(r)
+	opacity := func(s string) float32 {
+		o, ok := tt.e.ext[tt.e.n(tt.e.n(tt.find(s)).parent).parent].motion.style.Opacity.Value()
+		if !ok {
+			return 1
+		}
+		return o
+	}
+	r.Push("/settings")
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	x, under := shownX(tt, "Settings"), shownX(tt, "All notes")
+	if !(x > 0 && x < 0.08*400) || !(under < 0 && under >= -0.04*400) || opacity("Settings") >= 1 {
+		t.Errorf("coming: Settings at %v (opacity %v), All notes at %v", x, opacity("Settings"), under)
+	}
+	tt.Advance(slideFadeTime)
+	tt.Frame()
+	if tt.HasText("All notes") || shownX(tt, "Settings") != 0 {
+		t.Fatalf("at rest: %q, at %v", tt.Texts(), shownX(tt, "Settings"))
+	}
+	r.Back()
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	x, under = shownX(tt, "Settings"), shownX(tt, "All notes")
+	if !(x > 0 && x < 0.08*400) || !(under < 0 && under >= -0.04*400) || opacity("Settings") >= 1 {
+		t.Errorf("going back: Settings at %v (opacity %v), All notes at %v", x, opacity("Settings"), under)
+	}
+	tt.Advance(slideFadeTime)
+	tt.Frame()
+	if tt.HasText("Settings") || shownX(tt, "All notes") != 0 {
+		t.Errorf("back at rest: %q", tt.Texts())
+	}
+}
