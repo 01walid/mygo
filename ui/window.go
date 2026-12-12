@@ -297,8 +297,11 @@ type windowHost struct {
 	// wait is what the window's paced frames wait on (displaywait.go),
 	// and frameAt the time the display asked for the frame drawn once it
 	// could take it.
-	wait    *displayWait
-	frameAt time.Time
+	wait        *displayWait
+	frameAt     time.Time
+	frameClock0 float64
+	frameOrigin time.Time
+	lastFrameAt time.Time
 }
 
 // direction lays the window out in the direction of the app's language,
@@ -484,11 +487,12 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.wake()
 		return false
 	case platform.SurfaceFrame:
-		if ev.Paced && h.waitDisplay(time.Now()) {
+		now := time.Now()
+		if ev.Paced && h.waitDisplay(now) {
 			return true
 		}
 		h.drawsNow()
-		at := time.Now()
+		at := h.frameTime(ev.FrameTime, now)
 		if !h.frameAt.IsZero() {
 			// Drawn once the display could take it (waitDisplay): at the
 			// time it asked for the frame. One held as well draws at the
@@ -532,6 +536,35 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 	}
 	took := e.event(ev)
 	return took
+}
+
+// frameTime maps a host display-link target timestamp (seconds on the host's
+// monotonic clock) into Go's monotonic clock so 120 Hz flings and animations
+// step by exact display intervals rather than jittery goroutine wake times.
+func (h *windowHost) frameTime(hostTime float64, now time.Time) time.Time {
+	if hostTime <= 0 {
+		h.frameClock0 = 0
+		h.lastFrameAt = now
+		return now
+	}
+	if h.frameClock0 == 0 || hostTime < h.frameClock0 {
+		h.frameClock0, h.frameOrigin = hostTime, now
+		if now.Before(h.lastFrameAt) {
+			return h.lastFrameAt
+		}
+		h.lastFrameAt = now
+		return now
+	}
+	t := h.frameOrigin.Add(time.Duration((hostTime - h.frameClock0) * float64(time.Second)))
+	if d := t.Sub(now); d > 50*time.Millisecond || d < -50*time.Millisecond {
+		h.frameClock0, h.frameOrigin = hostTime, now
+		t = now
+	}
+	if t.Before(h.lastFrameAt) {
+		t = h.lastFrameAt
+	}
+	h.lastFrameAt = t
+	return t
 }
 
 // holds reports whether the frame the surface asks for waits until some

@@ -61,7 +61,13 @@ const (
 	// under which it stops. Android's flings follow a spline instead
 	// (androidSpline).
 	flingDecay = 0.998
-	flingStop  = 20
+	flingStop  = 5
+	// touchHistory, touchHorizon, touchStopped match upstream LSQ2 velocity
+	// tracking so 120/240 Hz coalesced touch streams fit smoothly and a
+	// finger held still for >40 ms before lifting never flings.
+	touchHistory = 20
+	touchHorizon = 100 * time.Millisecond
+	touchStopped = 40 * time.Millisecond
 	// pressDelay is how long a finger on what scrolls waits before it
 	// presses, Android's tap timeout: a drag that starts sooner scrolls,
 	// pressing nothing, as UIKit's scroll views delay their content's
@@ -243,7 +249,7 @@ type touchPan struct {
 	edge bool
 	// aimX and aimY are how far from the finger what it took is.
 	aimX, aimY float32
-	samples    [6]touchSample
+	samples    [touchHistory]touchSample
 	n          int
 	// hostTimed tells that samples hold the host's times of the events
 	// (SurfaceEvent.TouchTime), not the window clock's.
@@ -439,7 +445,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			return true
 		}
 		if was.edge {
-			t.sample(f.now(), ev.TouchTime, x, y)
+			t.lift(f.now(), ev.TouchTime, x, y)
 			vx, _ := t.velocity()
 			// The finger's speed: velocity is the content's way.
 			f.endEdgeSwipe(was, x, -vx)
@@ -457,7 +463,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.e.schedule(0, f.textTapped)
 			return false
 		}
-		t.sample(f.now(), ev.TouchTime, x, y)
+		t.lift(f.now(), ev.TouchTime, x, y)
 		vx, vy := t.velocity()
 		if was.axes&panX == 0 {
 			vx = 0
@@ -642,23 +648,89 @@ func (t *touchPan) sample(now time.Time, hostTime float64, x, y float32) {
 	t.n = min(t.n+1, len(t.samples))
 }
 
-// velocity is the finger's speed over the last tenth of a second before
-// its last sample, which its release makes, in DIPs a second the content
-// moves: against the finger.
-func (t *touchPan) velocity() (float32, float32) {
-	last := t.samples[0]
-	first := last
-	for i := 1; i < t.n; i++ {
-		if last.t.Sub(t.samples[i].t) > 100*time.Millisecond {
-			break
-		}
-		first = t.samples[i]
+// lift adds where the finger lifted, as sample does, for velocity: a lift
+// at the same position as the last move adds no sample, and clears velocity
+// when the finger paused for more than touchStopped before lifting.
+func (t *touchPan) lift(now time.Time, hostTime float64, x, y float32) {
+	if t.n == 0 || t.samples[0].x != x || t.samples[0].y != y || (hostTime > 0) != t.hostTimed {
+		t.sample(now, hostTime, x, y)
+		return
 	}
-	dt := float32(last.t.Sub(first.t).Seconds())
-	if dt <= 0 {
+	stopped := touchHorizon
+	if hostTime > 0 {
+		now, stopped = time.Unix(0, int64(hostTime*float64(time.Second))), touchStopped
+	}
+	if now.Sub(t.samples[0].t) > stopped {
+		t.n = 0
+	}
+}
+
+// velocity is the finger's speed over the last touchHorizon by least-squares
+// quadratic fit (LSQ2), in DIPs a second the content moves: against the finger.
+func (t *touchPan) velocity() (float32, float32) {
+	if t.n < 2 {
 		return 0, 0
 	}
-	return (first.x - last.x) / dt, (first.y - last.y) / dt
+	var ts [touchHistory]float64
+	var xs, ys [touchHistory]float64
+	last := t.samples[0].t
+	m := 0
+	for i := 0; i < t.n; i++ {
+		s := t.samples[i]
+		if last.Sub(s.t) > touchHorizon {
+			break
+		}
+		if i > 0 && t.hostTimed && t.samples[i-1].t.Sub(s.t) > touchStopped {
+			break
+		}
+		ts[m], xs[m], ys[m] = s.t.Sub(last).Seconds(), float64(s.x), float64(s.y)
+		m++
+	}
+	vx, okx := lsqSlope(ts[:m], xs[:m])
+	vy, oky := lsqSlope(ts[:m], ys[:m])
+	if !okx || !oky {
+		return 0, 0
+	}
+	return -float32(vx), -float32(vy)
+}
+
+func lsqSlope(t, x []float64) (float64, bool) {
+	n := len(t)
+	if n < 2 {
+		return 0, false
+	}
+	if n == 2 {
+		if t[0] == t[1] {
+			return 0, false
+		}
+		return (x[0] - x[1]) / (t[0] - t[1]), true
+	}
+	var s [5]float64
+	var r [3]float64
+	for i := range n {
+		p := 1.0
+		for k := range 5 {
+			s[k] += p
+			if k < 3 {
+				r[k] += p * x[i]
+			}
+			p *= t[i]
+		}
+	}
+	det3 := func(a, b, c [3]float64) float64 {
+		return a[0]*(b[1]*c[2]-b[2]*c[1]) - a[1]*(b[0]*c[2]-b[2]*c[0]) + a[2]*(b[0]*c[1]-b[1]*c[0])
+	}
+	r0, r1, r2 := [3]float64{s[0], s[1], s[2]}, [3]float64{s[1], s[2], s[3]}, [3]float64{s[2], s[3], s[4]}
+	d := det3(r0, r1, r2)
+	if math.Abs(d) <= 1e-9*s[0]*s[2]*s[4] {
+		d1 := s[0]*s[2] - s[1]*s[1]
+		if math.Abs(d1) <= 1e-9*s[0]*s[2] {
+			return 0, false
+		}
+		return (s[0]*r[1] - s[1]*r[0]) / d1, true
+	}
+	b1 := det3([3]float64{s[0], r[0], s[2]}, [3]float64{s[1], r[1], s[3]}, [3]float64{s[2], r[2], s[4]})
+	return b1 / d, true
 }
 
 // dragsPress reports whether the element pressed takes a finger moving

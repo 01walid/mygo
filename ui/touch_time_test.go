@@ -18,12 +18,14 @@ func TestTouchFlingUsesHostTimes(t *testing.T) {
 		arrival time.Duration
 		want    float32
 	}{
-		{"queued movement", [4]float64{1, 1.04, 1.08, 1.09}, time.Millisecond, 40 / 0.09},
+		{"queued movement", [4]float64{1, 1.04, 1.08, 1.09}, time.Millisecond, 40 / 0.08},
+		{"stopped before the release", [4]float64{1, 1.04, 1.08, 1.125}, time.Millisecond, 0},
+		{"just before the release", [4]float64{1, 1.04, 1.08, 1.115}, time.Millisecond, 40 / 0.08},
 		{"still before the release", [4]float64{1, 1.04, 1.08, 1.25}, time.Millisecond, 0},
 		// The window's clock moves by its frames: it flings, as before.
 		{"no host clock", [4]float64{}, 30 * time.Millisecond, -1},
 		{"no time of the release", [4]float64{1, 1.04, 1.08, 0}, time.Millisecond, 0},
-		{"host times after a start without", [4]float64{0, 1.04, 1.08, 1.09}, time.Millisecond, 20 / 0.05},
+		{"host times after a start without", [4]float64{0, 1.04, 1.08, 1.09}, time.Millisecond, 20 / 0.04},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var sv Element
