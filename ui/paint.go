@@ -501,7 +501,7 @@ func (p *Painter) copyMoved(n *node, prevBase [3]int32, dx, dy float32) bool {
 	ops := p.prev.Ops[op0 : op0+n.opN]
 	for i := range ops {
 		op := &ops[i]
-		if op.Transform.Set || op.Paint != scene.PaintSolid || op.Kind == scene.OpEffect || op.Kind == scene.OpHole {
+		if op.Transform.Set || op.Kind == scene.OpEffect || op.Kind == scene.OpHole {
 			return false
 		}
 	}
@@ -519,6 +519,16 @@ func (p *Painter) copyMoved(n *node, prevBase [3]int32, dx, dy float32) bool {
 		if op.Kind == scene.OpShadow {
 			op.Cast.X += px
 			op.Cast.Y += py
+		}
+		switch op.Paint {
+		case scene.PaintLinear, scene.PaintOklab, scene.PaintLinearStops, scene.PaintLinearStopsOklab:
+			op.Gradient[0] += px
+			op.Gradient[1] += py
+			op.Gradient[2] += px
+			op.Gradient[3] += py
+		case scene.PaintConic, scene.PaintConicOklab, scene.PaintRadial, scene.PaintRadialOklab:
+			op.Gradient[0] += px
+			op.Gradient[1] += py
 		}
 	}
 	for i := gbase; i < len(p.s.Glyphs); i++ {
@@ -795,8 +805,13 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if clips {
 		p.clip = p.clip.Intersect(st.clipTo(box))
 		if xe := e.ext[id]; xe != nil {
-			ox -= xe.scrollX + xe.overX
-			oy -= xe.scrollY + xe.overY
+			sx, sy := xe.scrollX+xe.overX, xe.scrollY+xe.overY
+			if !p.xf.Set && p.scale > 0 {
+				sx = round(sx*p.scale) / p.scale
+				sy = round(sy*p.scale) / p.scale
+			}
+			ox -= sx
+			oy -= sy
 		}
 		if e.touch != nil {
 			// Android's stretch of content past its end.
@@ -830,8 +845,14 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
 		}
 	} else {
+		snapVirt := xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0
 		for c := n.first; c != 0; c = e.n(c).next {
-			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+			coy := oy
+			if snapVirt {
+				cy := e.n(c).y
+				coy = round((oy+cy)*p.scale)/p.scale - cy
+			}
+			p.child(c, ox, coy, clips, childPrev, start, prevOK)
 		}
 	}
 	if xe := e.ext[id]; xe != nil && xe.rules != nil {
