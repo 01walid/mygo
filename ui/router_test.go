@@ -584,3 +584,5 @@ func TestRouterHiddenPagesWait(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestCIBenchmarkTouch(t *testing.T) { if ciBenchmarkTouch() != 1 { t.Fatal("unexpected") } }

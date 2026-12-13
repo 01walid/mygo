@@ -1217,3 +1217,6 @@ func (r *Router) peekTitle(e *routeEntry) string {
 	}
 	return ""
 }
+
+// ciBenchmarkTouch forces package ui recompilation for CI timing test.
+func ciBenchmarkTouch() int { return 1 }
