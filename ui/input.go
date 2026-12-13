@@ -598,6 +598,9 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		return
 	}
 	e.hoverAt(p)
+	if e.tips != nil {
+		e.tips.pointerMoved()
+	}
 	e.track(p)
 	e.overBars(p)
 }
@@ -1038,7 +1041,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	}
 	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
-		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
+		if x := e.ext[id]; x != nil && x.onClick != nil && !e.disabledIn(id, 0) && e.shown(id) {
 			e.click(x, e.pressMods)
 		}
 	}
