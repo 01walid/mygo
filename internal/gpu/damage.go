@@ -185,8 +185,8 @@ func (p *Part) String() string {
 // Set makes p the part of a w×h frame to redraw, given what changed in the
 // buffer drawn into (Ages.Take, or scene.Differ.Diff), grown by grow (the
 // backdrops of effects, scene.Differ.AddBackdrops), and returns false when
-// the frame is better drawn whole: past half the frame together, drawing
-// it whole costs about the same.
+// no rectangle meets the frame or when the frame is better drawn whole: past
+// half the frame together, drawing it whole costs about the same.
 func (p *Part) Set(changed []image.Rectangle, w, h int, grow func([]image.Rectangle) []image.Rectangle) bool {
 	frame := image.Rect(0, 0, w, h)
 	p.rects = p.rects[:0]
@@ -212,7 +212,7 @@ func (p *Part) Set(changed []image.Rectangle, w, h int, grow func([]image.Rectan
 		n += pixels(r)
 		p.Rects = append(p.Rects, Scissor{int32(r.Min.X), int32(r.Min.Y), int32(r.Max.X), int32(r.Max.Y)})
 	}
-	return 2*n < w*h
+	return len(p.Rects) > 0 && 2*n < w*h
 }
 
 // within reports whether each rectangle of rects is within one of in.
