@@ -22,13 +22,6 @@ on:
 permissions:
   contents: read
 
-# At most one benchmark run executes on main at a time, with only the newest
-# commit waiting behind it, so bursts of merges do not build a backlog that
-# starves CI's macOS runners. Manual workflow_dispatch runs keep their own group.
-concurrency:
-  group: bench-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.ref }}
-  cancel-in-progress: false
-
 jobs:
   bench:
     name: ${{ matrix.name }}
