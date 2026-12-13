@@ -39,7 +39,7 @@ runs:
     # Only main saves GOCACHE so pull requests do not churn the 10 GB cache cap;
     # pull requests and merge_group runs restore main's latest snapshot.
     - name: Cache Go build and test cache
-      if: inputs.cache-scope != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.cache-scope != '' && github.event_name == 'push' && github.ref == 'refs/heads/ci/test-base'
       uses: actions/cache@v6
       with:
         path: ${{ steps.paths.outputs.gocache }}
@@ -48,7 +48,7 @@ runs:
           gocache-${{ inputs.cache-scope }}-${{ runner.os }}-${{ runner.arch }}-go${{ steps.go.outputs.go-version }}-
 
     - name: Restore Go build and test cache
-      if: inputs.cache-scope != '' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+      if: inputs.cache-scope != '' && !(github.event_name == 'push' && github.ref == 'refs/heads/ci/test-base')
       uses: actions/cache/restore@v6
       with:
         path: ${{ steps.paths.outputs.gocache }}
