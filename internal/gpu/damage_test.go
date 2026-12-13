@@ -97,9 +97,13 @@ func TestPartial(t *testing.T) {
 	if p.Set([]image.Rectangle{image.Rect(0, 0, 100, 30), image.Rect(0, 60, 100, 80)}, 100, 100, nil) {
 		t.Error("half the frame drawn in part")
 	}
-	// Nothing changed in the frame: nothing to draw.
-	if !p.Set([]image.Rectangle{image.Rect(200, 0, 210, 10)}, 100, 100, nil) || len(p.Rects) != 0 {
+	// Nothing changed inside the frame (outside or empty): never return a
+	// partial pass with zero redraw rectangles.
+	if p.Set([]image.Rectangle{image.Rect(200, 0, 210, 10)}, 100, 100, nil) || len(p.Rects) != 0 {
 		t.Errorf("outside: %v", p.Rects)
+	}
+	if p.Set(nil, 100, 100, nil) || len(p.Rects) != 0 {
+		t.Errorf("empty: %v", p.Rects)
 	}
 	// Grown until what it grows by is in it: a backdrop from 40 to 60
 	// meets the area, an effect reading one from 0 to 45 then meets that.
