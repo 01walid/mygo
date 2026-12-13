@@ -761,6 +761,8 @@ func (v *routeView) update() {
 		old.frame.Hidden(true)
 		if swiped >= 0 {
 			// Shown at once: what the gesture posed stands as before.
+			e.setSlideLayer(old.frame.id, false, false)
+			e.setSlideLayer(pg.frame.id, false, false)
 			old.frame.baseStyle(pageStyle())
 			pg.frame.baseStyle(pageStyle())
 			v.stage.baseStyle(pageStyle())
@@ -897,8 +899,12 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		pages[0] = nil
 	default:
 		// The page going away and the one coming: the one in front in
-		// the history slides over the other, which moves less.
+		// the history slides over the other, which moves less. Cache
+		// each page in a temporary GPU layer while it translates so
+		// rounded clip masks inside are not re-rasterized every frame.
 		upper, lower, at := v.slide()
+		e.setSlideLayer(old.frame.id, true, true)
+		e.setSlideLayer(pg.frame.id, true, false)
 		// How far the page in front and the one under it go, of their
 		// width; out of sight, the one in front fades. Android's back key
 		// comes as a gesture that never moved: it fades too.
@@ -984,6 +990,7 @@ func (v *routeView) done() {
 		if e.n(pg.frame.id).flags&flagMoving != 0 {
 			e.stopMotion(pg.frame.id)
 		}
+		e.setSlideLayer(pg.frame.id, false, false)
 		pg.frame.baseStyle(pageStyle())
 		if i == 0 && pg.id != v.shown {
 			pg.frame.Hidden(true)
@@ -1079,6 +1086,7 @@ func (v *routeView) drop(pg *routePage) {
 	pg.owner.Dispose()
 	if pg.frame.Valid() {
 		e := v.c.e
+		e.setSlideLayer(pg.frame.id, false, false)
 		// Inert while it went, its id is another's once it is gone.
 		e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
 		e.remove(pg.frame.id)
