@@ -80,3 +80,33 @@ func BenchmarkListScrollFractionalGradient(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+// TestScrollFractionalRowsNoSeams checks that the rows of a virtual List
+// with fractional heights, scrolled by a fraction of a device pixel, paint
+// side by side as laid out: snapped together, with no seam between them.
+func TestScrollFractionalRowsNoSeams(t *testing.T) {
+	items := make([]int, 30)
+	for i := range items {
+		items[i] = i
+	}
+	tt := NewTester(func() {
+		List(func() []int { return items }, func(i int) int { return i }, func(i int, _ ListRow) {
+			Box().Style(style.Width(style.Fill), style.Height(33.3), style.Background(style.RGB(255, 0, 0)))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(0, 0, 255)))
+	}, 100, 200)
+	for _, scale := range []float32{1, 1.25, 2, 3} {
+		tt.SetScale(scale)
+		tt.Frame()
+		for _, dy := range []float32{0.4, 13.7, 21.15} {
+			tt.Scroll(Point{X: 50, Y: 100}, 0, dy)
+			tt.Frame()
+			img := tt.Image()
+			x := img.Bounds().Dx() / 2
+			for y := 0; y < img.Bounds().Dy(); y++ {
+				if c := img.RGBAAt(x, y); c.R != 255 || c.B != 0 {
+					t.Fatalf("at scale %v, after scrolling by %v: a seam at y %d (%v)", scale, dy, y, c)
+				}
+			}
+		}
+	}
+}

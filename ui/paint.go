@@ -845,14 +845,17 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
 		}
 	} else {
-		snapVirt := xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0
+		if xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0 {
+			// A virtual container's rows paint where its offset, snapped
+			// to whole device pixels as a scroll view's is, puts them:
+			// one shift for all, so they keep their places beside each
+			// other.
+			off, _, _ := xe.virt.bar()
+			s := float64(p.scale)
+			oy += float32(off - math.Floor(off*s+0.5)/s)
+		}
 		for c := n.first; c != 0; c = e.n(c).next {
-			coy := oy
-			if snapVirt {
-				cy := e.n(c).y
-				coy = round((oy+cy)*p.scale)/p.scale - cy
-			}
-			p.child(c, ox, coy, clips, childPrev, start, prevOK)
+			p.child(c, ox, oy, clips, childPrev, start, prevOK)
 		}
 	}
 	if xe := e.ext[id]; xe != nil && xe.rules != nil {
