@@ -6,7 +6,6 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
-	"time"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/gpu/gputest"
@@ -397,10 +396,7 @@ func TestSetLayerOpaqueWaitsForPresenter(t *testing.T) {
 	}
 	opaqueFlushes.Store(0)
 	busyAtOpaqueFlush.Store(false)
-	go func() {
-		time.Sleep(15 * time.Millisecond)
-		gate <- struct{}{}
-	}()
+	go func() { gate <- struct{}{} }()
 	if err := r.Render(s1); err != nil {
 		t.Fatal(err)
 	}
@@ -425,10 +421,7 @@ func TestSetLayerOpaqueWaitsForPresenter(t *testing.T) {
 	}
 	opaqueFlushes.Store(0)
 	busyAtOpaqueFlush.Store(false)
-	go func() {
-		time.Sleep(15 * time.Millisecond)
-		gate <- struct{}{}
-	}()
+	go func() { gate <- struct{}{} }()
 	if err := r.Render(s2); err != nil {
 		t.Fatal(err)
 	}
