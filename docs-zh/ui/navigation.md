@@ -46,6 +46,7 @@ func (app *notesApp) view() {
 
 - `Push(target)` 在当前条目之后导航到新页面（丢弃前进的历史记录）。相对路径的解析方式与网页链接相同（`Push("?tab=info")`、`Push("edit")`、`Push("../")`）。
 - `Replace(target)` 替换当前历史条目，不添加新条目。
+- `ReplaceForward(target)` 同样替换当前条目，但在 `ui.PageSlide` 下像 `Push` 一样前进，让页面滑入：用于返回时不应回到的页面，例如启动画面或登录之后的第一页。在其他过渡下它与 `Replace` 相同。
 - `Back()`、`Forward()` 和 `Go(n)` 在历史记录中移动。
 - 目标为路径的 [`ui.Link`](link.md) 在其外围的路由器中导航：`ui.Link("Open note", "/notes/42")`。
 
@@ -84,7 +85,7 @@ func (app *notesApp) sidebar() {
 `Router.Transition` 选择页面如何相互替换：
 
 - `ui.PageAuto`（默认值）在深入时让页面从右侧滑入，例如从 `/notes` 到 `/notes/42`，后退时向右侧滑出，下方的页面朝相反方向稍稍移动；平级的页面，例如从 `/notes` 到 `/settings`，则淡入。在从右到左的界面中，滑动方向镜像。
-- `ui.PageSlide` 在历史中前进时让页面从右侧滑入，后退时向右侧滑出，不论路径如何，例如从 `/explore` 到 `/item/42`，如同手机上的导航栈；替换另一页面（`Replace`）的页面则淡入。
+- `ui.PageSlide` 在历史中前进时让页面从右侧滑入，后退时向右侧滑出，不论路径如何，例如从 `/explore` 到 `/item/42`，如同手机上的导航栈；替换另一页面（`Replace`）的页面则淡入，`ReplaceForward` 带来的页面则像 `Push` 的一样滑入。
 - `ui.PageSlideFade` 与 `ui.PageSlide` 一样前进和后退，但动效如同 Android 自己的 activity：前面的页面从 96 DIP 外移入并淡入，下方的页面朝相反方向移动 96 DIP，后退时按原路移出。后退的手势仍像 `ui.PageSlide` 那样滑动。
 - `ui.PageFade` 让页面淡入。
 - `ui.PageNone` 立即显示页面。
