@@ -144,20 +144,25 @@ const (
 	// replacing another fades in. Where the desktop asks for less motion,
 	// they all fade.
 	PageSlide
-	// PageSlideFade goes as PageSlide, the way Android's own pages do: the
-	// page in front comes in from 8% of its width away as it fades in, the
-	// page under it moving 4% the other way. A gesture going back slides
-	// as PageSlide.
+	// PageSlideFade goes as PageSlide, but as Android's own activities
+	// do: the page in front comes in from 96 DIPs away as it fades in, the
+	// page under it moving 96 DIPs the other way, and goes back out the
+	// same way. A gesture going back slides as PageSlide, following the
+	// finger; Android's back key goes back with the fade.
 	PageSlideFade
 )
 
 // How long pages take to slide, to fade in, and to fade into each other.
 const (
 	slideTime     = 250 * time.Millisecond
-	slideFadeTime = 280 * time.Millisecond
+	slideFadeTime = 450 * time.Millisecond
 	fadeTime      = 150 * time.Millisecond
 	matchTime     = 300 * time.Millisecond
 )
+
+// slideFadeDistance is how far PageSlideFade moves pages, in DIPs, as
+// Android's activity_open_enter and activity_close_exit do.
+const slideFadeDistance = 96
 
 // routeEntry is an entry of the history: a location of a page.
 type routeEntry struct {
@@ -905,12 +910,18 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		upper, lower, at := v.slide()
 		e.setSlideLayer(old.frame.id, true, true)
 		e.setSlideLayer(pg.frame.id, true, false)
-		// How far the page in front and the one under it go, of their
-		// width; out of sight, the one in front fades. Android's back key
-		// comes as a gesture that never moved: it fades too.
+		// How far the page in front and the one under it go, in percent
+		// of their width; out of sight, the one in front fades.
 		far, under, out := float32(100), float32(-30), func(s cstyle) cstyle { return s }
 		if r.Transition == PageSlideFade && swiped <= 0 {
-			far, under, out = 8, -4, fade
+			// In DIPs, as Android's activities. Its back key comes as a
+			// gesture that never moved: it fades too.
+			side := float32(1)
+			if e.rtlAt(v.stage.id) {
+				side = -1
+			}
+			at = func(s cstyle, x float32) cstyle { s.Pose.X = x * side; s.mark(sa.UPoseX); return s }
+			far, under, out = slideFadeDistance, -slideFadeDistance, fade
 		}
 		if dir > 0 {
 			front(pg)
@@ -1020,7 +1031,9 @@ func (r *Router) animation(dir int) Animation {
 		return Animation{Duration: fadeTime, Ease: EaseOut}
 	}
 	if r.Transition == PageSlideFade {
-		return Animation{Duration: slideFadeTime, Ease: EaseOut}
+		// Material 3's emphasized easing, as Jetpack Compose draws
+		// Android's fast_out_extra_slow_in.
+		return Animation{Duration: slideFadeTime, Ease: CubicBezier(0.2, 0, 0, 1)}
 	}
 	return Animation{Duration: slideTime, Ease: EaseOut}
 }
