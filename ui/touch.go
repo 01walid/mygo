@@ -1855,6 +1855,10 @@ func (f *fingers) stretchLayer(id nodeID) *stretchLayer {
 	return o.layer
 }
 
+func (f *fingers) paintStretched(p *Painter, id nodeID, st *cstyle, box, inner Rect, ox, oy, sx, sy float32, m scene.Affine, clips bool) bool {
+	return p.paintStretchLayer(id, st, box, inner, ox, oy, sx, sy, m, f.stretchLayer(id), clips)
+}
+
 // bars returns how much the scroll indicators of id show, from 0 to 1:
 // while it moves, and fading after.
 func (f *fingers) bars(id nodeID) float32 {

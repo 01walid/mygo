@@ -807,7 +807,6 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	outer, outerXF, outerStretch := p.clip, p.xf, p.stretch
 	var sx, sy float32
 	var stretchM scene.Affine
-	var stretchL *stretchLayer
 	stretching := false
 	if clips {
 		p.clip = p.clip.Intersect(st.clipTo(box))
@@ -824,60 +823,19 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			// Android's stretch of content past its end.
 			if m, ok := e.touch.stretch(id, box); ok {
 				stretchM, stretching = m, true
-				stretchL = e.touch.stretchLayer(id)
 			}
-		}
-	}
-	paintKids := func(cp *Painter, kx, ky float32, kbox Rect, kprevBase, kcurBase [3]int32, kprevOK bool) {
-		// Children with a place of their own in the order siblings paint in
-		// (ZIndex, Sticky) paint in it, groups flattened; what they painted
-		// is where the parent's starts, unlike in tree order, so a change of
-		// order paints them anew.
-		zmode := e.zUsed && e.zOrdered(id)
-		if was := xe != nil && xe.zmode; zmode != was {
-			e.x(id).zmode = zmode
-			kprevOK = false
-			xe = e.ext[id]
-		}
-		if zmode {
-			e.settleGroups(id)
-			base := e.zKids(id)
-			for i := base; i < len(e.zBuf); i++ {
-				cp.child(e.zBuf[i], kx, ky, clips, kprevBase, kcurBase, kprevOK)
-			}
-			e.zBuf = e.zBuf[:base]
-		} else if xe != nil && xe.flow != nil && xe.flow.valid && !cp.copying && !noInkCull && finiteRect(cp.clip) {
-			fi := xe.flow
-			visA, visB := cp.flowVisible(fi, kx, ky)
-			for i := visA; i < visB; i++ {
-				cp.child(fi.spans[i].id, kx, ky, clips, kprevBase, kcurBase, kprevOK)
-			}
-		} else {
-			if xe != nil && xe.virt != nil && !cp.xf.Set && cp.scale > 0 {
-				// A virtual container's rows paint where its offset, snapped
-				// to whole device pixels as a scroll view's is, puts them:
-				// one shift for all, so they keep their places beside each
-				// other.
-				off, _, _ := xe.virt.bar()
-				s := float64(cp.scale)
-				ky += float32(off - math.Floor(off*s+0.5)/s)
-			}
-			for c := n.first; c != 0; c = e.n(c).next {
-				cp.child(c, kx, ky, clips, kprevBase, kcurBase, kprevOK)
-			}
-		}
-		if xe := e.ext[id]; xe != nil && xe.rules != nil {
-			e.rules.dividers(cp, id, kbox, st, xe.rules.dividers)
 		}
 	}
 	if stretching {
-		if !p.paintStretchLayer(id, st, box, inner, ox, oy, sx, sy, stretchM, stretchL, paintKids) {
+		if e.touch.paintStretched(p, id, st, box, inner, ox, oy, sx, sy, stretchM, clips) {
+			xe = e.ext[id]
+		} else {
 			p.xf = p.xf.Mul(stretchM.Pixels(p.scale))
 			p.stretch = max(p.stretch, 1) * max(stretchM.A, stretchM.D)
-			paintKids(p, ox, oy, box, childPrev, start, prevOK)
+			xe = p.paintKids(id, st, clips, ox, oy, box, childPrev, start, prevOK)
 		}
 	} else {
-		paintKids(p, ox, oy, box, childPrev, start, prevOK)
+		xe = p.paintKids(id, st, clips, ox, oy, box, childPrev, start, prevOK)
 	}
 	p.clip, p.xf, p.stretch = outer, outerXF, outerStretch
 	if clips {
@@ -910,6 +868,55 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	p.focusRing(id, box, st)
 }
 
+// paintKids paints the children of id, which are at (ox, oy), and its
+// dividers, and returns its nodeExt, which painting them may have made.
+func (p *Painter) paintKids(id nodeID, st *cstyle, clips bool, ox, oy float32, box Rect, childPrev, start [3]int32, prevOK bool) *nodeExt {
+	e := p.e
+	n := e.n(id)
+	xe := e.ext[id]
+	// Children with a place of their own in the order siblings paint in
+	// (ZIndex, Sticky) paint in it, groups flattened; what they painted
+	// is where the parent's starts, unlike in tree order, so a change of
+	// order paints them anew.
+	zmode := e.zUsed && e.zOrdered(id)
+	if was := xe != nil && xe.zmode; zmode != was {
+		e.x(id).zmode = zmode
+		prevOK = false
+		xe = e.ext[id]
+	}
+	if zmode {
+		e.settleGroups(id)
+		base := e.zKids(id)
+		for i := base; i < len(e.zBuf); i++ {
+			p.child(e.zBuf[i], ox, oy, clips, childPrev, start, prevOK)
+		}
+		e.zBuf = e.zBuf[:base]
+	} else if xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
+		fi := xe.flow
+		visA, visB := p.flowVisible(fi, ox, oy)
+		for i := visA; i < visB; i++ {
+			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
+		}
+	} else {
+		if xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0 {
+			// A virtual container's rows paint where its offset, snapped
+			// to whole device pixels as a scroll view's is, puts them:
+			// one shift for all, so they keep their places beside each
+			// other.
+			off, _, _ := xe.virt.bar()
+			s := float64(p.scale)
+			oy += float32(off - math.Floor(off*s+0.5)/s)
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+		}
+	}
+	if xe := e.ext[id]; xe != nil && xe.rules != nil {
+		e.rules.dividers(p, id, box, st, xe.rules.dividers)
+	}
+	return e.ext[id]
+}
+
 // paintStretchLayer renders id's unstretched children into a temporary GPU
 // layer once and composites that layer stretched by m on every frame of
 // Android's overscroll stretch, matching Android's StretchEdgeEffect.
@@ -918,8 +925,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 // texture upload of all masks per frame.
 func (p *Painter) paintStretchLayer(
 	id nodeID, st *cstyle, box, inner Rect, ox, oy, sx, sy float32,
-	m scene.Affine, sl *stretchLayer,
-	paintKids func(cp *Painter, kx, ky float32, kbox Rect, kprevBase, kcurBase [3]int32, kprevOK bool),
+	m scene.Affine, sl *stretchLayer, clips bool,
 ) (inLayer bool) {
 	e := p.e
 	defer func() {
@@ -974,10 +980,10 @@ func (p *Painter) paintStretchLayer(
 		kbox := Rect{box.X - x0/s, box.Y - y0/s, box.W, box.H}
 		if part {
 			sp.Clip(sp.clip, 0, func() {
-				paintKids(sp, kox, koy, kbox, [3]int32{}, [3]int32{}, false)
+				sp.paintKids(id, st, clips, kox, koy, kbox, [3]int32{}, [3]int32{}, false)
 			})
 		} else {
-			paintKids(sp, kox, koy, kbox, [3]int32{}, [3]int32{}, false)
+			sp.paintKids(id, st, clips, kox, koy, kbox, [3]int32{}, [3]int32{}, false)
 		}
 		if hasLayerBlocker(ls) {
 			sl.apart = true
