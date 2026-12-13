@@ -941,10 +941,7 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 	if d <= 0 {
 		d = anim.Spring.SettleTime()
 	}
-	startedAt := e.clock()
-	maxFirst := e.frameInterval()
-	latchSettle := !e.inFrame
-	v.settle = e.schedule(d+anim.Delay, v.done)
+	v.settle = e.settleAfter(d+anim.Delay, v.done)
 	v.watch = newFrameLoop(e, func(Frame) bool {
 		if v.settle == nil {
 			return false
@@ -953,18 +950,33 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 			v.done()
 			return false
 		}
-		if latchSettle {
-			latchSettle = false
-			if excess := e.clock().Sub(startedAt) - maxFirst; excess > 0 {
-				v.settle()
-				rem := max(d+anim.Delay-maxFirst, 0)
-				v.settle = e.schedule(rem, v.done)
-			}
-		}
 		return true
 	})
 	v.watch.Start()
 	return true
+}
+
+// settleAfter runs done once d has passed, the time of a transition the
+// caller just started, and returns a function cancelling it. Started
+// outside a frame, its tracks advance at most a frame in the first one
+// (track.latchStart), which can come later: the time moves with them.
+func (e *engine) settleAfter(d time.Duration, done func()) (cancel func()) {
+	fired := false
+	run := func() { fired = true; done() }
+	stop := e.schedule(d, run)
+	if e.inFrame {
+		return stop
+	}
+	start, first := e.clock(), e.frameInterval()
+	watch := newFrameLoop(e, func(f Frame) bool {
+		if excess := f.Now.Sub(start) - first; excess > 0 && !fired {
+			stop()
+			stop = e.schedule(start.Add(excess+d).Sub(e.clock()), run)
+		}
+		return false
+	})
+	watch.Start()
+	return func() { stop(); watch.Stop() }
 }
 
 // slide readies the stage for a page sliding over another, and returns
