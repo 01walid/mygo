@@ -38,6 +38,10 @@ type State struct {
 	// columns when narrower.
 	SoftWrap   bool
 	WrapColumn int
+	// WrapIndent is where the rows after the first of a wrapped line
+	// start: as far in as the line by default, at the text's left edge
+	// with WrapIndentNone, or a level deeper with WrapIndentDeeper.
+	WrapIndent WrapIndent
 	// LineNumbers shows the numbers of lines in the gutter, absolute by
 	// default.
 	LineNumbers LineNumbers
@@ -222,6 +226,21 @@ const (
 	IndentDetect
 )
 
+// WrapIndent is where the rows after the first of a wrapped line start,
+// as Monaco's wrappingIndent. Rows never start further in than half the
+// wrap width.
+type WrapIndent uint8
+
+const (
+	// WrapIndentSame indents them as far as the line's own indentation.
+	WrapIndentSame WrapIndent = iota
+	// WrapIndentNone starts them at the left edge of the text.
+	WrapIndentNone
+	// WrapIndentDeeper indents them one level (TabSize columns) more than
+	// the line.
+	WrapIndentDeeper
+)
+
 // LineNumbers is how the gutter numbers lines.
 type LineNumbers uint8
 
@@ -295,7 +314,7 @@ func (st *State) options() options {
 	}
 	return options{
 		readOnly: st.ReadOnly, font: st.Font, lineHeight: st.LineHeight, tabSize: st.TabSize, indent: st.Indent,
-		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
+		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, wrapIndent: st.WrapIndent, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
 		wrapGuides: st.WrapGuides, indentGuides: !st.NoIndentGuides,
 		scrollPastEnd: !st.NoScrollPastEnd && !st.FitContent, scrollMargin: scrollMargin,
 		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, noScrollbarCarets: st.NoScrollbarCarets, scrollbar: st.Scrollbar,
@@ -366,6 +385,27 @@ func (st *State) SelectedText() string {
 	st.ensure()
 	st.ed.track()
 	return st.ed.selectedText()
+}
+
+// Composing reports whether an input method is composing text in the
+// editor, its marked text not yet committed or cancelled: a live preview
+// can keep its markers as they are until it ends. Like Selection, a
+// binding reading it follows the composition.
+func (st *State) Composing() bool {
+	st.ed.track()
+	return st.ed.markedActive && len(st.ed.marked) > 0
+}
+
+// MarkedRange returns the bytes an input method composes at the newest
+// selection, as Selection's offsets count them, and false when none
+// does. A binding reading it follows the composition.
+func (st *State) MarkedRange() (start, end int, ok bool) {
+	st.ed.track()
+	if !st.ed.markedActive || len(st.ed.marked) == 0 {
+		return 0, 0, false
+	}
+	m := st.ed.marked[min(newest(st.ed.sels), len(st.ed.marked)-1)]
+	return m.Start, m.End, true
 }
 
 // Insert replaces each selection with text, as typing or pasting it.
