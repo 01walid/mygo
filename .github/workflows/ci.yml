@@ -322,8 +322,9 @@ jobs:
           MYGO_GPU: 1
         run: xvfb-run -a dbus-run-session -- go test -run 'TestContentWindow' ./internal/e2e
       # Main's jobs save GOCACHE for the next runs: only what they used.
+      # Pull requests, which save nothing, trim it all the same, for a
+      # change of trim.go to run before main's jobs do.
       - name: Trim Go's cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: go run ./.github/actions/setup-go/trim.go
 
@@ -409,8 +410,9 @@ jobs:
           # The canvas engine's line breaking, with a canvas of its test's.
           go test -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -run 'TestCanvas|TestKeepWords|TestClusterRunHost' ./internal/text
       # Main's jobs save GOCACHE for the next runs: only what they used.
+      # Pull requests, which save nothing, trim it all the same, for a
+      # change of trim.go to run before main's jobs do.
       - name: Trim Go's cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: go run ./.github/actions/setup-go/trim.go
 
@@ -526,8 +528,9 @@ jobs:
           MYGO_E2E: 1
         run: go test -run 'TestContentWindow' ./internal/e2e
       # Main's jobs save GOCACHE for the next runs: only what they used.
+      # Pull requests, which save nothing, trim it all the same, for a
+      # change of trim.go to run before main's jobs do.
       - name: Trim Go's cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: go run ./.github/actions/setup-go/trim.go
 
