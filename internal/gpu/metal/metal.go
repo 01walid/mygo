@@ -2439,6 +2439,17 @@ func (r *Renderer) sweep() {
 			delete(r.images, key)
 		}
 	}
+	// The targets pooled at the sweep before that no canvas took go: the
+	// pool spares the next transition's allocation, not memory for good,
+	// as iOS trims only on memory warnings.
+	r.canvasPool = slices.DeleteFunc(r.canvasPool, func(t *canvasTexture) bool {
+		if r.frame-t.lastFrame < sweepEvery {
+			return false
+		}
+		release(&t.tex)
+		t.drawState.release()
+		return true
+	})
 	for key, t := range r.canvases {
 		if c := t.canvas.Value(); c == nil || c.Transient && t.lastFrame != r.frame {
 			delete(r.canvases, key)
@@ -2474,6 +2485,7 @@ func (r *Renderer) recycleCanvas(t *canvasTexture) {
 	if t.tex != 0 && len(r.canvasPool) < maxCanvasPool {
 		t.canvas = weak.Pointer[scene.Image]{}
 		t.ver = 0
+		t.lastFrame = r.frame // when it was pooled
 		r.canvasPool = append(r.canvasPool, t)
 		return
 	}

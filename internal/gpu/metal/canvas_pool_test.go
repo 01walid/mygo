@@ -1,3 +1,5 @@
+//go:build darwin && !ios
+
 package metal
 
 import (
@@ -51,4 +53,16 @@ func TestCanvasTexturePooling(t *testing.T) {
 	}
 	runtime.KeepAlive(c1)
 	runtime.KeepAlive(c2)
+
+	// A pooled target no canvas takes goes at the sweep after.
+	r.frame++
+	r.sweep()
+	if len(r.canvasPool) != 1 {
+		t.Fatalf("canvasPool len = %d after c2 went, want 1", len(r.canvasPool))
+	}
+	r.frame += sweepEvery
+	r.sweep()
+	if len(r.canvasPool) != 0 {
+		t.Fatalf("canvasPool len = %d a sweep later, want 0", len(r.canvasPool))
+	}
 }
