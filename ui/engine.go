@@ -684,8 +684,10 @@ type toucher interface {
 	paint(p *Painter, id nodeID, box Rect)
 	bars(id nodeID) float32
 	// stretch returns the transform of what id holds as Android's
-	// stretch shows it.
+	// stretch shows it; stretchLayer returns the temporary GPU layer
+	// caching id's unstretched content while stretched.
 	stretch(id nodeID, box Rect) (scene.Affine, bool)
+	stretchLayer(id nodeID) *stretchLayer
 	// paintTop paints over all the window shows: a text's handles.
 	// typed hears keys typed and commands, which hide them.
 	paintTop(p *Painter)
