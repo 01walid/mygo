@@ -321,6 +321,11 @@ jobs:
           MYGO_E2E: 1
           MYGO_GPU: 1
         run: xvfb-run -a dbus-run-session -- go test -run 'TestContentWindow' ./internal/e2e
+      # Main's jobs save GOCACHE for the next runs: only what they used.
+      - name: Trim Go's cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: go run ./.github/actions/setup-go/trim.go
 
   # Every platform builds and vets from Linux. In the Linux job above
   # this took 10 to 16 of its 30 minutes (December 2026), before its
@@ -403,6 +408,11 @@ jobs:
           go test -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./internal/web ./internal/gpu/gl
           # The canvas engine's line breaking, with a canvas of its test's.
           go test -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -run 'TestCanvas|TestKeepWords|TestClusterRunHost' ./internal/text
+      # Main's jobs save GOCACHE for the next runs: only what they used.
+      - name: Trim Go's cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: go run ./.github/actions/setup-go/trim.go
 
   # Windows on ARM64, which no machine of the maintainers runs: DirectWrite's
   # methods taking floats go through purego, which sets the floating point
@@ -515,6 +525,11 @@ jobs:
         env:
           MYGO_E2E: 1
         run: go test -run 'TestContentWindow' ./internal/e2e
+      # Main's jobs save GOCACHE for the next runs: only what they used.
+      - name: Trim Go's cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: go run ./.github/actions/setup-go/trim.go
 
   # The hosts of phones are in Swift and Kotlin, which go vet does not read:
   # building an app compiles them, with the Go code linked in. One target of

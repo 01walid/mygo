@@ -22,6 +22,8 @@ runs:
       run: |
         printf 'gomodcache=%s\n' "$(go env GOMODCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
         printf 'gocache=%s\n' "$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+        # When the job began, for trim.go to keep what it used of GOCACHE.
+        printf 'MYGO_GOCACHE_SINCE=%s\n' "$(date +%s)" >> "$GITHUB_ENV"
         # macOS runners assign a random TMPDIR under /var/folders per VM, which
         # invalidates Go's test cache for any test that calls t.TempDir().
         if [ "$RUNNER_OS" = "macOS" ]; then
